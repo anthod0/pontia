@@ -325,9 +325,6 @@ export function createWorkspaceBrowser(
     get savingRename() {
       return savingRename;
     },
-    set actionError(value: string | null) {
-      actionError = value;
-    },
     set showHiddenDirectories(value: boolean) {
       showHiddenDirectories = value;
     },

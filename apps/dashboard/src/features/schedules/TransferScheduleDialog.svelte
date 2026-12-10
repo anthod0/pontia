@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { createInfiniteQuery, createMutation } from '@tanstack/svelte-query'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
@@ -60,7 +61,7 @@
     {#if topics.hasNextPage}
       <Button variant="outline" disabled={topics.isFetchingNextPage} onclick={() => topics.fetchNextPage()}>{$t('common.loadMore')}</Button>
     {/if}
-    {#if error}<p role="alert" class="text-sm text-destructive">{error.message}</p>{/if}
+    {#if error}<ErrorToast message={error.message} retry={bots.error ? () => bots.refetch() : topics.error ? () => topics.refetch() : undefined} />{/if}
     <Dialog.Footer>
       <Button variant="outline" onclick={onclose}>{$t('common.cancel')}</Button>
       <Button disabled={!bot || transfer.isPending || (bot === task.delivery_target_id && (topic || null) === task.delivery_topic_id)} onclick={() => transfer.mutate()}>{$t('schedule.transfer')}</Button>

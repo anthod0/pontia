@@ -16,6 +16,7 @@ import { quotedMessage, type BotQuote } from "$lib/botQuote";
 import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
+import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type { BotMessage, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
@@ -91,8 +92,6 @@ export function createBotChat(botId: string) {
   let highlightedPath = $state<string | null>(null);
   let jumping = $state<string | null>(null);
   let missingQuotes = $state<string[]>([]);
-  let actionError = $state<{ scope: string; message: string; retry: () => void } | null>(null);
-  let retryErrors = $state<Record<string, string>>({});
   let queuedMessages = $state<Record<string, string>>({});
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
   const actionToastId = "bot-action-error";
@@ -103,16 +102,7 @@ export function createBotChat(botId: string) {
 
   function showActionError(failure: unknown, retry: (event: MouseEvent) => void, origin = scope) {
     if (isAbortError(failure)) return;
-    const message = failure instanceof Error ? failure.message : String(failure);
-    if (isMobileShell()) {
-      actionError = {
-        scope: origin,
-        message: translate("bots.sendFailedDetail", { reason: message }),
-        retry: () => retry(new MouseEvent("click")),
-      };
-      return;
-    }
-    toast.error(message, {
+    showErrorToast(failure, {
       id: actionToastId,
       duration: 6000,
       important: true,
@@ -287,7 +277,6 @@ export function createBotChat(botId: string) {
   // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
   async function post(content: string, sentQuote: BotQuote | null) {
     toast.dismiss(actionToastId);
-    actionError = null;
     const topic = detail.topic?.status === "archived" ? null : view.topic;
     await reloadOperations[scope]?.catch(() => undefined);
     await deliver(content, sentQuote, topic ?? undefined);
@@ -481,22 +470,15 @@ export function createBotChat(botId: string) {
     if (!topicId && detail.entries.some((entry) => entry.id === id && entry.membership === "reply"))
       topicId = view.topic ?? undefined;
     retrying = [...retrying, id];
-    retryErrors = Object.fromEntries(Object.entries(retryErrors).filter(([key]) => key !== id));
     toast.dismiss(actionToastId);
     try {
       showDelivery(await device.api.retryBotMessage(botId, id), topicId);
       if (topicId) await device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     } catch (failure) {
       if (isAbortError(failure)) return;
-      if (isMobileShell())
-        retryErrors = {
-          ...retryErrors,
-          [id]: failure instanceof Error ? failure.message : String(failure),
-        };
-      else
-        showActionError(failure, () => {
-          if (!retrying.includes(id)) void retry(id, topicId);
-        });
+      showActionError(failure, () => {
+        if (!retrying.includes(id)) void retry(id, topicId);
+      });
       timeline.refresh();
     } finally {
       retrying = retrying.filter((messageId) => messageId !== id);
@@ -575,20 +557,10 @@ export function createBotChat(botId: string) {
     get canRetryNoReply() {
       return noReplyRetry.message !== undefined && !noReplyRetry.retried;
     },
-    get actionError() {
-      return actionError?.scope === scope ? actionError : null;
-    },
-    get retryErrors() {
-      return retryErrors;
-    },
     get queued() {
       return !!queuedMessages[view.topic ?? botId];
     },
-    dismissActionError() {
-      actionError = null;
-    },
     set draft(value: string) {
-      if (actionError && value !== drafts[scope]) actionError = null;
       drafts[scope] = value;
     },
     get feed() {

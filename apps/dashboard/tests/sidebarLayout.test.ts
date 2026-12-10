@@ -1464,7 +1464,7 @@ test("settings shell renders the current settings page content", () => {
 test("shows a sidebar loading failure instead of claiming there are no sessions", async () => {
   mocks.sidebarSessionsError.set("Failed to fetch");
   render(AppSidebarHost);
-  await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(mocks.refetchSidebarSessions).toHaveBeenCalledOnce();
   expect(screen.queryByText("No active sessions")).not.toBeInTheDocument();
 });

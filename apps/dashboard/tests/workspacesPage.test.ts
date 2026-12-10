@@ -1,5 +1,6 @@
+import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import { testDevice } from "./deviceFixture";
-import { render, screen, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import WorkspaceOnboarding from "../src/components/workspaces/WorkspaceOnboarding.svelte";
@@ -343,7 +344,7 @@ test("shows a directory load error inside the browser and keeps navigation usabl
 
   await user.click(screen.getByRole("button", { name: "Open parent directory" }));
   expect(await screen.findByRole("list", { name: "Directories" })).toBeInTheDocument();
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
 });
 
 test("replaces the browser with a retryable error when roots fail to load", async () => {
@@ -359,7 +360,8 @@ test("replaces the browser with a retryable error when roots fail to load", asyn
   expect(await screen.findByRole("list", { name: "Directories" })).toBeInTheDocument();
 });
 
-test("shows a dismissible action error under the toolbar", async () => {
+test("keeps the directory open after an activation failure", async () => {
+  render(Toaster);
   const user = userEvent.setup();
   mocks.registerWorkspace.mockRejectedValueOnce(new Error("Permission denied"));
   render(WorkspacesPage);
@@ -372,11 +374,12 @@ test("shows a dismissible action error under the toolbar", async () => {
   expect(within(alert).getByText("Permission denied")).toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Directories" })).toBeInTheDocument();
 
-  await user.click(within(alert).getByRole("button", { name: "Dismiss error" }));
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await fireEvent.click(within(alert).getByRole("button", { name: "Close notification" }));
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
 });
 
-test("shows rename errors inside the rename dialog", async () => {
+test("keeps the rename dialog open after a failed save", async () => {
+  render(Toaster);
   const user = userEvent.setup();
   mocks.renameWorkspace.mockRejectedValueOnce(new Error("Name already taken"));
   render(WorkspacesPage);
@@ -385,7 +388,8 @@ test("shows rename errors inside the rename dialog", async () => {
   const dialog = screen.getByRole("dialog", { name: "Confirm workspace rename" });
   await user.click(within(dialog).getByRole("button", { name: "Rename workspace" }));
 
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Name already taken");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Name already taken");
+  expect(dialog).toBeVisible();
 });
 
 test("aborts initial settings workspace requests when the page unmounts", async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import { createInputHistory } from '../../../features/chat/inputHistory'
   import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
   import { useDeviceRuntime } from '../../../device/context'
@@ -15,7 +16,7 @@
   const history = $derived(createInputHistory(device.id, 'reply:' + message.id))
   let text = $state('')
   let sending = $state(false)
-  let error = $state('')
+
   const quote = $derived(entryQuote(message)!)
   async function send() {
     if (sending || !text.trim()) return
@@ -26,7 +27,7 @@
       text = ''
       open = false
     } catch (failure) {
-      error = failure instanceof Error ? failure.message : String(failure)
+      showErrorToast(failure)
     } finally {
       sending = false
     }
@@ -46,7 +47,6 @@
     readonly={sending}
     aria-label={$t('bots.message')}
     class="my-2 w-full rounded-item border px-4 py-3 text-base"></textarea>
-  {#if error}<p role="alert">{error}</p>{/if}
   <button
     class="min-h-11 rounded-chip bg-primary px-5 text-primary-foreground disabled:opacity-50"
     disabled={sending || !text.trim()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { t } from '$lib/i18n';
   import * as Dialog from '$lib/components/ui/dialog/index.js'
@@ -54,7 +55,7 @@
         <Label for="rename-session-title">{$t('chat.sessionTitle')}</Label>
         <Input id="rename-session-title" bind:value={title} placeholder={session ? sessionChatTitle(session, $t) : $t('chat.sessionTitle')} disabled={busy || !session} />
         {#if error}
-          <p class="text-sm text-destructive">{error}</p>
+          <ErrorToast message={error} />
         {/if}
       </div>
 

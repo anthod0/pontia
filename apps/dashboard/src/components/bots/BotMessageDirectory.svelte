@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { untrack } from 'svelte'
   import { createQueries } from '@tanstack/svelte-query'
   import * as Tabs from '$lib/components/ui/tabs'
@@ -112,19 +114,17 @@
 
 <Tabs.Root value="todo" class="min-w-0 gap-3">
   <BotMessageTabs todos={count} bookmarks={savedCount} />
-  {#if directory.error}<p role="alert">{directory.error.message}</p>{/if}
+  {#if directory.error}<ErrorToast message={directory.error.message} retry={directory.retry} />{/if}
   <Tabs.Content value="todo">
     <div class="grid gap-5">
       {#each openGroups as { bot, result } (bot.bot_id)}
         <section class="grid gap-2">
           {@render botHeading(bot)}
-          {#if result.error}<p role="alert">{result.error.message}</p>{:else if result.isPending}<p role="status">
-              {$t('common.loading')}
-            </p>{/if}
+          {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />{:else if result.isPending}<LoadingRows />{/if}
           {#each result.data?.open ?? [] as item (item.id)}{@render card(bot, item)}{/each}
         </section>
       {:else}
-        {#if directory.pending}<p role="status">{$t('common.loading')}</p>
+        {#if directory.pending}<LoadingRows />
         {:else if !directory.error}<Empty.Root><Empty.Header>
           <Empty.Media variant="icon"><CheckCircleIcon /></Empty.Media>
           <Empty.Title>{$t('bots.noTodos')}</Empty.Title>
@@ -144,8 +144,8 @@
       {#if result.error || result.isPending || result.data?.length}
         <section>
           {@render botHeading(bot)}
-          {#if result.error}<p role="alert">{result.error.message}</p>
-          {:else if result.isPending}<p role="status">{$t('common.loading')}</p>{/if}
+          {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />
+          {:else if result.isPending}<LoadingRows />{/if}
           {#if result.data?.length}
             <BotBookmarks {bot} items={result.data} showTopics {mobile} onjump={item => jump(bot, item.id)}
               onremove={id => changeBookmark(bot.bot_id, id, false)} />
@@ -153,7 +153,7 @@
         </section>
       {/if}
     {/each}
-    {#if !bots.length && directory.pending}<p role="status">{$t('common.loading')}</p>
+    {#if !bots.length && directory.pending}<LoadingRows />
     {:else if !savedCount && !directory.error && !directory.pending && bookmarks.every(result => result.isSuccess)}
       <Empty.Root><Empty.Header>
         <Empty.Media variant="icon"><BookmarkSimpleIcon /></Empty.Media>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { untrack } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
@@ -65,8 +67,8 @@
         aria-label={$t('model.search')}
       />
       <div class="min-h-0 flex-1 overflow-auto">
-        {#if catalog.isPending}<p role="status">{$t('model.loading')}</p>
-        {:else if catalog.isError && !catalog.data}<p role="alert">{catalog.error.message}</p>
+        {#if catalog.isPending}<LoadingRows compact />
+        {:else if catalog.isError && !catalog.data}<ErrorToast message={catalog.error.message} />
           <button onclick={() => catalog.refetch()}>{$t('common.retry')}</button>
         {:else}
           {#each pickerRows(models, defaultModel, true, search) as row (row.key)}

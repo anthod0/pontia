@@ -1,3 +1,4 @@
+import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import "./shallowRouting";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -153,6 +154,7 @@ test("returns to the list after switching a profile to another enabled client an
 });
 
 test("keeps entered values after a failed save so the user can correct and retry", async () => {
+  render(Toaster);
   const user = userEvent.setup();
   render(AgentProfilesPage);
   await user.click(await screen.findByRole("button", { name: "New profile" }));

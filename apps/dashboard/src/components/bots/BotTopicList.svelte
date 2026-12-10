@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { useDeviceRuntime } from '../../device/context'
@@ -78,10 +79,7 @@
           {#if latest}<span class="w-full truncate pl-5 text-[13.5px] text-muted-foreground">{preview}</span>{/if}
         </button>
       {/if}
-      {#if topics.error}<p role="alert">
-          {topics.error.message}
-          <Button variant="ghost" onclick={() => topics.refetch()}>{$t('common.retry')}</Button>
-        </p>
+      {#if topics.error}<ErrorToast message={topics.error.message} retry={() => topics.refetch()} />
       {:else if !topics.data}
         <div role="status" aria-label={$t('botTopics.loadingTopics')} class={onselect ? 'mt-[18px] px-2' : 'mt-6'}>
           <Skeleton class="mb-1.5 h-4 w-16"/>

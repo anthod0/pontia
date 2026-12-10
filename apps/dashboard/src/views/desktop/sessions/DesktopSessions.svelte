@@ -1,15 +1,15 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { page } from '$app/state'
   import { sessionClientKey, clientDisplayName } from '../../../clients'
   import { statusLabel } from '$lib/i18n/status';
   import { t, currentLocale } from '$lib/i18n';
   import { useDeviceRuntime } from '../../../device/context';
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import { navigate } from '$lib/navigation'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import { sessionStateDotClass } from '$lib/sessionState'
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
-  import * as Alert from '$lib/components/ui/alert/index.js'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Card from '$lib/components/ui/card/index.js'
@@ -93,16 +93,12 @@
   </div>
 
   {#if overviewQuery.error}
-    <Alert.Root variant="destructive">
-      <WarningCircleIcon class="size-4" />
-      <Alert.Title>{$t('sessions.loadFailed')}</Alert.Title>
-      <Alert.Description>{overviewQuery.error.message}</Alert.Description>
-    </Alert.Root>
+    <ErrorToast message={overviewQuery.error.message} retry={() => overviewQuery.refetch()} />
   {/if}
 
   {#if overviewQuery.isPending}
     <Card.Root>
-      <Card.Content class="py-6 text-sm text-muted-foreground" role="status">{$t('sessions.loading')}</Card.Content>
+      <LoadingRows avatar trailing />
     </Card.Root>
   {:else}
     <Tabs.Root bind:value={selectedTab}>

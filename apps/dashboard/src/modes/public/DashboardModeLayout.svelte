@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import { Skeleton } from '$lib/components/ui/skeleton'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { t } from '$lib/i18n';
   import { onMount, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
@@ -68,12 +71,16 @@
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
   let cloudCoworkAllowed = $state<boolean>();
+  let permissionFailed = $state(false);
+  let permissionAttempt = $state(0);
   $effect(() => {
+    void permissionAttempt;
     if (!remote) return;
+    permissionFailed = false;
     const controller = new AbortController();
     void remote.getCoworkEnabled(controller.signal).then(enabled => {
       if (!controller.signal.aborted) cloudCoworkAllowed = enabled;
-    }).catch(() => { if (!controller.signal.aborted) cloudCoworkAllowed = false; });
+    }).catch(() => { if (!controller.signal.aborted) permissionFailed = true; });
     return () => controller.abort();
   });
   const devicesAllowCowork = $derived(
@@ -200,6 +207,10 @@
 
   function retry(): void {
     if (!connections) void start();
+    else if (moduleError || $error) {
+      moduleError = null;
+      void connections.refreshDevices();
+    }
     else if (active) connections.retry(active.handle);
     else void connections.refreshDevices();
   }
@@ -218,19 +229,27 @@
 {/if}
 
 {#if teamsRoute}
-  {#if cloudCoworkAllowed === false || moduleError}
+  {#if cloudCoworkAllowed === false}
     <English><ErrorPage status={404} /></English>
   {:else if teamEnabled || (cloudCoworkAllowed && inviteRoute && signInUrl)}
     {@render children()}
   {:else}
-    <main class="grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center">
-      {#if cloudCoworkAllowed && active && !devicesAllowCowork}
+    <main class={permissionFailed || loadError || (cloudCoworkAllowed && active && !devicesAllowCowork) || active?.runtime?.systemSettings.failed
+      ? 'grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center'
+      : 'min-h-svh'}>
+      {#if permissionFailed}
+        <ErrorToast message={$t('teamSettings.loadFailed')} retry={() => permissionAttempt++} />
+      {:else if loadError}<ErrorToast message={loadError} retry={retry} />
+      {:else if cloudCoworkAllowed && active && !devicesAllowCowork}
         <h1 class="text-xl font-semibold text-heading">Team is turned off on this device.</h1>
         <Button variant="outline" href={'/' + active.handle + '/settings/common'}>Open Common settings</Button>
-      {:else if active?.runtime?.systemSettings.failed || loadError}
-        <Button variant="outline" onclick={() => active?.runtime ? active.runtime.systemSettings.refresh() : retry()}>Retry</Button>
+      {:else if active?.runtime?.systemSettings.failed}
+        <ErrorToast message={$t('teamSettings.loadFailed')} retry={() => active?.runtime?.systemSettings.refresh()} />
       {:else}
-        <p role="status" class="text-sm text-muted-foreground">Loading…</p>
+        <header class="flex h-14 items-center gap-3 border-b px-5" aria-hidden="true">
+          <Skeleton class="size-7 rounded-full" /><Skeleton class="h-4 w-28" />
+        </header>
+        <div class="mx-auto max-w-4xl px-3 py-5"><LoadingRows avatar /></div>
       {/if}
     </main>
   {/if}

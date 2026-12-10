@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import TransferScheduleDialog from "./TransferScheduleDialog.svelte"
   import MobileScheduleHeading from './MobileScheduleHeading.svelte'
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
@@ -152,7 +154,7 @@
       {/if}
     </p>
   {/if}
-  {#if actions.error}<p role="alert" class="text-sm text-destructive">{actions.error.message}</p>{/if}
+  {#if actions.error}<ErrorToast message={actions.error.message} />{/if}
   {#if expanded}
     <div class="mt-4 space-y-4 text-sm">
       {#if abnormal}<p class="text-warning">{target} · {$t('schedule.warning')}</p>{/if}
@@ -177,7 +179,7 @@
       </p>
       <div>
         <h2 class="mb-2 font-medium">{$t('schedule.history')}</h2>
-        {#if runs.error}<p role="alert" class="text-destructive">{runs.error.message}</p>{/if}
+        {#if runs.error}<ErrorToast message={runs.error.message} retry={() => runs.refetch()} />{/if}
         {#each history as run (run.run_id)}
           {@const path = runPath(task, run)}
           {@const openLabel = run.workflow_id ? $t('workflows.openReference', { title }) : $t('schedule.open')}
@@ -222,8 +224,8 @@
                   {openLabel}
                 </button>{/if}
             </div>{/if}
-        {:else}{#if !runs.error}<p class="py-2 text-muted-foreground">
-              {$t(runs.isPending ? 'common.loading' : 'schedule.emptyRuns')}
+        {:else}{#if runs.isPending}<LoadingRows compact />{:else if !runs.error}<p class="py-2 text-muted-foreground">
+              {$t('schedule.emptyRuns')}
             </p>{/if}{/each}
         <div class="mt-2 flex justify-between gap-2 text-xs text-muted-foreground">
           {$t('schedule.historyNote')}

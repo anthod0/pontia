@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ScheduleSource from '../../../features/schedules/ScheduleSource.svelte'
   import { t } from '$lib/i18n'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -56,13 +57,11 @@
     <ScheduleSource id={owner.schedule_id} scheduledFor={owner.scheduled_for} zone={owner.device_timezone}/>
   {/if}
   {#if selectedSession?.control_connected === false}
-    <p class="text-sm text-destructive" role="status">
-      {$t(
+    <ErrorToast message={$t(
         selectedSession.control_disconnected_reason === 'unsupported_protocol_version'
           ? 'chat.controlProtocolMismatch'
           : 'chat.clientDisconnected'
-      )}
-    </p>
+      )} />
   {/if}
   {#if chat.controlDetails?.diagnostic}
     <Alert.Root
@@ -82,10 +81,10 @@
   {#if selectedSession && chat.controlDetails && (selectedSession.capabilities.accept_task || chat.controlDetails.unavailableReason) && (chat.controlDetails.unavailableReason || chat.controlDetails.profile?.error || !chat.sessionSupportsTimeline(selectedSession))}
     <div class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
       {#if chat.controlDetails.unavailableReason}
-        <span class="text-destructive" role="alert">{chat.controlDetails.unavailableReason}</span>
+        <ErrorToast message={chat.controlDetails.unavailableReason} />
       {/if}
       {#if chat.controlDetails.profile?.error}
-        <span class="text-destructive" role="alert">{chat.controlDetails.profile.error}</span>
+        <ErrorToast message={chat.controlDetails.profile.error} />
       {/if}
       {#if !chat.sessionSupportsTimeline(selectedSession)}<span>{$t('chat.historyUnavailable')}</span>{/if}
     </div>
@@ -98,11 +97,7 @@
     </Alert.Root>
   {/if}
   {#if chat.actionError}
-    <Alert.Root variant="destructive" role="alert" class="mx-auto w-full max-w-[760px]">
-      <WarningCircleIcon class="size-4" />
-      <Alert.Title>{$t('chat.actionFailed')}</Alert.Title>
-      <Alert.Description>{chat.actionError}</Alert.Description>
-    </Alert.Root>
+    <ErrorToast message={chat.actionError} />
   {/if}
   <div class="mx-auto min-w-0 w-full max-w-[760px] flex-1">
     <div class="relative flex min-w-0 flex-col rounded-none bg-transparent">
@@ -271,11 +266,7 @@
         {/each}
 
         {#if chat.branchActionError}
-          <Alert.Root variant="destructive" role="alert" class="mx-4 mb-4">
-            <WarningCircleIcon class="size-4" />
-            <Alert.Title>{$t('chat.branchFailed')}</Alert.Title>
-            <Alert.Description>{chat.branchActionError}</Alert.Description>
-          </Alert.Root>
+          <ErrorToast message={chat.branchActionError} />
         {/if}
         <div
           aria-hidden="true"

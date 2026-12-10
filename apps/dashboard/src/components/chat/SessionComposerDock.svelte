@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BoundSchedules from '../../features/schedules/BoundSchedules.svelte'
   import { t } from '$lib/i18n';
   import type { MessageMode, QueuedMessageView, SessionView, WorkspaceGitStatusView } from '../../api/types'
@@ -71,7 +72,7 @@
   <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-t from-surface to-surface/0 backdrop-blur-sm mask-t-from-0%"></div>
   <div class="mx-auto w-full max-w-[760px]">
     {#if compaction?.phase === 'failed'}
-      <p role="alert" class="mb-2 text-xs text-destructive">{compaction.message}</p>
+      <ErrorToast message={compaction.message} />
     {/if}
     <QueuedMessages
       sessionId={session.session_id}

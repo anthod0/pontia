@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t, currentLocale } from '$lib/i18n'
   import { formatRelativeTime } from '$lib/format'
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
@@ -158,9 +160,9 @@
   {/if}
 {/snippet}
 {#if graph.isError}
-  <p role="alert" class="text-destructive">{graph.error.message}</p>
+  <ErrorToast message={graph.error.message} retry={() => graph.refetch()} />
 {:else if !graph.data}
-  <p role="status">{$t('common.loading')}</p>
+  <Skeleton role="status" aria-label={$t('common.loading')} class="h-[clamp(360px,calc(100dvh-10.5rem),1100px)] w-full rounded-panel md:h-[clamp(360px,calc(100dvh-14rem),1100px)]" />
 {:else}
   <div
     class="@container relative isolate h-[clamp(360px,calc(100dvh-10.5rem),1100px)] md:h-[clamp(360px,calc(100dvh-14rem),1100px)] overflow-hidden rounded-panel border"

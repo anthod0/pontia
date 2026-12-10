@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { Skeleton } from '$lib/components/ui/skeleton'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
-  import { toast } from 'svelte-sonner'
+  import { showErrorToast } from '$lib/errorToast'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
   import { FILE_PREVIEW_LIMIT, PREVIEW_TYPES, readPreview } from '$lib/downloads/preview'
@@ -28,6 +30,7 @@
   let url = $state('')
   let content = $state<string | null>(null)
   let error = $state('')
+  let attempt = $state(0)
 
   $effect(() => {
     if (!image) return
@@ -42,6 +45,7 @@
   })
   $effect(() => {
     if (image ? !visible : !open) return
+    void attempt
     const controller = new AbortController()
     const signal = controller.signal
     const raster = image
@@ -68,7 +72,7 @@
     }
   })
   function download() {
-    void access.downloadFile(teamId, file.id).catch(cause => toast.error(String(cause)))
+    void access.downloadFile(teamId, file.id).catch(showErrorToast)
   }
   function openFile() {
     if (small && (image || kind.text)) open = true
@@ -90,9 +94,9 @@
   {#if open}<Dialog.Content class="flex max-h-[85dvh] flex-col sm:max-w-3xl" aria-describedby={undefined}>
     <Dialog.Title class="truncate pr-8">{file.filename}</Dialog.Title>
     <div class="min-h-0 overflow-auto">
-      {#if error}<p role="alert">{error}</p>
+      {#if error}<ErrorToast message={error} retry={() => attempt++} />
       {:else if image && url}<img src={url} alt={file.filename} class="mx-auto max-h-[65dvh] object-contain" />
-      {:else if content === null}<p role="status">Loading preview…</p>
+      {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
       {:else if language === 'markdown'}<MarkdownFilePreview content={content} />
       {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />
       {:else if language === 'html'}<div class="h-[60dvh]"><HtmlFilePreview title={file.filename} text={content} /></div>

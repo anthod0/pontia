@@ -97,7 +97,7 @@ test("a rejected request preserves the command and allows a deliberate retry", a
     .mockResolvedValue({ accepted: true, operation_id: "compact-2" });
   renderChat();
   await fireEvent.click(await screen.findByRole("button", { name: "Compact context" }));
-  await screen.findByRole("alert");
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
   expect(get(chatDraft)).toBe("/compact");
   await fireEvent.click(screen.getByRole("button", { name: "Compact context" }));
   await waitFor(() => expect(get(chatDraft)).toBe(""));
@@ -113,7 +113,12 @@ test("a reported failure permits a new request and survives snapshot reload", as
   await waitFor(() => expect(compact).toHaveBeenCalledOnce());
   report(event("started", "compact-2"));
   report(event("failed", "compact-2"));
-  await screen.findByRole("alert");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining("Provider rejected compaction"),
+      expect.anything(),
+    ),
+  );
   chatDraft.set("/compact");
   expect(await screen.findByRole("button", { name: "Compact context" })).toBeEnabled();
 });

@@ -6,7 +6,7 @@ import type { UploadDraftState } from "$lib/uploads/draft";
 import { findChatCommand, type ChatCommand } from "$lib/chatCommands";
 import type { MessageMode, WorkflowListItemView } from "../../api/types";
 import { useDeviceRuntime } from "../../device/context";
-import { isMobileShell } from "$lib/hooks/shellMode.svelte";
+import { showErrorToast } from "$lib/errorToast";
 import { createQuery } from "@tanstack/svelte-query";
 import { workflowListQuery } from "../workflows/queries";
 import { workflowReferenceMessage } from "../workflows/reference";
@@ -90,10 +90,14 @@ export function createComposer(options: {
   });
   let sentAwaitingCleanup = $state(false);
   let sending = $state(false);
-  let submissionError = $state<string | null>(null);
-  let failedValue = "";
-  let failedMode: MessageMode = "immediate";
+  let failedDraft = $state<string | null>(null);
   const submissionToastId = "composer-submit-error";
+  $effect(() => {
+    if (failedDraft !== null && options.value !== failedDraft) {
+      failedDraft = null;
+      toast.dismiss(submissionToastId);
+    }
+  });
   let mounted = true;
   onDestroy(() => {
     mounted = false;
@@ -164,9 +168,6 @@ export function createComposer(options: {
     options.disabled || options.busy || sending || !attachments.ready,
   );
   const command = $derived(findChatCommand(options.value, options.commands));
-  $effect(() => {
-    if (submissionError && options.value !== failedValue) submissionError = null;
-  });
   const commandArgument = $derived(
     command ? options.value.trim().slice(command.name.length).trim() : "",
   );
@@ -196,7 +197,7 @@ export function createComposer(options: {
     const draft = uploads;
     const sentWorkflowReferences = currentWorkflowReferences;
     sending = true;
-    submissionError = null;
+    failedDraft = null;
     toast.dismiss(submissionToastId);
     try {
       if (!sentAwaitingCleanup) {
@@ -222,24 +223,20 @@ export function createComposer(options: {
       }
     } catch (error) {
       // Sent messages keep their attachments until cleanup succeeds, so the error stays until the user retries.
-      const message = error instanceof Error ? error.message : String(error);
-      if (isMobileShell()) {
-        submissionError = message;
-        failedValue = options.value;
-        failedMode = mode;
-      } else
-        toast.error(message, {
-          id: submissionToastId,
-          duration: Number.POSITIVE_INFINITY,
-          closeButton: true,
-          important: true,
-          action: {
-            label: translate("common.retry"),
-            onClick: (event) => {
-              if (!submit(mode)) event.preventDefault();
-            },
+      if (!mounted) return;
+      failedDraft = options.value;
+      showErrorToast(error, {
+        id: submissionToastId,
+        duration: Number.POSITIVE_INFINITY,
+        closeButton: true,
+        important: true,
+        action: {
+          label: translate("common.retry"),
+          onClick: (event) => {
+            if (!submit(mode)) event.preventDefault();
           },
-        });
+        },
+      });
     } finally {
       sending = false;
     }
@@ -300,15 +297,6 @@ export function createComposer(options: {
     },
     get workflowReferencePulse() {
       return referenceDraft?.pulse ?? null;
-    },
-    get submissionError() {
-      return submissionError;
-    },
-    dismissSubmissionError() {
-      submissionError = null;
-    },
-    retrySubmission() {
-      return submit(failedMode);
     },
     removeWorkflowReference(workflowId: string) {
       if (!sending && !options.busy) referenceDraft?.remove(workflowId);

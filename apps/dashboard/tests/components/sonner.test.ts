@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { toast } from "svelte-sonner";
 import { afterEach, expect, test, vi } from "vitest";
+import ErrorToast from "../../src/lib/components/ErrorToast.svelte";
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 
 const { isMobileShell } = vi.hoisted(() => ({ isMobileShell: vi.fn(() => false) }));
@@ -49,4 +50,17 @@ test("filters mobile confirmations and keeps warnings, errors and actions", asyn
   screen.getByRole("button", { name: "Undo" }).click();
   screen.getByRole("button", { name: "Open" }).click();
   expect(onClick).toHaveBeenCalledTimes(2);
+});
+
+test("coalesces a repeated failure and bounds server diagnostics", async () => {
+  render(Toaster);
+  const message = "接続失敗".repeat(64) + "\nserver traceback";
+  render(ErrorToast, { message });
+  render(ErrorToast, { message });
+  const alert = await screen.findByRole("alert");
+  expect(
+    Array.from(alert.querySelector("[data-title]")!.textContent.trim()).length,
+  ).toBeLessThanOrEqual(36);
+  expect(alert).not.toHaveTextContent("server traceback");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
 });

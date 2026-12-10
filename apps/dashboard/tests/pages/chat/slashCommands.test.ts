@@ -98,7 +98,9 @@ test("failed /rename preserves the full command for retry", async () => {
   mocks.updateSessionTitle.mockRejectedValueOnce(new Error("Rename failed"));
   const selected = renderChat("/rename New title");
   await fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Rename failed");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("Rename failed", expect.anything()),
+  );
   expect(get(chatDraft)).toBe("/rename New title");
   await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
   await waitFor(() => expect(get(chatDraft)).toBe(""));
@@ -118,7 +120,9 @@ test("failed /exit preserves the command for retry and shows the error", async (
   mocks.terminateSession.mockRejectedValueOnce(new Error("Exit request failed"));
   const selected = renderChat("/exit");
   await fireEvent.click(await screen.findByRole("button", { name: "Exit" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Exit request failed");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("Exit request failed", expect.anything()),
+  );
   expect(get(chatDraft)).toBe("/exit");
   expect(screen.getByRole("button", { name: "Exit" })).toBeEnabled();
   await fireEvent.click(screen.getByRole("button", { name: "Exit" }));
@@ -186,7 +190,9 @@ test("failed /archive preserves the command for retry and shows the error", asyn
   mocks.archiveSession.mockRejectedValueOnce(new Error("Archive failed"));
   renderChat("/archive");
   await fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Archive failed");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("Archive failed", expect.anything()),
+  );
   expect(get(chatDraft)).toBe("/archive");
 });
 

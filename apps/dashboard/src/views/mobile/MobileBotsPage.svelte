@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from '../../components/layout/StarPrompt.svelte'
   import { useMobileHeader } from '../../shell/mobile/header'
@@ -89,6 +91,7 @@
     >
   {/if}
 {/snippet}
+{#if directory.error}<ErrorToast message={directory.error.message} retry={directory.retry} />{/if}
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
   {@const count = directory.summaries[i]?.open_todo_count ?? 0}
@@ -152,11 +155,8 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 {:else}
-  {#if directory.error || !directory.bots}
-    <p class="py-6 text-sm text-muted-foreground" role="status">
-      {directory.error?.message ?? $t('common.loading')}
-    </p>
-  {:else}
+  {#if !directory.error && !directory.bots}<LoadingRows avatar />
+  {:else if !directory.error}
     <section class="mx-auto grid max-w-md gap-5 py-4">
       <div class="flex items-center gap-3">
         <PontiaMascot class="size-10 shrink-0" />

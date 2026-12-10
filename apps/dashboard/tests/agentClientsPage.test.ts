@@ -1,3 +1,4 @@
+import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import "./shallowRouting";
 import { testDevice } from "./deviceFixture";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
@@ -544,6 +545,7 @@ test("disable sends only the enabled setting and reset removes the entire select
 });
 
 test("a failed toggle shows the error", async () => {
+  render(Toaster);
   const user = userEvent.setup();
   api.patchAgentClient.mockRejectedValue(new Error("Rejected"));
   render(AgentClientsPage);
@@ -553,14 +555,14 @@ test("a failed toggle shows the error", async () => {
 });
 
 test("a failed load shows the error with a retry", async () => {
+  render(Toaster);
   const user = userEvent.setup();
   api.listAgentClients.mockRejectedValueOnce(new Error("Device is offline"));
   render(AgentClientsPage);
-  const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("Device is offline");
-  await user.click(within(alert).getByRole("button", { name: "Retry" }));
+  await screen.findByText("Device is offline");
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByRole("button", { name: /grok/ })).toBeVisible();
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 test("Grok can be enabled and reset", async () => {

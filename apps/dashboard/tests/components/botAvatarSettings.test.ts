@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -19,6 +20,7 @@ const bot: Bot = {
 };
 
 test("edits an avatar, retains the selection after a failed save, and saves it on retry", async () => {
+  render(Toaster);
   vi.spyOn(testDevice.api, "listBotClients").mockResolvedValue([
     { id: "pi", name: "Pi", client_type: "pi", client_key: "default" },
   ]);

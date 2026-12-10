@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../../device/context';
   import { onMount, tick } from 'svelte'
@@ -392,7 +393,7 @@
     >
       <div bind:this={listbox} id={fileListId} role="listbox" aria-label={$t('files.suggestions')}>
         {#if loading && files.length === 0}
-          <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.searching')}</div>
+          <LoadingRows compact />
         {:else if files.length === 0}
           <div class="px-3 py-2 text-sm text-muted-foreground">{$t('files.noMatches')}</div>
         {:else}

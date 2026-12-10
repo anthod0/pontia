@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
@@ -102,9 +104,9 @@
     {#if !searching}
       <p class="px-2 py-6 text-center text-sm text-muted-foreground">{$t('bots.searchHint')}</p>
     {:else if results.isError && !messages.length}
-      <div role="alert" class="text-sm">{results.error.message} <Button variant="ghost" size="xs" onclick={() => results.refetch()}>{$t('common.retry')}</Button></div>
+      <ErrorToast message={results.error.message} retry={() => results.refetch()} />
     {:else if results.isPending}
-      <p role="status" class="text-sm text-muted-foreground">{$t('common.loading')}</p>
+      <LoadingRows />
     {:else if !messages.length}
       <Empty.Root class="min-h-0 p-6"><Empty.Header>
         <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground">
@@ -163,7 +165,7 @@
     {/if}
     {#if searching && messages.length && results.hasNextPage}
       <div class="flex items-center justify-center gap-2 pt-2 text-sm">
-        {#if results.isFetchNextPageError}<span role="alert">{results.error?.message}</span>{/if}
+        {#if results.isFetchNextPageError}<ErrorToast message={results.error?.message} />{/if}
         <Button variant="outline" size="sm" disabled={results.isFetchingNextPage} onclick={() => results.fetchNextPage()}>{results.isFetchingNextPage ? $t('common.loading') : results.isFetchNextPageError ? $t('common.retry') : $t('common.loadMore')}</Button>
       </div>
     {/if}

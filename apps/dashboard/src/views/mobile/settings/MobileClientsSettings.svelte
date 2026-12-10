@@ -1,9 +1,9 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { t } from '$lib/i18n'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
   import { Button } from '$lib/components/ui/button/index.js'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
@@ -22,9 +22,7 @@
 </script>
 
 {#if settings.error && !settings.loadFailed}
-  <p role="alert" class="mb-4 flex items-center gap-2 text-13 text-destructive">
-    <WarningCircleIcon class="size-4 shrink-0" />{settings.error}
-  </p>
+  <ErrorToast message={settings.error} />
 {/if}
 
 {#if settings.loading}
@@ -37,11 +35,7 @@
     {/each}
   </div>
 {:else if settings.loadFailed}
-  <div role="alert" class="flex items-center gap-2 text-13 text-destructive">
-    <WarningCircleIcon class="size-4 shrink-0" />
-    <span class="min-w-0 flex-1">{settings.error}</span>
-    <Button variant="ghost" class="-mr-3 h-9 px-3 text-sm" onclick={settings.refresh}>{$t('common.retry')}</Button>
-  </div>
+  <ErrorToast message={settings.error} retry={settings.loadFailed ? settings.refresh : undefined} />
 {:else}
   <p class="mb-6 text-13 leading-[1.45] text-muted-foreground">{$t('clients.pageDescription')}</p>
   <nav aria-label={$t('clients.title')}>
@@ -100,9 +94,7 @@
     onclick={settings.refresh}
     ><ArrowClockwiseIcon class={settings.refreshing ? 'animate-spin' : undefined} /></Button
   >{/snippet}
-{#snippet detail()}{#if settings.error}<p role="alert" class="mb-3 text-13 text-destructive">
-      {settings.error}
-    </p>{/if}{#if settings.selected}{#key settings.selected.id}<ClientSettingsGroups
+{#snippet detail()}{#if settings.error}<ErrorToast message={settings.error} />{/if}{#if settings.selected}{#key settings.selected.id}<ClientSettingsGroups
       {settings}
       client={settings.selected}
       mobile

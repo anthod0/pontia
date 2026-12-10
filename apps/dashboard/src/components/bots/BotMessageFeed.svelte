@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { tick, untrack, type Snippet } from 'svelte'
   import { get } from 'svelte/store'
   import { createVirtualizer } from '@tanstack/svelte-virtual'
@@ -180,7 +181,7 @@
     <div class="relative w-full" style:height={`${totalSize}px`}>
       {#if timeline.before}
         <div bind:clientHeight={headerHeight} class="absolute top-1 left-0 flex w-full items-center justify-center gap-2 text-sm">
-          {#if timeline.historyError}<span role="alert">{timeline.historyError}</span>{/if}
+          {#if timeline.historyError}<ErrorToast message={timeline.historyError} />{/if}
           <Button variant="ghost" size="sm" disabled={timeline.loadingOlder} onclick={() => timeline.loadOlder()}>
             {timeline.loadingOlder ? $t('chat.loadingEarlier') : timeline.historyError ? $t('common.retry') : $t('common.loadMore')}
           </Button>

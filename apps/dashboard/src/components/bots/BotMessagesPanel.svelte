@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import type { Snippet } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
@@ -58,7 +60,7 @@
   </div>
   <Tabs.Content value="todo">
     {#if todos.error}
-      <p role="alert">{todos.error.message} <Button variant="ghost" size="xs" onclick={() => todos.refetch()}>{$t('common.retry')}</Button></p>
+      <ErrorToast message={todos.error.message} retry={() => todos.refetch()} />
     {:else if todos.data}
       {#if todos.data.open.length}{@render pending(todos.data.open, !scope)}
       {:else}<Empty.Root class="min-h-0 p-6"><Empty.Header>
@@ -70,12 +72,12 @@
           <ResolvedTodos groups={[{bot, items: todos.data.recently_resolved}]} onjump={(_, item) => onjump(item)} oncontext={(_, item) => oncontext(item.id)} onreopen={(_, item) => onreopen(item.id)} />
         </ResolvedTodoSection>
       {/if}
-    {:else}<p role="status">{$t('common.loading')}</p>{/if}
+    {:else}<LoadingRows />{/if}
   </Tabs.Content>
   <Tabs.Content value="bookmarks">
     {#if bookmarks.error}
-      <p role="alert">{bookmarks.error.message} <Button variant="ghost" size="xs" onclick={() => bookmarks.refetch()}>{$t('common.retry')}</Button></p>
-    {:else if !items}<p role="status">{$t('common.loading')}</p>
+      <ErrorToast message={bookmarks.error.message} retry={() => bookmarks.refetch()} />
+    {:else if !items}<LoadingRows />
     {:else if items.length}
       <BotBookmarks {bot} {items} showTopics={!scope} {mobile} onjump={item => onjump(item, true)} onremove={remove} />
     {:else}

@@ -167,7 +167,7 @@
             if (screens.at(-1) === screen) stack.back(() => openTopic(topic, view.jump))
           }} />
       {/if}
-    {:else}<p role="status">Loading team…</p>{/if}
+    {:else}{@render channelListSkeleton('channel')}{/if}
   </MobileLayer>
 {/each}
 

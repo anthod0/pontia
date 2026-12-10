@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import "../shallowRouting";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -301,6 +302,7 @@ test("requires confirmation before discarding an unstaged file and updates the l
 });
 
 test("keeps the commit draft after failure and sends one stage-all commit while pending", async () => {
+  render(Toaster);
   const file = { ...changes.files[0]!, group: "unstaged" as const };
   vi.mocked(testDevice.api.getWorkspaceGitChanges).mockResolvedValue({ ...changes, files: [file] });
   const status = {
@@ -326,7 +328,7 @@ test("keeps the commit draft after failure and sends one stage-all commit while 
   await fireEvent.input(input, { target: { value: "Save work" } });
   expect(input).toHaveAttribute("aria-invalid", "false");
   await fireEvent.click(commit);
-  await waitFor(() => expect(within(panel).getByText("Git identity missing")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("Git identity missing")).toBeInTheDocument());
   expect(input).toHaveValue("Save work");
   await fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
   expect(commit).toBeDisabled();
@@ -341,6 +343,7 @@ test("keeps the commit draft after failure and sends one stage-all commit while 
 });
 
 test("stops sync at a rejected fast-forward and keeps the failure dismissible", async () => {
+  render(Toaster);
   const status = { ...(await testDevice.api.refreshWorkspaceGitStatus("workspace-1")), behind: 1 };
   vi.mocked(testDevice.api.refreshWorkspaceGitStatus).mockResolvedValue(status);
   vi.mocked(testDevice.api.getWorkspaceGitChanges).mockResolvedValue({
@@ -355,11 +358,11 @@ test("stops sync at a rejected fast-forward and keeps the failure dismissible", 
   render(BotChatPreviewHarness, { botId: bot.bot_id });
   const panel = await openGitTab();
   await fireEvent.click(await within(panel).findByRole("button", { name: /Sync Changes/ }));
-  const error = await within(panel).findByRole("alert");
-  expect(error).toHaveTextContent("fatal: Not possible to fast-forward, aborting.");
+  const reason = await screen.findByText("fatal: Not possible to fast-forward, aborting.");
+  const error = reason.closest<HTMLElement>('[role="alert"]')!;
   expect(write).toHaveBeenCalledExactlyOnceWith("workspace-1", { action: "pull" });
-  await fireEvent.click(within(error).getByRole("button", { name: "Close" }));
-  expect(error).not.toBeInTheDocument();
+  await fireEvent.click(within(error).getByRole("button", { name: "Close notification" }));
+  await waitFor(() => expect(error).not.toBeInTheDocument());
 });
 
 test("syncs an incoming change before pushing and hides the primary action when up to date", async () => {

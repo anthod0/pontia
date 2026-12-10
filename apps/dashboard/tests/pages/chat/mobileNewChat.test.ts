@@ -51,7 +51,7 @@ test("keeps per-client picks within the sheet and submits only the confirmed sel
   }
 });
 
-test("keeps a rejected prompt in place and retries from the inline error", async () => {
+test("keeps a rejected prompt in place and retries after a failure", async () => {
   const user = userEvent.setup();
   mocks.createSession.mockRejectedValueOnce(new Error("Device is offline"));
   render(NewChatPage);
@@ -60,10 +60,11 @@ test("keeps a rejected prompt in place and retries from the inline error", async
   await user.type(editor, "Review changes");
   await user.click(screen.getByRole("button", { name: "Send" }));
 
-  const alert = await screen.findByRole("alert");
-  expect(alert).toBeVisible();
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("Device is offline", expect.anything()),
+  );
   expect(editor).toHaveTextContent("Review changes");
 
-  await user.click(within(alert).getByRole("button", { name: "Retry" }));
+  await user.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(2));
 });

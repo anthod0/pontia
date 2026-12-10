@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -170,6 +171,7 @@ test("opens the client picker without submitting the Bot form on mobile", async 
 });
 
 test("retries a failed catalog request and requires an available model before saving", async () => {
+  render(Toaster);
   vi.mocked(testDevice.api.listAgentClientModels)
     .mockRejectedValueOnce(new Error("Offline"))
     .mockResolvedValueOnce({

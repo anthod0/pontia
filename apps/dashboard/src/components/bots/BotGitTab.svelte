@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import FolderSimpleIcon from 'phosphor-svelte/lib/FolderSimpleIcon'
@@ -67,7 +68,7 @@
       </GitPanel>
     {/key}
   {:else if workspacesQuery.isError}
-    <div role="alert" class="p-3 text-sm">{$t('workspaces.loadFailedMessage')} <Button variant="ghost" size="xs" onclick={() => workspacesQuery.refetch()}>{$t('common.retry')}</Button></div>
+    <ErrorToast message={$t('workspaces.loadFailedMessage')} retry={() => workspacesQuery.refetch()} />
   {:else if !workspacesQuery.data}
     <div role="status" aria-label={$t('common.loading')} class="space-y-2 p-3">
       {#each [0, 1, 2] as index (index)}<Skeleton class="h-14 rounded-item" />{/each}

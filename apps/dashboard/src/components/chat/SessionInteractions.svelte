@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import CaretDown from 'phosphor-svelte/lib/CaretDownIcon'
@@ -40,7 +41,7 @@
   })
 </script>
 
-{#if mobile && model.error}<p role="alert" class="text-13 text-destructive">{model.error}</p>{/if}
+{#if mobile && model.error}<ErrorToast message={model.error} />{/if}
 {#if item}
   <div
     class={[

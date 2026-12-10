@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { onDestroy, untrack } from 'svelte'
   import { t } from '$lib/i18n'
@@ -67,10 +69,10 @@
     onclick={() => browser.refreshAll()}><ArrowClockwiseIcon /></Button
   >{/snippet}
 {#if browser.browserLoadError}
-  <p role="alert">{browser.browserLoadError.message}</p>
+  <ErrorToast message={browser.browserLoadError.message} />
   <Button onclick={() => browser.refreshAll()}>{$t('common.retry')}</Button>
 {:else if browser.workspacesLoading || browser.rootsQuery.isPending}
-  <p role="status">{$t('workspaces.loadingBrowser')}</p>
+  <LoadingRows />
 {:else}
   {#if !browser.workspaceRoots.length}<p class="py-3">{$t('workspaces.noRoots')}<br />{$t('workspaces.runPrefix')} <code>pontia init</code> {$t('workspaces.initSuffix')}</p>{/if}
   <nav class="mb-3 flex gap-5 overflow-x-auto border-b" aria-label={$t('workspaces.browserLocations')}>
@@ -90,7 +92,7 @@
         onclick={() => browser.openRoot(root.root_id)}>{root.label}</button
       >{/each}
   </nav>
-  {#if browser.actionError}<p role="alert" class="text-destructive">{browser.actionError}</p>{/if}
+  {#if browser.actionError}<ErrorToast message={browser.actionError} />{/if}
   {#if browser.view === 'active'}
     {#each browser.activeWorkspaces.filter((workspace) => workspace.availability.status === 'available') as workspace (workspace.workspace_id)}
       {@const location = browser.workspaceLocation(workspace)}
@@ -188,7 +190,7 @@
           ><EyeIcon /></button
         >
       </div>
-      {#if browser.entriesQuery.isError}<p role="alert">{browser.entriesQuery.error.message}</p>
+      {#if browser.entriesQuery.isError}<ErrorToast message={browser.entriesQuery.error.message} />
         <Button onclick={() => browser.retryDirectory()}>{$t('common.retry')}</Button>
       {:else if browser.listing}
         {#each browser.listing.warnings as warning (warning)}<p>{warning}</p>{/each}
@@ -215,7 +217,7 @@
             >{$t(browser.currentWorkspace ? 'workspaces.deactivateCurrent' : 'workspaces.activateCurrent')}</Button
           >
         </div>
-      {:else}<p role="status">{$t('common.loading')}</p>{/if}
+      {:else}<LoadingRows />{/if}
     </div>
   {/if}
 {/if}

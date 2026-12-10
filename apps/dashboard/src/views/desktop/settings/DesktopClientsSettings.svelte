@@ -1,7 +1,7 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t } from '$lib/i18n'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
   import { Button } from '$lib/components/ui/button/index.js'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
@@ -26,13 +26,7 @@
   </div>
 
   {#if settings.error}
-    <div role="alert" class="mb-6 flex items-center gap-2 text-sm text-destructive">
-      <WarningCircleIcon class="size-4 shrink-0" />
-      <span class="min-w-0 flex-1">{settings.error}</span>
-      {#if settings.loadFailed}<Button variant="ghost" size="sm" class="-mr-2.5" onclick={settings.refresh}
-          >{$t('common.retry')}</Button
-        >{/if}
-    </div>
+    <ErrorToast message={settings.error} retry={settings.loadFailed ? settings.refresh : undefined} />
   {/if}
 
   {#if settings.loading}

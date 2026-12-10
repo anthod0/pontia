@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import AboutLinks from '../../components/settings/AboutLinks.svelte'
   import { statusLabel } from '$lib/i18n/status';
   import { t } from '$lib/i18n';
@@ -104,7 +105,7 @@
           <span class="text-muted-foreground">{$t('connection.cursor')}</span>
           <span class="max-w-48 truncate" title={$dashboardStreamCursor ?? ''}>{$dashboardStreamCursor ?? '—'}</span>
         </div>
-        {#if $lastConnectionError}<p class="rounded-item bg-destructive/10 p-2 text-destructive">{$lastConnectionError}</p>{/if}
+        {#if $lastConnectionError}<ErrorToast message={$lastConnectionError} />{/if}
         <div class="flex flex-wrap gap-2 pt-2">
           <Button variant="outline" onclick={reconnect} disabled={!$token.trim()}>{$t('connection.reconnect')}</Button>
           <Button variant="ghost" onclick={stopEventStream}>{$t('connection.disconnect')}</Button>

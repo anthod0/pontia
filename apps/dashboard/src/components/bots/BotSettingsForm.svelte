@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { currentLocale, t } from '$lib/i18n'
@@ -42,7 +44,7 @@
   let effortUnavailable = $state(false)
   let modelAvailable = $state(false)
   let clientId = $state('')
-  let error = $state('')
+
   const selected = $derived(clients.data?.find((client) => client.id === clientId))
 
   $effect(() => {
@@ -57,7 +59,7 @@
     event.preventDefault()
     if (!selected || !name.trim() || !modelAvailable || effortUnavailable || saving) return
     saving = true
-    error = ''
+
     try {
       const input = {
         name: name.trim(),
@@ -75,7 +77,7 @@
       void device.queryClient.invalidateQueries({ queryKey: ['bots'] })
       onsaved(saved)
     } catch (failure) {
-      error = failure instanceof Error ? failure.message : String(failure)
+      showErrorToast(failure)
     } finally {
       saving = false
     }
@@ -104,9 +106,9 @@
       reasoningEffort = ''
       effortUnavailable = false
       modelAvailable = false
-    }} disabled={saving || clientOnboarding?.probing || !clients.data?.length}
+    }} disabled={saving || clientOnboarding?.probing || (!clients.isPending && !clients.data?.length)}
       label={$t('clients.agentClient')} triggerClass="w-full" id={`${id}-client`}
-      options={clients.data ?? []} keyOf={client => client.id} labelOf={client => client.name}>
+      loading={clients.isPending} options={clients.data ?? []} keyOf={client => client.id} labelOf={client => client.name}>
       {#snippet trigger()}
         <span class="flex min-w-0 items-center gap-2">
           {#if selected}<ClientIcon clientType={selected.client_type} clientKey={selected.client_key} class="size-4 text-foreground" />{/if}
@@ -118,7 +120,7 @@
         {client.name}
       {/snippet}
     </ResponsiveSelect>
-    {#if clients.isError}<p class="text-sm text-destructive" role="alert">{clients.error.message}</p>
+    {#if clients.isError}<ErrorToast message={clients.error.message} retry={() => clients.refetch()} />
     {:else if clients.data?.length === 0}<p class="text-sm text-muted-foreground">{$t('bots.noClients')}</p>{/if}
   </div>
   <div class="grid gap-2">
@@ -132,7 +134,6 @@
       <ModelSelectPlaceholder id={`${id}-model`} label={$t('model.choose')} />
     {/if}
   </div>
-  {#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
   <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
     {#if oncancel}<Button variant="outline" type="button" disabled={saving} onclick={oncancel}>{$t('common.cancel')}</Button>{/if}
     <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable}>

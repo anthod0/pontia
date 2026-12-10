@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -129,6 +130,7 @@ test("deleting a Bot other than the open one stays on the current page", async (
 });
 
 test("a rejected deletion keeps the dialog open with the reason", async () => {
+  render(Toaster);
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([bot("doomed")]);
   vi.spyOn(testDevice.api, "getBotDeletionBlockers").mockResolvedValue({
     running: false,

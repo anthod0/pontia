@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
@@ -441,7 +442,7 @@
       <Dialog.Footer class="border-t px-5 py-4 sm:justify-end"><Button variant={reason === 'unknown' ? 'default' : 'ghost'} onclick={dismiss}>{$t('onboarding.clients.skip')}</Button></Dialog.Footer>
     {:else if view === 'flow' && selected}
       <Dialog.Header class="border-b px-5 py-4 text-left"><div class="flex items-center gap-3"><Button variant="ghost" size="icon-sm" aria-label={$t('common.back')} onclick={() => { view = 'pick'; error = '' }}><CaretLeftIcon /></Button><ClientIcon clientType={selected.client_type} clientKey={selected.client_key} class="size-7" /><div><Dialog.Title>{$t('onboarding.clients.flow.title', { name: selected.name })}</Dialog.Title><Dialog.Description>{selectedAuth?.methods.length ? $t('onboarding.clients.login.web') : $t('onboarding.clients.login.terminal')}</Dialog.Description></div></div></Dialog.Header>
-      <div class="min-h-0 overflow-y-auto px-5 py-4"><p class="mb-5 text-sm text-muted-foreground">{$t('onboarding.clients.flow.lead', { name: selected.name, device: deviceName })}</p><OnboardingSteps {steps} label={$t('onboarding.clients.progress')} />{#if error}<p class="mt-4 text-sm text-destructive" role="alert">{error}</p>{/if}</div>
+      <div class="min-h-0 overflow-y-auto px-5 py-4"><p class="mb-5 text-sm text-muted-foreground">{$t('onboarding.clients.flow.lead', { name: selected.name, device: deviceName })}</p><OnboardingSteps {steps} label={$t('onboarding.clients.progress')} />{#if error}<ErrorToast message={error} />{/if}</div>
       <Dialog.Footer class="flex-col-reverse gap-2 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><Button variant="ghost" onclick={dismiss}>{$t('onboarding.clients.skip')}</Button><div class="flex gap-2">
         {#if currentStep === 0}<Button disabled={!preferredMethod || installing} onclick={runInstall}>{#if installing}<CircleNotchIcon data-icon="inline-start" class="animate-spin" />{:else}<DownloadSimpleIcon data-icon="inline-start" />{/if}{$t('onboarding.clients.action.install')}</Button>
         {:else if currentStep === 1 && selectedAuth?.methods.length}<Button disabled={authLoading || (loginSession !== null && !['failed', 'cancelled', 'timed_out'].includes(loginSession.state))} onclick={runLogin}><KeyIcon data-icon="inline-start" />{loginSession?.state === 'failed' || loginSession?.state === 'timed_out' ? $t('onboarding.clients.login.retry') : $t('onboarding.clients.action.login')}</Button>

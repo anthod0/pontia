@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BoundSchedules from '../../../features/schedules/BoundSchedules.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { onMount } from 'svelte'
@@ -72,7 +73,7 @@
       busyMessageId={chat.queueActionMessageId}
       onCancel={chat.cancelQueueMessage}
     />
-    {#if chat.selectedCompaction?.phase === 'failed'}<p role="alert">{chat.selectedCompaction.message}</p>{/if}
+    {#if chat.selectedCompaction?.phase === 'failed'}<ErrorToast message={chat.selectedCompaction.message} />{/if}
     <div class="flex items-center">
       <BoundSchedules mobile sessionId={session.session_id} />
       <MobileSessionMetaStrip

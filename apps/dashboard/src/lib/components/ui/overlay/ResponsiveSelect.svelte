@@ -1,4 +1,5 @@
 <script lang="ts" generics="T">
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import type { Snippet } from 'svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
@@ -14,7 +15,7 @@
   const t = useTranslator()
 
   let { value = $bindable(), onValueChange, options, keyOf, labelOf, disabledOption, groupOf, label, id, title,
-    disabled = false, triggerClass, contentClass, itemClass, side, align, trigger, option }: {
+    loading = false, disabled = false, triggerClass, contentClass, itemClass, side, align, trigger, option }: {
     value?: string
     onValueChange?: (value: string) => void
     options: readonly T[]
@@ -25,6 +26,7 @@
     label: string
     id?: string
     title?: string
+    loading?: boolean
     disabled?: boolean
     triggerClass?: string
     contentClass?: string
@@ -70,7 +72,7 @@
             {#if value === keyOf(item)}<CheckIcon class="ml-auto size-5 shrink-0 text-primary" />{/if}
           </button>
         {:else}
-          {#if search}<p role="status" class="p-2 text-muted-foreground">{$t('common.noMatchingOptions')}</p>{/if}
+          {#if loading}<LoadingRows compact />{:else if search}<p role="status" class="p-2 text-muted-foreground">{$t('common.noMatchingOptions')}</p>{/if}
         {/each}
       </div>
     </BottomSheet>
@@ -79,7 +81,7 @@
   <Select.Root type="single" bind:value {onValueChange} {disabled}>
     <Select.Trigger {id} {title} aria-label={label} class={triggerClass}>{@render trigger()}</Select.Trigger>
     <Select.Content {align} {side} class={contentClass}>
-      {#if groupOf}
+      {#if loading}<LoadingRows compact />{:else if groupOf}
         {#each new Set(options.map(groupOf)) as group (group)}
           <Select.Group>
             {#if group}<Select.GroupHeading>{group}</Select.GroupHeading>{/if}

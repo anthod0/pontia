@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BotTopicCapsule from '../../../components/bots/BotTopicCapsule.svelte'
   import { useTopBarTopic } from '../../../components/layout/topBarAction'
   import { t } from '$lib/i18n'
@@ -48,10 +49,7 @@
   {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
 {#snippet refreshFailure()}
-  <div class="flex items-center justify-center gap-2 text-sm" role="alert">
-    {timeline.refreshError}
-    <Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
-  </div>
+  <ErrorToast message={timeline.refreshError} /><Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
 {/snippet}
 
 {#if timeline.bot}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import { onMount } from 'svelte'
   import { useDeviceRuntime } from '../../device/context'
   import { agentClientDetailCache, type AgentClientDetailCache } from '../../features/settings/agentClientDetailCache'
@@ -59,16 +60,16 @@
       client.client_key === 'antigravity')
   )
   let upgradeOpen = $state(false)
-  let upgradeError = $state('')
+
   const upgradeMethod = $derived(preferredInstallMethod(client))
 
   async function upgrade() {
-    upgradeError = ''
+
     try {
       await settings.upgrade(client)
       upgradeOpen = false
     } catch (cause) {
-      upgradeError = cause instanceof Error ? cause.message : String(cause)
+      showErrorToast(cause)
     }
   }
 
@@ -219,7 +220,7 @@
           </Item.Content>
           <Item.Actions>
             {#if client.upgrade.supported && client.update_check.status === 'update_available'}
-              <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading || settings.setupLoading} onclick={() => { upgradeError = ''; upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
+              <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading || settings.setupLoading} onclick={() => { upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
             {/if}
           </Item.Actions>
         </Item.Root>
@@ -385,7 +386,6 @@
       <p class="text-sm">{$t('clients.upgrade.sessions', { count: client.upgrade.active_session_count })}</p>
       <p class="text-sm text-muted-foreground">{$t('clients.upgrade.restartNotice')}</p>
     {/if}
-    {#if upgradeError}<p role="alert" class="text-sm text-destructive">{upgradeError}</p>{/if}
     <Dialog.Footer>
       <Button variant="outline" onclick={() => (upgradeOpen = false)}>{$t('common.cancel')}</Button>
       <Button disabled={settings.operationBusy || !client.upgrade.supported} onclick={upgrade}>{$t('clients.upgrade.title')}</Button>

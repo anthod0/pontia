@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
   import { t } from '$lib/i18n';
@@ -218,7 +219,7 @@
                 {#if titleLength > 60}<span class="block text-xs">{$t('botTopics.titleLimit', { count: titleLength })}</span>{/if}
               </div>
             </Button>
-            {#if createError}<div role="alert" class="px-3 pb-2 text-xs text-destructive">{createError}</div>{/if}
+            {#if createError}<ErrorToast message={createError} />{/if}
           </div>
         {:else if !matches.length}
           <div class="px-3 py-2 text-sm text-muted-foreground">{$t('common.noMatchingOptions')}</div>

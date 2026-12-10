@@ -170,7 +170,9 @@ test("reports a rejected reasoning effort slash command and preserves it for ret
   await userEvent.type(input, "/reasoning high");
   await fireEvent.click(await screen.findByRole("button", { name: "Change reasoning effort" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("control unavailable");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("control unavailable", expect.anything()),
+  );
   expect(input).toHaveTextContent("/reasoning high");
   expect(screen.getByRole("button", { name: "Change reasoning effort" })).toBeEnabled();
 });
@@ -841,7 +843,9 @@ test("keeps a busy edit open when interrupting the active Turn fails", async () 
   );
   await user.click(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Interrupt failed");
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith("Interrupt failed", expect.anything()),
+  );
   expect(mocks.submitBranchReplay).not.toHaveBeenCalled();
   expect(screen.getByRole("textbox", { name: "Edit historical message" })).toHaveValue(
     "Completed historical input",
@@ -992,8 +996,11 @@ test("presents branch submission errors and keeps editing available for correcti
   await user.click(await screen.findByRole("button", { name: "Edit message: Original question" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Target Turn can no longer be resolved",
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Target Turn can no longer be resolved",
+      expect.anything(),
+    ),
   );
   expect(screen.getByRole("textbox", { name: "Edit historical message" })).toHaveValue(
     "Original question",
@@ -3264,7 +3271,7 @@ test("refreshes independent control health and disables input without ending an 
       expect(screen.queryByRole("button", { name: "Interrupt agent" })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toBeVisible();
+    expect(mocks.toastError).toHaveBeenCalled();
     expect(mocks.sessionDetail.get()?.turns[0].state).toBe("running");
     view.unmount();
   } finally {

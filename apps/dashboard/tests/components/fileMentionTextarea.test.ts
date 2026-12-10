@@ -94,7 +94,7 @@ test("shows loading and empty states while searching", async () => {
   editor.focus();
   await userEvent.keyboard("@");
 
-  expect(await screen.findByText("Searching files…")).toBeInTheDocument();
+  expect(await screen.findByRole("status")).toBeInTheDocument();
   resolveSearch?.({ files: [], truncated: false, warnings: [] });
   expect(await screen.findByText("No matching files")).toBeInTheDocument();
 });

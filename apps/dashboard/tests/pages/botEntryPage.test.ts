@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -52,6 +53,7 @@ test("shows the Bot chat skeleton while the Bot list loads", () => {
 });
 
 test("creates the first Bot from client and model and opens it on the selected device", async () => {
+  render(Toaster);
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
   const save = vi
     .spyOn(testDevice.api, "saveBot")
@@ -89,14 +91,15 @@ test("creates the first Bot from client and model and opens it on the selected d
 });
 
 test("retries a failed Bot list before deciding whether to show setup", async () => {
+  render(Toaster);
   vi.spyOn(testDevice.api, "listBots")
     .mockRejectedValueOnce(new Error("Offline"))
     .mockResolvedValue([first]);
   testDevice.queryClient.setQueryDefaults(["bots"], { retry: false });
   render(BotEntryPage);
-  await screen.findByRole("alert");
+  const retry = await screen.findByRole("button", { name: "Retry" });
   expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await fireEvent.click(retry);
   await waitFor(() =>
     expect(goto).toHaveBeenCalledWith("/dashboard/bots/first", { replaceState: true }),
   );

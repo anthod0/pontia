@@ -6,7 +6,7 @@
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
-  import { Skeleton } from '$lib/components/ui/skeleton/index.js'
+  import GitDiffSkeleton from './GitDiffSkeleton.svelte'
   import { highlightCodeLines } from '$lib/components/ai-elements/message/markdownHighlighter'
   import { textFileLanguage } from '$lib/downloads/textPreview'
   import type { GitDiffLine } from '../../../api/types'
@@ -23,7 +23,6 @@
     onretry: () => void
   } = $props()
 
-  const skeletonLines = [42, 68, 55, 0, 74, 61, 83, 36, 0, 58, 70, 47]
   const highlighted = $derived(diff ? highlightDiff(diff) : null)
   const words = $derived(diff ? wordHighlights(diff.hunks) : new Map())
 
@@ -58,11 +57,7 @@
       </Empty.Content>
     </Empty.Root>
   {:else if !diff}
-    <div role="status" aria-label={$t('git.loadingDiff')} class="space-y-2.5 p-4">
-      {#each skeletonLines as width, index (index)}
-        <Skeleton class="h-3 rounded-tooltip" style="width: {width}%; {width ? '' : 'visibility: hidden'}" />
-      {/each}
-    </div>
+    <GitDiffSkeleton />
   {:else if diff.binary}
     <Empty.Root class="min-h-0 p-8">
       <Empty.Header>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { untrack } from 'svelte'
   import { t, type MessageKey } from '$lib/i18n'
@@ -54,7 +55,7 @@
   let idEdited = $state(!!untrack(() => startDraft))
   let copied = $state(false)
   let errors = $state<AgentProfileDraftErrors>({})
-  let error = $state('')
+
   let effortUnavailable = $state(false)
   let modelAvailable = $state(false)
   const selectedClient = $derived(clients.find((client) => client.client_type === draft.client_type && client.client_key === draft.client_key))
@@ -161,7 +162,7 @@
   async function save(event: SubmitEvent) {
     event.preventDefault()
     if (saving || resolvingTemplate || effortUnavailable) return
-    error = ''
+
     const result = buildAgentProfileInput(draft, { creating: !profile })
     errors = result.ok ? {} : result.errors
     if (!result.ok) return
@@ -174,7 +175,7 @@
     try {
       onsaved(await (profile ? updateProfile : createProfile).mutateAsync(result.input))
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      showErrorToast(cause)
     } finally {
       saving = false
     }
@@ -312,8 +313,6 @@
   {#if botName}
     <details open={!!errors.system_prompt}><summary class="cursor-pointer py-2 text-sm">{$t('profiles.systemPrompt')} <small class="text-muted-foreground">{$t('bots.profileHint.promptCollapsed')}</small></summary>{@render prompt()}</details>
   {:else}{@render prompt()}{/if}
-
-  {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
   <div class="profile-actions flex flex-wrap justify-end gap-2">
     {#if onedit}<Button type="button" variant="link" class="mr-auto px-0 max-md:order-last max-md:w-full" disabled={saving || resolvingTemplate || !applied} onclick={() => onedit?.($state.snapshot(draft))}>{$t('bots.profileHint.editInSettings')} ↗</Button>{/if}
     {#if profile && ondelete}

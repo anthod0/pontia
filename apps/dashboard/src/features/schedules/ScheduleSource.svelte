@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import Clock from 'phosphor-svelte/lib/ClockCountdownIcon'
   import { t, currentLocale } from '$lib/i18n'
@@ -38,5 +39,5 @@
       {$t('schedule.manage')}
     </button>
   {:else if query.data === null}<span>{$t('schedule.removed')}</span>{/if}
-  {#if query.error}<span role="alert" class="text-destructive">{query.error.message}</span>{/if}
+  {#if query.error}<ErrorToast message={query.error.message} retry={() => query.refetch()} />{/if}
 </div>

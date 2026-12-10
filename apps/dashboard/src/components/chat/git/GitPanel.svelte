@@ -4,7 +4,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import { MediaQuery } from 'svelte/reactivity'
   import * as Tooltip from '$lib/components/ui/tooltip'
-  import type { MessageKey } from '$lib/i18n'
+  import { showErrorToast } from '$lib/errorToast'
   import GitMoreActions from './GitMoreActions.svelte'
   import GitCommitBox from './GitCommitBox.svelte'
   import GitActionIcon from './GitActionIcon.svelte'
@@ -99,7 +99,6 @@
 
   let message = $state('')
   let pending = $state<GitWriteOperation['action'] | 'sync' | null>(null)
-  let failure = $state<{ title: MessageKey; detail: string } | null>(null)
   let discardPaths = $state<string[] | null>(null)
   let discardAll = $state(false)
   let destroyed = false
@@ -122,7 +121,6 @@
   async function write(operation: GitWriteOperation | { action: 'sync' }) {
     if (busy) return
     pending = operation.action
-    failure = null
     try {
       if (operation.action === 'sync') {
         const push = !!status?.ahead
@@ -137,7 +135,7 @@
         else git.diff = null
       }
     } catch (error) {
-      failure = { title: titles[operation.action], detail: error instanceof Error ? error.message : String(error) }
+      if (!destroyed) showErrorToast(error instanceof Error ? error : $t(titles[operation.action]))
     } finally {
       pending = null
     }
@@ -311,8 +309,8 @@
   <div bind:this={scrollRoot} class="min-h-0 flex-1 overflow-auto overscroll-contain pb-3 max-lg:pb-6">
     {#if changes?.repo_root}
       <GitCommitBox dirty={!!changes.files.length} {conflicted} branch={branchName} ahead={status?.upstream ? status.ahead : 0}
-        behind={status?.upstream ? status.behind : 0} touch={touch.current} {pending} {busy} {failure} bind:message
-        dismiss={() => failure = null} commit={() => write({ action: 'commit', body: { message, stage_all: !staged } })} sync={() => write({ action: 'sync' })} />
+        behind={status?.upstream ? status.behind : 0} touch={touch.current} {pending} {busy} bind:message
+        commit={() => write({ action: 'commit', body: { message, stage_all: !staged } })} sync={() => write({ action: 'sync' })} />
     {/if}
     <GitSection kind="changes" title={$t('git.changesView')} count={changes?.files.length ? changes.total : undefined}
       description={changes && !changes.files.length ? $t('git.noChanges') : undefined} open={git.changesOpen}

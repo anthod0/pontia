@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { toast } from 'svelte-sonner'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import * as Tabs from '$lib/components/ui/tabs'
@@ -76,7 +78,7 @@
     open={() => (workspaceOpen = true)}
   />
   <Tabs.Content value={scope} class="pb-16 text-base">
-    {#if sessions.query.error}<p role="alert">{sessions.query.error.message}</p>{/if}
+    {#if sessions.query.error}<ErrorToast message={sessions.query.error.message} retry={() => sessions.query.refetch()} />{/if}
     {#each sessions.list as session, i (session.session_id)}
       {@const status = session.workspace_id ? $statuses[session.workspace_id] : undefined}
       {#if scope !== 'pinned' && session.pinned_at && i === 0}<h2 class="py-2 text-sm text-muted-foreground">
@@ -123,12 +125,10 @@
           </MobileSessionActionItems>
         {/snippet}
       </MobileSessionRow>
-    {:else}{#if !sessions.query.error}
+    {:else}{#if sessions.query.isPending}<LoadingRows avatar />{:else if !sessions.query.error}
         <p role="status" class="py-8 text-center text-muted-foreground">
           {$t(
-            sessions.query.isPending
-              ? 'common.loading'
-              : scope === 'archived'
+            scope === 'archived'
                 ? 'sessions.noArchived'
                 : scope === 'active'
                   ? 'sessions.noActive'

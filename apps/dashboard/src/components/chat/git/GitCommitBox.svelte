@@ -2,16 +2,13 @@
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
-  import XIcon from 'phosphor-svelte/lib/XIcon'
   import { Button } from '$lib/components/ui/button'
   import { Textarea } from '$lib/components/ui/textarea'
-  import { t, type MessageKey } from '$lib/i18n'
+  import { t } from '$lib/i18n'
 
-  let { dirty, conflicted, branch, ahead, behind, touch, busy, pending, failure, dismiss, message = $bindable(), commit, sync }: {
+  let { dirty, conflicted, branch, ahead, behind, touch, busy, pending, message = $bindable(), commit, sync }: {
     dirty: boolean; conflicted: boolean; branch: string; ahead: number; behind: number
     touch: boolean; busy: boolean; pending: string | null
-    failure: { title: MessageKey; detail: string } | null; dismiss: () => void
     message: string; commit: () => void; sync: () => void
   } = $props()
   let input = $state<HTMLTextAreaElement | null>(null)
@@ -31,9 +28,8 @@
   }
 </script>
 
-{#if show || failure}
+{#if show}
   <div class="git-commit-box px-2 pt-2 pb-1.5 touch-target:pt-3 touch-target:pb-2.5">
-    {#if show}
       <Textarea bind:ref={input} bind:value={message} rows={1} disabled={busy}
         aria-label={$t('git.commitMessage')} aria-invalid={invalid}
         placeholder={conflicted ? $t('git.resolveConflictsFirst') : touch ? $t('git.commitMessage') : $t('git.commitPlaceholder', { branch, shortcut: mac ? '⌘↵' : 'Ctrl↵' })}
@@ -46,14 +42,6 @@
         {:else if committing}<CheckIcon class="size-3.5" />{$t('git.commit')}
         {:else}<ArrowsClockwiseIcon class="size-3.5" />{$t('git.sync')}<span class="font-mono text-xs opacity-85">{[behind && `↓${behind}`, ahead && `↑${ahead}`].filter(Boolean).join(' ')}</span>{/if}
       </Button>
-    {/if}
-    {#if failure}
-      <div role="alert" class="mt-1.5 flex items-start gap-1.5 text-destructive">
-        <WarningCircleIcon class="mt-px size-3.5 shrink-0" />
-        <div class="min-w-0 flex-1"><div class="text-xs font-medium">{$t(failure.title)}</div><div class="font-mono text-11 whitespace-pre-wrap break-words text-muted-foreground">{failure.detail}</div></div>
-        <Button variant="ghost" size="icon-circle-xs" class="size-5 min-h-0! min-w-0!" onclick={dismiss} aria-label={$t('common.close')}><XIcon /></Button>
-      </div>
-    {/if}
   </div>
 {/if}
 

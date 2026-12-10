@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t, currentLocale } from '$lib/i18n'
   import { Switch } from '$lib/components/ui/switch'
   import type { Schedule, ScheduleRun } from '../../api/types'
@@ -46,5 +47,5 @@
       {$t('schedule.manage')}
     </button>
   </div>
-  {#if action.error}<p role="alert" class="text-destructive">{action.error.message}</p>{/if}
+  {#if action.error}<ErrorToast message={action.error.message} />{/if}
 </section>

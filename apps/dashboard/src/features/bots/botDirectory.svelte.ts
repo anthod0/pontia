@@ -94,6 +94,10 @@ export function createBotDirectory(
     move(source: string, target: string, after: boolean) {
       if (ordered) device.botOrder.move(ordered, source, target, after);
     },
+    retry() {
+      if (bots.error) void bots.refetch();
+      for (const summary of summaries) if (summary.error) void summary.refetch();
+    },
     reload,
   };
 }

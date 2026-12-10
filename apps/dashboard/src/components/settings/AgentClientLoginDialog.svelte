@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { onDestroy } from 'svelte'
   import { t } from '$lib/i18n'
@@ -39,7 +40,7 @@
   let loginFields = $state<Record<string, string>>({})
   let sessionFields = $state<Record<string, string>>({})
   let session = $state<AgentClientAuthSession | null>(null)
-  let error = $state('')
+
   let streamController = $state<AbortController | null>(null)
   let finishing = $state(false)
   let authorizationCode = $state('')
@@ -60,7 +61,7 @@
     loginFields = agentClientLoginFields(client, preferred)
     sessionFields = {}
     session = null
-    error = ''
+
     finishing = false
     authorizationCode = ''
   })
@@ -96,7 +97,7 @@
 
   async function startLogin() {
     if (!method || running) return
-    error = ''
+
     try {
       const fields = Object.fromEntries(
         method.start_fields.map((field) => [field.name, loginFields[field.name] ?? '']),
@@ -132,7 +133,7 @@
       }
     } catch (cause) {
       if (!streamController?.signal.aborted) {
-        error = cause instanceof Error ? cause.message : String(cause)
+        showErrorToast(cause)
       }
     } finally {
       streamController = null
@@ -141,7 +142,7 @@
 
   async function submitInput() {
     if (!session || (session.step.type !== 'await_input' && session.step.type !== 'browser_redirect')) return
-    error = ''
+
     try {
       session = await device.api.submitAgentClientLoginInput(
         client,
@@ -154,7 +155,7 @@
         await finishLogin()
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      showErrorToast(cause)
     }
   }
 
@@ -239,7 +240,6 @@
           {/each}
         {/if}
       {/if}
-      {#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
     </div>
 
     <Dialog.Footer>

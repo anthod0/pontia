@@ -27,11 +27,12 @@ const goto = vi.hoisted(() =>
   }),
 );
 vi.mock("$app/navigation", () => ({ goto }));
+const getCoworkEnabled = vi.hoisted(() => vi.fn(async () => true));
 const redirectToSignIn = vi.hoisted(() => vi.fn());
 vi.mock("../../src/modes/public/signInRedirect", () => ({ redirectToSignIn }));
 vi.mock("../../src/modes/public/remote-access", async () => ({
   ...(await import("../../src/modes/public/remote-access/remoteAccess")),
-  getCoworkEnabled: async () => true,
+  getCoworkEnabled,
   deviceListCache: {
     read: () => fixture.remote.deviceListCache.read(),
     save: (listing) => fixture.remote.deviceListCache.save(listing),
@@ -863,4 +864,11 @@ test("the teams route opens with only an offline device whose setting is unknown
   render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
   await waitFor(() => expect(fixture.connect).toHaveBeenCalled());
   expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
+});
+
+test("retries a failed Team access check and opens the requested route", async () => {
+  getCoworkEnabled.mockRejectedValueOnce(new Error("Offline"));
+  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Dashboard content")).toBeVisible();
 });

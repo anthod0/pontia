@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import * as Sheet from '$lib/components/ui/sheet'
   import MobileBotSheet from './MobileBotSheet.svelte'
@@ -42,11 +43,9 @@
   import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
-  import XIcon from 'phosphor-svelte/lib/XIcon'
   let { chat }: { chat: BotChatController } = $props()
   const timeline = $derived(chat.timeline)
   const device = useDeviceRuntime()
@@ -275,14 +274,6 @@
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
-      {#if chat.actionError}
-        <div role="alert" class="mx-4 mb-1 flex items-center gap-2 rounded-item border border-destructive/30 bg-destructive/10 px-3 py-2 text-13 text-destructive">
-          <WarningCircleIcon class="size-4 shrink-0" weight="fill" />
-          <span class="min-w-0 flex-1 break-words">{chat.actionError.message}</span>
-          <button class="min-h-11 shrink-0 px-2 font-medium" onclick={chat.actionError.retry}>{$t('common.retry')}</button>
-          <button class="grid size-11 shrink-0 place-items-center" aria-label={$t('common.close')} onclick={chat.dismissActionError}><XIcon class="size-4" /></button>
-        </div>
-      {/if}
       {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
@@ -314,9 +305,6 @@
     <MobileBotTodoSheet bind:list bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}
-    <div role="alert">
-      {timeline.refreshError}
-      <button class="min-h-11" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</button>
-    </div>
+    <ErrorToast message={timeline.refreshError} retry={() => timeline.refresh(true)} />
   {:else}<MobileBotChatSkeleton />{/if}
 </section>

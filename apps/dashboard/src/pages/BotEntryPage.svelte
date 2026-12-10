@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
@@ -30,7 +31,7 @@
 {:else}
 <section class="mx-auto flex min-h-[calc(100svh-5.5rem)] max-w-md flex-col justify-center gap-6 py-8 md:min-h-[calc(100svh-6.5rem)]">
   {#if bots.isError}
-    <p role="alert" class="text-sm text-destructive">{bots.error.message}</p>
+    <ErrorToast message={bots.error.message} />
     <Button variant="outline" onclick={() => void bots.refetch()}>{$t('common.retry')}</Button>
   {:else}
     <div class="flex items-center gap-3">

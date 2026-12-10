@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -13,7 +14,6 @@
   import StarIcon from 'phosphor-svelte/lib/StarIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
-  import XIcon from 'phosphor-svelte/lib/XIcon'
   import { Button, type ButtonVariant } from '$lib/components/ui/button/index.js'
   import * as Empty from '$lib/components/ui/empty/index.js'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
@@ -188,19 +188,7 @@
     </Tooltip.Provider>
 
     {#if browser.actionError}
-      <div class="flex items-center gap-2 border-b px-3 py-1.5 text-xs text-destructive" role="alert">
-        <WarningCircleIcon class="size-3.5 shrink-0" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate" title={browser.actionError}>{browser.actionError}</span>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          class="text-muted-foreground"
-          aria-label={$t('common.dismissError')}
-          onclick={() => {
-            browser.actionError = null
-          }}><XIcon /></Button
-        >
-      </div>
+      <ErrorToast message={browser.actionError} />
     {/if}
 
     <div class="flex min-h-0 h-[30rem] flex-row">

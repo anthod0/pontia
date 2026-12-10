@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { navigate, routeParam } from '$lib/navigation'
@@ -28,7 +30,6 @@
   const blocked = $derived(!blockers.data || blockers.data.running || blockers.data.helpers.length > 0)
   const last = $derived(bots.data?.length === 1)
   let deleting = $state(false)
-  let error = $state('')
 
   async function remove() {
     // Removing the Bot from the cache unmounts the dialogs that render this one, so read props first.
@@ -36,11 +37,11 @@
     const done = ondone
     const viewing = routeParam('bots') === id
     deleting = true
-    error = ''
+
     try {
       await device.api.deleteBot(id)
     } catch (failure) {
-      error = failure instanceof Error ? failure.message : String(failure)
+      showErrorToast(failure)
       deleting = false
       void blockers.refetch()
       return
@@ -73,7 +74,7 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     {#if blockers.isError}
-      <p role="alert" class="text-sm text-destructive">{blockers.error.message}</p>
+      <ErrorToast message={blockers.error.message} retry={() => blockers.refetch()} />
     {:else if blockers.data?.running}
       <p role="alert" class="text-sm text-destructive">{$t('bots.deleteRunning')}</p>
     {/if}
@@ -91,7 +92,6 @@
         </ul>
       </div>
     {/if}
-    {#if error}<p role="alert" class="text-sm text-destructive break-words">{error}</p>{/if}
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={deleting}>{$t('common.cancel')}</AlertDialog.Cancel>
       <Button variant="destructive" disabled={blocked || deleting} onclick={() => void remove()}>

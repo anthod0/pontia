@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../device/context';
   import FunnelIcon from 'phosphor-svelte/lib/FunnelIcon'
@@ -46,10 +48,10 @@
       {/each}
     </DropdownMenu.RadioGroup>
     {#if workspacesQuery.error}
-      <p role="alert" class="px-2 py-1 text-xs text-destructive">{$t('workspaces.loadFailedMessage')}</p>
+      <ErrorToast message={$t('workspaces.loadFailedMessage')} />
       <DropdownMenu.Item onclick={() => void workspacesQuery.refetch()}>{$t('common.retry')}</DropdownMenu.Item>
     {:else if workspacesQuery.isPending}
-      <p role="status" class="px-2 py-1 text-xs text-muted-foreground">{$t('workspaces.loading')}</p>
+      <LoadingRows compact />
     {:else if !workspacesQuery.data?.length}
       <p class="px-2 py-1 text-xs text-muted-foreground">{$t('workspaces.empty')}</p>
     {/if}

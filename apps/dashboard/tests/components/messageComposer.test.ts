@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -505,6 +506,7 @@ test("selects an exact topic ahead of partial matches and trims the title", asyn
 });
 
 test("retries the last option after failure and consumes repeated Enter during creation", async () => {
+  render(Toaster);
   const pending = Promise.withResolvers<string>();
   const onCreateTopic = vi
     .fn()

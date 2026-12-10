@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
@@ -199,10 +200,7 @@
     {#if mobile}
       <div aria-hidden="true" class="h-[var(--mobile-header-h,60px)]" bind:clientHeight={topInset}></div>
     {/if}
-    {#if detail.query.error}<p role="alert">
-        {detail.query.error.message}
-        <Button variant="ghost" onclick={() => detail.query.refetch()}>{$t('common.retry')}</Button>
-      </p>{/if}
+    {#if detail.query.error}<ErrorToast message={detail.query.error.message} retry={() => detail.query.refetch()} />{/if}
     {#if topic && rows.length === 0}
       <p class="py-8 text-center text-sm text-muted-foreground">{$t('botTopics.emptyDetail')}</p>
     {:else if topic}

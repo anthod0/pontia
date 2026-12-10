@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { page } from '$app/state'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
@@ -42,8 +44,8 @@
       <small class="hidden text-muted-foreground lg:block">{$t('schedule.hint')}</small>
     </div>
   {/if}
-  {#if schedules.error}<p role="alert" class="py-2 text-destructive">{schedules.error.message}</p>{/if}
-  {#if schedules.isPending}<p class="py-5">{$t('common.loading')}</p>
+  {#if schedules.error}<ErrorToast message={schedules.error.message} retry={() => schedules.refetch()} />{/if}
+  {#if schedules.isPending}<LoadingRows trailing />
   {:else}
     {#each rows.filter( (s) => (detail ? s.schedule_id === selected : filter === 'all' || s.enabled === (filter === 'enabled')) ) as task (task.schedule_id)}
       <ScheduleRow

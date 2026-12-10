@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t } from '$lib/i18n'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import { useDeviceRuntime } from '../../device/context'
@@ -16,7 +17,7 @@
 
   const device = useDeviceRuntime()
   let urls = $state<Record<string, string | null>>({})
-  let errors = $state<Record<string, string>>({})
+  let errors = $state<Record<string, { message: string; retryable: boolean }>>({})
   const requested = new Set<string>()
   const images = $derived(files.map(file => ({ name: file.name, src: urls[file.path] ?? null })))
   const active = $derived(files[index])
@@ -30,13 +31,16 @@
     if (requested.has(file.path)) return
     requested.add(file.path)
     void device.previews.imageUrl(sessionId, file.path).then(url => {
+      delete errors[file.path]
       urls[file.path] = url
-      if (!url) errors[file.path] = $t('files.previewNotImage')
+      if (!url) errors[file.path] = { message: $t('files.previewNotImage'), retryable: false }
     }).catch(cause => {
       requested.delete(file.path)
-      errors[file.path] = cause instanceof ApiError && cause.status === 404
-        ? $t('files.missing')
-        : cause instanceof Error ? cause.message : String(cause)
+      const missing = cause instanceof ApiError && cause.status === 404
+      errors[file.path] = {
+        message: missing ? $t('files.missing') : cause instanceof Error ? cause.message : String(cause),
+        retryable: !missing,
+      }
     })
   }
 </script>
@@ -44,7 +48,11 @@
 {#if active}
   <ImageLightbox bind:open bind:index {images} label={$t('files.sharedImage')}>
     {#if errors[active.path]}
-      <p role="alert" class="max-w-md break-words">{errors[active.path]}</p>
+      {#if !errors[active.path].retryable}
+        <p role="alert" class="max-w-md break-words">{errors[active.path].message}</p>
+      {:else}
+        <ErrorToast message={errors[active.path].message} retry={() => { delete errors[active.path]; load(active) }} />
+      {/if}
     {:else}
       <CircleNotchIcon class="size-6 animate-spin" role="status" aria-label={$t('files.loadingPreview')} />
     {/if}

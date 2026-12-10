@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -35,7 +36,7 @@
             placeholder={browser.renamingWorkspace.display_path}
           />
           <p class="text-xs text-muted-foreground">{$t('workspaces.clearNameHint')}</p>
-          {#if browser.renameError}<p class="text-xs text-destructive" role="alert">{browser.renameError}</p>{/if}
+          {#if browser.renameError}<ErrorToast message={browser.renameError} />{/if}
         </div>
         <Dialog.Footer class="mt-5">
           <Button

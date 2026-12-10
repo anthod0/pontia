@@ -1,3 +1,4 @@
+import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import "../shallowRouting";
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -173,12 +174,13 @@ test("allows archived and pinned sessions to be viewed separately", async () => 
   );
 });
 
-test("shows the sessions loading failure without an empty state", () => {
+test("shows the sessions loading failure without an empty state", async () => {
+  render(Toaster);
   mocks.error.set("Failed to load");
 
   render(SessionsPage);
 
-  expect(screen.getByRole("alert")).toHaveTextContent("Failed to load");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load");
   expect(screen.queryByText("No sessions")).not.toBeInTheDocument();
 });
 

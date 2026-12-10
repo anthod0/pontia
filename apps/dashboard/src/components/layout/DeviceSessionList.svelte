@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { sessionClientKey } from '../../clients'
   import { statusLabel } from '$lib/i18n/status';
   import { t } from '$lib/i18n';
@@ -302,12 +303,8 @@
         {#if refreshError}
           {#if emptyFailure}
             <Sidebar.MenuItem>
-              <div role="alert" class="grid gap-2 rounded-item border bg-surface p-3">
-                <div class="flex items-center gap-2 text-13 font-semibold text-heading">
-                  <WarningCircleIcon class="size-4 shrink-0 text-destructive" />
-                  {$t('sessions.loadFailed')}
-                </div>
-                <p class="line-clamp-2 wrap-anywhere text-xs text-muted-foreground">{refreshError.message}</p>
+              <div class="px-2 py-1">
+                <ErrorToast message={refreshError.message} />
                 <Button variant="outline" size="sm" class="w-full" disabled={overviewQuery.isFetching}
                   aria-busy={overviewQuery.isFetching} onclick={() => retryEmptyList(refreshError!)}>
                   {#if overviewQuery.isFetching}

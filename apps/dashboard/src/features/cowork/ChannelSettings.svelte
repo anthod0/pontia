@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import CrownIcon from 'phosphor-svelte/lib/CrownIcon'
@@ -41,25 +42,25 @@
   const dirty = $derived(name.trim() !== channel.name || topic !== (channel.topic ?? ''))
   let busy = $state(false)
   let confirming = $state(false)
-  let error = $state('')
+
   const canSave = $derived(!busy && dirty && !!name.trim() && name.length <= 100)
 
   function discard() {
     draftName = undefined
     draftTopic = undefined
-    error = ''
+
   }
   async function save(event: SubmitEvent) {
     event.preventDefault()
     if (!canSave) return
     busy = true
-    error = ''
+
     try {
       const updated = await api.editChannel(team.id, channel.id, { name: name.trim(), topic })
       onUpdated(updated)
       discard()
     } catch (cause) {
-      error = String(cause)
+      showErrorToast(cause)
     } finally {
       busy = false
     }
@@ -67,13 +68,13 @@
   async function archive() {
     if (busy) return
     busy = true
-    error = ''
+
     try {
       await api.archiveChannel(team.id, channel.id)
       if (mobile && stack && confirming) stack.back(onArchived)
       else onArchived()
     } catch (cause) {
-      error = String(cause)
+      showErrorToast(cause)
     } finally {
       busy = false
     }
@@ -139,7 +140,6 @@
       </div>
     {/if}
   </form>
-  {#if error && !(mobile && confirming)}<p role="alert" class="mt-3 text-sm">{error}</p>{/if}
 {/snippet}
 
 {#snippet consequences()}
@@ -170,7 +170,6 @@
       <BottomSheet dismiss={() => (confirming = false)} showCloseButton={false} aria-describedby={undefined}>
         <Sheet.Title>Archive {displayName}?</Sheet.Title>
         {@render consequences()}
-        {#if error}<p role="alert">{error}</p>{/if}
         <Button
           class="mb-2 h-11 bg-destructive text-white hover:bg-destructive/90"
           variant="destructive"

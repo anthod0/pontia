@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t } from '$lib/i18n'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import type { DeviceRuntime } from '../../../device/runtime'
@@ -38,7 +39,4 @@
     })
   }}
 />
-{#if statusError}<div role="alert" class="absolute inset-x-3 top-14 z-10 flex items-center gap-2 rounded-item border border-destructive/30 bg-background px-3 py-2 text-13 text-destructive">
-    <span class="min-w-0 flex-1 break-words">{statusError.message}</span>
-    <button class="min-h-11 shrink-0 font-medium" onclick={() => { statusError = undefined; void panel?.refresh() }}>{$t('common.retry')}</button>
-  </div>{/if}
+{#if statusError}<ErrorToast message={statusError.message} retry={() => { statusError = undefined; void panel?.refresh() }} />{/if}

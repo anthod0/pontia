@@ -54,11 +54,12 @@ test("retries a failed download and saves it successfully", async () => {
     .mockResolvedValueOnce(new Response("archive"));
   render(SharedFilesHarness, { paths: [path] });
   await fireEvent.click(screen.getByRole("button", { name: `Download ${name}` }));
-  expect(await screen.findByRole("alert")).toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("button", { name: `Retry download of ${name}` }));
+  await fireEvent.click(await screen.findByRole("button", { name: `Retry download of ${name}` }));
   await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1));
   expect(get(downloads)).toEqual([]);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: `Retry download of ${name}` }),
+  ).not.toBeInTheDocument();
 });
 
 test("marks a file deleted after it was shown as unavailable", async () => {

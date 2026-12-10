@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import ChoiceCard from '$lib/components/ChoiceCard.svelte'
   import { tick } from 'svelte'
   import { t } from '$lib/i18n'
@@ -40,7 +41,7 @@
   let cancelOpen = $state(false)
   let selectedMethodId = $state('')
   let submitting = $state(false)
-  let submitError = $state('')
+
   let outputNode = $state<HTMLElement | null>(null)
   let following = $state(true)
   const copyFeedback = createCopyFeedback()
@@ -89,19 +90,19 @@
 
   function openConfirmation(method: AgentClientInstallMethod | null = preferred) {
     selectedMethodId = method?.ready ? method.id : (methods.find((entry) => entry.ready)?.id ?? '')
-    submitError = ''
+
     confirmOpen = true
   }
 
   async function submit() {
     if (!selectedMethod?.ready) return
     submitting = true
-    submitError = ''
+
     try {
       await settings.install(client, selectedMethod)
       confirmOpen = false
     } catch (cause) {
-      submitError = cause instanceof Error ? cause.message : String(cause)
+      showErrorToast(cause)
     } finally {
       submitting = false
     }
@@ -288,7 +289,6 @@
         </ul>
       </div>
     {/if}
-    {#if submitError}<p role="alert" class="text-sm text-destructive">{submitError}</p>{/if}
     <Dialog.Footer class="max-sm:flex-col-reverse">
       <Button variant="outline" disabled={submitting} onclick={() => (confirmOpen = false)}>{$t('common.cancel')}</Button>
       <Button autofocus disabled={!selectedMethod?.ready || submitting} onclick={submit}>{#if submitting}<CircleNotchIcon data-icon="inline-start" class="animate-spin" />{/if}{$t('clients.install.action')}</Button>

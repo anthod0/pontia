@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showErrorToast } from '$lib/errorToast'
   import { untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { toast } from 'svelte-sonner'
@@ -36,7 +37,7 @@
   let trigger: HTMLButtonElement
   let formContainer: HTMLDivElement
   let asking = $state(false)
-  let askError = $state('')
+
   function dismiss(key: string) {
     writeStored(key, '1')
     hidden = true
@@ -49,14 +50,12 @@
   async function ask() {
     if (asking) return
     asking = true
-    askError = ''
+
     try {
       await chat.post($t('bots.profileHint.askMessage'), null)
       dismiss(botKey)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      if (isMobileShell()) askError = message
-      else toast.error(message, { duration: 6000 })
+      showErrorToast(error)
     } finally {
       asking = false
     }
@@ -99,7 +98,6 @@
       {/each}
       <button class="inline-flex h-8 shrink-0 items-center gap-1 rounded-chip border border-dashed px-3 text-xs hover:bg-muted max-md:min-h-11" onclick={() => navigate(path)}>{$t('bots.profileHint.allTemplates')}<ArrowRightIcon class="size-3"/></button>
     </div>
-    {#if askError}<p role="alert" class="col-span-full text-13 text-destructive">{askError}</p>{/if}
   </section>
 {/if}
 
