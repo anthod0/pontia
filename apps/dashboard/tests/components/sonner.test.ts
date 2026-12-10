@@ -57,10 +57,10 @@ test("coalesces a repeated failure and bounds server diagnostics", async () => {
   const message = "接続失敗".repeat(64) + "\nserver traceback";
   render(ErrorToast, { message });
   render(ErrorToast, { message });
-  const alert = await screen.findByRole("alert");
-  expect(
-    Array.from(alert.querySelector("[data-title]")!.textContent.trim()).length,
-  ).toBeLessThanOrEqual(36);
+  const title = await screen.findByText(/^接続失敗/);
+  const alert = title.closest('[role="alert"]');
+  expect(alert).toBeInTheDocument();
+  expect(Array.from(title.textContent.trim()).length).toBeLessThanOrEqual(36);
   expect(alert).not.toHaveTextContent("server traceback");
-  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getAllByText(/^接続失敗/)).toHaveLength(1);
 });
