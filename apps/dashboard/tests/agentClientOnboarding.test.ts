@@ -309,21 +309,19 @@ describe("the onboarding dialog", () => {
       sequence: 2,
       step: { type: "succeeded" as const, status: auth("authenticated", [method]) },
     };
-    const encoder = new TextEncoder();
+    const deviceCode = {
+      ...starting,
+      state: "awaiting_user" as const,
+      step: {
+        type: "device_code" as const,
+        user_code: "ABCD-EFGH",
+        verification_url: "https://example.test/device",
+      },
+    };
     const actions = callbacks();
-    actions.startLogin.mockResolvedValue(starting);
-    actions.streamLogin.mockResolvedValue(
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(
-              encoder.encode(`event: terminal\ndata: ${JSON.stringify(succeeded)}\n\n`),
-            );
-            controller.close();
-          },
-        }),
-      ),
-    );
+    actions.startLogin.mockResolvedValue(deviceCode);
+    const stream = Promise.withResolvers<Response>();
+    actions.streamLogin.mockReturnValue(stream.promise);
     render(AgentClientOnboardingDialog, {
       open: true,
       deviceName: "My Device",
@@ -341,6 +339,17 @@ describe("the onboarding dialog", () => {
         region: "us-east-1",
       }),
     );
+    await user.click(await screen.findByRole("link", { name: "Open sign-in page" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByText("ABCD-EFGH")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await navigator.clipboard.readText()).toBe("ABCD-EFGH");
+    expect(screen.getByRole("link", { name: "Open sign-in page" })).toHaveAttribute(
+      "href",
+      deviceCode.step.verification_url,
+    );
+    stream.resolve(new Response(`event: terminal\ndata: ${JSON.stringify(succeeded)}\n\n`));
     expect(await screen.findByRole("button", { name: "Enable" })).toBeEnabled();
   });
 

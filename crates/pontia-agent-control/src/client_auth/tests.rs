@@ -397,6 +397,7 @@ async fn completed_login_refreshes_status_and_clears_the_model_catalog() {
     assert!(fixture.mock.sink().emit(AuthFlowUpdate::Completed).await);
     let completing = events.recv().await.unwrap();
     assert_eq!(completing.state, AuthSessionState::Completing);
+    assert_eq!(completing.step, session.step);
     let terminal = events.recv().await.unwrap();
     assert_eq!(terminal.state, AuthSessionState::Succeeded);
     assert!(terminal.sequence > completing.sequence);

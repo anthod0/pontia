@@ -76,11 +76,17 @@
   let installing = $state(false)
   let enabling = $state(false)
   let authLoading = $state(false)
-  let loginSession = $state<AgentClientAuthSession | null>(null)
+  let loginSessions = $state<Record<string, AgentClientAuthSession>>({})
+  const loginSession = $derived(selectedId ? loginSessions[selectedId] ?? null : null)
   let selectedMethodId = $state('')
   let loginFields = $state<Record<string, string>>({})
   let authorizationCode = $state('')
   let sessionFields = $state<Record<string, string>>({})
+  $effect(() => {
+    if (loginSession?.step.type === 'await_input') {
+      sessionFields = Object.fromEntries(loginSession.step.fields.map(field => [field.name, field.default_value ?? '']))
+    }
+  })
   let installExpanded = $state(false)
   let error = $state('')
   const mobile = new IsMobile()
@@ -163,7 +169,6 @@
     selectedId = client.id
     error = ''
     authorizationCode = ''
-    loginSession = null
     view = 'flow'
     const known = authById[client.id]
     if (known) prepareLogin(known)
@@ -221,6 +226,13 @@
     }
   }
 
+  function updateSession(clientId: string, snapshot: AgentClientAuthSession) {
+    const current = loginSessions[clientId]
+    if (current?.session_id === snapshot.session_id && snapshot.sequence >= current.sequence) {
+      loginSessions[clientId] = snapshot
+    }
+  }
+
   async function runLogin() {
     const client = selected
     const method = managedMethod
@@ -231,16 +243,18 @@
       rememberKiroIamStartUrl(client, method, fields)
       authorizationCode = ''
       let session = await startLogin(client, method.id, fields)
-      if (selectedId === client.id) loginSession = session
+      loginSessions[client.id] = session
       if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
         const controller = new AbortController()
         const response = await streamLogin(client, session.session_id, controller.signal)
         await readSseFrames(response.body!, frame => {
           session = JSON.parse(frame.data) as AgentClientAuthSession
-          if (session.step.type === 'await_input') sessionFields = Object.fromEntries(session.step.fields.map(field => [field.name, field.default_value ?? '']))
-          if (selectedId === client.id) loginSession = session
+          updateSession(client.id, session)
         })
-        if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) session = await getLogin(client, session.session_id)
+        if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
+          session = await getLogin(client, session.session_id)
+          updateSession(client.id, session)
+        }
       }
       if (session.state === 'succeeded' && session.step.type === 'succeeded') {
         authById[client.id] = session.step.status
@@ -261,7 +275,7 @@
     try {
       const updated = await submitLoginInput(client, session.session_id, input)
       if (loginSession?.session_id !== session.session_id) return
-      if (updated.sequence >= loginSession.sequence) loginSession = updated
+      updateSession(client.id, updated)
       authorizationCode = ''
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -272,7 +286,7 @@
     const session = loginSession
     const client = localClients.find(entry => entry.client_type === session?.client_type && entry.client_key === session.client_key)
     if (!session || !client) return
-    loginSession = await cancelLogin(client, session.session_id)
+    updateSession(client.id, await cancelLogin(client, session.session_id))
   }
 
   function confirmTerminal() {

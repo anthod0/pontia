@@ -416,7 +416,7 @@ test("interactive login input refreshes the account when the input completes the
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-test("an online login exposes device-code instructions while the session is active", async () => {
+test("device-code instructions survive an account refresh after opening the verification page", async () => {
   const user = userEvent.setup();
   const client = {
     ...pi,
@@ -427,6 +427,11 @@ test("an online login exposes device-code instructions while the session is acti
   };
   api.listAgentClients.mockResolvedValue([client]);
   api.getAgentClientAuth.mockResolvedValue(clientAuth("unauthenticated"));
+  const first = render(AgentClientsPage);
+  await screen.findByRole("button", { name: "Sign in" });
+  first.unmount();
+  const refresh = Promise.withResolvers<ReturnType<typeof clientAuth>>();
+  api.getAgentClientAuth.mockReturnValueOnce(refresh.promise);
   api.startAgentClientLogin.mockResolvedValue({
     session_id: "login-1",
     client_type: "codex",
@@ -450,6 +455,13 @@ test("an online login exposes device-code instructions while the session is acti
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign in" }));
 
   expect(await screen.findByText("ABCD-EFGH")).toBeVisible();
+  const link = screen.getByRole("link", { name: "Open sign-in page" });
+  await user.click(link);
+  refresh.resolve(clientAuth("unauthenticated", { methods: [], active_session_id: "login-1" }));
+  await refresh.promise;
+  await user.click(screen.getByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toBe("ABCD-EFGH");
+  expect(screen.getByText("ABCD-EFGH")).toBeVisible();
   expect(screen.getByRole("link", { name: "Open sign-in page" })).toHaveAttribute(
     "href",
     "https://example.test/device",

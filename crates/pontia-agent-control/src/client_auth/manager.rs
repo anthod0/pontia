@@ -565,12 +565,13 @@ impl ClientAuthService {
             else {
                 return;
             };
-            entry.update(
-                AuthSessionState::Completing,
-                AuthStep::Completing {
+            let step = match &entry.snapshot.step {
+                step @ AuthStep::DeviceCode { .. } => step.clone(),
+                _ => AuthStep::Completing {
                     message: Some("Verifying authentication status".into()),
                 },
-            );
+            };
+            entry.update(AuthSessionState::Completing, step);
             (
                 entry.snapshot.client_type.clone(),
                 entry.snapshot.client_key.clone(),

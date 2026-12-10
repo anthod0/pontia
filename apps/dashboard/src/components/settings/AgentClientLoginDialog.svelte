@@ -1,7 +1,7 @@
 <script lang="ts">
   import { showErrorToast } from '$lib/errorToast'
   import ChoiceCard from '$lib/components/ChoiceCard.svelte'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
   import * as Dialog from '$lib/components/ui/dialog/index.js'
@@ -55,7 +55,10 @@
   )
 
   $effect(() => {
-    if (!open) return
+    if (open) untrack(resetLogin)
+  })
+
+  function resetLogin() {
     const preferred = auth.methods.find((entry) => entry.recommended) ?? auth.methods[0]
     selectedMethodId = preferred?.id ?? ''
     loginFields = agentClientLoginFields(client, preferred)
@@ -64,7 +67,7 @@
 
     finishing = false
     authorizationCode = ''
-  })
+  }
 
   onDestroy(() => streamController?.abort())
 

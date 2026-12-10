@@ -142,6 +142,6 @@
   {/if}
 </Item.Root>
 
-{#if auth && auth.methods.length}
+{#if auth && (loginOpen || auth.methods.length)}
   <AgentClientLoginDialog bind:open={loginOpen} {client} {auth} onSignedIn={accountChanged} />
 {/if}
