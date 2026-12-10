@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.16] - 2026-12-10
+
+### Changed
+
+- Expand a tool call in a Dashboard Session to inspect command output, read code with line numbers, or open a web search result. File edits show which lines the client replaced.
+- Bot message menus use distinct icons for marking a message as a todo and marking it done. Hovering over a quote highlights the arrow back to the original message.
+- The Cloud homepage demo includes more Bots and Sessions. Its Workflow list scrolls within the sidebar, and its Context and Workflow icons match the Dashboard.
+- The macOS installer displays a Pontia-branded background.
+- Device tunnel logs show why a connection ended and how long the device will wait before reconnecting.
+
 ## [0.11.15] - 2026-12-09
 
 ### Added
@@ -1823,6 +1833,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.16]: https://github.com/anthod0/pontia/compare/v0.11.15...v0.11.16
 [0.11.15]: https://github.com/anthod0/pontia/compare/v0.11.14...v0.11.15
 [0.11.14]: https://github.com/anthod0/pontia/compare/v0.11.13...v0.11.14
 [0.11.13]: https://github.com/anthod0/pontia/compare/v0.11.12...v0.11.13
