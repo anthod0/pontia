@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Pontia is installed</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 13px/1.45 -apple-system, sans-serif; margin: 12px 16px; }
+    h1 { font-size: 19px; margin: 0 0 8px; }
+    h2 { font-size: 14px; margin: 14px 0 4px; }
+    p { margin: 4px 0; }
+    code { font: 12px Menlo, monospace; }
+    a { color: #0066b8; }
+    @media (prefers-color-scheme: dark) { a { color: #80c4ff; } }
+  </style>
+</head>
+<body>
+  <h1>Pontia is installed</h1>
+  <p>The background service is installed for your account and starts automatically. On first install, approve this device in the browser window that opens.</p>
+  <p>Open the <a href="https://app.pontia.dev">Dashboard</a>. To return later, open <code>/Applications/Pontia.app</code> in Finder.</p>
+  <h2>Troubleshooting</h2>
+  <p>In a new Terminal window, run <code>pontia up</code> to start the service. If the approval page didn’t open, run <code>pontia login --open</code>.</p>
+  <p>Run <code>pontia doctor</code> for diagnostics. The installation log is at <code>~/Library/Logs/Pontia/install.log</code>.</p>
+  <h2>Uninstall</h2>
+  <p>Run <code>/Library/Pontia/uninstall.sh</code> from your account. Add <code>--purge</code> to also delete <code>~/.pontia</code>, including credentials and session history.</p>
+</body>
+</html>

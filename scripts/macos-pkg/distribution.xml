@@ -6,7 +6,7 @@
     <volume-check><allowed-os-versions><os-version min="13.5"/></allowed-os-versions></volume-check>
     <background file="pontia.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
     <background-darkAqua file="pontia.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
-    <conclusion file="conclusion.txt"/>
+    <conclusion file="conclusion.html"/>
     <choices-outline><line choice="pontia"/></choices-outline>
     <choice id="pontia" visible="false"><pkg-ref id="dev.pontia.cli"/></choice>
     <pkg-ref id="dev.pontia.cli">component.pkg</pkg-ref>

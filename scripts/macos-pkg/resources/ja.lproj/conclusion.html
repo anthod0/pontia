@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Pontia のインストールが完了しました</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 13px/1.45 -apple-system, sans-serif; margin: 12px 16px; }
+    h1 { font-size: 19px; margin: 0 0 8px; }
+    h2 { font-size: 14px; margin: 14px 0 4px; }
+    p { margin: 4px 0; }
+    code { font: 12px Menlo, monospace; }
+    a { color: #0066b8; }
+    @media (prefers-color-scheme: dark) { a { color: #80c4ff; } }
+  </style>
+</head>
+<body>
+  <h1>Pontia のインストールが完了しました</h1>
+  <p>このユーザ用のバックグラウンドサービスがインストールされ、自動的に起動します。初回インストール時は、自動で開くブラウザでこのデバイスを承認してください。</p>
+  <p><a href="https://app.pontia.dev">ダッシュボードを開く</a>。次回からは Finder で <code>/Applications/Pontia.app</code> を開いてアクセスできます。</p>
+  <h2>トラブルシューティング</h2>
+  <p>新しいターミナルウインドウで <code>pontia up</code> を実行するとサービスが起動します。承認ページが開かない場合は <code>pontia login --open</code> を実行してください。</p>
+  <p>診断には <code>pontia doctor</code> を実行してください。インストールログは <code>~/Library/Logs/Pontia/install.log</code> にあります。</p>
+  <h2>アンインストール</h2>
+  <p>現在のユーザで <code>/Library/Pontia/uninstall.sh</code> を実行してください。<code>--purge</code> を追加すると、認証情報とセッション履歴を含む <code>~/.pontia</code> も削除されます。</p>
+</body>
+</html>

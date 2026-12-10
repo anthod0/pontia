@@ -23,4 +23,6 @@ if [[ ! -s "$state/auth.json" || ! -s "$state/e2e-identity.json" ]]; then
     if ! "$cli" login --open; then
         echo 'Run pontia login --open to retry device registration.'
     fi
+elif [[ ${1:-} == --dashboard ]]; then
+    exec /usr/bin/open https://app.pontia.dev
 fi

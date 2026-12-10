@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Pontia 安装完成</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 13px/1.45 -apple-system, sans-serif; margin: 12px 16px; }
+    h1 { font-size: 19px; margin: 0 0 8px; }
+    h2 { font-size: 14px; margin: 14px 0 4px; }
+    p { margin: 4px 0; }
+    code { font: 12px Menlo, monospace; }
+    a { color: #0066b8; }
+    @media (prefers-color-scheme: dark) { a { color: #80c4ff; } }
+  </style>
+</head>
+<body>
+  <h1>Pontia 安装完成</h1>
+  <p>后台服务已为当前用户安装，并会自动启动。首次安装时，请在自动打开的浏览器中批准此设备。</p>
+  <p>点击进入 <a href="https://app.pontia.dev">Dashboard</a>。以后也可以在访达中打开 <code>/Applications/Pontia.app</code>。</p>
+  <h2>遇到问题时</h2>
+  <p>在新的终端窗口中运行 <code>pontia up</code> 启动服务。如果授权页面没有打开，请运行 <code>pontia login --open</code>。</p>
+  <p>运行 <code>pontia doctor</code> 检查服务状态。安装日志位于 <code>~/Library/Logs/Pontia/install.log</code>。</p>
+  <h2>卸载</h2>
+  <p>请使用当前账户运行 <code>/Library/Pontia/uninstall.sh</code>。添加 <code>--purge</code> 会一并删除 <code>~/.pontia</code>，包括凭据和会话历史。</p>
+</body>
+</html>

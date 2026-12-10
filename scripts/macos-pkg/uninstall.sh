@@ -21,4 +21,5 @@ if [[ ${1:-} == --purge ]]; then
     rm -rf "${HOME:?}/.pontia"
 fi
 sudo rm -f /etc/paths.d/pontia /Library/Pontia/{bin/pontia,bin/pontiad,activate,activate.plist,uninstall.sh}
+sudo rm -rf /Applications/Pontia.app
 sudo pkgutil --forget dev.pontia.cli

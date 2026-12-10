@@ -206,7 +206,17 @@ jobs:
           file -b "$background" | grep -F 'PNG image data, 288 x 288, 8-bit/color RGBA'
           sips -g dpiWidth -g dpiHeight "$background" |
             awk '/dpiWidth:|dpiHeight:/ && int($2 + 0.5) == 144 { matched++ } END { exit matched != 2 }'
+          conclusion=$(xmllint --xpath 'string(/installer-gui-script/conclusion/@file)' "$expanded/Distribution")
+          test "$conclusion" = conclusion.html
+          for locale in en zh-Hans ja; do
+            test -s "$expanded/Resources/$locale.lproj/$conclusion"
+          done
           component="$expanded/component.pkg"
+          app="$component/Payload/Applications/Pontia.app"
+          plutil -lint "$app/Contents/Info.plist"
+          test -s "$app/Contents/Resources/Pontia.icns"
+          lipo "$app/Contents/MacOS/Pontia" -verify_arch arm64 x86_64
+          codesign --verify --strict --all-architectures "$app"
           plutil -lint "$component/Payload/Library/Pontia/activate.plist"
           bin=$(mktemp -d)
           perl "$component/Scripts/install-binaries.pl" "$bin" < "$component/Scripts/binaries.tar"
