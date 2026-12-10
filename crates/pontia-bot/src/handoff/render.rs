@@ -87,6 +87,7 @@ pub(super) enum Role<'a> {
 
 pub(super) fn shared_document(
     role: Role<'_>,
+    bot_name: &str,
     workspaces: &[WorkspaceView],
     default_workspace_id: &str,
     roots: &[pontia_config::WorkspaceRootConfig],
@@ -94,12 +95,18 @@ pub(super) fn shared_document(
     profiles: &[LaunchableAgentProfile],
 ) -> String {
     let shared = include_str!("instructions.md").trim_end();
+    let name = (!bot_name.trim().is_empty()).then(|| inline_data(bot_name));
     let mut output = match role {
-        Role::Main { .. } => format!(include_str!("main-role.md"), shared = shared),
+        Role::Main { .. } => format!(
+            include_str!("main-role.md"),
+            bot_name = name.map(|n| format!("{n}, ")).unwrap_or_default(),
+            shared = shared,
+        ),
         Role::Topic { id, title, .. } => format!(
             include_str!("topic-role.md"),
             title = inline_data(&format!("#{title}")),
             id = inline_data(id),
+            bot_name = name.map(|n| format!(" under {n}")).unwrap_or_default(),
             shared = shared,
         ),
     };
@@ -233,6 +240,7 @@ pub(super) fn active_topics(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn document(
+    bot_name: &str,
     bot_description: Option<&str>,
     workspaces: &[WorkspaceView],
     default_workspace_id: &str,
@@ -249,6 +257,7 @@ pub(super) fn document(
         Role::Main {
             description: bot_description,
         },
+        bot_name,
         workspaces,
         default_workspace_id,
         roots,

@@ -129,13 +129,14 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
 async fn each_bot_receives_its_own_identity_body() {
     let f = Fixture::new().await;
     let description = "整理 {{release}} 发布计划\n```\n## Next release";
-    sqlx::query("UPDATE bots SET description = CASE bot_id WHEN 'a' THEN ? ELSE '  ' END")
+    sqlx::query("UPDATE bots SET name = 'Team ' || bot_id, description = CASE bot_id WHEN 'a' THEN ? ELSE '  ' END")
         .bind(description)
         .execute(&f.pool)
         .await
         .unwrap();
 
     let doc = f.generate().await;
+    assert!(doc.starts_with("## Role\n\nYou are `Team a`, the user's lead Bot"));
     pontia_agent_control::sessions::instructions::validate_static_instructions(Some(&doc)).unwrap();
     assert!(doc.contains(&format!(
         "## Your Bot identity\n\n{description}\n\n## Workspace"

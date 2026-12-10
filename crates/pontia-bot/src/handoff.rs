@@ -145,6 +145,7 @@ impl HandoffService {
                 title,
                 description: bot.description.as_deref(),
             },
+            &bot.name,
             &shared.workspaces,
             default_workspace_id,
             &self.roots,
@@ -266,8 +267,8 @@ impl HandoffService {
         pending_message_ids: &[String],
         default_workspace_id: &str,
     ) -> Result<(String, HashSet<String>), Error> {
-        let description: Option<String> =
-            sqlx::query_scalar("SELECT description FROM bots WHERE bot_id = ?")
+        let (name, description): (String, Option<String>) =
+            sqlx::query_as("SELECT name, description FROM bots WHERE bot_id = ?")
                 .bind(bot_id)
                 .fetch_optional(&self.pool)
                 .await?
@@ -340,6 +341,7 @@ impl HandoffService {
         )
         .await?;
         let (mut text, included) = render::document(
+            &name,
             description.as_deref(),
             &shared.workspaces,
             default_workspace_id,
