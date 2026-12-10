@@ -29,15 +29,17 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 
 ## Supported clients
 
-- **Claude Code** uses your Claude Code account or configured provider. History comes from the Claude Agent SDK conversation, and you can continue the same SDK session.
-- **Codex** uses the account in the service user's Codex home. History comes from the Codex thread and local rollout log, and you can resume the same thread.
-- **OpenCode v2** uses your connected provider in OpenCode. The local OpenCode service supplies message history, and you can reopen the same session in the Dashboard or TUI.
-- **Google Antigravity** uses your local Google sign-in for `agy`. The `agy acp` command loads native history and can reload the same ACP session.
+On Linux with systemd user services or macOS 13.5+, Pontia reuses your local sign-ins and credentials, reads each client’s native session history from disk, and lets you resume existing sessions.
+
+- **Claude Code**
+- **Codex**
+- **OpenCode v2**
+- **Google Antigravity**
 - **Grok Build**
 - **Kiro**
 - **Pi**
-- **Host requirements.** Linux with systemd user services or macOS 13.5 or later.
-- [Client setup](https://pontia.dev/docs/agent-clients) · [Local authentication and privacy](PRIVACY.md)
+
+[Client setup](https://pontia.dev/docs/agent-clients) · [Local authentication and privacy](PRIVACY.md)
 
 ## Quick start
 
