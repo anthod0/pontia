@@ -9,7 +9,7 @@ Bots on the same device share memories. Each Bot keeps its own workflows and ope
 
 ## Browse and search memories
 
-Open **Settings → Memory**. The list shows remembered facts, decisions, events, lessons, and observations, with the related Workspace when available. Use **Search memories** to filter the list and **Load more** to continue through older results.
+Open **Settings → Memory**. The list shows user memories, facts, and lessons, with the related Workspace when available. Use **Search memories** to filter the list and **Load more** to continue through older results.
 
 You can also ask a Bot to recall earlier work in chat. The Bot searches relevant memories and can run a deeper lookup when the answer needs more context.
 

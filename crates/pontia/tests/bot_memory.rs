@@ -213,7 +213,7 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
             "--id",
             id,
             "--kind",
-            "decision",
+            "lesson",
             "--content",
             "now Go",
             "--keyword",

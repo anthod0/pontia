@@ -291,7 +291,7 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
     assert_eq!(a["created_by"], "bot");
     assert_eq!(a["created_at"], a["updated_at"]);
     f.days(1);
-    f.call("dreaming", "update", json!({"id":a["id"], "kind":"decision", "content":"  new body\n", "keywords":["AFTER"], "importance":"high", "occurred_at":"2026-11-01T08:00:00+08:00", "sources":"补充来源"})).await.unwrap();
+    f.call("dreaming", "update", json!({"id":a["id"], "kind":"lesson", "content":"  new body\n", "keywords":["AFTER"], "importance":"high", "occurred_at":"2026-11-01T08:00:00+08:00", "sources":"补充来源"})).await.unwrap();
     assert_eq!(
         f.search(&["before"], None, None).await["results"],
         json!([])
@@ -299,7 +299,7 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
     let updated = f.search(&["after"], None, None).await["results"][0]["memory"].clone();
     assert_eq!(updated["content"], "  new body\n");
     assert_eq!(updated["keywords"], json!(["after"]));
-    assert_eq!(updated["kind"], "decision");
+    assert_eq!(updated["kind"], "lesson");
     assert_eq!(updated["occurred_at"], "2026-11-01T00:00:00Z");
     assert_eq!(updated["session_id"], "opaque-session");
     assert_eq!(updated["sources"], "补充来源");
@@ -458,7 +458,7 @@ async fn only_assigned_roles_can_write_or_report_use() {
     let operations = [
         (
             "create",
-            json!({"kind":"observation","content":"deduced","keywords":["role"]}),
+            json!({"kind":"fact","content":"deduced","keywords":["role"]}),
             vec!["bot", "dreaming"],
         ),
         (

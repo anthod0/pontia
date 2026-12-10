@@ -63,7 +63,7 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot helper check` / `compact` / `close` | Inspecionar um helper, pedir compactação ou encerrar sua Session |
 | `pontia bot workspace register` / `describe` | Registrar e ativar um diretório ou definir e limpar a descrição da Workspace |
 | `pontia bot memory pending` / `organize` | Listar e organizar memórias pendentes |
-| `pontia bot memory create` / `update` / `archive` | Criar, substituir, arquivar ou restaurar uma memória |
+| `pontia bot memory create` / `update` / `archive` | Criar, substituir, arquivar ou restaurar uma memória. Ao criar ou substituir, use `--kind` com `user`, `fact` ou `lesson` |
 | `pontia bot memory link` / `unlink` | Adicionar ou remover um vínculo entre memórias ativas |
 | `pontia bot memory read` / `search` / `neighbors` | Ler memórias por ID, palavras-chave inteiras ou um nível de vínculos |
 | `pontia bot memory retrieve` / `use` | Iniciar recuperação profunda somente leitura ou registrar memórias usadas |

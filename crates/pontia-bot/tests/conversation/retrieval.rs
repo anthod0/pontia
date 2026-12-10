@@ -275,7 +275,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         (Some("a"), "release", "Archived release plan"),
     ] {
         let result = memory(&commands, &session, "create", json!({
-            "kind":"decision", "content":content, "keywords":[keyword],
+            "kind":"fact", "content":content, "keywords":[keyword],
             "workspace_id":workspace, "session_id":"source-session", "sources":"Check the original approval discussion"
         })).await;
         ids.push(result["memory"]["id"].as_str().unwrap().to_owned());

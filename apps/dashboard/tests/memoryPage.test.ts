@@ -58,6 +58,21 @@ test("lists active memories newest first and searches their text", async () => {
   expect(await screen.findByText(`${active.length} memories`)).toBeInTheDocument();
 });
 
+test("offers only user, fact, and lesson in the memory type filter", async () => {
+  const user = userEvent.setup();
+  render(MemoryPage);
+  const filter = await screen.findByRole("combobox", { name: "Type" });
+  filter.focus();
+  await user.keyboard("{ArrowDown}");
+  const options = await screen.findAllByRole("option", { hidden: true });
+  expect(options.map((option) => option.textContent?.trim())).toEqual([
+    "All",
+    "User",
+    "Fact",
+    "Lesson",
+  ]);
+});
+
 test("explains where memories come from on a new device", async () => {
   serve(createEmptyData());
   render(MemoryPage);

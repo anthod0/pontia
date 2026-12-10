@@ -434,7 +434,7 @@ pub(super) enum WorkspaceCommand {
 
 #[derive(Debug, Args, Serialize)]
 pub(super) struct MemoryContent {
-    #[arg(long, value_parser = ["fact", "decision", "event", "lesson", "observation", "user"])]
+    #[arg(long, value_parser = ["user", "fact", "lesson"])]
     kind: String,
     /// Complete memory text
     #[arg(long, allow_hyphen_values = true)]

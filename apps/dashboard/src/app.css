@@ -97,11 +97,8 @@
 
 :root {
   --kind-fact: oklch(0.6 0.11 252);
-  --kind-decision: oklch(0.64 0.13 50);
-  --kind-event: oklch(0.58 0.115 295);
   --kind-lesson: oklch(0.62 0.1 155);
   --kind-user: oklch(0.61 0.14 345);
-  --kind-observation: oklch(0.7 0.115 85);
   --canvas: #fbfaf7;
   --grid-dot: rgb(60 56 54 / 10%);
   --terr: #7c6f64;
@@ -181,11 +178,8 @@
 
 .dark {
   --kind-fact: oklch(0.73 0.09 250);
-  --kind-decision: oklch(0.75 0.11 55);
-  --kind-event: oklch(0.72 0.095 295);
   --kind-lesson: oklch(0.75 0.09 150);
   --kind-user: oklch(0.76 0.12 345);
-  --kind-observation: oklch(0.8 0.1 90);
   --canvas: #1d2021;
   --grid-dot: rgb(251 241 199 / 6.5%);
   --terr: #d5c4a1;

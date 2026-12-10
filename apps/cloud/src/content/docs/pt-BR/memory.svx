@@ -9,7 +9,7 @@ Os Bots do mesmo dispositivo compartilham memórias. Cada Bot mantém seus fluxo
 
 ## Consulte e pesquise memórias
 
-Abra **Settings → Memory**. A lista mostra fatos, decisões, eventos, lições e observações lembrados, com a Workspace relacionada quando houver. Use **Pesquisar memórias** para filtrar e **Carregar mais** para continuar pelos resultados mais antigos.
+Abra **Settings → Memory**. A lista mostra memórias do usuário, fatos e lições, com a Workspace relacionada quando houver. Use **Pesquisar memórias** para filtrar e **Carregar mais** para continuar pelos resultados mais antigos.
 
 Você também pode pedir a um Bot para lembrar trabalhos anteriores no chat. Ele pesquisa memórias relevantes e pode fazer uma busca mais profunda quando a resposta exigir mais contexto.
 

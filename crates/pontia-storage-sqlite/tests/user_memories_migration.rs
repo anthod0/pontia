@@ -1,7 +1,7 @@
 use pontia_storage_sqlite::connect_sqlite;
 
 #[tokio::test]
-async fn expanding_memory_kinds_preserves_edges_and_search_rowids() {
+async fn simplifying_memory_kinds_preserves_edges_and_search_rowids() {
     let root = tempfile::tempdir().unwrap();
     let pool = connect_sqlite(&format!(
         "sqlite://{}",
@@ -17,7 +17,10 @@ async fn expanding_memory_kinds_preserves_edges_and_search_rowids() {
     }
     sqlx::raw_sql(
         "INSERT INTO bot_memories (rowid, id, kind, content, keywords, organized, created_by) VALUES
-          (91, 'a', 'fact', 'older', '[\"alpha\"]', 1, 'bot'),
+          (91, 'a', 'decision', 'older', '[\"alpha\"]', 1, 'bot'),
+          (93, 'c', 'observation', 'observed', json_array('gamma'), 0, 'bot'),
+          (94, 'd', 'event', 'happened', json_array('delta'), 0, 'bot'),
+          (95, 'e', 'fact', 'existing', json_array('epsilon'), 0, 'bot'),
           (116, 'b', 'lesson', 'newer', '[\"beta\"]', 0, 'dreaming');
          INSERT INTO bot_memory_keywords (rowid, keywords) VALUES (91, 'alpha'), (116, 'beta');
          INSERT INTO bot_memory_edges (memory_a_id, memory_b_id) VALUES ('a', 'b');"
@@ -28,6 +31,29 @@ async fn expanding_memory_kinds_preserves_edges_and_search_rowids() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    let kinds: Vec<(i64, String)> =
+        sqlx::query_as("SELECT rowid, kind FROM bot_memories ORDER BY rowid")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        kinds,
+        [
+            (91, "fact".into()),
+            (93, "fact".into()),
+            (94, "fact".into()),
+            (95, "fact".into()),
+            (116, "lesson".into())
+        ]
+    );
+    for kind in ["decision", "event", "observation"] {
+        let error = sqlx::query("UPDATE bot_memories SET kind = ? WHERE id = 'a'")
+            .bind(kind)
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        assert!(error.as_database_error().unwrap().is_check_violation());
+    }
     let record: (String, i64, String) = sqlx::query_as(
         "SELECT a.content, a.organized, b.content FROM bot_memory_keywords
          JOIN bot_memories a ON a.rowid = bot_memory_keywords.rowid

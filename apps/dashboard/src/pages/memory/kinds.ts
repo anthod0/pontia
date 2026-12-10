@@ -4,10 +4,7 @@ import type { MemoryKind } from "../../api/types";
 const labels: Record<MemoryKind, MessageKey> = {
   user: "memory.kind.user",
   fact: "memory.kind.fact",
-  decision: "memory.kind.decision",
-  event: "memory.kind.event",
   lesson: "memory.kind.lesson",
-  observation: "memory.kind.observation",
 };
 
 export function memoryKindLabel(kind: MemoryKind): MessageKey {

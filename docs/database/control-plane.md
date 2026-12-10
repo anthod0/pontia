@@ -136,7 +136,7 @@ CREATE TABLE bot_memories (
     id TEXT PRIMARY KEY NOT NULL,
 
     kind TEXT NOT NULL CHECK (kind IN (
-        'fact', 'decision', 'event', 'lesson', 'observation', 'user'
+        'user', 'fact', 'lesson'
     )),
 
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),

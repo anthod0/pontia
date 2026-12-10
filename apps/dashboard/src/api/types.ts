@@ -1153,7 +1153,7 @@ export interface ForkSessionOutcome {
   error: string | null;
 }
 
-export type MemoryKind = "fact" | "decision" | "event" | "lesson" | "observation" | "user";
+export type MemoryKind = "user" | "fact" | "lesson";
 export type MemoryImportance = "low" | "normal" | "high";
 
 export interface MemoryView {

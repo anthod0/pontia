@@ -63,7 +63,7 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot helper check` / `compact` / `close` | 查看 helper、请求上下文压缩或结束 helper Session |
 | `pontia bot workspace register` / `describe` | 注册并激活目录，或设置、清除 Workspace 描述 |
 | `pontia bot memory pending` / `organize` | 列出并整理待组织的记忆 |
-| `pontia bot memory create` / `update` / `archive` | 创建、替换、归档或恢复记忆 |
+| `pontia bot memory create` / `update` / `archive` | 创建、替换、归档或恢复记忆。创建和替换时，`--kind` 可选 `user`、`fact` 或 `lesson` |
 | `pontia bot memory link` / `unlink` | 添加或移除两条活跃记忆之间的链接 |
 | `pontia bot memory read` / `search` / `neighbors` | 按 ID、完整关键词或一层链接读取记忆 |
 | `pontia bot memory retrieve` / `use` | 启动只读深度检索，或记录本次使用的记忆 |

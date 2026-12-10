@@ -77,7 +77,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot workspace describe` | Set or clear a Workspace description |
 | `pontia bot memory pending` | List active memories awaiting organization |
 | `pontia bot memory organize` | Mark memory organization complete or pending |
-| `pontia bot memory create` | Create a device memory |
+| `pontia bot memory create` | Create a device memory with `--kind user`, `--kind fact`, or `--kind lesson` |
 | `pontia bot memory update` | Replace a memory's content and metadata |
 | `pontia bot memory archive` | Archive or restore a memory |
 | `pontia bot memory link` | Link two active memories |

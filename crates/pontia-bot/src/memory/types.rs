@@ -4,12 +4,9 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 #[sqlx(rename_all = "snake_case")]
 pub enum MemoryKind {
-    Fact,
-    Decision,
-    Event,
-    Lesson,
-    Observation,
     User,
+    Fact,
+    Lesson,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, sqlx::Type, PartialEq, Eq)]

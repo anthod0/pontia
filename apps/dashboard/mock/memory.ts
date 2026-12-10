@@ -80,7 +80,7 @@ export function createSampleMemoryData(): MockMemoryData {
   const memories: MemoryView[] = [
     memory({
       id: "mem_019a7c1e-01",
-      kind: "decision",
+      kind: "fact",
       content:
         "Dashboard 的 Settings 新栏目统一放在左侧设置导航中，手机端在顶栏横向切换。新增栏目沿用 Agent Profiles 的“列表 + 详情”布局，窄屏时详情覆盖列表并提供返回按钮。",
       keywords: ["dashboard", "settings", "布局", "mobile"],
@@ -121,7 +121,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-04",
-      kind: "event",
+      kind: "fact",
       content:
         "发布 Pontia 0.8.5：支持 Bot 头像形状与颜色，修复 Codex 会话标题。用户确认发布说明后由 helper 打 tag 并推送。",
       keywords: ["release", "0.8.5", "发布"],
@@ -134,7 +134,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-05",
-      kind: "observation",
+      kind: "fact",
       content: "用户评审 UI 时通常先看手机端截图，再看桌面端；深色模式问题经常在评审中被提出。",
       keywords: ["ui 评审", "截图", "深色模式", "mobile"],
       importance: "normal",
@@ -143,7 +143,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-06",
-      kind: "decision",
+      kind: "fact",
       content:
         "个人网站改用 Astro 静态生成，部署到 Cloudflare Pages；博客文章继续用 Markdown 放在 content/posts。",
       keywords: ["website", "astro", "cloudflare pages", "部署"],
@@ -175,7 +175,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-09",
-      kind: "event",
+      kind: "fact",
       content:
         "整理了 2026 年第 46 周的读书笔记，新增《Designing Data-Intensive Applications》第 5 章的复制策略摘要。",
       keywords: ["读书笔记", "ddia", "复制"],
@@ -195,7 +195,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-11",
-      kind: "observation",
+      kind: "fact",
       content:
         "最近三次 Codex 会话在长时间编译后出现输出延迟，可能和本机 CPU 温控降频有关，需要更多样本确认。",
       keywords: ["codex", "性能", "编译"],
@@ -206,7 +206,7 @@ export function createSampleMemoryData(): MockMemoryData {
     }),
     memory({
       id: "mem_019a7c1e-12",
-      kind: "decision",
+      kind: "fact",
       content: "Dashboard 设置页的“外观”和“语言”只保存在当前浏览器中。",
       keywords: ["settings", "外观", "语言"],
       workspace_id: "wks_mock_pontia",

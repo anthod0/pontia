@@ -1027,7 +1027,7 @@ async fn active_topic_session_can_use_shared_device_tools() {
         &memories,
         &session,
         "create",
-        json!({"kind":"decision","content":"Use English","keywords":["language"]}),
+        json!({"kind":"fact","content":"Use English","keywords":["language"]}),
     )
     .await;
     assert_eq!(created["memory"]["created_by"], "bot");

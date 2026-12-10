@@ -146,6 +146,11 @@ async fn dashboard_graph_tracks_links_edits_and_archive() {
         let graph = get(state.clone(), uri, Some(TOKEN)).await.1;
         assert_eq!(graph["data"]["edges"].as_array().unwrap().len(), count);
     }
+    for kind in ["decision", "event", "observation"] {
+        let edit = json!({"action":"update","input":{"id":"a","content":"new text","kind":kind,"importance":"high","keywords":["graph"]}});
+        let (status, body) = write(state.clone(), "POST", uri, edit, Some(TOKEN)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
     let change = json!({"action":"update","input":{"id":"a","content":"new text","kind":"lesson","importance":"high","keywords":["graph"]}});
     assert_eq!(
         write(state.clone(), "POST", uri, change, Some(TOKEN))

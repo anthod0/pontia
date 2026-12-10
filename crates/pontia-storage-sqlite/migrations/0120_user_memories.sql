@@ -5,7 +5,7 @@ CREATE TABLE bot_memories (
     id TEXT PRIMARY KEY NOT NULL,
 
     kind TEXT NOT NULL CHECK (kind IN (
-        'fact', 'decision', 'event', 'lesson', 'observation', 'user'
+        'user', 'fact', 'lesson'
     )),
 
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),
@@ -55,7 +55,8 @@ CREATE TABLE bot_memory_edges (
 
 -- Keep the rowids referenced by the keyword index.
 INSERT INTO bot_memories (rowid, id, kind, content, keywords, workspace_id, session_id, organized, archived, importance, occurred_at, sources, created_by, created_at, updated_at, last_read_at)
-SELECT rowid, id, kind, content, keywords, workspace_id, session_id, organized, archived, importance, occurred_at, sources, created_by, created_at, updated_at, last_read_at FROM old_memories;
+SELECT rowid, id, CASE WHEN kind IN ('decision', 'event', 'observation') THEN 'fact' ELSE kind END,
+       content, keywords, workspace_id, session_id, organized, archived, importance, occurred_at, sources, created_by, created_at, updated_at, last_read_at FROM old_memories;
 INSERT INTO bot_memory_edges SELECT * FROM old_memory_edges;
 DROP TABLE old_memory_edges;
 DROP TABLE old_memories;
