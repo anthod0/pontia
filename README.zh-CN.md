@@ -85,3 +85,5 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 ## 许可证
 
 [Apache License 2.0](LICENSE)
+
+友情链接：[LINUX DO](https://linux.do)
