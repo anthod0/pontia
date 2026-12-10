@@ -388,7 +388,7 @@ pub(super) struct SessionMessages {
     #[arg(long, default_value = "backward", value_parser = ["backward", "forward"])]
     direction: String,
     /// Number of Turns scanned per page (1–100)
-    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=100))]
+    #[arg(long, default_value_t = pontia_bot::session_messages::DEFAULT_LIMIT, value_parser = clap::value_parser!(u32).range(1..=100))]
     limit: u32,
     /// Message category; repeat to select more than one
     #[arg(long = "category", default_values = ["user", "assistant", "other"], value_parser = ["user", "assistant", "other", "tool_call", "tool_result"])]
@@ -609,6 +609,7 @@ pub(super) enum HelperCommand {
         message: String,
     },
     /// Read status and paginated messages without affecting execution
+    #[command(mut_arg("limit", |arg| arg.default_value("10")))]
     Check(SessionMessages),
     /// Start context compaction for one of your idle or interrupted helpers
     #[command(

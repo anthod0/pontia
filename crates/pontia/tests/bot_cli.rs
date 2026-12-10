@@ -255,7 +255,7 @@ async fn session_text_retains_message_content_and_citation_ids() {
         json!(["user", "assistant", "other"])
     );
     assert_eq!(request["input"]["direction"], "backward");
-    assert_eq!(request["input"]["limit"], 10);
+    assert_eq!(request["input"]["limit"], 5);
 }
 
 #[tokio::test]
@@ -606,7 +606,8 @@ async fn helper_check_continuation_preserves_the_native_history_query() {
     )
     .await;
     let output = f.cli(&["helper", "check", "--session-id", "helper"]).await;
-    let _ = f.requests.recv().await.unwrap();
+    let request = f.requests.recv().await.unwrap();
+    assert_eq!(request["command"]["input"]["limit"], 10);
     let continuation = f.continue_page(&output).await;
     assert!(continuation.status.success());
     let request = f.requests.recv().await.unwrap();
