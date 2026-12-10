@@ -201,7 +201,7 @@ pub struct CreateTopicInput {
     pub include_context: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct CreatedTopic {
     pub topic: BotTopicSummary,
     pub imported_count: u64,

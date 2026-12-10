@@ -5,6 +5,7 @@ use crate::messages::topics::{
 };
 use pontia_agent_control::SendMode;
 use pontia_core::Result;
+use tokio::sync::oneshot;
 
 #[derive(serde::Serialize, sqlx::FromRow)]
 pub struct ActiveTopic {
@@ -90,17 +91,22 @@ impl ConversationService {
     ) -> Result<CreatedTopic> {
         let service = self.clone();
         let bot = bot_id.to_owned();
-        tokio::spawn(async move { service.create_and_deliver_topic(&bot, input).await })
-            .await
-            .map_err(|error| {
-                pontia_core::Error::Domain(format!("Topic creation task failed: {error}"))
-            })?
+        let (ready, response) = oneshot::channel();
+        let worker =
+            tokio::spawn(async move { service.create_and_deliver_topic(&bot, input, ready).await });
+        if let Ok(created) = response.await {
+            return Ok(created);
+        }
+        worker.await.map_err(|error| {
+            pontia_core::Error::Domain(format!("Topic creation task failed: {error}"))
+        })?
     }
 
     async fn create_and_deliver_topic(
         &self,
         bot_id: &str,
         input: CreateTopicInput,
+        ready: oneshot::Sender<CreatedTopic>,
     ) -> Result<CreatedTopic> {
         self.records.get(bot_id).await?;
         let activity = self.activity(bot_id);
@@ -141,8 +147,13 @@ impl ConversationService {
             self.deliver_recorded_input(bot_id, &target, message, recording, Some(delivery))
                 .await?;
             created.topic = self.topics().summary(bot_id, &topic.id).await?;
-        } else if let Err(error) = self.wake_created_topic(topic, &source, &target).await {
-            tracing::warn!(bot_id, topic_id = %topic.id, %error, "Could not deliver Topic creation notice");
+        } else {
+            if topic.root_message_id.is_none() {
+                let _ = ready.send(created.clone());
+            }
+            if let Err(error) = self.wake_created_topic(topic, &source, &target).await {
+                tracing::warn!(bot_id, topic_id = %topic.id, %error, "Could not deliver Topic creation notice");
+            }
         }
         Ok(created)
     }

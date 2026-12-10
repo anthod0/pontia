@@ -5,7 +5,7 @@ import userEventBase from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { workflowDetail, workflowListItem } from "../workflowFixture";
 import { testDevice } from "../deviceFixture";
-import type { Bot, BotEntry, BotMessage } from "../../src/api/types";
+import type { Bot, BotEntry, BotMessage, BotTopicMessagesPage } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
 import DesktopBotChatHarness from "./DesktopBotChatHarness.svelte";
@@ -1399,6 +1399,29 @@ function renderDesktopChatWithTopBar() {
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([bot]);
   render(DesktopBotChatHarness, { botId: bot.bot_id });
 }
+
+test("opening a topic from # shows the created topic while its messages load", async () => {
+  await goto("/dashboard/bots/quotes");
+  serve([reply]);
+  const topic = { ...renewalTopic, root_message_id: null, root_summary: null, message_count: 0 };
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+  vi.spyOn(testDevice.api, "createBotTopic").mockResolvedValue({ topic, imported_count: 0 });
+  const pending = Promise.withResolvers<BotTopicMessagesPage>();
+  const detail = vi.spyOn(testDevice.api, "getBotTopicMessages").mockReturnValue(pending.promise);
+  renderDesktopChatWithTopBar();
+  await typeReply(`#${topic.title}`);
+  await fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  await screen.findByRole("button", { name: `Topic actions: ${topic.title}` });
+  expect(new URL(location.href).searchParams.get("topic")).toBe(topic.id);
+  expect(detail).toHaveBeenCalled();
+  pending.resolve({
+    topic,
+    root_message: null,
+    entries: [{ ...message(2, "bot_reply", "Ready to review"), membership: "reply" }],
+    next_before: null,
+  });
+  await screen.findByText("Ready to review");
+});
 
 test("creates a topic with context, sends a scoped reply, and refreshes it over the original stream", async () => {
   await goto("/dashboard/bots/quotes");

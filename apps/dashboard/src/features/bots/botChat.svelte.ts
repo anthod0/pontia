@@ -40,6 +40,7 @@ export function createBotChat(botId: string) {
   let focusTopicId = $state<string | null>(null);
   async function createTopic(title: string) {
     const { topic } = await device.api.createBotTopic(botId, { title });
+    detail.seed(topic);
     void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     focusTopicId = topic.id;
     return topic.id;

@@ -19,6 +19,10 @@ export function topicListOptions(device: DeviceRuntime, botId: string, filter: B
   };
 }
 
+function topicDetailKey(botId: string, topic: string | null, around?: string) {
+  return ["bot-topics", botId, "detail", topic, around];
+}
+
 export function createBotTopicDetail(
   device: DeviceRuntime,
   botId: string,
@@ -33,7 +37,7 @@ export function createBotTopicDetail(
       const topic = active();
       const around = focus && focus.topic === topic ? focus.message : undefined;
       return {
-        queryKey: ["bot-topics", botId, "detail", topic, around],
+        queryKey: topicDetailKey(botId, topic, around),
         enabled: !!topic,
         initialPageParam: undefined as string | undefined,
         queryFn: ({ pageParam, signal }) =>
@@ -90,6 +94,16 @@ export function createBotTopicDetail(
     );
   }
   return {
+    seed(topic: BotTopicSummary) {
+      device.queryClient.setQueryData<InfiniteData<BotTopicMessagesPage>>(
+        topicDetailKey(botId, topic.id),
+        (existing) =>
+          existing ?? {
+            pages: [{ topic, root_message: null, entries: [], next_before: null }],
+            pageParams: [undefined],
+          },
+      );
+    },
     locate(message: string) {
       const topic = active();
       if (topic) focus = { topic, message };

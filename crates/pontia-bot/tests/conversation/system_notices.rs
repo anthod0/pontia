@@ -506,6 +506,7 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
 
     let (_root, _, client, _, service) = fixture().await;
     let (owner, main) = bot(&service).await;
+    let before = client.inputs.lock().unwrap().len();
     let topic = service
         .create_topic(
             &owner,
@@ -514,6 +515,7 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
         .await
         .unwrap()
         .topic;
+    wait_for_inputs(&client, before + 1).await;
     let notices = service.system_notices();
     let session = client
         .inputs

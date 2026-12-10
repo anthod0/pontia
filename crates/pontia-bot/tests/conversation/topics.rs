@@ -1081,57 +1081,114 @@ async fn active_topic_session_can_use_shared_device_tools() {
     ));
 }
 
-#[tokio::test]
-async fn direct_topics_deliver_a_greeting_notice_or_the_first_user_message() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn title_only_topic_returns_during_launch_and_delivers_greeting_before_user_input() {
+    use std::time::Duration;
+    use tokio::time::timeout;
+
     let (_root, _, client, _, service) = fixture().await;
     let (bot, main) = bot(&service).await;
-    for content in [None, Some("Please review the release")] {
-        let before = client.inputs.lock().unwrap().len();
-        let topic = service
-            .create_topic(
-                &bot,
-                CreateTopicInput {
-                    title: "Release".into(),
-                    root_message_id: None,
-                    include_context: false,
-                    first_message: content.map(str::to_owned),
-                },
-            )
+    let before = client.inputs.lock().unwrap().len();
+    let (entered, waiting) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel();
+    *client.launch_gate.lock().unwrap() = Some((entered, released));
+
+    let topic = timeout(
+        Duration::from_secs(10),
+        service.create_topic(
+            &bot,
+            serde_json::from_value(json!({"title": "Release"})).unwrap(),
+        ),
+    )
+    .await
+    .expect("creation should return while launch is blocked")
+    .unwrap()
+    .topic;
+    timeout(Duration::from_secs(10), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    let sending = service.send_in_topic(&bot, "Please review", Some(&topic.id));
+    tokio::pin!(sending);
+    assert!(
+        timeout(Duration::from_millis(50), &mut sending)
             .await
-            .unwrap()
-            .topic;
-        let page = service
-            .topic_messages_page(&bot, &topic.id, None, None, 10)
-            .await
-            .unwrap();
-        assert!(page.root_message.is_none());
-        assert!(topic.root_summary.is_none());
-        assert_eq!(topic.reply_count, i64::from(content.is_some()));
-        assert_eq!(topic.message_count, topic.reply_count);
-        let inputs = client.inputs.lock().unwrap();
-        let [delivery] = &inputs[before..] else {
-            panic!("expected one Topic Bot input")
-        };
-        assert_ne!(delivery.session_id, main);
-        if let Some(content) = content {
-            let [TopicEntry::Message(first)] = page.entries.as_slice() else {
-                panic!("expected one message")
-            };
-            assert_eq!(first.membership, TopicMembership::Reply);
-            assert_eq!(first.message.kind, MessageKind::UserInput);
-            assert_eq!(first.message.content, content);
-            assert_eq!(
-                delivery.input,
-                format!("Source: User\nMessage: {}\n\n{content}", first.message.id)
-            );
-        } else {
-            assert!(page.entries.is_empty());
-            assert!(delivery.input.starts_with("Source: System Notification"));
-            assert!(delivery.input.contains(&topic.id));
-            assert!(delivery.input.contains("one brief greeting"));
-            assert!(delivery.input.contains("pontia bot send-to-user"));
-        }
-    }
+            .is_err()
+    );
+    let page = service
+        .topic_messages_page(&bot, &topic.id, None, None, 10)
+        .await
+        .unwrap();
+    assert!(page.entries.is_empty());
+    assert!(page.root_message.is_none());
+    assert!(topic.root_summary.is_none());
+    assert_eq!(topic.message_count, 0);
+    assert_eq!(topic.reply_count, 0);
+
+    release.send(()).unwrap();
+    let sent = sending.await.unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let [greeting, user] = &inputs[before..] else {
+        panic!("expected greeting and user input")
+    };
+    assert_ne!(greeting.session_id, main);
+    assert_eq!(greeting.session_id, user.session_id);
+    assert!(greeting.input.starts_with("Source: System Notification"));
+    assert!(greeting.input.contains(&topic.id));
+    assert!(greeting.input.contains("one brief greeting"));
+    assert!(greeting.input.contains("pontia bot send-to-user"));
+    assert_eq!(
+        user.input,
+        format!(
+            "Source: User\nMessage: {}\n\nPlease review",
+            sent.message.id
+        )
+    );
+}
+
+#[tokio::test]
+async fn direct_topic_with_first_message_returns_after_delivering_it() {
+    let (_root, _, client, _, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    let content = "Please review the release";
+    let before = client.inputs.lock().unwrap().len();
+    let topic = service
+        .create_topic(
+            &bot,
+            CreateTopicInput {
+                title: "Release".into(),
+                root_message_id: None,
+                include_context: false,
+                first_message: Some(content.into()),
+            },
+        )
+        .await
+        .unwrap()
+        .topic;
+    let page = service
+        .topic_messages_page(&bot, &topic.id, None, None, 10)
+        .await
+        .unwrap();
+    assert!(page.root_message.is_none());
+    assert!(topic.root_summary.is_none());
+    assert_eq!(topic.reply_count, 1);
+    assert_eq!(topic.message_count, topic.reply_count);
+    let inputs = client.inputs.lock().unwrap();
+    let [delivery] = &inputs[before..] else {
+        panic!("expected one Topic Bot input")
+    };
+    assert_ne!(delivery.session_id, main);
+
+    let [TopicEntry::Message(first)] = page.entries.as_slice() else {
+        panic!("expected one message")
+    };
+    assert_eq!(first.membership, TopicMembership::Reply);
+    assert_eq!(first.message.kind, MessageKind::UserInput);
+    assert_eq!(first.message.content, content);
+    assert_eq!(
+        delivery.input,
+        format!("Source: User\nMessage: {}\n\n{content}", first.message.id)
+    );
 }
 
 #[tokio::test]
