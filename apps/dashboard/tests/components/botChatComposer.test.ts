@@ -26,6 +26,12 @@ function lastToastAction(): ToastAction {
 }
 
 async function openChat(entries: BotEntry[] = [], status: BotWorkStatus = { kind: "idle" }) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.getAttribute("role") === "log" ? 640 : 56;
+  });
   testDevice.connection.sseStatus.set("open");
   const botId = crypto.randomUUID();
   const scope = `bot-test:${botId}`;
@@ -112,13 +118,7 @@ test("acknowledges queued Bot input without offering a failed-send retry", async
   expect(screen.queryByRole("button", { name: "Click to resend" })).not.toBeInTheDocument();
 });
 
-test("waits for accepted delivery before showing a pending user message", async () => {
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    return this.getAttribute("role") === "log" ? 640 : 56;
-  });
+test("shows the pending file before accepted delivery and confirms it in place", async () => {
   const { send, submit } = await openChat();
   const delivery =
     Promise.withResolvers<Awaited<ReturnType<typeof testDevice.api.sendBotMessage>>>();
@@ -128,7 +128,7 @@ test("waits for accepted delivery before showing a pending user message", async 
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   const log = screen.getByRole("log");
-  expect(log.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+  expect(log.querySelector('[aria-busy="true"]')).toBeInTheDocument();
   expect(submit).toBeDisabled();
   delivery.resolve({
     id: "accepted",
@@ -138,7 +138,7 @@ test("waits for accepted delivery before showing a pending user message", async 
     content: attachment,
     created_at: "2026-11-18T00:00:01Z",
   });
-  await waitFor(() => expect(log.querySelector('[aria-busy="true"]')).toBeInTheDocument());
+  await waitFor(() => expect(log.querySelector('[aria-busy="true"]')).not.toBeInTheDocument());
   expect(within(log).getAllByTitle("/device/report.txt")).toHaveLength(1);
 });
 
@@ -154,39 +154,13 @@ test("keeps text and attachments after a rejected send so the user can retry", a
   const editor = screen.getByRole("textbox");
   await userEvent.type(editor, "Read this report");
   await fireEvent.click(submit);
-  await waitFor(() => expect(submit).toBeEnabled());
-  expect(editor).toHaveTextContent("Read this report");
-  expect(editor).not.toHaveTextContent("user_upload");
-  expect(await loadUploadRecords(scope, draft)).toHaveLength(1);
-  await fireEvent.click(submit);
+  await screen.findByText("Offline");
+  expect(editor.textContent).toBe("");
+  expect(toast.error).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Click to resend" }));
   await waitFor(async () => expect(await loadUploadRecords(scope, draft)).toEqual([]));
   expect(send).toHaveBeenNthCalledWith(2, botId, `${attachment}\nRead this report`);
   expect(editor.textContent).toBe("");
-});
-
-test("reports a rejected send in a toast whose Retry action sends the kept draft again", async () => {
-  const { botId, send, submit } = await openChat();
-  send.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({
-    id: "m3",
-    status: "normal",
-    kind: "user_input",
-    content: attachment,
-    created_at: "2026-11-18T00:00:03Z",
-  });
-  await fireEvent.click(submit);
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      "Offline",
-      expect.objectContaining({ id: "bot-action-error" }),
-    ),
-  );
-  expect(screen.queryByText("Offline")).not.toBeInTheDocument();
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  await waitFor(() => expect(submit).toBeEnabled());
-  const action = lastToastAction();
-  expect(action.label).toBe("Retry");
-  action.onClick(new MouseEvent("click"));
-  await waitFor(() => expect(send).toHaveBeenNthCalledWith(2, botId, attachment));
 });
 
 test("reports a failed message retry in a toast with a Retry action", async () => {
@@ -197,12 +171,6 @@ test("reports a failed message retry in a toast with a Retry action", async () =
     content: "Hello",
     created_at: "2026-11-18T00:00:04Z",
   };
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    return this.getAttribute("role") === "log" ? 640 : 56;
-  });
   const { botId } = await openChat([failed]);
   const retry = vi
     .spyOn(testDevice.api, "retryBotMessage")
@@ -220,31 +188,12 @@ test("reports a failed message retry in a toast with a Retry action", async () =
   await waitFor(() => expect(retry).toHaveBeenNthCalledWith(2, botId, "m4"));
 });
 
-test("a rejected send followed by a failed refresh offers only the send retry", async () => {
+test("keeps an aborted send in a failed row without an error toast", async () => {
   const { send, submit } = await openChat();
-  const messages = vi.mocked(testDevice.api.getBotMessages);
-  messages.mockClear().mockRejectedValue(new Error("Refresh failed"));
-  send.mockRejectedValue(new Error("Offline"));
-
+  send.mockRejectedValue(new DOMException("Request aborted", "AbortError"));
   await fireEvent.click(submit);
-  await waitFor(() => expect(messages).toHaveBeenCalled());
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-    "Offline",
-    expect.objectContaining({ id: "bot-action-error" }),
-  );
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-});
-
-test("a cancelled send keeps the draft available without an error prompt", async () => {
-  const { send, submit, scope, draft } = await openChat();
-  send.mockRejectedValue(new DOMException("signal is aborted without reason", "AbortError"));
-  await userEvent.type(screen.getByRole("textbox"), "Keep my draft");
-
-  await fireEvent.click(submit);
-  await waitFor(() => expect(submit).toBeEnabled());
-  expect(send).toHaveBeenCalledOnce();
-  expect(screen.getByRole("textbox")).toHaveTextContent("Keep my draft");
-  expect(await loadUploadRecords(scope, draft)).toHaveLength(1);
+  await screen.findByText("Request aborted");
+  expect(screen.getByRole("button", { name: "Click to resend" })).toBeEnabled();
   expect(toast.error).not.toHaveBeenCalled();
 });
 

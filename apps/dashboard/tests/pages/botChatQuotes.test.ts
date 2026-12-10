@@ -266,7 +266,7 @@ test("cannot send a quote without text, even with an attachment", async () => {
   );
 });
 
-test("keeps the quote when sending fails", async () => {
+test("restores a failed local message and quote through Edit", async () => {
   serve([reply]);
   vi.spyOn(testDevice.api, "sendBotMessage").mockRejectedValue(new Error("Offline"));
   render(BotChatPage, { botId: bot.bot_id });
@@ -274,8 +274,42 @@ test("keeps the quote when sending fails", async () => {
   await quoteFromMenu(rows()[0]);
   await typeReply("hi");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Offline", expect.anything()));
+  const failed = (await screen.findByText("Offline")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /^Remove quote/ })).toBeNull();
+  await userEvent.click(within(failed).getByRole("button", { name: "Message actions" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  expect(screen.getByRole("textbox")).toHaveTextContent("hi");
+  expect(failed).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Remove quote/ })).toBeInTheDocument();
+});
+
+test("keeps both bubbles mounted across a serial POST and an early stream confirmation", async () => {
+  serve([reply]);
+  const first = Promise.withResolvers<BotMessage>();
+  const second = Promise.withResolvers<BotMessage>();
+  const send = sent().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  render(BotChatPage, { botId: bot.bot_id });
+  await screen.findByText("certificate");
+  const bubbles = [];
+  for (const body of ["first send", "second send"]) {
+    await typeReply(body);
+    await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    const bubble = (await screen.findByText(body)).closest<HTMLElement>("[data-bot-entry-id]")!;
+    expect(bubble.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(within(bubble).queryByRole("button", { name: "Message actions" })).toBeNull();
+    bubbles.push(bubble);
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  const one = message(2, "user_input", "first send");
+  vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "message", message: one });
+  await waitFor(() => expect(bubbles[0]).toHaveAttribute("data-bot-entry-id", one.id));
+  first.resolve(one);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const two = message(3, "user_input", "second send");
+  second.resolve(two);
+  await waitFor(() => expect(bubbles[1]).toHaveAttribute("data-bot-entry-id", two.id));
+  expect(screen.getAllByText("first send")).toHaveLength(1);
 });
 
 test("renders Markdown in the body of a quoted user message", async () => {
@@ -1629,7 +1663,61 @@ test("the detail menu offers only topic actions and can pin the topic", async ()
   expect(update).toHaveBeenCalledWith(bot.bot_id, renewalTopic.id, { pinned: true });
 });
 
-test("a failed topic send preserves its own draft and cannot retry the stream draft", async () => {
+test("keeps a mobile topic row mounted when the topic snapshot confirms it first", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  const server = {
+    ...message(2, "user_input", "topic send"),
+    created_at: new Date(Date.now() + 1000).toISOString(),
+    topics: [renewalTopic],
+    membership: "reply" as const,
+  };
+  const entries: (typeof server)[] = [];
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(async () => ({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [...entries],
+    next_before: null,
+  }));
+  const post = Promise.withResolvers<BotMessage>();
+  sent().mockReturnValueOnce(post.promise);
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  await typeReply("topic send");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const row = (await screen.findByText("topic send")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  expect(row.querySelector('[aria-busy="true"]')).toBeTruthy();
+  entries.push(server);
+  vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "changed" });
+  await waitFor(() => expect(row).toHaveAttribute("data-bot-entry-id", server.id));
+  post.resolve(server);
+  await waitFor(() =>
+    expect(within(row).getByRole("button", { name: "Message actions" })).toBeVisible(),
+  );
+  expect(screen.getAllByText("topic send")).toHaveLength(1);
+});
+
+test("deletes a failed mobile topic send without touching the next draft", async () => {
+  await goto("/dashboard/bots/quotes?topic=btop_1");
+  serve([reply]);
+  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+    topic: renewalTopic,
+    root_message: reply,
+    entries: [],
+    next_before: null,
+  });
+  sent().mockRejectedValueOnce(new Error("Offline"));
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  await typeReply("failed draft");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const row = (await screen.findByText("Offline")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  await typeReply("next draft");
+  await tap(within(row).getByRole("button", { name: "Message actions" }));
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  expect(row).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox")).toHaveTextContent("next draft");
+});
+
+test("a failed topic send stays in its topic and retries its original body", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
   vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
@@ -1645,20 +1733,25 @@ test("a failed topic send preserves its own draft and cannot retry the stream dr
   });
   await typeReply("topic draft");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalled());
-  const retry = toast.error.mock.lastCall![1].action.onClick;
+  await screen.findByText("topic send failed");
+  expect(toast.error).not.toHaveBeenCalled();
   await fireEvent.keyDown(topicActions, {
     key: "ArrowDown",
   });
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Show in message stream" }));
   await screen.findByRole("log");
   await typeReply("stream draft");
-  retry(new MouseEvent("click"));
+  expect(screen.queryByText("topic send failed")).toBeNull();
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("textbox")).toHaveTextContent("stream draft");
   const { openBotView } = await import("../../src/features/bots/topicRoute");
   await openBotView(bot.bot_id, { topic: renewalTopic.id });
-  await waitFor(() => expect(screen.getByRole("textbox")).toHaveTextContent("topic draft"));
+  const failed = (await screen.findByText("topic send failed")).closest<HTMLElement>(
+    "[data-bot-entry-id]",
+  )!;
+  await fireEvent.click(within(failed).getByRole("button", { name: /resend/i }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
 });
 
 test("topic events preserve main typing", async () => {

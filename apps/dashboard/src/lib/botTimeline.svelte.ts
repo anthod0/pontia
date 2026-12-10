@@ -141,7 +141,7 @@ export class BotTimeline {
     }
   }
 
-  message(message: BotMessage) {
+  message(message: BotMessage, sent = false) {
     if (message.topics?.length) {
       if (this.known.has(message.id)) this.merge([message]);
       for (const row of this.known.values()) {
@@ -155,7 +155,7 @@ export class BotTimeline {
       this.setVisible(this.visible);
       return;
     }
-    const visible = this.known.has(message.id) || this.optimisticMatch(message);
+    const visible = sent || this.known.has(message.id) || this.optimisticMatch(message);
     this.refresh();
     if (this.running) this.live.set(message.id, message);
     if (visible) this.merge([message]);

@@ -42,7 +42,7 @@
     ),
   )
   const laterContext = $derived(context.slice(earlierContext.length))
-  const replies = $derived(detail.entries.filter((entry) => (entry.membership === 'reply' || entry.membership === undefined) && chat.isEntryVisible(entry)))
+  const replies = $derived(chat.topicEntries.filter((entry) => (entry.membership === 'reply' || entry.membership === undefined) && chat.isEntryVisible(entry)))
   type TopicRow =
     | { kind: 'notice'; key: string; notices: BotNotice[] }
     | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }
@@ -57,7 +57,7 @@
     if (!topic) return result
     if (detail.root) {
       for (const entry of [...earlierContext, detail.root, ...laterContext]) {
-        result.push({ kind: 'message', key: entry.id, entry })
+        result.push({ kind: 'message', key: chat.rowKey(entry.id), entry })
       }
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
@@ -70,7 +70,7 @@
       previousDate = date.toDateString()
       if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
       else if (entry.kind === 'workflow') result.push({ kind: 'workflow', key: entry.id, entry })
-      else if (entry.kind !== 'notice_group') result.push({ kind: 'message', key: entry.id, entry })
+      else if (entry.kind !== 'notice_group') result.push({ kind: 'message', key: chat.rowKey(entry.id), entry })
       else result.push({ kind: 'notice', key: entry.id, notices: entry.notices })
     }
     return result
@@ -176,7 +176,7 @@
       return
     }
     if (!root || !topic || detail.query.isFetching || detail.query.error || id === located) return
-    const index = rows.findIndex(item => item.key === id || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)) || (item.kind === 'notice' && item.notices.some(n => n.id === id)))
+    const index = rows.findIndex(item => item.key === chat.rowKey(id) || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)) || (item.kind === 'notice' && item.notices.some(n => n.id === id)))
     if (index < 0) {
       untrack(() => detail.locate(id))
       return

@@ -58,6 +58,8 @@
       ? parseUserInput(entry.content)
       : { text: entry.content, quote: null, files: [], secrets: [], request: null },
   )
+  const local = $derived(entry.id.startsWith("local:"))
+  const pending = $derived(local && entry.status !== "failed")
   const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
 </script>
@@ -65,6 +67,7 @@
 <!-- A long press on touch selects text, so touch rows always show this button.
      With a mouse it appears while its message is hovered or keyboard-focused, and while its menu is open. -->
 {#snippet menuButton(id: string)}
+  {#if !pending}
   <Button
     variant="ghost"
     size="icon-sm"
@@ -75,6 +78,7 @@
   >
     <DotsThreeVerticalIcon weight="bold" />
   </Button>
+  {/if}
 {/snippet}
 
 {#snippet todoButton()}
@@ -112,11 +116,11 @@
 
 <div
   class={[
-    'flex gap-1',
+    'flex gap-1 transition-opacity duration-150',
     entry.kind === 'user_input' ? 'justify-end' : 'justify-start',
-    timeline.isPending(entry.id) ? 'opacity-60' : '',
+    pending || timeline.isPending(entry.id) ? 'opacity-60' : '',
   ]}
-  aria-busy={timeline.isPending(entry.id)}
+  aria-busy={pending || timeline.isPending(entry.id)}
 >
   {#if !mobile && entry.kind === 'user_input'}{@render menuButton(
       entry.id,
@@ -230,6 +234,7 @@
         <p class="break-words text-xs text-destructive">{entry.failure.summary}</p>
       {/if}
     {/if}
+    {#if pending}<p class="text-end text-xs text-muted-foreground">{$t(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')}</p>{/if}
     <div
       class={[
         '-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground',

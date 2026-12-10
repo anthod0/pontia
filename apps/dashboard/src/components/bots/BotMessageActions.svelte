@@ -25,12 +25,14 @@
   import { useDeviceRuntime } from '../../device/context'
   import type { AttachedFile, BotEntry, BotMessage } from '../../api/types'
 
-  let { root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
+  let { onedit, ondelete, root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
     /** Element containing the feed rows; events are delegated from it. */
     root: HTMLElement | undefined
     /** Session through which attached files are read. */
     fileSessionId: string | undefined
     entry: (id: string) => BotEntry | undefined
+    onedit?: (id: string) => void
+    ondelete?: (id: string) => void
     ontopic?: (message: BotMessage) => void
     onraw: (id: string) => void
     onbookmark: (id: string, marked: boolean) => Promise<void>
@@ -78,7 +80,7 @@
     const source = (range.commonAncestorContainer instanceof Element ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest('[data-bot-quote-source]')
     const row = source ? rowOf(source) : null
     const text = current.toString().trim()
-    return row && text ? { ...row, excerpt: text } : null
+    return row && !row.entry.id.startsWith("local:") && text ? { ...row, excerpt: text } : null
   }
 
   // An attached image opens the file menu; other images and links keep the browser's.
@@ -148,7 +150,8 @@
       event.preventDefault()
       const rect = row.element.getBoundingClientRect()
       open({ ...row, excerpt: null }, false, { x: rect.left, y: rect.bottom })
-    } else if (onquote && event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if (row.entry.id.startsWith("local:")) return
+    else if (onquote && event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
       quote({ ...row, excerpt: null })
     } else if (event.key.toLowerCase() === 'c' && (event.ctrlKey || event.metaKey) && !document.getSelection()?.toString()) {
@@ -248,6 +251,11 @@
     else if (target?.element.isConnected && target.element.tabIndex >= 0) target.element.focus()
   }
 
+  function localAction(edit: boolean, id: string) {
+    menuOpen = sheetOpen = false
+    if (edit) onedit?.(id)
+    else ondelete?.(id)
+  }
   const row = $derived(target && entry(target.entry.id))
   const todoMessage = $derived(row && 'status' in row && row.status === 'normal' ? row : null)
   const topicLabel = $derived(todoMessage?.root_topic || todoMessage?.topics?.length ? $t('botTopics.open') : $t('botTopics.create'))
@@ -283,6 +291,10 @@
   <DropdownMenu.Content customAnchor={menuAnchor} side="bottom" align="start" sideOffset={2} class="w-auto min-w-40" aria-label={$t('bots.messageActions')} onCloseAutoFocus={event => restoreFocus(event, true)}>
     {#if target}
       {@const current = target}
+      {#if current.entry.id.startsWith('local:')}
+        <DropdownMenu.Item onSelect={() => localAction(true, current.entry.id)}>{$t('common.edit')}</DropdownMenu.Item>
+        <DropdownMenu.Item onSelect={() => localAction(false, current.entry.id)}>{$t('common.delete')}</DropdownMenu.Item>
+      {:else}
       {#if current.file}
         <DropdownMenu.Label class="max-w-64 truncate text-xs font-normal text-muted-foreground" title={current.file.name}>{current.file.name}</DropdownMenu.Label>
       {/if}
@@ -306,6 +318,7 @@
         <DropdownMenu.Item onSelect={() => void copy(path)}><CopyIcon />{$t('files.copyPath')}</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => download(current)}><DownloadSimpleIcon />{$t('files.download')}</DropdownMenu.Item>
       {/if}
+      {/if}
     {/if}
   </DropdownMenu.Content>
 </DropdownMenu.Root>
@@ -320,6 +333,11 @@
         <Sheet.Description class="mx-2 mb-2 rounded-item bg-muted px-3 py-2 text-13 leading-5"><span class="line-clamp-2 [overflow-wrap:anywhere]">{quoteSummary(preview)}</span></Sheet.Description>
       {/if}
       <div class="flex flex-col" role="menu" aria-label={$t('bots.messageActions')}>
+        {#if current.entry.id.startsWith('local:')}
+          {#each [true, false] as edit}
+            <button type="button" role="menuitem" class="rounded-item px-3.5 py-3 text-start text-base hover:bg-muted" onclick={() => localAction(edit, current.entry.id)}>{$t(edit ? 'common.edit' : 'common.delete')}</button>
+          {/each}
+        {:else}
         {#if onquote}
           <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => quote(current)}><QuoteIcon class="size-5" />{quoteLabel}</button>
         {/if}
@@ -340,6 +358,7 @@
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => todoMessage && toggleBookmark(todoMessage)}><BookmarkSimpleIcon weight={todoMessage.bookmarked_at ? 'fill' : 'regular'} class="size-5" />{$t(todoMessage.bookmarked_at ? 'bots.removeBookmark' : 'bots.bookmark')}</button>
             {#if ontopic}<button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={topicAction}><HashIcon class="size-5" />{topicLabel}</button>{/if}
           {/if}
+        {/if}
         {/if}
       </div>
     {/if}

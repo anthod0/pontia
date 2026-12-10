@@ -7,7 +7,7 @@ import { botTopicView, openBotView } from "./topicRoute";
 import { createInfiniteQuery } from "@tanstack/svelte-query";
 import { createBotTopicDetail, topicListOptions } from "./botTopicDetail.svelte";
 import { setBotTodo } from "./botTodos.svelte";
-import { onDestroy, onMount, tick } from "svelte";
+import { onDestroy, onMount, tick, untrack } from "svelte";
 import { toast } from "svelte-sonner";
 import { BotTimeline, compareBotEntries } from "$lib/botTimeline.svelte";
 import { useDeviceRuntime } from "../../device/context";
@@ -20,6 +20,7 @@ import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type { BotEntry, BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
+import { BotOutbox } from "./botOutbox.svelte";
 export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
   const view = $derived(botTopicView(page.url.searchParams));
@@ -219,9 +220,10 @@ export function createBotChat(botId: string) {
           void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", botId] });
         }
         if (update.type === "message") {
-          timeline.message(update.message);
-          if (view.topic && update.message.topics?.some((topic) => topic.id === view.topic))
-            detail.received(view.topic, update.message);
+          const matched = outbox.observe(update.message, update.message.topics?.[0]?.id ?? null);
+          timeline.message(update.message, matched);
+          for (const topic of update.message.topics ?? [])
+            detail.received(topic.id, update.message);
         } else if (update.type === "topic_changed") timeline.refresh(true);
         else if (update.type === "changed" || update.type === "reset")
           timeline.refresh(update.type === "reset");
@@ -255,6 +257,9 @@ export function createBotChat(botId: string) {
     if (topicId || message.topics?.length) timeline.message(message);
     else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
+    queuedDelivery(message, topicId);
+  }
+  function queuedDelivery(message: BotMessage & { delivery?: string }, topicId?: string) {
     if (message.delivery === "queued") {
       if (isMobileShell()) queuedMessages[topicId ?? botId] = message.id;
       else toast.info(translate("bots.queuedAfterTurn"));
@@ -282,6 +287,36 @@ export function createBotChat(botId: string) {
     return deliver(content, sentQuote, topic ?? undefined);
   }
 
+  const outbox = new BotOutbox(
+    (topic) =>
+      topic ? (topic === view.topic ? detail.entries.at(-1) : undefined) : timeline.entries.at(-1),
+    async ({ topic, row }) => {
+      await reloadOperations[topic ? `${botId}:topic:${topic}` : botId]?.catch(() => undefined);
+      return topic
+        ? device.api.sendBotMessage(botId, row.content, topic)
+        : device.api.sendBotMessage(botId, row.content);
+    },
+    (message, topic, alreadyVisible) => {
+      if (!alreadyVisible || message.status === "failed") {
+        timeline.message(message, true);
+        if (topic) detail.received(topic, message);
+      }
+      if (topic) void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
+      queuedDelivery(message, topic ?? undefined);
+    },
+  );
+  $effect.pre(() => {
+    const main = timeline.entries;
+    const topic = view.topic;
+    const replies = detail.entries;
+    untrack(() => {
+      if (!outbox.items.length) return;
+      for (const row of main)
+        if (row.kind === "user_input" && !row.topics?.length) outbox.observe(row, null);
+      if (topic)
+        for (const row of replies) if (row.membership === "reply") outbox.observe(row, topic);
+    });
+  });
   const conversation = $derived(
     view.topic
       ? detail.entries.filter((entry) => entry.membership === "reply" || "session_id" in entry)
@@ -399,32 +434,16 @@ export function createBotChat(botId: string) {
     }
   }
 
-  async function send(content: string): Promise<boolean> {
-    const sentScope = scope;
-    const sentQuoteDraft = quoteDraft;
-    const text = drafts[sentScope] ?? "";
+  function send(content: string) {
     const sentQuote = quote;
-    drafts[sentScope] = "";
-    try {
-      const message = await post(content, sentQuote);
-      if (sentQuote && message.status === "failed") {
-        drafts[sentScope] = [text, drafts[sentScope]].filter(Boolean).join("\n\n");
-        return false;
-      }
-      if (sentQuoteDraft.current === sentQuote) sentQuoteDraft.current = null;
-      return true;
-    } catch (failure) {
-      drafts[sentScope] = [text, drafts[sentScope]].filter(Boolean).join("\n\n");
-      showActionError(
-        failure,
-        (event) => {
-          if (!composer?.submit()) event.preventDefault();
-        },
-        sentScope,
-      );
-      timeline.refresh();
-      return false;
-    }
+    feed?.followSend();
+    outbox.send(
+      { content, quote: sentQuote, topic: view.topic },
+      sentQuote ? quotedMessage(sentQuote, content) : content,
+    );
+    drafts[scope] = "";
+    setQuote(null);
+    return Promise.resolve(true);
   }
 
   async function replyTodo(todo: BotQuote, text: string, retry: () => boolean): Promise<boolean> {
@@ -476,6 +495,8 @@ export function createBotChat(botId: string) {
   }
 
   async function retry(id: string, topicId?: string) {
+    const local = outbox.items.find((item) => item.row.id === id);
+    if (local) return outbox.retry(local);
     if (retrying.includes(id)) return;
     if (!topicId && detail.entries.some((entry) => entry.id === id && entry.membership === "reply"))
       topicId = view.topic ?? undefined;
@@ -496,6 +517,26 @@ export function createBotChat(botId: string) {
   }
   return {
     botId,
+    rowKey: outbox.key,
+    posting: (id: string) => outbox.posting(id, view.topic),
+    get mainEntries() {
+      return outbox.withLocalRows(timeline.entries, null);
+    },
+    get topicEntries() {
+      return outbox.withLocalRows(detail.entries, view.topic);
+    },
+    failedLocal(id: string) {
+      return outbox.items.find((item) => item.row.id === id && item.row.status === "failed")?.row;
+    },
+    editLocal(id: string) {
+      const item = outbox.items.find((item) => item.row.id === id);
+      if (!item) return;
+      drafts[scope] = [item.content, drafts[scope]].filter(Boolean).join("\n\n");
+      setQuote(item.quote);
+      outbox.remove(id);
+      composer?.focusInput();
+    },
+    deleteLocal: (id: string) => outbox.remove(id),
     timeline,
     updateTopic: commands.updateTopic,
     rename: commands.rename,

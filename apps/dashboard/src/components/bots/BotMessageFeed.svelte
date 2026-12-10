@@ -11,7 +11,8 @@
   import { groupBotFeedRows, type BotFeedRow } from './botFeedRows'
   import { mobileToastLayout } from '$lib/components/ui/sonner/mobileToastLayout.svelte'
 
-  let { timeline, entries: visibleEntries, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+  let { rowKey = id => id, timeline, entries: visibleEntries, botId, typing, bottomInset=0, highlighted = null, root = $bindable(), row }: {
+    rowKey?: (id: string) => string
     entries: BotEntry[]
     timeline: BotTimeline
     botId: string
@@ -80,7 +81,7 @@
       paddingStart,
       paddingEnd,
       scrollMargin,
-      getItemKey: index => rows[index]?.id ?? 'typing',
+      getItemKey: index => rowKey(rows[index]?.id ?? 'typing'),
     }))
     if (length && initial) {
       initial = false
