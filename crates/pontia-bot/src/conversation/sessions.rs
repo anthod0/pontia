@@ -1,25 +1,29 @@
 use std::collections::BTreeMap;
 
 use pontia_agent_control::{CreateSessionRequest, LaunchableAgentProfile, SessionOwnership};
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, SessionMode};
 
 use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate};
 use crate::{identity::BotRole, records::Bot};
 
 impl ConversationService {
     pub fn supports_bot_client(&self, client_type: &str, client_key: &str) -> bool {
-        self.control
-            .clients()
-            .get(client_type)
-            .is_some_and(|entry| {
-                entry.spec.capabilities.steer
-                    && entry.instructions.is_some()
-                    && entry.configuration.as_ref().is_some_and(|config| {
-                        config.supports_startup_model()
-                            && config
-                                .supports_mode(client_key, pontia_core::SessionMode::Restricted)
-                    })
-            })
+        self.bot_session_mode(client_type, client_key).is_some()
+    }
+
+    fn bot_session_mode(&self, client_type: &str, client_key: &str) -> Option<SessionMode> {
+        let clients = self.control.clients();
+        let entry = clients.get(client_type)?;
+        let config = entry.configuration.as_ref()?;
+        if !entry.spec.capabilities.steer
+            || entry.instructions.is_none()
+            || !config.supports_startup_model()
+        {
+            return None;
+        }
+        [SessionMode::Bot, SessionMode::Restricted]
+            .into_iter()
+            .find(|&mode| config.supports_mode(client_key, mode))
     }
 
     fn require_task_client(&self, client_type: &str) -> Result<()> {
@@ -233,7 +237,9 @@ impl ConversationService {
             .create_session(CreateSessionRequest {
                 reasoning_effort: bot.reasoning_effort.clone(),
                 launch_mode: pontia_core::LaunchMode::Background,
-                mode: pontia_core::SessionMode::Restricted,
+                mode: self
+                    .bot_session_mode(&bot.client_type, &bot.client_key)
+                    .ok_or_else(|| Error::Unsupported("Client cannot run a Bot Session".into()))?,
                 model: Some(bot.model.clone()),
                 client_type: bot.client_type.clone(),
                 title: Some(bot.name.clone()),

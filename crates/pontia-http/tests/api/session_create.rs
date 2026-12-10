@@ -729,3 +729,31 @@ async fn create_session_is_idempotent_when_idempotency_key_is_retried() {
     assert_eq!(events_status, StatusCode::OK);
     assert_eq!(events_body["data"]["events"].as_array().unwrap().len(), 6);
 }
+
+#[tokio::test]
+async fn public_create_session_rejects_bot_mode_before_idempotency() {
+    let (state, workspace, _home) = test_state().await;
+    state
+        .idempotency()
+        .run("create_session", Some("bot-mode"), || async {
+            Ok(json!({"session": "cached"}))
+        })
+        .await
+        .unwrap();
+    let (status, body) = post_json(
+        state,
+        "/api/v1/sessions",
+        Some(TOKEN),
+        Some("bot-mode"),
+        json!({
+            "mode":"bot", "client_type":"generic", "workspace":workspace.path()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "invalid_request");
+    assert_eq!(
+        body["error"]["message"],
+        "Session mode 'bot' is reserved for Bot-managed Sessions"
+    );
+}

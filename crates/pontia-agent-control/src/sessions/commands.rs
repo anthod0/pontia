@@ -28,6 +28,28 @@ impl SessionCommandService {
         if request.client_type.trim().is_empty() {
             return Err(Error::Domain("client_type must be non-empty".into()));
         }
+        let private_directory = if request.mode == pontia_core::SessionMode::Bot {
+            if request.ownership.is_none() || request.workspace_id.is_some() {
+                return Err(Error::Domain(
+                    "Bot mode requires Session ownership and a private launch directory".into(),
+                ));
+            }
+            let directory = request
+                .workspace
+                .as_deref()
+                .ok_or_else(|| Error::Domain("A Session launch directory is required".into()))?;
+            let (canonical, _) = self
+                .event_ingest
+                .store()
+                .resolve_session_directory(directory)
+                .await?;
+            self.event_ingest
+                .store()
+                .require_managed_launch_directory(std::path::Path::new(&canonical))?;
+            Some(canonical)
+        } else {
+            None
+        };
         let _creation_guard = if let Some(ownership) = &request.ownership {
             if ownership.application_id.is_empty() || ownership.reference.is_empty() {
                 return Err(Error::Domain(
@@ -128,26 +150,27 @@ impl SessionCommandService {
             )));
         }
 
-        let (runtime_directory, workspace_record) =
-            if let Some(workspace_id) = request.workspace_id.as_deref() {
-                let workspace = require_active_workspace_id(&self.pool, workspace_id).await?;
-                if !std::path::Path::new(&workspace.canonical_path).is_dir() {
-                    return Err(Error::StateConflict(format!(
-                        "Workspace directory {} is unavailable",
-                        workspace.canonical_path
-                    )));
-                }
-                (workspace.canonical_path.clone(), Some(workspace))
-            } else if let Some(directory) = request.workspace.as_deref() {
-                self.event_ingest
-                    .store()
-                    .resolve_session_directory(directory)
-                    .await?
-            } else {
-                return Err(Error::Domain(
-                    "A Session launch directory is required".into(),
-                ));
-            };
+        let (runtime_directory, workspace_record) = if let Some(directory) = private_directory {
+            (directory, None)
+        } else if let Some(workspace_id) = request.workspace_id.as_deref() {
+            let workspace = require_active_workspace_id(&self.pool, workspace_id).await?;
+            if !std::path::Path::new(&workspace.canonical_path).is_dir() {
+                return Err(Error::StateConflict(format!(
+                    "Workspace directory {} is unavailable",
+                    workspace.canonical_path
+                )));
+            }
+            (workspace.canonical_path.clone(), Some(workspace))
+        } else if let Some(directory) = request.workspace.as_deref() {
+            self.event_ingest
+                .store()
+                .resolve_session_directory(directory)
+                .await?
+        } else {
+            return Err(Error::Domain(
+                "A Session launch directory is required".into(),
+            ));
+        };
         if let Some(handle) = handle {
             let workspace = workspace_record.as_ref().ok_or_else(|| {
                 Error::Domain("Session handles require a registered Workspace".into())

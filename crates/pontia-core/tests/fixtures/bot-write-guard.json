@@ -1,0 +1,35 @@
+[
+  { "name": "nested creation", "paths": ["new/nested/file"], "allowed": ["new/nested/file"] },
+  { "name": "absolute modification", "paths": ["$root/file"], "allowed": ["file"] },
+  { "name": "sibling directory", "paths": ["$root/../bob/file"], "reason": "OutsideRoot" },
+  { "name": "similar prefix", "paths": ["$root/../alice-backup/file"], "reason": "OutsideRoot" },
+  { "name": "parent traversal", "paths": ["new/../../alice/file"], "reason": "OutsideRoot" },
+  { "name": "file symlink", "paths": ["file-link"], "reason": "OutsideRoot" },
+  { "name": "directory symlink", "paths": ["dir-link/new"], "reason": "OutsideRoot" },
+  { "name": "parent after symlink", "paths": ["dir-link/../file"], "reason": "OutsideRoot" },
+  { "name": "dangling symlink", "paths": ["dangling/file"], "reason": "DanglingSymlink" },
+  { "name": "mixed targets", "paths": ["file", "../bob/file"], "reason": "OutsideRoot" },
+  { "name": "empty path", "paths": [""], "reason": "EmptyPath" },
+  { "name": "missing root", "root": "missing", "paths": ["file"], "reason": "RootUnavailable" },
+  { "name": "empty list", "paths": [], "reason": "EmptyPath" },
+  { "name": "cycle", "paths": ["cycle/file"], "reason": "UnresolvablePath" },
+  { "name": "base is a file", "base": "file", "paths": ["$root/file"], "reason": "BaseDirInvalid" },
+  {
+    "name": "links within root",
+    "paths": ["internal/file", "internal-file"],
+    "allowed": ["sub/file", "file"]
+  },
+  {
+    "name": "revisit existing prefix",
+    "paths": ["new/../dangling/file"],
+    "reason": "DanglingSymlink"
+  },
+  {
+    "name": "tool base directory",
+    "base": "sub",
+    "paths": ["../file", "new"],
+    "allowed": ["file", "sub/new"]
+  },
+  { "name": "directory suffix on file", "paths": ["file/."], "reason": "UnresolvablePath" },
+  { "name": "trailing separator on file", "paths": ["file/"], "reason": "UnresolvablePath" }
+]

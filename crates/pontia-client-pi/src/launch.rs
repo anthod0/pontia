@@ -57,6 +57,9 @@ impl PiSession {
         };
         // Pi runs tools without approval or sandboxing. --approve trusts project resources.
         let tool_flags = match runtime.mode {
+            pontia_core::SessionMode::Bot => {
+                return Err(Error::Unsupported("Pi cannot start in Bot mode".into()));
+            }
             pontia_core::SessionMode::Restricted => " --tools 'read,bash' --no-mcp --no-skills",
             pontia_core::SessionMode::Default | pontia_core::SessionMode::Yolo => "",
         };

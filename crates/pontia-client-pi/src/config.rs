@@ -7,8 +7,9 @@ use serde_json::{Value, json};
 pub struct PiConfiguration;
 
 impl ClientConfiguration for PiConfiguration {
-    fn supports_mode(&self, _key: &str, _mode: pontia_core::SessionMode) -> bool {
-        true
+    fn supports_mode(&self, _key: &str, mode: pontia_core::SessionMode) -> bool {
+        use pontia_core::SessionMode::*;
+        matches!(mode, Default | Yolo | Restricted)
     }
 
     fn private_directory_files(

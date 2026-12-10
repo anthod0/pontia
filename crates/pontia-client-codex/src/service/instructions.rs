@@ -4,11 +4,22 @@ use pontia_core::Result;
 use serde_json::{Value, json};
 
 impl CodexService {
+    pub(super) async fn supported_session_mode(
+        &self,
+        session: &str,
+    ) -> Result<pontia_core::SessionMode> {
+        let mode = self.store.queries().session_mode(session).await?;
+        if mode == pontia_core::SessionMode::Bot {
+            return Err(pontia_core::Error::Unsupported(
+                "Codex cannot start in Bot mode".into(),
+            ));
+        }
+        Ok(mode)
+    }
+
     pub(super) async fn apply_session_mode(&self, session: &str, params: &mut Value) -> Result<()> {
         if self
-            .store
-            .queries()
-            .session_mode(session)
+            .supported_session_mode(session)
             .await?
             .bypasses_approvals()
         {

@@ -33,7 +33,7 @@ impl CodexService {
         connection: &Connection,
         cwd: &str,
     ) -> Result<Value> {
-        let mode = self.store.queries().session_mode(session).await?;
+        let mode = self.supported_session_mode(session).await?;
         let response = match connection
             .call(
                 "config/read",

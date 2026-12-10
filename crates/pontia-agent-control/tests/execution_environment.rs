@@ -184,9 +184,16 @@ async fn check_launch_context(private: bool) {
     };
     let control = build();
     let mut notices = control.agent_events().subscribe();
+    let directory = if private {
+        let path = root.path().join("owned");
+        std::fs::create_dir(&path).unwrap();
+        path
+    } else {
+        root.path().to_owned()
+    };
     let mut request: CreateSessionRequest = serde_json::from_value(json!({
-        "client_type": "generic", "workspace": root.path(),
-        "mode":"restricted"
+        "client_type": "generic", "workspace": directory,
+        "mode": if private { "bot" } else { "restricted" }
     }))
     .unwrap();
     assert_eq!(request.launch_mode, pontia_core::LaunchMode::Foreground);
@@ -271,7 +278,7 @@ async fn check_launch_context(private: bool) {
             assert_eq!(launch.launch_mode, pontia_core::LaunchMode::Background);
             assert_eq!(launch.environment, environment);
             assert_eq!(launch.mode, mode);
-            assert_eq!(launch.workspace.as_deref(), root.path().to_str());
+            assert_eq!(launch.workspace.as_deref(), directory.to_str());
         }
     }
     let events = recovered
@@ -527,4 +534,46 @@ async fn owned_creation_is_idempotent_and_keeps_the_original_environment() {
         app.queries().list_owned_sessions("example").await.unwrap(),
         vec![first.session.session_id.as_str()]
     );
+}
+
+#[tokio::test]
+async fn bot_creation_requires_ownership_and_a_managed_child_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let (pool, clients, launcher) = setup_launcher(root.path(), false).await;
+    let private = root.path().join("managed");
+    let child = private.join("child");
+    let nested = child.join("nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    let control = AgentControl::builder(pool, root.path().into())
+        .managed_private_root(private)
+        .clients(clients)
+        .build();
+    let mut request: CreateSessionRequest = serde_json::from_value(json!({
+        "client_type":"generic", "mode":"bot", "workspace":child
+    }))
+    .unwrap();
+    let commands = control.session_commands();
+    assert!(matches!(
+        commands.create_session(request.clone()).await,
+        Err(pontia_core::Error::Domain(_))
+    ));
+    request.ownership = Some(pontia_agent_control::SessionOwnership {
+        application_id: "example".into(),
+        reference: "one".into(),
+    });
+    request.workspace_id = Some("registered".into());
+    request.workspace = None;
+    assert!(matches!(
+        commands.create_session(request.clone()).await,
+        Err(pontia_core::Error::Domain(_))
+    ));
+    request.workspace_id = None;
+    for path in [root.path(), &nested] {
+        request.workspace = Some(path.to_str().unwrap().into());
+        assert!(matches!(
+            commands.create_session(request.clone()).await,
+            Err(pontia_core::Error::Domain(_))
+        ));
+    }
+    assert!(launcher.launches.lock().unwrap().is_empty());
 }

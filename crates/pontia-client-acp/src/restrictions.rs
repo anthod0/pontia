@@ -111,7 +111,10 @@ impl SessionPolicy {
     ) -> Result<Self> {
         let mut policy = Self::default();
         match (recipe, mode) {
-            (Some(RestrictedExecution::AgentProfile(recipe)), _) => {
+            (
+                Some(RestrictedExecution::AgentProfile(recipe)),
+                SessionMode::Default | SessionMode::Yolo | SessionMode::Restricted,
+            ) => {
                 policy
                     .meta
                     .insert(recipe.yolo_key.into(), json!(mode.bypasses_approvals()));

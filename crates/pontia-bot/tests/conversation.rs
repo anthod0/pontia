@@ -56,6 +56,7 @@ struct Client {
         )>,
     >,
     environments: Mutex<HashMap<String, BTreeMap<String, String>>>,
+    supports_bot_mode: Mutex<bool>,
     reject_restricted: Mutex<bool>,
     launch_directories: Mutex<std::collections::HashMap<String, String>>,
     fail_next_launch: Mutex<bool>,
@@ -78,6 +79,9 @@ struct Client {
 impl ClientConfiguration for Client {
     fn supports_mode(&self, key: &str, mode: pontia_core::SessionMode) -> bool {
         match key {
+            "default" if mode == pontia_core::SessionMode::Bot => {
+                *self.supports_bot_mode.lock().unwrap()
+            }
             "default" => {
                 mode == pontia_core::SessionMode::Default
                     || !*self.reject_restricted.lock().unwrap()

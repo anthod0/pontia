@@ -1154,6 +1154,7 @@ async fn title_only_topic_returns_during_launch_and_delivers_greeting_before_use
 #[tokio::test]
 async fn direct_topic_with_first_message_returns_after_delivering_it() {
     let (_root, _, client, _, service) = fixture().await;
+    *client.supports_bot_mode.lock().unwrap() = true;
     let (bot, main) = bot(&service).await;
     let content = "Please review the release";
     let before = client.inputs.lock().unwrap().len();
@@ -1183,6 +1184,10 @@ async fn direct_topic_with_first_message_returns_after_delivering_it() {
         panic!("expected one Topic Bot input")
     };
     assert_ne!(delivery.session_id, main);
+    let modes = client.session_modes.lock().unwrap();
+    for session in [&main, &delivery.session_id] {
+        assert_eq!(modes[session], pontia_core::SessionMode::Bot);
+    }
 
     let [TopicEntry::Message(first)] = page.entries.as_slice() else {
         panic!("expected one message")

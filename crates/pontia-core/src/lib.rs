@@ -1,3 +1,4 @@
+pub mod bot_write_guard;
 pub mod delivery;
 pub mod domain;
 pub mod error;
@@ -20,6 +21,7 @@ pub enum SessionMode {
     Default,
     Yolo,
     Restricted,
+    Bot,
 }
 
 impl SessionMode {

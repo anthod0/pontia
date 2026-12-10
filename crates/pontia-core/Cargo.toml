@@ -12,3 +12,6 @@ sqlx = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing", "serde"] }
 uuid = { workspace = true, features = ["v7", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"

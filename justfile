@@ -132,11 +132,12 @@ check-claude-client:
     just claude-client-test
 
 fmt-shared-client:
-    ./clients/node_modules/.bin/oxfmt clients/package.json clients/shared
+    ./clients/node_modules/.bin/oxfmt clients/package.json clients/shared clients/tests
 
 check-shared-client:
-    ./clients/node_modules/.bin/oxfmt --check clients/package.json clients/shared
-    ./clients/node_modules/.bin/oxlint --deny-warnings clients/shared
+    ./clients/node_modules/.bin/oxfmt --check clients/package.json clients/shared clients/tests
+    ./clients/node_modules/.bin/oxlint --deny-warnings clients/shared clients/tests
+    bun test clients/tests
 
 fmt-npm-cli:
     ./apps/node_modules/.bin/oxfmt npm/cli/bin npm/cli/test

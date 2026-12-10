@@ -93,8 +93,9 @@ async fn sdk_binary(context: &DetectionContext<'_>, host: &Path) -> Option<PathB
 }
 
 impl ClientConfiguration for Configuration {
-    fn supports_mode(&self, _key: &str, _mode: pontia_core::SessionMode) -> bool {
-        true
+    fn supports_mode(&self, _key: &str, mode: pontia_core::SessionMode) -> bool {
+        use pontia_core::SessionMode::*;
+        matches!(mode, Default | Yolo | Restricted)
     }
 
     fn supports_startup_model(&self) -> bool {

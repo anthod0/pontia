@@ -252,6 +252,11 @@ impl ClientSession for OpenCodeSession {
                 "metadata":{"pontia_session_id":request.session_id},
             });
             match request.mode {
+                SessionMode::Bot => {
+                    return Err(Error::Unsupported(
+                        "OpenCode cannot start in Bot mode".into(),
+                    ));
+                }
                 SessionMode::Default => {}
                 SessionMode::Yolo => {
                     body["permissions"] = json!([{"action":"*","resource":"*","effect":"allow"}]);

@@ -31,6 +31,11 @@ pub async fn create_session(
     headers: HeaderMap,
     Json(request): Json<CreateSessionRequest>,
 ) -> Result<Response, ApiError> {
+    if request.mode == pontia_core::SessionMode::Bot {
+        return Err(ApiError::invalid_request(
+            "Session mode 'bot' is reserved for Bot-managed Sessions",
+        ));
+    }
     let service = state.control().session_commands();
     let outcome = idempotent(&state, &headers, "create_session", || async move {
         let created = service.create_session(request).await?;

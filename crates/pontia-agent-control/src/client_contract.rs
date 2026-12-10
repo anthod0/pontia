@@ -6,7 +6,7 @@ pub mod install;
 pub use detection::{ClientDetection, DetectionContext, DetectionStatus};
 mod launch_file;
 pub mod version;
-pub use launch_file::LaunchFile;
+pub use launch_file::{LaunchFile, install_launch_file};
 mod configuration;
 pub use configuration::ClientConfiguration;
 mod interactions;
