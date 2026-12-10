@@ -126,6 +126,7 @@ impl Peer {
         let model_events = events.clone();
         let model_session = session.clone();
         let connection_state = state.clone();
+        let shutdown = app.shutdown().subscribe();
         tokio::spawn(async move {
             {
                 let io = agent_client_protocol::Client
@@ -192,18 +193,19 @@ impl Peer {
             if flush && let Some(writer) = events.timeline_cache_writer() {
                 writer.flush(&session, None).await;
             }
-            let (permissions, recover, connection_error) = {
+            let (permissions, recover, connection_error, prompt) = {
                 let mut state = task_state.lock().await;
                 let recover =
                     state.ready && !state.closing && (state.current || state.reconnect_needed);
                 state.current = false;
                 state.capabilities = None;
                 state.kiro_receipts.clear();
-                state.active = None;
+                let prompt = state.active.take();
                 (
                     std::mem::take(&mut state.permissions),
                     recover,
                     state.connection_error.clone(),
+                    prompt,
                 )
             };
             let waiting = permissions
@@ -215,13 +217,32 @@ impl Peer {
                 output.discard_session(&session);
             }
             // A broken controller connection never implies process exit or authorizes a replacement.
-            let mut exited = false;
+            let mut exit = None;
             for _ in 0..25 {
-                if cleanup_relay.process.observe() == pontia_runtime::ProcessObservation::Exited {
-                    exited = true;
+                exit = pontia_runtime::process_exit(&cleanup_relay.process);
+                if exit.is_some() {
                     break;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            let exited = exit.is_some()
+                || cleanup_relay.process.observe() == pontia_runtime::ProcessObservation::Exited;
+            let unexpected = recover
+                && !*shutdown.borrow()
+                && (!*stopping.borrow() || connection_error.is_some() || exited);
+            let data =
+                crate::failure::disconnected(exit.as_ref(), exited, connection_error.as_deref());
+            if unexpected
+                && let Err(error) = super::report_disconnect(
+                    &events,
+                    &session,
+                    &task_runtime,
+                    &data,
+                    prompt.map(|p| p.history_end),
+                )
+                .await
+            {
+                tracing::warn!(target: LOG_TARGET, %session, %error, "ACP connection failure report failed");
             }
             if exited
                 && let Err(error) =
@@ -235,11 +256,10 @@ impl Peer {
                     &session,
                     &task_runtime,
                     PontiaEventType::RuntimeExited,
-                    match connection_error {
-                        Some(message) => {
-                            json!({"reason":"connection_failed","failure":{"message":message}})
-                        }
-                        None => json!({"reason":"peer_exited"}),
+                    if unexpected {
+                        data
+                    } else {
+                        json!({"reason":"peer_exited"})
                     },
                 )
                 .await
@@ -256,8 +276,11 @@ impl Peer {
                 }
             }
             done.send_replace(true);
-            if exited && recover {
-                let _ = owner.reconnect.send(session);
+            if exited && unexpected {
+                let _ = owner.reconnect.send(crate::adapter::RecoveryRequest {
+                    session,
+                    runtime: task_runtime,
+                });
             }
         });
         let connection = connection

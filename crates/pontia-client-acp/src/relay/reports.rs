@@ -25,7 +25,7 @@ pub(crate) enum Observation {
     PromptFailed {
         turn: String,
         anchor: Value,
-        message: String,
+        failure: agent_client_protocol::Error,
     },
     KiroSteered {
         turn: String,
@@ -239,7 +239,11 @@ impl Reports {
         Ok(true)
     }
 
-    fn finish_original(&mut self, context: &Value, result: std::result::Result<String, String>) {
+    fn finish_original(
+        &mut self,
+        context: &Value,
+        result: std::result::Result<String, agent_client_protocol::Error>,
+    ) {
         let prompt = &context["active"];
         let Some(turn) = prompt["turn"].as_str() else {
             return;
@@ -265,10 +269,10 @@ impl Reports {
                 anchor,
                 reason,
             },
-            Err(message) => Observation::PromptFailed {
+            Err(failure) => Observation::PromptFailed {
                 turn: turn.into(),
                 anchor,
-                message,
+                failure,
             },
         });
     }
@@ -657,7 +661,7 @@ impl Reports {
             } else if let Some(error) = frame.get("error")
                 && let Ok(error) = agent_client_protocol::Error::deserialize(error)
             {
-                self.finish_original(context, Err(format!("ACP prompt failed: {error}")));
+                self.finish_original(context, Err(error));
             }
         }
         true
@@ -875,8 +879,8 @@ mod tests {
             .collect();
         assert!(matches!(observations.as_slice(), [
             Observation::Started { anchor: head, .. },
-            Observation::PromptFailed { turn, anchor: tail, message },
-        ] if head == 3 && turn == "turn" && tail == 8 && message.contains("model unavailable")));
+            Observation::PromptFailed { turn, anchor: tail, failure },
+        ] if head == 3 && turn == "turn" && tail == 8 && failure.message.contains("model unavailable")));
     }
 
     #[test]

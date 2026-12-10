@@ -357,6 +357,14 @@ impl AcpAdapter {
         })
         .await
         .unwrap_or_else(|_| Err(Error::Unavailable("ACP relay startup timed out".into())));
+        if started.is_err() && host.try_wait()?.is_some() {
+            let exit = host.wait()?;
+            return Err(Error::Unavailable(format!(
+                "ACP relay startup failed ({}): {}",
+                exit.status,
+                String::from_utf8_lossy(&exit.stderr_tail)
+            )));
+        }
         if started.is_err()
             && let Some(process) = ProcessFingerprint::capture(host.id())
         {

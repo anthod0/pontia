@@ -182,7 +182,8 @@ def prompt(request, ordinal, cancellation):
         (root / f"drain-input-{ordinal}").touch()
     wait_for(f"release-{ordinal}")
     if os.environ.get("ACP_DROP_PROMPT") == "1":
-        os._exit(0)
+        os.write(2, b"fixture crash diagnostic\n")
+        os._exit(23)
     reason = "cancelled" if cancellation.is_set() else os.environ.get("ACP_STOP_REASON", request["params"]["prompt"][0]["text"])
     active = None
     if os.environ.get("ACP_INTERJECT") == "promote" and interjections:
@@ -200,7 +201,7 @@ def prompt(request, ordinal, cancellation):
             send({"method":"_x.ai/session_notification","params":{"sessionId":native_id,"update":{"sessionUpdate":"turn_completed","prompt_id":native,"stop_reason":"end_turn"}}})
         return
     if os.environ.get("ACP_PROMPT_ERROR") == "1":
-        send({"id": request["id"], "error": {"code": -32603, "message": "Native prompt failed: model unavailable"}})
+        send({"id": request["id"], "error": {"code": -32000, "message": "Native prompt failed: model unavailable", "data": {"provider": "test"}}})
     else:
         response(request, {"stopReason": reason})
     if os.environ.get("ACP_RESULT_MARKER") == "1":

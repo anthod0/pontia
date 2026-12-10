@@ -179,9 +179,8 @@ pub(crate) async fn finish(
         let started = prompt.started;
         let head = prompt.history_index;
         let tail = prompt.history_end;
-        let message = format!("ACP prompt failed: {error}");
         drop(state);
-        peer.fail_turn(turn, message, started, head, tail).await?;
+        peer.fail_turn(turn, error, started, head, tail).await?;
     }
     Ok(())
 }

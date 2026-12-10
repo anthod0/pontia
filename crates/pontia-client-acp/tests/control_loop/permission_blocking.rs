@@ -477,15 +477,8 @@ async fn disconnect_or_close_never_synthesizes_successful_selection() {
             h.wait_interaction_state(&session, &record.interaction_id, InteractionState::Expired)
                 .await;
         }
-        h.wait_session_state(
-            &session,
-            if close {
-                "exited"
-            } else {
-                "waiting_for_interaction"
-            },
-        )
-        .await;
+        h.wait_session_state(&session, if close { "exited" } else { "idle" })
+            .await;
         assert_eq!(h.events(&session, "interaction.unblocked").await, 0);
         h.stop().await;
     }

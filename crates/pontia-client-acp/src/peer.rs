@@ -5,7 +5,7 @@ mod handlers;
 mod session_load;
 
 pub(crate) use command::{resolve_command, start_command};
-pub(crate) use events::{fact, runtime_event};
+pub(crate) use events::{fact, report_disconnect, runtime_event};
 pub(crate) use handlers::finish;
 
 use crate::{
@@ -93,7 +93,7 @@ pub(crate) type Peers = Arc<Mutex<HashMap<String, Arc<Peer>>>>;
 pub(crate) struct PeerOwner {
     pub policy: crate::restrictions::SessionPolicy,
     pub agent: AgentBounds,
-    pub reconnect: tokio::sync::mpsc::UnboundedSender<String>,
+    pub reconnect: tokio::sync::mpsc::UnboundedSender<crate::adapter::RecoveryRequest>,
     pub peers: Weak<Mutex<HashMap<String, Arc<Peer>>>>,
 }
 

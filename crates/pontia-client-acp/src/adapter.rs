@@ -74,10 +74,15 @@ fn register(agents: AcpAgents, relay_executable: Option<std::path::PathBuf>) -> 
     }
 }
 
+pub(crate) struct RecoveryRequest {
+    pub session: String,
+    pub runtime: String,
+}
+
 #[derive(Clone)]
 pub(crate) struct AcpAdapter {
-    pub(crate) reconnect: tokio::sync::mpsc::UnboundedSender<String>,
-    recovery: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<String>>>>,
+    pub(crate) reconnect: tokio::sync::mpsc::UnboundedSender<RecoveryRequest>,
+    recovery: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<RecoveryRequest>>>>,
     pub(crate) config: Arc<crate::configuration::AcpConfiguration>,
     pub(crate) store: Arc<OnceLock<ClientControlStore>>,
     pub(crate) root: Arc<OnceLock<std::path::PathBuf>>,

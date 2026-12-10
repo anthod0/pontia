@@ -51,7 +51,7 @@ async fn startup_reconciles_a_running_runtime_from_a_previous_boot() {
         .await
         .unwrap();
     let session = app.queries().session_snapshot("s").await.unwrap().unwrap();
-    assert_eq!(session.state, "exited");
+    assert_eq!(session.state, "error");
     assert_eq!(session.runtimes[0].state, "exited");
     app.shutdown().notify();
     tasks.join().await.unwrap();

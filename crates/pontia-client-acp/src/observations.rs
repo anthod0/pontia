@@ -287,10 +287,16 @@ impl Peer {
             Observation::PromptFailed {
                 turn,
                 anchor,
-                message,
+                failure,
             } => {
-                self.finish_turn_as(turn, EventType::TurnFailed, Some(message), anchor, false)
-                    .await?;
+                self.finish_turn_as(
+                    turn,
+                    EventType::TurnFailed,
+                    crate::failure::rpc_payload(&failure),
+                    anchor,
+                    false,
+                )
+                .await?;
             }
             Observation::Delivered {
                 registration,
@@ -342,23 +348,22 @@ impl Peer {
         let (kind, failure) = match reason.as_str() {
             "end_turn" => (EventType::TurnCompleted, None),
             "cancelled" => (EventType::TurnInterrupted, None),
-            "max_tokens" | "max_turn_requests" | "refusal" => (
+            _ => (
                 EventType::TurnFailed,
-                Some(format!("ACP prompt stopped: {reason}")),
+                Some(crate::failure::stopped(&reason)),
             ),
-            _ => {
-                return Err(Error::Domain(format!(
-                    "Unknown ACP prompt stop reason: {reason}"
-                )));
-            }
         };
-        self.finish_turn_as(turn, kind, failure, anchor, true).await
+        let mut data = json!({"stopReason":reason});
+        if let Some(failure) = failure {
+            data["failure"] = json!(failure);
+        }
+        self.finish_turn_as(turn, kind, data, anchor, true).await
     }
 
     pub(crate) async fn fail_turn(
         self: &Arc<Self>,
         turn: String,
-        message: String,
+        failure: agent_client_protocol::Error,
         started: bool,
         head: usize,
         tail: usize,
@@ -380,7 +385,7 @@ impl Peer {
         self.finish_turn_as(
             turn,
             EventType::TurnFailed,
-            Some(message),
+            crate::failure::rpc_payload(&failure),
             json!(tail),
             false,
         )
@@ -391,7 +396,7 @@ impl Peer {
         self: &Arc<Self>,
         turn: String,
         kind: EventType,
-        failure: Option<String>,
+        mut data: serde_json::Value,
         anchor: serde_json::Value,
         reload_history: bool,
     ) -> Result<()> {
@@ -408,10 +413,7 @@ impl Peer {
                 }
             }
         }
-        let mut data = json!({"acp_history_anchor":anchor});
-        if let Some(message) = failure {
-            data["failure"] = json!({"message":message});
-        }
+        data["acp_history_anchor"] = anchor;
         fact(
             events,
             session,

@@ -10,6 +10,7 @@ pub mod install;
 pub use agents::{
     AcpAgentDefinition, AcpAgents, AcpLaunch, CompactionProtocol, InterjectionProtocol,
 };
+mod failure;
 mod history;
 pub mod identity;
 mod instructions;

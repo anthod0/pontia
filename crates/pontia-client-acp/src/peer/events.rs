@@ -52,3 +52,36 @@ pub(crate) async fn fact(
             pontia_agent_control::EventReportError::Ingestion(error) => error,
         })
 }
+
+pub(crate) async fn report_disconnect(
+    events: &EventIngestService,
+    session: &str,
+    runtime: &str,
+    data: &Value,
+    anchor: Option<usize>,
+) -> Result<()> {
+    if let Some(turn) = events.store().queries().active_turn(session).await? {
+        let mut payload = json!({"failure": data["failure"]});
+        if let Some(anchor) = anchor {
+            payload["acp_history_anchor"] = json!(anchor);
+        }
+        fact(
+            events,
+            session,
+            runtime,
+            Some(&turn.turn_id),
+            EventType::TurnFailed,
+            format!("acp:{}:turn.failed", turn.turn_id),
+            payload,
+        )
+        .await?;
+    }
+    runtime_event(
+        events,
+        session,
+        runtime,
+        PontiaEventType::SessionError,
+        data.clone(),
+    )
+    .await
+}

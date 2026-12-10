@@ -45,10 +45,23 @@ pub async fn run_from_stdin() -> Result<()> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let config: Bootstrap = serde_json::from_str(&input)?;
-    run(config).await
+    let status = run_agent(config).await?;
+    if !status.success() {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::exit(
+            status
+                .code()
+                .unwrap_or_else(|| 128 + status.signal().unwrap_or_default()),
+        );
+    }
+    Ok(())
 }
 
 pub async fn run(config: Bootstrap) -> Result<()> {
+    run_agent(config).await.map(|_| ())
+}
+
+async fn run_agent(config: Bootstrap) -> Result<std::process::ExitStatus> {
     let mut child = Command::new(&config.command)
         .args(&config.args)
         .envs(&config.environment)
@@ -119,25 +132,27 @@ pub async fn run(config: Bootstrap) -> Result<()> {
         }
     }
     .await;
-    if let Some(peer) = attached.send_replace(None) {
-        peer.close();
-    }
-    if let Some(pid) = child.id()
+    if !reader_joined
+        && let Some(pid) = child.id()
         && let Some(process) = ProcessFingerprint::capture(pid)
     {
         let _ = GenericRuntimeManager.terminate_process(&process);
     }
-    if tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .is_err()
-    {
-        child.kill().await?;
-    }
+    let status = match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
+        Ok(result) => result?,
+        Err(_) => {
+            child.kill().await?;
+            child.wait().await?
+        }
+    };
     if !reader_joined {
         reader.abort();
         let _ = reader.await;
     }
-    result
+    if let Some(peer) = attached.send_replace(None) {
+        peer.close();
+    }
+    result.map(|_| status)
 }
 
 async fn connect(

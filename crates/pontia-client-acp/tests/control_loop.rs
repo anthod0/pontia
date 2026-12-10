@@ -664,14 +664,20 @@ async fn confirmed_prompt_failure_releases_the_session_and_history() {
     assert_eq!(view.client_details["acp"]["connection"], "connected");
     assert!(view.client_details["acp"]["connection_error"].is_null());
     assert_eq!(h.events(&session, "runtime.exited").await, 0);
-    let failure: String = sqlx::query_scalar(
-        "SELECT json_extract(payload,'$.failure.summary') FROM events WHERE session_id=? AND event_type='turn.failed'",
-    )
-    .bind(&session)
-    .fetch_one(&h.app.db())
-    .await
-    .unwrap();
-    assert!(failure.contains("model unavailable"));
+    let failure = h
+        .app
+        .queries()
+        .get_turn(&session, &turn.turn_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .failure
+        .unwrap();
+    assert_eq!(failure.category, pontia_core::domain::FailureCategory::Auth);
+    assert_eq!(failure.code.as_deref(), Some("-32000"));
+    let detail: Value = serde_json::from_str(failure.detail.as_deref().unwrap()).unwrap();
+    assert_eq!(detail["data"], json!({"provider":"test"}));
+    assert!(failure.summary.contains("model unavailable"));
     let history = h.history(&session).await.unwrap();
     assert_eq!(history.items.len(), 1);
     assert_eq!(
@@ -1185,6 +1191,9 @@ async fn input_is_async_streams_without_persisting_output_and_uses_standard_stop
         );
         h.release(&format!("release-{index}"));
         h.wait_turn(&session, &turn.turn_id, expected).await;
+        let stop_reason: String = sqlx::query_scalar("SELECT json_extract(payload, '$.stopReason') FROM events WHERE turn_id=? AND event_type=?")
+            .bind(&turn.turn_id).bind(format!("turn.{expected}")).fetch_one(&h.app.db()).await.unwrap();
+        assert_eq!(stop_reason, reason);
         for kind in ["turn.started".to_string(), format!("turn.{expected}")] {
             let report_key: String = sqlx::query_scalar(
                 "SELECT report_key FROM events WHERE turn_id=? AND event_type=?",
@@ -1337,7 +1346,7 @@ async fn final_response_without_updates_confirms_started_before_terminal() {
 }
 
 #[tokio::test]
-async fn disconnect_unknown_result_and_shutdown_do_not_invent_terminal_facts() {
+async fn crash_reports_turn_and_session_failure_while_shutdown_preserves_the_turn() {
     for flags in [vec![("ACP_DROP_PROMPT", "1")], vec![]] {
         let h = Harness::new(&flags).await;
         let session = h.create("first").await.unwrap();
@@ -1357,6 +1366,21 @@ async fn disconnect_unknown_result_and_shutdown_do_not_invent_terminal_facts() {
         }
         if !flags.is_empty() {
             h.wait_runtime_exited(&session).await;
+            h.wait_turn(&session, &turn.turn_id, "failed").await;
+            let payload: String = sqlx::query_scalar("SELECT payload FROM events WHERE session_id=? AND event_type='session.error' ORDER BY rowid LIMIT 1")
+                .bind(&session).fetch_one(&h.app.db()).await.unwrap();
+            let payload: Value = serde_json::from_str(&payload).unwrap();
+            assert_eq!(payload["exit_code"], 23);
+            assert_eq!(payload["failure"]["category"], "client_process");
+            assert!(
+                payload["stderr_tail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("fixture crash diagnostic")
+            );
+            assert_eq!(h.events(&session, "turn.failed").await, 1);
+            h.stop().await;
+            continue;
         } else {
             tokio::time::timeout(Duration::from_secs(5), async {
                 while h
@@ -1399,7 +1423,7 @@ async fn disconnect_unknown_result_and_shutdown_do_not_invent_terminal_facts() {
 }
 
 #[tokio::test]
-async fn unknown_stop_reason_does_not_guess_a_terminal_state() {
+async fn unknown_stop_reason_fails_the_turn_with_the_native_code() {
     let h = Harness::new(&[]).await;
     let session = h.create("first").await.unwrap();
     let turn = h
@@ -1412,17 +1436,22 @@ async fn unknown_stop_reason_does_not_guess_a_terminal_state() {
     h.release("update-1");
     h.wait_turn(&session, &turn.turn_id, "running").await;
     h.release("release-1");
-    h.wait_runtime_exited(&session).await;
+    h.wait_turn(&session, &turn.turn_id, "failed").await;
+    let failure = h
+        .app
+        .queries()
+        .get_turn(&session, &turn.turn_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .failure
+        .unwrap();
+    assert_eq!(failure.code.as_deref(), Some("extension_completed"));
     assert_eq!(
-        h.app
-            .queries()
-            .get_turn(&session, &turn.turn_id)
-            .await
-            .unwrap()
-            .unwrap()
-            .state,
-        "running"
+        failure.category,
+        pontia_core::domain::FailureCategory::Protocol
     );
+    assert_eq!(h.events(&session, "runtime.exited").await, 0);
     h.stop().await;
 }
 
@@ -2087,7 +2116,7 @@ async fn service_restart_loads_the_bound_agent_identity_and_preserves_runtime_an
 }
 
 #[tokio::test]
-async fn lost_prompt_reconnect_expires_permissions_without_replay_or_terminal_facts() {
+async fn lost_prompt_reconnect_expires_permissions_and_fails_the_turn_without_replay() {
     use pontia_agent_control::interactions::InteractionState;
     let h = Harness::new(&[("ACP_PERMISSION", "1"), ("ACP_DROP_PROMPT", "1")]).await;
     let session = h.create("first").await.unwrap();
@@ -2115,8 +2144,8 @@ async fn lost_prompt_reconnect_expires_permissions_without_replay_or_terminal_fa
         .unwrap()
         .unwrap();
     assert_eq!(view.runtimes.len(), 1);
-    assert_eq!(view.state, "waiting_for_interaction");
-    assert!(!view.capabilities.accept_task);
+    assert_eq!(view.state, "idle");
+    assert!(view.capabilities.accept_task);
     assert!(!view.capabilities.interrupt);
     assert!(view.capabilities.timeline);
     assert_eq!(h.history(&session).await.unwrap().items.len(), 2);
@@ -2124,12 +2153,8 @@ async fn lost_prompt_reconnect_expires_permissions_without_replay_or_terminal_fa
     assert_eq!(h.requests("session/new"), 1);
     assert_eq!(h.requests("session/prompt"), 1);
     assert!(!h.wire().iter().any(|frame| frame.get("result").is_some()));
-    for kind in [
-        "session.exited",
-        "turn.completed",
-        "turn.interrupted",
-        "turn.failed",
-    ] {
+    assert_eq!(h.events(&session, "turn.failed").await, 1);
+    for kind in ["session.exited", "turn.completed", "turn.interrupted"] {
         assert_eq!(h.events(&session, kind).await, 0);
     }
     h.stop().await;
@@ -2443,7 +2468,7 @@ async fn startup_retires_an_idle_session_whose_runtime_exited_while_transport_wa
             .unwrap()
             .unwrap()
             .state,
-        "exited"
+        "error"
     );
     h.stop().await;
 }
@@ -2649,6 +2674,7 @@ async fn recovery_rejects_missing_native_session_or_downgraded_capabilities_with
         })
         .await
         .unwrap();
+        h.wait_session_state(&session, "error").await;
         let failed = h
             .app
             .queries()
@@ -2656,6 +2682,19 @@ async fn recovery_rejects_missing_native_session_or_downgraded_capabilities_with
             .await
             .unwrap()
             .unwrap();
+        assert!(
+            failed
+                .failure
+                .as_ref()
+                .is_some_and(
+                    |failure| failure.summary.contains(if marker == "load-fail" {
+                        "Native session unavailable"
+                    } else {
+                        "loadSession"
+                    })
+                )
+        );
+        assert_eq!(h.events(&session, "session.error").await, 2);
         assert!(!failed.capabilities.accept_task);
         assert!(failed.capabilities.timeline);
         assert!(failed.timeline_unavailable_reason.is_none());
@@ -2761,6 +2800,7 @@ async fn active_prompt_survives_daemon_restart_without_replay_and_releases_the_n
     assert_eq!(h.requests("session/prompt"), 1);
     h.release("release-1");
     h.wait_turn(&session, &first.turn_id, "completed").await;
+    h.wait_ready(&session, 2).await;
     let second = h
         .app
         .turn_commands()

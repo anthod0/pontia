@@ -9,7 +9,7 @@ use pontia_agent_control::{
     queries::SessionRuntimeRecord,
     runtime::ControlTarget,
 };
-use pontia_core::{Error, Result, domain::EventType};
+use pontia_core::{Error, Result};
 use pontia_runtime::{ProcessFingerprint, ProcessObservation, RuntimeStartRequest};
 use serde_json::json;
 
@@ -167,6 +167,41 @@ async fn confirm_runtime_exit(
 }
 
 impl AcpAdapter {
+    async fn recover_session(
+        &self,
+        state: &ClientServiceContext,
+        session: &str,
+        runtime: &str,
+    ) -> Result<()> {
+        let events = state.event_ingest_service();
+        let result = async {
+            let _launch = pontia_runtime::launch_lock::launch(state.pontia_home())?;
+            let target = state.resolve_target(session, Some(runtime)).await?;
+            peer::runtime_event(
+                &events,
+                session,
+                runtime,
+                PontiaEventType::SessionResuming,
+                json!({}),
+            )
+            .await?;
+            self.resume(events.clone(), &target).await
+        }
+        .await;
+        if let Err(error) = result {
+            let failure = pontia_core::domain::FailureInfo::from_message(&error.to_string());
+            peer::runtime_event(
+                &events,
+                session,
+                runtime,
+                PontiaEventType::SessionError,
+                json!({"reason":"acp_recovery_failed","failure":failure}),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     async fn retire_sessions_with_exited_runtimes(
         &self,
         state: &ClientServiceContext,
@@ -190,14 +225,13 @@ impl AcpAdapter {
             {
                 continue;
             }
-            events
-                .report_client_fact(
-                    &session,
-                    Some(&runtime.runtime_id),
-                    EventType::SessionExited,
-                    json!({"reason":"acp_runtime_exited"}),
-                )
-                .await?;
+            let exit = runtime
+                .process_fingerprint
+                .as_deref()
+                .and_then(|fingerprint| serde_json::from_str(fingerprint).ok())
+                .and_then(|process| pontia_runtime::process_exit(&process));
+            let data = crate::failure::disconnected(exit.as_ref(), true, None);
+            peer::report_disconnect(&events, &session, &runtime.runtime_id, &data, None).await?;
         }
         Ok(())
     }
@@ -241,16 +275,13 @@ impl ClientService for AcpAdapter {
                     tokio::select! {
                         _ = shutdown.wait_for(|stop| *stop) => break,
                         session = recovery.recv() => {
-                            let Some(session) = session else { break; };
+                            let Some(super::RecoveryRequest {session, runtime}) = session else { break; };
                             let adapter = adapter.clone();
                             let state = state.clone();
                             recoveries.spawn(async move {
-                                let result = async {
-                                    let _launch = pontia_runtime::launch_lock::launch(state.pontia_home())?;
-                                    let target = state.resolve_target(&session, None).await?;
-                                    adapter.resume(state.event_ingest_service(), &target).await
-                                }.await;
-                                if let Err(error) = result { tracing::warn!(target: super::LOG_TARGET, %session, %error, "ACP process recovery failed"); }
+                                if let Err(error) = adapter.recover_session(&state, &session, &runtime).await {
+                                    tracing::warn!(target: super::LOG_TARGET, %session, %error, "ACP recovery failure report failed");
+                                }
                             });
                         }
                         _ = recoveries.join_next(), if !recoveries.is_empty() => {}
