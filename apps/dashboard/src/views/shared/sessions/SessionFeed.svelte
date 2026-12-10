@@ -1,5 +1,13 @@
 <script lang="ts">
   import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import { createQuery } from '@tanstack/svelte-query'
+  import { workflowListQuery } from '../../../features/workflows/queries'
+  import FailureNotice from '$lib/components/FailureNotice.svelte'
+  import AgentClientLoginDialog from '../../../components/settings/AgentClientLoginDialog.svelte'
+  import { clientSessionLabel, sessionClientKey } from '../../../clients'
+  import { useDeviceRuntime } from '../../../device/context'
+  import { navigate } from '$lib/navigation'
+  import type { AgentClientView, AgentClientAuthStatus, TurnView } from '../../../api/types'
   import ScheduleSource from '../../../features/schedules/ScheduleSource.svelte'
   import { t } from '$lib/i18n'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -33,21 +41,68 @@
   } = $props()
   const pendingHistoryForks = $derived(chat.pendingHistoryForks)
   const selectedSession = $derived(chat.selectedSession)
+  const device = useDeviceRuntime()
+  let login = $state<{ client: AgentClientView; auth: AgentClientAuthStatus } | null>(null)
+  let loginOpen = $state(false)
+  async function openLogin() {
+    const session = selectedSession
+    if (!session) return
+    const key = sessionClientKey(session) ?? 'default'
+    const client = (await device.api.listAgentClients()).find(c => c.client_type === session.client_type && c.client_key === key)
+    if (selectedSession?.session_id !== session.session_id) return
+    if (!client?.auth_supported) {
+      await navigate('/settings/clients', {client: session.client_type + ':' + key})
+      return
+    }
+    const auth = await device.api.getAgentClientAuth(client)
+    if (selectedSession?.session_id !== session.session_id) return
+    if (!auth.methods.length) {
+      await navigate('/settings/clients', {client: session.client_type + ':' + key})
+      return
+    }
+    login = {client, auth}
+    loginOpen = true
+  }
+  const workflows = createQuery(() => ({
+    ...workflowListQuery(device, {kind: 'session', id: chat.selectedSessionId}),
+    enabled: chat.messages.some(message => message.content.includes('<workflow ')),
+  }), () => device.queryClient)
+  const timelineState = $derived(chat.timelineState)
+  const visibleTurns = $derived(chat.selectedTurns.filter(turn =>
+    !turn.failure ||
+    !chat.sessionSupportsTimeline(selectedSession) ||
+    $timelineState.groups.some(group => group.turn_id === turn.turn_id) ||
+    turn.turn_id === $timelineState.latestTurnId ||
+    turn.turn_id === selectedSession?.current_turn_id ||
+    chat.selectedTurns.length === 1 ||
+    chat.messages.some(message => message.turnId === turn.turn_id)
+  ))
+  const hasFailure = $derived(!!selectedSession?.failure || visibleTurns.some(turn => turn.failure))
   const owner = $derived(selectedSession?.ownership)
   const sessionDetailError = $derived(chat.sessionDetailError)
   const sessionDetailErrorKind = $derived(chat.sessionDetailErrorKind)
   const sessionDetailLoading = $derived(chat.sessionDetailLoading)
-  const timelineState = $derived(chat.timelineState)
   let revealedSessionId = $state<string | null>(null)
   $effect(() => {
     if (chat.hasProvisionalInput) revealedSessionId = chat.selectedSessionId
     else if (revealedSessionId !== chat.selectedSessionId) revealedSessionId = null
   })
   const concealForScroll = $derived(
-    (chat.initialChatScrollPending || chat.transcriptResolving) &&
+    !hasFailure && (chat.initialChatScrollPending || chat.transcriptResolving) &&
     !chat.hasProvisionalInput && revealedSessionId !== chat.selectedSessionId
   )
 </script>
+
+{#snippet failureCard(turn?: TurnView, recovered = false)}
+  {@const failure = turn ? turn.failure : selectedSession?.failure}
+  {#if selectedSession && failure}
+    {@const event = chat.failureEvents.findLast(e => turn ? e.turn_id === turn.turn_id && ['turn.failed','turn.dispatch_failed','turn.interrupted'].includes(e.type) : ['session.error','session.exited'].includes(e.type))}
+    <FailureNotice {failure} {recovered} sessionId={selectedSession.session_id} turnId={turn?.turn_id} client={clientSessionLabel(selectedSession)}
+      eventType={event?.type} time={event?.time ?? turn?.completed_at ?? selectedSession.updated_at}
+      startup={!turn && chat.selectedTurns.length <= 1} expanded={chat.selectedTurns.length <= 1} onretry={() => chat.retryFailure(turn?.turn_id)} onlogin={openLogin} onmodel={() => chat.openNewChat()} />
+  {/if}
+{/snippet}
+{#if login}<AgentClientLoginDialog bind:open={loginOpen} client={login.client} auth={login.auth} onSignedIn={() => loginOpen = false}/>{/if}
 
 <section
   class="flex flex-col gap-4 pb-[var(--chat-bottom-padding)]"
@@ -57,11 +112,11 @@
     <ScheduleSource id={owner.schedule_id} scheduledFor={owner.scheduled_for} zone={owner.device_timezone}/>
   {/if}
   {#if selectedSession?.control_connected === false}
-    <ErrorToast message={$t(
+    <Alert.Root variant="destructive"><Alert.Description>{$t(
         selectedSession.control_disconnected_reason === 'unsupported_protocol_version'
           ? 'chat.controlProtocolMismatch'
           : 'chat.clientDisconnected'
-      )} />
+      )}</Alert.Description></Alert.Root>
   {/if}
   {#if chat.controlDetails?.diagnostic}
     <Alert.Root
@@ -81,10 +136,10 @@
   {#if selectedSession && chat.controlDetails && (selectedSession.capabilities.accept_task || chat.controlDetails.unavailableReason) && (chat.controlDetails.unavailableReason || chat.controlDetails.profile?.error || !chat.sessionSupportsTimeline(selectedSession))}
     <div class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
       {#if chat.controlDetails.unavailableReason}
-        <ErrorToast message={chat.controlDetails.unavailableReason} />
+        <Alert.Root class="border-warning/30"><Alert.Description>{chat.controlDetails.unavailableReason}</Alert.Description></Alert.Root>
       {/if}
       {#if chat.controlDetails.profile?.error}
-        <ErrorToast message={chat.controlDetails.profile.error} />
+        <Alert.Root variant="destructive"><Alert.Description>{chat.controlDetails.profile.error}</Alert.Description></Alert.Root>
       {/if}
       {#if !chat.sessionSupportsTimeline(selectedSession)}<span>{$t('chat.historyUnavailable')}</span>{/if}
     </div>
@@ -96,6 +151,7 @@
       <Alert.Description>{$sessionDetailError} {$t('chat.lastSnapshot')}</Alert.Description>
     </Alert.Root>
   {/if}
+  {#if chat.deliveryError}<Alert.Root variant="destructive"><Alert.Description>{chat.deliveryError}</Alert.Description></Alert.Root>{/if}
   {#if chat.actionError}
     <ErrorToast message={chat.actionError} />
   {/if}
@@ -141,7 +197,7 @@
             <SessionConversationSkeleton class="pointer-events-none absolute inset-x-0 top-0 z-10" />
           {/if}
           <div class={concealForScroll ? 'opacity-0' : ''}>
-            {#if !chat.sessionSupportsTimeline(selectedSession) || chat.timelineUnavailable}
+            {#if (!chat.sessionSupportsTimeline(selectedSession) || chat.timelineUnavailable) && !hasFailure}
               {#if selectedSession.state === 'waiting_for_interaction'}
                 <AgentStatus state={selectedSession.state} />
               {/if}
@@ -197,16 +253,19 @@
                 </Alert.Root>
               {/each}
             {/if}
-            {#if chat.showConversation}
+            {#if chat.showConversation || hasFailure}
               {#key chat.selectedSessionId}
                 <SessionConversation
                   {stepsCard}
+                  {failureCard}
+                  hasSessionFailure={!!selectedSession.failure}
                   messages={chat.messages}
                   timelineItems={chat.conversationTimelineItems}
                   compactionBusy={chat.selectedCompaction?.busy ?? false}
                   sessionId={chat.selectedSessionId}
                   workspace={selectedSession.workspace}
-                  turns={chat.selectedTurns}
+                  turns={visibleTurns}
+                  workflows={workflows.data}
                   sessionState={selectedSession.state}
                   activeTurnId={selectedSession.current_turn_id}
                   historyLoaded={chat.historyLoaded}
@@ -216,7 +275,7 @@
                     $sessionDetailLoading ||
                     $timelineState.loading ||
                     $timelineState.status === 'pending') &&
-                    !chat.messages.length}
+                    !chat.messages.length && !hasFailure}
                   hasMoreHistory={$timelineState.hasMore}
                   historyLoading={$timelineState.refreshKind === 'history'}
                   historyObserverEnabled={chat.historyObserverEnabled}
@@ -228,6 +287,7 @@
                 />
               {/key}
             {/if}
+            {#if selectedSession.failure}{#key selectedSession.session_id}{@render failureCard()}{/key}{/if}
           </div>
         </div>
         {#each $pendingHistoryForks.filter((operation) => operation.sourceSessionId === chat.selectedSessionId || operation.sessionId === chat.selectedSessionId) as operation (operation.operationId)}

@@ -56,6 +56,7 @@ export interface WorkflowListItemView {
   state: WorkflowState;
   initiator_session_id: string | null;
   origin: { application_id: string; reference: string } | null;
+  failure?: FailureInfo | null;
   failure_message: string | null;
   agent_completed_count: number;
   agent_active_count: number;
@@ -101,6 +102,7 @@ export interface WorkflowNodeView {
   completed_at: string | null;
   final_reply: string | null;
   blocked_reason: string | null;
+  failure?: FailureInfo | null;
   failure_message: string | null;
 }
 
@@ -218,6 +220,8 @@ export interface BotNotice {
 }
 
 export interface BotWorkflowEntry {
+  state?: WorkflowState;
+  failure?: { summary: string } | null;
   id: string;
   kind: "workflow";
   workflow_id: string;
@@ -617,6 +621,7 @@ export interface ScheduleRun {
   schedule_id: string;
   session_id: string | null;
   workflow_id: string | null;
+  failure?: FailureInfo | null;
   skip_reason: string | null;
   workflow_bot_destination?: { bot_id: string; topic_id: string | null } | null;
   workflow_progress: { state: WorkflowState; completed: number; total: number } | null;

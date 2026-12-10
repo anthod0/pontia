@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FailureNotice from '$lib/components/FailureNotice.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { toast } from 'svelte-sonner'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
@@ -83,6 +84,7 @@
   const recentFinished = $derived(groups.finished.filter(item => Date.now() - new Date(item.updated_at).getTime() <= 7 * 24 * 60 * 60 * 1000))
   const visibleFinished = $derived(showOlderFinished ? groups.finished : recentFinished)
   const workflow = $derived(detail.data)
+  const observationError = $derived(items?.find(item => item.workflow_id === selectedId)?.observation_error)
   const stages = $derived(workflow ? workflowStages(workflow.nodes) : [])
   const currentNodeId = $derived(workflow?.nodes.find(node =>
     currentSessionNodeId
@@ -211,6 +213,7 @@
     if (!node.session_id) return workflow?.state === 'blocked' ? nodeLabel(node) : $t('workflows.session.notStarted')
     if (node.session_state === 'waiting_for_interaction') return $t('workflows.session.waiting')
     if (node.session_state === 'busy' || node.session_state === 'starting' || node.session_state === 'created' || node.session_state === 'idle') return $t('workflows.session.working')
+    if (node.session_state === 'error') return $t('workflows.state.failed')
     if (node.session_state === 'exited') return $t('workflows.session.exited')
     return $t('workflows.session.stopped')
   }
@@ -326,6 +329,12 @@
     </header>
 
     <div class="min-h-0 flex-1 overflow-auto overscroll-contain">
+      {#if workflow.failure}
+        <FailureNotice failure={workflow.failure} time={workflow.completed_at}/>
+      {:else if workflow.failure_message}<p class="p-3 text-sm text-destructive">{workflow.failure_message}</p>{/if}
+      {#if observationError}
+        <p class="p-3 text-sm text-destructive">{observationError}</p>
+      {/if}
       {#if (workflow.state === 'blocked' && workflow.blocked_reason) || workflow.state === 'failed'}
         {@const trigger = triggeringNode(workflow)}
         <div class={['grid grid-cols-[1rem_minmax(0,1fr)] gap-2.5 border-b px-4 py-2.5 text-13 leading-4.5', workflow.state === 'blocked' ? 'bg-interrupted/6' : 'bg-destructive/6']}>
@@ -360,7 +369,7 @@
                   {#if expandedNodeId === node.id}
                     <div class="pt-1 pr-3 pb-3.5 pl-9 text-xs">
                       {#if node.blocked_reason}<div class="mb-3 border-l-2 border-interrupted py-0.5 pl-2.5 text-13 leading-5"><strong class="mb-0.5 block text-xs font-semibold text-interrupted">{$t('workflows.blockedReason')}</strong>{node.blocked_reason}</div>{/if}
-                      {#if node.failure_message}<div class="mb-3 border-l-2 border-destructive py-0.5 pl-2.5 text-13 leading-5"><strong class="mb-0.5 block text-xs font-semibold text-destructive">{$t('workflows.failure')}</strong>{node.failure_message}</div>{/if}
+                      {#if node.failure}<FailureNotice failure={node.failure} sessionId={node.session_id} time={node.completed_at}/>{:else if node.failure_message}<div class="mb-3 border-l-2 border-destructive py-0.5 pl-2.5 text-13 leading-5"><strong class="mb-0.5 block text-xs font-semibold text-destructive">{$t('workflows.failure')}</strong>{node.failure_message}</div>{/if}
                       {#if node.id === currentNodeId}
                         {@const inputNodes = workflow.nodes.filter(candidate => node.depends_on.includes(candidate.id) && candidate.final_reply)}
                         {#each inputNodes as inputNode (inputNode.id)}

@@ -71,7 +71,7 @@
       ></button
     >
   </div>
-  {#if chat.error}
+  {#if chat.error && !chat.startFailure}
     <ErrorToast message={chat.error} retry={chat.creating ? undefined : chat.retryError} />
   {/if}
   <MobileMessageComposer

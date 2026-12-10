@@ -32,7 +32,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     mounted = false;
   });
   let actionError = $state<string | null>(null);
-  let failedStart: { prompt: string; replaceEntry: boolean } | null = null;
+  let failedStart = $state<{ prompt: string; replaceEntry: boolean } | null>(null);
   let onboarding = $state(false);
   let deciding = $state(true);
   let autofocus = $state(false);
@@ -93,6 +93,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
   $effect(() => {
     if (
       !isMobileShell() &&
+      !failedStart &&
       (actionError || stream.current === "open") &&
       error &&
       error !== toasted
@@ -216,9 +217,12 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     get error() {
       return error;
     },
-    retryError() {
+    get startFailure() {
+      return failedStart ? actionError : null;
+    },
+    async retryError() {
       if (failedStart) {
-        void startChat(failedStart.prompt, failedStart.replaceEntry);
+        await startChat(failedStart.prompt, failedStart.replaceEntry);
         return;
       }
       deciding = true;

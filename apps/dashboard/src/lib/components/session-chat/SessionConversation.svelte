@@ -25,12 +25,15 @@
   import QuestionReplyCard from './QuestionReplyCard.svelte'
   import SharedFiles from '../../../components/chat/files/SharedFiles.svelte'
   import { splitAttachments } from '$lib/attachmentBlocks'
-  import type { TurnView, TimelineItem } from '../../../api/types'
+  import type { WorkflowListItemView, TurnView, TimelineItem } from '../../../api/types'
   import type { SessionChatMessage } from '../../session-chat/sessionChat'
   import WorkflowReferenceCard from '../../../features/workflows/WorkflowReferenceCard.svelte'
   import { parseWorkflowReferences } from '../../../features/workflows/reference'
 
   interface Props {
+    workflows?: WorkflowListItemView[]
+    failureCard?: Snippet<[TurnView, boolean]>
+    hasSessionFailure?: boolean
     stepsCard?: Snippet<[NonNullable<SessionChatMessage['thoughtSteps']>, boolean, TurnView | undefined]>
     messages: SessionChatMessage[]
     timelineItems?: TimelineItem[]
@@ -55,7 +58,7 @@
   }
 
   let {
-    stepsCard,
+    workflows, failureCard, hasSessionFailure = false, stepsCard,
     messages,
     timelineItems = [],
     compactionBusy = false,
@@ -85,7 +88,7 @@
   const displayItems = $derived(conversationDisplayItems(displayMessages, timelineItems, compactionBusy))
   const turnsById = $derived(new Map(turns.map((turn) => [turn.turn_id, turn])))
   const showEmptyState = $derived(
-    historyLoaded && !displayItems.length && !hasQueuedMessages &&
+    !hasSessionFailure && !turns.some(turn => turn.failure) && historyLoaded && !displayItems.length && !hasQueuedMessages &&
     !(activeTurnId && !turnsById.has(activeTurnId)) &&
     !turns.some(turn => turn.state === 'queued' || turn.state === 'running') &&
     sessionState !== 'created' && sessionState !== 'starting' && !isExecutingSessionState(sessionState ?? undefined)
@@ -399,7 +402,7 @@
             <div class="w-full space-y-2">
               {#each workflowParts as part}
                 {#if part.kind === 'workflow'}
-                  <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} onopen={onWorkflowOpen} />
+                  <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows?.find(w => w.workflow_id === part.workflow.workflow_id)} onopen={onWorkflowOpen} />
                 {:else if part.text.trim()}
                   <Message.Response content={part.text} markdown variant="user" />
                 {/if}
@@ -441,7 +444,9 @@
   {@const running = showProgress && busy}
   {@const showDuration = running || turn?.state === 'completed'}
   {@const status = showProgress && !busy && !showBottomStatus && sessionState !== 'idle' ? sessionState : null}
-  {#if showDuration || displayTurn.reply || status}
+  {#if turn?.failure && failureCard}
+    {@render failureCard(turn, displayTurns.slice(displayTurns.indexOf(displayTurn) + 1).some(later => !!later.reply && turnsById.get(later.turnId ?? '')?.state === 'completed'))}
+  {:else if showDuration || displayTurn.reply || status}
     <div class="not-prose flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted-foreground" data-chat-turn-footer>
       {#if status}
         <AgentStatus state={status} class="pt-0" />
@@ -497,6 +502,9 @@
             <AgentBottomStatus state={sessionState} class="py-0" />
           {/if}
         </div>
+      {/each}
+      {#each turns.filter(turn => turn.failure && !displayTurns.some(display => display.turnId === turn.turn_id)) as turn (turn.turn_id)}
+        {@render failureCard?.(turn, false)}
       {/each}
     </Conversation.Content>
   {/if}

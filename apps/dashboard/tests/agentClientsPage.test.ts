@@ -456,6 +456,17 @@ test("an online login exposes device-code instructions while the session is acti
   );
 });
 
+test("opens the client identified in the settings URL", async () => {
+  const previousUrl = window.location.href;
+  try {
+    window.history.replaceState({}, "", "/dashboard/settings/clients?client=pi%3Adefault");
+    render(AgentClientsPage);
+    expect(await screen.findByRole("heading", { name: "pi" })).toBeVisible();
+  } finally {
+    window.history.replaceState({}, "", previousUrl);
+  }
+});
+
 test("the first client is selected and the list shows one status per client, detected clients first", async () => {
   api.listAgentClients.mockResolvedValue([
     { ...peer("kiro"), name: "Kiro", detection: { status: "not_detected", detail: null } },

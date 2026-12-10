@@ -3231,6 +3231,30 @@ test("shows received live output without native history and keeps it after a con
   expect(screen.getByText("Received live answer")).toBeVisible();
 });
 
+test("keeps startup diagnostics and Retry visible without a timeline or a Turn", async () => {
+  const selected = session({
+    session_id: "startup-failure",
+    state: "error",
+    failure: {
+      category: "network",
+      summary: "Startup failed",
+      detail: "Connection refused",
+      retryable: true,
+    },
+    capabilities: {},
+  });
+  window.history.pushState({}, "", "/dashboard/chat/startup-failure");
+  mocks.loadedSessions = [selected];
+  mocks.sessions.set([selected]);
+  mocks.sessionDetail.set({ session: selected, turns: [], queuedMessages: [], events: [] });
+  render(SessionChatPage);
+  const notice = (await screen.findByText("Startup failed")).closest('[role="alert"]')!;
+  expect(within(notice as HTMLElement).getByText("Connection refused")).toBeVisible();
+  expect(within(notice as HTMLElement).getByRole("button", { name: "Retry" })).toBeVisible();
+  expect(screen.queryByText("No messages yet")).not.toBeInTheDocument();
+  expect(mocks.toastError).not.toHaveBeenCalled();
+});
+
 test("refreshes independent control health and disables input without ending an unconfirmed Turn", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   try {
@@ -3271,7 +3295,8 @@ test("refreshes independent control health and disables input without ending an 
       expect(screen.queryByRole("button", { name: "Interrupt agent" })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
-    expect(mocks.toastError).toHaveBeenCalled();
+    expect(screen.getByText("Claude Code control unavailable: unsupported result")).toBeVisible();
+    expect(mocks.toastError).not.toHaveBeenCalled();
     expect(mocks.sessionDetail.get()?.turns[0].state).toBe("running");
     view.unmount();
   } finally {

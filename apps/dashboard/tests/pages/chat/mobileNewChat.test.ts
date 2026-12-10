@@ -60,9 +60,8 @@ test("keeps a rejected prompt in place and retries after a failure", async () =>
   await user.type(editor, "Review changes");
   await user.click(screen.getByRole("button", { name: "Send" }));
 
-  await waitFor(() =>
-    expect(mocks.toastError).toHaveBeenCalledWith("Device is offline", expect.anything()),
-  );
+  expect(await screen.findByText("Device is offline")).toBeVisible();
+  expect(mocks.toastError).not.toHaveBeenCalled();
   expect(editor).toHaveTextContent("Review changes");
 
   await user.click(screen.getByRole("button", { name: "Retry" }));

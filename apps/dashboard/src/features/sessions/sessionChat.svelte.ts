@@ -1,3 +1,4 @@
+import { ApiError } from "../../api/errors";
 import { githubStar } from "$lib/githubStar.svelte";
 import type { ChatCommand } from "$lib/chatCommands";
 import { t } from "$lib/i18n";
@@ -90,6 +91,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
   const { openLiveOutputStream } = device.liveOutput;
 
   let selectedSessionId = $state.raw("");
+  let deliveryError = $state<{ sessionId: string; message: string } | null>(null);
   let submitting = $state.raw(false);
   let branchActionSubmitting = $state.raw(false);
   let branchActionError = $state.raw<string | null>(null);
@@ -359,7 +361,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
 
     const turn = selectedTurns.length === 1 ? selectedTurns[0] : undefined;
     const initialTurn =
-      !turn?.parent_turn_id && (turn?.state === "queued" || turn?.state === "running")
+      !turn?.parent_turn_id &&
+      (turn?.state === "queued" || turn?.state === "running" || turn?.failure)
         ? turn
         : undefined;
     const source = initialTurn ?? initialInbox;
@@ -707,6 +710,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
     return (
       eventType === "turn.completed" ||
       eventType === "turn.failed" ||
+      eventType === "turn.dispatch_failed" ||
       eventType === "turn.interrupted"
     );
   }
@@ -783,6 +787,13 @@ export function createSessionChat(routeSessionId: () => string | null) {
     }
     if (streamEvent.kind === "session_event") {
       if (streamEvent.event.session_id !== selectedSessionId) return;
+      if (streamEvent.event.type === "session.error") {
+        liveOutputOverlays = {};
+        void loadSessionDetail(selectedSessionId, { showLoading: false });
+        if (sessionSupportsTimeline(currentSelectedSession()))
+          void refreshSessionTimeline(selectedSessionId);
+        return;
+      }
       if (isTerminalTurnEvent(streamEvent.event.type)) refreshGitAfterTurn();
       if (streamEvent.event.type.startsWith("session.compaction_")) {
         compactionEvents = [
@@ -853,6 +864,35 @@ export function createSessionChat(routeSessionId: () => string | null) {
         latestTurnId === null || turn.turn_id > latestTurnId ? turn.turn_id : latestTurnId,
       null,
     );
+  }
+
+  async function retryFailure(turnId?: string): Promise<void> {
+    const session = currentSelectedSession();
+    if (!session) return;
+    const id = session.session_id;
+    const input = turnId
+      ? conversationTimelineItems.find((item) => item.turn_id === turnId && item.kind === "user")
+          ?.content_preview
+      : undefined;
+    if (session.state === "error" || session.state === "exited") {
+      try {
+        await resumeSession(id);
+      } catch (error) {
+        if (session.state !== "error" || !(error instanceof ApiError) || error.status !== 409)
+          throw error;
+        if (selectedSessionId !== id) return;
+        if (input) chatDraft.set(input);
+        await navigate("/chat", { workspace: session.workspace_id }, { scope: deviceScope });
+        return;
+      }
+      if (input && clientResumeWaitsForIdle(session)) await waitForSessionIdle(id);
+    }
+    if (turnId && !input) {
+      throw new Error(tValue.current("failure.enterPrompt"));
+    }
+    if (input)
+      await submitMessage(id, { input, mode: "immediate", metadata: { source: "dashboard_chat" } });
+    await loadSessionDetail(id, { showLoading: false });
   }
 
   function openNewChat(): void {
@@ -1259,6 +1299,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
     if (!canSend || !selectedSessionId || !message.trim()) return false;
     submitting = true;
     actionError = null;
+    const sendingSessionId = selectedSessionId;
+    deliveryError = null;
     const originalDraft = chatDraftValue.current;
     const scrollRequest = {
       sessionId: selectedSessionId,
@@ -1286,8 +1328,12 @@ export function createSessionChat(routeSessionId: () => string | null) {
       return true;
     } catch (error) {
       pendingPromptScrolls = pendingPromptScrolls.filter((request) => request !== scrollRequest);
-      if (!get(chatDraft).trim()) chatDraft.set(originalDraft);
-      actionError = error instanceof Error ? error.message : String(error);
+      if (selectedSessionId === sendingSessionId && !get(chatDraft).trim())
+        chatDraft.set(originalDraft);
+      deliveryError = {
+        sessionId: sendingSessionId,
+        message: error instanceof Error ? error.message : String(error),
+      };
       return false;
     } finally {
       submitting = false;
@@ -1363,6 +1409,9 @@ export function createSessionChat(routeSessionId: () => string | null) {
     get actionBusy() {
       return actionBusy;
     },
+    get deliveryError() {
+      return deliveryError?.sessionId === selectedSessionId ? deliveryError.message : null;
+    },
     get actionError() {
       return actionError;
     },
@@ -1436,6 +1485,10 @@ export function createSessionChat(routeSessionId: () => string | null) {
       return messages;
     },
     navigateFromRuler,
+    retryFailure,
+    get failureEvents() {
+      return selectedCompactionEvents;
+    },
     openNewChat,
     recoverHistoryFork,
     refreshCurrentSessionGitStatus,

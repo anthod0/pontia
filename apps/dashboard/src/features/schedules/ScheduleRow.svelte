@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FailureNotice from '$lib/components/FailureNotice.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import TransferScheduleDialog from "./TransferScheduleDialog.svelte"
@@ -60,7 +61,7 @@
   )
   const topicPath = $derived(scheduleTopicPath(task))
   const topicUnavailable = $derived(!!task.delivery_topic_id && task.topic_status !== 'open')
-  const abnormal = $derived(task.target_state === null || task.target_state === 'exited')
+  const abnormal = $derived(task.target_state === null || task.target_state === 'exited' || task.target_state === 'error')
 </script>
 
 {#snippet toggle()}
@@ -224,6 +225,7 @@
                   {openLabel}
                 </button>{/if}
             </div>{/if}
+          {#if run.failure}<FailureNotice failure={run.failure} sessionId={run.session_id} time={run.created_at}/>{:else if run.skip_reason}<p class="text-xs text-muted-foreground">{run.skip_reason}</p>{/if}
         {:else}{#if runs.isPending}<LoadingRows compact />{:else if !runs.error}<p class="py-2 text-muted-foreground">
               {$t('schedule.emptyRuns')}
             </p>{/if}{/each}

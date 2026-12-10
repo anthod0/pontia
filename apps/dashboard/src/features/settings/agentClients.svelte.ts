@@ -56,7 +56,7 @@ export function clientStatus(
     : { tone: "off", label: "common.disabled" };
 }
 
-export function createAgentClients() {
+export function createAgentClients(onDeepLink?: (client: AgentClientView) => void) {
   const device = useDeviceRuntime();
   const {
     listAgentClients,
@@ -153,7 +153,18 @@ export function createAgentClients() {
   }
 
   async function load() {
-    clients = await listAgentClients();
+    const loaded = await listAgentClients();
+    if (!clients.length) {
+      const target = new URLSearchParams(window.location.search).get("client");
+      const match = loaded.find(
+        (client) => target === `${client.client_type}:${client.client_key}`,
+      );
+      if (match) {
+        select(match);
+        onDeepLink?.(match);
+      }
+    }
+    clients = loaded;
     loadFailed = false;
   }
 

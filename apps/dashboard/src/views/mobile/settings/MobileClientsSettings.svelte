@@ -12,7 +12,7 @@
   import ClientSettingsGroups from '../../../components/settings/ClientSettingsGroups.svelte'
   import ClientStatus from '../../../components/settings/ClientStatus.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  const settings = createAgentClients()
+  const settings = createAgentClients(client => stack.open({ title: client.name, content: detail }))
   const stack = useMobileStack()!
   const { action } = useMobileHeader()
   $effect(() => {

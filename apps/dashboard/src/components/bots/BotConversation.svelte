@@ -36,7 +36,7 @@
 {#snippet workflowRow(entry: BotWorkflowEntry)}
   <div class="flex justify-start">
     <div class="w-full max-w-sm space-y-1">
-      <WorkflowReferenceCard workflowId={entry.workflow_id} title={entry.title} workflow={workflows.data?.find(item => item.workflow_id === entry.workflow_id)} onopen={onworkflowopen} />
+      <WorkflowReferenceCard workflowId={entry.workflow_id} title={entry.title} entry={entry} workflow={workflows.data?.find(item => item.workflow_id === entry.workflow_id)} onopen={onworkflowopen} />
       <div class="flex justify-start px-1 text-xs text-muted-foreground"><MessageTime value={entry.created_at} /></div>
     </div>
   </div>
