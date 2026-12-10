@@ -1,0 +1,105 @@
+---
+title: "Claude Code 1 セッションから ADE へ：TUI、デスクトップアプリ、それでも残る壁"
+description: "単発のコーディングエージェントなら tmux と git worktree で十分な理由、並列セッションや公式デスクトップ／リモート機能が突き当たる上限、そして ADE（Agentic Development Environment）が担う層を整理します。"
+published: "2026-12-10"
+cta:
+  title: "複数のコーディング CLI を、1 つの非同期受信箱から並列運用する"
+  text: "常駐の Lead Bot、独立した Topic Session、worktree 分離の Helper、決定的な Workflow で Claude Code・Codex・OpenCode・Pi を束ねます。"
+---
+
+ターミナルで 1 つのコーディングエージェントを動かすだけなら、仕組みは単純です。シェルを開いて Claude Code や Codex を起動し、流れてくる差分を見ながらコマンド実行を承認する。このループの中に、ADE（Agentic Development Environment、初期のツールでは Agent Development Environment とも呼ばれました）を持ち出す理由はありません。
+
+話が変わるのは、複数のブランチ、CLI、マシンにまたがって 3〜5 件のタスクを同時に走らせ始めたあたりからです。ターミナルはすぐにペイン切替の作業場になり、人間が進行状況を追いかけ回す形になります。公式のデスクトップアプリやリモート操作機能はこの摩擦をかなり減らしてくれますが、単一ベンダー、単一の課金・認証経路、スリープしない 1 台のホスト、そしてフラットなセッション一覧という明確な境界で止まります。タスク同士の調整は依然として人間の頭の中に残ります。
+
+この記事では、ネイティブ TUI が今も最速である領域、並列運用がどこで破綻し始めるか、ADE と IDE の違い、そして公式クライアントが踏み込まない層に対して私たちが [Pontia](https://github.com/anthod0/pontia) をどう設計したかを整理します。
+
+## 単一セッションなら、TUI が今も最速
+
+デスクに向かって 1 つのエージェントと向き合うなら、そのままターミナルにいるのが一番速いです。ネイティブ CLI はミリ秒単位で起動し、メモリ消費も軽く、普段使い慣れたシェル環境をそのまま引き継げます。リファクタリングを走らせつつ別ブランチで急ぎのバグ修正を入れたい程度なら、`git worktree` と tmux の 2 ペインで十分回ります。
+
+SSH 越し、コンテナ内、ヘッドレスなリモートホスト上では、この優位性はさらに際立ちます。2026 年 10 月に [Alan West が記録した運用](https://blog.authon.dev/claude-code-tmux-parallel-agents-setup-and-ceiling)でも、SSH 越しの 2〜3 並列であれば tmux は安定して動き、しかもベンダーに縛られません。1 つ目のペインで Claude Code、隣で Codex、3 つ目でテストを回しても、GUI は不要でリポジトリのビルド手順も変えずに済みます。
+
+1 つの対話セッションの前段にオーケストレーション層を挟むのは、純粋なオーバーヘッドです。キーボードの前に座って 1 件の作業を直接操縦しているかぎり、TUI に勝るツールはありません。
+
+## 並列作業が破綻し始めるライン
+
+天井が見えてくるのは同時進行が 4〜5 タスクに達した頃です。ボトルネックは端末の画面分割ではなく、人間の注意力とセッションをまたぐ状態管理に移ります。
+
+素の tmux と `git worktree` の組み合わせでは、次の 4 つの詰まり方がすぐ表面化します。
+
+- コーディングよりペイン巡回が増える。tmux で複数の Claude Code を動かすと、各ペインを切り替えて覗き込まない限り「処理が終わったのか、権限確認プロンプトで止まっているのか」が分かりません（[HN](https://news.ycombinator.com/item?id=47022633)）。5 セッション以上になると、承認待ちのペインを探して渡り歩くだけで消耗します（[HN](https://news.ycombinator.com/item?id=47217461)）。
+- タスクとペインの対応が頭から抜ける。アクティブなセッションが 4〜5 個並ぶと、どのペインにどの作業を任せたか記憶が曖昧になります（[HN](https://news.ycombinator.com/item?id=49469723)）。
+- ストリーミング出力が張り付き運用を誘う。ターミナルはライブ監視に向いた UI であり、非同期レビュー向きではありません。複数本を並行させると、流れ続けるログを眺めたいのではなく「判断待ちになったセッションだけ開きたい」という要求に変わります（[HN](https://news.ycombinator.com/item?id=50774367)）。
+- 共有すべき前提がセッション間でずれる。2026 年 12 月に [Arbituro が指摘した通り](https://arbituro.com/blog/running-several-coding-agents)、孤立したエージェント群には共通の事実ベースがありません。2 つのエージェントが同じチケットを拾ったり、片方が古い方針のまま進んだり、「完了」の定義が食い違ったりします。
+
+Anthropic の [Agent Teams ドキュメント](https://code.claude.com/docs/en/agent-teams)でも同じ上限が挙げられています。まずは 3〜5 人のチームメイトから始めるよう推奨しており、焦点の定まった 3 人のほうが散漫な 5 人を上回るケースが多いと述べています。
+
+### Claude Code Desktop と Remote Control がすでに解決している範囲
+
+別のツールに手を伸ばす前に、Claude Code のデスクトップ対 CLI という軸で Anthropic 公式機能がどこまで解いているかを確認しておく価値があります。
+
+[Claude Code Desktop](https://code.claude.com/docs/en/desktop) は、tmux まわりの手作業の大半を取り除きます。並列セッションを並べるサイドバー、任意の `git worktree` 分離、GUI での差分表示、左右分割ペインを標準で備えています。
+
+[Claude Code Remote Control](https://code.claude.com/docs/en/remote-control) を使うと、ファイルを手元のマシンに置いたまま、外向き HTTPS のみでローカルセッションをスマホやブラウザから操作できます。サーバーモードでは複数セッション（`--capacity` の既定値は 32）と `--spawn worktree` によるチェックアウト分離に対応しています。
+
+Claude Code 単体で完結する開発であれば、公式クライアントだけで実用域をしっかりカバーします。一方で、Anthropic の公式ドキュメントにも次の境界が明記されています。
+
+- 単一ベンダー限定。どちらも操作対象は Claude Code のみで、Codex、OpenCode、Pi は扱えません。
+- Remote Control はサブスクリプション認証のみ。Pro、Max、Ultra、Team、Enterprise のいずれかのプランが必要で、API キー、Amazon Bedrock、独自の `ANTHROPIC_BASE_URL` エンドポイントは対象外です。
+- 稼働中プロセスと切断許容時間の制約。ローカルホストを起動したままプロセスを維持する必要があり、サーバーモードはホスト起動中でも約 10 分のオフラインで切断されます。
+- フォーカス判定と通知制御の粒度が粗い。接続先ターミナルで入力するとモバイルのプッシュ通知が抑止され、通知設定もタスク別ルーティングではなくグローバルの単一トグルです。
+
+Desktop と Remote Control を組み合わせても、各セッションはサイドバーに並ぶ独立した 1 行にとどまります。セッション間の作業調整、意思決定の引き継ぎ、異なる CLI の統合までは担っていません。
+
+## ADE とは何か（なぜ IDE ではないのか）
+
+「ADE」という言葉には 2 つの系譜があり、分けて押さえておくと整理しやすくなります。
+
+2025 年 1 月、[Letta は Agent Development Environment を発表し](https://www.letta.com/blog/introducing-the-agent-development-environment/)、エージェント内部のコンテキスト・記憶・ツールを検査するワークベンチとして定義しました。その 5 か月後の 2025 年 6 月、[Warp 2.0](https://www.warp.dev/blog/reimagining-coding-agentic-development-environment) が複数エージェントの監督を軸にした開発体験として「Agentic Development Environment」という呼び方を広めました。
+
+この流れを踏まえると、ADE と IDE の違いははっきりします。Cursor や Windsurf のような AI エディタは、エージェント用サイドバーを備えた IDE です。[Continuum が整理している通り](https://continuumcode.ai/guides/agentic-development-environment)、AI IDE はバッファ中心（ファイル、タブ、カーソルが主役）であるのに対し、ADE は実行単位中心（隔離されたエージェント実行、その成果物、人間の判断ゲートが主役）です。[Nimbalyst の定義](https://nimbalyst.com/blog/what-is-an-agentic-development-environment/)はさらに端的で、「6 つのエージェントを同時に動かすことがインターフェースの前提になっているか」という 1 点に絞っています。
+
+| ツール形態 | 中心オブジェクト | マルチ CLI | タスク横断の状態 | 向いている場面 |
+| --- | --- | --- | --- | --- |
+| CLI / TUI + tmux | ターミナルペイン | 手動 | ファイルと git のみ | 1〜3 セッション、SSH、コンテナ |
+| AI IDE | ファイルバッファとカーソル | エディタ依存 | エディタ内の個別チャット | 直接の編集とデバッグ |
+| 公式デスクトップ・リモート | ベンダー別セッション一覧 | 単一ベンダー | 独立したサイドバー行 | 単一ベンダー内での並列セッション |
+| ADE | 独立した実行単位と受信箱 | マルチ CLI / ACP | 調整役、Topic、DAG | 4 件以上の並列作業、複数 CLI 混在、非同期レビュー |
+
+ADE はエディタやシェルを置き換えるものではありません。入り組んだコードを書くときは IDE を開き、ちょっとしたコマンドはターミナルで打ちます。ADE が受け持つのは、並列に走る複数の実行を束ねるコントロールプレーンです。
+
+## 公式クライアントの手前で止まる層：Pontia の設計
+
+私たちが [Pontia](https://github.com/anthod0/pontia) を作ったのは、個別のターミナルやベンダー専用アプリの上にある層を埋めるためです。エンジニアを現場監督にすることなく、手元のコーディング CLI 群を 1 つの非同期受信箱から調整できる構造を目指しました。
+
+設計の軸になるのは、次の 4 つの判断です。
+
+1. 既存 CLI を横断する単一のローカルコントロールプレーン。Pontia は手元のマシンにある公式 CLI や ACP エージェントをそのまま起動し、すでに使っているサブスクリプション、API キー、独自エンドポイントを流用します。Claude Code、Codex、OpenCode、Pi にネイティブ対応し、ACP 経由で Grok Build、Kiro、Google Antigravity も扱えます（[Agent Clients](/docs/agent-clients)）。
+2. 常駐 Lead Bot と独立した Topic。文脈が劣化していく 1 本の巨大なスレッドと、互いに無関係な 20 個のタブの二択を避けるため、Pontia は常駐の Lead [Bot](/docs/bots) に Zulip 型の Topic を組み合わせました。各 Topic は独立した Session で動く一方、継続的なルールやプロジェクトの前提はデバイス共通の [Memory](/docs/memory) と `USER.md` に明示します（[T3 Code 対 OpenClaw：マルチスレッド制御面か、常駐チャットか](/blog/t3-code-vs-openclaw)）。
+3. 並列編集のための worktree 分離 Helper。モジュール単位で綺麗に分けられる仕事は、Lead Bot が複数の [Helper](/docs/bots/helpers) を並列起動します。各 Helper は専用の `git worktree` とブランチ上でネイティブ CLI セッションとして編集・テストを進め、結果を Bot へ返します。自分は 1 つのスレッドにいながら進行を追え、必要になればどの Helper の実行中セッションも直接開いて確認できます（[並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)）。
+4. 決定的な DAG Workflow と Schedule。仕様が固まりきっていない仕事は会話で進め、再現性のあるパイプラインはグラフに落とします。Pontia の [Workflow](/docs/workflows) は `depends_on` で依存辺を明示するため、独立したノードが並列実行されて出力を下流へ引き渡し、前提条件を満たせない場合は `pontia workflow block` で明示的に停止します。定期実行ジョブは cron ベースの Schedule で動かし、重複実行ポリシー（`skip`、`cancel-previous`、`allow`）を明示できます（[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)）。
+
+デスクを離れている間も、[Remote Access](/docs/remote-access) を使えば公式リレーまたは[セルフホスト Edge](/docs/self-hosted-edge) を経由したエンドツーエンド暗号化セッションで、同じコントロールプレーンにスマホやブラウザからアクセスできます。コードと認証情報は手元のマシンに置いたまま、判断待ちの [Todo](/docs/bots/chat)、ツール実行や権限承認の Interaction、Git 差分、ファイルプレビュー、そして Cowork 経由で所有者確認を待つチーム依頼を、1 つの非同期キューとしてさばけます。
+
+## 使い分けの目安
+
+### tmux で十分なケース
+
+1〜3 セッションの運用、キーボード前で張り付いて進める作業、あるいはリモートホスト上の SSH 作業なら、tmux と `git worktree` のままが最も軽快です。どのペインが何をしているか頭に入っていて、承認のためのウィンドウ切替も苦にならない間は、ADE を入れるより tmux のほうが速く済みます。
+
+### ADE・IDE・TUI はどう共存するか
+
+3 つは競合ではなく役割の層が違います。単発のシェル作業を素早く回すなら TUI、直接のコード編集・デバッグ・不慣れなコードの読解には IDE、複数のエージェント実行を並列に走らせて worktree 分離・タスク間調整・反復ワークフロー・非同期の判断キューが必要になったら ADE を使う、という分担が自然です。
+
+### ADE と Claude Code Remote Control の違い
+
+Claude Code Remote Control は、外向き HTTPS でローカルの Claude Code セッションへスマホや Web から接続でき、マルチセッションのサーバーモードや worktree にも対応します。対象は Claude Code と対応する Anthropic サブスクリプションに限定されます。ADE は複数のエージェント CLI を 1 つのコントロールプレーンに統合し、常駐の調整役・独立 Topic・DAG ワークフローでタスク横断の状態を扱い、端末ごとに散らばる承認プロンプトをデバイス横断の 1 つのレビューキューにまとめます。遠隔操作の方式ごとの比較は、[Claude Code の遠隔操作 4 方式を比較する](/blog/claude-code-web-ui-and-remote-control)も参照してください。
+
+## 参考リンク
+
+- Alan West、[Claude Code + tmux parallel agents: setup and ceiling](https://blog.authon.dev/claude-code-tmux-parallel-agents-setup-and-ceiling)（2026-10-20）
+- Arbituro、[Running several coding agents](https://arbituro.com/blog/running-several-coding-agents)（2026-12-01）
+- 複数セッション tmux 運用に関する Hacker News スレッド：[権限プロンプトの視認性](https://news.ycombinator.com/item?id=47022633)、[5 セッション以上の Claude Code におけるペイン切替](https://news.ycombinator.com/item?id=47217461)、[4〜5 セッションの把握](https://news.ycombinator.com/item?id=49469723)、[確認待ちのときだけ開きたい運用](https://news.ycombinator.com/item?id=50774367)
+- Anthropic 公式ドキュメント：[Claude Code Desktop](https://code.claude.com/docs/en/desktop)、[Claude Code Remote Control](https://code.claude.com/docs/en/remote-control)、[Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams)
+- ADE の定義と文脈：[Letta](https://www.letta.com/blog/introducing-the-agent-development-environment/)（2025-01-15）、[Warp 2.0](https://www.warp.dev/blog/reimagining-coding-agentic-development-environment)（2025-06-24）、[Continuum](https://continuumcode.ai/guides/agentic-development-environment)、[Nimbalyst](https://nimbalyst.com/blog/what-is-an-agentic-development-environment/)
+- Pontia ドキュメント・関連記事：[Agent Clients](/docs/agent-clients)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[Workflows](/docs/workflows)、[Remote Access](/docs/remote-access)、[T3 Code 対 OpenClaw：マルチスレッド制御面か、常駐チャットか](/blog/t3-code-vs-openclaw)、[Claude Code の遠隔操作 4 方式を比較する](/blog/claude-code-web-ui-and-remote-control)
