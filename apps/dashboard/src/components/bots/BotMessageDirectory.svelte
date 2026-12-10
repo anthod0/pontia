@@ -9,11 +9,10 @@
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
   import ResolvedTodos from './ResolvedTodos.svelte'
   import ResolvedTodoSection from './ResolvedTodoSection.svelte'
-  import BotBookmarks from './BotBookmarks.svelte'
+  import MarkedMessage, { type Mark } from './MarkedMessage.svelte'
   import BotMessageTabs from './BotMessageTabs.svelte'
-  import { botBookmarksQuery, setBotBookmark } from '../../features/bots/botBookmarks'
+  import { botBookmarksQuery, createBookmarkActions } from '../../features/bots/botBookmarks'
   import BotAvatar from './BotAvatar.svelte'
-  import MobileBotTodoCard from '../../views/mobile/bots/MobileBotTodoCard.svelte'
   import MobileBotContextSheet from '../../views/mobile/bots/MobileBotContextSheet.svelte'
   import MobileBotReplySheet from '../../views/mobile/bots/MobileBotReplySheet.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -26,7 +25,7 @@
   import type { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { createBotTodos, setBotTodo } from '../../features/bots/botTodos.svelte'
   import type { Bot, BotMessage } from '../../api/types'
-  let {directory, mobile = false}: {mobile?: boolean; directory: ReturnType<typeof createBotDirectory>} = $props()
+  let {directory}: {directory: ReturnType<typeof createBotDirectory>} = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()
   const todos = createBotTodos(device, untrack(() => directory))
@@ -46,16 +45,9 @@
   const bookmarks = createQueries(() => ({ queries: bots.map(bot => botBookmarksQuery(device, bot.bot_id)) }), () => device.queryClient)
   const savedCount = $derived(bookmarks.reduce((sum, result) => sum + (result.data?.length ?? 0), 0))
 
-  async function changeBookmark(botId: string, id: string, marked: boolean) {
-    try {
-      await setBotBookmark(device, botId, id, marked)
-      if (!marked) toast.success($t('bots.bookmarkRemoved'), {
-        duration: 6000,
-        action: { label: $t('common.undo'), onClick: () => void changeBookmark(botId, id, true) },
-      })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    }
+  const bookmarkActions = createBookmarkActions(device)
+  function sortedBookmarks(botId: string, items: BotMessage[]) {
+    return items.toSorted((a, b) => bookmarkActions.orderTime(botId, b).localeCompare(bookmarkActions.orderTime(botId, a)) || b.id.localeCompare(a.id))
   }
 
   function viewContext(bot: Bot, item: BotMessage) {
@@ -64,9 +56,9 @@
   }
 </script>
 
-{#snippet card(bot: Bot, item: BotMessage)}
-  <MobileBotTodoCard
-    {item} botName={bot.name} botId={bot.bot_id}
+{#snippet messageRow(bot: Bot, item: BotMessage, mark: Mark)}
+  <MarkedMessage
+    {item} {bot} {mark} overview
     onjump={() => jump(bot, item.id)}
     oncontext={() => viewContext(bot, item)}
     onreply={() => {
@@ -77,7 +69,7 @@
       createQuoteDraft(device.id, bot.bot_id).current = entryQuote(item)
       void navigate('/bots/' + encodeURIComponent(bot.bot_id))
     }}
-    onignore={() => setBotTodo(device, bot.bot_id, item.id, false)}
+    onstate={() => mark === 'bookmark' ? bookmarkActions.change(bot.bot_id, item.id, false, true) : setBotTodo(device, bot.bot_id, item.id, mark === 'resolved')}
   />
 {/snippet}
 {#if active && context}<MobileBotContextSheet
@@ -119,10 +111,10 @@
   <Tabs.Content value="todo">
     <div class="grid gap-5">
       {#each openGroups as { bot, result } (bot.bot_id)}
-        <section class="grid gap-2">
+        <section>
           {@render botHeading(bot)}
           {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />{:else if result.isPending}<LoadingRows />{/if}
-          {#each result.data?.open ?? [] as item (item.id)}{@render card(bot, item)}{/each}
+          {#each result.data?.open ?? [] as item (item.id)}{@render messageRow(bot, item, 'todo')}{/each}
         </section>
       {:else}
         {#if directory.pending}<LoadingRows />
@@ -134,8 +126,9 @@
     </div>
     {#if resolved}
       <ResolvedTodoSection count={resolved}>
-        <ResolvedTodos {groups} showBot onjump={(bot, item) => jump(bot, item.id)} oncontext={viewContext}
-          onreopen={(bot, item) => setBotTodo(device, bot.bot_id, item.id, true)} />
+        <ResolvedTodos {groups}>
+          {#snippet row(bot, item)}{@render messageRow(bot, item, 'resolved')}{/snippet}
+        </ResolvedTodos>
       </ResolvedTodoSection>
     {/if}
   </Tabs.Content>
@@ -148,8 +141,7 @@
           {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />
           {:else if result.isPending}<LoadingRows />{/if}
           {#if result.data?.length}
-            <BotBookmarks {bot} items={result.data} showTopics {mobile} onjump={item => jump(bot, item.id)}
-              onremove={id => changeBookmark(bot.bot_id, id, false)} />
+            {#each sortedBookmarks(bot.bot_id, result.data) as item (item.id)}{@render messageRow(bot, item, 'bookmark')}{/each}
           {/if}
         </section>
       {/if}

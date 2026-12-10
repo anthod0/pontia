@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import * as Sheet from '$lib/components/ui/sheet'
   import { entryQuote } from '$lib/botQuote'
@@ -7,7 +8,6 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
-  import MobileBotTodoRow from './MobileBotTodoRow.svelte'
   import MobileBotReplySheet from './MobileBotReplySheet.svelte'
   let {
     chat,
@@ -29,32 +29,23 @@
   let replying = $state(false)
 </script>
 
-<MobileBotSheet bind:open class="[&>[data-slot=sheet-close]]:top-[30px]">
+<MobileBotSheet bind:open class="px-2.5 [&>[data-slot=sheet-close]]:top-[30px]">
   <Sheet.Title class="sr-only">{$t('bots.messagesPanel')}</Sheet.Title>
   {#if bot}
-    <BotMessagesPanel {bot} {topicId} mobile active={open} bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} onreopen={id => chat.changeTodo(id, true)} onbookmarkchange={chat.changeBookmark}>
-      {#snippet pending(items)}
-        <ul class="divide-y divide-border rounded-item border bg-card px-2">
-          {#each items as item (item.id)}
-            <MobileBotTodoRow
-              {item} {bot}
-              onjump={() => onjump(item)}
-              oncontext={() => oncontext(item.id)}
-              onreply={() => {
-                reply = item
-                replying = true
-              }}
-              onquote={() => stack.back(() => chat.addQuote(entryQuote(item)!))}
-              onignore={() => chat.changeTodo(item.id, false)}
-            />
-          {/each}
-        </ul>
-      {/snippet}
-    </BotMessagesPanel>
+    <BotMessagesPanel fileLinkSession={chat.timeline.fileLinkSession} {bot} {topicId} mobile active={open} bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} ontodochange={chat.changeTodo} onbookmarkchange={chat.changeBookmark}
+      onreply={item => { reply = item; replying = true }}
+      onquote={item => stack.back(() => chat.addQuote(entryQuote(item)!))} />
   {/if}
 </MobileBotSheet>
 {#if replying && reply}<MobileBotReplySheet
     bind:open={replying}
     message={reply}
-    onsubmit={chat.post}
+    onsubmit={async (text, quote) => {
+      const sent = await chat.post(text, quote)
+      if (sent.status !== 'failed') toast.success($t('bots.replySent'), {
+        duration: 6000,
+        action: { label: $t('bots.viewReply'), onClick: () => onjump(sent) },
+      })
+      return sent
+    }}
   />{/if}

@@ -42,6 +42,7 @@ export async function setBotTodo(
     const message = await device.api.setBotTodo(botId, id, open);
     updated?.(message);
     void device.queryClient.invalidateQueries({ queryKey: ["bot-message-context", botId] });
+    void device.queryClient.invalidateQueries({ queryKey: ["bot-bookmarks", botId] });
     if (!open && message.todo?.state === "done" && message.todo.by === "user") {
       toast.success(translate("bots.todoCancelled"), {
         id: message.id,

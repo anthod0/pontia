@@ -671,14 +671,17 @@ async function openTodos() {
   });
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Todo" }));
-  const item = (await within(screen.getByRole("complementary")).findAllByRole("listitem"))[0];
-  return within(item);
+  const item = (await within(screen.getByRole("complementary")).findAllByRole("article"))[0];
+  const row = within(item);
+  expect(row.queryByRole("button", { name: "Reply" })).toBeNull();
+  await fireEvent.click(row.getByRole("button", { expanded: false }));
+  return row;
 }
 
-test("lists a todo's actions with context first, then Ignore, Quote and Reply", async () => {
+test("shows the shared message actions when a todo expands", async () => {
   serve([todo]);
   const item = await openTodos();
-  const actions = ["Context", "Mark done", "Quote", "Reply"].map((name) =>
+  const actions = ["Reply", "Quote", "Copy", "Context", "Show less"].map((name) =>
     item.getByRole("button", { name }),
   );
   for (const [before, after] of actions.slice(0, -1).map((button, i) => [button, actions[i + 1]]))
@@ -695,11 +698,11 @@ test("dates a todo and its closing time in the todo panel", async () => {
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Todo" }));
   const panel = within(screen.getByRole("complementary"));
-  const [open] = await panel.findAllByRole("listitem");
+  const [open] = await panel.findAllByRole("article");
   expect(open.querySelector("time")).toHaveAttribute("datetime", todo.created_at);
   await fireEvent.click(panel.getByRole("button", { name: "Resolved 1" }));
-  const done = panel.getByRole("button", { name: "Reopen" }).closest("li")!;
-  expect(done.querySelector("time")).toHaveAttribute("datetime", at);
+  const done = panel.getByRole("button", { name: "Reopen" }).closest("article")!;
+  expect(done.querySelector("time:last-child")).toHaveAttribute("datetime", at);
   expect(panel.getByRole("heading", { name: /Nov 21/ })).toBeVisible();
   const mark = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(todo);
   await fireEvent.click(panel.getByRole("button", { name: "Reopen" }));
@@ -757,7 +760,7 @@ test("replies to a todo from its own box with the same request as quoting it, le
   serve([todo, message(2, "bot_reply", "Other answer")]);
   const send = sent();
   const item = await openTodos();
-  await quoteFromMenu(rows()[1]);
+  await quoteFromMenu(screen.getByText("Other answer"));
   const composer = () =>
     within(screen.getByRole("region", { name: bot.name })).getByRole("textbox");
   await typeReply("Composer draft");

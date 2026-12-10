@@ -16,14 +16,11 @@
   import { onMount, untrack, tick, type Snippet } from 'svelte'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
-  import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
-  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { useTopBarAction } from '../../../components/layout/topBarAction'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
@@ -33,8 +30,7 @@
   import * as Empty from '$lib/components/ui/empty/index.js'
   import * as Tabs from '$lib/components/ui/tabs/index.js'
   import { t } from '$lib/i18n'
-  import MessageTime from '$lib/components/MessageTime.svelte'
-  import { entryQuote, todoSummary, type BotQuote } from '$lib/botQuote'
+  import { entryQuote, type BotQuote } from '$lib/botQuote'
   import type { Bot, BotMessage, BotSearchType } from '../../../api/types'
   import type { WorkflowReference } from '../../../features/workflows/reference'
   import { useDeviceRuntime } from '../../../device/context'
@@ -44,7 +40,6 @@
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
   import FilePreviewResizer from '../../../components/chat/FilePreviewResizer.svelte'
   import {openBotView} from '../../../features/bots/topicRoute'
-  import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotMessageSearch from '../../../components/bots/BotMessageSearch.svelte'
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import BotContextList from '../../../components/bots/BotContextList.svelte'
@@ -193,19 +188,18 @@
     await onworkflowquote(workflow)
   }
 
-  // One todo at a time has its reply box open; it stays open while sending so a failure keeps the text.
-  type Reply = { message: BotMessage; text: string; sending: boolean; history: ReturnType<typeof createInputHistory> }
+  // One message at a time has its reply box open; it stays open while sending so a failure keeps the text.
+  type Reply = { triggerId: string; message: BotMessage; text: string; sending: boolean; history: ReturnType<typeof createInputHistory> }
   let reply = $state<Reply | null>(null)
 
-  function toggleReply(message: BotMessage) {
+  function toggleReply(message: BotMessage, triggerId: string) {
     if (reply?.sending) return
-    reply = reply?.message.id === message.id ? null : { message, text: '', sending: false, history: createInputHistory(device.id, 'reply:' + message.id) }
+    reply = reply?.triggerId === triggerId ? null : { triggerId, message, text: '', sending: false, history: createInputHistory(device.id, 'reply:' + message.id) }
   }
 
   function closeReply() {
     if (!reply || reply.sending) return
-    const id = reply.message.id
-    document.getElementById(`bot-todo-reply-${id}`)?.focus()
+    document.getElementById(reply.triggerId)?.focus()
     reply = null
   }
 
@@ -276,24 +270,10 @@
   </Empty.Root>
 {/snippet}
 
-{#snippet todoCard(message: BotMessage)}
-  <li class="rounded-item border bg-background p-3">
-    <button type="button" class="block w-full rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => jumpTodo(message)}>
-      <span class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        {#if message.kind === 'user_input'}{$t('bots.you')}{:else}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4" />{bot.name}{/if}
-        <MessageTime value={message.created_at} class="px-0" />
-      </span>
-      <span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{todoSummary(message)}</span>
-    </button>
-    <div class="mt-2 flex items-center gap-1 touch-target:flex-wrap touch-target:gap-2 touch-target:[&>button]:min-h-11 touch-target:[&>button]:min-w-11">
-      <Button variant="ghost" size="xs" onclick={() => viewContext(message.id)}><ChatsTeardropIcon />{$t('bots.context')}</Button>
-      <Button variant="ghost" size="xs" class="ml-auto" onclick={() => ontodochange(message.id, false)}><EyeSlashIcon />{$t('bots.cancelTodo')}</Button>
-      <Button variant="ghost" size="xs" onclick={() => quoteTodo(message)}><QuotesIcon />{$t('bots.quote')}</Button>
-      <Button id="bot-todo-reply-{message.id}" variant="outline" size="xs" aria-expanded={reply?.message.id === message.id} aria-controls="bot-todo-reply-box-{message.id}" onclick={() => toggleReply(message)}><ArrowBendUpLeftIcon />{$t('bots.reply')}</Button>
-    </div>
+{#snippet replyBox(message: BotMessage)}
     {#if reply?.message.id === message.id}
       {@const current = reply}
-      <PromptInput.Root id="bot-todo-reply-box-{message.id}" class="mt-2 p-3" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
+      <PromptInput.Root class="mt-2 border-0 bg-background p-3 shadow-[0_1px_3px_rgb(0_0_0/0.04)]" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
         <PromptInput.Textarea {@attach node => node.focus()} bind:value={current.text} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={current.sending} onblur={() => current?.history.blur(current.text)} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
         <PromptInput.Toolbar class="justify-end gap-1 px-0 pt-2 pb-0">
           <Button variant="ghost" size="xs" disabled={current.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
@@ -301,7 +281,6 @@
         </PromptInput.Toolbar>
       </PromptInput.Root>
     {/if}
-  </li>
 {/snippet}
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
@@ -367,12 +346,8 @@
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
-    <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain p-3">
-      <BotMessagesPanel {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} onreopen={id => ontodochange(id, true)} {onbookmarkchange}>
-        {#snippet pending(items)}
-          <ul class="space-y-2">{#each items as message (message.id)}{@render todoCard(message)}{/each}</ul>
-        {/snippet}
-      </BotMessagesPanel>
+    <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain px-2 py-3">
+      <BotMessagesPanel {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} replyTriggerId={reply?.triggerId} onreply={toggleReply} onquote={quoteTodo} {replyBox} />
     </Tabs.Content>
     {#if showTeam}
       <Tabs.Content value="team" class="flex min-h-0 flex-col">

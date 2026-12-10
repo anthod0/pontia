@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import * as clipboard from "$lib/copyText";
 import DesktopMessagesPage from "../src/views/desktop/DesktopMessagesPage.svelte";
 import type { Bot, BotMessage } from "../src/api/types";
 import { testDevice } from "./deviceFixture";
@@ -50,7 +51,19 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
 
   render(DesktopMessagesPage);
   await userEvent.click(await screen.findByRole("tab", { name: /Bookmarks/ }));
-  const atlas = (await screen.findByText("Atlas release notes")).closest("li")!;
+  const atlas = (await screen.findByText("Atlas release notes")).closest("article")!;
+  const row = within(atlas);
+  const trigger = row.getByRole("button", { expanded: false });
+  const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.click(await row.findByText("Atlas release notes"));
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(row.getByRole("button", { name: "Copy" }));
+  expect(copy).toHaveBeenCalledWith("Atlas release notes");
+  expect(row.getByRole("button", { name: "Context" })).toBeVisible();
+  await userEvent.click(row.getByRole("button", { name: "Show less" }));
+  expect(trigger).toHaveFocus();
   await fireEvent.click(within(atlas).getByRole("button", { name: "Remove bookmark" }));
   await waitFor(() => expect(screen.queryByText("Atlas release notes")).toBeNull());
   expect(screen.getByText("Lumen release notes")).toBeVisible();

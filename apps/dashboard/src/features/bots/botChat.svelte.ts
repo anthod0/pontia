@@ -1,4 +1,4 @@
-import { setBotBookmark } from "./botBookmarks";
+import { createBookmarkActions } from "./botBookmarks";
 import { isAbortError } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
@@ -458,41 +458,11 @@ export function createBotChat(botId: string) {
       : (timeline.bot?.name ?? "");
   }
 
-  // Undo re-bookmarks on the server. Preserve its previous sort time in this chat.
-  let restoredBookmarks = $state<Record<string, { saved: string; original: string }>>({});
-  function bookmarkOrderTime(item: BotMessage) {
-    const prior = restoredBookmarks[item.id];
-    return prior && prior.saved === item.bookmarked_at
-      ? prior.original
-      : (item.bookmarked_at ?? "");
-  }
-
-  async function changeBookmark(id: string, marked: boolean, undo = false, restoreTime?: string) {
-    const key = ["bot-bookmarks", botId];
-    const previous = undo
-      ? device.queryClient.getQueryData<BotMessage[]>(key)?.find((item) => item.id === id)
-      : undefined;
-    const original = previous && bookmarkOrderTime(previous);
-    try {
-      const message = await setBotBookmark(device, botId, id, marked);
-      timeline.message(message);
-      if (view.topic && message.topics?.some((topic) => topic.id === view.topic))
-        detail.received(view.topic, message);
-      if (restoreTime && message.bookmarked_at)
-        restoredBookmarks[id] = { saved: message.bookmarked_at, original: restoreTime };
-      else delete restoredBookmarks[id];
-      if (!marked && undo)
-        toast.success(translate("bots.bookmarkRemoved"), {
-          duration: 6000,
-          action: {
-            label: translate("common.undo"),
-            onClick: () => void changeBookmark(id, true, false, original),
-          },
-        });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
-    }
-  }
+  const bookmarks = createBookmarkActions(device, (message) => {
+    timeline.message(message);
+    if (view.topic && message.topics?.some((topic) => topic.id === view.topic))
+      detail.received(view.topic, message);
+  });
 
   async function changeTodo(id: string, open: boolean) {
     await setBotTodo(
@@ -615,8 +585,9 @@ export function createBotChat(botId: string) {
     retry,
     quoteImage,
     quoteSpeaker,
-    bookmarkOrderTime,
-    changeBookmark,
+    bookmarkOrderTime: (item: BotMessage) => bookmarks.orderTime(botId, item),
+    changeBookmark: (id: string, marked: boolean, undo = false) =>
+      bookmarks.change(botId, id, marked, undo),
     changeTodo,
     post,
     replyTodo,

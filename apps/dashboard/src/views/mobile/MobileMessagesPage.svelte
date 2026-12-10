@@ -4,4 +4,4 @@
   const directory = useMobileDirectory()!
 </script>
 
-<BotMessageDirectory {directory} mobile />
+<BotMessageDirectory {directory} />

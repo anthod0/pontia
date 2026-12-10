@@ -15,20 +15,24 @@
   import { useDeviceRuntime } from '../../device/context'
   import { botTodosQuery } from '../../features/bots/botTodos.svelte'
   import { botBookmarksQuery } from '../../features/bots/botBookmarks'
-  import BotBookmarks from './BotBookmarks.svelte'
+  import MarkedMessage, { type Mark, type FileLinkSession } from './MarkedMessage.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
 
-  let { bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, pending, onjump, oncontext, onreopen, bookmarkOrderTime, onbookmarkchange }: {
+  let { bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, fileLinkSession, replyBox, replyTriggerId, onreply, onquote, onjump, oncontext, ontodochange, bookmarkOrderTime, onbookmarkchange }: {
     bot: Bot
     topicId: string | null
     list: string
     active?: boolean
     expanded?: boolean
     mobile?: boolean
-    pending: Snippet<[BotMessage[]]>
+    replyBox?: Snippet<[BotMessage]>
+    fileLinkSession?: FileLinkSession
+    replyTriggerId?: string
+    onreply: (item: BotMessage, triggerId: string) => void
+    onquote: (item: BotMessage) => void
     onjump: (message: BotMessage, bookmark?: boolean) => void
     oncontext: (id: string) => void
-    onreopen: (id: string) => void
+    ontodochange: (id: string, open: boolean) => void | Promise<void>
     bookmarkOrderTime: (item: BotMessage) => string
     onbookmarkchange: (id: string, marked: boolean, undo: boolean) => Promise<void>
   } = $props()
@@ -39,16 +43,17 @@
     enabled: active,
     ...botBookmarksQuery(device, bot.bot_id),
   }), () => device.queryClient)
-  let removing = $state<string[]>([])
-  const all = $derived(bookmarks.data?.filter(item => !removing.includes(item.id))
+  const all = $derived(bookmarks.data?.slice()
     .sort((a, b) => bookmarkOrderTime(b).localeCompare(bookmarkOrderTime(a)) || b.id.localeCompare(a.id)))
   const items = $derived(bookmarkTopic ? all?.filter(item => item.topics?.some(topic => topic.id === bookmarkTopic)) : all)
-  async function remove(id: string) {
-    removing.push(id)
-    try { await onbookmarkchange(id, false, true) }
-    finally { removing = removing.filter(item => item !== id) }
-  }
 </script>
+
+{#snippet messageRow(item: BotMessage, mark: Mark)}
+  <MarkedMessage {fileLinkSession} {bot} {item} {mark} showTopics={mark === 'bookmark' ? !bookmarkTopic : !topicId}
+    onstate={() => mark === 'bookmark' ? onbookmarkchange(item.id, false, true) : ontodochange(item.id, mark === 'resolved')}
+    onjump={() => onjump(item, mark === 'bookmark')} oncontext={() => oncontext(item.id)}
+    onreply={triggerId => onreply(item, triggerId)} onquote={() => onquote(item)} {replyBox} {replyTriggerId}/>
+{/snippet}
 
 <Tabs.Root bind:value={list} class="min-w-0 gap-3">
   <div class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
@@ -58,14 +63,16 @@
     {#if todos.error}
       <ErrorToast message={todos.error.message} retry={() => todos.refetch()} />
     {:else if todos.data}
-      {#if todos.data.open.length}{@render pending(todos.data.open)}
+      {#if todos.data.open.length}{#each todos.data.open as item (item.id)}{@render messageRow(item, 'todo')}{/each}
       {:else}<Empty.Root class="min-h-0 p-6"><Empty.Header>
         <Empty.Media variant="icon"><CheckCircleIcon /></Empty.Media>
         <Empty.Title>{$t('bots.noTodos')}</Empty.Title>
       </Empty.Header></Empty.Root>{/if}
       {#if todos.data.recently_resolved.length}
         <ResolvedTodoSection bind:expanded count={todos.data.recently_resolved.length}>
-          <ResolvedTodos groups={[{bot, items: todos.data.recently_resolved}]} onjump={(_, item) => onjump(item)} oncontext={(_, item) => oncontext(item.id)} onreopen={(_, item) => onreopen(item.id)} />
+          <ResolvedTodos groups={[{bot, items: todos.data.recently_resolved}]}>
+            {#snippet row(_, item)}{@render messageRow(item, 'resolved')}{/snippet}
+          </ResolvedTodos>
         </ResolvedTodoSection>
       {/if}
     {:else}<LoadingRows />{/if}
@@ -75,7 +82,7 @@
       <ErrorToast message={bookmarks.error.message} retry={() => bookmarks.refetch()} />
     {:else if !items}<LoadingRows />
     {:else if items.length}
-      <BotBookmarks {bot} {items} showTopics={!bookmarkTopic} {mobile} onjump={item => onjump(item, true)} onremove={remove} />
+      {#each items as item (item.id)}{@render messageRow(item, 'bookmark')}{/each}
     {:else}
       <Empty.Root class="min-h-0 p-6"><Empty.Header>
         <Empty.Media variant="icon"><BookmarkSimpleIcon /></Empty.Media>
