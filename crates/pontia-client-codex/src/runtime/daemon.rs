@@ -1,7 +1,13 @@
 use super::protocol::protocol_error;
 use pontia_core::Result;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tokio::net::UnixStream;
+
+pub(crate) fn control_socket(home: &Path) -> PathBuf {
+    // Codex 0.156.1 app_server_control_socket_path contract.
+    home.join("app-server-control/app-server-control.sock")
+}
 
 pub(crate) struct Endpoint {
     pub socket: PathBuf,
@@ -22,9 +28,8 @@ impl Endpoint {
                 home.display()
             ))
         })?;
-        // Codex 0.156.1 app_server_control_socket_path contract.
         Ok(Self {
-            socket: home.join("app-server-control/app-server-control.sock"),
+            socket: control_socket(&home),
             home,
         })
     }
@@ -83,6 +88,34 @@ pub(super) async fn connect_socket(path: &std::path::Path) -> std::io::Result<Un
         path
     };
     tokio::time::timeout(std::time::Duration::from_secs(5), UnixStream::connect(path)).await?
+}
+
+pub(crate) async fn wait_for_control_socket(home: &Path, timeout: Duration) -> Result<()> {
+    use std::io::ErrorKind;
+    let socket = control_socket(home);
+    tokio::time::timeout(timeout, async {
+        loop {
+            match connect_socket(&socket).await {
+                Ok(_) => return Ok(()),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        ErrorKind::NotFound | ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(error) => return Err(protocol_error(format!("{}: {error}", socket.display()))),
+            }
+        }
+    })
+    .await
+    .map_err(|_| {
+        protocol_error(format!(
+            "timed out after {timeout:?} waiting for control socket {}",
+            socket.display()
+        ))
+    })?
 }
 
 // Keep the startup lock until this process completes initialize. On cancellation
@@ -273,6 +306,35 @@ mod tests {
     use super::*;
     use crate::runtime::{CodexRuntime, CodexServerTarget};
     use pontia_runtime::{GenericRuntimeManager, ProcessFingerprint};
+
+    #[tokio::test]
+    async fn waits_for_a_control_socket_that_starts_listening_later() {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let socket = control_socket(root.path());
+        let (ready, _listener) = tokio::join!(
+            biased;
+            wait_for_control_socket(root.path(), Duration::from_secs(2)),
+            async {
+                std::fs::create_dir(socket.parent().unwrap()).unwrap();
+                tokio::net::UnixListener::bind(socket).unwrap()
+            }
+        );
+        ready.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stale_control_socket_times_out() {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let socket = control_socket(root.path());
+        std::fs::create_dir(socket.parent().unwrap()).unwrap();
+        drop(tokio::net::UnixListener::bind(&socket).unwrap());
+        let error = wait_for_control_socket(root.path(), Duration::from_millis(20))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("timed out"));
+        assert!(error.contains(socket.to_str().unwrap()));
+    }
 
     #[test]
     fn abandoned_start_reaps_the_child_before_unlocking() {

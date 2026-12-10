@@ -10,6 +10,12 @@ use pontia_client_codex::setup::{
 };
 use pontia_runtime::local_service::{CommandOutput, CommandRunner, DefinitionStore};
 
+fn listen_on_control_socket(home: &Path) -> std::os::unix::net::UnixListener {
+    let directory = home.join("app-server-control");
+    fs::create_dir(&directory).unwrap();
+    std::os::unix::net::UnixListener::bind(directory.join("app-server-control.sock")).unwrap()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Call {
     program: String,
@@ -212,7 +218,8 @@ fn inspection_reports_missing_executable_and_unsupported_daemon_commands() {
 #[cfg(target_os = "linux")]
 #[test]
 fn initialization_installs_enables_and_verifies_codex_without_restarting_it() {
-    let test_root = tempfile::tempdir().expect("temp dir");
+    let test_root = tempfile::tempdir_in("/tmp").expect("temp dir");
+    let _listener = listen_on_control_socket(test_root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/codex/bin/codex"),
         home: test_root.path().to_path_buf(),
@@ -322,10 +329,44 @@ fn initialization_reports_service_definition_and_linger_failures() {
     assert!(error.contains("unit could not be enabled"));
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn initialization_reports_an_invalid_socket_directory_before_checking_version() {
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    fs::write(root.path().join("app-server-control"), "").unwrap();
+    let setup = CodexSetup {
+        executable: PathBuf::from("/opt/codex"),
+        home: root.path().into(),
+        #[cfg(target_os = "linux")]
+        service_user: ServiceUserIdentity::SystemdUsername("alice".into()),
+        #[cfg(target_os = "macos")]
+        service_user: ServiceUserIdentity::LaunchdUid(501),
+        service_path: root.path().join("codex.service"),
+        executable_search_path: Vec::new(),
+    };
+    let runner = FakeRunner::with_outputs(vec![output(0, "", ""); 3]);
+    let error = initialize(
+        &setup,
+        &runner,
+        &FakeStore::default(),
+        &FakeProbe::default(),
+    )
+    .expect_err("control socket directory is a regular file");
+    assert!(error.contains("app-server-control.sock"));
+    assert!(
+        runner
+            .calls
+            .borrow()
+            .iter()
+            .all(|call| call.program != "/opt/codex")
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn initialization_reports_the_failed_verification_step() {
-    let test_root = tempfile::tempdir().expect("temp dir");
+    let test_root = tempfile::tempdir_in("/tmp").expect("temp dir");
+    let _listener = listen_on_control_socket(test_root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/codex"),
         home: test_root.path().to_path_buf(),
@@ -356,7 +397,8 @@ fn initialization_reports_the_failed_verification_step() {
 #[cfg(target_os = "macos")]
 #[test]
 fn initialization_installs_enables_and_verifies_launch_agent() {
-    let test_root = tempfile::tempdir().expect("temp dir");
+    let test_root = tempfile::tempdir_in("/tmp").expect("temp dir");
+    let _listener = listen_on_control_socket(test_root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/homebrew/bin/codex"),
         home: test_root.path().to_path_buf(),
@@ -420,7 +462,8 @@ fn renders_codex_oneshot_user_service() {
 #[cfg(target_os = "linux")]
 #[test]
 fn unchanged_healthy_codex_service_is_only_checked() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let _listener = listen_on_control_socket(root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/codex"),
         home: root.path().into(),
@@ -450,7 +493,8 @@ fn unchanged_healthy_codex_service_is_only_checked() {
 #[cfg(target_os = "macos")]
 #[test]
 fn unchanged_healthy_launch_agent_is_not_reloaded() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let _listener = listen_on_control_socket(root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/codex"),
         home: root.path().into(),
@@ -490,7 +534,8 @@ fn unchanged_definition_with_an_unavailable_daemon_is_started_and_verified_again
             }
         }
     }
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let _listener = listen_on_control_socket(root.path());
     let setup = CodexSetup {
         executable: PathBuf::from("/opt/codex"),
         home: root.path().into(),

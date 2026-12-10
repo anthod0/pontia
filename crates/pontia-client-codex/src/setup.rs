@@ -2,7 +2,9 @@ use std::{
     collections::HashMap,
     env,
     ffi::OsStr,
+    future::Future,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use pontia_agent_control::client_contract::{
@@ -173,18 +175,24 @@ struct DaemonProbe;
 
 impl CodexDaemonProbe for DaemonProbe {
     fn probe(&self, home: &Path) -> Result<(), String> {
-        let home = home.to_path_buf();
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| format!("failed to create Codex probe runtime: {error}"))?
-                .block_on(crate::runtime::probe_daemon(&home))
-                .map_err(|error| error.to_string())
-        })
-        .join()
-        .map_err(|_| "Codex daemon probe panicked".to_string())?
+        run_probe(crate::runtime::probe_daemon(home))
     }
+}
+
+fn run_probe(probe: impl Future<Output = pontia_core::Result<()>> + Send) -> Result<(), String> {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|error| format!("failed to create Codex probe runtime: {error}"))?
+                    .block_on(probe)
+                    .map_err(|error| error.to_string())
+            })
+            .join()
+            .map_err(|_| "Codex daemon probe panicked".to_string())?
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,6 +277,10 @@ where
     P: CodexDaemonProbe + ?Sized,
 {
     install_and_start_service(setup, runner, definitions, probe)?;
+    run_probe(crate::runtime::daemon::wait_for_control_socket(
+        &setup.home,
+        Duration::from_secs(10),
+    ))?;
 
     let environment = codex_environment(&setup.home)?;
     let program = utf8_path(&setup.executable, "Codex executable")?;

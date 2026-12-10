@@ -83,8 +83,7 @@ pub async fn probe_daemon(codex_home: &Path) -> Result<()> {
     let home = codex_home
         .canonicalize()
         .map_err(protocol::protocol_error)?;
-    let connection =
-        Connection::connect(&home.join("app-server-control/app-server-control.sock")).await?;
+    let connection = Connection::connect(&daemon::control_socket(&home)).await?;
     let reported_home = connection
         .codex_home
         .canonicalize()
