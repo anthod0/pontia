@@ -266,6 +266,9 @@ async fn kiro_status_runs_whoami_as_json() {
 async fn antigravity_checks_the_agent_and_relays_the_google_callback() {
     let fixture = Fixture::new(
         r#"
+if [ "$*" = 'logout' ]; then
+    exec rm "$OUT/signed-in"
+fi
 if [ "$*" = 'acp --login' ]; then
     echo '  https://accounts.google.com/o/oauth2/auth?state=test'
     read -r callback
@@ -294,7 +297,7 @@ done"#,
     };
     let status = fixture.auth.status("antigravity", &context).await.unwrap();
     assert_eq!(status.state, AuthState::Unauthenticated);
-    assert!(!status.supports_logout);
+    assert!(status.supports_logout);
     let method = &status.methods[0];
     assert!(method.remote_compatible);
     let (sender, mut updates) = mpsc::channel(8);
@@ -340,6 +343,13 @@ done"#,
             .state,
         AuthState::Authenticated
     );
+    fixture
+        .auth
+        .logout("antigravity", None, &context)
+        .await
+        .unwrap();
+    let status = fixture.auth.status("antigravity", &context).await.unwrap();
+    assert_eq!(status.state, AuthState::Unauthenticated);
 }
 
 #[tokio::test]
@@ -594,12 +604,16 @@ async fn logout_accepts_already_signed_out_clients() {
     let fixture = Fixture::new(&format!(
         r#"{RECORD_ARGS}
 if [ -f "$OUT/fail" ]; then echo 'boom token=leaked' >&2; exit 1; fi
-echo 'Not logged in'; echo 'No cached session to log out of.'; exit 1"#
+echo "$SIGNED_OUT"; exit 1"#
     ));
-    for key in ["kiro", "grok"] {
+    for (key, message) in [
+        ("kiro", "Not logged in"),
+        ("grok", "No cached session to log out of."),
+        ("antigravity", "Not currently signed in."),
+    ] {
         fixture
             .auth
-            .logout(key, None, &fixture.context(&[]))
+            .logout(key, None, &fixture.context(&[("SIGNED_OUT", message)]))
             .await
             .unwrap();
         assert_eq!(fixture.args(), "logout");
@@ -613,11 +627,11 @@ echo 'Not logged in'; echo 'No cached session to log out of.'; exit 1"#
         panic!("expected logout failure");
     };
     assert!(message.contains("token=[REDACTED]") && !message.contains("leaked"));
-    assert!(
+    assert!(matches!(
         fixture
             .auth
-            .logout("antigravity", None, &fixture.context(&[]))
-            .await
-            .is_err()
-    );
+            .logout("custom", None, &fixture.context(&[]))
+            .await,
+        Err(Error::Unsupported(_))
+    ));
 }

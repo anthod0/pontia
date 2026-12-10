@@ -88,7 +88,7 @@ impl ClientAuth for MockAuth {
                         remote_compatible: true,
                         start_fields: vec![],
                     }],
-                    false,
+                    true,
                 ));
             }
             let state = self
@@ -171,11 +171,6 @@ impl ClientAuth for MockAuth {
         _: &'a AuthContext,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            if key == "antigravity" {
-                return Err(Error::Unsupported(
-                    "Antigravity logout is not managed".into(),
-                ));
-            }
             self.logouts
                 .lock()
                 .unwrap()
@@ -407,7 +402,7 @@ async fn auth_routes_report_status_conflicts_and_errors() {
         body["data"]["auth"]["methods"][0]["kind"],
         "o_auth_code_paste"
     );
-    assert_eq!(body["data"]["auth"]["supports_logout"], false);
+    assert_eq!(body["data"]["auth"]["supports_logout"], true);
     let (status, body) = harness
         .call(
             "POST",
@@ -422,7 +417,11 @@ async fn auth_routes_report_status_conflicts_and_errors() {
         .await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = harness.call("POST", &format!("{agy}/logout"), "").await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        *harness.mock.logouts.lock().unwrap(),
+        [("antigravity".to_owned(), None)]
+    );
     for missing in [
         "/api/v1/agent-clients/missing/default/auth",
         "/api/v1/agent-clients/acp/missing/auth",

@@ -145,7 +145,7 @@ impl ClientAuth for AcpAuth {
             if key == "antigravity" {
                 return Ok(match self.agy_launch(context) {
                     Ok(launch) => antigravity::status(&launch, &context.pontia_home).await,
-                    Err(_) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false)
+                    Err(_) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), true)
                         .with_detail("Antigravity executable not found"),
                 });
             }
@@ -210,6 +210,7 @@ impl ClientAuth for AcpAuth {
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             let signed_out: &[&str] = match key {
+                "antigravity" => &["not currently signed in"],
                 "kiro" => &["not logged in"],
                 "grok" => &["no cached session"],
                 _ => return Err(unsupported(key)),

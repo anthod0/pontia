@@ -65,8 +65,8 @@ pub(super) async fn status(launch: &AcpLaunch, directory: &Path) -> ClientAuthSt
         start_fields: vec![],
     }];
     match probe {
-        Ok(state) => ClientAuthStatus::new(state, methods, false),
-        Err(_) => ClientAuthStatus::new(AuthState::Unknown, methods, false)
+        Ok(state) => ClientAuthStatus::new(state, methods, true),
+        Err(_) => ClientAuthStatus::new(AuthState::Unknown, methods, true)
             .with_detail("Could not check Antigravity authentication"),
     }
 }
