@@ -83,6 +83,13 @@ impl Fixture {
             settings.save("generic", key, true).await.unwrap();
         }
 
+        pontia_agent_control::client_contract::seed_model_catalog(
+            &pool,
+            "generic",
+            "a",
+            &["model-a"],
+        )
+        .await;
         let mut registry = ClientRegistry::default();
         let mut client = test_registration();
         client.configuration = Some(Arc::new(Configuration));

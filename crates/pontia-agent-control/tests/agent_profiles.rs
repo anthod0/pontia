@@ -14,6 +14,9 @@ use std::sync::Arc;
 
 struct Configuration;
 impl ClientConfiguration for Configuration {
+    fn supports_startup_reasoning_effort(&self) -> bool {
+        true
+    }
     fn keys(&self) -> Vec<String> {
         vec!["default".into()]
     }
@@ -76,6 +79,20 @@ async fn fixture_with_changes(
     run_migrations(&pool).await.unwrap();
     let settings = SqliteAgentClientRepository::new(pool.clone());
     settings.save("generic", "default", true).await.unwrap();
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &pool,
+        "generic",
+        "default",
+        &[
+            "model",
+            "new-model",
+            "model-z",
+            "model-a",
+            "model-u",
+            "model-new",
+        ],
+    )
+    .await;
     let mut client = test_registration();
     client.configuration = Some(Arc::new(Configuration));
     client.instructions = Some(Arc::new(Instructions));
@@ -158,6 +175,48 @@ fn configured() -> UpsertAgentProfileRequest {
         model: Some("model".into()),
         ..request()
     }
+}
+
+#[tokio::test]
+async fn metadata_edits_preserve_an_unlisted_selection_but_effort_changes_validate_it() {
+    let (service, settings, pool) = fixture().await;
+    // An existing selection may outlive its catalog entry.
+    sqlx::query("INSERT INTO agent_profiles (profile_id, name, client_type, client_key, model, reasoning_effort)
+        VALUES ('reviewer', 'Old name', 'generic', 'default', 'retired', 'high')")
+        .execute(&pool).await.unwrap();
+    settings
+        .clear_model_catalog("generic", "default")
+        .await
+        .unwrap();
+    let mut edit = configured_profile("reviewer", "retired");
+    edit.reasoning_effort = Some("high".into());
+    edit.name = "Renamed".into();
+    let updated = service
+        .update("reviewer", edit.clone(), None)
+        .await
+        .unwrap();
+    assert_eq!(updated.name, "Renamed");
+
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &pool,
+        "generic",
+        "default",
+        &["retired"],
+    )
+    .await;
+    edit.reasoning_effort = Some("low".into());
+    assert!(
+        matches!(service.update("reviewer", edit.clone(), None).await, Err(Error::Domain(message)) if message.contains("Reasoning effort low"))
+    );
+    edit.reasoning_effort = None;
+    assert!(
+        service
+            .update("reviewer", edit, None)
+            .await
+            .unwrap()
+            .reasoning_effort
+            .is_none()
+    );
 }
 
 #[tokio::test]

@@ -15,6 +15,21 @@ use crate::client_contract::{
     },
 };
 
+/// Supply a local catalog for fixtures that exercise Profile consumers without a native client.
+pub async fn seed_model_catalog(pool: &sqlx::SqlitePool, client: &str, key: &str, models: &[&str]) {
+    let models: Vec<_> = models
+        .iter()
+        .map(|id| json!({"id":id,"name":id,"description":""}))
+        .collect();
+    let catalog = json!({"models":models,"fetched_at":1});
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
+        pool.clone(),
+    )
+    .save_model_catalog(client, key, None, &catalog.to_string(), 1)
+    .await
+    .unwrap();
+}
+
 pub const CAPABILITIES: AgentClientCapabilities = AgentClientCapabilities {
     accept_task: true,
     steer: false,

@@ -212,6 +212,13 @@ async fn profile_launch_defaults_and_validation() {
             .0,
         StatusCode::BAD_REQUEST
     );
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &state.db(),
+        "pi",
+        "default",
+        &["provider/model"],
+    )
+    .await;
     input["model"] = json!("provider/model");
     input["system_prompt"] = json!("{{input}}");
     let (status, created) = post_json(state.clone(), "/api/v1/agent-profiles", input, None).await;

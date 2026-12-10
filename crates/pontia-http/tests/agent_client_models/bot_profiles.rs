@@ -54,7 +54,7 @@ async fn profiles_require_the_local_bearer_token() {
 
 #[tokio::test]
 async fn profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
-    let (app, db, _root, _env) = profile_fixture().await;
+    let (app, db, root, _env) = profile_fixture().await;
     let target = json!({"profile_id":"reviewer"});
     let client = json!({"client_type":"pi","client_key":"default"});
     let input = json!({"profile_id":"reviewer","name":"Reviewer","description":"Review changes","client":client,"model":"p/one","system_prompt":"Review carefully"});
@@ -66,6 +66,10 @@ async fn profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
     assert_eq!(clients["data"]["clients"][0]["client"], "pi/default");
     let (_, catalog) = call(json!({"action":"models","input":{"client":client}})).await;
     assert_eq!(catalog["data"]["models"][0]["id"], "p/one");
+    sqlx::query("UPDATE agent_clients SET model_catalog = 'unreadable' WHERE client_type = 'pi'")
+        .execute(&db)
+        .await
+        .unwrap();
     for (key, value) in [
         ("description", json!(" ")),
         ("description", Value::Null),
@@ -76,6 +80,8 @@ async fn profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
         invalid["input"][key] = value;
         assert_eq!(call(invalid).await.0, StatusCode::BAD_REQUEST);
     }
+    // The missing-model check above warmed the catalog. Further saves must work offline.
+    std::fs::remove_file(root.path().join("pi")).unwrap();
     let (status, created) = call(create.clone()).await;
     assert_eq!(status, StatusCode::OK, "{created}");
     assert_eq!(call(create).await.0, StatusCode::CONFLICT);

@@ -80,6 +80,13 @@ async fn workflow_run_rejects_unsupported_node_types_before_creation() {
 async fn workflow_run_creates_and_starts_a_linear_agent_workflow() {
     let app = TestApp::new().await;
     let _peer = super::workflow_block::seed_running_workflow(&app).await;
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &app.db,
+        "codex",
+        "default",
+        &["writer-model"],
+    )
+    .await;
     app.state
         .control()
         .agent_profiles()
@@ -257,6 +264,13 @@ async fn workflow_resolves_profile_launch_settings_and_pins_instructions() {
     use pontia_agent_control::SessionInstructionsService;
     use pontia_workflow::SessionCreator;
     let app = TestApp::new().await;
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &app.db,
+        "codex",
+        "default",
+        &["review-model"],
+    )
+    .await;
     let profiles = app.state.control().agent_profiles();
     profiles
         .create(
@@ -446,6 +460,13 @@ async fn codex_session_without_a_runtime_id_starts_a_workflow() {
     let app = TestApp::builder().clients(clients).build().await;
     sqlx::query("INSERT INTO sessions(session_id, client_type, state) VALUES ('codex-origin','codex','busy')")
         .execute(&app.db).await.unwrap();
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &app.db,
+        "generic",
+        "default",
+        &["writer-model"],
+    )
+    .await;
     app.state.control().agent_profiles().create(serde_json::from_value(json!({
         "profile_id":"writer", "name":"Writer", "client_type":"generic", "client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();

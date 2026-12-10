@@ -144,6 +144,13 @@ async fn bot_workflow_operations_are_bound_to_the_authenticated_application() {
         let response = app.router().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
     }
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &app.db,
+        "codex",
+        "default",
+        &["writer-model"],
+    )
+    .await;
     app.state.control().agent_profiles().create(serde_json::from_value(json!({
         "profile_id":"writer", "name":"Writer", "client_type":"codex","client_key":"default","model":"writer-model"
     })).unwrap(), None).await.unwrap();

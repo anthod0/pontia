@@ -101,19 +101,21 @@ impl ClientConfiguration for Client {
     ) -> ClientOperation<'a, pontia_agent_control::agent_clients::AgentClientModels> {
         Box::pin(async {
             Ok(pontia_agent_control::agent_clients::AgentClientModels {
-                models: vec![pontia_agent_control::sessions::SessionModel {
-                    id: MODEL.into(),
-                    name: MODEL.into(),
-                    description: String::new(),
-                    default_reasoning_effort: None,
-                    reasoning_efforts: ["low", "high"]
-                        .map(|id| pontia_agent_control::sessions::ReasoningEffortOption {
-                            id: id.into(),
-                            name: id.into(),
-                            description: String::new(),
-                        })
-                        .into(),
-                }],
+                models: [MODEL, "previous/model"]
+                    .map(|id| pontia_agent_control::sessions::SessionModel {
+                        id: id.into(),
+                        name: id.into(),
+                        description: String::new(),
+                        default_reasoning_effort: None,
+                        reasoning_efforts: ["low", "high"]
+                            .map(|id| pontia_agent_control::sessions::ReasoningEffortOption {
+                                id: id.into(),
+                                name: id.into(),
+                                description: String::new(),
+                            })
+                            .into(),
+                    })
+                    .into(),
                 default_model: Some(MODEL.into()),
             })
         })
@@ -2607,7 +2609,7 @@ async fn profile_selected_from_a_handoff_launches_with_its_current_configuration
     let (_root, pool, client, control, conversation) = fixture().await;
     let profiles = control.agent_profiles();
     profiles
-        .create(profile("specialist", "missing/model", None), None)
+        .create(profile("specialist", "previous/model", None), None)
         .await
         .unwrap();
     let (_, session) = bot(&conversation).await;

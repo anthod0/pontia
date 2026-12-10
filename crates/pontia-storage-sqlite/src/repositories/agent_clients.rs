@@ -84,7 +84,8 @@ impl SqliteAgentClientRepository {
         sqlx::query(
             "UPDATE agent_clients SET model_catalog = ?
              WHERE client_type = ? AND client_key = ? AND enabled = 1 AND version IS ?
-             AND (model_catalog IS NULL OR json_extract(model_catalog, '$.fetched_at') <= ?)",
+             AND CASE WHEN json_valid(model_catalog) THEN
+                 coalesce(json_extract(model_catalog, '$.fetched_at'), 0) <= ? ELSE 1 END",
         )
         .bind(catalog)
         .bind(client)

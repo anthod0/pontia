@@ -153,6 +153,21 @@ test("returns to the list after switching a profile to another enabled client an
   );
 });
 
+test("shows the saved profile while the list refetch is pending", async () => {
+  render(AgentProfilesPage);
+  await open("Executor");
+  const original = await testDevice.api.getAgentProfile("executor");
+  const updated = { ...original, name: "Saved name from server" };
+  vi.spyOn(testDevice.api, "updateAgentProfile").mockResolvedValueOnce(updated);
+  const listRequest = vi
+    .spyOn(testDevice.api, "listAgentProfiles")
+    .mockImplementationOnce(() => new Promise(() => {}));
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await within(list()).findByRole("button", { name: /^Saved name from server/ });
+  await waitFor(() => expect(screen.queryByLabelText("Profile ID")).toBeNull());
+  expect(listRequest).toHaveBeenCalledOnce();
+});
+
 test("keeps entered values after a failed save so the user can correct and retry", async () => {
   render(Toaster);
   const user = userEvent.setup();

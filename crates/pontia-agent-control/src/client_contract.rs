@@ -45,7 +45,9 @@ pub mod topology;
 mod types;
 
 #[cfg(any(test, feature = "generic-test-client"))]
-pub use generic_test::{GenericTestClient, SPEC as TEST_SPEC, registration as test_registration};
+pub use generic_test::{
+    GenericTestClient, SPEC as TEST_SPEC, registration as test_registration, seed_model_catalog,
+};
 pub use topology::{
     TopologyDiagnostic, TopologyResolution, TopologyResolveRequest, TopologyResolveResult,
     TurnTopologyCandidate, TurnTopologyResolver,

@@ -38,6 +38,8 @@ impl Fixture {
             .build();
         for key in ["kiro", "plain"] {
             client_service.save("acp", key, true).await.unwrap();
+            pontia_agent_control::client_contract::seed_model_catalog(&pool, "acp", key, &["test"])
+                .await;
             control
                 .agent_profiles()
                 .create(

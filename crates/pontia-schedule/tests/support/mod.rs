@@ -32,6 +32,8 @@ impl Fixture {
         let control = AgentControl::builder(pool.clone(), root.path().into())
             .clients(clients)
             .build();
+        pontia_agent_control::client_contract::seed_model_catalog(&pool, "acp", "kiro", &["test"])
+            .await;
         control
             .agent_profiles()
             .create(

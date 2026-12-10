@@ -496,9 +496,12 @@ impl AgentClientService {
         directory: &Path,
         prefer_cache: bool,
     ) -> Result<CachedModelCatalog> {
-        if prefer_cache && let Some(saved) = self.repository.model_catalog(client, key).await? {
+        if prefer_cache
+            && let Some(saved) = self.repository.model_catalog(client, key).await?
+            && let Ok(catalog) = serde_json::from_str(&saved)
+        {
             self.for_creation_key(client, key).await?;
-            return Ok(serde_json::from_str(&saved)?);
+            return Ok(catalog);
         }
         let version = self
             .repository
@@ -532,16 +535,16 @@ impl AgentClientService {
         reasoning_effort: Option<&str>,
         directory: &std::path::Path,
     ) -> Result<()> {
-        if reasoning_effort.is_some()
-            && !self
-                .configuration(client)?
-                .supports_startup_reasoning_effort()
-        {
+        let configuration = self.configuration(client)?;
+        if reasoning_effort.is_some() && !configuration.supports_startup_reasoning_effort() {
             return Err(Error::Unsupported(format!(
                 "Client {client}/{key} cannot set reasoning effort"
             )));
         }
-        let catalog = self.list_models(client, key, directory).await?;
+        let catalog = self
+            .model_catalog(client, key, directory, true)
+            .await?
+            .catalog;
         let entry = catalog
             .models
             .iter()

@@ -1,5 +1,5 @@
 import { createMutation, createQuery } from "@tanstack/svelte-query";
-import type { UpsertAgentProfileInput } from "../api/types";
+import type { AgentProfileView, UpsertAgentProfileInput } from "../api/types";
 import type { DeviceRuntime } from "../device/runtime";
 
 export function createAgentProfileQueries(device: DeviceRuntime) {
@@ -33,7 +33,14 @@ export function createAgentProfileQueries(device: DeviceRuntime) {
       () => ({
         mutationFn: (input: UpsertAgentProfileInput) =>
           device.api.updateAgentProfile(input.profile_id, input),
-        onSuccess: invalidate,
+        onSuccess: (updated) => {
+          device.queryClient.setQueryData<AgentProfileView[]>(queryKey, (profiles) =>
+            profiles?.map((profile) =>
+              profile.profile_id === updated.profile_id ? updated : profile,
+            ),
+          );
+          void invalidate();
+        },
       }),
       () => device.queryClient,
     );

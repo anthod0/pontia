@@ -42,8 +42,7 @@ impl AgentProfileService {
         source_session_id: Option<&str>,
     ) -> Result<AgentProfileView> {
         validate_new_profile_id(&request.profile_id)?;
-        self.validate_configuration(&request, request.reasoning_effort.is_some())
-            .await?;
+        self.validate_configuration(&request, true).await?;
         let id = request.profile_id.clone();
         let name = request.name.clone();
         let description = request.description.clone();
@@ -73,24 +72,16 @@ impl AgentProfileService {
         request: UpsertAgentProfileRequest,
         source_session_id: Option<&str>,
     ) -> Result<AgentProfileView> {
-        let validate_model = request.reasoning_effort.is_some();
-        self.update_with_model_check(id, request, source_session_id, validate_model)
-            .await
-    }
-
-    /// Partial edits check the catalog only when the caller specifies a model or effort.
-    pub async fn update_with_model_check(
-        &self,
-        id: &str,
-        request: UpsertAgentProfileRequest,
-        source_session_id: Option<&str>,
-        validate_model: bool,
-    ) -> Result<AgentProfileView> {
         if id != request.profile_id {
             return Err(Error::Domain(
                 "profile_id in path must match request body".into(),
             ));
         }
+        let current = self.require_profile(id).await?;
+        let validate_model = current.client_type != request.client_type
+            || current.client_key != request.client_key
+            || current.model != request.model
+            || current.reasoning_effort != request.reasoning_effort;
         self.validate_configuration(&request, validate_model)
             .await?;
         let change = ControlChange::AgentProfileUpdated {

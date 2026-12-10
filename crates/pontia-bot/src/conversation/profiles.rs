@@ -195,17 +195,6 @@ impl ConversationService {
                 if description.trim().is_empty() {
                     return Err(Error::Domain("description cannot be empty".into()));
                 }
-                if reasoning_effort.is_none() {
-                    clients
-                        .validate_model_selection(
-                            &client.client_type,
-                            &client.client_key,
-                            &model,
-                            None,
-                            home,
-                        )
-                        .await?;
-                }
                 let input = UpsertAgentProfileRequest {
                     profile_id,
                     name,
@@ -226,12 +215,9 @@ impl ConversationService {
                         update.profile_id
                     )));
                 }
-                let check_model = update.model.is_some() || update.reasoning_effort.is_some();
                 let input = update.merge(&profiles).await?;
                 let id = input.profile_id.clone();
-                Ok(
-                    json!({"profile": profiles.update_with_model_check(&id, input, source, check_model).await?}),
-                )
+                Ok(json!({"profile": profiles.update(&id, input, source).await?}))
             }
             ProfileCommand::Delete { profile_id } => {
                 if profiles.is_builtin(&profile_id).await? {

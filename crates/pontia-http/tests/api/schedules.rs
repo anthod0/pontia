@@ -74,6 +74,13 @@ async fn lifecycle(base: &str) {
     let mut clients = ClientRegistry::default();
     clients.register(generic);
     let app = TestApp::builder().clients(clients).build().await;
+    pontia_agent_control::client_contract::seed_model_catalog(
+        &app.db,
+        "generic",
+        "default",
+        &["test"],
+    )
+    .await;
     app.state
         .control()
         .agent_profiles()
