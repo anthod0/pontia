@@ -178,6 +178,7 @@ impl CodexService {
             .binding_for_session(session_id)
             .await?;
         let instructions = self.instructions().codex_binding(session_id).await?;
+        let mode = self.queries().session_mode(session_id).await?;
         let (thread, turns) = match binding {
             Some(binding) => {
                 if connection
@@ -223,11 +224,16 @@ impl CodexService {
                     .ok_or_else(|| Error::StateConflict("Codex launch cwd is missing".into()))?;
                 let model = fields.metadata["codex_launch_model"].as_str();
                 let effort = fields.metadata["codex_launch_reasoning_effort"].as_str();
-                let mut config = self.session_config(session_id, &connection, cwd).await?;
+                let mut config = self
+                    .session_config(session_id, &connection, cwd, mode)
+                    .await?;
                 if let Some(effort) = effort {
                     config["model_reasoning_effort"] = effort.into();
                 }
                 let mut params = json!({"cwd":cwd,"historyMode":"legacy","config":config});
+                if mode == pontia_core::SessionMode::Bot {
+                    instructions::apply_thread_mode(mode, &mut params);
+                }
                 if let Some(model) = model {
                     params["model"] = model.into();
                 }
@@ -267,7 +273,12 @@ impl CodexService {
         let mut params =
             json!({"threadId":thread_id,"input":[{"type":"text","text":payload.text}]});
         let method = match (steer, active) {
-            (false, None) => "turn/start",
+            (false, None) => {
+                if mode == pontia_core::SessionMode::Bot {
+                    instructions::apply_bot_turn_mode(&mut params);
+                }
+                "turn/start"
+            }
             (true, Some(active)) => {
                 params["expectedTurnId"] = active["id"].clone();
                 "turn/steer"

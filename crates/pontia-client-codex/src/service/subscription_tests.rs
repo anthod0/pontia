@@ -6,6 +6,8 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::{net::UnixListener, sync::Mutex, task::JoinHandle};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 
+mod bot;
+
 struct Fixture {
     root: tempfile::TempDir,
     app: AgentControl,
@@ -20,6 +22,7 @@ struct Fixture {
     thread_requests: Arc<Mutex<Vec<Value>>>,
     settings_requests: Arc<Mutex<Vec<Value>>>,
     thread_name: Arc<Mutex<Value>>,
+    approval_replies: tokio::sync::mpsc::UnboundedReceiver<Value>,
     notifications: tokio::sync::mpsc::UnboundedSender<Value>,
     server: JoinHandle<()>,
 }
@@ -59,6 +62,15 @@ impl Fixture {
         let turns = Arc::new(Mutex::new(Vec::new()));
         let server_turns = turns.clone();
         let codex_home = root.path().canonicalize().unwrap();
+        let cwd = if mode == "bot" {
+            let cwd = codex_home.join("bots/test");
+            std::fs::create_dir_all(&cwd).unwrap();
+            cwd
+        } else {
+            codex_home.clone()
+        };
+        let launch_cwd = cwd.clone();
+        let (reply_sender, approval_replies) = tokio::sync::mpsc::unbounded_channel();
         let configuration = Arc::new(Mutex::new(json!({"mcp_servers":{}})));
         let server_configuration = configuration.clone();
         let thread_requests = Arc::new(Mutex::new(Vec::new()));
@@ -88,6 +100,10 @@ impl Fixture {
                 let Some(id) = request.get("id").cloned() else {
                     continue;
                 };
+                if request.get("result").is_some() {
+                    reply_sender.send(request).unwrap();
+                    continue;
+                }
                 let method = request["method"].as_str().unwrap().to_owned();
                 observed.lock().await.push(method.clone());
                 let error = server_errors.lock().await.get(&method).cloned().or_else(|| {
@@ -111,10 +127,10 @@ impl Fixture {
                     .unwrap();
                     continue;
                 }
-                let thread = json!({"id":"thread-one","name":server_thread_name.lock().await.clone(),"cwd":codex_home,"canAcceptDirectInput":true,"status":{"type":if unloaded { "notLoaded" } else { "idle" }}});
+                let thread = json!({"id":"thread-one","name":server_thread_name.lock().await.clone(),"cwd":cwd,"canAcceptDirectInput":true,"status":{"type":if unloaded { "notLoaded" } else { "idle" }}});
                 let result = match method.as_str() {
                     "config/read" => {
-                        assert_eq!(request["params"]["cwd"], json!(codex_home));
+                        assert_eq!(request["params"]["cwd"], json!(cwd));
                         let mut reply = json!({"config":server_configuration.lock().await.clone()});
                         if request["params"]["includeLayers"] == true {
                             reply["layers"] = json!([{"name":{"type":"project","dotCodexFolder":codex_home.join(".codex")},
@@ -126,7 +142,7 @@ impl Fixture {
                         reply
                     }
                     "skills/list" => {
-                        assert_eq!(request["params"]["cwds"], json!([codex_home]));
+                        assert_eq!(request["params"]["cwds"], json!([cwd]));
                         json!({"data":[{"cwd":codex_home,"skills":[{"name":"example"}],"errors":[]}]})
                     }
                     "initialize" => {
@@ -209,17 +225,24 @@ impl Fixture {
         let mut clients = ClientRegistry::default();
         clients.register(crate::registration());
         let app = AgentControl::builder(pool, root.path().into())
+            .managed_private_root(root.path().join("bots"))
             .clients(clients)
             .build();
-        let mut request = serde_json::from_value(json!({
+        let mut request: CreateSessionRequest = serde_json::from_value(json!({
             "client_type":"codex",
-            "workspace":root.path(),
+            "workspace":launch_cwd,
             "system_instructions":system_instructions,
             "include_standalone_session_instructions":true,
             "mode":mode,
             "reasoning_effort":effort
         }))
         .unwrap();
+        if mode == "bot" {
+            request.ownership = Some(pontia_agent_control::SessionOwnership {
+                application_id: "bot".into(),
+                reference: "test".into(),
+            });
+        }
         configure(&mut request);
         let created = app
             .session_commands()
@@ -241,6 +264,7 @@ impl Fixture {
             thread_requests,
             settings_requests,
             thread_name,
+            approval_replies,
             notifications,
             server,
         }

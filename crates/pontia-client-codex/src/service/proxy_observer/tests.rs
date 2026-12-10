@@ -19,6 +19,7 @@ use tokio_tungstenite::{accept_async, tungstenite::Message};
 struct Thread {
     value: Value,
     materialized: bool,
+    last_input: Value,
     developer_instructions: Value,
     config: Value,
     turns: Vec<Value>,
@@ -129,7 +130,7 @@ impl Fixture {
                                     let native = format!("thread-{}", threads.len());
                                     let value = json!({"id":native,"sessionId":"shared-native-root","forkedFromId":parent,"cwd":params["cwd"].as_str().unwrap_or(home.to_str().unwrap()),"ephemeral":params["ephemeral"] == true,"canAcceptDirectInput":true,"status":{"type":"idle"}});
                                     threads.insert(native, Thread {
-                                        value: value.clone(), materialized: method == "thread/fork",
+                                        value: value.clone(), last_input: Value::Null, materialized: method == "thread/fork",
                                         developer_instructions: params["developerInstructions"].clone(),
                                         config: params["config"].clone(),
                                         turns: inherited, subscribers: vec![sender.clone()],
@@ -173,6 +174,7 @@ impl Fixture {
                                 "thread/turns/list" => json!({"data":threads[native].turns,"nextCursor":null}),
                                 "turn/start" => {
                                     let thread = threads.get_mut(native).unwrap();
+                                    thread.last_input = params.clone();
                                     thread.materialized = true;
                                     let turn = json!({"id":format!("turn-{}", thread.turns.len()),"status":"inProgress","items":[{"id":"input","type":"userMessage","content":[{"type":"text","text":params.pointer("/input/0/text").and_then(Value::as_str).unwrap_or("from CLI")}]}]});
                                     thread.turns.push(turn.clone());
@@ -213,6 +215,7 @@ impl Fixture {
         let mut clients = ClientRegistry::default();
         clients.register(crate::registration());
         let app = AgentControl::builder(pool, root.path().into())
+            .managed_private_root(root.path().join("bots"))
             .clients(clients)
             .build();
         let (shutdown, stop) = watch::channel(false);

@@ -178,6 +178,8 @@ async fn relay(
     }
     let mut preparation = JoinSet::<Result<PreparedFrame>>::new();
     let mut attachments = HashMap::new();
+    let mut bot_threads =
+        HashMap::<String, (PathBuf, crate::service::interactions::FileChanges)>::new();
     let (close, mut closing) = watch::channel(false);
     let forward = async {
         loop {
@@ -227,6 +229,12 @@ async fn relay(
                                 Ok(PreparedFrame::Input(frame))
                             });
                             continue;
+                        } else if value["method"] == "turn/start"
+                            && let Some((cwd, _)) = value["params"]["threadId"].as_str().and_then(|t| bot_threads.get(t)) {
+                            value["params"]["cwd"] = serde_json::json!(cwd);
+                            crate::service::instructions::apply_bot_turn_mode(&mut value["params"]);
+                            upstream.send(Message::text(value.to_string())).await.map_err(protocol::protocol_error)?;
+                            continue;
                         } else if value["method"] == "thread/unsubscribe"
                             && let Some(thread) = value["params"]["threadId"].as_str() {
                             pending.insert(id.to_string(), PendingRequest::Unsubscribe(thread.into()));
@@ -242,6 +250,11 @@ async fn relay(
                     if let Message::Text(text) = &frame
                         && let Ok(value) = serde_json::from_str::<Value>(text)
                     {
+                        if let Some((cwd, changes)) = value["params"]["threadId"].as_str().and_then(|t| bot_threads.get_mut(t))
+                            && let Some(reply) = changes.proxy_reply(cwd, &value) {
+                            upstream.send(Message::text(reply.to_string())).await.map_err(protocol::protocol_error)?;
+                            continue;
+                        }
                         let event = if value.get("method").is_none()
                             && let Some(id) = value.get("id")
                             && let Some(request) = pending.remove(&id.to_string())
@@ -253,6 +266,9 @@ async fn relay(
                                         continue;
                                     };
                                     if let Some(thread) = result["thread"]["id"].as_str() {
+                                        if let Some(cwd) = prepared.bot_cwd.take() {
+                                            bot_threads.insert(thread.into(), (cwd, Default::default()));
+                                        }
                                         let runtime_id = runtimes.entry(thread.into()).or_insert_with(|| pontia_core::ids::new_runtime_id().to_string()).clone();
                                         let attachment = prepared.runtime.proxy_peers.attach(peers::Attachment {
                                             runtime_id: runtime_id.clone(), session: prepared.session.clone(), process: peer.clone(), close: close.clone(),
@@ -283,13 +299,17 @@ async fn relay(
                                 }
                                 (PendingRequest::Unsubscribe(thread), Some(result)) if unsubscribe_confirmed(result) => {
                                     attachments.remove(&thread);
+                                    bot_threads.remove(&thread);
                                     pending_starts.remove(&thread);
                                     runtimes.get(&thread).map(|runtime_id| ObservedEvent::ThreadUnsubscribed { thread, runtime_id: runtime_id.clone() })
                                 }
                                 _ => None,
                             }
                         } else if value["method"] == "thread/archived" {
-                            if let Some(thread) = value["params"]["threadId"].as_str() { attachments.remove(thread); }
+                            if let Some(thread) = value["params"]["threadId"].as_str() {
+                                attachments.remove(thread);
+                                bot_threads.remove(thread);
+                            }
                             None
                         } else if value["method"] == "turn/started" {
                             value["params"]["threadId"].as_str().filter(|thread| attachments.contains_key(*thread)).map(|thread| ObservedEvent::TurnStarted(thread.into()))

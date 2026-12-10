@@ -1,5 +1,6 @@
 import http.server
 import json
+import sys
 import uuid
 
 
@@ -15,7 +16,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             default=-1,
         )
         completed = any(
-            item.get("type") == "function_call_output"
+            item.get("type") in ("function_call_output", "custom_tool_call_output")
             for item in inputs[last_user + 1:]
         )
         if completed:
@@ -23,6 +24,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "type": "message", "id": "msg_" + uuid.uuid4().hex,
                 "role": "assistant", "status": "completed",
                 "content": [{"type": "output_text", "text": "Done.", "annotations": []}],
+            }
+        elif sys.argv[1:] == ["patch"]:
+            patch = next(
+                part["text"] for part in inputs[last_user]["content"]
+                if part.get("text", "").startswith("*** Begin Patch")
+            )
+            item = {
+                "type": "custom_tool_call", "id": "ctc_" + uuid.uuid4().hex,
+                "call_id": "call_" + uuid.uuid4().hex, "name": "apply_patch",
+                "input": patch, "status": "completed",
             }
         else:
             command = "python3 -c 'import os,json; print(json.dumps({k: os.environ.get(k) for k in [\"PONTIA_SESSION_ID\",\"PROBE_KEEP\",\"PROBE_DROP\",\"PROBE_NATIVE\"]}))'"

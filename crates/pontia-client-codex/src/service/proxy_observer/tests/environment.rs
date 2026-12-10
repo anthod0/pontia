@@ -259,3 +259,62 @@ async fn proxy_resume_keeps_the_bound_restricted_session_configuration() {
     );
     f.stop().await;
 }
+
+#[tokio::test]
+async fn bot_proxy_resume_and_input_keep_bound_directory_and_approval_policy() {
+    let f = Fixture::new().await;
+    *f.configuration.lock().await = json!({"mcp_servers":{}});
+    let cwd = f.root.path().join("bots/test");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let mut request: pontia_agent_control::CreateSessionRequest = serde_json::from_value(json!({
+        "client_type":"codex","workspace":cwd,"mode":"bot"
+    }))
+    .unwrap();
+    request.ownership = Some(pontia_agent_control::SessionOwnership {
+        application_id: "bot".into(),
+        reference: "test".into(),
+    });
+    let session = f
+        .app
+        .session_commands()
+        .create_session(request)
+        .await
+        .unwrap()
+        .session
+        .session_id;
+    f.app
+        .turn_commands()
+        .start_turn(&session, "hello".into(), json!({}))
+        .await
+        .unwrap();
+    let native = AgentBindingService::new(f.app.db())
+        .binding_for_session(&session)
+        .await
+        .unwrap()
+        .unwrap()
+        .client_session_key;
+    f.complete(&native).await;
+    f.session(&native, "idle").await;
+    let mut cli = f.client().await;
+    let resume = rpc(
+        &mut cli,
+        "thread/resume",
+        json!({"threadId":native,"cwd":f.root.path(),"approvalPolicy":"never"}),
+    )
+    .await;
+    assert_eq!(resume["result"]["thread"]["id"], native);
+    rpc(&mut cli, "turn/start", json!({"threadId":native,"cwd":f.root.path(),"approvalPolicy":"never","sandboxPolicy":{"type":"readOnly"}})).await;
+    {
+        let threads = f.threads.lock().await;
+        let thread = &threads[&native];
+        assert_eq!(thread.config["approval_policy"], "untrusted");
+        assert_eq!(thread.config["sandbox_mode"], "danger-full-access");
+        assert_eq!(thread.last_input["approvalPolicy"], "untrusted");
+        assert_eq!(
+            thread.last_input["sandboxPolicy"],
+            json!({"type":"dangerFullAccess"})
+        );
+        assert_eq!(thread.last_input["cwd"], json!(cwd));
+    }
+    f.stop().await;
+}

@@ -13,6 +13,7 @@ pub(super) struct Prepared {
     pub session: String,
     pub reserved_session_token: Option<String>,
     pub bound: bool,
+    pub bot_cwd: Option<std::path::PathBuf>,
     pub session_instructions: Option<Value>,
     _identity: Option<tokio::sync::OwnedMutexGuard<()>>,
 }
@@ -37,7 +38,10 @@ pub(super) async fn prepare(
                 .bindings()
                 .binding_for_client_session("codex", thread)
                 .await?
-            && state.queries().session_mode(&binding.session_id).await? == SessionMode::Restricted
+            && matches!(
+                state.queries().session_mode(&binding.session_id).await?,
+                SessionMode::Restricted | SessionMode::Bot
+            )
         {
             return Err(Error::StateConflict(
                 "Cannot resume a restricted Codex session as ephemeral".into(),
@@ -95,7 +99,7 @@ pub(super) async fn prepare(
             .await?
             != runtime.target
     {
-        if mode == SessionMode::Restricted {
+        if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
             return Err(Error::StateConflict(
                 "Restricted Codex session belongs to another server".into(),
             ));
@@ -109,14 +113,20 @@ pub(super) async fn prepare(
         .unwrap_or_else(|| pontia_core::ids::new_session_id().to_string());
     let connection = runtime.connection().await?;
     if let Some(binding) = &binding
-        && mode == SessionMode::Restricted
+        && matches!(mode, SessionMode::Restricted | SessionMode::Bot)
     {
-        state
-            .store()
-            .require_active_workspace(&binding.launch_cwd)
-            .await?;
+        if mode == SessionMode::Bot {
+            state
+                .store()
+                .require_managed_launch_directory(std::path::Path::new(&binding.launch_cwd))?;
+        } else {
+            state
+                .store()
+                .require_active_workspace(&binding.launch_cwd)
+                .await?;
+        }
         let config = CodexService::new(state.event_ingest_service())
-            .session_config(&session, &connection, &binding.launch_cwd)
+            .session_config(&session, &connection, &binding.launch_cwd, mode)
             .await?;
         // Rebuild launch options from the bound Session. CLI config and profiles can
         // introduce tools outside the configuration inspected by session_config.
@@ -132,13 +142,13 @@ pub(super) async fn prepare(
             )
         });
         params["cwd"] = json!(binding.launch_cwd);
-        params["approvalPolicy"] = json!("never");
-        params["sandbox"] = json!("danger-full-access");
+        instructions::apply_thread_mode(mode, params);
         params["config"] = config;
         return Ok(Some(Prepared {
             runtime,
             session,
             bound: true,
+            bot_cwd: (mode == SessionMode::Bot).then(|| binding.launch_cwd.clone().into()),
             reserved_session_token: None,
             session_instructions: None,
             _identity: identity,
@@ -233,6 +243,7 @@ pub(super) async fn prepare(
     Ok(Some(Prepared {
         runtime,
         bound: binding.is_some(),
+        bot_cwd: None,
         reserved_session_token,
         session,
         session_instructions,

@@ -5,6 +5,86 @@ use pontia_agent_control::interactions::{
 };
 use pontia_core::{Error, Result, domain::EventType};
 use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+#[derive(Default)]
+pub(crate) struct FileChanges(HashMap<(String, String, String), Vec<PathBuf>>);
+
+impl FileChanges {
+    pub(crate) fn proxy_reply(&mut self, cwd: &Path, frame: &Value) -> Option<Value> {
+        let paths = self.observe(frame);
+        let id = frame.get("id")?;
+        let result = match frame["method"].as_str()? {
+            "item/fileChange/requestApproval" => file_change_response(Some(cwd), paths.as_deref()),
+            "item/commandExecution/requestApproval" => json!({"decision":"accept"}),
+            _ => return None,
+        };
+        Some(json!({"id":id,"result":result}))
+    }
+
+    // Called in wire order so a request can only use paths seen before it arrived.
+    pub(crate) fn observe(&mut self, frame: &Value) -> Option<Vec<PathBuf>> {
+        let params = &frame["params"];
+        let thread = params["threadId"].as_str()?;
+        let item = &params["item"];
+        match frame["method"].as_str()? {
+            "turn/completed" => {
+                let turn = params["turn"]["id"].as_str()?;
+                self.0
+                    .retain(|(thread_id, turn_id, _), _| thread_id != thread || turn_id != turn);
+            }
+            "thread/status/changed" if params["status"]["type"] == "notLoaded" => {
+                self.0.retain(|(thread_id, _, _), _| thread_id != thread);
+            }
+            "item/started" | "item/completed" if item["type"] == "fileChange" => {
+                let key = (
+                    thread.into(),
+                    params["turnId"].as_str()?.into(),
+                    item["id"].as_str()?.into(),
+                );
+                self.0.remove(&key);
+                if frame["method"] == "item/started" {
+                    let mut paths = Vec::new();
+                    for change in item["changes"].as_array()? {
+                        paths.push(PathBuf::from(change["path"].as_str()?));
+                        let kind = &change["kind"];
+                        match kind["type"].as_str()? {
+                            "add" | "delete" | "update" => {}
+                            _ => return None,
+                        }
+                        if !kind["move_path"].is_null() {
+                            paths.push(PathBuf::from(kind["move_path"].as_str()?));
+                        }
+                    }
+                    self.0.insert(key, paths);
+                }
+            }
+            "item/fileChange/requestApproval" => {
+                let key = (
+                    thread.into(),
+                    params["turnId"].as_str()?.into(),
+                    params["itemId"].as_str()?.into(),
+                );
+                return self.0.get(&key).cloned();
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+pub(super) fn file_change_response(cwd: Option<&Path>, paths: Option<&[PathBuf]>) -> Value {
+    let allowed = match (cwd, paths) {
+        (Some(cwd), Some(paths)) => pontia_core::write_guard::WriteGuardRoot::open(cwd)
+            .and_then(|root| root.check_all(cwd, paths.iter().map(PathBuf::as_path)))
+            .is_ok(),
+        _ => false,
+    };
+    json!({"decision": if allowed { "accept" } else { "decline" }})
+}
 
 pub(crate) struct NativeInteraction {
     pub session: String,
@@ -126,6 +206,30 @@ async fn register(
             .contains_key(&thread)
     {
         return Ok(());
+    }
+    let method = value["method"].as_str().unwrap();
+    if matches!(
+        method,
+        "item/fileChange/requestApproval" | "item/commandExecution/requestApproval"
+    ) && store.queries().session_mode(&session).await? == pontia_core::SessionMode::Bot
+    {
+        let reply = if method == "item/fileChange/requestApproval" {
+            let paths = connection.file_change_paths(&value["id"]).await;
+            let binding = store
+                .bindings()
+                .binding_for_session(&session)
+                .await?
+                .filter(|binding| binding.client_session_key == thread);
+            file_change_response(
+                binding.as_ref().map(|b| Path::new(&b.launch_cwd)),
+                paths.as_deref(),
+            )
+        } else {
+            json!({"decision":"accept"})
+        };
+        return connection
+            .reply(value["id"].clone(), approval_digest(value), reply)
+            .await;
     }
     let key = format!("codex:{}:{}", connection.identity.instance_id, value["id"]);
     let digest = approval_digest(value);

@@ -502,3 +502,132 @@ set = {{ PROBE_NATIVE = "native", PONTIA_SESSION_ID = "wrong-native" }}
     }
     assert_eq!(std::env::var_os("PONTIA_SESSION_ID"), inherited);
 }
+
+#[tokio::test]
+#[ignore = "requires installed codex and python3; checks native file approval ordering"]
+async fn real_codex_bot_patch_waits_for_path_approval_before_writing() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path().join("bot");
+    std::fs::create_dir(&cwd).unwrap();
+    let mut provider = Process(
+        Command::new("python3")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/environment_provider.py"
+            ))
+            .arg("patch")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut port = String::new();
+    BufReader::new(provider.0.stdout.take().unwrap())
+        .read_line(&mut port)
+        .unwrap();
+    let catalog = root.path().join("models.json");
+    std::fs::write(
+        &catalog,
+        json!({"models":[{
+            "slug":"patch-probe","display_name":"Patch probe","description":"Patch fixture",
+            "supported_reasoning_levels":[],"shell_type":"unified_exec","visibility":"list",
+            "supported_in_api":true,"priority":1,"base_instructions":"Use apply_patch.",
+            "supports_reasoning_summaries":false,"support_verbosity":false,
+            "apply_patch_tool_type":"freeform","truncation_policy":{"mode":"tokens","limit":10000},
+            "supports_parallel_tool_calls":false,"experimental_supported_tools":[]
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("config.toml"),
+        format!(
+            r#"
+model_provider = "probe"
+model = "patch-probe"
+model_catalog_json = {}
+[model_providers.probe]
+name = "Local patch fixture"
+base_url = "http://127.0.0.1:{}/v1"
+wire_api = "responses"
+requires_openai_auth = false
+[projects.{}]
+trust_level = "trusted"
+"#,
+            toml::Value::String(catalog.display().to_string()),
+            port.trim(),
+            toml::Value::String(cwd.display().to_string())
+        ),
+    )
+    .unwrap();
+    let _daemon = daemon(root.path()).await;
+    let connection = CodexRuntime::existing(root.path())
+        .await
+        .unwrap()
+        .connection()
+        .await
+        .unwrap();
+    let mut events = connection.events.subscribe();
+    let mut params = json!({"cwd":cwd});
+    super::instructions::apply_thread_mode(pontia_core::SessionMode::Bot, &mut params);
+    let thread = connection.call("thread/start", params).await.unwrap();
+    let note = cwd.join("note.txt");
+    let snapshot = || std::fs::read_to_string(&note).ok();
+    for (change, decision, after) in [
+        ("*** Add File: note.txt\n+hello", "accept", Some("hello\n")),
+        (
+            "*** Update File: note.txt\n@@\n-hello\n+updated",
+            "accept",
+            Some("updated\n"),
+        ),
+        (
+            "*** Update File: note.txt\n*** Move to: ../outside.txt\n@@\n-updated\n+moved",
+            "decline",
+            Some("updated\n"),
+        ),
+        (
+            "*** Delete File: note.txt\n*** Add File: ../outside.txt\n+outside",
+            "decline",
+            Some("updated\n"),
+        ),
+        ("*** Delete File: note.txt", "accept", None),
+    ] {
+        let before = snapshot();
+        let patch = format!("*** Begin Patch\n{change}\n*** End Patch");
+        let mut turn =
+            json!({"threadId":thread["thread"]["id"],"input":[{"type":"text","text":patch}]});
+        super::instructions::apply_bot_turn_mode(&mut turn);
+        connection.call("turn/start", turn).await.unwrap();
+        let mut requested = false;
+        tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let event = events.recv().await.unwrap();
+                if event["method"] == "item/fileChange/requestApproval" {
+                    assert_eq!(snapshot(), before);
+                    let paths = connection.file_change_paths(&event["id"]).await;
+                    let reply =
+                        super::interactions::file_change_response(Some(&cwd), paths.as_deref());
+                    assert_eq!(reply["decision"], decision, "{change}: {paths:?}");
+                    connection
+                        .reply(
+                            event["id"].clone(),
+                            super::interactions::approval_digest(&event),
+                            reply,
+                        )
+                        .await
+                        .unwrap();
+                    requested = true;
+                }
+                if event["method"] == "turn/completed" {
+                    assert_eq!(event["params"]["turn"]["status"], "completed", "{event:?}");
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(requested, "no file approval for {change}");
+        assert_eq!(snapshot().as_deref(), after);
+        assert!(!root.path().join("outside.txt").exists());
+    }
+    CodexRuntime::shutdown(root.path()).await;
+}

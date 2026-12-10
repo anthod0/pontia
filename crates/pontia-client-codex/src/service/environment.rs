@@ -32,16 +32,17 @@ impl CodexService {
         session: &str,
         connection: &Connection,
         cwd: &str,
+        mode: SessionMode,
     ) -> Result<Value> {
-        let mode = self.supported_session_mode(session).await?;
+        let restrict_tools = matches!(mode, SessionMode::Restricted | SessionMode::Bot);
         let response = match connection
             .call(
                 "config/read",
-                json!({"cwd":cwd,"includeLayers":mode == SessionMode::Restricted}),
+                json!({"cwd":cwd,"includeLayers":restrict_tools}),
             )
             .await
         {
-            Err(error) if mode == SessionMode::Restricted => {
+            Err(error) if restrict_tools => {
                 return Err(Error::StateConflict(format!(
                     "Cannot enumerate Codex MCP servers for the restricted session: {error}"
                 )));
@@ -55,7 +56,7 @@ impl CodexService {
             environment,
             pontia_runtime::SHELL_ENVIRONMENT.get(),
         )?;
-        if mode == SessionMode::Restricted {
+        if restrict_tools {
             disable_mcp_servers(&mut config, &response)?;
             config["skills.config"] = disabled_skills(connection, cwd, &response["config"]).await?;
             for key in [
@@ -81,8 +82,8 @@ impl CodexService {
             config["features.skip_host_skill_discovery"] = json!(true);
             config["web_search"] = json!("disabled");
         }
-        if mode.bypasses_approvals() {
-            config["approval_policy"] = json!("never");
+        if let Some(policy) = super::instructions::approval_policy(mode) {
+            config["approval_policy"] = json!(policy);
             config["sandbox_mode"] = json!("danger-full-access");
         }
         if let Some(instructions) = self.instructions().codex_binding(session).await?

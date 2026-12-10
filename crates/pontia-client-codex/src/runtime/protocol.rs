@@ -40,7 +40,12 @@ impl std::ops::Deref for Notification {
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<RpcResponse>>>>>;
-type ServerRequests = Arc<Mutex<HashMap<String, Notification>>>;
+struct ServerRequest {
+    notification: Notification,
+    file_change_paths: Option<Vec<PathBuf>>,
+}
+
+type ServerRequests = Arc<Mutex<HashMap<String, ServerRequest>>>;
 
 pub(crate) fn invalidates_request(
     event: &Value,
@@ -223,6 +228,7 @@ impl Connection {
         });
         let task = tokio::spawn(async move {
             let mut notification_sequence = 0u64;
+            let mut file_changes = crate::service::interactions::FileChanges::default();
             let mut thread_statuses = HashMap::<String, String>::new();
             loop {
                 tokio::select! {
@@ -264,9 +270,9 @@ impl Connection {
                                     continue;
                                 };
                                 drop(requests);
-                                let conflict = crate::service::interactions::approval_digest(&current) != digest;
+                                let conflict = crate::service::interactions::approval_digest(&current.notification) != digest;
                                 let reply = if conflict {
-                                    match crate::service::interactions::denial(&current) {
+                                    match crate::service::interactions::denial(&current.notification) {
                                         Ok(denial) => denial,
                                         Err(error) => {
                                             let _ = written.send(Err(error));
@@ -327,10 +333,16 @@ impl Connection {
                                         && let Some(thread) = value["params"]["threadId"].as_str() {
                                         pending_archives.lock().await.insert(thread.into(), notification_sequence);
                                     }
+                                    let file_change_paths = file_changes.observe(&value);
                                     if let Some(id) = value.get("id").filter(|id| id.is_string() || id.is_number()) {
-                                        server_requests.lock().await.insert(id.to_string(), Notification { value: value.clone(), sequence: notification_sequence });
+                                        let request = ServerRequest {
+                                            notification: Notification { value: value.clone(), sequence: notification_sequence },
+                                            file_change_paths,
+                                        };
+                                        server_requests.lock().await.insert(id.to_string(), request);
                                     } else {
                                         server_requests.lock().await.retain(|_, request| {
+                                            let request = &request.notification;
                                             let params = &request["params"];
                                             let thread = params["threadId"].as_str().or(params["conversationId"].as_str()).unwrap_or("");
                                             !invalidates_request(&value, &request["id"], thread, params["turnId"].as_str())
@@ -483,6 +495,15 @@ impl Connection {
         }
     }
 
+    pub(crate) async fn file_change_paths(&self, id: &Value) -> Option<Vec<PathBuf>> {
+        self.server_requests
+            .lock()
+            .await
+            .get(&id.to_string())?
+            .file_change_paths
+            .clone()
+    }
+
     pub(crate) async fn request_pending(&self, key: &str) -> bool {
         self.server_requests.lock().await.contains_key(key)
     }
@@ -490,10 +511,9 @@ impl Connection {
     pub(crate) async fn discard_replay(&self, id: &Value, digest: &str) {
         let mut requests = self.server_requests.lock().await;
         let key = id.to_string();
-        if requests
-            .get(&key)
-            .is_some_and(|request| crate::service::interactions::approval_digest(request) == digest)
-        {
+        if requests.get(&key).is_some_and(|request| {
+            crate::service::interactions::approval_digest(&request.notification) == digest
+        }) {
             requests.remove(&key);
         }
     }
@@ -503,7 +523,7 @@ impl Connection {
         if !self.is_connected() {
             return None;
         }
-        let mut snapshot: Vec<_> = requests.values().cloned().collect();
+        let mut snapshot: Vec<_> = requests.values().map(|r| r.notification.clone()).collect();
         snapshot.sort_by_key(|request| request.sequence);
         Some(snapshot)
     }
