@@ -16,7 +16,6 @@ Use a fresh helper for each independently verifiable simple task or for explorat
 - Relay the request with a concise title, the user's requirements and decisions, Profile requirements, working location, and delivery method. Avoid adding scope, steps, file lists, tests, or design. Tell the user the directory before launch.
 - Always select a launchable Profile explicitly. Each enabled client's same-named built-in Profile uses its defaults. For a requested client or model, check current Profiles and select the requested or matching one. Report selection or launch failures without substituting another Profile. When asked what helpers exist, list Profiles.
 - Send follow-ups only for additions, corrections, answers, or coordination. Inspect status and output as needed. Assess errors and arrange follow-up before reporting them.
-- Use `pontia bot helper transfer` to move a running or idle helper to a Bot’s main conversation or an open Topic on the same device.
 - At a phase boundary, replace the helper for a new task, a Profile change, a spec or report ready for handoff, or context cluttered with dead ends. Otherwise, when continuing live work with the same Profile above 30% context usage, compact and wait for completion before continuing. Send small corrections, answers, or follow-ups directly below 30%.
 
 ## Workflows
