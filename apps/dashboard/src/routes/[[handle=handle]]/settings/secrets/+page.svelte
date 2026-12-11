@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
   import { copyText } from '$lib/copyText'
@@ -140,6 +141,9 @@
     <h3 class="mb-0.5 text-xs font-medium text-muted-foreground">{$t('secrets.deviceGroup', {count: secrets.data.length})}</h3>
     <Item.Group class="gap-0">
       {#each secrets.data as secret, index (secret.name)}
+        {@const viewLabel = $t(revealed?.name === secret.name || pendingName === secret.name ? 'secrets.hideValue' : 'secrets.viewValue', {name: secret.name})}
+        {@const rotateLabel = $t('secrets.rotateTitle', {name: secret.name})}
+        {@const moreLabel = $t('secrets.more', {name: secret.name})}
         {#if index > 0}<Item.Separator class={separator} />{/if}
         <Item.Root class={row}>
           <Item.Content class="min-w-0 gap-0.5">
@@ -152,15 +156,17 @@
               <pre class="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-item bg-muted/60 px-2 py-1.5 font-mono text-xs">{revealed.value}</pre>
             {/if}
           </Item.Content>
-          <Item.Actions class="gap-1">
-            <Button size="icon-sm" variant="ghost" aria-label={$t(revealed?.name === secret.name || pendingName === secret.name ? 'secrets.hideValue' : 'secrets.viewValue', {name: secret.name})} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
+          <Item.Actions class="gap-1 text-muted-foreground">
+            <Button size="icon-sm" variant="ghost" aria-label={viewLabel} title={viewLabel} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
               {#if revealed?.name === secret.name}<EyeSlashIcon />{:else}<EyeIcon />{/if}
             </Button>
-            <Button size="sm" variant="ghost" onclick={() => edit(secret)}>{$t('secrets.rotate')}</Button>
+            <Button size="icon-sm" variant="ghost" aria-label={rotateLabel} title={rotateLabel} onclick={() => edit(secret)}>
+              <ArrowClockwiseIcon />
+            </Button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
-                  <Button {...props} size="icon-sm" variant="ghost" class="-mr-1.5 text-muted-foreground" aria-label={$t('secrets.more', {name: secret.name})}><DotsThreeVerticalIcon weight="bold" /></Button>
+                  <Button {...props} size="icon-sm" variant="ghost" aria-label={moreLabel} title={moreLabel}><DotsThreeVerticalIcon weight="bold" /></Button>
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end" class="min-w-40">

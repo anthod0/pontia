@@ -52,3 +52,15 @@ test("copies a freshly requested value without revealing it", async () => {
   expect(screen.queryByText("copy only")).toBeNull();
   expect(testDevice.queryClient.getQueryData(["secrets", testDevice.id])).toEqual([secret]);
 });
+
+test("labels the row icons and opens rotation for the selected secret", async () => {
+  render(Page);
+  for (const name of ["Show Dev", "Rotate Dev", "More actions for Dev"]) {
+    const button = await screen.findByRole("button", { name });
+    expect(button).toHaveAttribute("title", name);
+    expect(button).toHaveTextContent(/^$/);
+    expect(button.querySelector("svg")).toBeInTheDocument();
+  }
+  await fireEvent.click(screen.getByRole("button", { name: "Rotate Dev" }));
+  expect(await screen.findByRole("dialog", { name: "Rotate Dev" })).toBeVisible();
+});
