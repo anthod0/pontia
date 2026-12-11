@@ -94,7 +94,7 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await capture("01-bot-messages", frame);
   await panel.getByRole("tab", { name: /Bookmarks/ }).click();
   await content("Messages")
-    .getByText(/# Keyboard navigation/)
+    .getByText(/# ?Keyboard navigation/)
     .waitFor();
   await selectThread("Directory layout");
   await feed.getByRole("button", { name: "Open todo" }).click();

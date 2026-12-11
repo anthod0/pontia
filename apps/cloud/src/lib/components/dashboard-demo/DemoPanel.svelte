@@ -1,11 +1,9 @@
 <script lang="ts">
 	import type { ConversationFlow } from './conversationFlow';
-	import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
-	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
-	import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon';
 	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
 	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
-	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
+	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
+	import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
@@ -28,8 +26,9 @@
 	import DemoTab from './DemoTab.svelte';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Badge } from '$lib/components/ui/badge';
-	import DemoInline from './DemoInline.svelte';
+	import * as Empty from '$lib/components/ui/empty';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
+	import { inlineTokens } from './text';
 	import { type Message, conversationBot, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
 
 	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
@@ -62,35 +61,40 @@
 		<button tabindex="-1" class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Expand sidebar" aria-disabled="true"><CornersOutIcon class="size-4" /></button>
 		<button tabindex="-1" class="grid size-7 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Close sidebar" onclick={onclose}><CaretRightIcon class="size-4" /></button>
 	</header>
-	<Tabs.Content tabindex={-1} value="Messages" class="min-h-0 overflow-y-auto p-3">
+	<Tabs.Content tabindex={-1} value="Messages" class="min-h-0 overflow-y-auto overscroll-contain px-2 py-3">
 		<Tabs.Root bind:value={saved} class="min-w-0 flex-col gap-3">
-			<div class="flex flex-wrap items-center gap-1"><Tabs.List aria-label="Saved messages" class="h-[30px] w-fit rounded-full! p-0.5">
-				{#each lists as name}<DemoTab value={name} class="h-full rounded-full! px-2.5 text-xs aria-selected:bg-background aria-selected:text-heading">{name}<span class="text-xs text-muted-foreground">{name === 'Todo' ? todos.length : bookmarks.length}</span></DemoTab>{/each}
-			</Tabs.List>{#if thread.kind === 'Topic'}<span class="ml-auto flex items-center gap-1 px-1 text-xs text-muted-foreground"># This topic <CaretDownIcon /></span>{/if}</div>
+			<Tabs.List aria-label="Messages" class="h-[30px] self-start rounded-action! p-0.5">
+				{#each lists as name}<DemoTab value={name} class="h-full flex-none rounded-chip! px-2.5 text-xs aria-selected:bg-card aria-selected:shadow-sm dark:aria-selected:bg-[#45403d]">{name}<span class="text-muted-foreground tabular-nums">{name === 'Todo' ? todos.length : bookmarks.length}</span></DemoTab>{/each}
+			</Tabs.List>
 			{#each lists as name}
 				<Tabs.Content tabindex={-1} value={name}>
 					{#each name === 'Todo' ? todos : bookmarks as item}
-						<article class={name === 'Todo' ? 'mb-2 rounded-item border border-border bg-background p-3' : 'relative border-b border-border py-3 pr-8 last:border-0'}>
-							{#snippet topicTag()}
-								{#if item.thread.kind === 'Topic' && thread.kind === 'Bot'}<span class="my-1 inline-flex rounded-chip bg-muted px-2 py-0.5 text-xs text-muted-foreground"># {item.thread.title}</span>{/if}
-							{/snippet}
-							{#if name === 'Todo'}{@render topicTag()}{/if}
-							<div class="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-4"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{owner!.title} {#if name === 'Bookmarks'}·{/if} <time>{item.message.time}</time></div>
-							<p class={name === 'Todo' ? 'line-clamp-3 text-[13px] leading-5' : 'line-clamp-2 text-sm'}><DemoInline text={item.message.text} /></p>
-							{#if name === 'Todo'}
-								<div aria-hidden="true" class="mt-2 flex flex-wrap items-center gap-1 text-xs font-medium">
-									<span class="action"><ChatsTeardropIcon />Context</span><span class="action ml-auto"><EyeSlashIcon />Mark done</span><span class="action"><QuotesIcon />Quote</span><span class="action rounded-full border border-border"><ArrowBendUpLeftIcon />Reply</span>
-								</div>
-							{:else}
-								<BookmarkSimpleIcon weight="fill" class="absolute top-3 right-1 size-4 text-muted-foreground" />{@render topicTag()}
-							{/if}
+						{@const index = item.thread.messages.indexOf(item.message)}
+						<article class="marked-row group relative mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1 rounded-item py-2.5 pr-2 pl-1.5">
+							<span class="group/state grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted" aria-hidden="true">
+								{#if name === 'Bookmarks'}<BookmarkSimpleIcon weight="fill" class="size-4" />
+								{:else}<CircleIcon class="size-4 group-hover/state:hidden" /><CheckCircleIcon class="hidden size-4 text-primary group-hover/state:block" />{/if}
+							</span>
+							<div class="col-start-2 min-w-0">
+								<span class="flex min-h-6 min-w-0 items-center gap-1 pr-7 text-xs text-muted-foreground">
+									{#if !item.message.user}<span class="size-4 shrink-0"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{/if}
+									<span class="font-medium text-foreground">{item.message.user ? 'You' : owner!.title}</span> · <time class="tabular-nums">{item.message.time}</time>
+								</span>
+								<p class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{inlineTokens(item.message.text).map(token => token.value).join('')}</p>
+								{#if item.thread.kind === 'Topic' && thread.kind === 'Bot'}
+									<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+										<button tabindex="-1" type="button" class="inline-flex max-w-full items-center gap-1 hover:underline" onclick={() => onjump(item.thread, index)}><span>#</span><span class="truncate">{item.thread.title}</span></button>
+									</div>
+								{/if}
+							</div>
+							<button tabindex="-1" type="button" class="absolute top-2.5 right-2 grid size-6 place-items-center rounded-full text-muted-foreground group-hover:text-heading hover:bg-muted" aria-label={`Show ${item.message.user ? 'your' : `${owner!.title}'s`} message from ${item.message.time} in chat`} title="Show in chat" onclick={() => onjump(item.thread, index)}><CrosshairSimpleIcon class="size-[15px]" /></button>
 						</article>
 					{:else}
-						<div class="flex flex-col items-center gap-2 p-6 text-center">
-							<span class="grid size-10 place-items-center rounded-item bg-muted">{#if name === 'Todo'}<CheckCircleIcon class="size-5" />{:else}<BookmarkSimpleIcon class="size-5" />{/if}</span>
-							<strong class="font-medium">{name === 'Todo' ? 'No todos' : 'No bookmarks yet'}</strong>
-							{#if name === 'Bookmarks'}<p class="text-sm text-muted-foreground">Choose Bookmark in the message menu.</p>{/if}
-						</div>
+						<Empty.Root class="min-h-0 p-6"><Empty.Header>
+							<Empty.Media variant="icon" class="rounded-item">{#if name === 'Todo'}<CheckCircleIcon />{:else}<BookmarkSimpleIcon />{/if}</Empty.Media>
+							<Empty.Title>{name === 'Todo' ? 'No todos' : 'No bookmarks yet'}</Empty.Title>
+							{#if name === 'Bookmarks'}<Empty.Description>Choose Bookmark in the message menu.</Empty.Description>{/if}
+						</Empty.Header></Empty.Root>
 					{/each}
 				</Tabs.Content>
 			{/each}
@@ -132,6 +136,8 @@
 </Tabs.Root>
 
 <style>
-	.action { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; }
-	.action :global(svg) { width: 12px; height: 12px; }
+	.marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); }
+	.marked-row + .marked-row::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
+	.marked-row:hover { background: var(--hover); }
+	.marked-row:hover::before, .marked-row:hover + .marked-row::before { opacity: 0; }
 </style>
