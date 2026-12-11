@@ -3,9 +3,13 @@ import type { BotSummary } from "../../api/types";
 import type { DeviceRuntime } from "../../device/runtime";
 import { openBotChatStream } from "../../services/botChatStream";
 
-export function createBotList(device: DeviceRuntime) {
+export function createBotList(device: DeviceRuntime, enabled = () => true) {
   return createQuery(
-    () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
+    () => ({
+      queryKey: ["bots"],
+      enabled: enabled(),
+      queryFn: ({ signal }) => device.api.listBots(signal),
+    }),
     () => device.queryClient,
   );
 }

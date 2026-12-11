@@ -3,7 +3,8 @@
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon'
   import BellSimpleIcon from 'phosphor-svelte/lib/BellSimpleIcon'
-  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import BotAvatar from '../bots/BotAvatar.svelte'
+  import { createBotList } from '../../features/bots/botDirectory.svelte'
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import ClockCountdownIcon from 'phosphor-svelte/lib/ClockCountdownIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
@@ -26,6 +27,7 @@
   let { header }: { header: SourceHeader } = $props()
 
   const fields: Record<string, MessageKey> = {
+    sender_name: 'sourceHeader.field.sender_name',
     sender_bot_id: 'sourceHeader.field.sender_bot_id',
     sender_topic_id: 'sourceHeader.field.sender_topic_id',
     message_id: 'sourceHeader.field.message_id',
@@ -39,9 +41,10 @@
 
   const device = useDeviceRuntime()
   const attributes = $derived(Object.fromEntries(header.attributes) as Partial<Record<string, string>>)
-  // sender_name is already the visible sender, so the details skip it.
-  const rows = $derived(header.attributes.filter(([name]) => name !== 'sender_name'))
   const senderBot = $derived(header.type === 'bot' ? attributes.sender_bot_id : undefined)
+  const bots = createBotList(device, () => !!senderBot)
+  const bot = $derived(senderBot ? bots.data?.find((entry) => entry.bot_id === senderBot) : undefined)
+  let open = $state(false)
   const topicId = $derived(senderBot ? attributes.sender_topic_id : undefined)
   const sessionId = $derived(
     header.type === 'helper' || header.type === 'dreaming' ? attributes.session_id
@@ -50,10 +53,10 @@
   )
   const scheduleId = $derived(header.type === 'schedule' ? attributes.schedule_id : undefined)
 
-  const session = device.sessionQueries.createSessionQuery(() => sessionId ?? '', () => !!sessionId)
-  const schedule = scheduleDetail(() => scheduleId ?? '', () => !!scheduleId)
+  const session = device.sessionQueries.createSessionQuery(() => sessionId ?? '', () => open && !!sessionId)
+  const schedule = scheduleDetail(() => scheduleId ?? '', () => open && !!scheduleId)
   const topics = createInfiniteQuery(
-    () => ({ ...topicListOptions(device, senderBot ?? '', 'open'), enabled: !!topicId }),
+    () => ({ ...topicListOptions(device, senderBot ?? '', 'open'), enabled: open && !!topicId }),
     () => device.queryClient,
   )
 
@@ -63,67 +66,18 @@
     topicId ? topics.data?.pages.flatMap((page) => page.topics).find((topic) => topic.id === topicId)?.title ?? null : null,
   )
 
-  type Place = { label: string; mono?: boolean; href?: string; open?: () => void }
-  type Identity = { icon: Component; who: string; where?: Place; hop?: string }
-
-  const short = (id: string) => (id.length > 12 ? `${id.slice(0, 9)}…` : id)
-  const sessionPlace = (id: string, label?: string): Place => ({
-    label: label ?? sessionTitle ?? short(id),
-    mono: !label && !sessionTitle,
-    href: dashboardPath('/chat/' + encodeURIComponent(id)),
-    open: () => void navigate('/chat/' + encodeURIComponent(id)),
-  })
-
-  const identity = $derived.by((): Identity => {
-    const a = attributes
-    switch (header.type) {
-      case 'user':
-        return { icon: UserIcon, who: $t('sourceHeader.you'), where: { label: $t('sourceHeader.botChat') } }
-      case 'bot':
-        if (!a.sender_bot_id) return { icon: RobotIcon, who: $t('sourceHeader.botInstruction') }
-        return {
-          icon: RobotIcon,
-          who: a.sender_name || short(a.sender_bot_id),
-          where: a.sender_topic_id
-            ? { label: `#${topicTitle ?? short(a.sender_topic_id)}`, mono: !topicTitle }
-            : { label: $t('sourceHeader.main') },
-          hop: a.hop,
-        }
-      case 'helper':
-        return { icon: HandshakeIcon, who: $t('sourceHeader.helper'), where: a.session_id ? sessionPlace(a.session_id) : undefined }
-      case 'system_notification':
-        return {
-          icon: BellSimpleIcon,
-          who: $t('sourceHeader.systemNotice'),
-          where: a.helper_session_id
-            ? sessionPlace(a.helper_session_id, `${$t('sourceHeader.helper')} · ${sessionTitle ?? short(a.helper_session_id)}`)
-            : undefined,
-        }
-      case 'schedule':
-        return {
-          icon: ClockCountdownIcon,
-          who: $t('sourceHeader.schedule'),
-          where: a.schedule_id
-            ? {
-                label: scheduleName ?? short(a.schedule_id),
-                mono: !scheduleName,
-                href: dashboardPath('/schedules') + '?id=' + encodeURIComponent(a.schedule_id),
-                open: () => void navigate('/schedules', { id: a.schedule_id }),
-              }
-            : undefined,
-        }
-      case 'dreaming':
-        return {
-          icon: MoonStarsIcon,
-          who: $t('sourceHeader.dreaming'),
-          where: a.session_id ? sessionPlace(a.session_id, $t('sourceHeader.openSession')) : undefined,
-        }
-      case 'workflow':
-        return { icon: TreeStructureIcon, who: $t('sourceHeader.workflow') }
-      default:
-        return { icon: InfoIcon, who: header.type }
-    }
-  })
+  const sources: Record<string, { icon: Component; label: MessageKey }> = {
+    user: { icon: UserIcon, label: 'sourceHeader.you' },
+    bot: { icon: RobotIcon, label: 'sourceHeader.bot' },
+    helper: { icon: HandshakeIcon, label: 'sourceHeader.helper' },
+    system_notification: { icon: BellSimpleIcon, label: 'sourceHeader.system' },
+    schedule: { icon: ClockCountdownIcon, label: 'sourceHeader.schedule' },
+    dreaming: { icon: MoonStarsIcon, label: 'sourceHeader.dreaming' },
+    workflow: { icon: TreeStructureIcon, label: 'sourceHeader.workflow' },
+  }
+  const source = $derived(Object.hasOwn(sources, header.type) ? sources[header.type] : undefined)
+  const Icon = $derived(source?.icon ?? InfoIcon)
+  const label = $derived((senderBot && (bot?.name || attributes.sender_name)) || (source ? $t(source.label) : header.type))
 
   function resolvedName(name: string): string | null {
     if (name === 'sender_topic_id') return topicTitle
@@ -133,7 +87,6 @@
   }
 
   const detailsId = $props.id()
-  let open = $state(false)
   let copied = $state<string | null>(null)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
   onDestroy(() => {
@@ -150,63 +103,61 @@
     }, 1600)
   }
 
-  function follow(event: MouseEvent, place: Place) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    place.open?.()
-  }
 </script>
 
-<div class="-mb-0.5 mt-1 flex w-full min-w-0 flex-col items-end gap-1" data-source-header={header.type}>
-  <div class="flex min-w-0 max-w-full items-center gap-1.5 px-1 text-xs leading-[18px] text-muted-foreground" data-source-header-row>
-    <identity.icon class="size-3.5 shrink-0" />
-    <span class="shrink-0 font-medium text-heading">{identity.who}</span>
-    {#if identity.where}
-      {@const place = identity.where}
-      <span class="shrink-0 opacity-55" aria-hidden="true">·</span>
-      {#if place.href}
-        <a
-          href={place.href}
-          title={place.label}
-          class={['inline-flex min-w-0 items-center gap-0.5 underline-offset-2 hover:text-heading hover:underline', place.mono && 'font-mono text-[11px]']}
-          onclick={(event) => follow(event, place)}
-        ><span class="truncate">{place.label}</span><ArrowUpRightIcon class="size-[11px] shrink-0 opacity-80" /></a>
-      {:else}
-        <span class={['min-w-0 truncate', place.mono && 'font-mono text-[11px]']} title={place.label}>{place.label}</span>
-      {/if}
-    {/if}
-    {#if identity.hop}
-      <span class="shrink-0 opacity-55" aria-hidden="true">·</span>
-      <span class="shrink-0 font-mono text-[11px] opacity-85">{$t('sourceHeader.hop', { hop: identity.hop })}</span>
-    {/if}
-    {#if rows.length}
-      <button
-        type="button"
-        class={['-mr-1 ml-1.5 inline-flex size-[18px] shrink-0 items-center justify-center rounded-action hover:text-heading focus-visible:outline-2 focus-visible:outline-ring', open && 'text-heading']}
-        aria-expanded={open}
-        aria-controls={detailsId}
-        aria-label={open ? $t('sourceHeader.hideDetails') : $t('sourceHeader.showDetails')}
-        title={open ? $t('sourceHeader.hideDetails') : $t('sourceHeader.showDetails')}
-        onclick={() => (open = !open)}
-      >
-        <CaretDownIcon class={`size-3 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-    {/if}
-  </div>
+{#snippet badge()}
+  {#if bot}
+    <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-3" />
+  {:else}
+    <Icon class="size-3 shrink-0" />
+  {/if}
+  <span class="truncate">{label}</span>
+{/snippet}
+
+<div class="-mb-1 flex min-w-0 max-w-full flex-col items-end gap-1 self-end text-[11px] leading-[14px] text-muted-foreground" data-source-header={header.type}>
+  {#if header.attributes.length}
+    <button
+      type="button"
+      class="inline-flex max-w-full items-center gap-1 rounded-action px-1 hover:bg-muted hover:text-heading focus-visible:outline-2 focus-visible:outline-ring"
+      aria-expanded={open}
+      aria-controls={open ? detailsId : undefined}
+      title={open ? $t('sourceHeader.hideDetails') : $t('sourceHeader.showDetails')}
+      onclick={() => (open = !open)}
+      data-source-header-row
+    >{@render badge()}</button>
+  {:else}
+    <span class="inline-flex max-w-full items-center gap-1 px-1" data-source-header-row>{@render badge()}</span>
+  {/if}
   {#if open}
     <div
       id={detailsId}
       role="region"
       aria-label={$t('sourceHeader.details')}
-      class="grid max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3.5 gap-y-1 rounded-item bg-muted py-2.5 pl-3 pr-2 text-[11.5px] leading-[17px] text-muted-foreground"
+      class="grid max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 rounded-item bg-muted px-2 py-1.5 leading-4 text-muted-foreground"
       data-source-header-details
     >
-      {#each rows as [name, value] (name)}
+      {#each header.attributes as [name, value] (name)}
         {@const label = fields[name] ? $t(fields[name]) : name}
         {@const resolved = resolvedName(name)}
+        {@const isSession = sessionId && (name === 'session_id' || name === 'helper_session_id')}
+        {@const isSchedule = scheduleId && name === 'schedule_id'}
         <span class="whitespace-nowrap">{label}</span>
         <span class={['min-w-0 font-mono text-[11px] text-foreground', name === 'reply' ? '[overflow-wrap:anywhere]' : 'truncate']} title={value}>
-          {value}{#if resolved}<span class="ml-1.5 font-sans text-muted-foreground">{resolved}</span>{/if}
+          {#if isSession || isSchedule}
+            {@const path = isSession ? '/chat/' + encodeURIComponent(value) : '/schedules'}
+            <a href={dashboardPath(path) + (isSchedule ? '?id=' + encodeURIComponent(value) : '')}
+              class="inline-flex max-w-full items-center gap-0.5 underline-offset-2 hover:underline"
+              onclick={(event) => {
+                if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                if (isSchedule) void navigate(path, { id: value })
+                else void navigate(path)
+              }}
+            ><span class="truncate">{resolved ?? value}</span><ArrowUpRightIcon class="size-3 shrink-0" /></a>
+            {#if resolved}<span class="ml-1.5 text-muted-foreground">{value}</span>{/if}
+          {:else}
+            {value}{#if resolved}<span class="ml-1.5 font-sans text-muted-foreground">{resolved}</span>{/if}
+          {/if}
         </span>
         <button
           type="button"
