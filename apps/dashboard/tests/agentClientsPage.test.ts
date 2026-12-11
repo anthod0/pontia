@@ -959,6 +959,9 @@ test("mobile queries quota only inside the detail and fetches again when reopene
   await user.click(entry);
   expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
   expect(screen.queryByRole("status", { name: "Getting plan usage…" })).toBeNull();
+  const refresh = screen.getByRole("button", { name: "Refresh plan usage" });
+  expect(refresh).toBeDisabled();
+  expect(refresh.querySelector("svg")).toHaveClass("animate-spin");
   expect(api.getAgentClientAuth).toHaveBeenCalledTimes(2);
   expect(api.getAgentClientQuota).toHaveBeenCalledTimes(2);
   expect(screen.getByText(/Signed in.*Plus/i)).toBeVisible();
@@ -971,6 +974,8 @@ test("mobile queries quota only inside the detail and fetches again when reopene
   await waitFor(() =>
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "28"),
   );
+  expect(refresh).toBeEnabled();
+  expect(refresh.querySelector("svg")).not.toHaveClass("animate-spin");
 });
 
 test("failed background checks preserve the account and quota until retried", async () => {
@@ -992,14 +997,21 @@ test("failed background checks preserve the account and quota until retried", as
   );
   await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText(/Signed in.*Pro/i)).toBeVisible();
-  api.getAgentClientQuota.mockResolvedValueOnce({
+  const quota = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientQuota.mockReturnValueOnce(quota.promise);
+  const refresh = screen.getByRole("button", { name: "Refresh plan usage" });
+  await user.click(refresh);
+  expect(refresh).toBeDisabled();
+  expect(refresh.querySelector("svg")).toHaveClass("animate-spin");
+  quota.resolve({
     ...weeklyQuota,
     windows: [{ ...weeklyQuota.windows[0], remaining_percent: 28 }],
   });
-  await user.click(within(screen.getByRole("region", { name: "Plan usage" })).getByRole("button"));
   await waitFor(() =>
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "28"),
   );
+  expect(refresh).toBeEnabled();
+  expect(refresh.querySelector("svg")).not.toHaveClass("animate-spin");
 });
 
 test("switching clients cancels the pending quota and ignores its late response", async () => {

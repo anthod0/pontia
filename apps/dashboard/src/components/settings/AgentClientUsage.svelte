@@ -162,11 +162,12 @@
           <Button
             variant="ghost"
             size="icon-sm"
-            class={mobile ? '-mr-2 size-9' : '-mr-1.5 size-7'}
+            class={['disabled:opacity-100', mobile ? '-mr-2 size-9' : '-mr-1.5 size-7']}
             aria-label={$t('clients.usage.refresh')}
+            disabled={pending}
             onclick={() => load(true)}
           >
-            <ArrowClockwiseIcon />
+            <ArrowClockwiseIcon class={pending ? 'animate-spin motion-reduce:animate-none' : undefined} />
           </Button>
         </div>
       {/if}
