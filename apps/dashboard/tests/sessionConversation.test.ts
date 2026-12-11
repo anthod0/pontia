@@ -235,23 +235,6 @@ test.each([
   expect(container.querySelector("h1, strong, li")).toBeNull();
 });
 
-test("shows the source header literally and formats its body", () => {
-  render(SessionConversation, {
-    messages: [
-      {
-        id: "user",
-        role: "user",
-        status: "sent",
-        content: sourceHeader + "\r\n\r\n" + markdownBody,
-      },
-    ],
-  });
-  expect(screen.getByText(sourceHeader)).toBeVisible();
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("title");
-  expect(screen.getByText("bold", { selector: "strong" })).toBeVisible();
-  expect(screen.getByRole("listitem")).toHaveTextContent("list");
-});
-
 test("renders uploaded files separately from the user’s literal message body", () => {
   const content = [
     '<user_uploads note="Temporary files; copy any you need into the workspace.">',

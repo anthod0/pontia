@@ -1,29 +1,12 @@
 <script lang="ts">
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import { createQuery } from '@tanstack/svelte-query'
   import Clock from 'phosphor-svelte/lib/ClockCountdownIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
-  import { useDeviceRuntime } from '../../device/context'
-  import { ApiError } from '../../api/errors'
   import { scheduleTitle, slot } from './format'
+  import { scheduleDetail } from './queries'
   let { id, scheduledFor, zone }: { id: string; scheduledFor: string; zone: string } = $props()
-  const device = useDeviceRuntime()
-  const query = createQuery(
-    () => ({
-      queryKey: [device.id, 'schedules', id, 'detail'],
-      retry: false,
-      queryFn: async ({ signal }) => {
-        try {
-          return await device.api.getSchedule(id, signal)
-        } catch (e) {
-          if (e instanceof ApiError && e.status === 404) return null
-          throw e
-        }
-      },
-    }),
-    () => device.queryClient,
-  )
+  const query = scheduleDetail(() => id)
 </script>
 
 <div

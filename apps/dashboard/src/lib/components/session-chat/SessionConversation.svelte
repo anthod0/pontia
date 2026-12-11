@@ -29,6 +29,8 @@
   import type { SessionChatMessage } from '../../session-chat/sessionChat'
   import WorkflowReferenceCard from '../../../features/workflows/WorkflowReferenceCard.svelte'
   import UserMessageBody from '../../../components/chat/UserMessageBody.svelte'
+  import SourceHeader from '../../../components/chat/SourceHeader.svelte'
+  import { parseSourceHeader } from '$lib/sourceHeader'
 
   interface Props {
     workflows?: WorkflowListItemView[]
@@ -359,6 +361,7 @@
     {@const uploadParts = chatMessage.role === 'user' ? parseUploadMessage(chatMessage.content) : null}
     {@const questionReplies = uploadParts ? parseQuestionReplies(uploadParts.text) : null}
     {@const copyContent = questionReplies ? questionRepliesText(questionReplies) : chatMessage.content}
+    {@const source = chatMessage.role === 'user' ? parseSourceHeader(chatMessage.content) : null}
     <Message.Root
       from={chatMessage.role}
       class={`${chatMessage.role === 'user' ? `relative ${editingMessageId === chatMessage.id ? 'w-full' : ''} ${chatMessage.status === 'pending' ? 'opacity-60' : ''}` : ''} scroll-mt-16`}
@@ -366,6 +369,9 @@
       data-chat-turn-id={chatMessage.turnId}
       data-chat-role={chatMessage.role}
     >
+      {#if source && editingMessageId !== chatMessage.id}
+        <SourceHeader header={source} />
+      {/if}
       {#if uploadParts?.secrets.length && editingMessageId !== chatMessage.id}
         <SentSecrets secrets={uploadParts.secrets} />
       {/if}
@@ -426,7 +432,7 @@
             <QuestionReplyCard replies={questionReplies} />
           {:else}
             <div class="w-full space-y-2">
-              <UserMessageBody content={uploadParts?.text ?? ''} message={chatMessage.content}>
+              <UserMessageBody content={uploadParts?.text ?? ''} message={chatMessage.content} sourceLine={false}>
                 {#snippet workflow(reference)}
                   <WorkflowReferenceCard workflowId={reference.workflow_id} title={reference.title} workflow={workflows?.find(w => w.workflow_id === reference.workflow_id)} onopen={onWorkflowOpen} />
                 {/snippet}

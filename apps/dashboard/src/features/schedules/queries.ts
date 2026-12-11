@@ -3,6 +3,7 @@ import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
 import { useDeviceRuntime } from "../../device/context";
 import type { ScheduleRun } from "../../api/types";
+import { ApiError } from "../../api/errors";
 
 export function scheduleList() {
   const device = useDeviceRuntime();
@@ -10,6 +11,27 @@ export function scheduleList() {
     () => ({
       queryKey: [device.id, "schedules", "list"],
       queryFn: ({ signal }) => device.api.listSchedules(signal),
+    }),
+    () => device.queryClient,
+  );
+}
+
+/** One Schedule, or `null` once it has been deleted. */
+export function scheduleDetail(id: () => string, enabled: () => boolean = () => true) {
+  const device = useDeviceRuntime();
+  return createQuery(
+    () => ({
+      queryKey: [device.id, "schedules", id(), "detail"],
+      enabled: enabled(),
+      retry: false,
+      queryFn: async ({ signal }) => {
+        try {
+          return await device.api.getSchedule(id(), signal);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 404) return null;
+          throw e;
+        }
+      },
     }),
     () => device.queryClient,
   );
