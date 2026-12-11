@@ -538,11 +538,16 @@ async fn topic_messages_round_trip_with_other_main_sibling_and_foreign_topic() {
     let source = session(&topics[0]).await;
     for (owner, target) in [(&b, None), (&a, Some(&topics[1])), (&b, Some(&topics[2]))] {
         let mut updates = service.subscribe(owner);
+        let mut sent_updates = service.subscribe(&a);
         let request = match target {
             None => service.peer_send(&source, send(Some(owner), None)).await,
             Some(id) => service.topic_send(&source, to_topic(id, None)).await,
         }
         .unwrap();
+        assert!(matches!(
+            sent_updates.try_recv(),
+            Ok(ConversationUpdate::TopicChanged { topic_id }) if topic_id == topics[0]
+        ));
         assert_eq!(request.to_bot_id, *owner);
         assert_eq!(request.to_topic_id.as_ref(), target);
         assert!(matches!(
@@ -585,18 +590,44 @@ async fn topic_messages_round_trip_with_other_main_sibling_and_foreign_topic() {
                 .as_str(),
             "accepted" | "queued"
         ));
-        for (bot, topic) in [(&a, Some(&topics[0])), (owner, target)] {
-            if let Some(id) = topic {
+        for id in [&request.id, &reply.id] {
+            let source_page = service
+                .topic_messages_page(&a, &topics[0], None, Some(id), 1)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(source_page.entries).unwrap()[0]["id"],
+                *id
+            );
+            assert!(matches!(
+                service.timeline(&a, None, Some(id), 1).await,
+                Err(Error::NotFound(_))
+            ));
+            if let Some(topic) = target {
                 let page = service
-                    .topic_messages_page(bot, id, None, Some(&reply.id), 1)
+                    .topic_messages_page(owner, topic, None, Some(id), 1)
                     .await
                     .unwrap();
-                assert_eq!(
-                    serde_json::to_value(page.entries).unwrap()[0]["id"],
-                    reply.id
-                );
+                assert_eq!(serde_json::to_value(page.entries).unwrap()[0]["id"], *id);
+                assert!(matches!(
+                    service.timeline(owner, None, Some(id), 1).await,
+                    Err(Error::NotFound(_))
+                ));
+            } else {
+                let page = service.timeline(owner, None, Some(id), 1).await.unwrap();
+                assert_eq!(serde_json::to_value(page).unwrap()["entries"][0]["id"], *id);
             }
         }
+        let feed =
+            serde_json::to_value(service.timeline(&a, None, None, 100).await.unwrap()).unwrap();
+        let peer_ids: Vec<_> = feed["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "peer_message")
+            .map(|entry| entry["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(peer_ids, [&wake.id]);
         if target.is_none() {
             let answer = service
                 .peer_send(&source, send(None, Some(&reply.id)))

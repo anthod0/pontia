@@ -162,7 +162,7 @@ test("discards a snapshot written by another cache version", async () => {
   });
   const transaction = database.transaction("bot-timelines", "readwrite");
   const store = transaction.objectStore("bot-timelines");
-  store.put({ ...snapshot, version: 6 });
+  store.put({ ...snapshot, version: 8 });
   await new Promise((resolve) => (transaction.oncomplete = resolve));
   database.close();
   expect(await readCachedBotTimeline(testDevice.id, "versioned")).toBeNull();

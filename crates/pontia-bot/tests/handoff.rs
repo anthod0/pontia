@@ -649,7 +649,10 @@ async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
         INSERT INTO bot_peer_messages(id,thread_id,from_bot_id,to_bot_id,content,hop,delivery_status,last_user_message_id) VALUES
         ('p','p','b','a','recorded answer',1,'accepted',''),
         ('q','q','b','a','currently arriving',1,'pending',''),
-        ('r','r','c','b','another conversation',1,'accepted','');")
+        ('r','r','c','b','another conversation',1,'accepted','');
+        INSERT INTO bot_topics(id,bot_id,title) VALUES ('blog','a','Blog');
+        INSERT INTO bot_peer_messages(id,thread_id,from_bot_id,from_topic_id,to_bot_id,content,hop,last_user_message_id,delivery_status)
+        VALUES ('s','s','a','blog','b','topic outreach',1,'','accepted');")
         .execute(&fixture.pool).await.unwrap();
     let doc = fixture.generate().await;
     assert!(!doc.contains("## Other Bots"));
@@ -657,6 +660,7 @@ async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
     assert!(recent.contains("recorded answer"));
     assert!(!recent.contains("currently arriving"));
     assert!(!recent.contains("another conversation"));
+    assert!(!recent.contains("topic outreach"));
 }
 
 #[tokio::test]

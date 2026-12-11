@@ -34,7 +34,7 @@ pub struct PeerBot {
     pub status: WorkStatus,
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Clone, Debug, FromRow, Serialize)]
 pub struct PeerMessage {
     pub id: String,
     pub thread_id: String,
@@ -132,12 +132,7 @@ impl ConversationService {
         let message = self
             .record_peer_message(session, &sender, from_topic, to_topic, input)
             .await?;
-        self.activity(&sender.bot_id)
-            .notify(ConversationUpdate::Changed);
-        if message.to_bot_id != sender.bot_id {
-            self.activity(&message.to_bot_id)
-                .notify(ConversationUpdate::Changed);
-        }
+        self.notify_peer_participants(&message);
         let reply = match (from_topic, to_topic) {
             (Some(id), _) => format!("topic send --topic-id {id}"),
             (_, Some(_)) if message.to_bot_id == sender.bot_id => "topic send --to-main".into(),
@@ -160,30 +155,10 @@ impl ConversationService {
         ]);
         let prompt = source_message("bot", &attributes, &message.content);
         let service = self.clone();
-        let id = message.id.clone();
-        let target = message.to_bot_id.clone();
-        let source_topic = message.from_topic_id.clone();
-        let target_topic = message.to_topic_id.clone();
+        let pending = message.clone();
         tokio::spawn(async move {
-            service
-                .deliver_peer(
-                    &id,
-                    &sender.bot_id,
-                    &target,
-                    target_topic.as_deref(),
-                    &prompt,
-                )
-                .await;
-            if let Some(topic_id) = target_topic {
-                service
-                    .activity(&target)
-                    .notify(ConversationUpdate::TopicChanged { topic_id });
-            }
-            if let Some(topic_id) = source_topic {
-                service
-                    .activity(&sender.bot_id)
-                    .notify(ConversationUpdate::TopicChanged { topic_id });
-            }
+            service.deliver_peer(&pending, &prompt).await;
+            service.notify_peer_participants(&pending);
         });
         Ok(message)
     }
@@ -338,16 +313,30 @@ impl ConversationService {
         Ok(message)
     }
 
-    async fn deliver_peer(
-        &self,
-        id: &str,
-        sender: &str,
-        target: &str,
-        topic: Option<&str>,
-        prompt: &str,
-    ) {
+    fn notify_peer_participants(&self, message: &PeerMessage) {
+        for (bot, topic) in [
+            (&message.from_bot_id, &message.from_topic_id),
+            (&message.to_bot_id, &message.to_topic_id),
+        ] {
+            let update = match topic {
+                Some(topic_id) => ConversationUpdate::TopicChanged {
+                    topic_id: topic_id.clone(),
+                },
+                None => ConversationUpdate::Changed,
+            };
+            self.activity(bot).notify(update);
+        }
+    }
+
+    async fn deliver_peer(&self, message: &PeerMessage, prompt: &str) {
+        let id = &message.id;
         let (status, failure) = match self
-            .deliver_input_with_mode(target, topic, prompt, SendMode::Queue)
+            .deliver_input_with_mode(
+                &message.to_bot_id,
+                message.to_topic_id.as_deref(),
+                prompt,
+                SendMode::Queue,
+            )
             .await
         {
             Ok(BotInputDelivery::Accepted) => ("accepted", None),
@@ -376,10 +365,6 @@ impl ConversationService {
         {
             tracing::error!(%id, %error, "Cannot record peer delivery status");
         }
-        self.activity(target).notify(ConversationUpdate::Changed);
-        if sender != target {
-            self.activity(sender).notify(ConversationUpdate::Changed);
-        }
     }
 }
 
@@ -403,15 +388,11 @@ pub(crate) async fn peer_page<'e>(
         FROM bot_peer_messages p WHERE ",
     );
     match scope {
-        PeerScope::Bot(bot) => {
-            q.push("(from_bot_id=")
-                .push_bind(bot)
-                .push(" OR to_bot_id=")
-                .push_bind(bot)
-                .push(")");
-        }
-        PeerScope::OtherBots(bot) => {
-            q.push("from_bot_id <> to_bot_id AND ((from_bot_id=")
+        PeerScope::Bot(bot) | PeerScope::OtherBots(bot) => {
+            if matches!(scope, PeerScope::OtherBots(_)) {
+                q.push("from_bot_id <> to_bot_id AND ");
+            }
+            q.push("((from_bot_id=")
                 .push_bind(bot)
                 .push(" AND from_topic_id IS NULL) OR (to_bot_id=")
                 .push_bind(bot)

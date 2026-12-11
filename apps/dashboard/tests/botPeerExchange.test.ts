@@ -148,7 +148,7 @@ test("labels a topic exchange in the main conversation with the Bot and its topi
   expect(within(toggle).getByText("#Design")).toBeVisible();
 });
 
-test("groups reversed topic pairs and identifies both endpoints in the main feed", () => {
+test("groups reversed topic pairs and hides the exchange in the owning main feed", () => {
   const request = {
     ...message(1, "orbit", "atlas"),
     from_topic_id: "design",
@@ -161,5 +161,17 @@ test("groups reversed topic pairs and identifies both endpoints in the main feed
   const exchange = groups[0];
   if (exchange.kind !== "peer_exchange") throw new Error("Expected a peer exchange");
   render(BotPeerExchange, { exchange, botId: "orbit" });
-  expect(screen.getByRole("button")).toHaveTextContent(/orbit\s*#design\s*↔\s*atlas\s*#review/);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("shows a Topic and peer Bot round trip only to its two participants", async () => {
+  const request = { ...message(1, "orbit", "atlas"), from_topic_id: "blog" };
+  const reply = { ...message(2, "atlas", "orbit"), to_topic_id: "blog" };
+  const exchange = { kind: "peer_exchange" as const, id: request.id, messages: [request, reply] };
+  const view = render(BotPeerExchange, { exchange, botId: "orbit" });
+  expect(screen.queryByRole("button")).toBeNull();
+  await view.rerender({ exchange, botId: "orbit", topicId: "blog" });
+  expect(screen.getByRole("button")).toHaveTextContent("atlas");
+  await view.rerender({ exchange, botId: "atlas", topicId: null });
+  expect(screen.getByRole("button")).toHaveTextContent("#blog");
 });
