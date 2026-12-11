@@ -27,26 +27,29 @@ struct ActiveTopicRow {
     latest_content: Option<String>,
 }
 
-const TOOL_TOPIC_SELECT: &str = "SELECT t.id, t.title, t.last_activity_at, t.summary, t.summary_updated_at,
+fn active_topic_query(caller: &str) -> sqlx::QueryBuilder<'_, sqlx::Sqlite> {
+    let mut query = sqlx::QueryBuilder::new("SELECT t.bot_id, b.name AS bot_name, t.id, t.title, t.last_activity_at, t.summary, t.summary_updated_at,
                 t.last_activity_ms, t.archived_at, t.pinned, latest.kind AS latest_kind, latest.content AS latest_content
-         FROM bot_topics t
-         LEFT JOIN bot_messages latest ON latest.id = CASE WHEN t.summary IS NULL THEN coalesce(
+         FROM bot_topics t JOIN bots b ON b.bot_id=t.bot_id
+         LEFT JOIN bot_messages latest ON latest.id = CASE WHEN t.summary IS NULL AND t.bot_id=");
+    query.push_bind(caller).push(" THEN coalesce(
              (SELECT tm.message_id FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
               WHERE tm.topic_id=t.id AND m.kind='bot_reply'
               ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1),
              (SELECT tm.message_id FROM bot_topic_messages tm WHERE tm.topic_id=t.id
-              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1)) END";
+              ORDER BY tm.message_timeline_ms DESC, tm.message_id DESC LIMIT 1)) END");
+    query
+}
 
 pub(crate) async fn load_active_topics(
     pool: &sqlx::SqlitePool,
     bot_id: &str,
 ) -> sqlx::Result<Vec<ActiveTopic>> {
-    let sql = format!(
-        "{TOOL_TOPIC_SELECT} WHERE t.bot_id=? AND t.status='open'
-                      ORDER BY t.last_activity_ms DESC,t.id DESC"
-    );
-    let rows = sqlx::query_as::<_, ActiveTopicRow>(&sql)
-        .bind(bot_id)
+    let rows = active_topic_query(bot_id)
+        .push(" WHERE t.bot_id=")
+        .push_bind(bot_id)
+        .push(" AND t.status='open' ORDER BY t.last_activity_ms DESC,t.id DESC")
+        .build_query_as::<ActiveTopicRow>()
         .fetch_all(pool)
         .await?;
     Ok(rows.into_iter().map(Into::into).collect())
@@ -67,19 +70,50 @@ impl From<ActiveTopicRow> for ActiveTopic {
     }
 }
 
+#[derive(serde::Serialize)]
+pub struct DiscoveredTopic {
+    pub bot_id: String,
+    pub bot_name: String,
+    #[serde(flatten)]
+    pub topic: ActiveTopic,
+}
+
 impl ConversationService {
     pub async fn bot_topic_page(
         &self,
-        bot_id: &str,
+        session: &str,
+        all: bool,
+        bot_id: Option<&str>,
         filter: TopicListFilter,
         before: Option<&str>,
         limit: u32,
-    ) -> Result<TopicListPage<ActiveTopic>> {
-        use sqlx::FromRow;
+    ) -> Result<TopicListPage<DiscoveredTopic>> {
+        use sqlx::{FromRow, Row};
+        let (caller, _) = self.require_conversation_session(session).await?;
+        let bot_id = match (all, bot_id) {
+            (true, Some(_)) => {
+                return Err(pontia_core::Error::Domain(
+                    "Choose either all or bot_id".into(),
+                ));
+            }
+            (true, None) => None,
+            (false, id) => Some(id.unwrap_or(&caller)),
+        };
         self.topics()
-            .list_topic_rows(TOOL_TOPIC_SELECT, bot_id, filter, before, limit, |row| {
-                ActiveTopicRow::from_row(row).map(Into::into)
-            })
+            .list_topic_rows(
+                active_topic_query(&caller),
+                bot_id,
+                filter,
+                before,
+                limit,
+                |row| {
+                    Ok(DiscoveredTopic {
+                        bot_id: row.try_get("bot_id")?,
+                        bot_name: row.try_get("bot_name")?,
+                        topic: ActiveTopicRow::from_row(row)?.into(),
+                    })
+                },
+            )
             .await
     }
 
@@ -147,9 +181,7 @@ impl ConversationService {
             &format!("topic-created:{}", topic.id),
             format!(
                 "Topic created: {id}\nTitle: {:?}\n{source}\n\
-                 For later requests, progress, or results related to this topic, send the details with \
-                 `pontia bot topic send --topic-id {id}` and tell the user which topic is following up. \
-                 The Topic Bot takes over on receipt. Do not assign the work again.",
+                 Only initiate contact with another Bot or topic when the user explicitly requests it or workspace rules require it.",
                 topic.title,
                 id = topic.id,
             ),

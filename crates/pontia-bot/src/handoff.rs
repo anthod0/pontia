@@ -290,12 +290,6 @@ impl HandoffService {
         let workflows: Vec<WorkflowDetailView> = workflows
             .list_unfinished_workflows(20, &target, &bot_sessions)
             .await?;
-        let peers: Vec<(String, String, Option<String>)> = sqlx::query_as(
-            "SELECT bot_id, name, description FROM bots WHERE bot_id <> ? ORDER BY name, bot_id",
-        )
-        .bind(bot_id)
-        .fetch_all(&self.pool)
-        .await?;
         let recent = crate::conversation::peer::peer_page(
             &self.pool,
             crate::conversation::peer::PeerScope::OtherBots(bot_id),
@@ -319,7 +313,7 @@ impl HandoffService {
         );
         let topics = crate::conversation::topics::load_active_topics(&self.pool, bot_id).await?;
         render::active_topics(&mut text, &topics);
-        render::peer_context(&mut text, &peers, &recent);
+        render::peer_context(&mut text, &recent);
         Ok((text, included))
     }
 }

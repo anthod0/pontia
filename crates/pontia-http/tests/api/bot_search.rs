@@ -764,6 +764,62 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     assert!(live.get("latest_snippet").is_none());
     assert_eq!(live["summary"], "Ready");
     assert!(live["summary_updated_at"].as_str().unwrap().ends_with('Z'));
+    let call = |endpoint, input| chat_tool(&app, endpoint, "topic", "topic", input);
+    let (status, peers) = call("peer/list", json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        peers["data"]["bots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|bot| bot["bot_id"] == "b")
+    );
+    sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) SELECT 'foreign',id,'root',timeline_ms FROM bot_messages WHERE id='other'")
+        .execute(&app.db).await.unwrap();
+    let mut cursor = None;
+    let mut discovered = Vec::new();
+    loop {
+        let (status, page) =
+            call("topic/list", json!({"all":true,"before":cursor,"limit":1})).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let topic = &page["data"]["topics"][0];
+        assert_eq!(
+            topic["bot_name"],
+            if topic["bot_id"] == "a" { "A" } else { "B" }
+        );
+        discovered.push(topic["id"].as_str().unwrap().to_owned());
+        cursor = page["data"]["next_before"].as_str().map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+        assert_eq!(
+            call("topic/list", json!({"bot_id":"a","before":cursor}))
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    discovered.sort();
+    assert_eq!(discovered, ["cold", "foreign", "live"]);
+    let (status, foreign) = call("topic/list", json!({"bot_id":"b"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let foreign = foreign["data"]["topics"].as_array().unwrap();
+    assert_eq!(foreign.len(), 1);
+    assert_eq!(foreign[0]["id"], "foreign");
+    assert!(foreign[0].get("latest_snippet").is_none());
+    assert_eq!(
+        call("topic/list", json!({"bot_id":"b","all":true})).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(
+            "chat-history",
+            json!({"action":"topic","topic_id":"foreign","limit":1})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
     for (endpoint, input) in [
         ("topic/list", json!({})),
         ("topic/create", json!({"title":"No"})),
@@ -776,7 +832,12 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
             ("reader", "reader"),
         ] {
             let (status, body) = chat_tool(&app, endpoint, caller, token, input.clone()).await;
-            assert_eq!(status, StatusCode::FORBIDDEN, "{endpoint} {caller} {body}");
+            let expected = if endpoint == "topic/list" && caller == "topic" {
+                StatusCode::OK
+            } else {
+                StatusCode::FORBIDDEN
+            };
+            assert_eq!(status, expected, "{endpoint} {caller} {body}");
         }
     }
     for (endpoint, caller, token, input, expected) in [
@@ -791,8 +852,8 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
             "topic/send",
             "topic",
             "topic",
-            json!({"topic_id":"cold","message":"x"}),
-            StatusCode::FORBIDDEN,
+            json!({"topic_id":"live","message":"x"}),
+            StatusCode::BAD_REQUEST,
         ),
         (
             "topic/send",
@@ -812,7 +873,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
             "topic/send",
             "main-b",
             "main-b",
-            json!({"topic_id":"cold","message":"x"}),
+            json!({"topic_id":"missing","message":"x"}),
             StatusCode::NOT_FOUND,
         ),
         (

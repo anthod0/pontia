@@ -148,7 +148,7 @@ async fn each_bot_receives_its_own_identity_body() {
         .unwrap();
     assert!(section(&other, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!section(&other, "Your Bot identity").contains("发布计划"));
-    assert!(section(&other, "Other Bots").contains("发布计划"));
+    assert!(!other.contains("发布计划"));
 }
 
 #[tokio::test]
@@ -652,7 +652,7 @@ async fn handoff_scopes_peer_directory_and_history_to_this_bot() {
         ('r','r','c','b','another conversation',1,'accepted','');")
         .execute(&fixture.pool).await.unwrap();
     let doc = fixture.generate().await;
-    assert_eq!(ids(section(&doc, "Other Bots"), "- `"), ["b", "c"]);
+    assert!(!doc.contains("## Other Bots"));
     let recent = section(&doc, "Recent Bot Messages");
     assert!(recent.contains("recorded answer"));
     assert!(!recent.contains("currently arriving"));

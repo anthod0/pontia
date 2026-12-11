@@ -16,7 +16,7 @@ pub(super) enum BotTool {
     /// Communicate with other Bots on this device
     #[command(subcommand)]
     Peer(PeerCommand),
-    /// Coordinate work between the main Bot and its Topic Bots
+    /// Discover and message topics or manage this Bot's topics
     #[command(subcommand)]
     Topic(TopicCommand),
     /// Ask a Bot to clarify ambiguous memories (dreaming)
@@ -147,8 +147,14 @@ pub(super) enum TopicCommand {
         #[arg(long)]
         pinned: Option<bool>,
     },
-    /// List a page of topics (main Bot only)
+    /// Discover topics belonging to this Bot by default
     List {
+        /// Include topics from every Bot on this device
+        #[arg(long, conflicts_with = "bot_id")]
+        all: bool,
+        /// List topics belonging to the specified Bot
+        #[arg(long)]
+        bot_id: Option<String>,
         #[arg(long, default_value = "open", value_parser = ["open", "todo", "archived"])]
         filter: String,
         /// Continue from next_before in the preceding page
@@ -187,7 +193,7 @@ impl TopicCommand {
                 };
                 Ok(("topic/set-summary", serde_json::json!({"summary": summary})))
             }
-            Self::Create { .. } | Self::Update { .. } | Self::List { .. } if in_topic => {
+            Self::Create { .. } | Self::Update { .. } if in_topic => {
                 Err("Only the main Bot can manage topics".into())
             }
             Self::Create {
@@ -208,30 +214,27 @@ impl TopicCommand {
                 serde_json::json!({ "topic_id": topic_id, "title": title, "status": status, "pinned": pinned }),
             )),
             Self::List {
+                all,
+                bot_id,
                 filter,
                 before,
                 limit,
             } => Ok((
                 "topic/list",
-                serde_json::json!({"filter": filter, "before": before, "limit": limit}),
+                serde_json::json!({"all":all,"bot_id":bot_id,"filter": filter, "before": before, "limit": limit}),
             )),
             Self::Send {
                 topic_id,
                 to_main,
                 reply_to,
                 message,
-            } => {
-                if in_topic && topic_id.is_some() {
-                    return Err("Topic Bots must send to --to-main".into());
-                }
-                Ok((
-                    "topic/send",
-                    serde_json::json!({
-                        "topic_id": topic_id, "to_main": to_main, "reply_to_id": reply_to,
-                        "message": read_peer_text(message)?,
-                    }),
-                ))
-            }
+            } => Ok((
+                "topic/send",
+                serde_json::json!({
+                    "topic_id": topic_id, "to_main": to_main, "reply_to_id": reply_to,
+                    "message": read_peer_text(message)?,
+                }),
+            )),
         }
     }
 }

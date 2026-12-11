@@ -10,7 +10,7 @@ fn send(to: Option<&str>, reply: Option<&str>) -> PeerSend {
 }
 
 #[tokio::test]
-async fn peer_tools_require_the_current_main_session() {
+async fn peer_tools_reject_helpers_and_unowned_sessions() {
     let (_root, _pool, _client, control, service) = fixture().await;
     let (a, session) = bot(&service).await;
     let b = service
@@ -320,7 +320,7 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
     );
     assert!(
         service
-            .topic_send(&topic_session, send(Some(&topics[1]), None))
+            .topic_send(&topic_session, send(Some(&topics[0]), None))
             .await
             .is_err()
     );
@@ -487,4 +487,125 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn topic_messages_round_trip_with_other_main_sibling_and_foreign_topic() {
+    use pontia_bot::{
+        conversation::peer::TopicSend,
+        messages::topics::{CreateTopicInput, TopicService},
+    };
+    let (_root, pool, client, _, service) = fixture().await;
+    let (a, main_a) = bot(&service).await;
+    let b = service
+        .records()
+        .create(bot_configuration("Other", MODEL))
+        .await
+        .unwrap()
+        .bot_id;
+    let mut topics = Vec::new();
+    for (owner, title) in [(&a, "Source"), (&a, "Sibling"), (&b, "Foreign")] {
+        let created = TopicService::new(pool.clone())
+            .create_topic(
+                owner,
+                CreateTopicInput {
+                    title: title.into(),
+                    root_message_id: None,
+                    first_message: None,
+                    include_context: false,
+                },
+            )
+            .await
+            .unwrap();
+        topics.push(created.topic.id);
+    }
+    let to_topic = |topic: &str, reply: Option<&str>| TopicSend {
+        topic_id: Some(topic.into()),
+        to_main: false,
+        reply_to_id: reply.map(str::to_owned),
+        message: "coordination".into(),
+    };
+    let session = async |id: &str| -> String {
+        sqlx::query_scalar("SELECT s.session_id FROM sessions s JOIN bot_topics t ON t.session_ref=s.application_ref WHERE t.id=?").bind(id).fetch_one(&pool).await.unwrap()
+    };
+    let mut source_updates = service.subscribe(&a);
+    let wake = service
+        .topic_send(&main_a, to_topic(&topics[0], None))
+        .await
+        .unwrap();
+    assert_eq!(
+        delivery_status(&pool, &mut source_updates, &wake.id).await,
+        "accepted"
+    );
+    let source = session(&topics[0]).await;
+    for (owner, target) in [(&b, None), (&a, Some(&topics[1])), (&b, Some(&topics[2]))] {
+        let mut updates = service.subscribe(owner);
+        let request = match target {
+            None => service.peer_send(&source, send(Some(owner), None)).await,
+            Some(id) => service.topic_send(&source, to_topic(id, None)).await,
+        }
+        .unwrap();
+        assert_eq!(request.to_bot_id, *owner);
+        assert_eq!(request.to_topic_id.as_ref(), target);
+        assert!(matches!(
+            delivery_status(&pool, &mut updates, &request.id)
+                .await
+                .as_str(),
+            "accepted" | "queued"
+        ));
+        let recipient = match target {
+            Some(id) => session(id).await,
+            None => service
+                .records()
+                .get(&b)
+                .await
+                .unwrap()
+                .current_session_id
+                .unwrap(),
+        };
+        assert!(
+            client
+                .inputs
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|input| input.session_id == recipient
+                    && input.input.contains(&format!(
+                        "topic send --topic-id {} --reply-to {}",
+                        topics[0], request.id
+                    )))
+        );
+        let reply = service
+            .topic_send(&recipient, to_topic(&topics[0], Some(&request.id)))
+            .await
+            .unwrap();
+        assert_eq!(reply.thread_id, request.id);
+        assert_eq!(reply.hop, 2);
+        assert!(matches!(
+            delivery_status(&pool, &mut source_updates, &reply.id)
+                .await
+                .as_str(),
+            "accepted" | "queued"
+        ));
+        for (bot, topic) in [(&a, Some(&topics[0])), (owner, target)] {
+            if let Some(id) = topic {
+                let page = service
+                    .topic_messages_page(bot, id, None, Some(&reply.id), 1)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    serde_json::to_value(page.entries).unwrap()[0]["id"],
+                    reply.id
+                );
+            }
+        }
+        if target.is_none() {
+            let answer = service
+                .peer_send(&source, send(None, Some(&reply.id)))
+                .await
+                .unwrap();
+            assert_eq!(answer.to_bot_id, b);
+            assert_eq!(answer.thread_id, request.id);
+        }
+    }
 }

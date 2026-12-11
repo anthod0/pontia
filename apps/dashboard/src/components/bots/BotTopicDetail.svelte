@@ -12,16 +12,17 @@
   import BotPeerExchange from './BotPeerExchange.svelte'
   import { groupBotFeedRows, type PeerExchange } from './botFeedRows'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
-  import type { BotMessage, BotNotice, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
+  import type { Bot, BotMessage, BotNotice, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
     chat,
     row,
-    workflowRow,
+    bots, workflowRow,
     noticeRow,
     mobile,
     bottomInset,
     root = $bindable(),
   }: {
+    bots?: Bot[]
     chat: BotChatController
     row: Snippet<[BotMessage]>
     noticeRow: Snippet<[BotNotice[]]>
@@ -62,7 +63,7 @@
       result.push({ kind: 'contextEnd', key: 'contextEnd' }, { kind: 'heading', key: 'heading' })
     }
     let previousDate: string | undefined
-    for (const entry of groupBotFeedRows<BotTopicMessageEntry | BotWorkflowEntry>(replies, chat.botId, groupKeys)) {
+    for (const entry of groupBotFeedRows<BotTopicMessageEntry | BotWorkflowEntry>(replies, groupKeys)) {
       const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.kind === 'notice_group' ? entry.notices[0].created_at : entry.created_at)
       if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
@@ -225,7 +226,7 @@
             {:else if current.kind === 'workflow'}
               {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}
-              <BotPeerExchange exchange={current.exchange} bot={chat.timeline.bot} inTopic {mobile} />
+              <BotPeerExchange exchange={current.exchange} {bots} botId={chat.botId} topicId={chat.view.topic} {mobile} />
             {:else if current.kind === 'contextEnd'}
               <div role="separator" aria-label={$t('botTopics.contextAbove')} class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border/70 after:h-px after:flex-1 after:bg-border/70">
                 {$t('botTopics.contextAbove')}

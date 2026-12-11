@@ -358,21 +358,7 @@ pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo]) {
     }
 }
 
-pub(super) fn peer_context(
-    output: &mut String,
-    peers: &[(String, String, Option<String>)],
-    recent: &[crate::conversation::peer::PeerMessage],
-) {
-    output.push_str("## Other Bots\n\n");
-    if peers.is_empty() {
-        output.push_str(NONE);
-    }
-    for (id, name, description) in peers {
-        output.push_str(&record(
-            &format!("{} {}", inline_data(id), inline_data(name)),
-            description.as_deref().unwrap_or(""),
-        ));
-    }
+pub(super) fn peer_context(output: &mut String, recent: &[crate::conversation::peer::PeerMessage]) {
     let entries = recent
         .iter()
         .filter(|message| message.delivery_status != "pending")
@@ -380,8 +366,11 @@ pub(super) fn peer_context(
             let metadata = format!(
                 "[{}] {} to {} ({}, thread {}, hop {}, {})",
                 message.created_at,
-                message.from_bot_id,
-                message.to_bot_id,
+                message
+                    .from_topic_id
+                    .as_ref()
+                    .unwrap_or(&message.from_bot_id),
+                message.to_topic_id.as_ref().unwrap_or(&message.to_bot_id),
                 message.id,
                 message.thread_id,
                 message.hop,
@@ -408,14 +397,11 @@ pub(super) fn topic_coordination(
             .iter()
             .filter(|m| m.delivery_status != "pending")
             .map(|m| {
-                let direction = if m.from_topic_id.is_some() {
-                    "Topic to Main"
-                } else {
-                    "Main to Topic"
-                };
                 let metadata = format!(
-                    "[{}] {direction} ({}) [{}]",
+                    "[{}] {} to {} ({}) [{}]",
                     m.created_at,
+                    inline_data(m.from_topic_id.as_ref().unwrap_or(&m.from_bot_id)),
+                    inline_data(m.to_topic_id.as_ref().unwrap_or(&m.to_bot_id)),
                     inline_data(&m.id),
                     m.delivery_status
                 );

@@ -67,3 +67,6 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia schedule` | Manage schedules and inspect or trigger runs. |
 | `pontia bot workspace` | Register and describe Workspaces. |
 | `pontia bot memory` | Store, search, retrieve, and maintain shared memories. |
+| `pontia bot peer list` | Discover main Bots on this device. |
+| `pontia bot topic list` | List this Bot’s topics. Use `--all` for all Bots or `--bot-id ID` for one owner. Use `--filter`, `--limit`, and `--before` to filter and page results. |
+| `pontia bot peer send --bot-id ID` / `pontia bot topic send --topic-id ID` | Send to a main Bot or topic. Pass `--message TEXT` or pipe text through stdin. To reply in the same thread, use the command in the incoming message. |

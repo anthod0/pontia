@@ -69,10 +69,10 @@ impl ConversationService {
     }
 
     pub async fn peer_list(&self, session: &str) -> Result<Vec<PeerBot>> {
-        let sender = self.require_bot(session).await?;
+        let (sender, topic) = self.require_conversation_session(session).await?;
         let mut peers = Vec::new();
         for bot in self.records.list().await? {
-            if bot.bot_id != sender.bot_id {
+            if topic.is_some() || bot.bot_id != sender {
                 peers.push(PeerBot {
                     status: self.status(&bot).await?,
                     bot_id: bot.bot_id,
@@ -85,27 +85,29 @@ impl ConversationService {
     }
 
     pub async fn peer_send(&self, session: &str, input: PeerSend) -> Result<PeerMessage> {
-        let sender = self.require_bot(session).await?;
-        self.send_internal(session, sender, None, None, input).await
+        let (bot, topic) = self.require_conversation_session(session).await?;
+        let sender = self.records.get(&bot).await?;
+        self.send_internal(session, sender, topic.as_deref(), None, input)
+            .await
     }
 
     pub async fn topic_send(&self, session: &str, input: TopicSend) -> Result<PeerMessage> {
-        let (sender, from_topic, to_topic) = match (input.topic_id, input.to_main) {
-            (Some(topic), false) => (self.require_bot(session).await?, None, Some(topic)),
+        let (bot, from_topic) = self.require_conversation_session(session).await?;
+        let sender = self.records.get(&bot).await?;
+        let to_topic = input.topic_id;
+        match (&to_topic, input.to_main) {
+            (Some(_), false) => (),
+            (None, true) if from_topic.is_some() => (),
             (None, true) => {
-                let (bot, topic) =
-                    self.topic_owner(session)
-                        .await?
-                        .ok_or_else(|| Error::Conflict {
-                            code: "bot_session_required",
-                            message: "An active Topic Session is required".into(),
-                        })?;
-                (self.records.get(&bot).await?, Some(topic), None)
+                return Err(Error::Conflict {
+                    code: "bot_session_required",
+                    message: "An active Topic Session is required".into(),
+                });
             }
             _ => return Err(Error::Domain("Choose either topic_id or to_main".into())),
-        };
+        }
         let request = PeerSend {
-            to_bot_id: Some(sender.bot_id.clone()),
+            to_bot_id: input.to_main.then_some(bot),
             reply_to_id: input.reply_to_id,
             message: input.message,
         };
@@ -138,11 +140,14 @@ impl ConversationService {
         }
         let reply = match (from_topic, to_topic) {
             (Some(id), _) => format!("topic send --topic-id {id}"),
-            (_, Some(_)) => "topic send --to-main".into(),
+            (_, Some(_)) if message.to_bot_id == sender.bot_id => "topic send --to-main".into(),
             _ => "peer send".into(),
         };
+        let source = from_topic
+            .map(|id| format!("Sender topic_id: {id}\n"))
+            .unwrap_or_default();
         let prompt = format!(
-            "Source: Bot\nSender bot_id: {}\nSender name: {}\nMessage ID: {}\nThread ID: {}\nHop: {}/{MAX_HOPS}\nReply: pontia bot {reply} --reply-to {}\n\n{}",
+            "Source: Bot\nSender bot_id: {}\nSender name: {}\n{source}Message ID: {}\nThread ID: {}\nHop: {}/{MAX_HOPS}\nReply: pontia bot {reply} --reply-to {}\n\n{}",
             sender.bot_id,
             serde_json::to_string(&sender.name)?,
             message.id,
@@ -154,7 +159,7 @@ impl ConversationService {
         let service = self.clone();
         let id = message.id.clone();
         let target = message.to_bot_id.clone();
-        let changed_topic = from_topic.or(to_topic).map(str::to_owned);
+        let source_topic = message.from_topic_id.clone();
         let target_topic = message.to_topic_id.clone();
         tokio::spawn(async move {
             service
@@ -166,7 +171,12 @@ impl ConversationService {
                     &prompt,
                 )
                 .await;
-            if let Some(topic_id) = changed_topic {
+            if let Some(topic_id) = target_topic {
+                service
+                    .activity(&target)
+                    .notify(ConversationUpdate::TopicChanged { topic_id });
+            }
+            if let Some(topic_id) = source_topic {
                 service
                     .activity(&sender.bot_id)
                     .notify(ConversationUpdate::TopicChanged { topic_id });
@@ -206,19 +216,20 @@ impl ConversationService {
                 message: "Bot Session changed".into(),
             });
         }
-        if let Some(topic) = to_topic {
-            let status: Option<String> =
-                sqlx::query_scalar("SELECT status FROM bot_topics WHERE bot_id=? AND id=?")
-                    .bind(&sender.bot_id)
+        let requested_bot = if let Some(topic) = to_topic {
+            let (owner, status): (String, String) =
+                sqlx::query_as("SELECT bot_id,status FROM bot_topics WHERE id=?")
                     .bind(topic)
                     .fetch_optional(&mut *tx)
-                    .await?;
-            match status.as_deref() {
-                Some("open") => (),
-                None => return Err(Error::NotFound("Topic not found".into())),
-                _ => return Err(Error::StateConflict("Topic is archived".into())),
+                    .await?
+                    .ok_or_else(|| Error::NotFound("Topic not found".into()))?;
+            if status != "open" {
+                return Err(Error::StateConflict("Topic is archived".into()));
             }
-        }
+            Some(owner)
+        } else {
+            input.to_bot_id
+        };
         let id = format!("bpmsg_{}", uuid::Uuid::now_v7());
         let (target, thread, hop) = if let Some(reply) = &input.reply_to_id {
             let parent: PeerMessage = sqlx::query_as(
@@ -231,12 +242,14 @@ impl ConversationService {
                 .fetch_optional(&mut *tx)
                 .await?
                 .ok_or_else(|| Error::NotFound("Peer message not found".into()))?;
-            let other = if parent.from_bot_id == sender.bot_id {
+            let other = if parent.from_bot_id == sender.bot_id
+                && parent.from_topic_id.as_deref() == from_topic
+            {
                 parent.to_bot_id
             } else {
                 parent.from_bot_id
             };
-            if input.to_bot_id.is_some_and(|bot| bot != other) {
+            if requested_bot.is_some_and(|bot| bot != other) {
                 return Err(Error::Domain(
                     "Reply target differs from the other Bot in this thread".into(),
                 ));
@@ -244,14 +257,14 @@ impl ConversationService {
             (other, parent.thread_id, parent.hop + 1)
         } else {
             (
-                input.to_bot_id.ok_or_else(|| {
+                requested_bot.ok_or_else(|| {
                     Error::Domain("A peer Bot or reply target is required".into())
                 })?,
                 id.clone(),
                 1,
             )
         };
-        if target == sender.bot_id && from_topic.is_none() && to_topic.is_none() {
+        if target == sender.bot_id && from_topic == to_topic {
             return Err(Error::Domain("A Bot cannot send to itself".into()));
         }
         let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bots WHERE bot_id=?)")
@@ -387,24 +400,30 @@ pub(crate) async fn peer_page<'e>(
         FROM bot_peer_messages p WHERE ",
     );
     match scope {
-        PeerScope::Bot(bot) | PeerScope::OtherBots(bot) => {
+        PeerScope::Bot(bot) => {
             q.push("(from_bot_id=")
                 .push_bind(bot)
                 .push(" OR to_bot_id=")
                 .push_bind(bot)
                 .push(")");
-            if matches!(scope, PeerScope::OtherBots(_)) {
-                q.push(" AND from_bot_id <> to_bot_id");
-            }
+        }
+        PeerScope::OtherBots(bot) => {
+            q.push("from_bot_id <> to_bot_id AND ((from_bot_id=")
+                .push_bind(bot)
+                .push(" AND from_topic_id IS NULL) OR (to_bot_id=")
+                .push_bind(bot)
+                .push(" AND to_topic_id IS NULL))");
         }
         PeerScope::Topic { bot, topic } => {
-            q.push("from_bot_id=")
+            q.push("((from_bot_id=")
                 .push_bind(bot)
-                .push(" AND to_bot_id=from_bot_id AND (from_topic_id=")
+                .push(" AND from_topic_id=")
                 .push_bind(topic)
-                .push(" OR to_topic_id=")
+                .push(") OR (to_bot_id=")
+                .push_bind(bot)
+                .push(" AND to_topic_id=")
                 .push_bind(topic)
-                .push(")");
+                .push("))");
         }
     }
     if let Some(id) = id {

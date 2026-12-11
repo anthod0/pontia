@@ -394,16 +394,14 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             "pontia workflow",
             "pontia schedule",
             "pontia profile",
-            "pontia bot topic",
+            "pontia bot topic list",
+            "pontia bot peer list",
+            "pontia bot peer send",
         ] {
             assert!(reference.contains(command), "{command}");
         }
     }
-    for command in [
-        "pontia bot link-message",
-        "pontia bot peer",
-        "pontia bot set-description",
-    ] {
+    for command in ["pontia bot link-message", "pontia bot set-description"] {
         assert!(main.contains(command), "{command}");
         assert!(!topic.contains(command), "{command}");
     }

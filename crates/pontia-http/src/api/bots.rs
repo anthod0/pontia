@@ -596,23 +596,35 @@ pub async fn topic_update(
     .await
 }
 
+#[derive(Deserialize)]
+pub struct DiscoverTopics {
+    #[serde(default)]
+    all: bool,
+    bot_id: Option<String>,
+    #[serde(flatten)]
+    page: TopicListQuery,
+}
+
 pub async fn topic_list(
     State(state): State<BotState>,
     headers: HeaderMap,
-    request: Result<Json<BotToolRequest<TopicListQuery>>, JsonRejection>,
+    request: Result<Json<BotToolRequest<DiscoverTopics>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    let bot_id = main_bot_id(&state, &headers, &request.session_id).await?;
-    let query = request.input;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    let query = request.input.page;
     let page = state
         .bots()
         .bot_topic_page(
-            &bot_id,
+            &request.session_id,
+            request.input.all,
+            request.input.bot_id.as_deref(),
             query.filter,
             query.before.as_deref(),
             query.limit.unwrap_or(30),
         )
-        .await?;
+        .await
+        .map_err(bot_tool_error)?;
     Ok(ok(json!(page)))
 }
 

@@ -69,3 +69,53 @@ async fn upgrade_preserves_peer_replies_and_constrains_topic_endpoints_to_the_ow
     assert!(sqlx::query("INSERT INTO bot_peer_messages(id,thread_id,reply_to_id,from_bot_id,to_bot_id,to_topic_id,content,hop,last_user_message_id)
         VALUES ('wrong','p','p','a','a','t','crossed endpoints',2,'')").execute(&db).await.is_err());
 }
+
+#[tokio::test]
+async fn endpoint_upgrade_preserves_existing_threads_and_rejects_swapped_topic_owners() {
+    let db = connect_sqlite("sqlite::memory:").await.unwrap();
+    for migration in sqlx::migrate!("./migrations")
+        .iter()
+        .filter(|m| m.version < 121)
+    {
+        sqlx::raw_sql(&migration.sql).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
+        ('a','A','pi','default','test'),('b','B','pi','default','test');
+        INSERT INTO bot_topics(id,bot_id,title) VALUES ('x','a','X'),('y','b','Y'),('z','a','Z');
+        INSERT INTO bot_peer_messages(id,thread_id,reply_to_id,from_bot_id,to_bot_id,from_topic_id,to_topic_id,content,hop,last_user_message_id,delivery_status,failure) VALUES
+        ('p','p',NULL,'a','a',NULL,'x','ask',1,'u','accepted',NULL),
+        ('r','p','p','a','a','x',NULL,'reply',2,'u','failed','failure detail');")
+        .execute(&db).await.unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0121_peer_endpoints.sql"))
+        .execute(&db)
+        .await
+        .unwrap();
+    let reply: (String, String, String, String) = sqlx::query_as(
+        "SELECT thread_id,reply_to_id,from_topic_id,failure FROM bot_peer_messages WHERE id='r'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        reply,
+        ("p".into(), "p".into(), "x".into(), "failure detail".into())
+    );
+    sqlx::raw_sql("INSERT INTO bot_peer_messages(id,thread_id,reply_to_id,from_bot_id,to_bot_id,from_topic_id,to_topic_id,content,hop,last_user_message_id) VALUES
+        ('q','q',NULL,'a','b','x','y','ask',1,'u'),
+        ('s','q','q','b','a','y','x','reply',2,'u');").execute(&db).await.unwrap();
+    for (from, to, src, dst) in [
+        ("b", "a", "x", "y"),
+        ("b", "a", "y", "z"),
+        ("a", "a", "x", "x"),
+    ] {
+        assert!(sqlx::query("INSERT INTO bot_peer_messages(id,thread_id,reply_to_id,from_bot_id,to_bot_id,from_topic_id,to_topic_id,content,hop,last_user_message_id)
+            VALUES ('bad','q','q',?,?,?,?,'bad',2,'u')").bind(from).bind(to).bind(src).bind(dst).execute(&db).await.is_err());
+    }
+    assert!(
+        sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&db)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

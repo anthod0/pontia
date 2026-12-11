@@ -5,37 +5,41 @@
   import { t } from '$lib/i18n'
   import { Button, buttonVariants } from '$lib/components/ui/button'
   import { MessageResponse } from '$lib/components/ai-elements/message'
-  import type { Bot } from '../../api/types'
+  import type { Bot, BotPeerMessage } from '../../api/types'
   import BotAvatar from './BotAvatar.svelte'
   import type { PeerExchange } from './botFeedRows'
 
-  type Identity = Pick<Bot, 'name' | 'avatar_shape' | 'avatar_color'>
-  let { exchange, bot, peer, inTopic = false, mobile = false }: {
-    exchange: PeerExchange; bot: Identity | null; peer?: Identity; inTopic?: boolean; mobile?: boolean
+  type Identity = Pick<Bot, 'bot_id' | 'name' | 'avatar_shape' | 'avatar_color'>
+  let { exchange, botId, topicId = null, bots = [], mobile = false }: {
+    exchange: PeerExchange; botId: string; topicId?: string | null; bots?: Identity[]; mobile?: boolean
   } = $props()
   let expanded = $state(false)
   let toggle = $state<HTMLButtonElement>()
   const messages = $derived(exchange.messages)
   const first = $derived(messages[0])
-  const topic = $derived(first.from_topic_id ?? first.to_topic_id)
-  const sourceTopic = $derived(inTopic ? undefined : '#' + (first.from_topic_title ?? first.to_topic_title ?? topic))
-  const sameDirection = $derived(messages.every(message => message.from_topic_id === first.from_topic_id))
+  const localFrom = $derived(first.from_bot_id === botId && first.from_topic_id === topicId)
+  const localTo = $derived(first.to_bot_id === botId && first.to_topic_id === topicId)
+  const hasTopic = $derived(first.from_topic_id !== null || first.to_topic_id !== null)
+  const sameDirection = $derived(messages.every(message => message.from_bot_id === first.from_bot_id && message.from_topic_id === first.from_topic_id))
   const [beforePeer, afterPeer] = $derived($t('bots.peerExchange', { count: messages.length, peer: '{peer}' }).split('{peer}'))
 </script>
 
-{#snippet identity(person: Identity | null | undefined, id: string, topicLabel?: string)}
+{#snippet identity(message: BotPeerMessage, from: boolean)}
+  {@const id = from ? message.from_bot_id : message.to_bot_id}
+  {@const person = bots.find(bot => bot.bot_id === id)}
+  {@const topic = from ? message.from_topic_title ?? message.from_topic_id : message.to_topic_title ?? message.to_topic_id}
   <span class="inline-flex min-w-0 max-w-full items-center gap-1.5">
     <BotAvatar shape={person?.avatar_shape ?? 'classic'} color={person?.avatar_color ?? 'blue'} class="size-4 shrink-0" />
     <span class="truncate font-medium text-foreground">{person?.name ?? id}</span>
-    {#if topicLabel}<span class="truncate font-medium text-foreground">{topicLabel}</span>{/if}
+    {#if topic}<span class="truncate font-medium text-foreground">#{topic}</span>{/if}
   </span>
 {/snippet}
 
-{#snippet direction(fromTopic: boolean)}
-  {@const [before, after] = $t(inTopic === fromTopic ? 'bots.exchangeTo' : 'bots.exchangeFrom', { bot: '{bot}' }).split('{bot}')}
+{#snippet direction(outgoing: boolean)}
+  {@const [before, after] = $t(outgoing ? 'bots.exchangeTo' : 'bots.exchangeFrom', { bot: '{bot}' }).split('{bot}')}
   <span class="inline-flex min-w-0 max-w-full items-center gap-1">
     {#if before}<span>{before}</span>{/if}
-    {@render identity(bot, first.from_bot_id, sourceTopic)}
+    {@render identity(first, localTo)}
     {#if after}<span>{after}</span>{/if}
   </span>
 {/snippet}
@@ -45,14 +49,12 @@
     class={['group flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-action text-center text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring', mobile && 'min-h-11']}>
     <ArrowsLeftRightIcon class="size-4 shrink-0" />
     <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1">
-      {#if topic && sameDirection}
-        {@render direction(!!first.from_topic_id)} · {messages.length}
-      {:else if topic}
-        {beforePeer}
-        {@render identity(bot, first.from_bot_id, sourceTopic)}
-        {afterPeer}
+      {#if !localFrom && !localTo}
+        {@render identity(first, true)} ↔ {@render identity(first, false)} · {messages.length}
+      {:else if hasTopic && sameDirection}
+        {@render direction(localFrom)} · {messages.length}
       {:else}
-        {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}
+        {beforePeer}{@render identity(first, localTo)}{afterPeer}
       {/if}
     </span>
     {#if messages.some(message => message.delivery_status === 'failed')}
@@ -68,11 +70,8 @@
       {#each messages as message (message.id)}
         <article data-peer-message={message.id} class="space-y-0.5">
           <header class="flex items-center text-xs leading-5">
-            {#if topic}
-              <span class="font-medium">{@render direction(!!message.from_topic_id)}</span>
-            {:else}
-              {@render identity(message.from_bot_id === exchange.peerId ? peer : bot, message.from_bot_id)}
-            {/if}
+            {@render identity(message, true)}
+
           </header>
           <div class="pl-[22px]">
             <MessageResponse content={message.content} markdown variant="context"

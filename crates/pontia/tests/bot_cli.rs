@@ -896,17 +896,19 @@ async fn topic_commands_route_one_destination_and_preserve_stdin_and_reply() {
             })
         );
     }
-    let mut forbidden =
-        fixture.command(&["topic", "send", "--topic-id", "other", "--message", "x"]);
-    forbidden.env("PONTIA_BOT_TOPIC_ID", "t");
+    let mut command = fixture.command(&["topic", "send", "--topic-id", "other", "--message", "x"]);
+    command.env("PONTIA_BOT_TOPIC_ID", "t");
     assert!(
-        !tokio::task::spawn_blocking(move || forbidden.output().unwrap())
+        tokio::task::spawn_blocking(move || command.output().unwrap())
             .await
             .unwrap()
             .status
             .success()
     );
-    assert!(fixture.requests.try_recv().is_err());
+    assert_eq!(
+        fixture.requests.try_recv().unwrap()["input"]["topic_id"],
+        "other"
+    );
 
     let mut history = Fixture::new("chat-history", json!({})).await;
     assert!(
@@ -995,17 +997,39 @@ async fn topic_management_serializes_changes_and_continues_filtered_pages() {
     assert!(list.cli(&["topic", "list"]).await.status.success());
     assert_eq!(
         list.requests.try_recv().unwrap()["input"],
-        json!({"filter":"open","limit":30,"before":null})
+        json!({"all":false,"bot_id":null,"filter":"open","limit":30,"before":null})
+    );
+    assert!(
+        !list
+            .cli(&["topic", "list", "--all", "--bot-id", "other"])
+            .await
+            .status
+            .success()
+    );
+    let mut scoped = list.command(&["topic", "list", "--bot-id", "other"]);
+    scoped.env("PONTIA_BOT_TOPIC_ID", "source-topic");
+    let scoped = tokio::task::spawn_blocking(move || scoped.output().unwrap())
+        .await
+        .unwrap();
+    assert!(scoped.status.success());
+    assert_eq!(
+        list.requests.try_recv().unwrap()["input"]["bot_id"],
+        "other"
+    );
+    assert!(list.continue_page(&scoped).await.status.success());
+    assert_eq!(
+        list.requests.try_recv().unwrap()["input"],
+        json!({"all":false,"bot_id":"other","filter":"open","limit":30,"before":cursor})
     );
     let page = list
-        .cli(&["topic", "list", "--filter", "todo", "--limit", "1"])
+        .cli(&["topic", "list", "--all", "--filter", "todo", "--limit", "1"])
         .await;
     assert!(page.status.success());
     list.requests.try_recv().unwrap();
     assert!(list.continue_page(&page).await.status.success());
     assert_eq!(
         list.requests.try_recv().unwrap()["input"],
-        json!({"filter":"todo","limit":1,"before":cursor})
+        json!({"all":true,"bot_id":null,"filter":"todo","limit":1,"before":cursor})
     );
 }
 

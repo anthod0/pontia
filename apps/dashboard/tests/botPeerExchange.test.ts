@@ -39,10 +39,10 @@ test("groups both directions across threads until another peer or timeline entry
     message(5, "atlas", "orbit"),
   ];
   expect(
-    groupBotFeedRows(entries, "orbit", new Set()).map((row) =>
-      row.kind === "peer_exchange" ? [row.peerId, ...row.messages.map((m) => m.id)] : row.id,
+    groupBotFeedRows(entries, new Set()).map((row) =>
+      row.kind === "peer_exchange" ? row.messages.map((m) => m.id) : row.id,
     ),
-  ).toEqual([["atlas", "1", "2"], ["scout", "3"], ["atlas", "4"], "notice", ["atlas", "5"]]);
+  ).toEqual([["1", "2"], ["3"], ["4"], "notice", ["5"]]);
 });
 
 test("keeps an exchange mounted as older history and new messages extend it", () => {
@@ -51,8 +51,8 @@ test("keeps an exchange mounted as older history and new messages extend it", ()
     message(2, "atlas", "orbit"),
     message(3, "orbit", "atlas"),
   ];
-  const [existing] = groupBotFeedRows([messages[1]], "orbit", new Set());
-  expect(groupBotFeedRows(messages, "orbit", new Set([existing.id]))).toMatchObject([
+  const [existing] = groupBotFeedRows([messages[1]], new Set());
+  expect(groupBotFeedRows(messages, new Set([existing.id]))).toMatchObject([
     { id: existing.id, messages },
   ]);
 });
@@ -67,9 +67,12 @@ test("opens and closes a transcript with the sender and formatted body of each m
     message(2, "atlas", "orbit", "Ready to ship."),
   ];
   const { container } = render(BotPeerExchange, {
-    exchange: { kind: "peer_exchange", id: "1", peerId: "atlas", messages },
-    bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
-    peer: { name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+    exchange: { kind: "peer_exchange", id: "1", messages },
+    botId: "orbit",
+    bots: [
+      { bot_id: "orbit", name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+      { bot_id: "atlas", name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+    ],
   });
   const toggle = screen.getByRole("button", { name: /2 messages with.*Atlas/i, expanded: false });
   expect(screen.queryByRole("article")).toBeNull();
@@ -91,11 +94,14 @@ test("collapses an open transcript from its end and returns focus to the header 
     exchange: {
       kind: "peer_exchange",
       id: "1",
-      peerId: "atlas",
+
       messages: [message(1, "orbit", "atlas", "A long report")],
     },
-    bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
-    peer: { name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+    botId: "orbit",
+    bots: [
+      { bot_id: "orbit", name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+      { bot_id: "atlas", name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+    ],
   });
   const toggle = screen.getByRole("button", { expanded: false });
   await fireEvent.click(toggle);
@@ -116,9 +122,9 @@ test("keeps each topic exchange separate in the main conversation", () => {
     { ...peer, id: "2", from_topic_id: "design" },
     { ...peer, id: "3", from_topic_id: "review" },
   ];
-  expect(groupBotFeedRows(entries, "orbit", new Set())).toMatchObject([
-    { peerId: "design", messages: entries.slice(0, 2) },
-    { peerId: "review", messages: entries.slice(2) },
+  expect(groupBotFeedRows(entries, new Set())).toMatchObject([
+    { messages: entries.slice(0, 2) },
+    { messages: entries.slice(2) },
   ]);
 });
 
@@ -129,11 +135,31 @@ test("labels a topic exchange in the main conversation with the Bot and its topi
     from_topic_title: "Design",
   };
   render(BotPeerExchange, {
-    exchange: { kind: "peer_exchange", id: "1", peerId: "design", messages: [peer] },
-    bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+    exchange: { kind: "peer_exchange", id: "1", messages: [peer] },
+    botId: "orbit",
+    bots: [
+      { bot_id: "orbit", name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+      { bot_id: "atlas", name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+    ],
   });
   const toggle = screen.getByRole("button", { expanded: false });
   expect(toggle).toHaveTextContent(/From\s*Orbit\s*#Design\s*· 1/);
   expect(within(toggle).getByText("Orbit").previousElementSibling?.tagName).toBe("svg");
   expect(within(toggle).getByText("#Design")).toBeVisible();
+});
+
+test("groups reversed topic pairs and identifies both endpoints in the main feed", () => {
+  const request = {
+    ...message(1, "orbit", "atlas"),
+    from_topic_id: "design",
+    to_topic_id: "review",
+  };
+  const reply = { ...message(2, "atlas", "orbit"), from_topic_id: "review", to_topic_id: "design" };
+  const third = { ...request, id: "3", to_topic_id: "deploy" };
+  const groups = groupBotFeedRows([request, reply, third], new Set());
+  expect(groups).toMatchObject([{ messages: [request, reply] }, { messages: [third] }]);
+  const exchange = groups[0];
+  if (exchange.kind !== "peer_exchange") throw new Error("Expected a peer exchange");
+  render(BotPeerExchange, { exchange, botId: "orbit" });
+  expect(screen.getByRole("button")).toHaveTextContent(/orbit\s*#design\s*↔\s*atlas\s*#review/);
 });

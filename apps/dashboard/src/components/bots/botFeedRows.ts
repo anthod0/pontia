@@ -3,7 +3,6 @@ import type { BotEntry, BotNotice, BotPeerMessage } from "../../api/types";
 export interface PeerExchange {
   kind: "peer_exchange";
   id: string;
-  peerId: string;
   messages: BotPeerMessage[];
 }
 
@@ -17,7 +16,6 @@ export type BotFeedRow = Exclude<BotEntry, BotPeerMessage | BotNotice> | PeerExc
 
 export function groupBotFeedRows<T extends Exclude<BotEntry, BotPeerMessage | BotNotice>>(
   entries: (T | BotNotice | BotPeerMessage)[],
-  botId: string,
   previousKeys: ReadonlySet<string>,
 ): (T | PeerExchange | NoticeGroup)[] {
   const rows: (T | PeerExchange | NoticeGroup)[] = [];
@@ -36,17 +34,26 @@ export function groupBotFeedRows<T extends Exclude<BotEntry, BotPeerMessage | Bo
       rows.push(entry);
       continue;
     }
-    const peerId =
-      entry.from_topic_id ??
-      entry.to_topic_id ??
-      (entry.from_bot_id === botId ? entry.to_bot_id : entry.from_bot_id);
     const previous = rows.at(-1);
-    if (previous?.kind === "peer_exchange" && previous.peerId === peerId) {
+    if (previous?.kind === "peer_exchange" && sameEndpoints(previous.messages[0], entry)) {
       previous.messages.push(entry);
       if (previousKeys.has(entry.id)) previous.id = entry.id;
     } else {
-      rows.push({ kind: "peer_exchange", id: entry.id, peerId, messages: [entry] });
+      rows.push({ kind: "peer_exchange", id: entry.id, messages: [entry] });
     }
   }
   return rows;
+}
+
+function sameEndpoints(a: BotPeerMessage, b: BotPeerMessage): boolean {
+  return (
+    (a.from_bot_id === b.from_bot_id &&
+      a.from_topic_id === b.from_topic_id &&
+      a.to_bot_id === b.to_bot_id &&
+      a.to_topic_id === b.to_topic_id) ||
+    (a.from_bot_id === b.to_bot_id &&
+      a.from_topic_id === b.to_topic_id &&
+      a.to_bot_id === b.from_bot_id &&
+      a.to_topic_id === b.from_topic_id)
+  );
 }

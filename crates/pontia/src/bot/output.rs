@@ -55,7 +55,11 @@ pub(super) fn continuation(endpoint: &str, input: &Value, data: &Value) -> Optio
         } else {
             key.replace('_', "-")
         };
-        if let Some(values) = value.as_array() {
+        if let Some(enabled) = value.as_bool() {
+            if enabled {
+                write!(command, " --{flag}").unwrap();
+            }
+        } else if let Some(values) = value.as_array() {
             for value in values {
                 argument(&mut command, &flag, value);
             }

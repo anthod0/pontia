@@ -7,7 +7,7 @@ use sqlx::{Row, sqlite::SqliteRow};
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ListCursor {
-    bot: String,
+    bot: Option<String>,
     filter: TopicListFilter,
     #[serde(default)]
     pinned: bool,
@@ -44,29 +44,36 @@ impl TopicService {
         before: Option<&str>,
         limit: u32,
     ) -> Result<TopicListPage> {
-        self.list_topic_rows(SUMMARY, bot, filter, before, limit, |row| {
-            SummaryRow::from_row(row).map(Into::into)
-        })
+        self.list_topic_rows(
+            sqlx::QueryBuilder::new(SUMMARY),
+            Some(bot),
+            filter,
+            before,
+            limit,
+            |row| SummaryRow::from_row(row).map(Into::into),
+        )
         .await
     }
 
-    pub(crate) async fn list_topic_rows<T>(
+    pub(crate) async fn list_topic_rows<'a, T>(
         &self,
-        select: &str,
-        bot: &str,
+        mut query: sqlx::QueryBuilder<'a, sqlx::Sqlite>,
+        bot: Option<&'a str>,
         filter: TopicListFilter,
         before: Option<&str>,
         limit: u32,
         decode: impl Fn(&SqliteRow) -> sqlx::Result<T>,
     ) -> Result<TopicListPage<T>> {
         check_limit(limit)?;
-        let mut query = sqlx::QueryBuilder::new(format!("{select} WHERE t.bot_id="));
-        query.push_bind(bot);
+        query.push(" WHERE ");
+        if let Some(bot) = bot {
+            query.push("t.bot_id=").push_bind(bot).push(" AND ");
+        }
         let archived = filter == TopicListFilter::Archived;
         query.push(if archived {
-            " AND t.status='archived'"
+            "t.status='archived'"
         } else {
-            " AND t.status='open'"
+            "t.status='open'"
         });
         if filter == TopicListFilter::Todo {
             query.push(" AND ").push(HAS_TODO);
@@ -74,7 +81,7 @@ impl TopicService {
         if let Some(raw) = before {
             let invalid = || Error::Domain("Invalid topic list cursor".into());
             let c: ListCursor = serde_json::from_str(raw).map_err(|_| invalid())?;
-            if c.filter != filter || c.bot != bot || c.id.is_empty() {
+            if c.filter != filter || c.bot.as_deref() != bot || c.id.is_empty() {
                 return Err(invalid());
             }
             if archived {
@@ -102,7 +109,7 @@ impl TopicService {
             rows.pop();
             let last = rows.last().unwrap();
             Some(serde_json::to_string(&ListCursor {
-                bot: bot.into(),
+                bot: bot.map(str::to_owned),
                 filter,
                 pinned: last.try_get("pinned")?,
                 archived_at: last.try_get("archived_at")?,
