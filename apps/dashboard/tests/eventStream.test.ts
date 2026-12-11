@@ -313,3 +313,18 @@ test("notifies dashboard event subscribers when an SSE session event arrives", a
   await waitFor(() => expect(listener).toHaveBeenCalledWith(event));
   unsubscribe();
 });
+
+test("reconnects after transport cancellation without publishing a connection error", async () => {
+  vi.useFakeTimers();
+  token.set("secret-token");
+  const fetch = createAbortableStreamFetch().mockRejectedValueOnce(
+    new TypeError("signal is aborted without reason"),
+  );
+  vi.stubGlobal("fetch", fetch);
+  startEventStream();
+  await vi.waitFor(() => expect(get(testDevice.connection.sseStatus)).toBe("reconnecting"));
+  expect(get(lastConnectionError)).toBeNull();
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(get(testDevice.connection.sseStatus)).toBe("open");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

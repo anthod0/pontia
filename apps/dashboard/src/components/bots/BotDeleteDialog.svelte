@@ -74,7 +74,7 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     {#if blockers.isError}
-      <ErrorToast message={blockers.error.message} retry={() => blockers.refetch()} />
+      <ErrorToast message={blockers.error} retry={() => blockers.refetch()} />
     {:else if blockers.data?.running}
       <p role="alert" class="text-sm text-destructive">{$t('bots.deleteRunning')}</p>
     {/if}

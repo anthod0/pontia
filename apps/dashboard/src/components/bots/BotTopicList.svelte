@@ -79,7 +79,7 @@
           {#if latest}<span class="w-full truncate pl-5 text-[13.5px] text-muted-foreground">{preview}</span>{/if}
         </button>
       {/if}
-      {#if topics.error}<ErrorToast message={topics.error.message} retry={() => topics.refetch()} />
+      {#if topics.error}<ErrorToast message={topics.error} retry={() => topics.refetch()} />
       {:else if !topics.data}
         <div role="status" aria-label={$t('botTopics.loadingTopics')} class={onselect ? 'mt-[18px] px-2' : 'mt-6'}>
           <Skeleton class="mb-1.5 h-4 w-16"/>

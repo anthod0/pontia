@@ -101,7 +101,7 @@
               n: context.data.truncated ? '50+' : context.data.messages.length - 1,
             })}
           </label>
-        {:else if context.error}<ErrorToast message={context.error.message} retry={() => context.refetch()} />{/if}
+        {:else if context.error}<ErrorToast message={context.error} retry={() => context.refetch()} />{/if}
       {:else}
         <label class="grid gap-2 text-sm font-medium">{$t('botTopics.firstMessage')}<Textarea bind:value={firstMessage} rows={3}/></label>
       {/if}

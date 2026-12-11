@@ -1,3 +1,4 @@
+import { isAbortError } from "../../api/errors";
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
 import type { BotMessage, BotTodoFilter } from "../../api/types";
@@ -54,7 +55,8 @@ export async function setBotTodo(
       });
     }
   } catch (failure) {
-    toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
+    if (!isAbortError(failure))
+      toast.error(failure instanceof Error ? failure.message : String(failure), { duration: 6000 });
     failed?.();
   } finally {
     void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });

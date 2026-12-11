@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import type { BotChoice } from './api'
   import { Label } from '$lib/components/ui/label'
   import * as Item from '$lib/components/ui/item'
   import { untrack } from 'svelte'
-  import { toast } from 'svelte-sonner'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
@@ -143,7 +143,7 @@
       open = false
       await onSaved?.()
     } catch (cause) {
-      toast.error(String(cause))
+      showCoworkError(cause)
     } finally {
       if (!session?.aborted) busy = false
     }

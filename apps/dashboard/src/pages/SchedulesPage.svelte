@@ -44,7 +44,7 @@
       <small class="hidden text-muted-foreground lg:block">{$t('schedule.hint')}</small>
     </div>
   {/if}
-  {#if schedules.error}<ErrorToast message={schedules.error.message} retry={() => schedules.refetch()} />{/if}
+  {#if schedules.error}<ErrorToast message={schedules.error} retry={() => schedules.refetch()} />{/if}
   {#if schedules.isPending}<LoadingRows trailing />
   {:else}
     {#each rows.filter( (s) => (detail ? s.schedule_id === selected : filter === 'all' || s.enabled === (filter === 'enabled')) ) as task (task.schedule_id)}

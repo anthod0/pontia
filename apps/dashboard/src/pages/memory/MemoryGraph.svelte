@@ -160,7 +160,7 @@
   {/if}
 {/snippet}
 {#if graph.isError}
-  <ErrorToast message={graph.error.message} retry={() => graph.refetch()} />
+  <ErrorToast message={graph.error} retry={() => graph.refetch()} />
 {:else if !graph.data}
   <Skeleton role="status" aria-label={$t('common.loading')} class="h-[clamp(360px,calc(100dvh-10.5rem),1100px)] w-full rounded-panel md:h-[clamp(360px,calc(100dvh-14rem),1100px)]" />
 {:else}

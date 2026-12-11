@@ -40,8 +40,8 @@
 </script>
 
 <script lang="ts">
+  import { showCoworkError } from '../errorToast'
   import { emptyState } from '../CoworkPresentation.svelte'
-  import { toast } from 'svelte-sonner'
   import { useDashboardHost } from '../../../device/hostContext'
   import { useCowork } from '../context'
   import TeamMessageTabs from '../TeamMessageTabs.svelte'
@@ -68,7 +68,7 @@
       if (deliver) await access.deliver(host, item, { ...item, close_reason: null })
       else await access.api.resolveRequest(team.id, item.request_id, 'dismiss')
     } catch (error) {
-      toast.error(String(error))
+      showCoworkError(error)
     } finally {
       await access.summary.refresh()
       busy = false

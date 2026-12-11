@@ -107,13 +107,13 @@
 
 <Tabs.Root value="todo" class="min-w-0 gap-3">
   <BotMessageTabs todos={count} bookmarks={savedCount} />
-  {#if directory.error}<ErrorToast message={directory.error.message} retry={directory.retry} />{/if}
+  {#if directory.error}<ErrorToast message={directory.error} retry={directory.retry} />{/if}
   <Tabs.Content value="todo">
     <div class="grid gap-5">
       {#each openGroups as { bot, result } (bot.bot_id)}
         <section>
           {@render botHeading(bot)}
-          {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />{:else if result.isPending}<LoadingRows />{/if}
+          {#if result.error}<ErrorToast message={result.error} retry={() => result.refetch()} />{:else if result.isPending}<LoadingRows />{/if}
           {#each result.data?.open ?? [] as item (item.id)}{@render messageRow(bot, item, 'todo')}{/each}
         </section>
       {:else}
@@ -138,7 +138,7 @@
       {#if result.error || result.isPending || result.data?.length}
         <section>
           {@render botHeading(bot)}
-          {#if result.error}<ErrorToast message={result.error.message} retry={() => result.refetch()} />
+          {#if result.error}<ErrorToast message={result.error} retry={() => result.refetch()} />
           {:else if result.isPending}<LoadingRows />{/if}
           {#if result.data?.length}
             {#each sortedBookmarks(bot.bot_id, result.data) as item (item.id)}{@render messageRow(bot, item, 'bookmark')}{/each}

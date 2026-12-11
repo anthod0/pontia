@@ -1,3 +1,4 @@
+import { ApiError } from "../../src/api/errors";
 import { render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { toast } from "svelte-sonner";
@@ -63,4 +64,29 @@ test("coalesces a repeated failure and bounds server diagnostics", async () => {
   expect(Array.from(title.textContent.trim()).length).toBeLessThanOrEqual(36);
   expect(alert).not.toHaveTextContent("server traceback");
   expect(screen.getAllByText(/^接続失敗/)).toHaveLength(1);
+});
+
+test.each([
+  new DOMException("Connection was superseded", "AbortError"),
+  Object.assign(new Error("page disposed"), { name: "AbortError" }),
+  new TypeError("signal is aborted without reason"),
+  "The operation was aborted.",
+])("suppresses request cancellation and its retry prompt: %s", async (message) => {
+  isMobileShell.mockReturnValue(true);
+  render(Toaster);
+  render(ErrorToast, { message, retry: vi.fn() });
+  await tick();
+  expect(toast.getActiveToasts().filter((item) => item.type === "error")).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+test.each([
+  new ApiError("signal is aborted without reason", "request_failed", 500),
+  new DOMException("The operation timed out.", "TimeoutError"),
+  new TypeError("Failed to fetch"),
+  new Error("Transaction aborted by service"),
+])("keeps actionable failures visible: %s", async (error) => {
+  render(Toaster);
+  render(ErrorToast, { message: error });
+  expect(await screen.findByText(error.message)).toBeInTheDocument();
 });

@@ -194,7 +194,7 @@
   {#if catalog.isPending}<LoadingRows compact />
   {:else if catalog.isError && !catalog.data}
     <div class="grid gap-2 p-2">
-      <ErrorToast message={catalog.error.message} />
+      <ErrorToast message={catalog.error} />
       <Button type="button" variant="outline" disabled={catalog.isFetching} onclick={() => void catalog.refetch()}>{$t('common.retry')}</Button>
     </div>
   {:else if !matchCount && !rows.length}<p role="status" class="px-2 py-3 text-sm text-muted-foreground">{$t('model.empty')}</p>{/if}
@@ -418,7 +418,7 @@
 {#if variant === 'form'}
   {#if catalog.isPending}<LoadingRows compact />
   {:else if catalog.isError && !catalog.data}
-    <ErrorToast message={catalog.error.message} />
+    <ErrorToast message={catalog.error} />
     <Button type="button" variant="outline" disabled={catalog.isFetching} onclick={() => void catalog.refetch()}>{$t('common.retry')}</Button>
   {:else if !catalog.data?.models.length}<p role="status" class="text-sm text-muted-foreground">{$t('model.empty')}</p>
   {:else if model && !selected}<p role="status" class="text-sm text-muted-foreground">{$t('bots.modelUnavailable')}</p>{/if}

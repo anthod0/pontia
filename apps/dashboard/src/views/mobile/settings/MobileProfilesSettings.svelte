@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../../api/errors'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { t } from '$lib/i18n'
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
@@ -32,7 +33,7 @@
   })
 </script>
 
-{#if settings.profiles.isError}
+{#if settings.profiles.isError && !isAbortError(settings.profiles.error)}
   <Alert.Root variant="destructive"
     ><WarningCircleIcon class="size-4" /><Alert.Description>{settings.profiles.error.message}</Alert.Description
     ></Alert.Root
@@ -94,7 +95,7 @@
   </div>
 {/if}
 {#snippet editor()}
-  {#if settings.clients.isError}
+  {#if settings.clients.isError && !isAbortError(settings.clients.error)}
     <Alert.Root variant="destructive">
       <WarningCircleIcon class="size-4" />
       <Alert.Description>{settings.clients.error.message}</Alert.Description>

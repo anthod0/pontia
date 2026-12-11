@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../api/errors'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
@@ -53,7 +54,7 @@
       await directory.reload(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
+      if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
   onDestroy(cancel)
@@ -91,7 +92,7 @@
     >
   {/if}
 {/snippet}
-{#if directory.error}<ErrorToast message={directory.error.message} retry={directory.retry} />{/if}
+{#if directory.error}<ErrorToast message={directory.error} retry={directory.retry} />{/if}
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
   {@const count = directory.summaries[i]?.main_open_todo_count ?? 0}

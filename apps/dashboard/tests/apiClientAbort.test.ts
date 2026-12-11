@@ -312,3 +312,38 @@ test("clears the saved token when an API request is unauthorized", async () => {
 
   expect(localStorage.getItem("pontia.externalApiToken")).toBe("");
 });
+
+test("does not retry browser cancellation reported as a TypeError", async () => {
+  const failure = new TypeError("signal is aborted without reason");
+  const fetch = vi.fn().mockRejectedValue(failure);
+  vi.stubGlobal("fetch", fetch);
+  await expect(listWorkspaces()).rejects.toBe(failure);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("preserves a read deadline that expires during retry backoff", async () => {
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+  const request = listWorkspaces();
+  await Promise.resolve();
+  const reason = new DOMException("The operation timed out.", "TimeoutError");
+  deadline.abort(reason);
+  await expect(request).rejects.toBe(reason);
+});
+
+test("preserves the deadline when reading the response body rejects with AbortError", async () => {
+  const deadline = new AbortController();
+  const reason = new DOMException("The operation timed out.", "TimeoutError");
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      text: async () => {
+        deadline.abort(reason);
+        throw new DOMException("The operation was aborted.", "AbortError");
+      },
+    }),
+  );
+  await expect(listWorkspaces()).rejects.toBe(reason);
+});

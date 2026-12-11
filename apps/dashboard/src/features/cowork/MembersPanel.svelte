@@ -31,11 +31,11 @@
 </script>
 
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import PresencePicker from './PresencePicker.svelte'
   import type { TeamPresence } from './presence.svelte'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import { onDestroy } from 'svelte'
-  import { toast } from 'svelte-sonner'
   import { useCowork } from './context'
   import { Badge } from '$lib/components/ui/badge'
   import * as Item from '$lib/components/ui/item'
@@ -77,7 +77,7 @@
       const dm = await access.api.openDm(team.id, peer.user_id, lifetime.signal)
       if (!lifetime.signal.aborted) await openDm(dm.id, peer.display_name ?? peer.user_id)
     } catch (cause) {
-      if (!lifetime.signal.aborted) toast.error(String(cause))
+      if (!lifetime.signal.aborted) showCoworkError(cause)
     } finally {
       opening = false
     }

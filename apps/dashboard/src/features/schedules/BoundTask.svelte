@@ -47,5 +47,5 @@
       {$t('schedule.manage')}
     </button>
   </div>
-  {#if action.error}<ErrorToast message={action.error.message} />{/if}
+  {#if action.error}<ErrorToast message={action.error} />{/if}
 </section>

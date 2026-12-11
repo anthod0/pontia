@@ -104,7 +104,7 @@
     {#if !searching}
       <p class="px-2 py-6 text-center text-sm text-muted-foreground">{$t('bots.searchHint')}</p>
     {:else if results.isError && !messages.length}
-      <ErrorToast message={results.error.message} retry={() => results.refetch()} />
+      <ErrorToast message={results.error} retry={() => results.refetch()} />
     {:else if results.isPending}
       <LoadingRows />
     {:else if !messages.length}
@@ -165,7 +165,7 @@
     {/if}
     {#if searching && messages.length && results.hasNextPage}
       <div class="flex items-center justify-center gap-2 pt-2 text-sm">
-        {#if results.isFetchNextPageError}<ErrorToast message={results.error?.message} />{/if}
+        {#if results.isFetchNextPageError}<ErrorToast message={results.error} />{/if}
         <Button variant="outline" size="sm" disabled={results.isFetchingNextPage} onclick={() => results.fetchNextPage()}>{results.isFetchingNextPage ? $t('common.loading') : results.isFetchNextPageError ? $t('common.retry') : $t('common.loadMore')}</Button>
       </div>
     {/if}

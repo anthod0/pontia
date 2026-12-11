@@ -22,5 +22,5 @@
       {$t('schedule.manage')}
     </button>
   {:else if query.data === null}<span>{$t('schedule.removed')}</span>{/if}
-  {#if query.error}<ErrorToast message={query.error.message} retry={() => query.refetch()} />{/if}
+  {#if query.error}<ErrorToast message={query.error} retry={() => query.refetch()} />{/if}
 </div>

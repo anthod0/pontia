@@ -3,7 +3,7 @@
   import { t } from '$lib/i18n'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import { useDeviceRuntime } from '../../device/context'
-  import { ApiError } from '../../api/errors'
+  import { ApiError, isAbortError } from '../../api/errors'
   import type { AttachedFile } from '../../api/types'
   import ImageLightbox from './ImageLightbox.svelte'
 
@@ -36,6 +36,7 @@
       if (!url) errors[file.path] = { message: $t('files.previewNotImage'), retryable: false }
     }).catch(cause => {
       requested.delete(file.path)
+      if (isAbortError(cause)) return
       const missing = cause instanceof ApiError && cause.status === 404
       errors[file.path] = {
         message: missing ? $t('files.missing') : cause instanceof Error ? cause.message : String(cause),

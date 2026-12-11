@@ -6,7 +6,7 @@ import { writable } from "svelte/store";
 
 import { sha256 } from "@noble/hashes/sha2.js";
 
-import { ApiError } from "../../api/errors";
+import { ApiError, isAbortError } from "../../api/errors";
 import { type Upload } from "../../api/uploads";
 
 import {
@@ -184,7 +184,8 @@ export function createUploadDrafts(device: DeviceRuntime) {
       } catch (error) {
         if (!signal.aborted) {
           item.status = "failed";
-          item.error = error instanceof Error ? error.message : String(error);
+          if (!isAbortError(error))
+            item.error = error instanceof Error ? error.message : String(error);
           item.recreate = error instanceof ApiError && error.code === "upload_checksum_mismatch";
         }
       } finally {

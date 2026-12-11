@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../../api/errors'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
@@ -37,7 +38,7 @@
       await device.api.reloadBot(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
+      if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
 </script>

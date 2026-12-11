@@ -5,7 +5,7 @@ import { fromStore } from "svelte/store";
 import { toast } from "svelte-sonner";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { useDeviceRuntime } from "../../device/context";
-import { ApiError } from "../../api/errors";
+import { ApiError, isAbortError } from "../../api/errors";
 import type { Interaction, InteractionResponse } from "../../api/types";
 export function createInteractions(sessionId: () => string) {
   const device = useDeviceRuntime();
@@ -45,7 +45,7 @@ export function createInteractions(sessionId: () => string) {
             error = null;
           }
         } catch (cause) {
-          if (current === generation && connection.current === "open")
+          if (current === generation && connection.current === "open" && !isAbortError(cause))
             error = cause instanceof Error ? cause.message : String(cause);
         }
       }
@@ -85,7 +85,8 @@ export function createInteractions(sessionId: () => string) {
           failure = readError;
         }
       }
-      notifyFailure(failure instanceof Error ? failure.message : String(failure));
+      if (!isAbortError(failure))
+        notifyFailure(failure instanceof Error ? failure.message : String(failure));
     } finally {
       if (current === generation) submitting = null;
     }

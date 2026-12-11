@@ -1,6 +1,6 @@
 import { githubStar } from "$lib/githubStar.svelte";
 import type { Locale } from "$lib/i18n";
-import { ApiError } from "./errors";
+import { ApiError, isAbortError } from "./errors";
 
 import type {
   SystemSettings,
@@ -88,10 +88,6 @@ type RequestOptions = Omit<RequestInit, "body"> & {
 };
 
 export type ReadRequestOptions = Pick<RequestOptions, "signal">;
-
-export function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
-}
 
 export function isTransientNetworkError(error: unknown): boolean {
   if (isAbortError(error)) return false;
@@ -622,8 +618,7 @@ export function createApi(device: DeviceRuntime) {
   }
 
   function delay(ms: number, signal?: AbortSignal | null): Promise<void> {
-    if (signal?.aborted)
-      return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+    if (signal?.aborted) return Promise.reject(signal.reason);
     return new Promise((resolve, reject) => {
       const cleanup = () => signal?.removeEventListener("abort", abort);
       const timeout = window.setTimeout(() => {
@@ -633,7 +628,7 @@ export function createApi(device: DeviceRuntime) {
       const abort = () => {
         window.clearTimeout(timeout);
         cleanup();
-        reject(new DOMException("The operation was aborted.", "AbortError"));
+        reject(signal!.reason);
       };
       signal?.addEventListener("abort", abort, { once: true });
     });
@@ -754,14 +749,22 @@ export function createApi(device: DeviceRuntime) {
             fetchWithTransientNetworkRetry(input, init, () => {
               afterNetworkFailure = true;
             });
-    const response = await fetchRequest(device.access.apiUrl(`${API_BASE}${path}`), {
-      ...fetchOptions,
-      headers,
-      credentials: device.access.apiCredentials,
-      signal: device.access.apiSignal(fetchOptions.signal),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await response.text();
+    const signal = device.access.apiSignal(fetchOptions.signal);
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetchRequest(device.access.apiUrl(`${API_BASE}${path}`), {
+        ...fetchOptions,
+        headers,
+        credentials: device.access.apiCredentials,
+        signal,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      text = await response.text();
+    } catch (error) {
+      if (signal.aborted && isAbortError(error)) throw signal.reason;
+      throw error;
+    }
     let envelope: ApiEnvelope<T> | null = null;
     try {
       envelope = text ? (JSON.parse(text) as ApiEnvelope<T>) : null;

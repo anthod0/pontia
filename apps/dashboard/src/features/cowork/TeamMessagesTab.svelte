@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../api/errors'
   import { provideEnglish } from '$lib/i18n/context'
   import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon'
   import * as Item from '$lib/components/ui/item'
@@ -64,7 +65,7 @@
       removed.add(item.request_id)
       await summary.refresh()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       busy.delete(item.request_id)
     }

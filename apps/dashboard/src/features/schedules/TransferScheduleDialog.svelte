@@ -61,7 +61,7 @@
     {#if topics.hasNextPage}
       <Button variant="outline" disabled={topics.isFetchingNextPage} onclick={() => topics.fetchNextPage()}>{$t('common.loadMore')}</Button>
     {/if}
-    {#if error}<ErrorToast message={error.message} retry={bots.error ? () => bots.refetch() : topics.error ? () => topics.refetch() : undefined} />{/if}
+    {#if error}<ErrorToast message={error} retry={bots.error ? () => bots.refetch() : topics.error ? () => topics.refetch() : undefined} />{/if}
     <Dialog.Footer>
       <Button variant="outline" onclick={onclose}>{$t('common.cancel')}</Button>
       <Button disabled={!bot || transfer.isPending || (bot === task.delivery_target_id && (topic || null) === task.delivery_topic_id)} onclick={() => transfer.mutate()}>{$t('schedule.transfer')}</Button>

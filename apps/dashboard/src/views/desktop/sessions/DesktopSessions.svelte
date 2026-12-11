@@ -93,7 +93,7 @@
   </div>
 
   {#if overviewQuery.error}
-    <ErrorToast message={overviewQuery.error.message} retry={() => overviewQuery.refetch()} />
+    <ErrorToast message={overviewQuery.error} retry={() => overviewQuery.refetch()} />
   {/if}
 
   {#if overviewQuery.isPending}

@@ -1,5 +1,5 @@
+import { showCoworkError } from "./errorToast";
 import { tick } from "svelte";
-import { toast } from "svelte-sonner";
 import type { createChannelFeed } from "./channelFeed.svelte";
 import type { FeedChange } from "./teamSession.svelte";
 
@@ -35,7 +35,7 @@ export function channelViewport(
     try {
       await state.markRead(Number(row?.dataset.seq ?? 0), watermark);
     } catch (error) {
-      if (!signal.aborted) toast.error(String(error));
+      if (!signal.aborted) showCoworkError(error);
     }
   }
   async function refresh(change?: FeedChange, anchor?: string) {

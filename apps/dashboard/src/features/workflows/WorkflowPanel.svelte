@@ -21,7 +21,7 @@
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import XCircleIcon from 'phosphor-svelte/lib/XCircleIcon'
   import type { WorkflowDetailView, WorkflowListItemView, WorkflowNodeStatus, WorkflowNodeView, WorkflowState } from '../../api/types'
-  import { ApiError } from '../../api/errors'
+  import { ApiError, isAbortError } from '../../api/errors'
   import type { DeviceRuntime } from '../../device/runtime'
   import { dashboardClient } from '../../clients'
   import ClientIcon from '../../components/chat/ClientIcon.svelte'
@@ -177,6 +177,7 @@
       device.queryClient.setQueryData(['workflow', device.id, workflow.workflow_id], updated)
       onretry()
     } catch (cause) {
+      if (isAbortError(cause)) return
       const message = cause instanceof ApiError && cause.code === 'state_conflict'
         ? $t('workflows.stateConflict')
         : cause instanceof Error ? cause.message : String(cause)
@@ -195,7 +196,7 @@
       cancelOpen = false
       await Promise.all([detail.refetch(), Promise.resolve(onretry())])
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : String(cause), { duration: 6000 })
+      if (!isAbortError(cause)) toast.error(cause instanceof Error ? cause.message : String(cause), { duration: 6000 })
     } finally {
       pendingAction = null
     }

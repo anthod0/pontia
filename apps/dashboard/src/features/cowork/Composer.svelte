@@ -38,6 +38,8 @@
 </script>
 
 <script lang="ts">
+  import { isAbortError } from '../../api/errors'
+  import { showCoworkError } from './errorToast'
   import { MAX_FILE_BYTES, MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH } from "@pontia/cowork-contract/constants"
   import { observePromptWrap, promptLineClass } from '$lib/components/file-picker/promptLine'
   import { PREVIEW_TYPES } from '$lib/downloads/preview'
@@ -138,7 +140,7 @@
     } catch (cause) {
       if (!item.controller.signal.aborted) {
         item.error = String(cause)
-        toast.error(file.name + ': ' + item.error)
+        if (!isAbortError(cause)) toast.error(file.name + ': ' + item.error)
       }
     }
   }
@@ -159,7 +161,7 @@
 
   function discard(team: string, id: string) {
     void access.api.discardFile(team, id)
-      .catch(cause => toast.error(String(cause)))
+      .catch(showCoworkError)
   }
 
   function retryUpload(item: Attachment) {
@@ -335,7 +337,7 @@
       await refresh?.({ full: false, changedMessages: [], throughSeq: sentSeq })
     } catch (e) {
       if (editor.isDestroyed) attachments.forEach(removeFile)
-      toast.error(String(e))
+      showCoworkError(e)
     } finally {
       busy = false
       if (!editor.isDestroyed) editor.setEditable(true)

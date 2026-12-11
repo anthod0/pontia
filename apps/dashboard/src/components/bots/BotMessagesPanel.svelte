@@ -61,7 +61,7 @@
   </div>
   <Tabs.Content value="todo">
     {#if todos.error}
-      <ErrorToast message={todos.error.message} retry={() => todos.refetch()} />
+      <ErrorToast message={todos.error} retry={() => todos.refetch()} />
     {:else if todos.data}
       {#if todos.data.open.length}{#each todos.data.open as item (item.id)}{@render messageRow(item, 'todo')}{/each}
       {:else}<Empty.Root class="min-h-0 p-6"><Empty.Header>
@@ -79,7 +79,7 @@
   </Tabs.Content>
   <Tabs.Content value="bookmarks">
     {#if bookmarks.error}
-      <ErrorToast message={bookmarks.error.message} retry={() => bookmarks.refetch()} />
+      <ErrorToast message={bookmarks.error} retry={() => bookmarks.refetch()} />
     {:else if !items}<LoadingRows />
     {:else if items.length}
       {#each items as item (item.id)}{@render messageRow(item, 'bookmark')}{/each}

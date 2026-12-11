@@ -68,7 +68,7 @@
     onclick={() => browser.refreshAll()}><ArrowClockwiseIcon /></Button
   >{/snippet}
 {#if browser.browserLoadError}
-  <ErrorToast message={browser.browserLoadError.message} />
+  <ErrorToast message={browser.browserLoadError} />
   <Button onclick={() => browser.refreshAll()}>{$t('common.retry')}</Button>
 {:else if browser.browserLoading}
   <LoadingRows />
@@ -188,7 +188,7 @@
           ><EyeIcon /></button
         >
       </div>
-      {#if browser.entriesQuery.isError}<ErrorToast message={browser.entriesQuery.error.message} />
+      {#if browser.entriesQuery.isError}<ErrorToast message={browser.entriesQuery.error} />
         <Button onclick={() => browser.retryDirectory()}>{$t('common.retry')}</Button>
       {:else if browser.listing}
         {#each browser.listing.warnings as warning (warning)}<p>{warning}</p>{/each}

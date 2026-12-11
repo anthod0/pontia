@@ -147,7 +147,7 @@
         {client.name}
       {/snippet}
     </ResponsiveSelect>
-    {#if clients.isError}<ErrorToast message={clients.error.message} retry={() => clients.refetch()} />
+    {#if clients.isError}<ErrorToast message={clients.error} retry={() => clients.refetch()} />
     {:else if clients.data?.length === 0}<p class="text-sm text-muted-foreground">{$t('bots.noClients')}</p>{/if}
   </div>
   <div class="grid gap-2">

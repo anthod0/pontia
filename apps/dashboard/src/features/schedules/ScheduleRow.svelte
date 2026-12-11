@@ -155,7 +155,7 @@
       {/if}
     </p>
   {/if}
-  {#if actions.error}<ErrorToast message={actions.error.message} />{/if}
+  {#if actions.error}<ErrorToast message={actions.error} />{/if}
   {#if expanded}
     <div class="mt-4 space-y-4 text-sm">
       {#if abnormal}<p class="text-warning">{target} · {$t('schedule.warning')}</p>{/if}
@@ -180,7 +180,7 @@
       </p>
       <div>
         <h2 class="mb-2 font-medium">{$t('schedule.history')}</h2>
-        {#if runs.error}<ErrorToast message={runs.error.message} retry={() => runs.refetch()} />{/if}
+        {#if runs.error}<ErrorToast message={runs.error} retry={() => runs.refetch()} />{/if}
         {#each history as run (run.run_id)}
           {@const path = runPath(task, run)}
           {@const openLabel = run.workflow_id ? $t('workflows.openReference', { title }) : $t('schedule.open')}

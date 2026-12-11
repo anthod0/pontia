@@ -19,7 +19,7 @@
   import * as Collapsible from '$lib/components/ui/collapsible'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { toast } from 'svelte-sonner'
-  import { ApiError } from '../../api/errors'
+  import { ApiError, isAbortError } from '../../api/errors'
   import type { MemoryEdit, MemoryKind } from '../../api/types'
   import MemoryGraph from './MemoryGraph.svelte'
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
@@ -107,6 +107,7 @@
       }
       return true
     } catch (error) {
+      if (isAbortError(error)) return false
       toast.error(error instanceof ApiError && error.code === 'user_memory_limit' ? $t('memory.userMemoryLimit') : (error as Error).message)
       return false
     }

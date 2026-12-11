@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from '../errorToast'
   import MobileForumScreen from './MobileForumScreen.svelte'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { errorAlert, emptyState, messageSkeleton } from '../CoworkPresentation.svelte'
@@ -9,7 +10,6 @@
   import type { createTeamSession } from '../teamSession.svelte'
   import { createChannelFeed } from '../channelFeed.svelte'
   import { channelViewport } from '../channelViewport'
-  import { toast } from 'svelte-sonner'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
@@ -108,7 +108,7 @@
       if (send) await channelFeed.deliver(host, item, card)
       else await channelFeed.resolve(card, 'dismiss')
     } catch (cause) {
-      toast.error(String(cause))
+      showCoworkError(cause)
     } finally {
       await Promise.all([refresh(), access.summary.refresh()])
       busy = false

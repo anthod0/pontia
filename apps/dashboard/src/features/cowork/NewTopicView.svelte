@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
@@ -34,7 +35,7 @@
     if (!from || busy) return
     busy = true
     try { await create({ parent_message_id: from }) }
-    catch (cause) { toast.error(String(cause)) }
+    catch (cause) { showCoworkError(cause) }
     finally { busy = false }
   }
 </script>

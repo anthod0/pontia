@@ -1,3 +1,4 @@
+import { isAbortError } from "../api/errors";
 import { get } from "svelte/store";
 
 import type { DashboardStreamEvent } from "../api/types";
@@ -185,10 +186,12 @@ export function createEvents(device: DeviceRuntime) {
       if (streamGeneration === generation && started) scheduleReconnect(streamGeneration);
     } catch (error) {
       if (localController.signal.aborted || streamGeneration !== generation) return;
-      device.connection.lastConnectionError.set(
-        error instanceof Error ? error.message : String(error),
-      );
-      device.connection.sseStatus.set("error");
+      if (!isAbortError(error)) {
+        device.connection.lastConnectionError.set(
+          error instanceof Error ? error.message : String(error),
+        );
+        device.connection.sseStatus.set("error");
+      }
       scheduleReconnect(streamGeneration);
     } finally {
       clearIdleTimeout();

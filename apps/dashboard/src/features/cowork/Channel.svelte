@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import type { TeamPresence } from './presence.svelte'
   import type { Team, TeamSnapshot, ChannelSummary } from './types'
@@ -15,7 +16,6 @@
   import { onMount, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
-  import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import { useCowork } from './context'
   import InviteDialog from './InviteDialog.svelte'
@@ -105,7 +105,7 @@
       dismissed = true
       await access.summary.refresh()
     } catch (cause) {
-      toast.error(String(cause))
+      showCoworkError(cause)
     } finally {
       busy = false
     }

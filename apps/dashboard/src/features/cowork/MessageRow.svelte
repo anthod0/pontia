@@ -46,6 +46,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import type { createChannelFeed } from './channelFeed.svelte'
   import type { FeedChange } from './teamSession.svelte'
+  import { showCoworkError } from './errorToast'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import { useDashboardHost } from '../../device/hostContext'
@@ -84,11 +85,8 @@
       await operation()
       await Promise.all([refresh({ full: false, changedMessages }), access.summary.refresh()])
     } catch (e) {
-      toast.error(
-        e instanceof CoworkError && e.status === 409
-          ? 'The request has changed. Check the latest message.'
-          : String(e),
-      )
+      if (e instanceof CoworkError && e.status === 409) toast.error('The request has changed. Check the latest message.')
+      else showCoworkError(e)
       await Promise.all([refresh({ full: false, changedMessages }), access.summary.refresh()])
     } finally {
       busy = false

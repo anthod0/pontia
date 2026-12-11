@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import DevTeamEntry from "./DevTeamEntry.svelte"
   import { teamSummary, teamAvatar, countBadge, errorAlert, messageSkeleton, topicsSkeleton, composerSkeleton } from './CoworkPresentation.svelte'
@@ -95,7 +96,7 @@
     }).catch(cause => {
       if (controller.signal.aborted) return
       if (cause instanceof CoworkError && [403,404,410].includes(cause.status)) void goto(base, {replaceState: true})
-      else toast.error(String(cause))
+      else showCoworkError(cause)
     })
     return () => controller.abort()
   })
@@ -123,7 +124,7 @@
       }
       dialog = ''
     } catch (e) {
-      toast.error(String(e))
+      showCoworkError(e)
     } finally {
       busy = false
     }

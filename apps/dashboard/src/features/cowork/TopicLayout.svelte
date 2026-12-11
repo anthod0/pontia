@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { onMount, untrack, type Snippet } from 'svelte'
   import { toast } from 'svelte-sonner'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
@@ -42,7 +43,7 @@
       if (detail.topic.archived_at) await access.api.reopenTopic(team.id, detail.topic.id)
       else await access.api.archiveChannel(team.id, detail.topic.id)
       await reload()
-    } catch (cause) { toast.error(String(cause)) }
+    } catch (cause) { showCoworkError(cause) }
     finally { saving = false }
   }
   async function rename(event: SubmitEvent) {
@@ -52,14 +53,14 @@
       await access.api.editChannel(team.id, detail.topic.id, {name: name.trim()})
       renaming = false
       await reload()
-    } catch (cause) { toast.error(String(cause)) }
+    } catch (cause) { showCoworkError(cause) }
   }
   async function copyLink() {
     if (!detail) return
     try {
       await navigator.clipboard.writeText(new URL('/teams/' + team.slug + '/c/' + detail.topic.parent_channel_id + '/t/' + detail.topic.id, window.location.origin).href)
       toast.success('Copied')
-    } catch (cause) { toast.error(String(cause)) }
+    } catch (cause) { showCoworkError(cause) }
   }
 </script>
 

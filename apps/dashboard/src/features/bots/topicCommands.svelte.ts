@@ -1,3 +1,4 @@
+import { isAbortError } from "../../api/errors";
 import { tick } from "svelte";
 import { toast } from "svelte-sonner";
 import { copyText } from "$lib/copyText";
@@ -45,7 +46,7 @@ export function createTopicCommands(
         );
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error));
       return false;
     }
   }

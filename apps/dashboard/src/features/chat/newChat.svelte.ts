@@ -1,3 +1,4 @@
+import { isAbortError } from "../../api/errors";
 import { githubStar } from "$lib/githubStar.svelte";
 import { onDestroy, onMount, untrack } from "svelte";
 import { fromStore } from "svelte/store";
@@ -83,8 +84,10 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
   );
   const error = $derived(
     actionError ??
-      optionsQuery.error?.message ??
-      (workspaceQuery.error && !isTransientNetworkError(workspaceQuery.error.message)
+      (!isAbortError(optionsQuery.error) ? optionsQuery.error?.message : null) ??
+      (workspaceQuery.error &&
+      !isAbortError(workspaceQuery.error) &&
+      !isTransientNetworkError(workspaceQuery.error.message)
         ? workspaceQuery.error.message
         : null),
   );
@@ -168,10 +171,12 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
           ...(result.session.capabilities.topology === true ? { topology: true } : {}),
         }),
       ]).catch((error) => {
+        if (isAbortError(error)) return;
         actionError = error instanceof Error ? error.message : String(error);
       });
       return true;
     } catch (error) {
+      if (isAbortError(error)) return false;
       actionError = error instanceof Error ? error.message : String(error);
       failedStart = { prompt: initialPrompt, replaceEntry };
       return false;

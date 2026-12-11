@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { inviteUrl, copyInviteLink } from './inviteLink'
   import InviteDialog from './InviteDialog.svelte'
   import { humanAvatar } from './MembersPanel.svelte'
@@ -26,7 +27,6 @@
   import * as Tabs from '$lib/components/ui/tabs'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
-  import { toast } from 'svelte-sonner'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { Button } from '$lib/components/ui/button'
@@ -105,7 +105,7 @@
     try {
       await task()
     } catch (cause) {
-      toast.error(String(cause))
+      showCoworkError(cause)
     } finally {
       busy = false
     }

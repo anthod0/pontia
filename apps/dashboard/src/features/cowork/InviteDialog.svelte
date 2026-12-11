@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from './errorToast'
   import { inviteUrl, copyInviteLink } from './inviteLink'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -6,7 +7,6 @@
   import { Label } from '$lib/components/ui/label'
   import * as Dialog from '$lib/components/ui/dialog'
   import * as RadioGroup from '$lib/components/ui/radio-group'
-  import { toast } from 'svelte-sonner'
   import { useCowork } from './context'
   import type { Team } from './types'
   let {
@@ -45,7 +45,7 @@
         await onCreated(result.id, link)
       }
     } catch (error) {
-      toast.error(String(error))
+      showCoworkError(error)
     } finally {
       busy = false
     }

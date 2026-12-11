@@ -1,6 +1,5 @@
 import { createBookmarkActions } from "./botBookmarks";
-import { isAbortError } from "../../api/client";
-import { ApiError } from "../../api/errors";
+import { ApiError, isAbortError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
 import { page } from "$app/state";
 import { botTopicView, openBotView } from "./topicRoute";

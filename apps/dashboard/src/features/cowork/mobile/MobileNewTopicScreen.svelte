@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from '../errorToast'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
@@ -36,7 +37,7 @@
     if (!source || busy) return
     busy = true
     try { await create({ parent_message_id: source }) }
-    catch (cause) { toast.error(String(cause)) }
+    catch (cause) { showCoworkError(cause) }
     finally { busy = false }
   }
 </script>

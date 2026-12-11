@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showCoworkError } from '../errorToast'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import DevTeamEntry from "../DevTeamEntry.svelte"
   import { humanAvatar } from '../MembersPanel.svelte'
@@ -25,7 +26,6 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import { toast } from 'svelte-sonner'
   import { useCowork } from '../context'
   import { createTeamSession, inviteCode } from '../teamSession.svelte'
   import MobileTeamMessagesScreen from './MobileTeamMessagesScreen.svelte'
@@ -115,7 +115,7 @@
         stack.back(() => openChannel(channel.id, '# ' + channel.name))
       }
     } catch (cause) {
-      toast.error(String(cause))
+      showCoworkError(cause)
     } finally {
       busy = false
     }

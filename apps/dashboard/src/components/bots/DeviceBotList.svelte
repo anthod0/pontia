@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../api/errors'
   import { onDestroy } from 'svelte'
   import { useRailFlyout } from '../layout/railFlyout'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
@@ -90,7 +91,7 @@
       await directory.reload(bot.bot_id)
       toast.success($t('bots.reloadReady'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
+      if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }
   }
 </script>

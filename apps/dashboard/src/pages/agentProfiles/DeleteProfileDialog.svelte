@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../api/errors'
   import { t } from '$lib/i18n'
   import { toast } from 'svelte-sonner'
   import { useDeviceRuntime } from '../../device/context'
@@ -22,7 +23,7 @@
       await deleteProfile.mutateAsync(target.profile_id)
       ondeleted(target)
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : String(cause), { duration: 6000 })
+      if (!isAbortError(cause)) toast.error(cause instanceof Error ? cause.message : String(cause), { duration: 6000 })
     }
   }
 </script>

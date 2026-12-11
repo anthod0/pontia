@@ -1,3 +1,4 @@
+import { isAbortError } from "../../api/errors";
 import { SvelteMap } from "svelte/reactivity";
 import { toast } from "svelte-sonner";
 import { translate } from "$lib/i18n";
@@ -65,7 +66,8 @@ export function createBookmarkActions(
           },
         });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
+      if (!isAbortError(error))
+        toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 });
     }
   }
 

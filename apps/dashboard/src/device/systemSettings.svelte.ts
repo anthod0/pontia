@@ -1,4 +1,4 @@
-import { ApiError } from "../api/errors";
+import { ApiError, isAbortError } from "../api/errors";
 import type { createApi } from "../api/client";
 import { PersistedState, scopedKey } from "$lib/storage";
 
@@ -44,7 +44,7 @@ export class DeviceSystemSettings {
       if (!signal?.aborted && revision === this.revision)
         this.saved.current = settings.cowork.enabled ? "enabled" : "disabled";
     } catch (error) {
-      if (signal?.aborted || revision !== this.revision) return;
+      if (signal?.aborted || revision !== this.revision || isAbortError(error)) return;
       if (error instanceof ApiError && error.status === 404) this.saved.current = "unsupported";
       else this.failed = true;
     }

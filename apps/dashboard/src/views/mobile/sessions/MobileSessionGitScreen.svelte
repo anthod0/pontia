@@ -39,4 +39,4 @@
     })
   }}
 />
-{#if statusError}<ErrorToast message={statusError.message} retry={() => { statusError = undefined; void panel?.refresh() }} />{/if}
+{#if statusError}<ErrorToast message={statusError} retry={() => { statusError = undefined; void panel?.refresh() }} />{/if}

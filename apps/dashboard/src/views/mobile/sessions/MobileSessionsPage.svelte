@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAbortError } from '../../../api/errors'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { toast } from 'svelte-sonner'
@@ -54,7 +55,7 @@
     try {
       await action()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e), { duration: 6000 })
+      if (!isAbortError(e)) toast.error(e instanceof Error ? e.message : String(e), { duration: 6000 })
     }
   }
   async function save(title: string | null) {
@@ -78,7 +79,7 @@
     open={() => (workspaceOpen = true)}
   />
   <Tabs.Content value={scope} class="pb-16 text-base">
-    {#if sessions.query.error}<ErrorToast message={sessions.query.error.message} retry={() => sessions.query.refetch()} />{/if}
+    {#if sessions.query.error}<ErrorToast message={sessions.query.error} retry={() => sessions.query.refetch()} />{/if}
     {#each sessions.list as session, i (session.session_id)}
       {@const status = session.workspace_id ? $statuses[session.workspace_id] : undefined}
       {#if scope !== 'pinned' && session.pinned_at && i === 0}<h2 class="py-2 text-sm text-muted-foreground">

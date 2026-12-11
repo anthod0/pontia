@@ -68,7 +68,7 @@
       />
       <div class="min-h-0 flex-1 overflow-auto">
         {#if catalog.isPending}<LoadingRows compact />
-        {:else if catalog.isError && !catalog.data}<ErrorToast message={catalog.error.message} />
+        {:else if catalog.isError && !catalog.data}<ErrorToast message={catalog.error} />
           <button onclick={() => catalog.refetch()}>{$t('common.retry')}</button>
         {:else}
           {#each pickerRows(models, defaultModel, true, search) as row (row.key)}

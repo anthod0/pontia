@@ -304,7 +304,7 @@
           {#if emptyFailure}
             <Sidebar.MenuItem>
               <div class="px-2 py-1">
-                <ErrorToast message={refreshError.message} />
+                <ErrorToast message={refreshError} />
                 <Button variant="outline" size="sm" class="w-full" disabled={overviewQuery.isFetching}
                   aria-busy={overviewQuery.isFetching} onclick={() => retryEmptyList(refreshError!)}>
                   {#if overviewQuery.isFetching}

@@ -6,8 +6,7 @@ import type {
   BotSummary,
   BotWorkStatus,
 } from "../api/types";
-import { isAbortError } from "../api/client";
-import { ApiError } from "../api/errors";
+import { ApiError, isAbortError } from "../api/errors";
 import type { DeviceRuntime } from "../device/runtime";
 import {
   readCachedBotTimeline,
