@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.21] - 2026-12-12
+
+### Added
+
+- Save named secrets on a device and reference them in chat. Device settings let you reveal, copy, rotate, or delete individual secrets.
+- Review a detected secret before sending a Dashboard chat message. Cowork blocks detected secrets in messages and Topics.
+- Browse draft and sent images in a gallery.
+
+### Changed
+
+- Edit Bot instructions in a dedicated tab. Pinned Topics stay visible when their Bot is collapsed, and the sidebar no longer needs a separate control for pinning the whole Topic tree.
+- The Cloud homepage demo highlights messages opened in context, keeps the chat visible, and offers message actions in a dropdown menu.
+- The client usage refresh button animates while quota details load.
+
 ## [0.11.20] - 2026-12-11
 
 ### Added
@@ -1917,6 +1931,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.21]: https://github.com/anthod0/pontia/compare/v0.11.20...v0.11.21
 [0.11.20]: https://github.com/anthod0/pontia/compare/v0.11.19...v0.11.20
 [0.11.19]: https://github.com/anthod0/pontia/compare/v0.11.18...v0.11.19
 [0.11.18]: https://github.com/anthod0/pontia/compare/v0.11.17...v0.11.18
