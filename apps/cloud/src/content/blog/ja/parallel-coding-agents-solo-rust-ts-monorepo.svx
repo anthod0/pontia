@@ -1,0 +1,129 @@
+---
+title: "Rust と TypeScript のモノレポをひとりで育てた234日間。コーディングエージェントをどこまで並列に動かせるか"
+description: "24の Rust クレートを含むモノレポで、複数のエージェントに同時に変更を任せました。worktree の作り方、6時間で廃止した差分チェック、23日間で56回リリースしたときのバージョン管理を振り返ります。"
+published: "2026-12-12"
+cta:
+  title: "Helper を個別の worktree で動かす"
+  text: "ローカルのコーディング CLI はひとつの Lead Bot から操作できます。話題は Topic ごと、編集は worktree ごとに分け、共通の作業ルールは Memory と USER.md に置けます。"
+---
+
+2026年4月23日から12月12日までの234日間、私は [Pontia](https://github.com/anthod0/pontia) をひとりで開発してきました。ひとつのモノレポで、複数のコーディングエージェントに別々の変更を同時に任せています。ここで振り返るのは、モデルの性能より手前にある問題です。手元の CPU はひとつのマシンの分しかなく、最後に差分を読むのも私ひとりです。並列化が効いたのは、各エージェントが自分の変更を手元で検証し、互いの作業を止めずにマージできるようになってからでした。
+
+12月12日時点で Rust 側には24のクレートがあります。CLI の `pontia`、デーモンの `pontiad`、中継を担う `pontia-edge` のほか、SQLite ストレージ、トンネル、Bot、ワークフロー、スケジュール、5種類のクライアントアダプター（Pi、Codex、Claude Code、OpenCode、ACP）が入っています。`#[test]` と `#[tokio::test]` が付いた関数だけで2,462個あります。
+
+同じリポジトリで、SvelteKit アプリを2つ（`apps/dashboard`、`apps/cloud`）、Cloudflare Workers を2つ（`apps/cowork`、`apps/cron`）、同梱クライアント（`clients/pi`、`clients/claude`）も管理しています。配布物には npm インストーラーの `@pontia/cli` と、ネイティブランチャー `Pontia.app` を含むユニバーサル macOS パッケージがあります。
+
+## 自分の開発に Pontia を使い始めた前後の23日間
+
+11月20日に出した `v0.8.0` で、デバイスに常駐する Bot と、非同期で作業を続けられる Helper が入りました。それまでは私がターミナルのタブを行き来して指示を出していました。このリリースを境に、Pontia の開発そのものを Pontia 上で回すようになりました。
+
+Git 履歴と `CHANGELOG.md` から、切り替え前後を同じ日数で集計しました。
+
+| 期間 | 日付 | マージを除くコミット数 | リリース数 |
+| --- | --- | ---: | --- |
+| 導入前の23日間 | 10月28日〜11月19日 | 316 | 24（`v0.6.9`〜`v0.7.16`） |
+| 導入日からの23日間 | 11月20日〜12月12日 | 1,366 | 56（`v0.8.0`〜`v0.11.20`） |
+
+コミット数は4倍を超えました。ただ、11月下旬には設計の骨格が固まり、クレートを増やすときもフロントエンドを直すときも既存の実装を手本にできました。変更を小さく刻めるようになり、リリースも自動化済みでした。この数字だけで Bot の効果を切り出すことはできません。
+
+むしろ、4つも5つも同時に走らせると、普段の手順で詰まる箇所がはっきり見えます。チェックアウトの共有は競合に、重すぎるテストは CPU の取り合いに、大きな差分は私のレビュー待ちにつながりました。
+
+## worktree を分けて、最初の型チェックまでを短くする
+
+別のファイルを編集する場合でも、チェックアウトを共有すると、片方の `git add` がもう片方のコミットに影響します。パッケージマネージャーの作業先も、`.svelte-kit` の生成物も、Cargo のビルドロックも同じです。そこで、書き込みを行うエージェントごとに Git worktree とブランチをひとつずつ作っています。
+
+ただ、素の `git worktree add` で作った直後は、型チェックを始める前にまた `bun install` やビルドが必要です。この待ち時間を減らすために `scripts/create-workspace <name> [base]` を書きました。
+
+1. ブランチを作る前に `cp --reflink=always` を試します。コピーオンライト（CoW）が使える場合だけ、`$HOME/worktrees/pontia/<name>` に `agent/<name>` の worktree を作ります。対応していない環境で全ファイルをコピーすると、作成時間もディスク消費も変わるので、その場でエラーにします。
+2. インストール済みの `node_modules`、`apps/` や `clients/` 配下の `.svelte-kit` や `dist` などの生成物、`.env` と `.env.local` を reflink で複製します。コピー先で相対シンボリックリンク、`.bin` の起動スクリプト、パッケージのメタデータに残ったパスを直すところまでがセットです。
+3. 逆に、ローカルの `specs` や Docker E2E の認証情報は元のチェックアウトを参照するリンクにします。隣の `../pontia-docs` も worktree から同じ相対パスで読めるようにします。
+
+Cargo の `target/` はこのリストから外しました。初期にはこれも reflink で複製し、rustc が出す依存関係ファイル（`.d`）のパスまで書き換えていました。11月24日の `969f5824` で両方を削り、10分後の `3fc53654` で `scripts/remove-workspace` を追加しました。今は各 worktree が専用の Cargo キャッシュにビルドし、マージしたらキャッシュごと片付けます。
+
+新規 worktree で明示的に生成するものは `AGENTS.md` に書きました。Dashboard の WASM バインディングには `scripts/build-dashboard-wasm`、Cloud の Paraglide 翻訳には `apps/cloud` で `bun run paraglide-js compile --project ./project.inlang` を使います。
+
+### なぜ実装とレビューを別のエージェントに渡さないのか
+
+ひとつの変更は、コードを読むところから編集、対象モジュールのチェックとテスト、差分の見直し、ローカルコミットまで同じ Helper に任せます。途中で担当を分けると、コンパイラのどの制約でこのシグネチャにしたのか、なぜこのテスト用データは触らずに済んだのか、といった経緯をもう一度説明することになります。実装役とレビュー役の間を差分が往復するたびに、その時間がかかります。
+
+作業中に `main` を取り込むよう指示するのもやめました。読んだばかりのコードが変わり、書きかけの状態で競合解消まで引き受けることになるからです。開始時点のコミットを土台に最後まで作業し、できあがった変更を取り込むときに一度だけ `main` と合わせます。
+
+## 差分からチェックを自動選択する仕組みを6時間で消した理由
+
+12月5日の `83d67cd4` で `scripts/check-changed.py` と `just check-changed` を追加しました。`main` との差分を調べ、変更パスを `check-rust`、`check-dashboard`、`check-cloud`、`check-clients` などのグループに振り分ける仕組みです。
+
+困ったのは、`crates/` の下を1行直しただけでも `check-rust` に振り分けられることでした。裏で走るのは `cargo test --workspace` です。5つの Helper がそれぞれ24クレート、2,462個のテスト関数を対象にビルドとテストを始めると、CPU が埋まり、全員の結果が遅れます。粒度を細かくすれば、今度はモジュール間の依存関係が変わるたびにパスのパターンを保守する必要が出てきます。`crates/pontia-bot` を編集した Helper は、自分がどのクレートを触ったかすでに知っています。
+
+6時間後、日付が12月6日に変わったところでこのスクリプトとレシピを削除しました（`0e7af6ae`）。その3分後の `552933ec` で、クレート、アプリ、クライアントを指定して呼べるレシピを `justfile` と `AGENTS.md` にまとめました。
+
+```text
+just check-crate <crate>
+just clippy-crate <crate>
+just test-crate <crate>
+just check-dashboard
+just check-cloud
+just check-cowork
+just check-cron
+just check-pi-client
+just check-claude-client
+just check-shared-client
+just check-npm-cli
+```
+
+ふだんは触ったモジュールの結果をすぐ受け取れます。ワークスペース全体のチェックや Docker E2E は、広範囲の変更を統合したあとやリリース前に回します。
+
+## 23日間で56回リリースしても、作業ブランチと競合しないようにする
+
+数時間おきに `Cargo.toml` と十数個の `package.json` のバージョンを書き換えていたら、機能とは無関係な競合解消に時間を取られます。そこで製品のバージョンを持つ場所を、リポジトリ直下の `VERSION` に絞りました。
+
+- Rust 側は `crates/pontia-version` が `include_str!("../../../VERSION")` でコンパイル時に値を読みます。
+- Git 上のマニフェストでは、配布用のバージョン欄を `"0.0.0"` に固定します。`Cargo.toml`、`apps/*/package.json`、`clients/*/package.json`、`npm/cli*/package.json` に加え、`@pontia/cli` が各プラットフォーム向けパッケージを参照する `optionalDependencies` も対象です。
+- `scripts/release-version.py check` で `VERSION` が正しい SemVer か、固定値が書き換わっていないかを検査します。実際のバージョンを npm に渡すのは CI で梱包するときです。`materialize-npm` が配布用にステージングしたパッケージにだけ書き込みます。
+
+リリース時に私が `main` で更新するのは `VERSION` と `CHANGELOG.md` の2ファイルです。バージョンの検証と自動テストを通して1コミットにまとめ、タグは作らず `main` を push します。このバージョン更新だけのコミットでは Docker E2E を省きます。
+
+`VERSION` の変更を受け取った `.github/workflows/release.yml` は、固定値と変更履歴の該当セクションを確認し、Rust の4ターゲット、ローカル Dashboard、ユニバーサル macOS インストーラーをビルドします。`.pkg` に入る C 製ランチャー（`scripts/macos-pkg/launcher.c`）の起動先は `/Library/Pontia/activate --dashboard` です。その後の署名、GitHub Releases と R2 へのアップロード、Trusted Publishing による npm 公開、リモート D1 のマイグレーション、Cloudflare 上の Dashboard と Workers のデプロイ、オンラインの Edge への通知も CI に任せています。
+
+機能ブランチではまず `VERSION` も `CHANGELOG.md` も触りません。Helper が実装を続けている間に、私は別の変更をリリースできます。
+
+## マージしたら、ビルドキャッシュまで片付ける
+
+1コミットで完結する修正は `main` の先頭に rebase して取り込みます。`git log` を上から読むだけで、小さな修正を順に追えます。ひとつの機能が複数のコミットに分かれている場合は `--no-ff` でマージします。たとえば履歴の `Merge branch 'agent/topic-inline-pin'` や `Merge scheduled workflows` がその境目です。あとで機能単位の差分を調べるときも、まとめて revert するときも、この境目を使えます。
+
+取り込み直後に実行するのが `scripts/remove-workspace <name>` です。通常の実行では、未コミットの変更や `main` に入っていないコミットがあれば止まります（明示的に `--force` を渡す場合を除きます）。Cargo のビルド先は `CACHEDIR.TAG` を確認し、ロックファイルにノンブロッキングの `flock` を取ります。ビルド中のディレクトリを消さずに済み、使い終わった worktree、専用キャッシュ、ローカルの `agent/<name>` ブランチは一緒に片付きます。後回しにすると、古い worktree だけで数十 GB が埋まります。
+
+### 作業ディレクトリと同じように会話も分ける
+
+無関係な仕事をひとつの長いチャットに足し続けると、トークン上限に届くより早く、前の仕事の話が次の判断に混ざります。私は常駐する Lead [Bot](/docs/bots) をひとつ置き、独立した仕事は別々の Topic に分けています。Topic ごとに Session があり、具体的な編集は新しい [Helper](/docs/bots/helpers) が専用の worktree で引き受けます。
+
+どのプロジェクトでも共通する好みや作業習慣は、デバイス単位の [Memory](/docs/memory) と `USER.md` に残します。そのリポジトリで守る制約やチェック手順、現在の SQL スキーマ（`docs/database/control-plane.md` と `docs/database/cloud.md`）は Git に置きます。こうすると、新しい Helper に古いスタックトレースまで読ませずに、今回も必要な前提だけを渡せます。
+
+## 並列化を見送る三つの場面
+
+### 複数クレートの前提を変えるとき
+
+`pontia-core` の共有ドメイン型や `pontia-storage-sqlite` のストレージ契約を変えると、`pontia-application`、`pontia-http`、`pontiad` にも影響が及びます。アプリケーションの責務の境界を動かす場合も同じです。別々の worktree でテストが通っても、それぞれが違う前提で書かれていれば、マージ後の動作は食い違います。こうした変更はひとつのブランチで進め、新しい契約が `main` に入るまで、同じ箇所に依存する編集を待たせます。
+
+### 画面に出して初めて分かるとき
+
+`svelte-check`、`oxlint`、単体テストがすべて通っても、ドロップダウンの下端が切れたり、スマホ幅でヘッダーが詰まったりします。ダークモードのコントラストやボタンの位置ずれも残ります。見た目に関わる変更だけは、リリース前に実ブラウザで開くか、スクリーンショットで確認しています。
+
+### 何を削るか決めるとき
+
+エージェントに設計を任せると、抽象化、オプションのフラグ、フォールバック、互換用の処理が増えがちです。追加したばかりの `check-changed.py` を6時間で消すか、置き換えたコードを今回の差分で削り切るか。どこまで作れば十分かを決める仕事は、今も私が引き受けています。
+
+## 私が AGENTS.md に残す5項目
+
+この運用は Pontia を使わないリポジトリにも持ち込めます。複数のエージェントに同時に書き込みを任せるなら、私なら次の5項目から始めます。
+
+1. 書き込みを行うエージェントごとに worktree を用意し、マージ直後に worktree、ローカルブランチ、専用ビルドキャッシュを片付けます。
+2. ひとつの変更は検証と差分の見直しまで同じエージェントに任せます。作業中に `main` の pull や rebase を挟まず、統合はコミット後に行います。
+3. クレート、アプリ、パッケージごとに実行できるチェックを定義します。各編集で走らせる範囲は明示し、全体の検証は統合時とリリース時に回します。
+4. 製品バージョンは `VERSION` に集約し、Git 上のマニフェストには `0.0.0` を置きます。配布用の値は CI で梱包するときに書き込みます。
+5. 実装を置き換えたら、旧コードは同じ差分で削除します。フォールバックや互換層を残さずに済む範囲を決め、新規 worktree で生成するファイルと、現在のスキーマを確認できる場所を明記します。
+
+## 関連記事とドキュメント
+
+- [ひとつの Claude Code セッションから ADE へ](/blog/why-you-need-an-ade)
+- [並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)
+- [Bot](/docs/bots)、[Helper の並列実行](/docs/bots/helpers)、[Workspace](/docs/workspaces)、[Memory と USER.md](/docs/memory)
