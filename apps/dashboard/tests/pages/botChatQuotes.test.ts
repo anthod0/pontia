@@ -292,18 +292,27 @@ test("keeps both bubbles mounted across a serial POST and an early stream confir
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findByText("certificate");
   const bubbles = [];
-  for (const body of ["first send", "second send"]) {
+  for (const [body, status] of [
+    ["first send", "Sending"],
+    ["second send", "queued"],
+  ]) {
     await typeReply(body);
     await fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const bubble = (await screen.findByText(body)).closest<HTMLElement>("[data-bot-entry-id]")!;
     expect(bubble.querySelector('[aria-busy="true"]')).toBeTruthy();
     expect(within(bubble).queryByRole("button", { name: "Message actions" })).toBeNull();
+    const meta = bubble.querySelector<HTMLElement>("[data-bot-message-meta]")!;
+    expect(meta).toHaveTextContent(status);
+    expect(meta.querySelector("time")).toBeNull();
     bubbles.push(bubble);
   }
   expect(send).toHaveBeenCalledTimes(1);
   const one = message(2, "user_input", "first send");
   vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "message", message: one });
   await waitFor(() => expect(bubbles[0]).toHaveAttribute("data-bot-entry-id", one.id));
+  const meta = bubbles[0].querySelector<HTMLElement>("[data-bot-message-meta]")!;
+  expect(meta.querySelector("time")).toHaveAttribute("datetime", one.created_at);
+  expect(meta).not.toHaveTextContent("Sending");
   first.resolve(one);
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   const two = message(3, "user_input", "second send");
@@ -1686,12 +1695,20 @@ test("keeps a mobile topic row mounted when the topic snapshot confirms it first
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
   const row = (await screen.findByText("topic send")).closest<HTMLElement>("[data-bot-entry-id]")!;
   expect(row.querySelector('[aria-busy="true"]')).toBeTruthy();
+  await waitFor(() => expect(within(row).getByRole("img", { name: "Sending" })).toBeVisible());
+  expect(row.querySelector("[data-bot-message-meta] time")).toBeNull();
+  expect(within(row).queryByRole("button", { name: "Message actions" })).toBeNull();
   entries.push(server);
   vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "changed" });
   await waitFor(() => expect(row).toHaveAttribute("data-bot-entry-id", server.id));
   post.resolve(server);
   await waitFor(() =>
     expect(within(row).getByRole("button", { name: "Message actions" })).toBeVisible(),
+  );
+  expect(within(row).queryByRole("img", { name: "Sending" })).toBeNull();
+  expect(row.querySelector("[data-bot-message-meta] time")).toHaveAttribute(
+    "datetime",
+    server.created_at,
   );
   expect(screen.getAllByText("topic send")).toHaveLength(1);
 });

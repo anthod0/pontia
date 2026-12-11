@@ -8,6 +8,7 @@
   import SentSecrets from '../chat/SentSecrets.svelte'
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import CircleIcon from 'phosphor-svelte/lib/CircleIcon'
   import { botBubbleClass, highlightableClass, userBubbleClass } from './messageBubble'
   import CoworkRequestCard from './CoworkRequestCard.svelte'
   import { isCoworkPrompt } from '$lib/coworkRequest'
@@ -60,25 +61,42 @@
   )
   const local = $derived(entry.id.startsWith("local:"))
   const pending = $derived(local && entry.status !== "failed")
+  const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
 </script>
 
 <!-- A long press on touch selects text, so touch rows always show this button.
-     With a mouse it appears while its message is hovered or keyboard-focused, and while its menu is open. -->
+     With a mouse it appears while its message is hovered or keyboard-focused, and while its menu is open.
+     On desktop a pending message keeps the button's space so the row does not move once the message is saved. -->
 {#snippet menuButton(id: string)}
-  {#if !pending}
   <Button
     variant="ghost"
     size="icon-sm"
     aria-haspopup="menu"
     aria-label={$t('bots.messageActions')}
-    class="shrink-0 self-end text-muted-foreground [.mobile-shell_&]:size-11 [.mobile-shell_&]:opacity-100 opacity-0 transition-opacity focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100 group-hover/entry:opacity-100 group-has-focus-visible/entry:opacity-100"
+    inert={pending}
+    aria-hidden={pending}
+    class={[
+      'shrink-0 self-end text-muted-foreground [.mobile-shell_&]:size-11 [.mobile-shell_&]:opacity-100 opacity-0 transition-opacity focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100 group-hover/entry:opacity-100 group-has-focus-visible/entry:opacity-100',
+      pending && 'invisible',
+    ]}
     onclick={(event: MouseEvent) => onmenu(id, event)}
   >
     <DotsThreeVerticalIcon weight="bold" />
   </Button>
-  {/if}
+{/snippet}
+
+<!-- Mobile shows a pending message's state in the menu button's slot. -->
+{#snippet pendingMark()}
+  <span
+    role="img"
+    aria-label={$t(pendingLabel)}
+    title={$t(pendingLabel)}
+    class="inline-flex size-11 shrink-0 items-center justify-center self-end text-muted-foreground/40"
+  >
+    <CircleIcon class="size-3" />
+  </span>
 {/snippet}
 
 {#snippet todoButton()}
@@ -234,7 +252,6 @@
         <p class="break-words text-xs text-destructive">{entry.failure.summary}</p>
       {/if}
     {/if}
-    {#if pending}<p class="text-end text-xs text-muted-foreground">{$t(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')}</p>{/if}
     <div
       class={[
         '-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground',
@@ -246,11 +263,12 @@
         {@render todoButton()}
       {/if}
       {#if entry.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" /><span class="sr-only">{$t('bots.bookmarked')}</span>{/if}
-      <MessageTime value={entry.created_at} />
+      {#if !pending}<MessageTime value={entry.created_at} />
+      {:else if !mobile}<span class="px-1">{$t(pendingLabel)}</span>{/if}
       {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
           {#if topic.id !== entry.root_topic?.id}<BotTopicTag botId={chat.botId} {topic} message={entry.id} />{/if}
         {/each}{/if}
-      {#if mobile}{@render menuButton(entry.id)}{/if}
+      {#if mobile}{#if pending}{@render pendingMark()}{:else}{@render menuButton(entry.id)}{/if}{/if}
     </div>
     {#if entry.root_topic && chat.view.mode === 'stream'}
       <div class={['flex', entry.kind === 'user_input' && 'justify-end']}>
