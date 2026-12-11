@@ -2,8 +2,8 @@ export interface SourceHeader {
   /** The header line exactly as it appears in the message. */
   line: string;
   type: string;
-  /** Attributes other than `type`, in header order. */
-  attributes: [string, string][];
+  senderBotId: string | null;
+  senderName: string | null;
 }
 
 /** Parses the self-closing `<source ... />` line that opens an injected message. */
@@ -15,8 +15,10 @@ export function parseSourceHeader(text: string): SourceHeader | null {
   const element = xml.documentElement;
   if (xml.childNodes.length !== 1 || element.tagName !== "source" || element.hasChildNodes())
     return null;
-  const attributes = [...element.attributes]
-    .filter((attribute) => attribute.name !== "type")
-    .map((attribute): [string, string] => [attribute.name, attribute.value]);
-  return { line, type: element.getAttribute("type") ?? "", attributes };
+  return {
+    line,
+    type: element.getAttribute("type") ?? "",
+    senderBotId: element.getAttribute("sender_bot_id"),
+    senderName: element.getAttribute("sender_name"),
+  };
 }

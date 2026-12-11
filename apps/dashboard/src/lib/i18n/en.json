@@ -1585,18 +1585,5 @@
   "sourceHeader.system": "System",
   "sourceHeader.schedule": "Schedule",
   "sourceHeader.dreaming": "Dreaming",
-  "sourceHeader.workflow": "Workflow",
-  "sourceHeader.showDetails": "Show source details",
-  "sourceHeader.hideDetails": "Hide source details",
-  "sourceHeader.details": "Source details",
-  "sourceHeader.field.sender_name": "Sender",
-  "sourceHeader.field.sender_bot_id": "Bot",
-  "sourceHeader.field.sender_topic_id": "Topic",
-  "sourceHeader.field.message_id": "Message",
-  "sourceHeader.field.thread_id": "Thread",
-  "sourceHeader.field.hop": "Hop",
-  "sourceHeader.field.reply": "Reply",
-  "sourceHeader.field.session_id": "Session",
-  "sourceHeader.field.helper_session_id": "Helper Session",
-  "sourceHeader.field.schedule_id": "Schedule"
+  "sourceHeader.workflow": "Workflow"
 }

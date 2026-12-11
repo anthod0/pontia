@@ -1585,18 +1585,5 @@
   "sourceHeader.system": "系统",
   "sourceHeader.schedule": "定时任务",
   "sourceHeader.dreaming": "Dreaming",
-  "sourceHeader.workflow": "工作流",
-  "sourceHeader.showDetails": "显示来源详情",
-  "sourceHeader.hideDetails": "隐藏来源详情",
-  "sourceHeader.details": "来源详情",
-  "sourceHeader.field.sender_name": "发送者",
-  "sourceHeader.field.sender_bot_id": "Bot",
-  "sourceHeader.field.sender_topic_id": "话题",
-  "sourceHeader.field.message_id": "消息",
-  "sourceHeader.field.thread_id": "消息串",
-  "sourceHeader.field.hop": "跳数",
-  "sourceHeader.field.reply": "回复",
-  "sourceHeader.field.session_id": "会话",
-  "sourceHeader.field.helper_session_id": "Helper 会话",
-  "sourceHeader.field.schedule_id": "定时任务"
+  "sourceHeader.workflow": "工作流"
 }

@@ -1585,18 +1585,5 @@
   "sourceHeader.system": "システム",
   "sourceHeader.schedule": "スケジュール",
   "sourceHeader.dreaming": "Dreaming",
-  "sourceHeader.workflow": "ワークフロー",
-  "sourceHeader.showDetails": "送信元の詳細を表示",
-  "sourceHeader.hideDetails": "送信元の詳細を隠す",
-  "sourceHeader.details": "送信元の詳細",
-  "sourceHeader.field.sender_name": "送信者",
-  "sourceHeader.field.sender_bot_id": "Bot",
-  "sourceHeader.field.sender_topic_id": "トピック",
-  "sourceHeader.field.message_id": "メッセージ",
-  "sourceHeader.field.thread_id": "スレッド",
-  "sourceHeader.field.hop": "ホップ",
-  "sourceHeader.field.reply": "返信",
-  "sourceHeader.field.session_id": "セッション",
-  "sourceHeader.field.helper_session_id": "ヘルパーのセッション",
-  "sourceHeader.field.schedule_id": "スケジュール"
+  "sourceHeader.workflow": "ワークフロー"
 }

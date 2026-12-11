@@ -1,15 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import SessionConversation from "../src/lib/components/session-chat/SessionConversation.svelte";
-import type { Schedule, SessionView } from "../src/api/types";
-import { ApiError } from "../src/api/errors";
 import { testDevice } from "./deviceFixture";
-
-const navigate = vi.hoisted(() => vi.fn());
-vi.mock("$lib/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/navigation")>()),
-  navigate,
-}));
 
 const writeText = vi.fn(async () => undefined);
 
@@ -28,30 +20,10 @@ beforeEach(() => {
       reasoning_effort: null,
     },
   ]);
-  const missing = () => Promise.reject(new ApiError("not found", "not_found", 404));
-  vi.spyOn(testDevice.api, "getSession").mockImplementation((id) =>
-    id === "sess_01JFB3HELPER"
-      ? Promise.resolve({
-          session_id: id,
-          client_type: "pi",
-          title: "Changelog draft",
-        } as SessionView)
-      : missing(),
-  );
-  vi.spyOn(testDevice.api, "getSchedule").mockImplementation((id) =>
-    id === "sch_01JF8NIGHTLY"
-      ? Promise.resolve({ workflow: { title: "Nightly repo digest" } } as Schedule)
-      : missing(),
-  );
-  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
-    topics: [{ id: "top_01JF9MCIWATCH", title: "ci-watch" }] as never,
-    next_before: null,
-  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  navigate.mockReset();
   writeText.mockClear();
 });
 
@@ -76,114 +48,43 @@ function renderUser(content: string) {
   });
 }
 
-const row = (container: HTMLElement) =>
-  container.querySelector<HTMLElement>("[data-source-header-row]");
-const toggle = () => screen.queryByTitle("Show source details");
-
 test.each([
-  ["user", src("user", { message_id: "msg_01JFB2K8Q3W7" }), "You", true],
-  ["bot instruction", src("bot"), "Bot", false],
-  ["bot peer from a Topic", peer, "Scout Prime", true],
+  ["user", src("user", { message_id: "msg_01JFB2K8Q3W7" }), "You"],
+  ["bot instruction", src("bot"), "Bot"],
+  ["bot peer from a Topic", peer, "Scout Prime"],
   [
     "bot peer from Main",
     src("bot", { sender_bot_id: "bot_01JF9P2LEDGER", sender_name: "Ledger", hop: "2/6" }),
     "Ledger",
-    true,
   ],
-  ["unknown Bot without name", src("bot", { sender_bot_id: "missing" }), "Bot", true],
-  ["sender name alone", src("bot", { sender_name: "Scout" }), "Bot", true],
-  ["helper", src("helper", { session_id: "sess_01JFB3HELPER" }), "Helper", true],
-  ["unresolved helper", src("helper", { session_id: "sess_01JFB9Q0ZK4M" }), "Helper", true],
-  ["system notice", src("system_notification"), "System", false],
+  ["unknown Bot without name", src("bot", { sender_bot_id: "missing" }), "Bot"],
+  ["sender name alone", src("bot", { sender_name: "Scout" }), "Scout"],
+  ["helper", src("helper", { session_id: "sess_01JFB3HELPER" }), "Helper"],
+  ["unresolved helper", src("helper", { session_id: "sess_01JFB9Q0ZK4M" }), "Helper"],
+  ["system notice", src("system_notification"), "System"],
   [
     "Helper system notice",
     src("system_notification", { helper_session_id: "sess_01JFB3HELPER" }),
     "System",
-    true,
   ],
-  ["schedule", src("schedule", { schedule_id: "sch_01JF8NIGHTLY" }), "Schedule", true],
-  ["dreaming", src("dreaming", { session_id: "sess_01JFD1DREAM" }), "Dreaming", true],
-  ["workflow", src("workflow"), "Workflow", false],
-])("shows the %s source above the message card", async (_, header, label, expandable) => {
+  ["schedule", src("schedule", { schedule_id: "sch_01JF8NIGHTLY" }), "Schedule"],
+  ["dreaming", src("dreaming", { session_id: "sess_01JFD1DREAM" }), "Dreaming"],
+  ["workflow", src("workflow"), "Workflow"],
+])("shows the %s source above the message card", async (_, header, label) => {
   const { container } = renderUser(header + "Body **text**");
+  const badge = container.querySelector<HTMLElement>("[data-source-header]")!;
   await waitFor(() =>
-    expect(row(container)?.textContent?.replace(/\s+/g, "")).toBe(label.replace(/\s+/g, "")),
+    expect(badge.textContent?.replace(/\s+/g, "")).toBe(label.replace(/\s+/g, "")),
   );
   const card = screen.getByText(/^Body/).closest('[data-chat-role="user"] > *')!;
   expect(card.textContent).not.toContain("<source");
-  expect(card.contains(row(container))).toBe(false);
-  expect(
-    row(container)!.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(row(container)?.tagName).toBe(expandable ? "BUTTON" : "SPAN");
-  expect(row(container)?.querySelector("path.shell") !== null).toBe(label === "Scout Prime");
+  expect(card.contains(badge)).toBe(false);
+  expect(badge.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(badge.closest("button")).toBeNull();
+  expect(badge.querySelector("button, a")).toBeNull();
+  expect(badge.querySelector("svg")).toBeInTheDocument();
+  expect(badge.querySelector("path.shell") !== null).toBe(label === "Scout Prime");
   expect(screen.queryByRole("region", { name: "Source details" })).toBeNull();
-});
-
-test.each([
-  [
-    "helper",
-    src("helper", { session_id: "sess_01JFB3HELPER" }),
-    "Changelog draft",
-    "/chat/sess_01JFB3HELPER",
-  ],
-  [
-    "unresolved helper",
-    src("helper", { session_id: "sess_01JFB9Q0ZK4M" }),
-    "sess_01JFB9Q0ZK4M",
-    "/chat/sess_01JFB9Q0ZK4M",
-  ],
-  [
-    "dreaming",
-    src("dreaming", { session_id: "sess_01JFD1DREAM" }),
-    "sess_01JFD1DREAM",
-    "/chat/sess_01JFD1DREAM",
-  ],
-  [
-    "Helper notice",
-    src("system_notification", { helper_session_id: "sess_01JFB3HELPER" }),
-    "Changelog draft",
-    "/chat/sess_01JFB3HELPER",
-  ],
-])("opens the %s source Session", async (_, header, name, path) => {
-  renderUser(header + "Body");
-  expect(screen.queryByRole("link")).toBeNull();
-  await fireEvent.click(toggle()!);
-  const link = await screen.findByRole("link", { name });
-  expect(link).toHaveAttribute("href", expect.stringContaining(path));
-  await fireEvent.click(link);
-  expect(navigate).toHaveBeenCalledWith(path);
-});
-
-test("opens the source Schedule", async () => {
-  renderUser(src("schedule", { schedule_id: "sch_01JF8NIGHTLY" }) + "Digest");
-  expect(screen.queryByRole("link")).toBeNull();
-  await fireEvent.click(toggle()!);
-  const link = await screen.findByRole("link", { name: "Nightly repo digest" });
-  expect(link).toHaveAttribute("href", expect.stringContaining("/schedules?id=sch_01JF8NIGHTLY"));
-  await fireEvent.click(link);
-  expect(navigate).toHaveBeenCalledWith("/schedules", { id: "sch_01JF8NIGHTLY" });
-});
-
-test("expands peer source details with resolved names and copyable values", async () => {
-  const { container } = renderUser(peer + "CI is green.");
-  expect(container.querySelector("[data-source-header-details]")).toBeNull();
-  await fireEvent.click(toggle()!);
-  const details = screen.getByRole("region", { name: "Source details" });
-  const cells = [...details.children].map((cell) => cell.textContent?.trim());
-  const labels = cells.filter((_, index) => index % 3 === 0);
-  expect(labels).toEqual(["Bot", "Sender", "Topic", "Message", "Thread", "Hop", "Reply"]);
-  expect(within(details).getByText("Scout")).toBeVisible();
-  await waitFor(() => expect(within(details).getByText("ci-watch")).toBeVisible());
-  expect(within(details).getByText(/^pontia bot topic send/)).toBeVisible();
-  expect(screen.getByTitle("Hide source details")).toHaveAttribute("aria-expanded", "true");
-
-  await fireEvent.click(within(details).getByRole("button", { name: "Copy Thread" }));
-  expect(writeText).toHaveBeenCalledWith("thr_01JFC0ZQ4P2C");
-  expect(await within(details).findByRole("button", { name: "Copied" })).toBeVisible();
-
-  await fireEvent.click(screen.getByTitle("Hide source details"));
-  expect(container.querySelector("[data-source-header-details]")).toBeNull();
 });
 
 test("formats the body as Markdown and copies the full message with its source header", async () => {
