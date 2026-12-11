@@ -92,3 +92,8 @@ export function scanSecrets(text: string): SecretFinding[] {
   }
   return findings.sort((a, b) => a.range.start - b.range.start);
 }
+
+/** Rejects Cowork text before publication without exposing the matched value. */
+export function assertSecretFree(text: string): void {
+  if (scanSecrets(text).length) throw new Error("secret_detected");
+}

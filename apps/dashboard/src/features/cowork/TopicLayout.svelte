@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { assertSecretFree } from '@pontia/cowork-contract/secret-scan'
   import { showCoworkError } from './errorToast'
   import { onMount, untrack, type Snippet } from 'svelte'
   import { toast } from 'svelte-sonner'
@@ -50,6 +51,7 @@
     event.preventDefault()
     if (!detail) return
     try {
+      assertSecretFree(name)
       await access.api.editChannel(team.id, detail.topic.id, {name: name.trim()})
       renaming = false
       await reload()

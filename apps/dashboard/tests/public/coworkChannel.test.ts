@@ -121,3 +121,19 @@ test.each([
   ["default_changed", "Default bot changed"],
   ["channel_archived", "Channel archived"],
 ])("formats the %s closure", (reason, label) => expect(closeReason(reason)).toBe(label));
+
+test("edits and topic titles and opening posts are checked before the request", async () => {
+  const request = vi.fn();
+  const api = new CoworkApi(request);
+  const secret = "sk-" + "1234567890abcdef";
+  await expect(api.editMessage("team", "channel", "message", secret)).rejects.toThrow(
+    "secret_detected",
+  );
+  await expect(
+    api.createTopic("team", "channel", { name: "Review", body: secret, mentions: [] }),
+  ).rejects.toThrow("secret_detected");
+  await expect(
+    api.createTopic("team", "channel", { name: secret, parent_message_id: "message" }),
+  ).rejects.toThrow("secret_detected");
+  expect(request).not.toHaveBeenCalled();
+});

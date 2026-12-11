@@ -1,3 +1,4 @@
+import { assertSecretFree } from "@pontia/cowork-contract/secret-scan";
 import type { ChannelKind } from "@pontia/cowork-contract/enums";
 import { v7 } from "uuid";
 import { fail } from "../types";
@@ -122,6 +123,7 @@ export function updateChannel(
   if (channel.kind === "topic" && (!input.name || input.topic !== undefined)) fail("invalid_input");
   assertChannelManager(out.sql, userId, channel);
   if (channel.kind === "dm") fail("invalid_input");
+  if (channel.kind === "topic" && input.name) assertSecretFree(input.name);
   out.sql.exec(
     "UPDATE channels SET name=coalesce(?,name),topic=coalesce(?,topic) WHERE id=?",
     input.name ?? null,

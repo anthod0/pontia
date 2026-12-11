@@ -1,3 +1,4 @@
+import { assertSecretFree } from "@pontia/cowork-contract/secret-scan";
 import type { Bot } from "../../api/types";
 import type {
   AttachmentSummary,
@@ -104,11 +105,13 @@ export class CoworkApi {
       signal,
     });
   }
-  createTopic(
+  async createTopic(
     id: string,
     cid: string,
     input: { name: string } & (MessageInput | { parent_message_id: string }),
   ) {
+    assertSecretFree(input.name);
+    if ("body" in input) assertSecretFree(input.body);
     return this.request<TopicDetail & { self_trigger_requests?: SelfTriggerRequest[] }>(
       channel(id, cid) + "/topics",
       input,
@@ -135,7 +138,8 @@ export class CoworkApi {
       signal,
     });
   }
-  sendMessage(id: string, cid: string, body: MessageInput) {
+  async sendMessage(id: string, cid: string, body: MessageInput) {
+    assertSecretFree(body.body);
     return this.request<{
       id: string;
       seq: number;
@@ -144,7 +148,8 @@ export class CoworkApi {
       self_trigger_requests: SelfTriggerRequest[];
     }>(channel(id, cid) + "/messages", body);
   }
-  editMessage(id: string, cid: string, mid: string, body: string) {
+  async editMessage(id: string, cid: string, mid: string, body: string) {
+    assertSecretFree(body);
     return this.request<{ id: string; body: string; edit_version: number; edited_at: string }>(
       channel(id, cid) + "/messages/" + mid,
       { body },

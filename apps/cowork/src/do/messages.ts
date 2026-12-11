@@ -1,3 +1,4 @@
+import { assertSecretFree } from "@pontia/cowork-contract/secret-scan";
 import type { AttentionKind } from "@pontia/cowork-contract/enums";
 import { messageTopics } from "./topic-queries";
 import { refreshUnreadCount } from "./channels";
@@ -135,6 +136,7 @@ export function sendMessage(
   const sql = out.sql;
   const c = assertChannelAccess(sql, user, cid);
   if (c.kind === "forum") fail("invalid_input");
+  assertSecretFree(input.body);
   const sender = assertActiveMember(sql, user);
   if (
     input.reply_to &&
@@ -273,6 +275,7 @@ export function editMessage(out: Outbox, user: string, cid: string, mid: string,
   const m = mutableMessage(out.sql, user, cid, mid);
   if (m.sender_user_id !== user) fail("forbidden");
   if (m.deleted_at || m.kind !== "user") fail("invalid_state");
+  assertSecretFree(body);
   const preview = storedPreview(out.sql, mid, body);
   out.editAttentionPreview(mid, preview.slice(0, 140));
   const edited_at = new Date().toISOString();

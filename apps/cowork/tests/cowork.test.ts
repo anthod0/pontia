@@ -2331,3 +2331,26 @@ test("reading a topic preserves the parent visit and archiving its parent clears
   const item = await api("/inbox/" + sent.requests[0].request_id, owner);
   expect(item).toMatchObject({ status: "dismissed", close_reason: "channel_archived" });
 });
+
+test("secrets cannot be published in channels, DMs or topics", async () => {
+  const { base, msg, t } = await setupTeam();
+  const dm = await api(base + "/dms", owner, "POST", { peer_user_id: guest }, 201);
+  const secret = "sk-" + "1234567890abcdef";
+  const blocked = { error: "secret_detected" };
+  const topics = base + "/channels/" + t.channel_id + "/topics";
+  expect(await api(topics, owner, "POST", { name: secret, body: "Hello" }, 400)).toEqual(blocked);
+  expect(await api(topics, owner, "POST", { name: "Notes", body: secret }, 400)).toEqual(blocked);
+  const { topic } = await api(topics, owner, "POST", { name: "Notes", body: "Welcome" }, 201);
+  expect(await api(base + "/channels/" + topic.id, owner, "PATCH", { name: secret }, 400)).toEqual(
+    blocked,
+  );
+  for (const path of [msg, ...[dm, topic].map((c) => base + "/channels/" + c.id + "/messages")]) {
+    const sent = await api(path, owner, "POST", { body: "Hello" }, 201);
+    expect(await api(path, owner, "POST", { body: secret }, 400)).toEqual(blocked);
+    expect(await api(path, owner, "POST", { body: secret, reply_to: sent.id }, 400)).toEqual(
+      blocked,
+    );
+    expect(await api(path + "/" + sent.id, owner, "PATCH", { body: secret }, 400)).toEqual(blocked);
+    expect((await api(path, guest)).messages.at(-1)).toMatchObject({ id: sent.id, body: "Hello" });
+  }
+});

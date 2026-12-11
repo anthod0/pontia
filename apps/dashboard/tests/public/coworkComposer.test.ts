@@ -10,7 +10,7 @@ import * as hostContext from "../../src/device/hostContext";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function setup() {
+async function setup(dmPeerId?: string) {
   await setupRender();
   const cowork = vi.fn().mockResolvedValue({});
   const coworkUpload = vi.fn(
@@ -38,7 +38,8 @@ async function setup() {
     Composer,
     {
       teamId: "studio",
-      channelId: "general",
+      channelId: dmPeerId ?? "general",
+      dmPeerId,
       label: "general",
       members: { members: [], bots: [] },
       onlineUserIds: [],
@@ -203,3 +204,31 @@ test("pages between the images attached to a Cowork message", async () => {
   expect(screen.getByRole("dialog")).toHaveAccessibleName("first.png");
   expect(screen.getByRole("button", { name: "Previous image" })).toBeDisabled();
 });
+
+test.each([undefined, "peer"])(
+  "blocks secrets before sending and keeps the draft (DM peer: %s)",
+  async (peer) => {
+    const { cowork } = await setup(peer);
+    const { toast } = await import("svelte-sonner");
+    const warning = vi.spyOn(toast, "error");
+    const editor = screen.getByRole("textbox");
+    const send = screen.getByRole("button", { name: "Send" });
+    const user = userEvent.setup();
+    const secret = "sk-" + "1234567890abcdef";
+    await user.type(editor, secret);
+    await user.click(send);
+    expect(warning).toHaveBeenCalledWith("Secret detected. Remove it before sharing this text.");
+    expect(cowork).not.toHaveBeenCalled();
+    expect(editor).toHaveTextContent(secret);
+    await user.clear(editor);
+    await user.type(editor, "Ready for review");
+    await user.click(send);
+    expect(cowork).toHaveBeenCalledExactlyOnceWith(
+      "/teams/studio/channels/" + (peer ?? "general") + "/messages",
+      {
+        body: "Ready for review",
+        mentions: [],
+      },
+    );
+  },
+);

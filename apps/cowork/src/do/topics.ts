@@ -1,3 +1,4 @@
+import { assertSecretFree } from "@pontia/cowork-contract/secret-scan";
 import type { TopicStatus } from "@pontia/cowork-contract/dto";
 import { v7 } from "uuid";
 import type { WsServerEvent } from "@pontia/cowork-contract/ws";
@@ -49,6 +50,7 @@ export function createTopic(
   const sql = out.sql;
   const parent = assertChannelAccess(sql, user, cid);
   if (parent.kind !== "forum" && parent.kind !== "channel") fail("invalid_input");
+  assertSecretFree(input.name);
   const id = v7();
   let parentMessage: string | null = null;
   const opening = input.parent_message_id ?? v7();
