@@ -181,6 +181,7 @@ impl ConversationService {
             &format!("topic-created:{}", topic.id),
             format!(
                 "Topic created: {id}\nTitle: {:?}\n{source}\n\
+                 If any active helpers are working on this topic, use `pontia bot helper transfer` to move them to it.\n\
                  Only initiate contact with another Bot or topic when the user explicitly requests it or workspace rules require it.",
                 topic.title,
                 id = topic.id,
