@@ -113,6 +113,22 @@ pub async fn get_upload(
     empty(&body)?;
     Ok(response(run(app, move |service| service.get(&id)).await?))
 }
+pub async fn upload_image(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let (mime, bytes) = run(app, move |service| service.image(&id)).await?;
+    Ok((
+        [
+            ("content-type", mime),
+            ("cache-control", "private, no-store"),
+            ("x-content-type-options", "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 pub async fn append_upload(
     State(app): State<AppState>,
     Path(id): Path<String>,

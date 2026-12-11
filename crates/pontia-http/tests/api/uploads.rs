@@ -92,3 +92,33 @@ async fn upload_api_preserves_progress_and_reports_contract_errors() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(error["error"]["code"], "invalid_request");
 }
+
+#[tokio::test]
+async fn upload_image_requires_device_authentication_and_an_image() {
+    let app = TestApp::new().await;
+    let path = format!("/api/v1/uploads/{ID}/image");
+    let response = crate::common::http::router(app.state.clone())
+        .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    request(&app, "POST", CREATE, vec![], "").await;
+    request(
+        &app,
+        "PATCH",
+        &format!("/api/v1/uploads/{ID}?offset=0"),
+        b"abc".to_vec(),
+        "application/octet-stream",
+    )
+    .await;
+    request(
+        &app,
+        "POST",
+        &format!("/api/v1/uploads/{ID}/complete"),
+        vec![],
+        "",
+    )
+    .await;
+    let (status, _) = request(&app, "GET", &path, vec![], "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

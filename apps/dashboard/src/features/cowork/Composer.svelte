@@ -365,13 +365,15 @@
 }} />
 {#snippet tray()}
   {#if attachments.length}
-    <AttachmentTray>
-      {#each attachments as item (item.id)}
-        <AttachmentTile name={item.file.name} size={item.file.size} thumbnail={item.thumbnailUrl} failed={!!item.error} title={item.error} disabled={busy} onremove={() => removeFile(item)}>
-          <UploadOverlay name={item.file.name} status={item.error ? 'failed' : item.progress < 100 ? 'uploading' : 'complete'}
-            value={item.progress} disabled={busy} onretry={() => retryUpload(item)} />
-        </AttachmentTile>
-      {/each}
+    <AttachmentTray images={attachments.flatMap(item => item.thumbnailUrl ? [{ name: item.file.name, src: item.thumbnailUrl }] : [])}>
+      {#snippet children(preview)}
+        {#each attachments as item (item.id)}
+          <AttachmentTile name={item.file.name} size={item.file.size} thumbnail={item.thumbnailUrl} onpreview={preview} failed={!!item.error} title={item.error} disabled={busy} onremove={() => removeFile(item)}>
+            <UploadOverlay name={item.file.name} status={item.error ? 'failed' : item.progress < 100 ? 'uploading' : 'complete'}
+              value={item.progress} disabled={busy} onretry={() => retryUpload(item)} />
+          </AttachmentTile>
+        {/each}
+      {/snippet}
     </AttachmentTray>
   {/if}
 {/snippet}

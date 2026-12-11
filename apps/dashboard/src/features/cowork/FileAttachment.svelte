@@ -17,7 +17,7 @@
   import { useCowork } from './context'
   import type { AttachmentSummary } from './types'
 
-  let { teamId, file }: { teamId: string; file: AttachmentSummary } = $props()
+  let { teamId, file, preview }: { teamId: string; file: AttachmentSummary; preview: (id: string, url?: string) => void } = $props()
   const access = useCowork()
   const kind = $derived(fileKindOf(file.filename))
   const small = $derived(file.size_bytes <= FILE_PREVIEW_LIMIT)
@@ -75,7 +75,8 @@
     void access.downloadFile(teamId, file.id).catch(showErrorToast)
   }
   function openFile() {
-    if (small && (image || kind.text)) open = true
+    if (image) preview(file.id, url)
+    else if (small && kind.text) open = true
     else download()
   }
 </script>
@@ -95,7 +96,6 @@
     <Dialog.Title class="truncate pr-8">{file.filename}</Dialog.Title>
     <div class="min-h-0 overflow-auto">
       {#if error}<ErrorToast message={error} retry={() => attempt++} />
-      {:else if image && url}<img src={url} alt={file.filename} class="mx-auto max-h-[65dvh] object-contain" />
       {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
       {:else if language === 'markdown'}<MarkdownFilePreview content={content} />
       {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />

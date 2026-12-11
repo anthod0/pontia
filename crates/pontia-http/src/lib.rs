@@ -180,6 +180,7 @@ pub fn core_router(state: AppState) -> Router {
             post(api::read_session_messages),
         )
         .route("/api/v1/uploads", post(api::create_upload))
+        .route("/api/v1/uploads/{upload_id}/image", get(api::upload_image))
         .route(
             "/api/v1/uploads/{upload_id}",
             get(api::get_upload).patch(api::append_upload),

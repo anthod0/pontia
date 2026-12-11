@@ -19,7 +19,7 @@
 
   const t = useTranslator()
 
-  let { name, size, thumbnail, secret, failed = false, disabled = false, title, children, onremove }: {
+  let { name, size, thumbnail, secret, failed = false, disabled = false, title, children, onpreview, onremove }: {
     name: string
     size: number
     thumbnail?: string
@@ -28,6 +28,7 @@
     disabled?: boolean
     title?: string
     children?: Snippet
+    onpreview: (src: string) => void
     onremove: () => void
   } = $props()
   const kind = $derived(fileKindOf(name))
@@ -43,7 +44,9 @@
     {#if secret}
       <SecretChip {secret} {failed} />
     {:else if thumbnail}
-      <img src={thumbnail} alt={name} class="size-full object-cover" draggable="false" />
+      <button type="button" class="block size-full cursor-zoom-in rounded-item focus-visible:outline-ring focus-visible:-outline-offset-2" aria-label={$t('files.enlargeNamed', { name })} onclick={() => onpreview(thumbnail!)}>
+        <img src={thumbnail} alt={name} class="size-full object-cover" draggable="false" />
+      </button>
     {:else}
       {@const Icon = kind.icon}
       {@const ext = extension(name)}

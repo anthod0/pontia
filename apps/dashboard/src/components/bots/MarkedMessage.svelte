@@ -29,6 +29,7 @@
   import { currentLocale, t } from '$lib/i18n'
   import type { Bot, BotMessage } from '../../api/types'
   import CoworkRequestCard from './CoworkRequestCard.svelte'
+  import UploadedFiles, { uploadImageId } from '../chat/files/UploadedFiles.svelte'
   import SentSecrets from '../chat/SentSecrets.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
@@ -56,6 +57,8 @@
   const user = $derived(item.kind === 'user_input' ? parseUserInput(item.content) : null)
   const author = $derived(user ? $t('bots.you') : bot.name)
   const files = $derived(user?.files ?? attachedPaths(item.content).map(attachedFile))
+  const showUploadedImages = $derived(expanded && user?.files.some(uploadImageId))
+  const summaryFiles = $derived(showUploadedImages ? [] : files)
   const linkBase = $derived(fileLinkSession?.workspace ? fileLinkSession.workspace.replace(/\/+$/, '') + '/' : null)
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
   const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? 'bots.reopen' : 'bots.cancelTodo'))
@@ -144,9 +147,12 @@
         {/each}
       {/if}
     {/if}
-    {#if files.length || (showTopics && item.topics?.length)}
+    {#if showUploadedImages && user}
+      <UploadedFiles files={user.files} class="mt-1 ml-0" />
+    {/if}
+    {#if summaryFiles.length || (showTopics && item.topics?.length)}
       <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground touch-target:text-13">
-        {#each expanded ? files : files.slice(0,2) as file}<span class="inline-flex min-w-0 max-w-full items-center gap-1"><PaperclipIcon class="shrink-0"/><span class="truncate">{file.name}</span></span>{/each}
+        {#each expanded ? summaryFiles : summaryFiles.slice(0,2) as file}<span class="inline-flex min-w-0 max-w-full items-center gap-1"><PaperclipIcon class="shrink-0"/><span class="truncate">{file.name}</span></span>{/each}
         {#if !expanded && files.length > 2}<span>+{files.length - 2}</span>{/if}
         {#if showTopics}{#each item.topics ?? [] as topic}<BotTopicTag plain {topic} botId={bot.bot_id} message={item.id}/>{/each}{/if}
       </div>

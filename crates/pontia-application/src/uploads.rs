@@ -129,6 +129,54 @@ impl UploadService {
         load(&dir)
     }
 
+    pub fn image(&self, id: &str) -> Result<(&'static str, Vec<u8>)> {
+        const PREVIEW_LIMIT: u64 = 5 * 1024 * 1024;
+        let dir = self.locked(id)?;
+        let upload = load(&dir)?;
+        let extension = Path::new(&upload.name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !upload.completed
+            || !matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp")
+        {
+            return Err(UploadError::NotFound);
+        }
+        if upload.size > PREVIEW_LIMIT {
+            return Err(UploadError::TooLarge);
+        }
+        let files = directory(&dir, "files", false)?;
+        let file = open(&files, &upload.name, OFlags::RDONLY | OFlags::NONBLOCK)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.len() != upload.size {
+            return Err(UploadError::NotFound);
+        }
+        let mut bytes = Vec::with_capacity(upload.size as usize);
+        file.take(upload.size + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != upload.size
+            || format!("{:x}", Sha256::digest(&bytes)) != upload.sha256
+        {
+            return Err(UploadError::NotFound);
+        }
+        let format = image::guess_format(&bytes).map_err(|_| UploadError::NotFound)?;
+        if !matches!(
+            format,
+            image::ImageFormat::Png
+                | image::ImageFormat::Jpeg
+                | image::ImageFormat::Gif
+                | image::ImageFormat::WebP
+        ) {
+            return Err(UploadError::NotFound);
+        }
+        let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(64 << 20);
+        reader.limits(limits);
+        reader.decode().map_err(|_| UploadError::NotFound)?;
+        Ok((format.to_mime_type(), bytes))
+    }
+
     pub fn append(&self, id: &str, offset: u64, bytes: &[u8]) -> Result<Upload> {
         if bytes.len() > MAX_CHUNK_SIZE {
             return Err(UploadError::TooLarge);
@@ -301,6 +349,66 @@ thread_local! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_only_reads_completed_unmodified_raster_uploads() {
+        let root = tempfile::tempdir().unwrap();
+        let service = UploadService::new(root.path().into());
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(1, 1)
+            .write_to(&mut encoded, image::ImageFormat::Png)
+            .unwrap();
+        let png = encoded.get_ref().as_slice();
+        for (name, bytes, allowed) in [
+            ("chart.png", png, true),
+            ("sec_12345678.secret", png, false),
+            ("script.png", b"<svg/>".as_slice(), false),
+            ("truncated.png", &png[..16], false),
+        ] {
+            let id = Uuid::new_v4().to_string();
+            service
+                .create(
+                    &id,
+                    name.into(),
+                    bytes.len() as u64,
+                    format!("{:x}", Sha256::digest(bytes)),
+                )
+                .unwrap();
+            service.append(&id, 0, bytes).unwrap();
+            assert!(matches!(service.image(&id), Err(UploadError::NotFound)));
+            let upload = service.complete(&id).unwrap();
+            if allowed {
+                assert_eq!(service.image(&id).unwrap(), ("image/png", bytes.to_vec()));
+                let mut changed = bytes.to_vec();
+                *changed.last_mut().unwrap() ^= 1;
+                std::fs::write(upload.path.unwrap(), changed).unwrap();
+            }
+            assert!(matches!(service.image(&id), Err(UploadError::NotFound)));
+        }
+    }
+
+    #[test]
+    fn completed_images_over_the_preview_limit_are_rejected() {
+        let root = tempfile::tempdir().unwrap();
+        let service = UploadService::new(root.path().into());
+        let id = Uuid::new_v4().to_string();
+        let bytes = vec![0; 5 * 1024 * 1024 + 1];
+        service
+            .create(
+                &id,
+                "large.png".into(),
+                bytes.len() as u64,
+                format!("{:x}", Sha256::digest(&bytes)),
+            )
+            .unwrap();
+        for (index, chunk) in bytes.chunks(MAX_CHUNK_SIZE).enumerate() {
+            service
+                .append(&id, (index * MAX_CHUNK_SIZE) as u64, chunk)
+                .unwrap();
+        }
+        service.complete(&id).unwrap();
+        assert!(matches!(service.image(&id), Err(UploadError::TooLarge)));
+    }
 
     #[test]
     fn failed_record_sync_is_reconciled_before_returning_progress() {

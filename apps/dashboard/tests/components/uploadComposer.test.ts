@@ -1,5 +1,5 @@
 import { testDevice } from "../deviceFixture";
-import { createEvent, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { createEvent, fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
 import { get } from "svelte/store";
 import { afterEach, expect, test, vi } from "vitest";
 const toast = vi.hoisted(() => ({
@@ -363,4 +363,74 @@ test("reports a failed attachment cleanup in a persistent toast whose Retry acti
   await waitFor(async () => expect(await loadUploadRecords("composer-test", draftId)).toEqual([]));
   expect(onSubmit).toHaveBeenCalledOnce();
   expect(toast.dismiss).toHaveBeenCalledWith("composer-submit-error");
+});
+
+test("opens the clicked pending image and keeps removal independent of the gallery", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+  render(MessageComposer, { value: "", draftId: crypto.randomUUID(), onSubmit: vi.fn() });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Add", exact: true })).toBeEnabled(),
+  );
+  const files = ["first.png", "notes.txt", "second.png"].map(
+    (name) =>
+      new File(["bytes"], name, { type: name.endsWith(".png") ? "image/png" : "text/plain" }),
+  );
+  await fireEvent.paste(screen.getByRole("textbox"), { clipboardData: clipboard(files, []) });
+  await fireEvent.click(await screen.findByRole("button", { name: "Enlarge second.png" }));
+  const viewer = within(await screen.findByRole("dialog"));
+  expect(viewer.getByRole("heading", { name: "second.png", hidden: true })).toBeInTheDocument();
+  await fireEvent.click(viewer.getByRole("button", { name: "Previous image" }));
+  expect(viewer.getByRole("heading", { name: "first.png", hidden: true })).toBeInTheDocument();
+  await fireEvent.click(viewer.getByRole("button", { name: "Close", exact: true }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await fireEvent.click(screen.getByRole("button", { name: "Remove attachment second.png" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Enlarge second.png" })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "Enlarge first.png" })).toBeInTheDocument();
+});
+
+test("restores a completed image thumbnail from the device after reloading a draft", async () => {
+  const draftId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  await saveUploadRecord({
+    scope: "composer-test",
+    draft: draftId,
+    key: id,
+    uploadId: id,
+    name: "restored.png",
+    size: 3,
+    sha256: "a".repeat(64),
+  });
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith("/image")
+      ? new Response("png", { headers: { "Content-Type": "image/png" } })
+      : Response.json({
+          data: {
+            upload: {
+              upload_id: id,
+              name: "restored.png",
+              size: 3,
+              offset: 3,
+              completed: true,
+              path: "/device/restored.png",
+            },
+          },
+        }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const draft = testDevice.uploadDrafts.createUploadDraft(draftId);
+  try {
+    render(UploadAttachments, { draft });
+    await screen.findByRole("button", { name: "Enlarge restored.png" });
+    expect(fetch).toHaveBeenCalledWith(`/api/v1/uploads/${id}/image`, expect.anything());
+    expect(get(draft).items[0].status).toBe("complete");
+  } finally {
+    await draft.clear();
+    draft.destroy();
+  }
 });

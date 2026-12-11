@@ -87,7 +87,7 @@ pub use workspaces::{
 };
 
 mod uploads;
-pub use uploads::{append_upload, complete_upload, create_upload, get_upload};
+pub use uploads::{append_upload, complete_upload, create_upload, get_upload, upload_image};
 
 mod session_files;
 pub use session_files::path_file_content;

@@ -1,3 +1,5 @@
+import { FILE_PREVIEW_LIMIT, readPreview } from "../downloads/preview";
+import { isImagePath } from "../downloads/localFilePath";
 import { maskSecret } from "./secretMask";
 import type { SecretFile } from "./message";
 import { translate } from "$lib/i18n";
@@ -179,6 +181,25 @@ export function createUploadDrafts(device: DeviceRuntime) {
           });
         active(item, signal);
         item.upload = upload;
+        if (
+          !item.thumbnailUrl &&
+          !item.secret &&
+          upload.size <= FILE_PREVIEW_LIMIT &&
+          isImagePath(upload.name)
+        ) {
+          void device.uploads
+            .image(upload.upload_id, signal)
+            .then(readPreview)
+            .then((blob) => {
+              if (!blob || signal.aborted || !state.items.includes(item)) return;
+              item.thumbnailUrl = URL.createObjectURL(blob);
+              thumbnailUrls.add(item.thumbnailUrl);
+              emit();
+            })
+            .catch(() => {
+              /* A missing preview does not prevent sending the upload. */
+            });
+        }
         item.status = "complete";
         item.file = undefined;
       } catch (error) {

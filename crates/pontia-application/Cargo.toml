@@ -22,6 +22,7 @@ tracing = "0.1"
 uuid = { workspace = true, features = ["v7", "serde"] }
 sha2 = "0.10"
 rustix = { version = "1", features = ["fs", "process"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [dev-dependencies]
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }

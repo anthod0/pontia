@@ -64,14 +64,16 @@
 <input bind:this={picker} type="file" class="hidden" aria-label={$t('files.selectUpload')} onchange={() => void selected()} />
 {#if isMobileShell() && $draft.warning}<p role="status" class="px-3 pb-1 text-13 text-muted-foreground">{$draft.warning}</p>{/if}
 {#if $draft.items.length}
-  <AttachmentTray>
-    {#each $draft.items as item (item.id)}
-      {@const failed = item.status === 'failed'}
-      <AttachmentTile name={displayName(item)} size={item.size} thumbnail={item.thumbnailUrl} secret={item.secret} {failed} {disabled} title={tooltip(item)} onremove={() => void draft.remove(item)}>
-        <UploadOverlay name={displayName(item)} status={item.status} value={percent(item)} {disabled}
-          onretry={item.recreate ? undefined : () => retry(item)}
-          onselect={!item.secret && !item.file ? () => choose(item) : undefined} />
-      </AttachmentTile>
-    {/each}
+  <AttachmentTray images={$draft.items.flatMap(item => item.thumbnailUrl ? [{ name: displayName(item), src: item.thumbnailUrl }] : [])}>
+    {#snippet children(preview)}
+      {#each $draft.items as item (item.id)}
+        {@const failed = item.status === 'failed'}
+        <AttachmentTile name={displayName(item)} size={item.size} thumbnail={item.thumbnailUrl} onpreview={preview} secret={item.secret} {failed} {disabled} title={tooltip(item)} onremove={() => void draft.remove(item)}>
+          <UploadOverlay name={displayName(item)} status={item.status} value={percent(item)} {disabled}
+            onretry={item.recreate ? undefined : () => retry(item)}
+            onselect={!item.secret && !item.file ? () => choose(item) : undefined} />
+        </AttachmentTile>
+      {/each}
+    {/snippet}
   </AttachmentTray>
 {/if}

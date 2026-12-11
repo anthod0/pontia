@@ -1,5 +1,5 @@
 <script lang="ts">
-  import FileAttachment from './FileAttachment.svelte'
+  import FileAttachments from './FileAttachments.svelte'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import type { Members, ChannelMessage } from './types'
   let {
@@ -48,7 +48,5 @@
         (Edited)
       </small>{/if}
   </p>
-  {#each message.attachments ?? [] as file (file.id)}
-    <FileAttachment {file} {teamId} />
-  {/each}
+  {#if message.attachments?.length}<FileAttachments files={message.attachments} {teamId} />{/if}
 {/if}

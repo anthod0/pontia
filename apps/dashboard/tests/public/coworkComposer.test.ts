@@ -3,6 +3,7 @@ import { fireEvent, render, screen, setup as setupRender, waitFor } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import FileDropZone from "../../src/components/chat/FileDropZone.svelte";
+import FileAttachments from "../../src/features/cowork/FileAttachments.svelte";
 import Composer from "../../src/features/cowork/Composer.svelte";
 import * as coworkContext from "../../src/features/cowork/context";
 import * as hostContext from "../../src/device/hostContext";
@@ -62,7 +63,11 @@ test("removing and unmounting staged files deletes reservations and releases thu
   await user.upload(picker, [image, notes]);
   expect(screen.getByRole("img", { name: image.name })).toHaveAttribute("src", "blob:first");
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Enlarge design.png" }));
+  expect(await screen.findByRole("dialog")).toHaveAccessibleName("design.png");
+  await user.click(screen.getByRole("button", { name: "Close", exact: true }));
   await user.click(screen.getByRole("button", { name: "Remove attachment design.png" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(revoke.mock.calls).toEqual([["blob:first"]]);
   expect(screen.getByRole("button", { name: "Remove attachment notes.txt" })).toBeEnabled();
   await user.upload(picker, image);
@@ -175,4 +180,26 @@ test("a failed upload can be retried and sent with the new reservation", async (
     mentions: [],
     attachment_ids: ["notes.txt"],
   });
+});
+
+test("pages between the images attached to a Cowork message", async () => {
+  await setupRender();
+  const readFile = vi.fn(
+    async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
+  );
+  vi.spyOn(coworkContext, "useCowork").mockReturnValue({ readFile } as unknown as ReturnType<
+    typeof coworkContext.useCowork
+  >);
+  const files = ["first.png", "notes.txt", "second.png"].map((filename) => ({
+    id: filename,
+    filename,
+    size_bytes: 3,
+    content_type: filename.endsWith(".png") ? "image/png" : "text/plain",
+  }));
+  render(FileAttachments, { files, teamId: "studio" });
+  await fireEvent.click(screen.getByRole("button", { name: /^second.png/ }));
+  expect(await screen.findByRole("dialog")).toHaveAccessibleName("second.png");
+  await fireEvent.click(screen.getByRole("button", { name: "Previous image" }));
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("first.png");
+  expect(screen.getByRole("button", { name: "Previous image" })).toBeDisabled();
 });

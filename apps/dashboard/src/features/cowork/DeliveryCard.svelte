@@ -8,7 +8,7 @@
   import { formatRelativeTime } from '$lib/format'
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import type { BotAvatarColor, BotAvatarShape } from '../../api/types'
-  import FileAttachment from './FileAttachment.svelte'
+  import FileAttachments from './FileAttachments.svelte'
   import type { AttachmentSummary, InboxItem } from './types'
 
   let {
@@ -78,7 +78,7 @@
           {diff.added}
         </mark>{diff.suffix}{:else}{item.latest_body}{/if}
     </p>
-    {#each attachments as file (file.id)}<FileAttachment {file} teamId={item.team_id} />{/each}
+    {#if attachments.length}<FileAttachments files={attachments} teamId={item.team_id} />{/if}
     {#if diff}<small class="text-warning">
         {sender} edited the original message. The latest version will be sent.
       </small>{/if}

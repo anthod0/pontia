@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/svelte";
-import { expect, test } from "vitest";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
 import UploadedFiles from "../../src/components/chat/files/UploadedFiles.svelte";
 import SentSecrets from "../../src/components/chat/SentSecrets.svelte";
+
+import { testDevice } from "../deviceFixture";
 
 const uploadRoot = "/home/user/.pontia/state/uploads/u1/files";
 
@@ -46,4 +48,30 @@ test("sent secrets show as capsules with their label and masked value", () => {
   expect(within(items[0]).getByText("OpenAI key")).toHaveClass("font-medium");
   expect(within(items[0]).getByText("sk-…abcd")).toHaveClass("truncate", "font-mono");
   expect(within(items[1]).getByText("ghp_…wxyz")).toBeInTheDocument();
+});
+
+test("loads sent images by upload ID and pages within their message", async () => {
+  const files = ["diagram.png", "report.pdf", "detail.jpg"].map((name) => {
+    const id = crypto.randomUUID();
+    return { id, name, path: `/home/user/.pontia/state/uploads/${id}/files/${name}` };
+  });
+  const read = vi
+    .spyOn(testDevice.uploads, "image")
+    .mockImplementation(
+      async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
+    );
+  try {
+    render(UploadedFiles, { files });
+    expect(read).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Enlarge detail.jpg" }));
+    const viewer = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(read).toHaveBeenCalledWith(files[2].id, expect.any(AbortSignal)));
+    expect(viewer.getByRole("button", { name: "Next image" })).toBeDisabled();
+    await fireEvent.click(viewer.getByRole("button", { name: "Previous image" }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith(files[0].id, expect.any(AbortSignal)));
+    expect(viewer.getByRole("heading", { name: "diagram.png", hidden: true })).toBeInTheDocument();
+    expect(viewer.getByRole("button", { name: "Previous image" })).toBeDisabled();
+  } finally {
+    read.mockRestore();
+  }
 });
