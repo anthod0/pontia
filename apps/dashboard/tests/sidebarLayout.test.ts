@@ -264,7 +264,7 @@ test("the Bot header opens the active Bot's list even without open topics", asyn
   }
 });
 
-test("the end of the topic tree pins every open topic under the Bot until shown fewer", async () => {
+test("the end of the topic tree lists every open topic under the Bot until shown fewer", async () => {
   const topics = (from: number, count: number) =>
     Array.from({ length: count }, (_, i) => ({
       ...sidebarTopic("selected"),
@@ -308,6 +308,49 @@ test("the end of the topic tree pins every open topic under the Bot until shown 
     expect(localStorage.getItem("pontia.sidebarAllTopics")).toBe("false");
   } finally {
     allSidebarTopics.current = false;
+    vi.restoreAllMocks();
+  }
+});
+
+test("a pinned topic tree stays open while another Bot is selected", async () => {
+  const key = "pontia.sidebarPinnedTopicTrees:local";
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("first", "second"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
+    topics: [sidebarTopic(id)],
+    next_before: null,
+  }));
+  const route = writable<string | undefined>("first");
+  const botId = fromStore(route);
+  vi.spyOn(page, "params", "get").mockImplementation(() => ({ botId: botId.current }));
+  try {
+    const { unmount } = render(AppSidebarHost);
+    const first = await screen.findByRole("link", { name: "first" });
+    const tree = within(first.closest("li")!);
+    await waitFor(() => expect(first).toHaveAttribute("aria-expanded", "true"));
+    expect(tree.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Chat actions",
+      "first · Bot actions",
+    ]);
+    await fireEvent.contextMenu(first);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Pin topics open" }));
+    expect(localStorage.getItem(key)).toBe('["first"]');
+
+    route.set("second");
+    await tick();
+    const second = screen.getByRole("link", { name: "second" });
+    await waitFor(() => expect(second).toHaveAttribute("aria-expanded", "true"));
+    expect(first).toHaveAttribute("aria-expanded", "true");
+
+    unmount();
+    render(AppSidebarHost);
+    const reopened = await screen.findByRole("link", { name: "first" });
+    await waitFor(() => expect(reopened).toHaveAttribute("aria-expanded", "true"));
+    await fireEvent.contextMenu(reopened);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Unpin topics" }));
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(reopened).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    localStorage.removeItem(key);
     vi.restoreAllMocks();
   }
 });
@@ -1149,7 +1192,7 @@ async function openBotContextMenu() {
   return screen.getByRole("menu", { name: "Bot actions" });
 }
 
-test("right-clicking a sidebar Bot offers edit, reload, and delete", async () => {
+test("right-clicking a sidebar Bot offers pin, edit, reload, and delete", async () => {
   mockSidebarBot();
   const menu = await openBotContextMenu();
 
@@ -1157,7 +1200,7 @@ test("right-clicking a sidebar Bot offers edit, reload, and delete", async () =>
     within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent?.trim()),
-  ).toEqual(["Edit Bot", "Reload Bot session", "Delete Bot"]);
+  ).toEqual(["Pin topics open", "Edit Bot", "Reload Bot session", "Delete Bot"]);
   await fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit Bot" }));
 
   expect(await screen.findByRole("dialog", { name: "Edit Bot" })).toBeInTheDocument();
