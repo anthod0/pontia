@@ -9,6 +9,7 @@ import TopBar from "../src/components/layout/TopBar.svelte";
 import SettingsShellHost from "./components/settings/SettingsShellHost.svelte";
 import { downloads } from "../src/lib/downloads/manager";
 import { testDevice } from "./deviceFixture";
+import { allSidebarTopics } from "../src/features/bots/sidebarTopics.svelte";
 
 import type {
   BotMessagePage,
@@ -263,18 +264,79 @@ test("the Bot header opens the active Bot's list even without open topics", asyn
   }
 });
 
-test("the Bot header button pins the topics column", async () => {
-  render(AppSidebarHost);
+test("the end of the topic tree pins every open topic under the Bot until shown fewer", async () => {
+  const topics = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...sidebarTopic("selected"),
+      id: `topic-${from + i}`,
+      title: `Topic ${from + i}`,
+    }));
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "selected" });
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (_id, _filter, before) =>
+    before
+      ? { topics: topics(6, 2), next_before: null }
+      : { topics: topics(1, 5), next_before: "older" },
+  );
+  try {
+    const { unmount } = render(AppSidebarHost);
+    const row = await screen.findByRole("link", { name: "selected" });
+    const item = within(row.closest("li")!);
+    const topicLinks = () => item.getAllByRole("link", { name: /^# Topic/ });
+    await waitFor(() => expect(topicLinks()).toHaveLength(4));
+    expect(screen.queryByRole("button", { name: "Topics column" })).toBeNull();
 
-  const button = screen.getByRole("button", { name: "Topics column" });
-  await fireEvent.pointerEnter(button, { pointerType: "mouse" });
-  await fireEvent.pointerMove(button, { pointerType: "mouse" });
-  expect(button).not.toHaveAttribute("title");
-  expect(screen.queryByText("Topics column")).toBeNull();
+    const showAll = item.getByRole("button", { name: "Show all (5+)" });
+    expect(showAll).toHaveAttribute("aria-expanded", "false");
+    await fireEvent.click(showAll);
+    await waitFor(() => expect(topicLinks()).toHaveLength(7));
+    expect(item.getByRole("button", { name: "Show fewer" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(localStorage.getItem("pontia.sidebarAllTopics")).toBe("true");
+    expect(mocks.navigate).not.toHaveBeenCalled();
 
-  await fireEvent.click(button);
+    unmount();
+    render(AppSidebarHost);
+    const reopened = within((await screen.findByRole("link", { name: "selected" })).closest("li")!);
+    await waitFor(() =>
+      expect(reopened.getAllByRole("link", { name: /^# Topic/ })).toHaveLength(7),
+    );
+    await fireEvent.click(reopened.getByRole("button", { name: "Show fewer" }));
+    expect(reopened.getAllByRole("link", { name: /^# Topic/ })).toHaveLength(4);
+    expect(localStorage.getItem("pontia.sidebarAllTopics")).toBe("false");
+  } finally {
+    allSidebarTopics.current = false;
+    vi.restoreAllMocks();
+  }
+});
 
-  expect(localStorage.getItem("pontia.topicColumnDetached")).toBe("true");
+test("inside a topic only the topic row is current and the Bot row returns to its main chat", async () => {
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "selected" });
+  vi.spyOn(page, "url", "get").mockReturnValue(
+    new URL("http://localhost/dashboard/bots/selected?topic=release"),
+  );
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [sidebarTopic("selected")],
+    next_before: null,
+  });
+  try {
+    render(AppSidebarHost);
+    const row = await screen.findByRole("link", { name: "selected" });
+    const topic = await screen.findByRole("link", { name: /Release notes/ });
+    expect(topic).toHaveAttribute("aria-current", "page");
+    expect(row).not.toHaveAttribute("data-active");
+    expect(row).not.toHaveAttribute("aria-current");
+    await fireEvent.click(row);
+    expect(mocks.navigate).toHaveBeenCalledWith("/bots/selected", undefined, {
+      scope: undefined,
+      preserveSidePanel: true,
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
 
 test("workspace selection filters recent sessions but keeps global pins and does not navigate", async () => {

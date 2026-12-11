@@ -5,12 +5,14 @@
   import { prefersReducedMotion } from 'svelte/motion'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
+  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar'
   import { useDeviceRuntime } from '../../device/context'
   import { botTopicView } from '../../features/bots/topicRoute'
   import { createBotTopicDetail, topicListOptions } from '../../features/bots/botTopicDetail.svelte'
+  import { allSidebarTopics } from '../../features/bots/sidebarTopics.svelte'
   import BotTopicNavRow from './BotTopicNavRow.svelte'
   import { focusAdjacentTopic, navigationTopics } from '../../features/bots/topicNavigation'
   let { botId, href, scope, active, expanded = true, flyout = false, onselect }: {
@@ -22,12 +24,30 @@
     flyout?: boolean
     onselect?: () => void
   } = $props()
+  const COLLAPSED_ROWS = 4
+  const listId = $props.id()
   const device = useDeviceRuntime()
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
   const topics = createInfiniteQuery(() => ({ ...topicListOptions(device, botId, 'open'), enabled: expanded }), () => device.queryClient)
-  const first = $derived(topics.data?.pages[0])
-  const detail = createBotTopicDetail(device, untrack(() => botId), () => view?.topic && !first?.topics.some(t => t.id === view.topic) ? view.topic : null)
-  const rows = $derived(navigationTopics(first?.topics ?? [], 4, first?.topics.find(t => t.id === view?.topic) ?? detail.topic))
+  const loaded = $derived(topics.data?.pages.flatMap(page => page.topics) ?? [])
+  const all = $derived(!flyout && allSidebarTopics.current)
+  const detail = createBotTopicDetail(device, untrack(() => botId), () => view?.topic && !loaded.some(t => t.id === view.topic) ? view.topic : null)
+  const rows = $derived(navigationTopics(loaded, all ? Infinity : COLLAPSED_ROWS, loaded.find(t => t.id === view?.topic) ?? detail.topic))
+  const overflow = $derived(loaded.length > COLLAPSED_ROWS || topics.hasNextPage)
+  let scroller = $state<HTMLElement>()
+  $effect(() => {
+    if (all && expanded && topics.hasNextPage && !topics.isFetching && !topics.isError) void topics.fetchNextPage()
+  })
+  // Keeps the current topic in view when it is opened from outside the sidebar.
+  $effect(() => {
+    if (!all || !scroller || !view?.topic || !rows.length) return
+    const row = scroller.querySelector('[aria-current="page"]')
+    if (!row) return
+    const box = scroller.getBoundingClientRect()
+    const target = row.getBoundingClientRect()
+    if (target.top < box.top) scroller.scrollTop += target.top - box.top
+    else if (target.bottom > box.bottom) scroller.scrollTop += target.bottom - box.bottom
+  })
   export function canExpand() {
     return rows.length > 0
   }
@@ -37,7 +57,7 @@
   }
 </script>
 {#snippet topicList()}
-  <Sidebar.MenuSub class={flyout ? 'ml-0 mr-px border-0 px-0' : 'mr-px ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
+  <Sidebar.MenuSub id={listId} class={flyout ? 'ml-0 mr-px border-0 px-0' : 'mr-px ml-5 pr-0 pl-2'} onkeydown={focusAdjacentTopic}>
     {#if flyout}
       <Sidebar.MenuSubItem><Sidebar.MenuSubButton {href} class="relative h-[30px] gap-1.5 text-13" isActive={view?.mode === 'stream'} onclick={event => {event.preventDefault(); void openStream()}}>{$t('botTopics.stream')}</Sidebar.MenuSubButton></Sidebar.MenuSubItem>
     {/if}
@@ -53,7 +73,18 @@
   {@render topicList()}
 {:else if expanded && canExpand()}
   <div out:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}>
-    <div class="topic-list">{@render topicList()}</div>
+    <div class="topic-list">
+      <div bind:this={scroller} class="max-h-[min(24rem,50svh)] overflow-y-auto overscroll-contain">{@render topicList()}</div>
+      {#if overflow}
+        <div class="mr-px ml-5 translate-x-px border-l border-sidebar-border pb-0.5 pl-2 group-data-[collapsible=icon]:hidden">
+          <button type="button" aria-controls={listId} aria-expanded={all} onclick={() => { allSidebarTopics.current = !all }}
+            class="flex h-[26px] w-full -translate-x-px items-center gap-1 rounded-field px-2 text-xs text-muted-foreground outline-hidden hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring touch-target:min-h-11">
+            {all ? $t('botTopics.showFewer') : $t('botTopics.showAll', { count: topics.hasNextPage ? `${loaded.length}+` : loaded.length })}
+            <CaretDownIcon class={['size-3 transition-transform', all && 'rotate-180']} />
+          </button>
+        </div>
+      {/if}
+    </div>
   </div>
 {/if}
 <style>
