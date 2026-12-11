@@ -42,5 +42,6 @@ mod workflow_queries;
 mod workflow_run;
 mod workspace;
 
+mod secrets;
 mod session_files;
 mod uploads;

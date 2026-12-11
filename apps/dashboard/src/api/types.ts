@@ -1208,3 +1208,11 @@ export interface MemoryPage {
   total: number;
   next_cursor: string | null;
 }
+
+export type DeviceSecret = {
+  name: string;
+  masked_preview: string;
+  path: string;
+  created_at: string;
+  updated_at: string;
+};

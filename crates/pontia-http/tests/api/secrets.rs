@@ -1,0 +1,120 @@
+use super::{
+    common::test_app::TestApp,
+    support::http::{get_json, json_response},
+};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use serde_json::json;
+use std::{fs, os::unix::fs::PermissionsExt};
+use tower::ServiceExt;
+const COLLECTION: &str = "/api/v1/secrets";
+
+async fn put(
+    app: &TestApp,
+    name: &str,
+    value: &[u8],
+    overwrite: bool,
+) -> (StatusCode, serde_json::Value) {
+    let request = Request::put(format!("{COLLECTION}/{name}?overwrite={overwrite}"))
+        .header("Authorization", "Bearer test-token")
+        .header("Content-Type", "application/octet-stream")
+        .body(Body::from(value.to_vec()))
+        .unwrap();
+    json_response(app.router().oneshot(request).await.unwrap()).await
+}
+
+#[tokio::test]
+async fn saves_original_bytes_and_preserves_path_on_confirmed_overwrite() {
+    let app = TestApp::new().await;
+    let value = b" original\r\nbytes\xff\0\n ";
+    let (status, saved) = put(&app, "%20Dev.json%20", value, false).await;
+    assert_eq!(status, StatusCode::OK);
+    let dir = app.pontia_home().path().join("secrets");
+    let path = dir.join("Dev.json");
+    assert_eq!(saved["data"]["path"], path.to_str().unwrap());
+    assert_eq!(fs::read(&path).unwrap(), value);
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(saved["data"]["masked_preview"], "*******");
+    assert_eq!(
+        put(&app, "dev.JSON", b"replacement-token", false).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(fs::read(&path).unwrap(), value);
+    let (status, updated) = put(&app, "dev.JSON", b"replacement-token", true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["data"]["name"], "Dev.json");
+    assert_eq!(updated["data"]["created_at"], saved["data"]["created_at"]);
+    assert_eq!(updated["data"]["masked_preview"], "repl*******ken");
+    assert_eq!(fs::read(&path).unwrap(), b"replacement-token");
+    let (_, list) = get_json(app.state.clone(), COLLECTION).await;
+    assert_eq!(list["data"], json!([updated["data"]]));
+    let response = app
+        .router()
+        .oneshot(
+            Request::delete("/api/v1/secrets/DEV.json")
+                .header("Authorization", "Bearer test-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(json_response(response).await.0, StatusCode::OK);
+    assert!(!path.exists());
+    assert_eq!(
+        get_json(app.state.clone(), COLLECTION).await.1["data"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn recovers_committed_operations_and_serializes_competing_creates() {
+    let app = TestApp::new().await;
+    let dir = app.pontia_home().path().join("secrets");
+    let (first, second) = tokio::join!(
+        put(&app, "Dev", b"first", false),
+        put(&app, "dEV", b"second", false)
+    );
+    let mut statuses = [first.0, second.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
+    let (_, list) = get_json(app.state.clone(), COLLECTION).await;
+    let path = dir.join(list["data"][0]["name"].as_str().unwrap());
+    // Interrupt a write immediately after its metadata commits, then replay after the rename.
+    fs::write(dir.join(".pending"), b"next").unwrap();
+    sqlx::query("UPDATE device_secrets SET pending='write'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        get_json(app.state.clone(), COLLECTION).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"next");
+    sqlx::query("UPDATE device_secrets SET pending='write'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        get_json(app.state.clone(), COLLECTION).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"next");
+    sqlx::query("UPDATE device_secrets SET pending='delete'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        get_json(app.state.clone(), COLLECTION).await.1["data"],
+        json!([])
+    );
+    assert!(!path.exists());
+}

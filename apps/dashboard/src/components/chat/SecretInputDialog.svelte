@@ -7,11 +7,17 @@
   import { Textarea } from '$lib/components/ui/textarea'
   import { Label } from '$lib/components/ui/label'
   import { t } from '$lib/i18n'
-  import { hasControl, secretSizeValid } from '$lib/uploads/secretMask'
+  import { secretSizeValid } from '$lib/uploads/secretMask'
 
-  let {open = $bindable(false), onConfirm, onClose}: {
+  import { useDeviceRuntime } from '../../device/context'
+  import type { DeviceSecret } from '../../api/types'
+  import { ApiError } from '../../api/errors'
+
+  const device = useDeviceRuntime()
+  let {initialName = '', open = $bindable(false), onConfirm, onClose}: {
+    initialName?: string
     open: boolean
-    onConfirm: (input: {value: string; label?: string}) => void
+    onConfirm: (secret: DeviceSecret) => void
     onClose: () => void
   } = $props()
   const id = $props.id()
@@ -22,7 +28,28 @@
   let field = $state<HTMLTextAreaElement | null>(null)
   const protections = {autocomplete:'new-password', spellcheck:false, autocorrect:'off', autocapitalize:'off'} as const
   const validValue = $derived(secretSizeValid(value))
-  const validLabel = $derived(Array.from(label.trim()).length <= 64 && !hasControl(label))
+  const name = $derived(label.trim())
+  const validLabel = $derived(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,254}$/.test(name) && !name.includes('..'))
+  let names = $state<string[]>([])
+  let loading = $state(false)
+  let saving = $state(false)
+  let error = $state('')
+  const existingName = $derived(names.find(existing => existing.toLowerCase() === name.toLowerCase()))
+
+  $effect(() => {
+    if (!open) return
+    label = initialName
+    const controller = new AbortController()
+    loading = true
+    error = ''
+    names = []
+    device.api.listSecrets(controller.signal).then(rows => {
+      if (!controller.signal.aborted) names = rows.map(row => row.name)
+    }).catch(reason => {
+      if (!controller.signal.aborted) error = reason.message
+    }).finally(() => { if (!controller.signal.aborted) loading = false })
+    return () => controller.abort()
+  })
 
   function close() {
     value = ''
@@ -31,11 +58,21 @@
     multiline = false
     open = false
   }
-  function confirm(event: SubmitEvent) {
+  async function confirm(event: SubmitEvent) {
     event.preventDefault()
-    if (!validValue || !validLabel) return
-    onConfirm({value,label:label.trim() || undefined})
-    close()
+    if (!validValue || !validLabel || saving || loading) return
+    saving = true
+    error = ''
+    try {
+      const secret = await device.api.saveSecret(name, value, !!existingName)
+      onConfirm(secret)
+      close()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.code === 'secret_exists') names.push(name)
+      else error = reason instanceof Error ? reason.message : String(reason)
+    } finally {
+      saving = false
+    }
   }
   // Textarea selection offsets count CRLF as one character.
   function rawOffset(offset: number) {
@@ -70,16 +107,22 @@
     void tick().then(() => {field?.focus(); field?.setSelectionRange(caret, caret)})
   }
 </script>
-<Dialog.Root bind:open onOpenChange={next => {if (!next) close()}}>
-  <ResponsiveDialog mode="sheet" dismiss={close} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
-    <Dialog.Header><Dialog.Title>{$t('secrets.add')}</Dialog.Title><Dialog.Description>{$t('secrets.description')}</Dialog.Description></Dialog.Header>
+<Dialog.Root bind:open={() => open, next => { if (!next && !saving) close() }}>
+  <ResponsiveDialog mode="sheet" dismiss={() => { if (!saving) close() }} showCloseButton={!saving} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
+    <Dialog.Header><Dialog.Title>{$t(initialName ? 'secrets.update' : 'secrets.add')}</Dialog.Title><Dialog.Description>{$t('secrets.description')}</Dialog.Description></Dialog.Header>
     <form onsubmit={confirm} class="grid gap-4 py-3">
+      <div class="grid gap-2">
+        <Label for={id+'-label'}>{$t('secrets.label')}</Label>
+        <Input id={id+'-label'} bind:value={label} autocomplete="off" required readonly={!!initialName || saving}/>
+        {#if label && !validLabel}<p class="text-sm text-destructive">{$t('secrets.labelLimit')}</p>{/if}
+        {#if existingName}<p role="status" class="text-sm text-muted-foreground">{$t(initialName ? 'secrets.confirmUpdate' : 'secrets.duplicate', {name: existingName})}</p>{/if}
+      </div>
       <div class="grid gap-2">
         <Label for={id}>{$t('secrets.secret')}</Label>
         {#if multiline}
-          <Textarea bind:ref={field} id={id} value={value} oninput={e => editMultiline(e.currentTarget)} onpaste={paste} {...protections} class={['max-h-36 resize-none overflow-auto', !visible && '[-webkit-text-security:disc]']} />
+          <Textarea bind:ref={field} readonly={saving} id={id} value={value} oninput={e => editMultiline(e.currentTarget)} onpaste={paste} {...protections} class={['max-h-36 resize-none overflow-auto', !visible && '[-webkit-text-security:disc]']} />
         {:else}
-          <Input id={id} type={visible ? 'text' : 'password'} bind:value onpaste={paste} {...protections}/>
+          <Input id={id} readonly={saving} type={visible ? 'text' : 'password'} bind:value onpaste={paste} {...protections}/>
         {/if}
         <div class="flex gap-2">
           <Button type="button" size="sm" variant="outline" aria-pressed={visible} onclick={() => visible = !visible}>{visible ? $t('secrets.hide') : $t('secrets.show')}</Button>
@@ -87,10 +130,8 @@
         </div>
         {#if value && !validValue}<p class="text-sm text-destructive">{$t('secrets.sizeLimit')}</p>{/if}
       </div>
-      <div class="grid gap-2"><Label for={id+'-label'}>{$t('secrets.label')}</Label><Input id={id+'-label'} bind:value={label} autocomplete="off"/>
-        {#if !validLabel}<p class="text-sm text-destructive">{$t('secrets.labelLimit')}</p>{/if}
-      </div>
-      <Dialog.Footer><Button type="button" variant="outline" onclick={close}>{$t('common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel}>{$t('common.add')}</Button></Dialog.Footer>
+      {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+      <Dialog.Footer><Button type="button" variant="outline" disabled={saving} onclick={close}>{$t('common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(existingName ? 'secrets.overwrite' : 'common.save')}</Button></Dialog.Footer>
     </form>
   </ResponsiveDialog>
 </Dialog.Root>

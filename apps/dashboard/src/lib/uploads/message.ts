@@ -17,8 +17,10 @@ export function escapeXml(value: string): string {
 const uploadsOpen = '<user_uploads note="Temporary files; copy any you need into the workspace.">';
 const uploadsClose = "</user_uploads>";
 
-const secretsOpen =
+const legacySecretsOpen =
   '<user_secrets note="Temporary secret files; do not read or output their contents directly; move any you need into the target workspace.">';
+const secretsOpen =
+  '<user_secrets note="Device secret files; do not read or output their contents directly.">';
 const secretsClose = "</user_secrets>";
 
 export function uploadMessage(
@@ -114,6 +116,10 @@ export function parseUploadMessage(content: string) {
     return items;
   }
   const files = block(uploadsOpen, uploadsClose, parseUploadTag);
-  const secrets = block(secretsOpen, secretsClose, parseSecretTag);
+  const secrets = block(
+    lines[index] === legacySecretsOpen ? legacySecretsOpen : secretsOpen,
+    secretsClose,
+    parseSecretTag,
+  );
   return files && secrets ? { text: lines.slice(index).join("\n"), files, secrets } : plain;
 }

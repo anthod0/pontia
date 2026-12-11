@@ -3,6 +3,7 @@ pub mod git;
 mod git_status;
 mod idempotency;
 pub mod queries;
+pub mod secrets;
 pub mod session_files;
 pub mod uploads;
 pub mod views;

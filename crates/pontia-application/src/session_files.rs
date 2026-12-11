@@ -230,6 +230,7 @@ mod tests {
         let runtime = home.join(".pontia");
         for relative in [
             ".pontia/state/runtime.log",
+            ".pontia/secrets/Dev.json",
             ".ssh/id_ed25519",
             ".gnupg/key",
             ".aws/config",

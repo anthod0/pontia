@@ -159,9 +159,7 @@ export function createComposer(options: {
   );
   const completedSecrets = $derived(
     attachments.items.flatMap((item) =>
-      item.secret && item.status === "complete" && item.upload?.path
-        ? [{ ...item.secret, path: item.upload.path }]
-        : [],
+      item.secret && item.status === "complete" ? [item.secret] : [],
     ),
   );
   const uploadUnavailable = $derived(

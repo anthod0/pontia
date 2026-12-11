@@ -1,9 +1,8 @@
-import { Blob, File } from "node:buffer";
 import { get } from "svelte/store";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "./deviceFixture";
 import { loadUploadRecords } from "../src/lib/uploads/records";
-import { maskSecret, secretSizeValid } from "../src/lib/uploads/secretMask";
+import { secretSizeValid } from "../src/lib/uploads/secretMask";
 import { uploadMessage, parseUploadMessage } from "../src/lib/uploads/message";
 import { titleFromInitialPrompt } from "../src/lib/session-chat/sessionChat";
 import { entryText } from "../src/lib/botQuote";
@@ -14,20 +13,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-test.each([
-  ["x", "*******"],
-  ["12345678", "*******"],
-  ["123456789", "12*******89"],
-  ["123456789012345", "12*******45"],
-  ["1234567890123456", "1234*******456"],
-  ["🔑".repeat(8), "*******"],
-  ["🗝🔑12345🔒🔓", "🗝🔑*******🔒🔓"],
-  ["ab1234567890\x7f", "*******"],
-  ["-----BEGIN PRIVATE KEY-----\r\nabc\r\n", "PEM(PRIVATE KEY, *******, 2 lines)"],
-  ["abc\rdef\r\r", "******* (3 lines)"],
-  ["{\n}\n", "******* (2 lines)"],
-])("masks %j", (value, expected) => expect(maskSecret(value)).toBe(expected));
-
 test("limits UTF-8 bytes without trimming the secret", () => {
   expect(secretSizeValid("")).toBe(false);
   expect(secretSizeValid(" ")).toBe(true);
@@ -83,45 +68,31 @@ test("uses visible secret metadata for session titles, Bot quotes and search sni
   expect(markupMatch).not.toContain("user_secrets");
 });
 
-test("uploads original secret bytes with a neutral name, leaves no recovery record and releases the file", async () => {
-  vi.stubGlobal("File", File);
+test("attaches saved metadata without uploading or recording the secret", async () => {
   const scope = "secret-test";
   const id = crypto.randomUUID();
-  const source = " abc\r\ndef\n ";
   testDevice.access.uploadStorageScope = async () => scope;
-  let bytes: ArrayBuffer | undefined;
-  let name = "";
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    const parsed = new URL(url, "http://localhost");
-    const key = new Headers(init.headers).get("Idempotency-Key");
-    if (key) {
-      name = parsed.searchParams.get("name")!;
-      expect(name).toBe(`sec_${key.slice(0, 8)}.secret`);
-      expect(await loadUploadRecords(scope, id)).toEqual([]);
-    }
-    if (init.method === "PATCH") bytes = init.body as ArrayBuffer;
-    const completed = parsed.pathname.endsWith("/complete");
-    const upload = {
-      upload_id: id,
-      name,
-      size: source.length,
-      offset: bytes?.byteLength ?? 0,
-      completed,
-      path: completed ? "/files/" + name : null,
-    };
-    return new Response(JSON.stringify({ data: { upload }, error: null, meta: {} }));
-  });
   const draft = testDevice.uploadDrafts.createUploadDraft(id);
   await draft.initialized;
-  vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(new Error("read failed"));
-  draft.addSecret(source, " Dev ");
-  await vi.waitFor(() => expect(get(draft).items[0].status).toBe("failed"));
-  await draft.retry(get(draft).items[0]);
-  await vi.waitFor(() => expect(get(draft).items[0].status).toBe("complete"));
-  expect(new TextDecoder().decode(bytes)).toBe(source);
-  expect(get(draft).items[0].file).toBeUndefined();
-  expect(get(draft).items[0].secret).toEqual({ label: "Dev", masked: "******* (3 lines)" });
+  const secret = {
+    name: "Dev",
+    path: "/device/secrets/Dev",
+    masked_preview: "*******",
+    created_at: "",
+    updated_at: "",
+  };
+  draft.addSecret(secret);
+  expect(get(draft).items[0]).toMatchObject({
+    status: "complete",
+    secret: { path: secret.path, label: secret.name, masked: secret.masked_preview },
+  });
   expect(await loadUploadRecords(scope, id)).toEqual([]);
   await draft.clear();
   draft.destroy();
+});
+
+test("keeps historical temporary secret messages masked", () => {
+  const content =
+    '<user_secrets note="Temporary secret files; do not read or output their contents directly; move any you need into the target workspace.">\n<user_secret path="/old/file">*******</user_secret>\n</user_secrets>';
+  expect(parseUploadMessage(content).secrets).toEqual([{ path: "/old/file", masked: "*******" }]);
 });

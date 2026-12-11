@@ -1,10 +1,25 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { testDevice } from "../deviceFixture";
 import SecretInputDialog from "../../src/components/chat/SecretInputDialog.svelte";
+
+const saved = {
+  name: "Dev",
+  path: "/device/secrets/Dev",
+  masked_preview: "*******",
+  updated_at: "",
+  created_at: "",
+};
+beforeEach(() => {
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([saved]);
+  vi.spyOn(testDevice.api, "saveSecret").mockResolvedValue(saved);
+});
+afterEach(() => vi.restoreAllMocks());
 
 test("keeps pasted CRLF bytes through subsequent edits and pasted ranges", async () => {
   const onConfirm = vi.fn();
   render(SecretInputDialog, { open: true, onConfirm, onClose: vi.fn() });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "new-key" } });
   const paste = (target: HTMLElement, text: string) =>
     fireEvent.paste(target, { clipboardData: { getData: () => text } });
   await paste(screen.getByLabelText("Secret", { exact: true }), "a\r\nb");
@@ -13,28 +28,31 @@ test("keeps pasted CRLF bytes through subsequent edits and pasted ranges", async
   await paste(field, "x\ny");
   field.value += "!";
   await fireEvent.input(field);
-  await fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
-  expect(onConfirm).toHaveBeenCalledWith({ value: "a\r\nbx\ny!", label: undefined });
+  await fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  expect(testDevice.api.saveSecret).toHaveBeenCalledWith("new-key", "a\r\nbx\ny!", false);
+  expect(onConfirm).toHaveBeenCalledWith(saved);
 });
 
-test("keeps the optional label independent of the password and clears both on cancel", async () => {
+test("requires a name and confirms a case-insensitive overwrite", async () => {
   const onConfirm = vi.fn();
   const view = render(SecretInputDialog, { open: true, onConfirm, onClose: vi.fn() });
   const secret = screen.getByLabelText("Secret", { exact: true });
-  const label = screen.getByLabelText("Label (optional)");
+  const label = screen.getByLabelText("Name");
   await fireEvent.input(secret, { target: { value: "sample-credential" } });
   expect(label).toHaveValue("");
-  await fireEvent.input(label, { target: { value: " Dev " } });
+  expect(screen.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await fireEvent.input(label, { target: { value: " dEv " } });
   expect(secret).toHaveValue("sample-credential");
   await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onConfirm).not.toHaveBeenCalled();
   await view.rerender({ open: true, onConfirm, onClose: vi.fn() });
   expect(screen.getByLabelText("Secret", { exact: true })).toHaveValue("");
-  expect(screen.getByLabelText("Label (optional)")).toHaveValue("");
+  expect(screen.getByLabelText("Name")).toHaveValue("");
   await fireEvent.input(screen.getByLabelText("Secret", { exact: true }), {
     target: { value: "new-sample" },
   });
-  await fireEvent.input(screen.getByLabelText("Label (optional)"), { target: { value: " Dev " } });
-  await fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
-  expect(onConfirm).toHaveBeenCalledWith({ value: "new-sample", label: "Dev" });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: " dEv " } });
+  await fireEvent.click(screen.getByRole("button", { name: "Confirm overwrite", exact: true }));
+  expect(testDevice.api.saveSecret).toHaveBeenCalledWith("dEv", "new-sample", true);
+  expect(onConfirm).toHaveBeenCalledWith(saved);
 });

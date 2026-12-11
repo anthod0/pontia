@@ -184,7 +184,7 @@
     </div>
   {/if}
   <div class="flex items-end [&>.mobile-icon]:mb-0.5">
-    <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
+    <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
     <ChatCommandInput {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
       history={controller.history}

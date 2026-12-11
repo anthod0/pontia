@@ -1,6 +1,6 @@
 import { FILE_PREVIEW_LIMIT, readPreview } from "../downloads/preview";
 import { isImagePath } from "../downloads/localFilePath";
-import { maskSecret } from "./secretMask";
+import type { DeviceSecret } from "../../api/types";
 import type { SecretFile } from "./message";
 import { translate } from "$lib/i18n";
 const CHUNK_SIZE = 1 << 20;
@@ -30,7 +30,7 @@ export type UploadItem = {
   file?: File;
   thumbnailUrl?: string;
   error?: string;
-  secret?: Omit<SecretFile, "path">;
+  secret?: SecretFile;
   saved: boolean;
   recreate?: boolean;
 };
@@ -70,7 +70,6 @@ export function createUploadDrafts(device: DeviceRuntime) {
       emit();
     }
     async function save(item: UploadItem) {
-      if (item.secret) return;
       try {
         await saveUploadRecord(item.record!);
         item.saved = true;
@@ -80,7 +79,7 @@ export function createUploadDrafts(device: DeviceRuntime) {
       }
     }
     async function forget(item: UploadItem) {
-      if (item.secret || !item.record) return;
+      if (!item.record) return;
       await removeUploadRecord(item.record);
     }
     function releaseThumbnail(item: UploadItem) {
@@ -181,12 +180,7 @@ export function createUploadDrafts(device: DeviceRuntime) {
           });
         active(item, signal);
         item.upload = upload;
-        if (
-          !item.thumbnailUrl &&
-          !item.secret &&
-          upload.size <= FILE_PREVIEW_LIMIT &&
-          isImagePath(upload.name)
-        ) {
+        if (!item.thumbnailUrl && upload.size <= FILE_PREVIEW_LIMIT && isImagePath(upload.name)) {
           void device.uploads
             .image(upload.upload_id, signal)
             .then(readPreview)
@@ -244,14 +238,11 @@ export function createUploadDrafts(device: DeviceRuntime) {
         }
       }
     })();
-    function enqueue(file: File, id: string, secret?: UploadItem["secret"]) {
-      const thumbnailUrl =
-        !secret && file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+    function enqueue(file: File, id: string) {
+      const thumbnailUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
       if (thumbnailUrl) thumbnailUrls.add(thumbnailUrl);
       const item: UploadItem = {
         id,
-        secret,
-        file: secret ? file : undefined,
         thumbnailUrl,
         name: file.name,
         size: file.size,
@@ -273,14 +264,21 @@ export function createUploadDrafts(device: DeviceRuntime) {
           enqueue(file, uploadKey());
         }
       },
-      addSecret(value: string, label?: string) {
+      addSecret(secret: DeviceSecret) {
         if (!state.ready || lifetime.signal.aborted) return;
-        const id = uploadKey();
-        const file = new File([value], `sec_${id.slice(0, 8)}.secret`, { type: "text/plain" });
-        enqueue(file, id, { masked: maskSecret(value), label: label?.trim() || undefined });
+        state.items.push({
+          id: uploadKey(),
+          name: secret.name,
+          size: 0,
+          offset: 0,
+          saved: true,
+          status: "complete",
+          secret: { path: secret.path, masked: secret.masked_preview, label: secret.name },
+        });
+        emit();
       },
       retry(item: UploadItem, file?: File) {
-        return transfer(item, item.secret && !item.record ? item.file : file);
+        return transfer(item, file);
       },
       reconnect() {
         for (const item of state.items)

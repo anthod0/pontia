@@ -739,4 +739,12 @@ CREATE TABLE schedule_runs (
 );
 CREATE UNIQUE INDEX schedule_runs_slot ON schedule_runs(schedule_id, scheduled_for);
 
+CREATE TABLE device_secrets (
+    name TEXT PRIMARY KEY NOT NULL COLLATE NOCASE,
+    masked_preview TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    pending TEXT CHECK (pending IN ('write', 'delete'))
+);
+
 ```

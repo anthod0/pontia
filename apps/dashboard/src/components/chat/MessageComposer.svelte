@@ -311,7 +311,7 @@
 
 {#snippet uploadButton(picker: { choose: () => void } | null)}
   {#if controller.uploads}
-    <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={({value,label}) => controller.uploads?.addSecret(value,label)} onClose={focusInput}/>
+    <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
 
   {/if}
 {/snippet}

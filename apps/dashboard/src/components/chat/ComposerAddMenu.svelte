@@ -8,12 +8,13 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
+  import type { DeviceSecret } from '../../api/types'
   import SecretInputDialog from './SecretInputDialog.svelte'
 
   let {disabled, onSelectFile, onConfirm, onClose}: {
     disabled: boolean
     onSelectFile: () => void
-    onConfirm: (input: {value: string; label?: string}) => void
+    onConfirm: (secret: DeviceSecret) => void
     onClose: () => void
   } = $props()
   let menuOpen = $state(false)

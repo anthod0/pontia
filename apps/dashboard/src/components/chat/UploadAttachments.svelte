@@ -38,11 +38,11 @@
     return item.error ? `${$t('files.uploadFailed')}: ${item.error}` : $t('files.uploadFailed')
   }
   function tooltip(item: UploadItem) {
-    if (item.secret) return `${[item.secret.label, item.secret.masked].filter(Boolean).join(' · ')}\n${statusText(item)}`
+    if (item.secret) return `${displayName(item)} · ${item.secret.masked}\n${item.secret.path}`
     return `${displayName(item)}\n${statusText(item)} · ${formatSize(item.size)}`
   }
   function retry(item: UploadItem) {
-    if (item.secret || item.file || (item.record && item.status === 'failed')) void draft.retry(item)
+    if (item.file || (item.record && item.status === 'failed')) void draft.retry(item)
     else choose(item)
   }
   function notify(key: string, message: string | null | undefined, show: () => void) {

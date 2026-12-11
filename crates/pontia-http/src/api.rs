@@ -86,6 +86,7 @@ pub use workspaces::{
     list_workspaces, pick_workspace_files, register_workspace, rename_workspace,
 };
 
+pub(crate) mod secrets;
 mod uploads;
 pub use uploads::{append_upload, complete_upload, create_upload, get_upload, upload_image};
 

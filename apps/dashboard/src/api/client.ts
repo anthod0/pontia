@@ -3,6 +3,7 @@ import type { Locale } from "$lib/i18n";
 import { ApiError, isAbortError } from "./errors";
 
 import type {
+  DeviceSecret,
   SystemSettings,
   Schedule,
   ScheduleRun,
@@ -732,7 +733,11 @@ export function createApi(device: DeviceRuntime) {
     } = options;
     const headers = new Headers(fetchOptions.headers);
     device.access.applyApiAuthentication(headers);
-    if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (body !== undefined)
+      headers.set(
+        "Content-Type",
+        body instanceof Blob ? "application/octet-stream" : "application/json",
+      );
     if (
       idempotency &&
       (mutating || (fetchOptions.method && fetchOptions.method !== "GET")) &&
@@ -758,7 +763,7 @@ export function createApi(device: DeviceRuntime) {
         headers,
         credentials: device.access.apiCredentials,
         signal,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body instanceof Blob ? body : JSON.stringify(body),
       });
       text = await response.text();
     } catch (error) {
@@ -1403,6 +1408,19 @@ export function createApi(device: DeviceRuntime) {
         method: "PATCH",
         body: settings,
         directResponse: true,
+      }),
+    listSecrets: (signal?: AbortSignal) => request<DeviceSecret[]>("/secrets", { signal }),
+    saveSecret: (name: string, value: string, overwrite: boolean) =>
+      request<DeviceSecret>(`/secrets/${encodeURIComponent(name)}?overwrite=${overwrite}`, {
+        method: "PUT",
+        body: new Blob([value]),
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    deleteSecret: (name: string) =>
+      request(`/secrets/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+        retryNetworkErrors: false,
       }),
     listBots,
     listBotClients,
