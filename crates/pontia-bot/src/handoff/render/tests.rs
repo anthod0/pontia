@@ -382,6 +382,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         let (instructions, _) = doc.split_once("# Handoff context").unwrap();
         let (body, reference) = instructions.split_once("## Command reference").unwrap();
         assert!(!body.contains("--"));
+        assert!(body.contains("`pontia bot helper transfer`"));
         assert!(reference.contains("`-h`") && reference.contains("`--help`"));
         for command in [
             "pontia bot send-to-user",
