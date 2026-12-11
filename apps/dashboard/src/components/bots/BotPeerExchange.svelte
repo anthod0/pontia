@@ -17,29 +17,26 @@
   const messages = $derived(exchange.messages)
   const first = $derived(messages[0])
   const topic = $derived(first.from_topic_id ?? first.to_topic_id)
-  const topicLabel = $derived('#' + (first.from_topic_title ?? first.to_topic_title ?? topic))
+  const sourceTopic = $derived(inTopic ? undefined : '#' + (first.from_topic_title ?? first.to_topic_title ?? topic))
   const sameDirection = $derived(messages.every(message => message.from_topic_id === first.from_topic_id))
   const [beforePeer, afterPeer] = $derived($t('bots.peerExchange', { count: messages.length, peer: '{peer}' }).split('{peer}'))
 </script>
 
-{#snippet identity(person: Identity | null | undefined, id: string)}
+{#snippet identity(person: Identity | null | undefined, id: string, topicLabel?: string)}
   <span class="inline-flex min-w-0 max-w-full items-center gap-1.5">
     <BotAvatar shape={person?.avatar_shape ?? 'classic'} color={person?.avatar_color ?? 'blue'} class="size-4 shrink-0" />
     <span class="truncate font-medium text-foreground">{person?.name ?? id}</span>
+    {#if topicLabel}<span class="truncate font-medium text-foreground">{topicLabel}</span>{/if}
   </span>
 {/snippet}
 
 {#snippet direction(fromTopic: boolean)}
-  {#if inTopic}
-    {@const [before, after] = $t(fromTopic ? 'bots.toMain' : 'bots.fromMain', { bot: '{bot}' }).split('{bot}')}
-    <span class="inline-flex min-w-0 max-w-full items-center gap-1">
-      {#if before}<span>{before}</span>{/if}
-      {@render identity(bot, first.from_bot_id)}
-      {#if after}<span>{after}</span>{/if}
-    </span>
-  {:else}
-    {$t(fromTopic ? 'bots.fromTopic' : 'bots.toTopic', { topic: topicLabel })}
-  {/if}
+  {@const [before, after] = $t(inTopic === fromTopic ? 'bots.exchangeTo' : 'bots.exchangeFrom', { bot: '{bot}' }).split('{bot}')}
+  <span class="inline-flex min-w-0 max-w-full items-center gap-1">
+    {#if before}<span>{before}</span>{/if}
+    {@render identity(bot, first.from_bot_id, sourceTopic)}
+    {#if after}<span>{after}</span>{/if}
+  </span>
 {/snippet}
 
 <div class="flex flex-col items-center gap-2">
@@ -51,7 +48,7 @@
         {@render direction(!!first.from_topic_id)} · {messages.length}
       {:else if topic}
         {beforePeer}
-        {#if inTopic}{@render identity(bot, first.from_bot_id)}{:else}<strong>{topicLabel}</strong>{/if}
+        {@render identity(bot, first.from_bot_id, sourceTopic)}
         {afterPeer}
       {:else}
         {beforePeer}{@render identity(peer, exchange.peerId)}{afterPeer}

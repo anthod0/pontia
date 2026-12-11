@@ -98,3 +98,19 @@ test("keeps each topic exchange separate in the main conversation", () => {
     { peerId: "review", messages: entries.slice(2) },
   ]);
 });
+
+test("labels a topic exchange in the main conversation with the Bot and its topic", () => {
+  const peer = {
+    ...message(1, "orbit", "orbit"),
+    from_topic_id: "design",
+    from_topic_title: "Design",
+  };
+  render(BotPeerExchange, {
+    exchange: { kind: "peer_exchange", id: "1", peerId: "design", messages: [peer] },
+    bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+  });
+  const toggle = screen.getByRole("button", { expanded: false });
+  expect(toggle).toHaveTextContent(/From\s*Orbit\s*#Design\s*· 1/);
+  expect(within(toggle).getByText("Orbit").previousElementSibling?.tagName).toBe("svg");
+  expect(within(toggle).getByText("#Design")).toBeVisible();
+});
