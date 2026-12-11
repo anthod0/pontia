@@ -681,8 +681,7 @@ async fn file_searches_page_past_candidates_without_matches() {
     assert_eq!(body["data"]["next_before"], "img150");
 }
 
-#[tokio::test]
-async fn topic_tools_require_matching_token_role_and_current_reference() {
+async fn topic_tools_fixture() -> TestApp {
     let app = retrieval_fixture().await;
     let reference = BotRole::new_topic_session_reference("a", "live");
     sqlx::raw_sql("INSERT INTO bot_topics(id,bot_id,root_message_id,title) VALUES ('live','a','m6','Live'),('cold','a','m7','Cold');
@@ -697,6 +696,12 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         .unwrap();
     sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES ('topic','generic','idle','bot',?,'pst_v1_topic')")
         .bind(reference).execute(&app.db).await.unwrap();
+    app
+}
+
+#[tokio::test]
+async fn topic_tools_require_matching_token_role_and_current_reference() {
+    let app = topic_tools_fixture().await;
     for (endpoint, input) in [
         ("topic/set-summary", json!({"summary":"Ready"})),
         (
@@ -964,6 +969,33 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         .0,
         StatusCode::FORBIDDEN
     );
+}
+
+#[tokio::test]
+async fn topic_bot_can_only_update_its_own_open_topic() {
+    let app = topic_tools_fixture().await;
+    let call = |endpoint, input| chat_tool(&app, endpoint, "topic", "topic", input);
+    for id in ["foreign", "cold"] {
+        let (status, body) = call("topic/update", json!({"topic_id":id,"pinned":true})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
+    let (status, body) = call(
+        "topic/update",
+        json!({"topic_id":"live","title":"New title","pinned":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["topic"]["title"], "New title");
+    assert_eq!(body["data"]["topic"]["pinned"], true);
+    let (status, body) = call("topic/update", json!({"topic_id":"live","pinned":false})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["topic"]["pinned"], false);
+    sqlx::query("UPDATE bot_topics SET status='archived' WHERE id='live'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let (status, body) = call("topic/update", json!({"topic_id":"live","status":"open"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 #[tokio::test]

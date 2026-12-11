@@ -156,7 +156,7 @@ pub(super) enum TopicCommand {
         #[arg(long, requires = "root_message_id")]
         include_context: bool,
     },
-    /// Change one or more topic properties (main Bot only)
+    /// Change topic properties (Topic Bots can update their own topic)
     #[command(group(clap::ArgGroup::new("changes").args(["title", "status", "pinned"]).required(true).multiple(true)))]
     Update {
         #[arg(long)]
@@ -214,9 +214,7 @@ impl TopicCommand {
                 };
                 Ok(("topic/set-summary", serde_json::json!({"summary": summary})))
             }
-            Self::Create { .. } | Self::Update { .. } if in_topic => {
-                Err("Only the main Bot can manage topics".into())
-            }
+            Self::Create { .. } if in_topic => Err("Only the main Bot can create topics".into()),
             Self::Create {
                 title,
                 root_message_id,

@@ -302,7 +302,7 @@ pub async fn update_topic(
     request: Result<Json<UpdateTopicInput>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(input) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    update_topic_for_bot(&state, &bot_id, &topic_id, input).await
+    update_topic_for_bot(&state, &bot_id, &topic_id, input, None).await
 }
 
 async fn update_topic_for_bot(
@@ -310,13 +310,18 @@ async fn update_topic_for_bot(
     bot_id: &str,
     topic_id: &str,
     input: UpdateTopicInput,
+    topic_session: Option<&str>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     if input.title.is_none() && input.status.is_none() && input.pinned.is_none() {
         return Err(ApiError::invalid_request(
             "Provide a title, status, or pinned value",
         ));
     }
-    let topic = state.bots().update_topic(bot_id, topic_id, input).await?;
+    let topic = state
+        .bots()
+        .update_topic_for_session(bot_id, topic_id, input, topic_session)
+        .await
+        .map_err(bot_tool_error)?;
     Ok(ok(json!({"topic": topic})))
 }
 
@@ -636,12 +641,24 @@ pub async fn topic_update(
     request: Result<Json<BotToolRequest<BotUpdateTopic>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    let bot_id = main_bot_id(&state, &headers, &request.session_id).await?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    let (bot_id, own_topic) = state
+        .bots()
+        .require_conversation_session(&request.session_id)
+        .await
+        .map_err(bot_tool_error)?;
+    if own_topic
+        .as_ref()
+        .is_some_and(|id| id != &request.input.topic_id)
+    {
+        return Err(super::authentication::forbidden());
+    }
     update_topic_for_bot(
         &state,
         &bot_id,
         &request.input.topic_id,
         request.input.changes,
+        own_topic.map(|_| request.session_id.as_str()),
     )
     .await
 }

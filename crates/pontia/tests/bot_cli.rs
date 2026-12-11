@@ -1024,6 +1024,16 @@ async fn topic_management_serializes_changes_and_continues_filtered_pages() {
         json!({"topic_id":"t","title":"Renamed","status":"open","pinned":false})
     );
 
+    let mut scoped = update.command(&["topic", "update", "--topic-id", "t", "--pinned", "true"]);
+    scoped.env("PONTIA_BOT_TOPIC_ID", "t");
+    assert!(
+        tokio::task::spawn_blocking(move || scoped.status().unwrap())
+            .await
+            .unwrap()
+            .success()
+    );
+    assert_eq!(update.requests.try_recv().unwrap()["input"]["pinned"], true);
+
     let cursor = "opaque ' cursor";
     let mut list = Fixture::new("topic/list", json!({"topics":[],"next_before":cursor})).await;
     assert!(list.cli(&["topic", "list"]).await.status.success());

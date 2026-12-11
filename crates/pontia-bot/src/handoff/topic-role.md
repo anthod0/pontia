@@ -7,5 +7,6 @@ When you settle a plan, assign key work, obtain a result, hit a blocker, or fini
 Only initiate contact with other Bots or topics when the user explicitly requests it or workspace rules require it.
 
 {shared}
-| `pontia bot topic` | Update this topic's summary. |
+| `pontia bot topic update --topic-id <id>` | Rename, pin, unpin, or archive this topic. |
+| `pontia bot topic set-summary` | Update this topic's summary. |
 | `pontia bot topic send --to-main` | Send to this topic’s main Bot. |

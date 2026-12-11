@@ -260,11 +260,27 @@ impl ConversationService {
         id: &str,
         input: UpdateTopicInput,
     ) -> Result<BotTopicSummary> {
+        self.update_topic_for_session(bot, id, input, None).await
+    }
+
+    pub async fn update_topic_for_session(
+        &self,
+        bot: &str,
+        id: &str,
+        input: UpdateTopicInput,
+        topic_session: Option<&str>,
+    ) -> Result<BotTopicSummary> {
         let main = self.activity(bot);
         let _lifecycle = main.topic_lifecycle.read().await;
         let activity = self.target_activity(bot, Some(id));
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;
+        if let Some(session) = topic_session
+            && !crate::messages::topics::is_active_session(&self.control.db(), bot, id, session)
+                .await?
+        {
+            return Err(crate::messages::topics::topic_session_required());
+        }
         let archiving = input.status == Some(TopicStatus::Archived);
         if archiving {
             input
