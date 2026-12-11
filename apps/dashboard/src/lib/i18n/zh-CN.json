@@ -262,6 +262,7 @@
   "bots.contextTruncated": "相关消息超过 50 条，只显示时间上离当前消息最近的 50 条。",
   "bots.contextCount": "{count} 条消息",
   "bots.contextCurrent": "当前消息",
+  "bots.moreActions": "更多操作",
   "bots.locate": "定位",
   "bots.locateInChat": "在聊天中定位 {name} {time} 的消息",
   "bots.showMore": "展开全文",

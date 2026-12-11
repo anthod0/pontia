@@ -262,6 +262,7 @@
   "bots.contextTruncated": "関連メッセージが 50 件を超えています。このメッセージと時刻が近い順に 50 件を表示しています。",
   "bots.contextCount": "メッセージ {count} 件",
   "bots.contextCurrent": "このメッセージ",
+  "bots.moreActions": "その他の操作",
   "bots.locate": "チャット内で表示",
   "bots.locateInChat": "{time} の {name} のメッセージをチャットで表示",
   "bots.showMore": "さらに表示",

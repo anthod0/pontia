@@ -262,6 +262,7 @@
   "bots.contextTruncated": "More than 50 related messages. Showing the 50 closest in time to this one.",
   "bots.contextCount": "{count} messages",
   "bots.contextCurrent": "This message",
+  "bots.moreActions": "More actions",
   "bots.locate": "Show",
   "bots.locateInChat": "Show {name}'s message from {time} in chat",
   "bots.showMore": "Show more",

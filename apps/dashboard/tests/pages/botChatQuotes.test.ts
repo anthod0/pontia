@@ -715,20 +715,29 @@ async function openTodos() {
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Todo" }));
   const item = (await within(screen.getByRole("complementary")).findAllByRole("article"))[0];
-  const row = within(item);
-  expect(row.queryByRole("button", { name: "Reply" })).toBeNull();
-  await fireEvent.click(row.getByRole("button", { expanded: false }));
-  return row;
+  return within(item);
 }
 
-test("shows the shared message actions when a todo expands", async () => {
+test("expands and collapses a todo from its action row", async () => {
   serve([todo]);
   const item = await openTodos();
-  const actions = ["Reply", "Quote", "Copy", "Context", "Show less"].map((name) =>
-    item.getByRole("button", { name }),
-  );
-  for (const [before, after] of actions.slice(0, -1).map((button, i) => [button, actions[i + 1]]))
-    expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await fireEvent.click(item.getByRole("button", { name: "Show more", expanded: false }));
+  await fireEvent.click(item.getByRole("button", { name: "Show less", expanded: true }));
+  expect(item.getByRole("button", { name: "Show more" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("quotes a collapsed todo through the overflow menu", async () => {
+  serve([todo]);
+  const item = await openTodos();
+  // jsdom does not apply the container query that hides these two inline actions.
+  item.getByRole("button", { name: "Quote" }).style.display = "none";
+  item.getByRole("button", { name: "Copy" }).style.display = "none";
+  item.getByRole("button", { name: "More actions" }).focus();
+  await userEvent.keyboard("{ArrowDown}");
+  const menu = within(await screen.findByRole("menu", { hidden: true }));
+  expect(menu.getAllByRole("menuitem", { hidden: true })).toHaveLength(2);
+  await fireEvent.click(menu.getByText("Quote"));
+  expect(await screen.findByRole("button", { name: /^Remove quote/ })).toBeVisible();
 });
 
 test("dates a todo and its closing time in the todo panel", async () => {
