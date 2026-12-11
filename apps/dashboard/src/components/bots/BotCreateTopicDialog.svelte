@@ -94,7 +94,9 @@
     >
       <label class="grid gap-2 text-sm font-medium">{$t('botTopics.title')}<Input bind:value={title} required /></label>
       {#if message}
-        <Dialog.Description class="line-clamp-3 rounded-item bg-muted p-3 text-sm">{preview}</Dialog.Description>
+        <Dialog.Description class="rounded-item bg-muted p-3 text-sm">
+          <span class="line-clamp-3 wrap-anywhere">{preview}</span>
+        </Dialog.Description>
         {#if context.data && context.data.messages.length > 1}
           <label class="flex items-center gap-2 text-sm">
             <Switch bind:checked={include} />{$t('botTopics.context', {

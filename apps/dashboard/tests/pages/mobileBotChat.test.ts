@@ -108,6 +108,25 @@ test("completes and reopens a todo from the mobile message menu", async () => {
   expect(change).toHaveBeenCalledWith("review", id, true);
 });
 
+test("wraps the message preview when creating a topic from a long URL", async () => {
+  const title = "ReleaseCandidateCompatibilityVerificationForMobileDashboard";
+  const content = `${title}\nhttps://example.com/${"artifact".repeat(24)}`;
+  vi.spyOn(testDevice.api, "getBotMessageContext").mockResolvedValue({
+    messages: [message],
+    truncated: false,
+  });
+  openChat("review", { ...data, entries: [{ ...message, content }] });
+  await userEvent.click(await screen.findByRole("button", { name: "Message actions" }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "Create topic from this message" }),
+  );
+  const preview = await screen.findByText(content.replace("\n", " "), {
+    selector: "[data-slot=dialog-description] span",
+  });
+  expect(preview).toHaveClass("wrap-anywhere", "line-clamp-3");
+  expect(screen.getByRole("textbox", { name: "Topic title" })).toHaveValue(title);
+});
+
 test("quoting a todo returns to the current Bot draft and sends both together", async () => {
   vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
     open: [message],

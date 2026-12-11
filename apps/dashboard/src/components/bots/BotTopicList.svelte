@@ -64,7 +64,7 @@
   <Tabs.Root value={filter} onValueChange={value => select(value as BotTopicFilter)} class="gap-0">
     <Tabs.List class={['gap-1 bg-transparent p-0', onselect && 'ml-2 h-11']} aria-label={$t('botTopics.topics')}>
       {#each ['open', 'todo', 'archived'] as const as tab}
-        <Tabs.Trigger value={tab} class={['h-7 rounded-full px-3 text-[length:var(--text-13)] font-normal text-muted-foreground hover:bg-muted/60 hover:text-heading aria-selected:bg-muted aria-selected:text-heading', onselect && 'h-[30px] min-h-0! before:absolute before:inset-x-0 before:-inset-y-[7px]']}>
+        <Tabs.Trigger value={tab} class={['h-7 rounded-full px-3 text-[length:var(--text-13)] font-normal text-muted-foreground hover:bg-muted/60 hover:text-heading aria-selected:bg-muted aria-selected:text-heading', onselect && 'h-[30px] min-h-0! flex-none before:absolute before:inset-x-0 before:-inset-y-[7px]']}>
           {$t(tab === 'open' ? 'botTopics.active' : tab === 'todo' ? 'botTopics.todoShort' : 'botTopics.archived')}
         </Tabs.Trigger>
       {/each}
