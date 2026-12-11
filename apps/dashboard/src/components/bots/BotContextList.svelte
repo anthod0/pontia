@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UserMessageBody from '../chat/UserMessageBody.svelte'
   import { onDestroy, tick } from 'svelte'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
@@ -315,7 +316,7 @@
                         {@const quote = uploaded.quote}
                         <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
                       {/if}
-                      {#if uploaded.text}<p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{uploaded.text}</p>{/if}
+                      {#if uploaded.text}<UserMessageBody content={uploaded.text} message={message.content} />{/if}
                     {/if}
                   {:else if !user}
                     {#each splitAttachments(message.content) as part}

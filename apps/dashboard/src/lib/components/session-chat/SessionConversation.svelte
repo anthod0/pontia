@@ -28,7 +28,7 @@
   import type { WorkflowListItemView, TurnView, TimelineItem } from '../../../api/types'
   import type { SessionChatMessage } from '../../session-chat/sessionChat'
   import WorkflowReferenceCard from '../../../features/workflows/WorkflowReferenceCard.svelte'
-  import { parseWorkflowReferences } from '../../../features/workflows/reference'
+  import UserMessageBody from '../../../components/chat/UserMessageBody.svelte'
 
   interface Props {
     workflows?: WorkflowListItemView[]
@@ -358,8 +358,6 @@
     {@const chatMessage = displayItem.message}
     {@const uploadParts = chatMessage.role === 'user' ? parseUploadMessage(chatMessage.content) : null}
     {@const questionReplies = uploadParts ? parseQuestionReplies(uploadParts.text) : null}
-    {@const workflowParts = uploadParts ? parseWorkflowReferences(uploadParts.text) : []}
-    {@const hasWorkflowReference = workflowParts.some(part => part.kind === 'workflow')}
     {@const copyContent = questionReplies ? questionRepliesText(questionReplies) : chatMessage.content}
     <Message.Root
       from={chatMessage.role}
@@ -426,18 +424,14 @@
             </div>
           {:else if questionReplies}
             <QuestionReplyCard replies={questionReplies} />
-          {:else if hasWorkflowReference}
-            <div class="w-full space-y-2">
-              {#each workflowParts as part}
-                {#if part.kind === 'workflow'}
-                  <WorkflowReferenceCard workflowId={part.workflow.workflow_id} title={part.workflow.title} workflow={workflows?.find(w => w.workflow_id === part.workflow.workflow_id)} onopen={onWorkflowOpen} />
-                {:else if part.text.trim()}
-                  <Message.Response content={part.text} markdown variant="user" />
-                {/if}
-              {/each}
-            </div>
           {:else}
-            <Message.Response content={uploadParts?.text ?? ''} markdown variant="user" />
+            <div class="w-full space-y-2">
+              <UserMessageBody content={uploadParts?.text ?? ''} message={chatMessage.content}>
+                {#snippet workflow(reference)}
+                  <WorkflowReferenceCard workflowId={reference.workflow_id} title={reference.title} workflow={workflows?.find(w => w.workflow_id === reference.workflow_id)} onopen={onWorkflowOpen} />
+                {/snippet}
+              </UserMessageBody>
+            </div>
           {/if}
         </Message.Content>
       {/if}

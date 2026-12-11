@@ -46,14 +46,14 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
 });
 
-test("renders Markdown links in both user messages and Bot replies", async () => {
+test("renders Markdown links in source-prefixed user messages and Bot replies", async () => {
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,
     entries: [
       {
         id: "msg-user",
         kind: "user_input",
-        content: "Read [guide](https://example.com/user)",
+        content: '<source type="bot" />\n\nRead [guide](https://example.com/user)',
         status: "normal",
         created_at: "2026-11-20T00:00:00Z",
       },

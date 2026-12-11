@@ -370,8 +370,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
     const id = "turn_id" in source ? source.turn_id : source.message_id;
     const content = userPromptForDisplay(
       "turn_id" in source ? (source.input?.summary ?? "") : source.input,
-    ).trim();
-    if (!content) return merged;
+    );
+    if (!content.trim()) return merged;
     return [
       {
         id: `initial:${id}:user`,

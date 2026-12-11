@@ -3,6 +3,7 @@
   export type Mark = 'todo' | 'resolved' | 'bookmark'
 </script>
 <script lang="ts">
+  import UserMessageBody from '../chat/UserMessageBody.svelte'
   import { tick, type Snippet } from 'svelte'
   import { fade } from 'svelte/transition'
   import { toast } from 'svelte-sonner'
@@ -133,7 +134,7 @@
             </blockquote>
           {/if}
           {#if user.secrets.length}<SentSecrets secrets={user.secrets}/>{/if}
-          <p class="whitespace-pre-wrap">{user.text}</p>
+          <UserMessageBody content={user.text} message={item.content} />
         {/if}
       {:else}
         {#each splitAttachments(item.content) as part}

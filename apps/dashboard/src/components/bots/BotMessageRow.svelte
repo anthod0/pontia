@@ -22,7 +22,7 @@
   import { openBotView } from '../../features/bots/topicRoute'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
-  import { parseWorkflowReferences } from '../../features/workflows/reference'
+  import UserMessageBody from '../chat/UserMessageBody.svelte'
   import type { WorkflowListItemView } from '../../api/types'
   import type { BotMessage } from '../../api/types'
   import BotTopicTag from './BotTopicTag.svelte'
@@ -225,20 +225,13 @@
           />
         {/if}
         {#if isCoworkPrompt(parts.text)}
-          <p class="whitespace-pre-wrap [overflow-wrap:anywhere]" data-bot-quote-source>{parts.text}</p>
+          <UserMessageBody content={parts.text} message={entry.content} quoteSource />
         {:else}
-          {#each parseWorkflowReferences(parts.text) as part}
-            {#if part.kind === 'workflow'}
-              <WorkflowReferenceCard
-                workflowId={part.workflow.workflow_id}
-                title={part.workflow.title}
-                workflow={workflows?.find((item) => item.workflow_id === part.workflow.workflow_id)}
-                onopen={onworkflowopen}
-              />
-            {:else if part.text.trim()}
-              <MessageResponse content={part.text} markdown variant="user" data-bot-quote-source />
-            {/if}
-          {/each}
+          <UserMessageBody content={parts.text} message={entry.content} quoteSource>
+            {#snippet workflow(reference)}
+              <WorkflowReferenceCard workflowId={reference.workflow_id} title={reference.title} workflow={workflows?.find(item => item.workflow_id === reference.workflow_id)} onopen={onworkflowopen} />
+            {/snippet}
+          </UserMessageBody>
         {/if}
       </div>
     {/if}

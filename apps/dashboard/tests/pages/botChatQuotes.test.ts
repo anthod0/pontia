@@ -321,7 +321,7 @@ test("keeps both bubbles mounted across a serial POST and an early stream confir
   expect(screen.getAllByText("first send")).toHaveLength(1);
 });
 
-test("renders Markdown in the body of a quoted user message", async () => {
+test("keeps the quote clickable and its user message body literal", async () => {
   serve([
     message(
       3,
@@ -333,9 +333,8 @@ test("renders Markdown in the body of a quoted user message", async () => {
   expect(
     await screen.findByRole("button", { name: /Quote from Helper Bot.*Earlier/ }),
   ).toBeVisible();
-  const link = screen.getByRole("link", { name: /report/ });
-  expect(link).toHaveAttribute("href", "https://example.com/report");
-  expect(link.closest("blockquote")?.querySelector("strong")).toHaveTextContent("Check");
+  expect(screen.queryByRole("link", { name: /report/ })).toBeNull();
+  expect(screen.getByText("> **Check** the [report](https://example.com/report)")).toBeVisible();
 });
 
 test("copies the visible text of a user message", async () => {

@@ -217,7 +217,42 @@ const messages: SessionChatMessage[] = [
   },
 ];
 
-test("renders uploaded files separately from the user’s Markdown body", () => {
+const markdownBody = "# title\n\n**bold**\n\n- list\n  indented  text";
+const sourceHeader = '<source type="topic" name="A &amp; B" />';
+
+test.each([
+  "",
+  "prefix\n" + sourceHeader + "\n\n",
+  "  " + sourceHeader + "\n\n",
+  '<source type="bot">\n\n',
+  "<source type=bot />\n\n",
+])("preserves literal user text for prefix %j", (prefix) => {
+  const content = prefix + markdownBody;
+  const { container } = render(SessionConversation, {
+    messages: [{ id: "user", role: "user", status: "sent", content }],
+  });
+  expect(container.querySelector(".whitespace-pre-wrap")?.textContent).toBe(content);
+  expect(container.querySelector("h1, strong, li")).toBeNull();
+});
+
+test("shows the source header literally and formats its body", () => {
+  render(SessionConversation, {
+    messages: [
+      {
+        id: "user",
+        role: "user",
+        status: "sent",
+        content: sourceHeader + "\r\n\r\n" + markdownBody,
+      },
+    ],
+  });
+  expect(screen.getByText(sourceHeader)).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("title");
+  expect(screen.getByText("bold", { selector: "strong" })).toBeVisible();
+  expect(screen.getByRole("listitem")).toHaveTextContent("list");
+});
+
+test("renders uploaded files separately from the user’s literal message body", () => {
   const content = [
     '<user_uploads note="Temporary files; copy any you need into the workspace.">',
     '<user_upload path="/uploads/input.csv">input.csv</user_upload>',
@@ -238,10 +273,8 @@ test("renders uploaded files separately from the user’s Markdown body", () => 
     messages: [{ id: "user", role: "user", status: "sent", content }],
   });
   expect(container.querySelector("[data-user-message-uploads]")).toHaveTextContent("input.csv");
-  expect(screen.getByRole("listitem").querySelector("code")).toHaveTextContent("input.csv");
-  expect(screen.getByRole("cell").querySelector("em")).toHaveTextContent("ready");
-  expect(container.querySelector("pre code")).toHaveTextContent("<sample>");
-  expect(container.querySelector("iframe")).toBeNull();
+  expect(container.querySelector("li, table, pre, iframe")).toBeNull();
+  expect(container.textContent).toContain(content.split("</user_uploads>\n")[1]);
 });
 
 test("conversation groups each Turn’s user and assistant messages with its status", () => {

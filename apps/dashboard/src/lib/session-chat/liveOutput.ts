@@ -178,8 +178,8 @@ export function mergeLiveOutputMessages(
       (message) => message.turnId !== overlay.turn_id || message === turnInput,
     );
     if (!turnInput) {
-      const input = userPromptForDisplay(turn.input?.summary ?? "").trim();
-      if (input) {
+      const input = userPromptForDisplay(turn.input?.summary ?? "");
+      if (input.trim()) {
         const insertionIndex = messages.findIndex((message) => message.createdAt > turn.created_at);
         const userMessage: SessionChatMessage = {
           id: `${turn.turn_id}:user`,

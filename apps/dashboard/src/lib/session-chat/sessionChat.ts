@@ -118,15 +118,13 @@ export function turnsToChatMessages(
     .slice()
     .sort((a, b) => turnTimestamp(a).localeCompare(turnTimestamp(b)))
     .flatMap((turn) => {
-      const input =
-        userPromptForDisplay(textFromUnknown(turn.input?.summary ?? turn.input)) ||
-        translate("chat.noInputSummary");
+      const input = userPromptForDisplay(turn.input?.summary ?? textFromUnknown(turn.input));
       return [
         {
           id: `${turn.turn_id}:user`,
           turnId: turn.turn_id,
           role: "user",
-          content: input,
+          content: input.trim() ? input : translate("chat.noInputSummary"),
           status: "sent",
           createdAt: turn.created_at,
         },
