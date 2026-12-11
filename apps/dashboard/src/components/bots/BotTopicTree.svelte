@@ -28,15 +28,26 @@
   const listId = $props.id()
   const device = useDeviceRuntime()
   const view = $derived(active ? botTopicView(page.url.searchParams) : null)
-  const topics = createInfiniteQuery(() => ({ ...topicListOptions(device, botId, 'open'), enabled: expanded }), () => device.queryClient)
+  const topics = createInfiniteQuery(() => topicListOptions(device, botId, 'open'), () => device.queryClient)
   const loaded = $derived(topics.data?.pages.flatMap(page => page.topics) ?? [])
   const all = $derived(!flyout && allSidebarTopics.current)
   const detail = createBotTopicDetail(device, untrack(() => botId), () => view?.topic && !loaded.some(t => t.id === view.topic) ? view.topic : null)
-  const rows = $derived(navigationTopics(loaded, all ? Infinity : COLLAPSED_ROWS, loaded.find(t => t.id === view?.topic) ?? detail.topic))
-  const overflow = $derived(loaded.length > COLLAPSED_ROWS || topics.hasNextPage)
+  const current = $derived(loaded.find(t => t.id === view?.topic) ?? detail.topic)
+  const pinned = $derived(loaded.filter(t => t.pinned))
+  const ordinary = $derived(loaded.filter(t => !t.pinned))
+  const ordinaryLimit = $derived(Math.max(1, COLLAPSED_ROWS - pinned.length))
+  const rows = $derived.by(() => {
+    if (flyout) return navigationTopics(loaded, COLLAPSED_ROWS, current)
+    if (!expanded) return pinned
+    return [...pinned, ...navigationTopics(ordinary, all ? Infinity : ordinaryLimit,
+      pinned.some(t => t.id === current?.id) ? null : current)]
+  })
+  const overflow = $derived(ordinary.length > ordinaryLimit || topics.hasNextPage)
   let scroller = $state<HTMLElement>()
   $effect(() => {
-    if (all && expanded && topics.hasNextPage && !topics.isFetching && !topics.isError) void topics.fetchNextPage()
+    // Open topics are ordered pinned first. A collapsed tree only needs that prefix.
+    if (flyout || !topics.hasNextPage || topics.isFetching || topics.isError) return
+    if (expanded ? all || ordinary.length < ordinaryLimit : ordinary.length === 0) void topics.fetchNextPage()
   })
   // Keeps the current topic in view when it is opened from outside the sidebar.
   $effect(() => {
@@ -49,7 +60,7 @@
     else if (target.bottom > box.bottom) scroller.scrollTop += target.bottom - box.bottom
   })
   export function canExpand() {
-    return rows.length > 0
+    return rows.length > pinned.length
   }
   function openStream() {
     onselect?.()
@@ -71,11 +82,11 @@
 {/snippet}
 {#if flyout}
   {@render topicList()}
-{:else if expanded && canExpand()}
+{:else if rows.length}
   <div out:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}>
     <div class="topic-list">
       <div bind:this={scroller} class="max-h-[min(24rem,50svh)] overflow-y-auto overscroll-contain">{@render topicList()}</div>
-      {#if overflow}
+      {#if expanded && overflow}
         <div class="mr-px ml-5 translate-x-px border-l border-sidebar-border pb-0.5 pl-2 group-data-[collapsible=icon]:hidden">
           <button type="button" aria-controls={listId} aria-expanded={all} onclick={() => { allSidebarTopics.current = !all }}
             class="flex h-[26px] w-full -translate-x-px items-center gap-1 rounded-field px-2 text-xs text-muted-foreground outline-hidden hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring touch-target:min-h-11">

@@ -688,17 +688,15 @@ test.each([true, false])(
   async (hasTopics) => {
     vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected", "untouched"));
     const request = Promise.withResolvers<BotTopicListPage>();
-    const list = vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(request.promise);
+    vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(request.promise);
     try {
       render(AppSidebarHost);
       const row = await screen.findByRole("link", { name: "selected" });
       const item = within(row.closest("li")!);
-      expect(list).not.toHaveBeenCalled();
       await fireEvent.click(row);
       expect(row).toHaveAttribute("aria-expanded", "false");
       expect(item.queryByRole("status")).toBeNull();
       expect(item.queryByRole("list")).toBeNull();
-      expect(list.mock.calls.map(([id]) => id)).toEqual(["selected"]);
 
       request.resolve({ topics: hasTopics ? [sidebarTopic("selected")] : [], next_before: null });
       await waitFor(() =>
@@ -793,6 +791,105 @@ test("only the selected Bot expands and its main chat row toggles the topic tree
     route.set(undefined);
     await tick();
     expect(second).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("pinned topics stay under their Bot when collapsed or switched away, until unpinned", async () => {
+  const normal = sidebarTopic("first");
+  let pin = { ...normal, id: "pin", title: "Pinned design", pinned: false };
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("first", "second"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
+    topics: id === "first" ? [pin, normal] : [sidebarTopic("second")],
+    next_before: null,
+  }));
+  vi.spyOn(testDevice.api, "updateBotTopic").mockImplementation(async (_bot, _id, patch) => {
+    pin = { ...pin, ...patch };
+    return { topic: pin };
+  });
+  const route = writable("first");
+  const selected = fromStore(route);
+  vi.spyOn(page, "params", "get").mockImplementation(() => ({ botId: selected.current }));
+  try {
+    render(AppSidebarHost);
+    const first = await screen.findByRole("link", { name: "first" });
+    const tree = within(first.closest("li")!);
+    await tree.findByRole("link", { name: /Release notes/ });
+    await fireEvent.contextMenu(tree.getByRole("link", { name: /Pinned design/ }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
+    await waitFor(() => expect(pin.pinned).toBe(true));
+    await fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(tree.queryByRole("link", { name: /Release notes/ })).toBeNull();
+    expect(tree.getByRole("link", { name: /Pinned design/ })).toBeVisible();
+    await fireEvent.click(first);
+    expect(tree.getByRole("link", { name: /Release notes/ })).toBeVisible();
+
+    await fireEvent.click(screen.getByRole("link", { name: "second" }));
+    route.set("second");
+    await tick();
+    expect(tree.queryByRole("link", { name: /Release notes/ })).toBeNull();
+    const link = tree.getByRole("link", { name: /Pinned design/ });
+    await fireEvent.click(link);
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "/bots/first",
+      { topic: "pin" },
+      { scope: undefined, preserveSidePanel: true },
+    );
+    await fireEvent.contextMenu(link);
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Unpin" }));
+    await waitFor(() => expect(tree.queryByRole("list")).toBeNull());
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a Bot with only pinned topics has no ordinary list to expand", async () => {
+  vi.spyOn(page, "params", "get").mockReturnValue({ botId: "selected" });
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots("selected"));
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({
+    topics: [{ ...sidebarTopic("selected"), pinned: true }],
+    next_before: null,
+  });
+  try {
+    render(AppSidebarHost);
+    const row = await screen.findByRole("link", { name: "selected" });
+    const topic = await within(row.closest("li")!).findByRole("link", { name: /Release notes/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    await fireEvent.click(row);
+    expect(topic).toBeVisible();
+    expect(row).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("a previously unselected Bot shows all pins across pages without loading the rest of its topics", async () => {
+  const bot = "background";
+  const normal = sidebarTopic(bot);
+  const pins = Array.from({ length: 6 }, (_, i) => ({
+    ...normal,
+    id: String(i),
+    title: `Pin ${i}`,
+    pinned: true,
+  }));
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(sidebarBots(bot));
+  const list = vi
+    .spyOn(testDevice.api, "listBotTopics")
+    .mockImplementation(async (_id, _filter, before) =>
+      before
+        ? { topics: [...pins.slice(4), normal], next_before: "ordinary" }
+        : { topics: pins.slice(0, 4), next_before: "more-pins" },
+    );
+  try {
+    render(AppSidebarHost);
+    const tree = within((await screen.findByRole("link", { name: bot })).closest("li")!);
+    await tree.findByRole("link", { name: /Pin 5/ });
+    expect(tree.getAllByRole("link", { name: /# Pin/ })).toHaveLength(6);
+    expect(tree.queryByRole("link", { name: /Release notes/ })).toBeNull();
+    expect(tree.queryByRole("button", { name: /Show all/ })).toBeNull();
+    expect(list.mock.calls.map(([, , before]) => before)).toEqual([undefined, "more-pins"]);
   } finally {
     vi.restoreAllMocks();
   }
