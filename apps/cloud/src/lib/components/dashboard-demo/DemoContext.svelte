@@ -31,7 +31,7 @@
 						<span class="relative grid size-6 place-items-center rounded-full">{#if message.user}<span class="grid size-6 place-items-center rounded-full bg-border text-[11px] font-semibold text-heading">Y</span>{:else}<BotAvatarMark shape="mochi" color={owner!.color} />{/if}</span>
 						<div class="min-w-0"><header class="flex min-h-6 items-center gap-2 text-sm">
 							<span class="font-semibold text-heading">{message.user ? 'You' : message.sender ?? owner?.title}</span><time class="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">{message.time}</time>
-							{#each [index === selected && 'This message', flow.mark(message) === 'Todo' && 'Todo'].filter(Boolean) as badge}
+							{#each [index === selected && 'This message', flow.hasMark(message, 'Todo') && 'Todo'].filter(Boolean) as badge}
 								<Badge variant="secondary" class="h-5 rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">{badge}</Badge>
 							{/each}
 							<Button tabindex={-1} variant="ghost" size="sm" class="ml-auto h-7 gap-1 rounded-chip px-2.5 text-[13px] font-normal text-muted-foreground" onclick={() => onjump(thread, index)}><CrosshairSimpleIcon class="size-[15px]" />Show</Button>

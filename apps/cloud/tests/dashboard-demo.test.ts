@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ConversationFlow } from "../src/lib/components/dashboard-demo/conversationFlow";
-import { bots, sessions, savedMessages } from "../src/lib/components/dashboard-demo/mockData";
+import { bots, sessions } from "../src/lib/components/dashboard-demo/mockData";
 import { inlineTokens, markdownBlocks } from "../src/lib/components/dashboard-demo/text";
 
 test("chat links distinguish a workspace file from a localhost preview", () => {
@@ -43,22 +43,24 @@ test("Markdown keeps fenced text literal and resumes parsing after the closing f
 });
 
 test("saved messages follow the selected topic and aggregate in the Bot stream", () => {
+  const flow = new ConversationFlow();
   const [bot] = bots;
   const { topics } = bot;
-  expect(savedMessages(bot, "Todo").map((item) => item.thread.title)).toEqual([
+  expect(flow.saved(bot, "Todo").map((item) => item.thread.title)).toEqual([
     "Atlas",
     "Directory layout",
   ]);
-  expect(savedMessages(topics[1], "Todo")).toEqual([]);
-  expect(savedMessages(topics[1], "Bookmarks").map((item) => item.thread.title)).toEqual([
+  expect(flow.saved(topics[1], "Todo")).toEqual([]);
+  expect(flow.saved(topics[1], "Bookmarks").map((item) => item.thread.title)).toEqual([
     "Keyboard navigation",
   ]);
 });
 
 test("the standalone Bot only lists its own saved messages", () => {
+  const flow = new ConversationFlow();
   const standalone = bots.find((bot) => !bot.topics.length)!;
-  expect(savedMessages(standalone, "Todo").map((item) => item.thread)).toEqual([standalone]);
-  expect(savedMessages(standalone, "Bookmarks")).toEqual([]);
+  expect(flow.saved(standalone, "Todo").map((item) => item.thread)).toEqual([standalone]);
+  expect(flow.saved(standalone, "Bookmarks")).toEqual([]);
 });
 
 test("five selectable sessions cover distinct workspaces and stages of work", () => {

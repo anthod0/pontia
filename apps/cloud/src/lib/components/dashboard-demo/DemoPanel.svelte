@@ -66,9 +66,8 @@
 			{#each lists as name}
 				<Tabs.Content tabindex={-1} value={name}>
 					{#each name === 'Todo' ? todos : bookmarks as item (item.message)}
-						{@const index = item.thread.messages.indexOf(item.message)}
-						<DemoMarkedMessage message={item.message} bot={owner!} topic={item.thread.kind === 'Topic' && thread.kind === 'Bot' ? item.thread.title : undefined}
-							onclear={() => flow.clearedMarks.add(item.message)} onjump={() => onjump(item.thread, index)} oncontext={() => oncontext(item.thread, index)} onlink={onopenfile} {onpreview} />
+						<DemoMarkedMessage message={item.message} mark={name} bot={owner!} topic={item.thread.kind === 'Topic' && thread.kind === 'Bot' ? item.thread.title : undefined}
+							onclear={() => flow.toggleMark(item.message, name)} onjump={() => onjump(item.thread, item.index)} oncontext={() => oncontext(item.thread, item.index)} onlink={onopenfile} {onpreview} />
 					{:else}
 						<Empty.Root class="min-h-0 p-6"><Empty.Header>
 							<Empty.Media variant="icon" class="rounded-item">{#if name === 'Todo'}<CheckCircleIcon />{:else}<BookmarkSimpleIcon />{/if}</Empty.Media>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import ArrowsLeftRightIcon from 'phosphor-svelte/lib/ArrowsLeftRightIcon';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon';
@@ -7,7 +8,7 @@
 	import type { Bot } from './mockData';
 
 	/** A message from another Bot, shown like the Dashboard's Bot-to-Bot exchange row. A topic shows it as coming from its main chat. */
-	let { peer, text, inTopic }: { peer: Bot; text: string; inTopic: boolean } = $props();
+	let { peer, text, inTopic, children }: { peer: Bot; text: string; inTopic: boolean; children: Snippet } = $props();
 	let expanded = $state(true);
 </script>
 
@@ -30,9 +31,10 @@
 	</button>
 	{#if expanded}
 		<div class="w-full max-w-[84%] space-y-3 rounded-panel bg-muted/50 px-4 py-3">
-			<article class="space-y-0.5">
+			<article class="group space-y-0.5">
 				<header class="flex items-center text-xs leading-5">
 					{#if inTopic}<span class="inline-flex items-center gap-1 font-medium">From {@render identity()}</span>{:else}{@render identity()}{/if}
+				<span class="ml-auto">{@render children()}</span>
 				</header>
 				<p class="pl-[22px] text-13 leading-[1.7] text-foreground/80 [overflow-wrap:anywhere]"><DemoInline {text} code="bg-background text-foreground dark:bg-surface" /></p>
 			</article>

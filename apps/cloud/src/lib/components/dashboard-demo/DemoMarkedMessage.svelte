@@ -7,7 +7,7 @@
 	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon';
-	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
+	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon';
 	import { Button } from '$lib/components/ui/button';
 	import DemoMessageMenu from './DemoMessageMenu.svelte';
@@ -16,14 +16,14 @@
 	import type { Bot, Message } from './mockData';
 	import { inlineTokens } from './text';
 
-	let { message, bot, topic, onclear, onjump, oncontext, onlink, onpreview }: {
-		message: Message; bot: Bot; topic?: string; onclear: () => void; onjump: () => void; oncontext: () => void; onlink: (path: string) => void; onpreview: (url: string) => void;
+	let { message, mark, bot, topic, onclear, onjump, oncontext, onlink, onpreview }: {
+		message: Message; mark: NonNullable<Message["mark"]>; bot: Bot; topic?: string; onclear: () => void; onjump: () => void; oncontext: () => void; onlink: (path: string) => void; onpreview: (url: string) => void;
 	} = $props();
 	const id = $props.id();
 	let expanded = $state(false);
 	let row: HTMLElement;
-	const author = $derived(message.user ? 'You' : bot.title);
-	const status = $derived(message.mark === 'Bookmarks' ? 'Remove bookmark' : 'Mark done');
+	const author = $derived(message.user ? 'You' : message.sender ?? bot.title);
+	const status = $derived(mark === 'Bookmarks' ? 'Remove bookmark' : 'Mark done');
 	const toggleLabel = $derived(expanded ? 'Show less' : 'Show more');
 	const actionClass = 'min-w-0 shrink px-1.5 text-muted-foreground touch-target:h-11 touch-target:px-2 touch-target:text-13';
 	const iconClass = 'size-3.5 touch-target:size-4';
@@ -57,7 +57,7 @@
 	<div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
 		<div class="flex items-center gap-0.5">
 			<Button tabindex={-1} variant="ghost" size="xs" class={actionClass} title={status} onclick={onclear}>
-				{#if message.mark === 'Bookmarks'}<BookmarkSimpleIcon weight="fill" class={iconClass} />{:else}<CheckCircleIcon class={iconClass} />{/if}<span class="truncate">{status}</span>
+				{#if mark === 'Bookmarks'}<BookmarkSimpleIcon weight="fill" class={iconClass} />{:else}<CheckCircleIcon class={iconClass} />{/if}<span class="truncate">{status}</span>
 			</Button>
 			<Button tabindex={-1} variant="ghost" size="xs" class={actionClass} aria-disabled="true"><ArrowBendUpLeftIcon class={iconClass} /><span class="truncate">Reply</span></Button>
 			{#each actions as action}
@@ -68,7 +68,7 @@
 			<div class="hidden @max-[28rem]/actions:flex touch-target:@max-[33rem]/actions:flex">
 				<DemoMessageMenu actions={hiddenActions} onOpenChange={updateOverflow}>
 					{#snippet trigger(props)}
-						<Button {...props} tabindex={-1} variant="ghost" size="xs" aria-label="More actions" class={iconButtonClass}><DotsThreeIcon class="size-4" /></Button>
+						<Button {...props} tabindex={-1} variant="ghost" size="xs" aria-label="More actions" class={iconButtonClass}><DotsThreeVerticalIcon class="size-4" /></Button>
 					{/snippet}
 				</DemoMessageMenu>
 			</div>

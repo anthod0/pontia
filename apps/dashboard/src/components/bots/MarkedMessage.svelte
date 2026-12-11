@@ -16,7 +16,7 @@
   import CircleIcon from 'phosphor-svelte/lib/CircleIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import PaperclipIcon from 'phosphor-svelte/lib/PaperclipIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import { MessageResponse } from '$lib/components/ai-elements/message'
@@ -168,7 +168,7 @@
         <Menu.Trigger>
           {#snippet child({props})}
             <Button {...props} variant="ghost" size="xs" class={[iconButtonClass, 'hidden @max-[28rem]/actions:inline-flex touch-target:@max-[33rem]/actions:inline-flex']} aria-label={$t('bots.moreActions')}>
-              <DotsThreeIcon class="size-4 touch-target:size-[18px]"/>
+              <DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>
             </Button>
           {/snippet}
         </Menu.Trigger>

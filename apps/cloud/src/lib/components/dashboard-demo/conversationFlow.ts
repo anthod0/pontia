@@ -1,17 +1,30 @@
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import { savedMessages, type Message, type Conversation } from "./mockData";
+import { SvelteMap } from "svelte/reactivity";
+import type { Message, Conversation } from "./mockData";
 
 export class ConversationFlow {
   private progress = new SvelteMap<Conversation, number>();
 
-  readonly clearedMarks = new SvelteSet<Message>();
+  private marks = {
+    Todo: new SvelteMap<Message, boolean>(),
+    Bookmarks: new SvelteMap<Message, boolean>(),
+  };
 
-  mark(message: Message) {
-    return this.clearedMarks.has(message) ? undefined : message.mark;
+  hasMark(message: Message, mark: NonNullable<Message["mark"]>) {
+    return this.marks[mark].get(message) ?? message.mark === mark;
   }
 
-  saved(thread: Conversation, mark: NonNullable<Message["mark"]>) {
-    return savedMessages(thread, mark).filter(({ message }) => !this.clearedMarks.has(message));
+  toggleMark(message: Message, mark: NonNullable<Message["mark"]>) {
+    this.marks[mark].set(message, !this.hasMark(message, mark));
+  }
+
+  saved(conversation: Conversation, mark: NonNullable<Message["mark"]>) {
+    const scope =
+      conversation.kind === "Bot" ? [conversation, ...conversation.topics] : [conversation];
+    return scope.flatMap((thread) =>
+      this.view(thread).messages.flatMap((message, index) =>
+        this.hasMark(message, mark) ? [{ thread, message, index }] : [],
+      ),
+    );
   }
 
   view(thread: Conversation) {

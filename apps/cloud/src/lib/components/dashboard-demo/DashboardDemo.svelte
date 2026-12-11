@@ -12,6 +12,8 @@
 	import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon';
 	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import { ConversationFlow } from './conversationFlow';
+	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
+	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import { onDestroy, tick } from 'svelte';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
@@ -118,13 +120,15 @@
 	<span class={size}><BotAvatarMark shape="mochi" {color} /></span>
 {/snippet}
 
-{#snippet menu(index: number)}
+{#snippet menu(message: Message, index: number)}
 	<DemoMessageMenu actions={[
+		{ label: 'Copy', icon: CopyIcon, run: () => navigator.clipboard.writeText(message.text) },
 		{ label: 'Context', icon: ChatsTeardropIcon, run: () => showContext(thread, index) },
-		{ label: 'Copy', icon: CopyIcon, run: () => navigator.clipboard.writeText(view.messages[index].text) }
+		{ label: flow.hasMark(message, 'Todo') ? 'Mark done' : 'Mark as todo', icon: flow.hasMark(message, 'Todo') ? CheckCircleIcon : CircleIcon, run: () => flow.toggleMark(message, 'Todo') },
+		{ label: flow.hasMark(message, 'Bookmarks') ? 'Remove bookmark' : 'Bookmark', icon: BookmarkSimpleIcon, run: () => flow.toggleMark(message, 'Bookmarks') }
 	]}>
 		{#snippet trigger(props)}
-			<button {...props} tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 aria-expanded:opacity-100 hover:bg-muted hover:text-foreground" aria-label="More actions" title="More actions"><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
+			<button {...props} tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 hover:bg-muted hover:text-foreground" aria-label="More actions" title="More actions"><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
 		{/snippet}
 	</DemoMessageMenu>
 {/snippet}
@@ -194,19 +198,19 @@
 								</div>
 							</li>
 						{:else if peer}
-							<li data-message={index} data-highlighted={highlighted === message || undefined} class="rounded-panel data-highlighted:ring-2 data-highlighted:ring-primary/50"><DemoPeerExchange {peer} text={message.text} inTopic={thread.kind === 'Topic'} /></li>
+							<li data-message={index} data-highlighted={highlighted === message || undefined} class="rounded-panel data-highlighted:ring-2 data-highlighted:ring-primary/50"><DemoPeerExchange {peer} text={message.text} inTopic={thread.kind === 'Topic'}>{@render menu(message, index)}</DemoPeerExchange></li>
 						{:else}
 							<li data-message={index} data-highlighted={highlighted === message || undefined} class={['group flex min-w-0 gap-1', message.user ? 'justify-end' : 'justify-start']}>
-								{#if message.user}{@render menu(index)}{#if flow.mark(message) === 'Todo'}{@render todo()}{/if}{/if}
+								{#if message.user}{@render menu(message, index)}{#if flow.hasMark(message, 'Todo')}{@render todo()}{/if}{/if}
 								<div class="max-w-[90%] min-w-0 space-y-2">
 									<div class={['rounded-panel px-4 py-3 text-sm break-words transition-shadow group-data-highlighted:ring-2 group-data-highlighted:ring-primary/50', message.user ? 'border border-border bg-background leading-6' : 'bg-muted leading-[1.85]']}>
 										<DemoInline text={message.text} code={message.user ? undefined : 'bg-background text-primary'} onlink={openFile} onpreview={openPreview} />
 									</div>
 									<div class={['-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground', message.user ? 'justify-end' : 'justify-start']}>
-										{#if flow.mark(message) === 'Bookmarks'}<BookmarkSimpleIcon class="size-3" weight="fill" /><span class="sr-only">Bookmarked</span>{/if}<time class="px-1 tabular-nums">{message.time}</time>
+										{#if flow.hasMark(message, 'Bookmarks')}<BookmarkSimpleIcon class="size-3" weight="fill" /><span class="sr-only">Bookmarked</span>{/if}<time class="px-1 tabular-nums">{message.time}</time>
 									</div>
 								</div>
-								{#if !message.user}{#if flow.mark(message) === 'Todo'}{@render todo()}{/if}{@render menu(index)}{/if}
+								{#if !message.user}{#if flow.hasMark(message, 'Todo')}{@render todo()}{/if}{@render menu(message, index)}{/if}
 							</li>
 						{/if}
 						{#if message.workflow}

@@ -388,16 +388,6 @@ export const sessions: Session[] = [
   },
 ];
 
-export function savedMessages(conversation: Conversation, mark: NonNullable<Message["mark"]>) {
-  const scope =
-    conversation.kind === "Bot" ? [conversation, ...conversation.topics] : [conversation];
-  return scope.flatMap((thread) =>
-    thread.messages
-      .filter((message) => message.mark === mark)
-      .map((message) => ({ thread, message })),
-  );
-}
-
 type DemoDiffLine = {
   number: number;
   mark: " " | "+" | "-";
