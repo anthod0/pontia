@@ -2,6 +2,7 @@ import { get } from "svelte/store";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "./deviceFixture";
 import { loadUploadRecords } from "../src/lib/uploads/records";
+import { nextDetectedSecret } from "../src/features/chat/detectedSecret";
 import { secretSizeValid } from "../src/lib/uploads/secretMask";
 import { uploadMessage, parseUploadMessage } from "../src/lib/uploads/message";
 import { titleFromInitialPrompt } from "../src/lib/session-chat/sessionChat";
@@ -95,4 +96,17 @@ test("keeps historical temporary secret messages masked", () => {
   const content =
     '<user_secrets note="Temporary secret files; do not read or output their contents directly; move any you need into the target workspace.">\n<user_secret path="/old/file">*******</user_secret>\n</user_secrets>';
   expect(parseUploadMessage(content).secrets).toEqual([{ path: "/old/file", masked: "*******" }]);
+});
+
+test.each([
+  ["", "sk-0123456789abcdefghijkl", "API_KEY"],
+  ["", "ghp_abcdefghijkl0123456789", "ACCESS_TOKEN"],
+  ["", "-----BEGIN PRIVATE KEY-----", "PRIVATE_KEY"],
+  ["Bearer ", "Ab1cD2eF3gH4iJ5kL6", "CREDENTIAL"],
+  ["BUILD_KEY: ", "sk-0123456789abcdefghijkl", "BUILD_KEY"],
+])("prefills %j%s as %s", (prefix, value, name) => {
+  const text = "🔑 " + prefix + value;
+  const found = nextDetectedSecret(text);
+  expect(found).toMatchObject({ name, value });
+  expect(text.slice(found!.start, found!.end)).toBe(value);
 });

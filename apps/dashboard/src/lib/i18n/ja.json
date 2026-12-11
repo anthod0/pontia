@@ -1375,6 +1375,8 @@
   "profiles.replace": "置き換える",
   "secrets.file": "ファイル",
   "secrets.secret": "シークレット",
+  "secrets.detected": "シークレットを検出しました",
+  "secrets.keepText": "元のテキストを保持",
   "secrets.add": "シークレットを追加",
   "secrets.description": "このデバイスに保存します。チャットには名前とマスクされたプレビューのみが表示されます。",
   "secrets.show": "表示",

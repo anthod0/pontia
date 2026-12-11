@@ -1375,6 +1375,8 @@
   "profiles.replace": "替换",
   "secrets.file": "文件",
   "secrets.secret": "密钥",
+  "secrets.detected": "检测到密钥",
+  "secrets.keepText": "保留原文",
   "secrets.add": "添加密钥",
   "secrets.description": "密钥保存在当前设备上，聊天中仅显示名称和脱敏预览。",
   "secrets.show": "显示",

@@ -20,6 +20,7 @@
   import ListPlusIcon from 'phosphor-svelte/lib/ListPlusIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ComposerAddMenu from './ComposerAddMenu.svelte'
+  import SecretInputDialog from './SecretInputDialog.svelte'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as PromptInput from '$lib/components/ai-elements/prompt-input/index.js'
   import UploadAttachments from './UploadAttachments.svelte'
@@ -242,9 +243,7 @@
   }
 
   function submitAndCloseFullscreen(): void {
-    if (controller.cannotSubmit) return
-    fullscreenOpen = false
-    submit()
+    if (submit()) fullscreenOpen = false
   }
 
   function interrupt(closeFullscreen = false): void {
@@ -308,6 +307,10 @@
     if (!controller.removeLastWorkflowReference()) onRemovePrefix?.()
   }
 </script>
+
+{#if controller.detected}
+  <SecretInputDialog open={true} suggestion={controller.detected} onConfirm={controller.finishReview} onDismiss={() => controller.finishReview()} onClose={focusInput} />
+{/if}
 
 {#snippet uploadButton(picker: { choose: () => void } | null)}
   {#if controller.uploads}

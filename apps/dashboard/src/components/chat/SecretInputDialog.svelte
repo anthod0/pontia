@@ -14,7 +14,9 @@
   import { ApiError } from '../../api/errors'
 
   const device = useDeviceRuntime()
-  let {initialName = '', open = $bindable(false), onConfirm, onClose}: {
+  let {initialName = '', suggestion, onDismiss, open = $bindable(false), onConfirm, onClose}: {
+    suggestion?: { name: string; value: string }
+    onDismiss?: () => void
     initialName?: string
     open: boolean
     onConfirm: (secret: DeviceSecret) => void
@@ -38,7 +40,9 @@
 
   $effect(() => {
     if (!open) return
-    label = initialName
+    value = suggestion?.value ?? ''
+    multiline = /[\r\n]/.test(suggestion?.value ?? '')
+    label = suggestion?.name ?? initialName
     const controller = new AbortController()
     loading = true
     error = ''
@@ -57,6 +61,10 @@
     visible = false
     multiline = false
     open = false
+  }
+  function dismiss() {
+    close()
+    onDismiss?.()
   }
   async function confirm(event: SubmitEvent) {
     event.preventDefault()
@@ -107,9 +115,9 @@
     void tick().then(() => {field?.focus(); field?.setSelectionRange(caret, caret)})
   }
 </script>
-<Dialog.Root bind:open={() => open, next => { if (!next && !saving) close() }}>
-  <ResponsiveDialog mode="sheet" dismiss={() => { if (!saving) close() }} showCloseButton={!saving} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
-    <Dialog.Header><Dialog.Title>{$t(initialName ? 'secrets.update' : 'secrets.add')}</Dialog.Title><Dialog.Description>{$t('secrets.description')}</Dialog.Description></Dialog.Header>
+<Dialog.Root bind:open={() => open, next => { if (!next && !saving) dismiss() }}>
+  <ResponsiveDialog mode="sheet" dismiss={() => { if (!saving) dismiss() }} showCloseButton={!saving} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
+    <Dialog.Header><Dialog.Title>{$t(suggestion ? 'secrets.detected' : initialName ? 'secrets.update' : 'secrets.add')}</Dialog.Title><Dialog.Description>{$t('secrets.description')}</Dialog.Description></Dialog.Header>
     <form onsubmit={confirm} class="grid gap-4 py-3">
       <div class="grid gap-2">
         <Label for={id+'-label'}>{$t('secrets.label')}</Label>
@@ -131,7 +139,7 @@
         {#if value && !validValue}<p class="text-sm text-destructive">{$t('secrets.sizeLimit')}</p>{/if}
       </div>
       {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-      <Dialog.Footer><Button type="button" variant="outline" disabled={saving} onclick={close}>{$t('common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(existingName ? 'secrets.overwrite' : 'common.save')}</Button></Dialog.Footer>
+      <Dialog.Footer><Button type="button" variant="outline" disabled={saving} onclick={dismiss}>{$t(suggestion ? 'secrets.keepText' : 'common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(existingName ? 'secrets.overwrite' : 'common.save')}</Button></Dialog.Footer>
     </form>
   </ResponsiveDialog>
 </Dialog.Root>

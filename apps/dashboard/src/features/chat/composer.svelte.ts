@@ -4,7 +4,7 @@ import { translate } from "$lib/i18n";
 import { uploadMessage } from "$lib/uploads/message";
 import type { UploadDraftState } from "$lib/uploads/draft";
 import { findChatCommand, type ChatCommand } from "$lib/chatCommands";
-import type { MessageMode, WorkflowListItemView } from "../../api/types";
+import type { DeviceSecret, MessageMode, WorkflowListItemView } from "../../api/types";
 import { useDeviceRuntime } from "../../device/context";
 import { showErrorToast } from "$lib/errorToast";
 import { createQuery } from "@tanstack/svelte-query";
@@ -12,6 +12,7 @@ import { workflowListQuery } from "../workflows/queries";
 import { workflowReferenceMessage } from "../workflows/reference";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 import { createInputHistory } from "./inputHistory";
+import { nextDetectedSecret } from "./detectedSecret";
 
 function workflowTarget(draftId: string | undefined) {
   if (!draftId) return null;
@@ -183,11 +184,41 @@ export function createComposer(options: {
             completedSecrets.length === 0)),
   );
 
+  let detected = $state<ReturnType<typeof nextDetectedSecret>>(null);
+  let reviewedText: string | undefined;
+  let reviewedEnd = 0;
+  let reviewedDraft: typeof uploads;
+  function finishReview(secret?: DeviceSecret) {
+    if (detected && uploads === reviewedDraft && options.value === reviewedText) {
+      if (secret) {
+        uploads?.addSecret(secret);
+        options.value =
+          options.value.slice(0, detected.start) +
+          secret.masked_preview +
+          options.value.slice(detected.end);
+        reviewedText = options.value;
+        reviewedEnd = detected.start + secret.masked_preview.length;
+      } else {
+        reviewedEnd = detected.end;
+      }
+    }
+    detected = null;
+  }
+
   /** Returns false when the composer cannot submit right now. */
   function submit(mode: MessageMode = "immediate"): boolean {
     if (cannotSubmit) return false;
     if (command) executeCommand(command);
-    else void submitMessage(mode);
+    else {
+      if (uploads && !sentAwaitingCleanup) {
+        if (options.value !== reviewedText || uploads !== reviewedDraft) reviewedEnd = 0;
+        reviewedText = options.value;
+        reviewedDraft = uploads;
+        detected = nextDetectedSecret(options.value, reviewedEnd);
+        if (detected) return false;
+      }
+      void submitMessage(mode);
+    }
     return true;
   }
 
@@ -210,6 +241,7 @@ export function createComposer(options: {
           mode,
         );
         if (submitted !== false) {
+          reviewedText = undefined;
           sentHistory.sent(input, options.value);
           referenceDraft?.clearSent(sentWorkflowReferences);
         }
@@ -254,6 +286,10 @@ export function createComposer(options: {
   }
 
   return {
+    get detected() {
+      return detected;
+    },
+    finishReview,
     get topicCreation() {
       return options.onCreateTopic ? topicCreation : undefined;
     },

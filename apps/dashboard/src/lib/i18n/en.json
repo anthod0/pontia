@@ -1375,6 +1375,8 @@
   "profiles.replace": "Replace",
   "secrets.file": "File",
   "secrets.secret": "Secret",
+  "secrets.detected": "Secret detected",
+  "secrets.keepText": "Keep original text",
   "secrets.add": "Add a secret",
   "secrets.description": "Save this secret on the device. Only its name and masked preview appear in chat.",
   "secrets.show": "Show",

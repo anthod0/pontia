@@ -10,6 +10,7 @@
   import UploadAttachments from '../../../components/chat/UploadAttachments.svelte'
   import StopIcon from 'phosphor-svelte/lib/StopIcon'
   import ComposerAddMenu from '../../../components/chat/ComposerAddMenu.svelte'
+  import SecretInputDialog from '../../../components/chat/SecretInputDialog.svelte'
   import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import ArrowsOutIcon from 'phosphor-svelte/lib/ArrowsOutIcon'
   import WorkflowReferenceChips from '../../../features/workflows/WorkflowReferenceChips.svelte'
@@ -116,6 +117,10 @@
     if (!controller.removeLastWorkflowReference()) onRemovePrefix?.()
   }
 </script>
+
+{#if controller.detected}
+  <SecretInputDialog open={true} suggestion={controller.detected} onConfirm={controller.finishReview} onDismiss={() => controller.finishReview()} onClose={focusInput} />
+{/if}
 
 {#snippet attachments()}
   {#if controller.uploads}<UploadAttachments

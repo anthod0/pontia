@@ -216,3 +216,43 @@ test("reloads the Bot while processing and lets the user retry a failed reload",
   expect(send).not.toHaveBeenCalled();
   expect(await loadUploadRecords(scope, draft)).toHaveLength(1);
 });
+
+test("reviews multiple secrets and sends the masked and explicitly kept text", async () => {
+  const { submit, send } = await openChat();
+  const editor = screen.getByRole("textbox");
+  const key = "sk-0123456789abcdefghijkl";
+  const token = "ghp_abcdefghijkl0123456789";
+  const masked = "sk-0*******jkl";
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([]);
+  const save = vi.spyOn(testDevice.api, "saveSecret").mockResolvedValue({
+    name: "BUILD_KEY",
+    path: "/device/secrets/BUILD_KEY",
+    masked_preview: masked,
+    created_at: "",
+    updated_at: "",
+  });
+  send.mockResolvedValue({
+    id: "saved",
+    status: "normal",
+    kind: "user_input",
+    content: "",
+    created_at: "",
+  });
+  await userEvent.type(editor, `部署 BUILD_KEY=${key} and ${token}`);
+  await fireEvent.click(submit);
+  expect(screen.getByLabelText("Name")).toHaveValue("BUILD_KEY");
+  expect(screen.getByLabelText("Secret", { exact: true })).toHaveValue(key);
+  await fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  expect(save).toHaveBeenCalledWith("BUILD_KEY", key, false);
+  const expected = `部署 BUILD_KEY=${masked} and ${token}`;
+  await waitFor(() => expect(editor.textContent).toBe(expected));
+  await fireEvent.click(submit);
+  expect(screen.getByLabelText("Name")).toHaveValue("ACCESS_TOKEN");
+  await fireEvent.click(screen.getByRole("button", { name: "Keep original text" }));
+  expect(editor.textContent).toBe(expected);
+  expect(send).not.toHaveBeenCalled();
+  await fireEvent.click(submit);
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0][1]).toContain(expected);
+  expect(send.mock.calls[0][1]).toContain("/device/secrets/BUILD_KEY");
+});
