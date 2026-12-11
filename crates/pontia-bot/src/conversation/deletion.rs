@@ -32,7 +32,7 @@ impl ConversationService {
         for session in self.chat_sessions(bot_id).await? {
             running |= self.session_running(&session).await?;
         }
-        let helpers = crate::helpers::open_sessions(&self.control, bot_id, None).await?;
+        let helpers = crate::helpers::open_sessions(&self.control, bot_id, None, true).await?;
         Ok(DeletionBlockers { running, helpers })
     }
 

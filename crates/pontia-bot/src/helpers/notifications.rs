@@ -41,7 +41,7 @@ fn retry_delay(failures: u32) -> Duration {
 #[derive(Clone)]
 pub(super) struct NotificationQueue {
     pub(super) pool: SqlitePool,
-    wake: Arc<Notify>,
+    pub(super) wake: Arc<Notify>,
 }
 
 impl NotificationQueue {
@@ -116,7 +116,7 @@ impl NotificationDelivery {
 
     pub async fn deliver_pending(&mut self) -> Result<Option<Instant>> {
         let notifications: Vec<PendingNotification> = sqlx::query_as(
-            "SELECT n.id, n.bot_id, n.source_session_id, n.content, h.initiator_topic_id FROM bot_notifications n LEFT JOIN bot_helpers h ON h.session_id=n.source_session_id WHERE n.delivered=0 ORDER BY n.created_at, n.id"
+            "SELECT n.id, coalesce(h.bot_id, n.bot_id) AS bot_id, n.source_session_id, n.content, h.initiator_topic_id FROM bot_notifications n LEFT JOIN bot_helpers h ON h.session_id=n.source_session_id WHERE n.delivered=0 ORDER BY n.created_at, n.id"
         ).fetch_all(&self.queue.pool).await?;
         let mut next_retry = None;
         let scan_time = Instant::now();

@@ -86,11 +86,31 @@ async fn session_detail_and_overview_identify_the_owning_bot() {
              VALUES (?, 'generic', 'exited', 'bot', ?)",
         )
         .bind(session_id)
-        .bind(role.new_session_reference(bot_id))
+        .bind(role.new_session_reference(if role == BotRole::Helper {
+            "bot-a"
+        } else {
+            bot_id
+        }))
         .execute(&app.db)
         .await
         .unwrap();
     }
+
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
+        ('bot-a','Source','generic','default','test','main'),('bot-b','Recipient','generic','default','test',NULL),
+        ('bot-d','Retrieval','generic','default','test',NULL);
+        UPDATE sessions SET state='idle', session_token='pst_v1_main' WHERE session_id='main';
+        UPDATE sessions SET state='busy' WHERE session_id='helper';
+        INSERT INTO bot_helpers(reference,bot_id,session_id)
+            SELECT application_ref, CASE session_id WHEN 'helper' THEN 'bot-a' ELSE 'bot-d' END, session_id
+            FROM sessions WHERE session_id IN ('helper','retrieval')")
+        .execute(&app.db).await.unwrap();
+    let transfer = http::router(app.state.clone()).oneshot(
+        Request::post("/local/bot/helper").header(header::CONTENT_TYPE,"application/json")
+            .header(header::AUTHORIZATION,"Bearer pst_v1_main")
+            .body(Body::from(serde_json::json!({"session_id":"main","command":{"action":"transfer","input":{"session_id":"helper","bot_id":"bot-b"}}}).to_string())).unwrap()
+    ).await.unwrap();
+    assert_eq!(transfer.status(), StatusCode::OK);
 
     let (status, overview) =
         get(app.state.clone(), "/api/v1/sessions/overview?sections=list").await;

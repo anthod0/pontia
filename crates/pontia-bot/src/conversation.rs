@@ -242,8 +242,17 @@ pub struct ConversationService {
     generation_limits: GenerationLimits,
 }
 
-pub fn session_bot_id(ownership: &SessionOwnership) -> Option<&str> {
-    Some(BotSessionRef::from_ownership(ownership)?.bot_id)
+pub async fn session_bot_id(
+    pool: &sqlx::SqlitePool,
+    session: &str,
+    ownership: &SessionOwnership,
+) -> Result<Option<String>> {
+    match BotSessionRef::from_ownership(ownership) {
+        Some(reference) if matches!(reference.role, BotRole::Helper | BotRole::Retrieval) => {
+            crate::helpers::helper_bot(pool, session).await
+        }
+        reference => Ok(reference.map(|r| r.bot_id.to_owned())),
+    }
 }
 
 impl ConversationService {
@@ -330,6 +339,11 @@ impl ConversationService {
             .entry(bot_id.into())
             .or_default()
             .clone()
+    }
+
+    pub(crate) fn helper_activity_changed(&self, bot: &str, topic: Option<&str>) {
+        self.target_activity(bot, topic)
+            .notify(ConversationUpdate::Changed);
     }
 
     fn target_activity(&self, bot: &str, topic: Option<&str>) -> Arc<Activity> {

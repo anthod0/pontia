@@ -72,10 +72,10 @@ struct SessionOverviewCursorPayload {
 }
 
 impl ExternalQueryService {
-    pub async fn session_overview<T: Clone>(
+    pub async fn session_overview<T: Clone, F: Future<Output = Result<T>>>(
         &self,
         request: SessionOverviewRequest,
-        project: fn(SessionView, Option<SessionOwnership>) -> T,
+        project: impl Fn(SessionView, Option<SessionOwnership>) -> F,
     ) -> Result<SessionOverviewView<T>> {
         let sections = parse_overview_sections(request.sections.as_deref())?;
         let limit = parse_overview_limit(request.limit.as_deref())?;
@@ -120,7 +120,7 @@ impl ExternalQueryService {
         let pinned = match rows.pinned {
             Some(rows) => Some(SessionOverviewGroupView {
                 sessions: self
-                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .enrich_overview_rows(rows, &mut enriched, &project)
                     .await?,
             }),
             None => None,
@@ -128,7 +128,7 @@ impl ExternalQueryService {
         let archived = match rows.archived {
             Some(rows) => Some(SessionOverviewGroupView {
                 sessions: self
-                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .enrich_overview_rows(rows, &mut enriched, &project)
                     .await?,
             }),
             None => None,
@@ -136,7 +136,7 @@ impl ExternalQueryService {
         let active = match rows.active {
             Some(rows) => Some(SessionOverviewGroupView {
                 sessions: self
-                    .enrich_overview_rows(rows, &mut enriched, project)
+                    .enrich_overview_rows(rows, &mut enriched, &project)
                     .await?,
             }),
             None => None,
@@ -144,7 +144,7 @@ impl ExternalQueryService {
         let list = match rows.list {
             Some(rows) => Some(SessionOverviewListGroupView {
                 sessions: self
-                    .enrich_overview_rows(rows.sessions, &mut enriched, project)
+                    .enrich_overview_rows(rows.sessions, &mut enriched, &project)
                     .await?,
                 next_cursor: rows
                     .next_cursor
@@ -164,11 +164,11 @@ impl ExternalQueryService {
         })
     }
 
-    async fn enrich_overview_rows<T: Clone>(
+    async fn enrich_overview_rows<T: Clone, F: Future<Output = Result<T>>>(
         &self,
         rows: Vec<SessionRow>,
         enriched: &mut HashMap<String, T>,
-        project: fn(SessionView, Option<SessionOwnership>) -> T,
+        project: impl Fn(SessionView, Option<SessionOwnership>) -> F,
     ) -> Result<Vec<T>> {
         let mut sessions = Vec::with_capacity(rows.len());
         for row in rows {
@@ -179,7 +179,7 @@ impl ExternalQueryService {
             let session = self.control.session_view(row).await?;
             let session_id = session.session_id.clone();
             let ownership = self.control.session_ownership(&session_id).await?;
-            let session = project(session, ownership);
+            let session = project(session, ownership).await?;
             enriched.insert(session_id, session.clone());
             sessions.push(session);
         }

@@ -1,6 +1,8 @@
 mod events;
 mod notifications;
+mod transfer;
 pub use notifications::NotificationDelivery;
+pub use transfer::TransferHelper;
 
 use pontia_agent_control::{
     AgentControl, DeliveryError, InputPayload, SendMode, SendOutcome, SessionMessagesQuery,
@@ -49,6 +51,7 @@ pub struct HelperRequest {
 pub enum HelperCommand {
     Create(CreateHelper),
     Retrieve(RetrieveMemories),
+    Transfer(TransferHelper),
     List,
     Send { session_id: String, message: String },
     Reply { message: String },
@@ -178,6 +181,7 @@ impl HelperService {
             .await?;
         let initiator = topic.as_deref();
         match request.command {
+            HelperCommand::Transfer(input) => Ok(self.transfer(&bot_id, initiator, input).await?),
             HelperCommand::Retrieve(input) => {
                 nonempty(&input.message)?;
                 let scope = match input.workspace_id {
@@ -207,14 +211,14 @@ impl HelperService {
                 .create(&bot_id, initiator, input.into())
                 .await
                 .map_err(Into::into),
-            HelperCommand::List => {
-                Ok(json!({"helpers": open_sessions(&self.control, &bot_id, initiator).await?}))
-            }
+            HelperCommand::List => Ok(
+                json!({"helpers": open_sessions(&self.control, &bot_id, initiator, false).await?}),
+            ),
             HelperCommand::Send {
                 session_id,
                 message,
             } => {
-                self.require_helper(&bot_id, &session_id).await?;
+                self.require_helper(&bot_id, initiator, &session_id).await?;
                 nonempty(&message)?;
                 let result = send_input(
                     &self.control,
@@ -228,11 +232,10 @@ impl HelperService {
                         "UPDATE bot_helpers
                          SET last_instruction_summary = ?,
                              last_instruction_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                         WHERE session_id = ? AND bot_id = ? RETURNING session_id",
+                         WHERE session_id = ? RETURNING session_id",
                     )
                     .bind(summary(&message))
                     .bind(&session_id)
-                    .bind(&bot_id)
                     .fetch_one(&self.control.db())
                     .await
                     .map_err(Error::from)?;
@@ -240,7 +243,9 @@ impl HelperService {
                 Ok(json!({"delivery": Delivery::from_result(result)}))
             }
             HelperCommand::Check(input) => {
-                let session = self.require_helper(&bot_id, &input.session_id).await?;
+                let session = self
+                    .require_helper(&bot_id, initiator, &input.session_id)
+                    .await?;
                 let messages = TurnTimelineService::new(self.control.event_ingest_service())
                     .messages(input)
                     .await;
@@ -261,7 +266,7 @@ impl HelperService {
                 }
             }
             HelperCommand::Compact { session_id } => {
-                self.require_helper(&bot_id, &session_id).await?;
+                self.require_helper(&bot_id, initiator, &session_id).await?;
                 let accepted = self
                     .control
                     .session_commands()
@@ -270,19 +275,21 @@ impl HelperService {
                 Ok(json!(accepted))
             }
             HelperCommand::Close { session_id } => {
-                self.require_helper(&bot_id, &session_id).await?;
+                self.require_helper(&bot_id, initiator, &session_id).await?;
                 let close_position: i64 = sqlx::query_scalar(
                     "UPDATE bot_helpers
                      SET bot_close_requested_after_position =
                          COALESCE((SELECT MAX(position) FROM domain_event_positions), 0)
-                     WHERE session_id = ? AND bot_id = ?
+                     WHERE session_id = ? AND bot_id = ? AND initiator_topic_id IS ?
                      RETURNING bot_close_requested_after_position",
                 )
                 .bind(&session_id)
                 .bind(&bot_id)
-                .fetch_one(&self.control.db())
+                .bind(initiator)
+                .fetch_optional(&self.control.db())
                 .await
-                .map_err(Error::from)?;
+                .map_err(Error::from)?
+                .ok_or_else(forbidden)?;
                 let session = self
                     .control
                     .session_commands()
@@ -505,22 +512,17 @@ impl HelperService {
 
     async fn reply(&self, source: &str, message: &str) -> Result<Value> {
         nonempty(message)?;
-        let bot_id = helper_bot(&self.control.db(), source)
-            .await?
-            .ok_or_else(forbidden)?;
-        let session = self.require_helper(&bot_id, source).await?;
-        if session.state == "exited" {
-            return Err(forbidden());
-        }
-        let initiator: Option<String> = sqlx::query_scalar(
+        let (bot_id, initiator): (String, Option<String>) = sqlx::query_as(
             "UPDATE bot_helpers SET last_reply_summary = ?, last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE session_id = ? AND bot_id = ? RETURNING initiator_topic_id",
+             WHERE session_id = ? AND EXISTS (
+                SELECT 1 FROM sessions s WHERE s.session_id = bot_helpers.session_id AND s.state != 'exited'
+             ) RETURNING bot_id, initiator_topic_id",
         )
         .bind(summary(message))
         .bind(source)
-        .bind(&bot_id)
-        .fetch_one(&self.control.db())
-        .await?;
+        .fetch_optional(&self.control.db())
+        .await?
+        .ok_or_else(forbidden)?;
         let result = self
             .conversation
             .deliver_helper_input(
@@ -537,8 +539,22 @@ impl HelperService {
         Ok(json!({"delivery": delivery}))
     }
 
-    async fn require_helper(&self, bot_id: &str, session_id: &str) -> Result<SessionView> {
-        if helper_bot(&self.control.db(), session_id).await?.as_deref() != Some(bot_id) {
+    async fn require_helper(
+        &self,
+        bot_id: &str,
+        topic: Option<&str>,
+        session_id: &str,
+    ) -> Result<SessionView> {
+        if sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM bot_helpers WHERE bot_id=? AND initiator_topic_id IS ? AND session_id=?",
+        )
+        .bind(bot_id)
+        .bind(topic)
+        .bind(session_id)
+        .fetch_optional(&self.control.db())
+        .await?
+        .is_none()
+        {
             return Err(forbidden());
         }
         self.control
@@ -550,7 +566,7 @@ impl HelperService {
 
     /// Helper Sessions that have not exited, including memory retrieval helpers.
     pub async fn list(&self, bot_id: &str) -> Result<Vec<SessionView>> {
-        open_sessions(&self.control, bot_id, None).await
+        open_sessions(&self.control, bot_id, None, true).await
     }
 }
 
@@ -559,9 +575,10 @@ pub(crate) async fn open_sessions(
     control: &AgentControl,
     bot_id: &str,
     topic: Option<&str>,
+    all_topics: bool,
 ) -> Result<Vec<SessionView>> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT session_id FROM bot_helpers WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL ORDER BY session_id")
-        .bind(bot_id).bind(topic).bind(topic).fetch_all(&control.db()).await?;
+    let ids: Vec<String> = sqlx::query_scalar("SELECT session_id FROM bot_helpers WHERE bot_id = ? AND (? OR initiator_topic_id IS ?) AND session_id IS NOT NULL ORDER BY session_id")
+        .bind(bot_id).bind(all_topics).bind(topic).fetch_all(&control.db()).await?;
     let mut sessions = Vec::new();
     for id in ids {
         let session = control
@@ -613,9 +630,9 @@ pub(crate) async fn contexts(
     let rows: Vec<HelperContextRow> = sqlx::query_as(
         "SELECT reference, session_id, initial_instruction_summary, last_instruction_summary,
                 last_instruction_at, last_reply_at, last_reply_summary FROM bot_helpers
-         WHERE bot_id = ? AND (? IS NULL OR initiator_topic_id=?) AND session_id IS NOT NULL ORDER BY session_id",
+         WHERE bot_id = ? AND initiator_topic_id IS ? AND session_id IS NOT NULL ORDER BY session_id",
     )
-    .bind(bot_id).bind(topic).bind(topic)
+    .bind(bot_id).bind(topic)
     .fetch_all(&control.db())
     .await?;
     let mut helpers = Vec::new();
@@ -655,7 +672,7 @@ pub(crate) fn helper_role(reference: &str) -> Result<BotRole> {
 fn forbidden() -> Error {
     Error::Conflict {
         code: "bot_session_required",
-        message: "Session is not authorized for this helper operation".into(),
+        message: "This conversation does not own the helper. It may have been transferred".into(),
     }
 }
 

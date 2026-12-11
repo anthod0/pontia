@@ -22,7 +22,7 @@ pub(super) enum BotTool {
     /// Ask a Bot to clarify ambiguous memories (dreaming)
     #[command(subcommand)]
     Dreaming(DreamingCommand),
-    /// Create, message, inspect, compact, or close helpers; helpers use reply to report to their Bot
+    /// Create, message, inspect, transfer, compact, or close helpers; helpers use reply to report to their Bot
     #[command(subcommand)]
     Helper(HelperCommand),
     /// Search or inspect this Bot's own chat history
@@ -652,6 +652,23 @@ pub(super) enum HelperCommand {
         #[arg(long, allow_hyphen_values = true)]
         message: Option<String>,
     },
+    /// Transfer your helper to another conversation on this device
+    #[command(group(clap::ArgGroup::new("destination").args(["bot_id", "topic_id", "to_main"]).required(true)))]
+    Transfer {
+        #[arg(long)]
+        session_id: String,
+        /// Target Bot's main conversation
+        #[arg(long)]
+        bot_id: Option<String>,
+        /// Open Topic of any Bot
+        #[arg(long)]
+        topic_id: Option<String>,
+        /// This Bot's main conversation
+        #[arg(long)]
+        to_main: bool,
+        #[arg(long, allow_hyphen_values = true)]
+        note: Option<String>,
+    },
     /// Report to your Bot's current Session (helper only)
     Reply {
         #[arg(long, allow_hyphen_values = true)]
@@ -714,6 +731,52 @@ pub(super) struct MemoryArgs {
 mod tests {
     use super::*;
     use clap::Parser;
+
+    #[test]
+    fn transfer_requires_exactly_one_destination_and_serializes_the_note() {
+        let parse = |args: &[&str]| {
+            crate::Cli::try_parse_from(
+                [
+                    "pontia",
+                    "bot",
+                    "helper",
+                    "transfer",
+                    "--session-id",
+                    "helper",
+                ]
+                .into_iter()
+                .chain(args.iter().copied()),
+            )
+        };
+        for (args, key, expected) in [
+            (vec!["--bot-id", "b"], "bot_id", serde_json::json!("b")),
+            (vec!["--topic-id", "t"], "topic_id", serde_json::json!("t")),
+            (vec!["--to-main"], "to_main", serde_json::json!(true)),
+        ] {
+            let mut args = args;
+            args.extend(["--note", "review changes"]);
+            let crate::Command::Bot(BotCommand {
+                command: BotTool::Helper(command),
+                ..
+            }) = parse(&args).unwrap().command
+            else {
+                panic!("expected helper command")
+            };
+            let request = command.into_request().unwrap();
+            assert_eq!(request["action"], "transfer");
+            assert_eq!(request["input"]["session_id"], "helper");
+            assert_eq!(request["input"][key], expected);
+            assert_eq!(request["input"]["note"], "review changes");
+        }
+        for args in [
+            &[][..],
+            &["--bot-id", "b", "--topic-id", "t"],
+            &["--to-main", "--bot-id", "b"],
+            &["--topic-id", "t", "--to-main"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
+    }
 
     #[test]
     fn helper_create_and_send_accept_an_optional_message() {

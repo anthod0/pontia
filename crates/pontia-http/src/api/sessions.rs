@@ -85,11 +85,12 @@ struct OwnershipView {
     device_timezone: Option<String>,
 }
 
-fn dashboard_session(
+async fn dashboard_session(
+    pool: &sqlx::SqlitePool,
     session: SessionView,
     owner: Option<SessionOwnership>,
-) -> DashboardSessionView {
-    let ownership = owner.map(|owner| {
+) -> pontia_core::Result<DashboardSessionView> {
+    let ownership = if let Some(owner) = owner {
         let run = if owner.application_id == pontia_schedule::APPLICATION_ID {
             match pontia_schedule::RunReference::decode(&owner.reference) {
                 Ok(run) => Some(run),
@@ -101,21 +102,27 @@ fn dashboard_session(
         } else {
             None
         };
-        OwnershipView {
-            bot_id: pontia_bot::conversation::session_bot_id(&owner).map(str::to_owned),
+        Some(OwnershipView {
+            bot_id: pontia_bot::conversation::session_bot_id(pool, &session.session_id, &owner)
+                .await?,
             application_id: owner.application_id,
             schedule_id: run.as_ref().map(|r| r.schedule_id().to_owned()),
-            device_timezone: run.as_ref().map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),
+            device_timezone: run
+                .as_ref()
+                .map(|r| pontia_schedule::cron::device_timezone(r.scheduled_for())),
             scheduled_for: run.map(|r| format!("{:.3}", r.scheduled_for())),
-        }
-    });
-    DashboardSessionView { session, ownership }
+        })
+    } else {
+        None
+    };
+    Ok(DashboardSessionView { session, ownership })
 }
 
 pub async fn session_overview(
     State(state): State<AppState>,
     Query(query): Query<SessionOverviewQuery>,
 ) -> Result<Json<SessionOverviewView<DashboardSessionView>>, ApiError> {
+    let pool = state.db();
     let overview = state
         .queries()
         .session_overview(
@@ -125,7 +132,7 @@ pub async fn session_overview(
                 limit: query.limit,
                 cursor: query.cursor,
             },
-            dashboard_session,
+            |session, owner| dashboard_session(&pool, session, owner),
         )
         .await?;
     Ok(Json(overview))
@@ -188,7 +195,7 @@ pub async fn get_session(
         .ok_or_else(|| ApiError::not_found(format!("session {session_id} not found")))?;
     let ownership = service.session_ownership(&session_id).await?;
     Ok(ok(
-        json!({ "session": dashboard_session(session, ownership) }),
+        json!({ "session": dashboard_session(&state.db(), session, ownership).await? }),
     ))
 }
 
