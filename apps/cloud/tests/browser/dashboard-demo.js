@@ -34,7 +34,7 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   }
   async function checkJump(text) {
     const visible = await feed
-      .locator("[data-message]")
+      .locator("[data-message][data-highlighted]")
       .filter({ hasText: text })
       .first()
       .evaluate((node) => {
@@ -169,6 +169,19 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
     throw new Error("Wide Messages action order changed");
   await marked.getByRole("button", { name: "Show more" }).click();
   await marked.getByRole("button", { name: "Show less" }).click();
+  const topicTodo = content("Messages").locator("article").filter({ hasText: "keep the owner" });
+  await topicTodo.getByRole("button", { name: "Context", exact: true }).click();
+  const context = content("Context");
+  await context.locator('[aria-current="true"]').filter({ hasText: "keep the owner" }).waitFor();
+  await context.getByText(/Name, owner and next milestone/).waitFor();
+  await feed.getByText(/Should archived projects/).waitFor();
+  await capture("context", frame);
+  await tab("Messages").click();
+  await topicTodo.getByRole("button", { name: /in chat$/ }).click();
+  await checkJump("keep the owner");
+  await capture("locate", frame);
+  await feed.locator("[data-highlighted]").waitFor({ state: "detached" });
+  await selectThread("Atlas");
   await page.setViewportSize({ width: 1024, height: 460 });
   await marked.getByRole("button", { name: "More actions" }).click();
   const overflow = marked.getByRole("group", { name: "More actions" });

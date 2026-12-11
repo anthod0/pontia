@@ -28,9 +28,9 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import { type Message, conversationBot, previewUrl, type Conversation, type Panel } from './mockData';
 
-	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, oncontext, onjump, onopensession, onclose }: {
+	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, context, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, oncontext, onjump, onopensession, onclose }: {
 		flow: ConversationFlow;
-		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; oncontext: (thread: Conversation, index: number) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
+		query: string; filter: string; selected: Message | null; thread: Conversation; context: { thread: Conversation; index: number } | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; oncontext: (thread: Conversation, index: number) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
 	} = $props();
 	const icons = { Context: ChatsTeardropIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: TreeStructureIcon, Git: GitBranchIcon };
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
@@ -81,7 +81,7 @@
 		</Tabs.Root>
 	</Tabs.Content>
 	<Tabs.Content tabindex={-1} value="Context" class="flex min-h-0 flex-col">
-		<DemoContext {flow} {thread} selected={contextIndex} {onjump} onlink={onopenfile} {onpreview} />
+		<DemoContext {flow} thread={context?.thread ?? thread} selected={context?.index ?? null} {onjump} onlink={onopenfile} {onpreview} />
 	</Tabs.Content>
 	<Tabs.Content tabindex={-1} value="Search" class="flex min-h-0 flex-col">
 		{#if owner}<DemoSearch {flow} bot={owner} bind:query bind:filter bind:selected {onjump} />{/if}

@@ -13,7 +13,7 @@
 	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import { ConversationFlow } from './conversationFlow';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
@@ -32,7 +32,10 @@
 	let query = $state('archived');
 	let filter = $state('All');
 	let selected = $state.raw<Message | null>(null);
-	let contextIndex = $state<number | null>(null);
+	let context = $state.raw<{ thread: Conversation; index: number } | null>(null);
+	let highlighted = $state.raw<Message | null>(null);
+	let highlightTimer: ReturnType<typeof setTimeout>;
+	onDestroy(() => clearTimeout(highlightTimer));
 	let recent = $state(Object.keys(files));
 	let feed = $state<HTMLElement>();
 	let tab = $state<Panel>('Messages');
@@ -59,7 +62,8 @@
 
 	function select(next: Conversation) {
 		thread = next;
-		contextIndex = null;
+		context = null;
+		highlighted = null;
 		query = 'archived';
 		filter = 'All';
 		selected = null;
@@ -82,10 +86,13 @@
 		url = target;
 		reveal('Preview');
 	}
+	function showContext(target: Conversation, index: number) {
+		context = { thread: target, index };
+		reveal('Context');
+	}
 	async function jump(target: Conversation, index: number) {
 		if (target !== thread) {
 			thread = target;
-			contextIndex = null;
 			file = null;
 			workflowDetail = false;
 		}
@@ -94,6 +101,9 @@
 		if (!feed) return;
 		const row = feed.querySelector<HTMLElement>(`[data-message="${index}"]`);
 		if (row) {
+			highlighted = view.messages[index];
+			clearTimeout(highlightTimer);
+			highlightTimer = setTimeout(() => highlighted = null, 2000);
 			feed.scrollTop += row.getBoundingClientRect().top - feed.getBoundingClientRect().top - (feed.clientHeight - row.clientHeight) / 2;
 		}
 	}
@@ -108,7 +118,7 @@
 
 <!-- Like the Dashboard's message menu button; the demo opens the message's context directly. -->
 {#snippet menu(index: number)}
-	<button tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground" aria-label="View message context" title="View context" onclick={() => { contextIndex = index; reveal('Context'); }}><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
+	<button tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground" aria-label="View message context" title="View context" onclick={() => showContext(thread, index)}><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
 {/snippet}
 
 {#snippet todo()}
@@ -176,12 +186,12 @@
 								</div>
 							</li>
 						{:else if peer}
-							<li data-message={index}><DemoPeerExchange {peer} text={message.text} inTopic={thread.kind === 'Topic'} /></li>
+							<li data-message={index} data-highlighted={highlighted === message || undefined} class="rounded-panel data-highlighted:ring-2 data-highlighted:ring-primary/50"><DemoPeerExchange {peer} text={message.text} inTopic={thread.kind === 'Topic'} /></li>
 						{:else}
-							<li data-message={index} class={['group flex min-w-0 gap-1', message.user ? 'justify-end' : 'justify-start']}>
+							<li data-message={index} data-highlighted={highlighted === message || undefined} class={['group flex min-w-0 gap-1', message.user ? 'justify-end' : 'justify-start']}>
 								{#if message.user}{@render menu(index)}{#if flow.mark(message) === 'Todo'}{@render todo()}{/if}{/if}
 								<div class="max-w-[90%] min-w-0 space-y-2">
-									<div class={['rounded-panel px-4 py-3 text-sm break-words', message.user ? 'border border-border bg-background leading-6' : 'bg-muted leading-[1.85]']}>
+									<div class={['rounded-panel px-4 py-3 text-sm break-words transition-shadow group-data-highlighted:ring-2 group-data-highlighted:ring-primary/50', message.user ? 'border border-border bg-background leading-6' : 'bg-muted leading-[1.85]']}>
 										<DemoInline text={message.text} code={message.user ? undefined : 'bg-background text-primary'} onlink={openFile} onpreview={openPreview} />
 									</div>
 									<div class={['-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground', message.user ? 'justify-end' : 'justify-start']}>
@@ -233,7 +243,7 @@
 	{#if visible}
 		<aside aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
 			{#key thread}
-				<DemoPanel {flow} bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} oncontext={(target, index) => { if (target !== thread) select(target); contextIndex = index; reveal('Context'); }} onjump={jump} onopensession={select} onclose={closePanel} />
+				<DemoPanel {flow} bind:query bind:filter bind:selected {thread} {context} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} oncontext={showContext} onjump={jump} onopensession={select} onclose={closePanel} />
 			{/key}
 		</aside>
 	{/if}
