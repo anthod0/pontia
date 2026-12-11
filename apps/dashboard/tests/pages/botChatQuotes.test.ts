@@ -744,11 +744,13 @@ test("dates a todo and its closing time in the todo panel", async () => {
   const [open] = await panel.findAllByRole("article");
   expect(open.querySelector("time")).toHaveAttribute("datetime", todo.created_at);
   await fireEvent.click(panel.getByRole("button", { name: "Resolved 1" }));
-  const done = panel.getByRole("button", { name: "Reopen" }).closest("article")!;
+  const reopen = panel.getByRole("button", { name: "Reopen" });
+  expect(reopen).toHaveTextContent("Reopen");
+  const done = reopen.closest("article")!;
   expect(done.querySelector("time:last-child")).toHaveAttribute("datetime", at);
   expect(panel.getByRole("heading", { name: /Nov 21/ })).toBeVisible();
   const mark = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(todo);
-  await fireEvent.click(panel.getByRole("button", { name: "Reopen" }));
+  await fireEvent.click(reopen);
   await waitFor(() => expect(mark).toHaveBeenCalledWith(bot.bot_id, id(3), true));
 });
 
@@ -759,7 +761,9 @@ test("ignoring a todo resolves it like marking it done", async () => {
     todo: { state: "done", by: "user", at: new Date().toISOString() },
   });
   const item = await openTodos();
-  await fireEvent.click(item.getByRole("button", { name: "Mark done" }));
+  const markDone = item.getByRole("button", { name: "Mark done" });
+  expect(markDone).toHaveTextContent("Mark done");
+  await fireEvent.click(markDone);
   await waitFor(() => expect(change).toHaveBeenCalledWith(bot.bot_id, todo.id, false));
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith(
