@@ -28,8 +28,6 @@
   "botTopics.emptyActive": "No active topics",
   "botTopics.showAll": "Show all ({count})",
   "botTopics.showFewer": "Show fewer",
-  "botTopics.pinTree": "Pin topics open",
-  "botTopics.unpinTree": "Unpin topics",
   "botTopics.allTopics": "All topics",
   "botTopics.namedTopics": "{name}’s topics",
   "botTopics.stream": "Message stream",

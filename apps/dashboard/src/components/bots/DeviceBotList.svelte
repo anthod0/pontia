@@ -12,8 +12,6 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
-  import PushPinSimpleIcon from 'phosphor-svelte/lib/PushPinSimpleIcon'
-  import PushPinSimpleSlashIcon from 'phosphor-svelte/lib/PushPinSimpleSlashIcon'
   import BotListHeading from './BotListHeading.svelte'
   import { PersistedState, textSerializer, scopedKey } from '$lib/storage'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
@@ -22,7 +20,6 @@
   import { botTopicView } from '../../features/bots/topicRoute'
   import BotAllTopicsButton from './BotAllTopicsButton.svelte'
   import BotTopicTree from './BotTopicTree.svelte'
-  import { PinnedTopicTrees } from '../../features/bots/sidebarTopics.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
   import BotRouteTopicDialog from './BotRouteTopicDialog.svelte'
@@ -37,7 +34,6 @@
   const view = $derived(botTopicView(page.url.searchParams))
   const inlineTrees = $state<Record<string, BotTopicTree | undefined>>({})
   const remembered = new PersistedState(scopedKey('pontia.sidebarBot', device.id), null, textSerializer)
-  const pinnedTrees = new PinnedTopicTrees(device.id)
   $effect(() => { if (activeBotId) remembered.current = activeBotId })
   let selectedBotId = $derived(activeBotId ?? (grouped ? remembered.current : undefined))
   export function createBot() { creating = true }
@@ -97,13 +93,6 @@
 </script>
 
 {#snippet botMenuItems(Item: typeof DropdownMenu.Item, Separator: typeof DropdownMenu.Separator, bot: Bot)}
-  {#if !rail}
-    {@const pinned = pinnedTrees.has(bot.bot_id)}
-    <Item onSelect={() => pinnedTrees.toggle(bot.bot_id)}>
-      {#if pinned}<PushPinSimpleSlashIcon />{$t('botTopics.unpinTree')}{:else}<PushPinSimpleIcon />{$t('botTopics.pinTree')}{/if}
-    </Item>
-    <Separator />
-  {/if}
   <BotActionItems
     edit={() => { editing = bot }}
     reload={() => void reload(bot)}
@@ -151,8 +140,7 @@
         {@const path = `/bots/${encodeURIComponent(bot.bot_id)}`}
         {@const active = currentBot(bot.bot_id)}
         {@const stream = active && view.mode === 'stream'}
-        {@const pinned = pinnedTrees.has(bot.bot_id)}
-        {@const open = (selectedBotId === bot.bot_id || pinned) && (active && !stream || collapsedBot !== bot.bot_id)}
+        {@const open = selectedBotId === bot.bot_id && (active && !stream || collapsedBot !== bot.bot_id)}
         {@const expanded = open && !!inlineTrees[bot.bot_id]?.canExpand()}
         {@const href = scope ? scope + path : dashboardPath(path)}
         <Sidebar.MenuItem class={dragging === bot.bot_id ? 'opacity-50' : undefined}>
@@ -233,7 +221,7 @@
             </ContextMenu.Content>
           </ContextMenu.Root>
           {#if !rail}
-            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} expanded={open} botId={bot.bot_id} {active} {scope} {href} {pinned} onpin={() => pinnedTrees.toggle(bot.bot_id)}/>
+            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} expanded={open} botId={bot.bot_id} {active} {scope} {href}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}

@@ -28,8 +28,6 @@
   "botTopics.emptyActive": "進行中のトピックはありません",
   "botTopics.showAll": "すべて表示（{count}）",
   "botTopics.showFewer": "折りたたむ",
-  "botTopics.pinTree": "トピックの展開を固定",
-  "botTopics.unpinTree": "展開の固定を解除",
   "botTopics.allTopics": "すべてのトピック",
   "botTopics.namedTopics": "{name} のトピック",
   "botTopics.stream": "メッセージ",
