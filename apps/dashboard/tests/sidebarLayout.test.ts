@@ -285,6 +285,7 @@ test("the end of the topic tree lists every open topic under the Bot until shown
     const topicLinks = () => item.getAllByRole("link", { name: /^# Topic/ });
     await waitFor(() => expect(topicLinks()).toHaveLength(4));
     expect(screen.queryByRole("button", { name: "Topics column" })).toBeNull();
+    expect(item.getAllByRole("button", { name: "Pin topics open" })).toHaveLength(1);
 
     const showAll = item.getByRole("button", { name: "Show all (5+)" });
     expect(showAll).toHaveAttribute("aria-expanded", "false");
@@ -329,11 +330,14 @@ test("a pinned topic tree stays open while another Bot is selected", async () =>
     await waitFor(() => expect(first).toHaveAttribute("aria-expanded", "true"));
     expect(tree.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
       "Chat actions",
+      "Pin topics open",
       "first · Bot actions",
     ]);
-    await fireEvent.contextMenu(first);
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Pin topics open" }));
+    await fireEvent.click(tree.getByRole("button", { name: "Pin topics open" }));
     expect(localStorage.getItem(key)).toBe('["first"]');
+    await fireEvent.contextMenu(first);
+    expect(await screen.findByRole("menuitem", { name: "Unpin topics" })).toBeInTheDocument();
+    await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 
     route.set("second");
     await tick();
@@ -345,8 +349,8 @@ test("a pinned topic tree stays open while another Bot is selected", async () =>
     render(AppSidebarHost);
     const reopened = await screen.findByRole("link", { name: "first" });
     await waitFor(() => expect(reopened).toHaveAttribute("aria-expanded", "true"));
-    await fireEvent.contextMenu(reopened);
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Unpin topics" }));
+    const reopenedTree = within(reopened.closest("li")!);
+    await fireEvent.click(reopenedTree.getByRole("button", { name: "Unpin topics" }));
     expect(localStorage.getItem(key)).toBeNull();
     expect(reopened).toHaveAttribute("aria-expanded", "false");
   } finally {

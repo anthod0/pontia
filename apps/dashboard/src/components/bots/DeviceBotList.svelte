@@ -232,7 +232,7 @@
             </ContextMenu.Content>
           </ContextMenu.Root>
           {#if !rail}
-            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} expanded={open} botId={bot.bot_id} {active} {scope} {href}/>
+            <BotTopicTree bind:this={inlineTrees[bot.bot_id]} expanded={open} botId={bot.bot_id} {active} {scope} {href} {pinned} onpin={() => pinnedTrees.toggle(bot.bot_id)}/>
           {/if}
           <Sidebar.MenuAction class="hidden touch-target:flex touch-target:size-11 touch-target:right-0 touch-target:after:hidden"
             aria-label={`${bot.name} · ${$t('bots.actions')}`} aria-haspopup="menu" aria-expanded={menuOpen && menu?.bot.bot_id === bot.bot_id}
