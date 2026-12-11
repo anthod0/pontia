@@ -86,6 +86,29 @@ test("opens and closes a transcript with the sender and formatted body of each m
   expect(screen.queryByRole("article")).toBeNull();
 });
 
+test("collapses an open transcript from its end and returns focus to the header toggle", async () => {
+  render(BotPeerExchange, {
+    exchange: {
+      kind: "peer_exchange",
+      id: "1",
+      peerId: "atlas",
+      messages: [message(1, "orbit", "atlas", "A long report")],
+    },
+    bot: { name: "Orbit", avatar_shape: "classic", avatar_color: "blue" },
+    peer: { name: "Atlas", avatar_shape: "mochi", avatar_color: "aqua" },
+  });
+  const toggle = screen.getByRole("button", { expanded: false });
+  await fireEvent.click(toggle);
+  const article = screen.getByRole("article");
+  const hide = screen.getByRole("button", { name: "Hide" });
+  expect(article.compareDocumentPosition(hide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await fireEvent.click(hide);
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveFocus();
+});
+
 test("keeps each topic exchange separate in the main conversation", () => {
   const peer = message(1, "orbit", "orbit");
   const entries = [

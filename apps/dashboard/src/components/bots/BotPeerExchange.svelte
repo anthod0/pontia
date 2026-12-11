@@ -3,7 +3,7 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon'
   import { t } from '$lib/i18n'
-  import { buttonVariants } from '$lib/components/ui/button'
+  import { Button, buttonVariants } from '$lib/components/ui/button'
   import { MessageResponse } from '$lib/components/ai-elements/message'
   import type { Bot } from '../../api/types'
   import BotAvatar from './BotAvatar.svelte'
@@ -14,6 +14,7 @@
     exchange: PeerExchange; bot: Identity | null; peer?: Identity; inTopic?: boolean; mobile?: boolean
   } = $props()
   let expanded = $state(false)
+  let toggle = $state<HTMLButtonElement>()
   const messages = $derived(exchange.messages)
   const first = $derived(messages[0])
   const topic = $derived(first.from_topic_id ?? first.to_topic_id)
@@ -40,7 +41,7 @@
 {/snippet}
 
 <div class="flex flex-col items-center gap-2">
-  <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}
+  <button bind:this={toggle} type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}
     class={['group flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-action text-center text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring', mobile && 'min-h-11']}>
     <ArrowsLeftRightIcon class="size-4 shrink-0" />
     <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1">
@@ -82,6 +83,13 @@
           </div>
         </article>
       {/each}
+      <footer class="flex justify-center">
+        <!-- Focus returns to the header toggle so collapsing a long transcript lands where it started. -->
+        <Button variant="ghost" size="xs" class={['text-muted-foreground hover:bg-background dark:hover:bg-surface', mobile && 'h-11 px-4']}
+          onclick={() => { expanded = false; toggle?.focus() }}>
+          {$t('bots.hideExchange')}<CaretUpIcon class="size-3" />
+        </Button>
+      </footer>
     </div>
   {/if}
 </div>
