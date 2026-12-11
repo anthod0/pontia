@@ -18,6 +18,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         .ok_or("Missing PONTIA_SESSION_ID; run bot tools inside a Pontia Session")?;
     let mut reason = None;
     let (endpoint, input, grouped) = match command.command {
+        BotTool::Create(input) => ("create", json!(input), false),
         BotTool::Topic(topic) => {
             let (endpoint, input) = topic.request()?;
             (endpoint, input, false)

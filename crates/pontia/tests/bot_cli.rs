@@ -820,6 +820,38 @@ async fn set_description_requires_and_forwards_the_description() {
 }
 
 #[tokio::test]
+async fn create_bot_sends_configuration_and_prints_the_new_bot() {
+    let data = json!({"bot":{"bot_id":"new-bot"}});
+    let mut fixture = Fixture::new("create", data.clone()).await;
+    let result = fixture
+        .cli(&[
+            "create",
+            "--name",
+            "Atlas",
+            "--client-type",
+            "pi",
+            "--model",
+            "test",
+            "--json",
+        ])
+        .await;
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        data
+    );
+    assert_eq!(
+        fixture.requests.try_recv().unwrap(),
+        json!({"session_id":"caller-session",
+        "input":{"name":"Atlas","description":null,"client_type":"pi","client_key":"default","model":"test","reasoning_effort":null,"locale":"en"}})
+    );
+}
+
+#[tokio::test]
 async fn peer_list_and_send_accept_flags_or_multiline_stdin() {
     let mut list = Fixture::new("peer/list", json!({"bots":[]})).await;
     assert!(list.cli(&["peer", "list"]).await.status.success());

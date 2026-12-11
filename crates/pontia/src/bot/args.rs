@@ -13,6 +13,8 @@ pub(crate) struct BotCommand {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum BotTool {
+    /// Create a Bot on this device (main Bot only)
+    Create(CreateBot),
     /// Communicate with other Bots on this device
     #[command(subcommand)]
     Peer(PeerCommand),
@@ -78,6 +80,25 @@ pub(super) struct ChatHistory {
     limit: Option<u32>,
     #[command(subcommand)]
     command: Option<ChatHistoryCommand>,
+}
+
+#[derive(Debug, Args, Serialize)]
+pub(super) struct CreateBot {
+    #[arg(long)]
+    name: String,
+    #[arg(long, allow_hyphen_values = true)]
+    description: Option<String>,
+    #[arg(long)]
+    client_type: String,
+    #[arg(long, default_value = "default")]
+    client_key: String,
+    #[arg(long)]
+    model: String,
+    #[arg(long)]
+    reasoning_effort: Option<String>,
+    /// Language for the new Bot's greeting
+    #[arg(long, default_value = "en", value_parser = ["en", "zh-CN", "ja"])]
+    locale: String,
 }
 
 #[derive(Debug, Subcommand)]

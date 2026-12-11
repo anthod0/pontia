@@ -180,6 +180,7 @@ pub fn bot_router(state: BotState) -> Router {
 
 pub fn bot_local_router(state: BotState) -> Router {
     Router::new()
+        .route("/bot/create", post(api::bots::session_create))
         .route("/bot/session-messages", post(api::session_messages))
         .route("/bot/chat-history", post(api::bots::chat_history))
         .route("/bot/memory", post(api::memory_command))

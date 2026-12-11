@@ -268,6 +268,35 @@ async fn retrieval_fixture() -> TestApp {
 }
 
 #[tokio::test]
+async fn only_the_current_main_bot_can_create_a_bot() {
+    let app = retrieval_fixture().await;
+    let config = json!({"name":"Planner","client_type":"pi","client_key":"default","model":"test","locale":"zh-CN"});
+    for (caller, token) in [
+        ("main-a", "helper"),
+        ("helper", "helper"),
+        ("reader", "reader"),
+    ] {
+        let (status, body) = chat_tool(&app, "create", caller, token, config.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
+    let (status, body) = chat_tool(&app, "create", "main-a", "main-a", config.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let bot = &body["data"]["bot"];
+    assert_eq!(bot["name"], "Planner");
+    assert!(bot["bot_id"].is_string());
+    sqlx::query("UPDATE bots SET current_session_id=NULL WHERE bot_id='a'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        chat_tool(&app, "create", "main-a", "main-a", config)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_chat() {
     let app = retrieval_fixture().await;
     sqlx::raw_sql(

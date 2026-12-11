@@ -405,7 +405,11 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             assert!(reference.contains(command), "{command}");
         }
     }
-    for command in ["pontia bot link-message", "pontia bot set-description"] {
+    for command in [
+        "pontia bot create",
+        "pontia bot link-message",
+        "pontia bot set-description",
+    ] {
         assert!(main.contains(command), "{command}");
         assert!(!topic.contains(command), "{command}");
     }

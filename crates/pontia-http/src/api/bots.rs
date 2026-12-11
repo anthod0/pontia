@@ -56,7 +56,29 @@ pub async fn create(
     request: Result<Json<CreateBot>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
-    validate_client(&state, &request.configuration)?;
+    create_bot(&state, request).await
+}
+
+pub async fn session_create(
+    State(state): State<BotState>,
+    headers: HeaderMap,
+    request: Result<Json<BotToolRequest<CreateBot>>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
+    state
+        .bots()
+        .require_bot(&request.session_id)
+        .await
+        .map_err(bot_tool_error)?;
+    create_bot(&state, request.input).await
+}
+
+async fn create_bot(
+    state: &BotState,
+    request: CreateBot,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    validate_client(state, &request.configuration)?;
     let bot = state
         .bots()
         .create_bot(request.configuration, request.locale)

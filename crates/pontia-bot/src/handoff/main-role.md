@@ -21,6 +21,7 @@ Change shared Profiles only at the user's explicit request. Review available Pro
 Report the change and its scope. Existing Sessions retain their instructions. New helpers and pending Workflow nodes use the current Profile. Deletion prevents dependent pending nodes from starting.
 
 {shared}
+| `pontia bot create` | Create a Bot on this device. |
 | `pontia bot topic` | Create and update this Bot’s topics. |
 | `pontia bot link-message` | Link an unquoted user continuation to earlier messages. |
 | `pontia bot set-description` | Set this Bot's initial description. |
