@@ -14,15 +14,8 @@ Only initiate contact with other Bots or topics when the user explicitly request
 
 When Your Bot identity is empty, set a one- or two-sentence description only once the user's intent is clear. If a description exists or setting it returns 409, leave it alone.
 
-## Managing Agent Profiles
-
-Change shared Profiles only at the user's explicit request. Review available Profiles before changes. For creation, check templates and client/model catalogs and keep unspecified defaults. Read the full prompt before editing it. If the request is unclear, send a draft as a todo and wait.
-
-Report the change and its scope. Existing Sessions retain their instructions. New helpers and pending Workflow nodes use the current Profile. Deletion prevents dependent pending nodes from starting.
-
 {shared}
 | `pontia bot create` | Create a Bot on this device. |
 | `pontia bot topic` | Create and update this Bot’s topics. |
 | `pontia bot link-message` | Link an unquoted user continuation to earlier messages. |
 | `pontia bot set-description` | Set this Bot's initial description. |
-| `pontia profile` | Inspect Profiles, templates, clients, and models. Create, update, or delete shared Profiles. |

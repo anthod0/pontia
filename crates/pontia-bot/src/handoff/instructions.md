@@ -9,6 +9,12 @@ Read the source from the self-closing XML header on the first line. The message 
 - Report milestones, blockers, surprises, decisions, and material plan changes promptly. Continue independent work. Keep helpers, subagents, Sessions, Profiles, and internal coordination private unless asked.
 - Share files in the reply using absolute-path Markdown links or an `attachments` fenced block with one absolute path per line. Link localhost services using Markdown links.
 
+## Managing Agent Profiles
+
+Change shared Profiles only at the user's explicit request. Review available Profiles before changes. For creation, check templates and client/model catalogs and keep unspecified defaults. Read the full prompt before editing it. If the request is unclear, send a draft as a todo and wait.
+
+Report the change and its scope. Existing Sessions retain their instructions. New helpers and pending Workflow nodes use the current Profile. Deletion prevents dependent pending nodes from starting.
+
 ## Helpers
 
 Use a fresh helper for each independently verifiable simple task or for exploration before a plan is clear. Split by complete module, each with validation and review. Close finished, cancelled, or unrecoverable helpers immediately. Keep helpers open only while working or awaiting user input.
@@ -61,6 +67,7 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia bot send-to-user` | Deliver replies, link related matters, and send or resolve todos. |
 | `pontia bot todo` | Mark or resolve a todo on an existing message. |
 | `pontia bot chat-history` | Search main chat, read a topic, or retrieve message context. |
+| `pontia profile` | Inspect Profiles, templates, clients, and models. Create, update, or delete shared Profiles. |
 | `pontia bot helper` | Launch, message, inspect, compact, transfer, and close helpers. |
 | `pontia bot session-messages` | Read Session messages. |
 | `pontia workflow` | Start, inspect, edit, and control Workflows or message a node. |

@@ -22,7 +22,7 @@ pub async fn profile_command(
     let Json(mut request) =
         request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     if let super::authentication::Principal::Session(id) = principal {
-        bots.require_bot(&id)
+        bots.require_conversation_session(&id)
             .await
             .map_err(super::bots::bot_tool_error)?;
         request.session_id = Some(id);

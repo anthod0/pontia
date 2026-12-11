@@ -53,6 +53,67 @@ async fn profiles_require_the_local_bearer_token() {
 }
 
 #[tokio::test]
+async fn active_topic_can_manage_profiles_but_helpers_and_archived_topics_cannot() {
+    let (app, db, _root, _env) = profile_fixture().await;
+    let reference = pontia_bot::identity::BotRole::new_topic_session_reference("owner", "topic");
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('owner','Owner','pi','default','test')")
+        .execute(&db).await.unwrap();
+    for (id, binding, token) in [
+        ("topic", reference.clone(), "pst_v1_topic"),
+        (
+            "helper",
+            pontia_bot::identity::BotRole::Helper.new_session_reference("owner"),
+            "pst_v1_helper",
+        ),
+    ] {
+        sqlx::query("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref,session_token) VALUES (?,'pi','idle','bot',?,?)")
+            .bind(id).bind(binding).bind(token).execute(&db).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO bot_topics(id,bot_id,title,session_ref) VALUES ('topic','owner','Review',?)",
+    )
+    .bind(reference)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let topic = |command| {
+        profile_tool(
+            &app,
+            Some(("authorization", "Bearer pst_v1_topic")),
+            command,
+        )
+    };
+    let target = json!({"profile_id":"reviewer"});
+    let client = json!({"client_type":"pi","client_key":"default"});
+    for command in [
+        json!({"action":"clients"}),
+        json!({"action":"models","input":{"client":client}}),
+        json!({"action":"create","input":{"profile_id":"reviewer","name":"Reviewer","description":"Review changes","client":client,"model":"p/one"}}),
+        json!({"action":"list"}),
+        json!({"action":"show","input":target}),
+        json!({"action":"update","input":{"profile_id":"reviewer","name":"Editor"}}),
+        json!({"action":"delete","input":target}),
+    ] {
+        let (status, body) = topic(command).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    sqlx::query("UPDATE bot_topics SET status='archived' WHERE id='topic'")
+        .execute(&db)
+        .await
+        .unwrap();
+    for token in ["Bearer pst_v1_topic", "Bearer pst_v1_helper"] {
+        for command in [
+            json!({"action":"list"}),
+            json!({"action":"delete","input":target}),
+        ] {
+            let (status, body) = profile_tool(&app, Some(("authorization", token)), command).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn profile_crud_uses_catalog_models_and_preserves_omitted_fields() {
     let (app, db, root, _env) = profile_fixture().await;
     let target = json!({"profile_id":"reviewer"});

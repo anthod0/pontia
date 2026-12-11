@@ -489,16 +489,21 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
             .status(),
         StatusCode::FORBIDDEN
     );
-    assert_eq!(
+    let (status, body) = json_response(
         call(
             "/local/bot/description",
             "pst_v1_topic",
-            json!({"description":"changed"})
+            json!({"description":"changed"}),
         )
         .await
-        .unwrap()
-        .status(),
-        StatusCode::FORBIDDEN
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
+    assert_eq!(
+        body["error"]["message"],
+        "Session is not authorized for this Bot operation"
     );
     assert_eq!(
         call(
