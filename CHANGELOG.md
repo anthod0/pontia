@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.20] - 2026-12-11
+
+### Added
+
+- A main Bot can create another Bot on the same device. Bots and Topics can discover and message one another across the device.
+- Transfer a running helper to another Bot or Topic and continue the same Session there.
+- Edit a Bot’s `AGENTS.md` instructions directly in the Dashboard.
+
+### Changed
+
+- Expand and pin a Bot’s Topic tree in the Dashboard sidebar. In the main conversation, expanded Topic exchanges can also be collapsed from the last message.
+- Session messages show their source in a badge above the message. The Messages panel groups actions for todos and bookmarks in one row, and the Cloud homepage demo follows the same layout.
+
+### Fixed
+
+- Pending Bot messages keep their place when saved, and canceled Dashboard requests no longer trigger error notifications.
+
 ## [0.11.19] - 2026-12-11
 
 ### Added
@@ -1900,6 +1917,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.20]: https://github.com/anthod0/pontia/compare/v0.11.19...v0.11.20
 [0.11.19]: https://github.com/anthod0/pontia/compare/v0.11.18...v0.11.19
 [0.11.18]: https://github.com/anthod0/pontia/compare/v0.11.17...v0.11.18
 [0.11.17]: https://github.com/anthod0/pontia/compare/v0.11.16...v0.11.17
