@@ -24,6 +24,8 @@
 	import QuestionIcon from 'phosphor-svelte/lib/QuestionIcon';
 	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
 	import DemoInline from './DemoInline.svelte';
+	import DemoMessageMenu from './DemoMessageMenu.svelte';
+	import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon';
 	import DemoPanel from './DemoPanel.svelte';
 	import DemoPeerExchange from './DemoPeerExchange.svelte';
 	import { bots, conversationBot, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
@@ -116,9 +118,15 @@
 	<span class={size}><BotAvatarMark shape="mochi" {color} /></span>
 {/snippet}
 
-<!-- Like the Dashboard's message menu button; the demo opens the message's context directly. -->
 {#snippet menu(index: number)}
-	<button tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground" aria-label="View message context" title="View context" onclick={() => showContext(thread, index)}><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
+	<DemoMessageMenu actions={[
+		{ label: 'Context', icon: ChatsTeardropIcon, run: () => showContext(thread, index) },
+		{ label: 'Copy', icon: CopyIcon, run: () => navigator.clipboard.writeText(view.messages[index].text) }
+	]}>
+		{#snippet trigger(props)}
+			<button {...props} tabindex="-1" type="button" class="grid size-7 shrink-0 place-items-center self-end rounded-action text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 aria-expanded:opacity-100 hover:bg-muted hover:text-foreground" aria-label="More actions" title="More actions"><DotsThreeVerticalIcon class="size-4" weight="bold" /></button>
+		{/snippet}
+	</DemoMessageMenu>
 {/snippet}
 
 {#snippet todo()}

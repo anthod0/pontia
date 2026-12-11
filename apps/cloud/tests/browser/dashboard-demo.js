@@ -135,7 +135,8 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await content("Files").getByRole("heading", { name: "Recently opened" }).waitFor();
 
   await selectThread("Atlas");
-  await feed.getByRole("button", { name: "View message context" }).last().click();
+  await feed.getByRole("button", { name: "More actions" }).last().click();
+  await feed.getByRole("menuitem", { name: "Context" }).click();
   await content("Context")
     .getByText(/Should archived projects/)
     .waitFor();
@@ -184,13 +185,18 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   await selectThread("Atlas");
   await page.setViewportSize({ width: 1024, height: 460 });
   await marked.getByRole("button", { name: "More actions" }).click();
-  const overflow = marked.getByRole("group", { name: "More actions" });
+  const overflow = marked.getByRole("menu", { name: "More actions" });
   await overflow.waitFor();
-  if ((await overflow.getByRole("button").allTextContents()).join(",") !== "Context,Quote,Copy")
+  if ((await overflow.getByRole("menuitem").allTextContents()).join(",") !== "Context,Quote,Copy")
     throw new Error("Narrow Messages overflow must contain only the hidden actions");
   await checkWindowFocus();
-  await overflow.getByRole("button", { name: "Context" }).click();
-  await content("Context").locator('[aria-current="true"]').waitFor();
+  await capture("overflow", frame);
+  await overflow.getByRole("menuitem", { name: "Context" }).click();
+  await content("Context")
+    .locator('[aria-current="true"]')
+    .filter({ hasText: "Should archived projects" })
+    .waitFor();
+  await capture("overflow-context", frame);
   await checkWindowFocus();
   await feed.hover();
   await page.mouse.wheel(0, 180);
