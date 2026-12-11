@@ -1,11 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { slide } from 'svelte/transition'
-  import { prefersReducedMotion } from 'svelte/motion'
   import { MediaQuery } from 'svelte/reactivity'
   import { panelTab, supportedPanelTab } from '$lib/sidePanelQuery'
   import { panelToggleRequested } from '$lib/sidePanelRoute.svelte'
-  import { fitsTopicColumn, provideTopicColumn, TopicColumn, TOPIC_COLUMN_WIDTH } from '../../features/bots/topicColumn.svelte'
   import type { Snippet } from 'svelte'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
   import { provideTopBarAction, provideTopBarTopic } from '../../components/layout/topBarAction'
@@ -19,21 +16,15 @@
   import SessionSidePanel from '../../components/chat/sessionPanel/SessionSidePanel.svelte'
   import FileDropZone from '../../components/chat/FileDropZone.svelte'
 
-  let { children, sidebar, topbar, topicColumn }: {
+  let { children, sidebar, topbar }: {
     children: Snippet
     sidebar: Snippet
-    topicColumn: Snippet
     topbar: Snippet
   } = $props()
   let currentPath = $state(dashboardRelativePath())
-  let availableWidth = $state(0)
   const docked = new MediaQuery('(min-width: 1024px)')
   const panelOpen = $derived(supportedPanelTab(dashboardRelativePath(page.url.pathname), panelTab(page.url.searchParams)) !== null)
   const animatePanel = $derived(docked.current && panelToggleRequested(page.url.pathname, panelOpen))
-  const column = provideTopicColumn(new TopicColumn(
-    () => fitsTopicColumn(availableWidth, docked.current && panelOpen),
-    () => !!page.params.botId,
-  ))
   provideTopBarTopic()
   const topBarAction = provideTopBarAction()
   const sessionPanel = useSessionPanel()!
@@ -85,45 +76,38 @@
 
 <Sidebar.Provider class="desktop-shell">
   {@render sidebar()}
-  <div class="flex min-w-0 flex-1" bind:clientWidth={availableWidth} style:--topic-column-width={`${TOPIC_COLUMN_WIDTH}px`}>
-    {#if column.visible}
-      <div class="sticky top-0 h-svh shrink-0" transition:slide={{ axis: 'x', duration: column.toggling && !prefersReducedMotion.current ? 200 : 0 }}>
-        {@render topicColumn()}
-      </div>
-    {/if}
-    <div class="file-preview-layout flex min-w-0 flex-1" class:panel-open={panelOpen} class:animate-panel={animatePanel}
-      style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
-      style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}
-      style:--file-preview-saved-width={$filePreviewWidth === null ? undefined : `${$filePreviewWidth}px`}>
-      <Sidebar.Inset bind:ref={contentInset} class="bg-surface lg:mr-[var(--file-preview-width)]">
-        <FileDropZone>
-          <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
-          <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
-            <div class="@container min-w-0 flex-1">
-              {@render topbar()}
-            </div>
-            {@render $topBarAction?.()}
-            <div class="shrink-0 md:pr-4"><DownloadCenter /></div>
+  <div class="file-preview-layout flex min-w-0 flex-1" class:panel-open={panelOpen} class:animate-panel={animatePanel}
+    style:--chat-min-width={`${CHAT_MIN_WIDTH}px`}
+    style:--file-preview-min-width={`${FILE_PREVIEW_MIN_WIDTH}px`}
+    style:--file-preview-saved-width={$filePreviewWidth === null ? undefined : `${$filePreviewWidth}px`}>
+    <Sidebar.Inset bind:ref={contentInset} class="bg-surface lg:mr-[var(--file-preview-width)]">
+      <FileDropZone>
+        <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
+        <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
+          <div class="@container min-w-0 flex-1">
+            {@render topbar()}
           </div>
-          <main class={mainClass}>
-            <div class={contentClass}>
-              {#if settingsPath}
-                <SettingsShell>
-                  {@render children()}
-                </SettingsShell>
-              {:else}
+          {@render $topBarAction?.()}
+          <div class="shrink-0 md:pr-4"><DownloadCenter /></div>
+        </div>
+        <main class={mainClass}>
+          <div class={contentClass}>
+            {#if settingsPath}
+              <SettingsShell>
                 {@render children()}
-              {/if}
-            </div>
-          </main>
-        </FileDropZone>
-      </Sidebar.Inset>
-      {#if sessionPanel.source}
-        {#key sessionPanel.source.device}
-          <SessionSidePanel panel={sessionPanel} source={sessionPanel.source} />
-        {/key}
-      {/if}
-    </div>
+              </SettingsShell>
+            {:else}
+              {@render children()}
+            {/if}
+          </div>
+        </main>
+      </FileDropZone>
+    </Sidebar.Inset>
+    {#if sessionPanel.source}
+      {#key sessionPanel.source.device}
+        <SessionSidePanel panel={sessionPanel} source={sessionPanel.source} />
+      {/key}
+    {/if}
   </div>
 </Sidebar.Provider>
 
