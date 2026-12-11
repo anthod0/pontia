@@ -1,0 +1,117 @@
+---
+title: "7 个月、一个人、多 Coding Agent 并行：维护 Rust + TS Monorepo 的工程复盘"
+description: "我一个人维护着 24 个 Rust crate 和 4 个应用。回看 234 天的提交记录，哪些改动适合交给多个 Agent 同时做？从 worktree 的创建和回收到一条只用了六小时的检查命令，讲讲我的取舍。"
+published: "2026-12-12"
+cta:
+  title: "在独立的 Git worktree 里并行运行 Helper"
+  text: "用一个 Lead Bot 协调本机的编程 CLI，按 Topic 拆开讨论，给每个 Helper 分配独立的工作目录，把共用的约定写进 Memory 和 USER.md。"
+---
+
+2026 年 4 月 23 日到 12 月 12 日，算上首尾，一共 234 天。我一个人开发 [Pontia](https://github.com/anthod0/pontia)，用它来协调本机跑着的几个 Coding Agent。到 12 月 12 日，我得同时照看这样一个仓库：
+
+- 24 个 Rust crate。从命令行工具 `pontia`、后台服务 `pontiad` 和中继服务 `pontia-edge`，到 SQLite 存储、隧道、Bot、工作流和定时任务，都在这里。光是对接 Pi、Codex、Claude Code、OpenCode 和 ACP，就有五个适配器。按 `#[test]` 和 `#[tokio::test]` 统计，Rust 部分有 2,462 个测试函数。
+- 4 个应用。`apps/dashboard` 和 `apps/cloud` 用 SvelteKit，`apps/cowork` 和 `apps/cron` 跑在 Cloudflare Workers 上。
+- 几套要交到用户手里的包。Pi 和 Claude 的客户端分别在 `clients/pi`、`clients/claude`，命令行工具通过 npm 包 `@pontia/cli` 安装。macOS 还有通用的 `.pkg` 安装包，里面带一个原生启动器 `Pontia.app`。
+
+能一个人维护下来，靠的是几个 Agent 同时干活。用久了，我很少需要等模型写完代码。更费时间的是另一头：四五个分支都改完了，我得知道每个分支测过什么、合起来还对不对、手头这版能不能发。
+
+## 从 v0.8.0 开始，我用 Pontia 开发 Pontia
+
+11 月 20 日，我发布了 `v0.8.0`。从这一版起，设备上有了常驻的 Bot，派给 Helper 的任务也能异步跑下去。我终于可以关掉那一排用来传话的终端标签页，把任务交给 Pontia 自己协调。
+
+我翻了 Git 历史和 `CHANGELOG.md`，以发版当天为界，各取 23 天：
+
+| 统计时段（2026 年） | 非合并提交数 | 发版次数 |
+| --- | ---: | --- |
+| 10 月 28 日至 11 月 19 日 | 316 | 24 次，从 `v0.6.9` 到 `v0.7.16` |
+| 11 月 20 日至 12 月 12 日 | 1,366 | 56 次，从 `v0.8.0` 到 `v0.11.20` |
+
+后一个时段的提交数是前一个的四倍多。单凭这张表，我没法算出 Bot 贡献了多少。到 11 月下旬，核心架构已经定下来，新增 crate 和前端功能都有现成的写法，每次改动也更小，发版流程已经能自动跑完。
+
+我倒是很清楚，多开几个 Agent 会把哪些问题放大。共用一个目录，容易踩到彼此的文件。每改一行都跑全仓测试，五个 Helper 就会一起等编译。下面几条规矩，都是这么改出来的。
+
+## 每个 Agent 单独用一个目录，把一件事做完
+
+两个 Agent 即使编辑不同的源码文件，只要共用一份检出目录，就会碰到同一套包管理器状态、`.svelte-kit` 构建产物和 Cargo 锁。连 `git add` 都会把改动放进同一个暂存区。我给每个要写代码的 Agent 分配一个分支和一个 Git worktree。
+
+直接用 `git worktree add` 就能隔开暂存区和工作目录，麻烦在第一次检查：新目录要重新跑 `bun install`，还要等一批构建产物生成。我写了 `scripts/create-workspace <name> [base]`，把这段等待省下来。
+
+脚本先用 `cp --reflink=always` 探测文件系统能否写时复制（CoW）。两份文件起初共享磁盘数据块，哪一份被改写，哪一份才为改动分配空间。探测失败就退出，免得以为自己建了个轻量工作目录，实际却把依赖完整复制了一遍。探测通过后，脚本才创建 `agent/<name>` 分支，把它检出到 `$HOME/worktrees/pontia/<name>`。
+
+脚本用 reflink 复制 `apps/` 和 `clients/` 下已有的依赖、`.svelte-kit`、`dist` 等产物，也带上 `.env` 和 `.env.local`。复制完还要修正相对符号链接、`.bin` 里的启动脚本和包管理器元数据中的路径，否则从新目录运行的命令可能还指着旧目录。本机的 `specs`、Docker 端到端测试凭据只留一份，通过符号链接访问。相邻的私有文档仓库也建一个链接，这样 `../pontia-docs` 在两边都能找到。
+
+Cargo 缓存走过一段弯路。最早我连 `target/` 也用 reflink 复制，还要改 rustc 生成的 `.d` 依赖文件里的路径。11 月 24 日，我在 `969f5824` 里删掉了这两步，十分钟后又提交了清理脚本 `scripts/remove-workspace`（`3fc53654`）。现在各个 worktree 单独编译，合并后连同各自的缓存一起回收。
+
+还有两样东西得在新目录里生成。我把命令写进了 `AGENTS.md`：检查 Dashboard 前运行 `scripts/build-dashboard-wasm` 生成 WASM 绑定，检查 Cloud 前在 `apps/cloud` 下运行 `bun run paraglide-js compile --project ./project.inlang` 生成翻译文件。
+
+目录分开以后，我给每项改动只派一个 Helper。它自己读代码、修改、跑相关检查和测试，看完 diff 再本地提交。以前考虑过把规划、编码、审查分给三个 Agent。但哪条路已经试过、哪个编译错误迫使我改了函数签名、为什么要保留那份测试数据，这些信息在交接时很容易丢。审查者再问一遍，写代码的还得重新解释。
+
+同样的道理，Helper 做到一半，我也不让它同步 `main`。它刚读过的文件可能转眼就变了，代码还没写完就要解冲突。我让它基于开工时的提交把活做完，合入主线时再对齐一次。
+
+## 检查要小到什么程度
+
+12 月 5 日，我加了一个自以为省心的命令 `just check-changed`（`83d67cd4`）。背后的 `scripts/check-changed.py` 会读当前分支相对 `main` 的 diff，根据文件路径决定跑 `check-rust`、`check-dashboard`、`check-cloud` 还是 `check-clients`。
+
+六小时后，已经是 12 月 6 日，我把脚本和命令一起删了（`0e7af6ae`）。原因很具体：在 `crates/` 下改一行，就会触发 `cargo test --workspace`，把 24 个 crate、2,462 个测试函数全跑一遍。五个 Helper 一起这么干，CPU 很快就满了，每个分支都得等。另外，光看路径很难判准跨模块依赖。每调整一次依赖关系，我就得记得更新一套 glob 规则。
+
+删完三分钟后，我提交了 `552933ec`，在 `justfile` 和 `AGENTS.md` 里把检查细化到单个 crate、应用和客户端包：
+
+```text
+just check-crate <crate>
+just clippy-crate <crate>
+just test-crate <crate>
+just check-dashboard
+just check-cloud
+just check-cowork
+just check-cron
+just check-pi-client
+just check-claude-client
+just check-shared-client
+just check-npm-cli
+```
+
+刚改完 `crates/pontia-bot` 的 Helper 知道自己动了哪个 crate，直接检查它和受影响的模块即可。改动牵涉面广，我会在集成后跑全仓检查和 Docker 端到端测试，发版前也留出完整验证的环节。
+
+## 23 天发 56 版，版本号放哪里
+
+如果每发一版就改一次 `Cargo.toml` 和十来个 `package.json`，几个开着的功能分支很快就会为版本号解冲突。我把产品版本集中在仓库根目录的 `VERSION`。Rust 代码通过 `crates/pontia-version` 里的 `include_str!("../../../VERSION")` 在编译时读取它。
+
+Git 里的包清单统一把自身版本写成 `0.0.0`。`Cargo.toml`、应用和客户端的 `package.json`、`npm/cli*` 下的包都是如此。`@pontia/cli` 的 `optionalDependencies` 里，指向各平台安装包的版本也写这个占位值。`scripts/release-version.py check` 检查两件事：`VERSION` 是否符合 SemVer，受版本控制的包清单是否都保留了占位值。到 CI 准备 npm 发布包时，`materialize-npm` 才把真实版本写进待打包的副本。
+
+发版时，我直接在 `main` 上提交，只动 `VERSION` 和 `CHANGELOG.md`，跑版本校验和自动化测试。这次只改版本的提交跳过 Docker 端到端测试。我推送 `main`，不打 Git 标签。`.github/workflows/release.yml` 看到 `VERSION` 变化，就会检查包清单的占位值和对应版本的更新日志，编译四个 Rust 目标，构建本地 Dashboard 和通用 macOS 安装包。安装包里还带了个用 C 写的启动器（`scripts/macos-pkg/launcher.c`），负责调用 `/Library/Pontia/activate --dashboard`。
+
+后面的签名、把产物上传到 GitHub Releases 和 R2、通过 Trusted Publishing 发布 npm 包，也都由 CI 完成。随后它还会执行远端 D1 迁移，部署 Cloudflare 上的 Dashboard 和 Workers，通知在线的 edge。整个过程中，功能分支几乎没有理由碰 `VERSION` 或 `CHANGELOG.md`，可以继续做手上的改动。
+
+## 合并代码，也收拾目录和对话
+
+只有一个提交的小修，我先 rebase 到 `main` 再合入，翻 `git log` 时一行就看得明白。一项功能拆成了几个各有用处的提交，我用 `--no-ff` 把它们合在一起。以后看到 `Merge branch 'agent/topic-inline-pin'` 或 `Merge scheduled workflows`，就知道这一组提交从哪里开始，需要时也能整体回退。
+
+分支一旦合入，我就运行 `scripts/remove-workspace <name>`。默认情况下，目录里有未提交的文件，或者分支上还有提交没进主线，脚本都会停下来，只有显式传入 `--force` 才跳过这两项检查。清理前，脚本会核对 Cargo 构建目录的 `CACHEDIR.TAG`，再尝试用非阻塞的 `flock` 获取 Cargo 锁。拿不到锁，说明构建还在用这个目录，暂时不能删。检查通过才移除 worktree、专属构建缓存和本地分支。旧目录留上几个，几十 GB 的磁盘空间就没了。
+
+对话也需要隔离。把几件无关的事塞进一个长对话，离上下文长度上限还远，Agent 就已经开始混淆细节。我留一个常驻的 Lead [Bot](/docs/bots) 协调任务，不相关的工作分到不同 Topic，每个 Topic 有独立的 Session。要改代码时，再派一个新的 [Helper](/docs/bots/helpers) 到专用 worktree。
+
+需要长久保留的约定，我会单独写下来。跨项目的个人习惯放在设备级[共享记忆](/docs/memory)和 `USER.md` 里。项目约束、检查命令和当前 SQL 表结构随代码进 Git，两份数据库快照分别在 `docs/database/control-plane.md` 和 `docs/database/cloud.md`。这样新开的 Helper 一上来就能查到约束，也不必先读上一个任务留下的一串报错。
+
+## 哪些活，我仍然要亲自盯
+
+跨 crate 改基础接口，我会串行做。比如改 `pontia-core` 里的共享类型，或者改 `pontia-storage-sqlite` 的存储接口，影响会一路传到 `pontia-application`、`pontia-http` 和 `pontiad`。两个分支各自的测试都可能通过，合在一起却对同一个字段有不同理解。遇到这种改动，我在一个分支上把新接口改完。等它进了 `main`，再让依赖它的任务开工。
+
+改界面，我得打开浏览器或者看截图。`svelte-check`、`oxlint` 和单测全过，下拉菜单照样可能被裁掉，手机上的页头可能挤成一团，深色模式下文字可能看不清，按钮也可能没对齐。
+
+架构上该删什么，同样得由我决定。Agent 很容易再抽一层、加个开关，顺手留一条回退路径或兼容旧接口的分支。像 `check-changed.py` 这样刚写了六小时的工具要不要扔掉，替代实现写好后旧代码要不要在同一个提交里清掉，都得有人做取舍。
+
+## 我会写进 AGENTS.md 的五条约定
+
+这套做法也适用于其他 monorepo。换一个仓库重新开始，我会先把下面五条写进 `AGENTS.md`：
+
+1. 每个并行写代码的 Agent 各用一个 Git worktree。合并以后就回收工作目录、本地分支和专属构建缓存。
+2. 一个任务由一个 Agent 从头做到提交。反复修改的代码交给同一个 Agent 跟进，等它完成后再与主线同步。
+3. 给每个 crate、应用和包明确的检查命令。开发时按改动范围验证，全仓检查留给集成和发版。
+4. 产品版本只在 `VERSION` 声明一次。包清单提交时统一用 `0.0.0` 占位，到 CI 打包时再填真实版本。
+5. 替换实现时，在同一次改动里删掉旧代码，不留回退分支或兼容层。把生成文件的命令和数据库结构快照的位置写清楚，新 worktree 里随时能查。
+
+## 相关阅读
+
+- [从一个 Claude Code 会话到一个 Agent 开发环境](/blog/why-you-need-an-ade)
+- [从 Agent Harness 到多 Agent 协调：Lead Bot 和 Helper 如何分工](/blog/coding-agent-orchestrator-lead-bot-helpers)
+- [Bot](/docs/bots)、[并行运行 Helper](/docs/bots/helpers)、[工作区](/docs/workspaces)和[共享记忆与 USER.md](/docs/memory)
