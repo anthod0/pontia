@@ -1,6 +1,6 @@
 use super::*;
 use pontia_bot::messages::{
-    MessageKind, MessageService, TodoAction, TodoScope,
+    MessageKind, MessageLinks, MessageService, TodoAction, TodoScope,
     topics::{
         CreateTopicInput, TopicEntry, TopicListFilter, TopicMembership, TopicService, TopicStatus,
         UpdateTopicInput,
@@ -14,6 +14,97 @@ fn create(root: &str, title: &str, include_context: bool) -> CreateTopicInput {
         title: title.into(),
         include_context,
     }
+}
+
+#[tokio::test]
+async fn link_message_requires_an_active_topic_session_and_membership_on_both_sides() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    let messages = MessageService::new(pool);
+    let outside = messages
+        .append(&bot, MessageKind::UserInput, "Main chat only")
+        .await
+        .unwrap();
+    let other = messages
+        .append(&bot, MessageKind::UserInput, "Other topic")
+        .await
+        .unwrap();
+    service
+        .create_topic(&bot, create(&other.id, "Other", false))
+        .await
+        .unwrap();
+    let input = service
+        .send_in_topic(&bot, "Continue", Some(&topic.id))
+        .await
+        .unwrap()
+        .message;
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let links = |source: &str, targets: &[&str]| MessageLinks {
+        message_id: source.into(),
+        related_to: targets.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    let valid = links(&input.id, &[&root.id]);
+    let mut updates = service.subscribe(&bot);
+    service.link_message(&session, &valid).await.unwrap();
+    assert!(
+        matches!(updates.try_recv(), Ok(ConversationUpdate::TopicChanged { topic_id }) if topic_id == topic.id)
+    );
+    for id in [&outside.id, &other.id] {
+        for invalid in [links(id, &[&root.id]), links(&input.id, &[&root.id, id])] {
+            assert!(matches!(service.link_message(&session, &invalid).await,
+                Err(Error::NotFound(message)) if message.contains(id)));
+        }
+    }
+    let context = service.message_context(&bot, &input.id).await.unwrap();
+    assert_eq!(
+        context.messages.iter().map(|m| &m.id).collect::<Vec<_>>(),
+        [&root.id, &input.id]
+    );
+
+    let helpers = HelperService::new(control, service.clone());
+    let helper_session = helper(&helpers, &session).await;
+    assert!(matches!(
+        service.link_message(&helper_session, &valid).await,
+        Err(Error::Conflict {
+            code: "bot_session_required",
+            ..
+        })
+    ));
+    service
+        .update_topic(
+            &bot,
+            &topic.id,
+            UpdateTopicInput {
+                status: Some(TopicStatus::Archived),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        service.link_message(&session, &valid).await,
+        Err(Error::Conflict {
+            code: "bot_session_required",
+            ..
+        })
+    ));
+    service
+        .link_message(&main, &links(&input.id, &[&outside.id]))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

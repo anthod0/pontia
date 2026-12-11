@@ -13,14 +13,39 @@ pub struct MessageLinks {
 }
 
 impl MessageService {
-    pub(crate) async fn replace_links(&self, bot_id: &str, links: &MessageLinks) -> Result<()> {
+    pub(crate) async fn replace_links(
+        &self,
+        bot_id: &str,
+        topic: Option<&str>,
+        session: &str,
+        links: &MessageLinks,
+    ) -> Result<()> {
         if !(1..=MAX_RELATED).contains(&links.related_to.len()) {
             return Err(Error::Domain(
                 "provide one to five distinct related messages".into(),
             ));
         }
         let id = &links.message_id;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(topic) = topic {
+            if !super::topics::is_active_session(&mut *tx, bot_id, topic, session).await? {
+                return Err(super::topics::topic_session_required());
+            }
+            for message in std::iter::once(id).chain(&links.related_to) {
+                let belongs: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
+                )
+                .bind(topic)
+                .bind(message)
+                .fetch_one(&mut *tx)
+                .await?;
+                if !belongs {
+                    return Err(Error::NotFound(format!(
+                        "Message {message} not found in topic {topic}"
+                    )));
+                }
+            }
+        }
         let (ms, content): (i64, String) = sqlx::query_as(
             "UPDATE bot_messages SET link_source = 'bot'
              WHERE bot_id = ? AND id = ? AND kind = 'user_input' AND link_source IS NOT 'quote'

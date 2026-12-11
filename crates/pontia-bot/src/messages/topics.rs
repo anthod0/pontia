@@ -467,6 +467,17 @@ impl TopicService {
     }
 }
 
+pub(crate) async fn is_active_session<'a>(
+    executor: impl sqlx::SqliteExecutor<'a>,
+    bot: &str,
+    topic: &str,
+    session: &str,
+) -> Result<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
+         WHERE t.bot_id=? AND t.id=? AND t.status='open' AND s.application_id='bot' AND s.session_id=? AND s.state NOT IN ('error','exited'))")
+        .bind(bot).bind(topic).bind(session).fetch_one(executor).await?)
+}
+
 pub(crate) fn topic_session_required() -> Error {
     Error::Conflict {
         code: "bot_session_required",

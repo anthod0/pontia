@@ -21,9 +21,13 @@ impl ConversationService {
         let Some(topic) = binding.topic_id else {
             return Ok(None);
         };
-        let active: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
-             WHERE t.bot_id=? AND t.id=? AND t.status='open' AND t.session_ref=? AND s.session_id=? AND s.state NOT IN ('error','exited'))")
-            .bind(binding.bot_id).bind(topic).bind(&owner.reference).bind(session).fetch_one(&self.control.db()).await?;
+        let active = crate::messages::topics::is_active_session(
+            &self.control.db(),
+            binding.bot_id,
+            topic,
+            session,
+        )
+        .await?;
         Ok(active.then(|| (binding.bot_id.to_owned(), topic.to_owned())))
     }
 

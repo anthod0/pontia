@@ -492,10 +492,14 @@ impl ConversationService {
         session_id: &str,
         links: &crate::messages::MessageLinks,
     ) -> Result<()> {
-        let bot = self.require_bot(session_id).await?;
-        self.messages.replace_links(&bot.bot_id, links).await?;
-        self.activity(&bot.bot_id)
-            .notify(ConversationUpdate::Changed);
+        let (bot, topic) = self.require_conversation_session(session_id).await?;
+        self.messages
+            .replace_links(&bot, topic.as_deref(), session_id, links)
+            .await?;
+        self.activity(&bot).notify(match topic {
+            Some(topic_id) => ConversationUpdate::TopicChanged { topic_id },
+            None => ConversationUpdate::Changed,
+        });
         Ok(())
     }
 
