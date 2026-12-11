@@ -69,23 +69,43 @@ impl SessionFileService {
     }
 }
 
-fn sensitive_path(path: &Path, pontia_home: &Path, home: Option<&Path>) -> bool {
+fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) -> bool {
+    let canonical_home = match pontia_home.canonicalize() {
+        Ok(home) => home,
+        Err(_) => return requested.starts_with(pontia_home) || resolved.starts_with(pontia_home),
+    };
+    let requested_relative = requested
+        .strip_prefix(pontia_home)
+        .or_else(|_| requested.strip_prefix(&canonical_home));
+    let Ok(relative) = resolved.strip_prefix(&canonical_home) else {
+        return requested_relative.is_ok() || resolved.starts_with(pontia_home);
+    };
+    if requested_relative.is_ok_and(|requested| requested != relative) {
+        return true;
+    }
+    let mut parts = relative.iter();
+    !(parts.next() == Some("bot".as_ref())
+        && parts.next().is_some()
+        && parts.next() == Some("AGENTS.md".as_ref())
+        && parts.next().is_none())
+}
+
+fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
     let matches = |entry: &Path| {
         path.starts_with(entry)
             || entry
                 .canonicalize()
                 .is_ok_and(|resolved| path.starts_with(resolved))
     };
-    matches(pontia_home)
-        || [
-            "/etc/shadow",
-            "/etc/gshadow",
-            "/etc/sudoers",
-            "/proc",
-            "/sys",
-        ]
-        .iter()
-        .any(|entry| matches(Path::new(entry)))
+    [
+        "/etc/shadow",
+        "/etc/gshadow",
+        "/etc/sudoers",
+        "/proc",
+        "/sys",
+    ]
+    .iter()
+    .any(|entry| matches(Path::new(entry)))
         || home.is_some_and(|home| {
             [
                 ".ssh",
@@ -116,7 +136,7 @@ fn read_content(
         std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
         _ => content_io_error(error),
     })?;
-    if sensitive_path(&resolved, pontia_home, home) {
+    if protected_pontia_path(path, &resolved, pontia_home) || sensitive_path(&resolved, home) {
         return Err(FileContentError::Forbidden);
     }
     let name = path
@@ -250,8 +270,67 @@ mod tests {
     }
 
     #[test]
+    fn only_bot_instructions_are_readable_in_pontia_home() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = root.path().join("runtime");
+        let alias = root.path().join("pontia-home");
+        symlink(&runtime, &alias).unwrap();
+        let bot = runtime.join("bot/example");
+        fs::create_dir_all(&bot).unwrap();
+        fs::write(bot.join("AGENTS.md"), "bot preferences").unwrap();
+        let mut preview = read_content(&alias.join("bot/example/AGENTS.md"), &alias, None).unwrap();
+        let mut text = String::new();
+        preview.file.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "bot preferences");
+
+        for relative in [
+            "state/control-plane.db",
+            "private.key",
+            "config.toml",
+            "credentials.json",
+            "bot/USER.md",
+            "bot/AGENTS.md",
+            "bot/example/notes.md",
+            "bot/example/subdir/AGENTS.md",
+            "other/example/AGENTS.md",
+        ] {
+            let path = runtime.join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "private").unwrap();
+            assert!(
+                matches!(
+                    read_content(&path, &alias, None),
+                    Err(FileContentError::Forbidden)
+                ),
+                "{relative}"
+            );
+        }
+        let outside = root.path().join("outside");
+        fs::write(&outside, "outside").unwrap();
+        for (id, target) in [
+            ("internal-link", runtime.join("private.key")),
+            ("external-link", outside),
+        ] {
+            let directory = runtime.join("bot").join(id);
+            fs::create_dir(&directory).unwrap();
+            let link = directory.join("AGENTS.md");
+            symlink(target, &link).unwrap();
+            assert!(
+                matches!(
+                    read_content(&link, &alias, None),
+                    Err(FileContentError::Forbidden)
+                ),
+                "{id}"
+            );
+        }
+        assert!(matches!(
+            read_content(&bot.join("../../private.key"), &alias, None),
+            Err(FileContentError::Forbidden)
+        ));
+    }
+
+    #[test]
     fn protects_system_paths() {
-        let runtime = tempfile::tempdir().unwrap();
         for path in [
             "/etc/shadow",
             "/etc/gshadow",
@@ -259,10 +338,7 @@ mod tests {
             "/proc/cpuinfo",
             "/sys/kernel/uevent_seqnum",
         ] {
-            assert!(
-                sensitive_path(Path::new(path), runtime.path(), None),
-                "{path}"
-            );
+            assert!(sensitive_path(Path::new(path), None), "{path}");
         }
     }
 
