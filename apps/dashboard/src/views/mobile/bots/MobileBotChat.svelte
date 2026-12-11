@@ -193,16 +193,12 @@
     >
       <BotAvatar class="size-6" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />
       {#if chat.view.topic}
-        <span class="flex min-w-0 flex-col text-left leading-[1.15]">
-          <span class="flex items-center gap-1 text-[15px] font-semibold text-heading">
-            <span class="truncate"># {chat.detail.topic?.title ?? $t('botTopics.topics')}</span>
-            {#if chat.detail.topic?.status==='archived'}<ArchiveIcon class="size-3 shrink-0 text-muted-foreground"/>{:else if chat.detail.topic?.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
-          </span>
-          <span class="flex items-center gap-1 text-xs text-muted-foreground"><span class="truncate">{timeline.bot.name}</span><CaretDownIcon class="size-3 shrink-0"/></span>
-        </span>
+        <span class="truncate text-[15px] font-semibold text-heading"># {chat.detail.topic?.title ?? $t('botTopics.topics')}</span>
+        {#if chat.detail.topic?.status==='archived'}<ArchiveIcon class="size-3 shrink-0 text-muted-foreground"/>{:else if chat.detail.topic?.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
       {:else}
-        <span class="truncate text-base font-semibold text-heading">{timeline.bot.name}</span><CaretDownIcon class="size-3.5 shrink-0 text-muted-foreground"/>
+        <span class="truncate text-base font-semibold text-heading">{timeline.bot.name}</span>
       {/if}
+      <CaretDownIcon class="size-3.5 shrink-0 text-muted-foreground"/>
     </button>{:else if !timeline.refreshError}<MobileBotTitlePlaceholder />{/if}
 {/snippet}
 {#snippet headerActions()}

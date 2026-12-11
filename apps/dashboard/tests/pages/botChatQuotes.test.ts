@@ -1274,7 +1274,8 @@ test("the mobile title switches topics and returns to the message stream", async
     await screen.findByRole("log", { name: "Messages" }),
   ).findByRole("status", { name: "Loading conversation" });
   messages.resolve({ topic: renewalTopic, root_message: reply, entries: [], next_before: null });
-  const title = await screen.findByRole("button", { name: /Certificate renewal.*Helper Bot/ });
+  const title = await screen.findByRole("button", { name: "# Certificate renewal" });
+  expect(within(title).getByText("# Certificate renewal")).toHaveClass("truncate");
   expect(screen.queryByRole("navigation", { name: "Topics" })).toBeNull();
   expect(conversation).not.toBeInTheDocument();
   await fireEvent.click(title);
@@ -1289,7 +1290,7 @@ test("the mobile title switches topics and returns to the message stream", async
   expect(loading).not.toBeInTheDocument();
   await fireEvent.click(sheet.getByRole("button", { name: /Backups/ }));
   await waitFor(() => expect(new URL(location.href).searchParams.get("topic")).toBe(other.id));
-  await fireEvent.click(await screen.findByRole("button", { name: /Backups.*Helper Bot/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: "# Backups" }));
   await fireEvent.click(await screen.findByRole("button", { name: /Message stream/ }));
   await waitFor(() => expect(new URL(location.href).search).toBe(""));
   await fireEvent.click(await screen.findByRole("button", { name: bot.name }));
