@@ -183,7 +183,10 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
     let retry = service.retry(&bot, &failed.id).await.unwrap().message;
     assert_eq!(retry.status, MessageStatus::Normal);
     assert_eq!(retry.topics, failed.topics);
-    let prompt = format!("Source: User\nMessage: {}\n\nreject once", retry.id);
+    let prompt = format!(
+        "<source type=\"user\" message_id=\"{}\" />\n\nreject once",
+        retry.id
+    );
     assert_eq!(client.inputs.lock().unwrap().last().unwrap().input, prompt);
     assert_eq!(
         service
@@ -1143,14 +1146,18 @@ async fn title_only_topic_returns_during_launch_and_delivers_greeting_before_use
     };
     assert_ne!(greeting.session_id, main);
     assert_eq!(greeting.session_id, user.session_id);
-    assert!(greeting.input.starts_with("Source: System Notification"));
+    assert!(
+        greeting
+            .input
+            .starts_with("<source type=\"system_notification\" />")
+    );
     assert!(greeting.input.contains(&topic.id));
     assert!(greeting.input.contains("one brief greeting"));
     assert!(greeting.input.contains("pontia bot send-to-user"));
     assert_eq!(
         user.input,
         format!(
-            "Source: User\nMessage: {}\n\nPlease review",
+            "<source type=\"user\" message_id=\"{}\" />\n\nPlease review",
             sent.message.id
         )
     );
@@ -1201,7 +1208,10 @@ async fn direct_topic_with_first_message_returns_after_delivering_it() {
     assert_eq!(first.message.content, content);
     assert_eq!(
         delivery.input,
-        format!("Source: User\nMessage: {}\n\n{content}", first.message.id)
+        format!(
+            "<source type=\"user\" message_id=\"{}\" />\n\n{content}",
+            first.message.id
+        )
     );
 }
 
@@ -1240,14 +1250,24 @@ async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update
             })
             .await
             .unwrap();
-        service
+        let sent = service
             .send_in_topic(&bot, "Continue", Some("review"))
             .await
             .unwrap();
         let inputs = client.inputs.lock().unwrap();
         let text = &inputs.last().unwrap().input;
-        assert!(text.starts_with("Source: User\n"));
-        assert_eq!(text.contains("refresh the topic summary"), count == 3);
+        let body = if count == 3 {
+            "Reminder: If progress has changed, refresh the topic summary.\n\nContinue"
+        } else {
+            "Continue"
+        };
+        assert_eq!(
+            text,
+            &format!(
+                "<source type=\"user\" message_id=\"{}\" />\n\n{body}",
+                sent.message.id
+            )
+        );
     }
     service
         .set_topic_summary(&session, "Review complete")

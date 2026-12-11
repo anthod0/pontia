@@ -203,9 +203,12 @@ async fn bounded_history_and_dispatch_retries_release_the_cursor_and_deliver_ful
             session_id: "live".into()
         }
     );
-    assert!(calls.iter().all(
-        |(_, text)| text.starts_with("Source: Schedule\n") && text.ends_with(&support::reply())
-    ));
+    assert!(
+        calls
+            .iter()
+            .all(|(_, text)| text.starts_with("<source type=\"schedule\" ")
+                && text.ends_with(&support::reply()))
+    );
 }
 
 #[tokio::test]
@@ -302,7 +305,7 @@ async fn turn_failures_deliver_the_summary_before_session_exit() {
         sub.catch_up().await.unwrap();
         assert_eq!(
             dispatcher.0.lock().unwrap()[0].1,
-            format!("Source: Schedule\nSchedule: {id}\n\nProvider rejected input")
+            format!("<source type=\"schedule\" schedule_id=\"{id}\" />\n\nProvider rejected input")
         );
         sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at) VALUES ('exit',?,'agent_client','acp','session.exited','2026-01-01T00:00:01Z')")
             .bind(&session).execute(&db).await.unwrap();

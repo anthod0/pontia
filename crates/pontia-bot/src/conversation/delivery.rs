@@ -1,5 +1,5 @@
 use pontia_agent_control::{DeliveryError, InputPayload, SendMode};
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, delivery::source_message};
 
 use super::{Activity, ConversationService, ConversationUpdate, SentBotMessage};
 use crate::{
@@ -518,15 +518,15 @@ impl ConversationService {
             } else {
                 input.into()
             };
-            InputPayload::from(format!("Source: User\nMessage: {id}\n\n{content}"))
+            InputPayload::from(source_message("user", &[("message_id", id)], &content))
         } else {
             InputPayload::from(input)
         };
         if remind_topic {
-            let after_source = payload.text.find('\n').unwrap_or(payload.text.len());
+            let body_start = payload.text.find("\n\n").map_or(0, |end| end + 2);
             payload.text.insert_str(
-                after_source,
-                "\nReminder: If progress has changed, refresh the topic summary.",
+                body_start,
+                "Reminder: If progress has changed, refresh the topic summary.\n\n",
             );
         }
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, Some(position))

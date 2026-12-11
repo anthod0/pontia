@@ -1,5 +1,6 @@
 use crate::conversation::ConversationService;
 use pontia_agent_control::{AgentControl, ControlChange};
+use pontia_core::delivery::source_message;
 use std::{collections::HashMap, future::pending, time::Duration};
 use tokio::{
     sync::{broadcast, oneshot, watch},
@@ -40,7 +41,7 @@ impl Batch {
             .map(|(_, text)| text)
             .collect::<Vec<_>>()
             .join("\n\n");
-        format!("Source: System Notification\n{body}")
+        source_message("system_notification", &[], &body)
     }
 }
 

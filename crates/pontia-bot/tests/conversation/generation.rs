@@ -1042,7 +1042,10 @@ async fn failed_handoff_preserves_helper_failure_notice_and_never_replays_origin
     let notifications: Vec<_> = inputs
         .iter()
         .filter(|input| {
-            input.session_id == new && input.input.starts_with("Source: System Notification\n")
+            input.session_id == new
+                && input
+                    .input
+                    .starts_with("<source type=\"system_notification\"")
         })
         .collect();
     assert_eq!(notifications.len(), 1);
@@ -1266,7 +1269,7 @@ async fn helper_waiting_on_unknown_idle_exit_retains_uncertainty_and_is_not_repl
             .lock()
             .unwrap()
             .iter()
-            .filter(|input| input.input.starts_with("Source: Helper"))
+            .filter(|input| input.input.starts_with("<source type=\"helper\""))
             .count(),
         0
     );

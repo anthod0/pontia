@@ -4,7 +4,7 @@ use crate::messages::topics::{
     TopicMessagesPage, TopicService, TopicStatus, UpdateTopicInput,
 };
 use pontia_agent_control::SendMode;
-use pontia_core::Result;
+use pontia_core::{Result, delivery::source_message};
 use tokio::sync::oneshot;
 
 #[derive(serde::Serialize, sqlx::FromRow)]
@@ -226,7 +226,7 @@ impl ConversationService {
         .fetch_all(&self.control.db())
         .await?;
         let mut notice = format!(
-            "Source: System Notification\nTopic created: {}\nTitle: {:?}\n{source}\nMain Bot status: {main_state}\nRunning helpers (for reference):",
+            "Topic created: {}\nTitle: {:?}\n{source}\nMain Bot status: {main_state}\nRunning helpers (for reference):",
             topic.id, topic.title
         );
         if helpers.is_empty() {
@@ -246,7 +246,7 @@ impl ConversationService {
         self.deliver_notification_locked(
             &topic.bot_id,
             activity,
-            &notice,
+            &source_message("system_notification", &[], &notice),
             DeliveryMode::StartIfNeeded(SendMode::Immediate),
             None,
         )

@@ -128,7 +128,7 @@ def check_bot_and_helper(request, marker):
     records = transcript(request, bot_session_id)
     assert any(profile in command and "pontia bot helper create" in command for command in commands(records))
     assert any(record["type"] == "user" and isinstance(content := record["message"]["content"], str)
-               and f"Source: Helper\nSession: {session_id}" in content and answer in content for record in records)
+               and f'<source type="helper" session_id="{session_id}" />' in content and answer in content for record in records)
     assert any("pontia bot send-to-user" in command and answer in command for command in commands(records))
     wait_for(f"Bot Session {bot_session_id} did not finish forwarding", idle)
     close = f"pontia bot helper close --session-id {session_id}"

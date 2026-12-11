@@ -165,7 +165,7 @@ def check_bot_and_helper(request):
     assert any("pontia bot send-to-user" in command and marker in command for command in commands)
     assert any("pontia bot helper create" in command and profile_id in command for command in commands)
     assert any(u["sessionUpdate"] == "user_message_chunk"
-               and f"Source: Helper\nSession: {session_id}" in u["content"]["text"]
+               and f'<source type="helper" session_id="{session_id}" />' in u["content"]["text"]
                and answer in u["content"]["text"] for u in native)
     closed = "CLOSED-" + marker
     request(path + "/messages", {"content": f"Run pontia bot helper close --session-id {session_id}. "

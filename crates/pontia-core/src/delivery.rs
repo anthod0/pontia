@@ -51,3 +51,43 @@ pub trait TargetDispatcher: Send + Sync + 'static {
         input: &str,
     ) -> impl Future<Output = DeliveryOutcome> + Send;
 }
+
+/// Format the one-line source header used for injected Session messages.
+pub fn source_message(kind: &str, attributes: &[(&str, &str)], body: &str) -> String {
+    let mut message = String::from("<source");
+    for (name, value) in std::iter::once(("type", kind)).chain(attributes.iter().copied()) {
+        message.push(' ');
+        message.push_str(name);
+        message.push_str("=\"");
+        for c in value.chars() {
+            match c {
+                '&' => message.push_str("&amp;"),
+                '"' => message.push_str("&quot;"),
+                '<' => message.push_str("&lt;"),
+                '>' => message.push_str("&gt;"),
+                '\n' => message.push_str("&#10;"),
+                '\r' => message.push_str("&#13;"),
+                '\t' => message.push_str("&#9;"),
+                '\0'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => message.push('\u{fffd}'),
+                _ => message.push(c),
+            }
+        }
+        message.push('"');
+    }
+    message.push_str(" />\n\n");
+    message.push_str(body);
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_attributes_stay_on_one_line_and_body_is_verbatim() {
+        assert_eq!(
+            source_message("bot", &[("sender_name", "A&B\"<>\r\n\t")], "\n <body>&\n"),
+            "<source type=\"bot\" sender_name=\"A&amp;B&quot;&lt;&gt;&#13;&#10;&#9;\" />\n\n\n <body>&\n"
+        );
+    }
+}

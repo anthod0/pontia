@@ -8,7 +8,7 @@ use pontia_agent_control::{
     AgentControl, DeliveryError, InputPayload, SendMode, SendOutcome, SessionMessagesQuery,
     SessionOwnership, SessionView, TurnTimelineService, workspaces::require_active_workspace_id,
 };
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, delivery::source_message};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -223,7 +223,7 @@ impl HelperService {
                 let result = send_input(
                     &self.control,
                     &session_id,
-                    InputPayload::new(format!("Source: Bot\n\n{message}")),
+                    InputPayload::new(source_message("bot", &[], &message)),
                     SendMode::Immediate,
                 )
                 .await;
@@ -484,7 +484,7 @@ impl HelperService {
         }
         let outcome = outcome?;
         let session_id = outcome.session.session_id.as_str();
-        let message = format!("Source: Bot\n\n{message}");
+        let message = source_message("bot", &[], &message);
         let delivery = send_input(
             &self.control,
             session_id,
@@ -528,7 +528,7 @@ impl HelperService {
             .deliver_helper_input(
                 &bot_id,
                 initiator.as_deref(),
-                &format!("Source: Helper\nSession: {source}\n\n{message}"),
+                &source_message("helper", &[("session_id", source)], message),
             )
             .await;
         let delivery = Delivery::from_bot_result(result);

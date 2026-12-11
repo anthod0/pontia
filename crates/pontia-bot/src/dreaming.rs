@@ -4,7 +4,7 @@ use pontia_agent_control::{
     AgentControl, InputPayload, SendMode, SessionOwnership,
     interactions::{InteractionIntent, InteractionState},
 };
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, delivery::source_message};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, watch};
@@ -333,7 +333,12 @@ impl DreamingService {
                 if message.trim().is_empty() {
                     return Err(Error::Domain("message must not be empty".into()));
                 }
-                let delivery = self.conversation.deliver_input(&bot_id, &format!("Source: Dreaming\nSession: {}\n\n{message}\n\nRecord any clarified facts as new memories for the next Dreaming round.", request.session_id)).await?;
+                let body = format!(
+                    "{message}\n\nRecord any clarified facts as new memories for the next Dreaming round."
+                );
+                let input =
+                    source_message("dreaming", &[("session_id", &request.session_id)], &body);
+                let delivery = self.conversation.deliver_input(&bot_id, &input).await?;
                 Ok(json!({"delivery": delivery}))
             }
         }

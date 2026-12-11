@@ -80,9 +80,7 @@ async fn peer_delivery_wakes_the_target_and_replies_share_a_timeline_thread() {
             .unwrap()
             .iter()
             .any(|i| i.session_id == second_session
-                && i.input.starts_with("Source: Bot\n")
-                && i.input.contains(&first.id)
-                && i.input.ends_with("peer content"))
+                && i.input == format!("<source type=\"bot\" sender_bot_id=\"{a}\" sender_name=\"Bot\" message_id=\"{id}\" thread_id=\"{thread}\" hop=\"1/6\" reply=\"pontia bot peer send --reply-to {id}\" />\n\npeer content", id=first.id, thread=first.thread_id))
     );
     for bot in [&a, &b] {
         let timeline = serde_json::to_value(

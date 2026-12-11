@@ -1,5 +1,5 @@
 use pontia_agent_control::{SendMode, queries::TimePage};
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, delivery::source_message};
 use serde::{Deserialize, Serialize};
 use sqlx::{Executor, FromRow, Sqlite};
 
@@ -143,19 +143,22 @@ impl ConversationService {
             (_, Some(_)) if message.to_bot_id == sender.bot_id => "topic send --to-main".into(),
             _ => "peer send".into(),
         };
-        let source = from_topic
-            .map(|id| format!("Sender topic_id: {id}\n"))
-            .unwrap_or_default();
-        let prompt = format!(
-            "Source: Bot\nSender bot_id: {}\nSender name: {}\n{source}Message ID: {}\nThread ID: {}\nHop: {}/{MAX_HOPS}\nReply: pontia bot {reply} --reply-to {}\n\n{}",
-            sender.bot_id,
-            serde_json::to_string(&sender.name)?,
-            message.id,
-            message.thread_id,
-            message.hop,
-            message.id,
-            message.content
-        );
+        let hop = format!("{}/{MAX_HOPS}", message.hop);
+        let reply = format!("pontia bot {reply} --reply-to {}", message.id);
+        let mut attributes = vec![
+            ("sender_bot_id", sender.bot_id.as_str()),
+            ("sender_name", sender.name.as_str()),
+        ];
+        if let Some(topic) = from_topic {
+            attributes.push(("sender_topic_id", topic));
+        }
+        attributes.extend([
+            ("message_id", message.id.as_str()),
+            ("thread_id", message.thread_id.as_str()),
+            ("hop", &hop),
+            ("reply", &reply),
+        ]);
+        let prompt = source_message("bot", &attributes, &message.content);
         let service = self.clone();
         let id = message.id.clone();
         let target = message.to_bot_id.clone();

@@ -99,7 +99,10 @@ async fn file_quotes_and_plain_text_are_unchanged() {
         assert_eq!(message.content, content);
         assert_eq!(
             client.inputs.lock().unwrap().last().unwrap().input,
-            format!("Source: User\nMessage: {}\n\n{content}", message.id)
+            format!(
+                "<source type=\"user\" message_id=\"{}\" />\n\n{content}",
+                message.id
+            )
         );
     }
 }
@@ -135,7 +138,7 @@ async fn retry_compacts_only_the_delivered_copy_of_a_historical_quote() {
     .replace("excerpt=\"true\"", "excerpt=\"true\" omitted=\"truncated\"");
     assert_eq!(
         client.inputs.lock().unwrap().last().unwrap().input,
-        format!("Source: User\nMessage: old\n\n{truncated}")
+        format!("<source type=\"user\" message_id=\"old\" />\n\n{truncated}")
     );
 }
 
@@ -181,7 +184,10 @@ async fn live_quotes_follow_the_target_in_the_resolved_session() {
         );
         assert_eq!(
             client.inputs.lock().unwrap().last().unwrap().input,
-            format!("Source: User\nMessage: {}\n\n{expected}", sent.id)
+            format!(
+                "<source type=\"user\" message_id=\"{}\" />\n\n{expected}",
+                sent.id
+            )
         );
     }
 }

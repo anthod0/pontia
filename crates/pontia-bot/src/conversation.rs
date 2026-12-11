@@ -5,7 +5,7 @@ use std::{
 };
 
 use pontia_agent_control::{AgentControl, SessionOwnership};
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, delivery::source_message};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 
@@ -318,10 +318,13 @@ impl ConversationService {
                 Locale::ZhCn => "Simplified Chinese",
                 Locale::Ja => "Japanese",
             };
-            let notice = format!(
-                "Source: System Notification\nYou were just created. Send the user a brief, natural greeting in {language} with `pontia bot send-to-user`."
+            let body = format!(
+                "You were just created. Send the user a brief, natural greeting in {language} with `pontia bot send-to-user`."
             );
-            if let Err(error) = service.deliver_input(&bot_id, &notice).await {
+            if let Err(error) = service
+                .deliver_input(&bot_id, &source_message("system_notification", &[], &body))
+                .await
+            {
                 tracing::warn!(bot_id, %error, "Could not deliver Bot creation notice");
             }
         });

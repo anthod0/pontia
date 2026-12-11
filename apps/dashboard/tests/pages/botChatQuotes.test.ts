@@ -1876,7 +1876,7 @@ test("a topic dispatch failure replaces no_reply and retries the original topic 
   vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
     turn_id: "t",
     session_id: "s",
-    input: { summary: `Source: User\nMessage: ${input.id}\n\nCheck the renewal` },
+    input: { summary: `<source type="user" message_id="${input.id}" />\n\nCheck the renewal` },
   } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
   vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
     topic: renewalTopic,

@@ -87,7 +87,11 @@ async fn bot_creation_returns_while_its_session_starts_and_delivers_a_private_no
         bot.current_session_id.as_deref(),
         Some(inputs[0].session_id.as_str())
     );
-    assert!(inputs[0].input.starts_with("Source: System Notification\n"));
+    assert!(
+        inputs[0]
+            .input
+            .starts_with("<source type=\"system_notification\"")
+    );
     assert!(inputs[0].input.contains("pontia bot send-to-user"));
     assert!(inputs[0].input.contains("Japanese"));
 }
@@ -184,7 +188,7 @@ async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients
         new.workspace_id, new.canonical_path
     );
     let common = format!(
-        "Source: System Notification\n{workspace}\n\nAgent Profile created: reviewer\nName: reviewer\nDescription: "
+        "<source type=\"system_notification\" />\n\n{workspace}\n\nAgent Profile created: reviewer\nName: reviewer\nDescription: "
     );
     {
         let inputs = client.inputs.lock().unwrap();
@@ -262,7 +266,7 @@ async fn bot_registrations_exclude_the_initiator_and_failed_delivery_is_forgotte
     for input in &client.inputs.lock().unwrap()[before + 1..] {
         assert_eq!(
             input.input,
-            "Source: System Notification\nAgent Profile deleted: second"
+            "<source type=\"system_notification\" />\n\nAgent Profile deleted: second"
         );
     }
     let persisted: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_notifications")
@@ -418,7 +422,7 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
                 .find(|input| &input.session_id == session)
                 .unwrap();
             for field in [
-                "Source: System Notification",
+                "<source type=\"system_notification\" />",
                 &created.topic.id,
                 "Release",
                 &root.id,
@@ -567,7 +571,7 @@ async fn topic_status_notifies_the_owner_once_per_transition() {
     assert_eq!(notice.session_id, main);
     let body = notice
         .input
-        .strip_prefix("Source: System Notification\n")
+        .strip_prefix("<source type=\"system_notification\" />\n\n")
         .unwrap();
     let entries: Vec<_> = body.split("\n\n").collect();
     assert_eq!(entries.len(), 3);

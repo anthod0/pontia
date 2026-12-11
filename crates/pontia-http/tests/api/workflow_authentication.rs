@@ -354,5 +354,5 @@ async fn bot_message_is_attributed_and_idempotent_on_the_owned_node() {
             .fetch_all(&app.db)
             .await
             .unwrap();
-    assert_eq!(messages, ["Source: Bot\n\nrevise"]);
+    assert_eq!(messages, ["<source type=\"bot\" />\n\nrevise"]);
 }

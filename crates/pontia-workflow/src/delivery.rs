@@ -1,7 +1,7 @@
 use crate::WorkflowState;
 use pontia_core::{
     Error, Result,
-    delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
+    delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher, source_message},
 };
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use tokio::{sync::watch, task::JoinSet};
@@ -111,7 +111,15 @@ impl PendingReport {
         mut shutdown: watch::Receiver<bool>,
     ) -> Result<()> {
         let target = self.target()?;
-        let input = self.input(state).await?;
+        let body = self.input(state).await?;
+        let input = match &target {
+            DeliveryTarget::Application { application_id, .. }
+                if application_id == "bot" || application_id == "bot_topic" =>
+            {
+                source_message("workflow", &[], &body)
+            }
+            _ => body,
+        };
         let mut delay = Duration::from_secs(1);
         loop {
             let outcome = dispatcher.dispatch(&target, &input).await;

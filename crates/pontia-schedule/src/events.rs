@@ -5,7 +5,7 @@ use pontia_agent_control::{
 };
 use pontia_core::{
     Error, Result,
-    delivery::{DeliveryOutcome, TargetDispatcher},
+    delivery::{DeliveryOutcome, TargetDispatcher, source_message},
     domain::{EventType, FailureInfo},
 };
 use std::sync::{Arc, Mutex};
@@ -144,10 +144,7 @@ impl<D: TargetDispatcher> ResultHandler<D> {
         schedule: &crate::ScheduleRow,
         reply: &str,
     ) -> Result<()> {
-        let input = format!(
-            "Source: Schedule\nSchedule: {}\n\n{reply}",
-            schedule.schedule_id
-        );
+        let input = source_message("schedule", &[("schedule_id", &schedule.schedule_id)], reply);
         let target = schedule.delivery_target();
         match self.dispatcher.dispatch(&target, &input).await {
             DeliveryOutcome::Delivered => Ok(()),

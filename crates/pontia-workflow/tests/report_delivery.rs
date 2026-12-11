@@ -23,16 +23,17 @@ struct DispatchCall {
 
 impl TargetDispatcher for Dispatcher {
     async fn dispatch(&self, target: &DeliveryTarget, input: &str) -> DeliveryOutcome {
-        let DeliveryTarget::Session { session_id } = target else {
-            panic!("expected a Session")
+        let target_id = match target {
+            DeliveryTarget::Session { session_id } => session_id,
+            DeliveryTarget::Application { target_id, .. } => target_id,
         };
         let mut calls = self.calls.lock().unwrap();
-        let attempts = calls.entry(session_id.clone()).or_default();
+        let attempts = calls.entry(target_id.clone()).or_default();
         attempts.push(DispatchCall {
             at: Instant::now(),
             input: input.to_string(),
         });
-        match session_id.as_str() {
+        match target_id.as_str() {
             "slow" if attempts.len() <= 2 => DeliveryOutcome::RetryableFailure,
             "unknown" => DeliveryOutcome::Uncertain,
             "gone" => DeliveryOutcome::PermanentFailure,
@@ -197,16 +198,18 @@ async fn terminal_reports_include_all_nodes_with_owned_reasons() {
     run_migrations(&pool).await.unwrap();
     let control = AgentControl::builder(pool.clone(), home.path().into()).build();
     let state = WorkflowState::new(pool.clone(), &control).await.unwrap();
-    for (workflow_id, target, terminal_state, reason_column) in [
+    for (workflow_id, target, application, terminal_state, reason_column) in [
         (
             "wf_failed_report",
             "failed_target",
+            "bot",
             "failed",
             "failure_message",
         ),
         (
             "wf_blocked_report",
-            "blocked_target",
+            "bot:blocked_topic",
+            "bot_topic",
             "blocked",
             "blocked_reason",
         ),
@@ -236,15 +239,17 @@ async fn terminal_reports_include_all_nodes_with_owned_reasons() {
             .await
             .unwrap();
         sqlx::query(
-            "UPDATE workflows SET state=?, failure_message='workflow fallback', report_revision=1 WHERE workflow_id=?",
+            "UPDATE workflows SET state=?, failure_message='workflow fallback', report_revision=1, target_kind='application', target_application_id=? WHERE workflow_id=?",
         )
         .bind(terminal_state)
+        .bind(application)
         .bind(workflow_id)
         .execute(&pool)
         .await
         .unwrap();
 
         let input = delivered_input(state.clone(), Dispatcher::default(), target).await;
+        assert!(input.starts_with(&format!("<source type=\"workflow\" />\n\nWorkflow {terminal_state} report ({workflow_id}): workflow.{terminal_state}\n")));
         for branch in ["branch_a", "branch_b"] {
             assert!(input.contains(branch));
             assert!(input.contains(&format!("{branch} title")));

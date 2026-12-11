@@ -1,6 +1,7 @@
 use super::HelperService;
 use crate::conversation::ConversationService;
 use pontia_core::Result;
+use pontia_core::delivery::source_message;
 use sqlx::SqlitePool;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
@@ -133,16 +134,17 @@ impl NotificationDelivery {
                 next_retry = Some(at.min(next_retry.unwrap_or(at)));
                 continue;
             }
-            let source = source
-                .map(|session| format!("\nHelper Session: {session}"))
-                .unwrap_or_default();
+            let input = match source.as_deref() {
+                Some(id) => source_message(
+                    "system_notification",
+                    &[("helper_session_id", id)],
+                    &content,
+                ),
+                None => source_message("system_notification", &[], &content),
+            };
             match self
                 .conversation
-                .deliver_helper_input(
-                    &bot_id,
-                    initiator.as_deref(),
-                    &format!("Source: System Notification{source}\n{content}"),
-                )
+                .deliver_helper_input(&bot_id, initiator.as_deref(), &input)
                 .await
             {
                 Ok(_) => {

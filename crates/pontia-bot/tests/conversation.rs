@@ -378,7 +378,10 @@ impl Client {
                 _ => Ok(()),
             }
         };
-        if input.input.starts_with("Source: System Notification\n") {
+        if input
+            .input
+            .starts_with("<source type=\"system_notification\"")
+        {
             self.notification_attempts
                 .lock()
                 .unwrap()
@@ -614,7 +617,10 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
     let inputs = client.inputs.lock().unwrap();
     assert_eq!(
         inputs[0].input,
-        format!("Source: User\nMessage: {}\n\nwake A", wake.id)
+        format!(
+            "<source type=\"user\" message_id=\"{}\" />\n\nwake A",
+            wake.id
+        )
     );
     assert_eq!(inputs[0].session_id, a_session);
     assert_eq!(inputs[1].session_id, b_session);
@@ -689,7 +695,7 @@ async fn unavailable_session_is_replaced_and_the_input_redelivered() {
         .unwrap()
         .insert(replacement.clone());
     service
-        .deliver_input(&id, "Source: System Notification\nRecovered")
+        .deliver_input(&id, "<source type=\"system_notification\" />\n\nRecovered")
         .await
         .unwrap();
     let notified = current().await.unwrap();
@@ -1295,10 +1301,8 @@ async fn helpers_are_isolated_reusable_and_reply_to_the_current_bot() {
         let latest = inputs.last().unwrap();
         assert_eq!(latest.session_id, current);
         assert!(latest.input.contains(&second));
-        assert!(
-            inputs.iter().any(|input| input.session_id == first
-                && input.input == "Source: Bot\n\nsecond assignment")
-        );
+        assert!(inputs.iter().any(|input| input.session_id == first
+            && input.input == "<source type=\"bot\" />\n\nsecond assignment"));
     }
     let handoff = instructions(&control, &current).await;
     assert!(handoff.contains(&first));
@@ -1395,7 +1399,7 @@ async fn helper_remains_addressable_when_first_delivery_fails_or_is_unknown() {
         let inputs = client.inputs.lock().unwrap();
         let mut delivered = inputs.iter().filter(|input| input.session_id == id);
         let input = &delivered.next().unwrap().input;
-        assert!(input.starts_with("Source: Bot\n\n"));
+        assert!(input.starts_with("<source type=\"bot\" />\n\n"));
         assert!(input.ends_with(&format!("\n\n{task}")));
         assert!(delivered.next().is_none());
     }
@@ -1506,9 +1510,9 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
             ),
         ] {
             let expected_input = if caller == session {
-                format!("Source: Bot\n\n{message}")
+                format!("<source type=\"bot\" />\n\n{message}")
             } else {
-                format!("Source: Helper\nSession: {helper}\n\n{message}")
+                format!("<source type=\"helper\" session_id=\"{helper}\" />\n\n{message}")
             };
             let before = client.inputs.lock().unwrap().len();
             let result = helpers
@@ -1552,7 +1556,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
         .lock()
         .unwrap()
         .iter()
-        .filter(|input| input.input.starts_with("Source: Helper"))
+        .filter(|input| input.input.starts_with("<source type=\"helper\""))
         .count();
     let reopened = connect_sqlite(&format!(
         "sqlite://{}",
@@ -1585,16 +1589,20 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
         assert_eq!(
             inputs
                 .iter()
-                .filter(|input| input.input.starts_with("Source: Helper"))
+                .filter(|input| input.input.starts_with("<source type=\"helper\""))
                 .count(),
             original_count
         );
         for (status, reason) in [("failed", "rejected"), ("unknown", "acknowledgement lost")] {
-            assert!(inputs.iter().any(|input| input.session_id == session
-                && input.input.starts_with("Source: System Notification\n")
-                && input.input.contains(&helper)
-                && input.input.contains(status)
-                && input.input.contains(reason)));
+            assert!(inputs.iter().any(|input| {
+                input.session_id == session
+                    && input
+                        .input
+                        .starts_with("<source type=\"system_notification\"")
+                    && input.input.contains(&helper)
+                    && input.input.contains(status)
+                    && input.input.contains(reason)
+            }));
         }
     }
     assert_eq!(conversation.chat(&bot_id).await.unwrap().messages.len(), 1);
@@ -1834,7 +1842,11 @@ async fn completed_helper_compaction_notifies_its_bot() {
 
     let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
     assert_eq!(delivered.session_id, bot_session);
-    assert!(delivered.input.starts_with("Source: System Notification\n"));
+    assert!(
+        delivered
+            .input
+            .starts_with("<source type=\"system_notification\"")
+    );
     for value in [
         &helper,
         "compact-operation",
@@ -1875,7 +1887,11 @@ async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
 
     let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
     assert_eq!(delivered.session_id, bot_session);
-    assert!(delivered.input.starts_with("Source: System Notification\n"));
+    assert!(
+        delivered
+            .input
+            .starts_with("<source type=\"system_notification\"")
+    );
     for value in [&helper, "compact-operation", "native compactor failed"] {
         assert!(delivered.input.contains(value));
     }
@@ -1964,7 +1980,9 @@ async fn reliable_helper_failures_are_durable_and_event_replay_does_not_duplicat
         let inputs = client.inputs.lock().unwrap();
         assert_eq!(
             inputs.last().unwrap().input,
-            format!("Source: System Notification\nHelper Session: {helper}\n{content}")
+            format!(
+                "<source type=\"system_notification\" helper_session_id=\"{helper}\" />\n\n{content}"
+            )
         );
     }
     for _ in 0..2 {

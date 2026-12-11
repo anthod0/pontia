@@ -108,6 +108,12 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         client.inputs.lock().unwrap().last().unwrap().session_id,
         target
     );
+    assert_eq!(
+        client.inputs.lock().unwrap().last().unwrap().input,
+        format!(
+            "<source type=\"dreaming\" session_id=\"{first}\" />\n\nWhich evidence applies?\n\nRecord any clarified facts as new memories for the next Dreaming round."
+        )
+    );
     let _exits = report_exits(&control);
     finish(&control, &first, EventType::TurnFailed).await;
     wait_for_exit(&control, &first).await;

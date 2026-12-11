@@ -25,7 +25,7 @@ use super::{
     response::{ApiError, ApiResponse, ok},
 };
 
-use pontia_core::delivery::DeliveryTarget;
+use pontia_core::delivery::{DeliveryTarget, source_message};
 
 #[derive(Clone)]
 pub struct WorkflowCaller {
@@ -254,7 +254,7 @@ pub(crate) async fn send_workflow_message(
             return Err(commands::map_command_error(WorkflowError::InvalidMessage));
         }
         let message = if caller.as_deref().is_some_and(WorkflowCaller::is_bot) {
-            format!("Source: Bot\n\n{}", request.message)
+            source_message("bot", &[], &request.message)
         } else {
             request.message
         };

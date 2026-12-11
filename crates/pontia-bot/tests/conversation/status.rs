@@ -270,7 +270,10 @@ async fn helper_replies_and_system_notifications_process_until_answer_or_turn_en
         WorkStatus::Idle
     );
     conversation
-        .deliver_input(&id, "Source: System Notification\nWorkspace registered")
+        .deliver_input(
+            &id,
+            "<source type=\"system_notification\" />\n\nWorkspace registered",
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -283,7 +286,10 @@ async fn helper_replies_and_system_notifications_process_until_answer_or_turn_en
         WorkStatus::Idle
     );
     conversation
-        .deliver_input(&id, "Source: System Notification\nAnother notification")
+        .deliver_input(
+            &id,
+            "<source type=\"system_notification\" />\n\nAnother notification",
+        )
         .await
         .unwrap();
     finish(&control, &session, EventType::TurnFailed).await;
@@ -416,7 +422,10 @@ async fn active_workflow_nodes_share_working_priority_with_helpers() {
     );
 
     conversation
-        .deliver_input(&id, "Source: System Notification\nCheck Workflow")
+        .deliver_input(
+            &id,
+            "<source type=\"system_notification\" />\n\nCheck Workflow",
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -504,7 +513,7 @@ async fn accepted_input_stays_processing_before_the_native_turn_arrives_and_surv
     finish(&control, &session, EventType::TurnCompleted).await;
     assert_eq!(recovered.chat(&id).await.unwrap().status, WorkStatus::Idle);
     recovered
-        .deliver_input(&id, "Source: Helper\n\nContinue")
+        .deliver_input(&id, "<source type=\"helper\" />\n\nContinue")
         .await
         .unwrap();
     assert_eq!(

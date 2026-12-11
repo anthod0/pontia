@@ -129,11 +129,9 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     let inputs = client.inputs.lock().unwrap().clone();
     let reply = inputs.last().unwrap();
     assert_eq!(reply.session_id, session);
-    assert!(
-        reply
-            .input
-            .contains(&format!("Source: Helper\nSession: {reader}"))
-    );
+    assert!(reply.input.contains(&format!(
+        "<source type=\"helper\" session_id=\"{reader}\" />"
+    )));
     assert!(
         helpers
             .list(&id)
@@ -190,7 +188,9 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
         .enumerate()
         .filter(|(_, input)| {
             input.session_id == session
-                && input.input.contains(&format!("Session: {reader}"))
+                && input.input.starts_with(&format!(
+                    "<source type=\"system_notification\" helper_session_id=\"{reader}\" />\n\n"
+                ))
                 && input.input.contains("session.exited")
         })
         .collect();
