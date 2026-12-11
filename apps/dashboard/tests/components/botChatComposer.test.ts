@@ -241,7 +241,7 @@ test("reviews multiple secrets and sends the masked and explicitly kept text", a
   await userEvent.type(editor, `部署 BUILD_KEY=${key} and ${token}`);
   await fireEvent.click(submit);
   expect(screen.getByLabelText("Name")).toHaveValue("BUILD_KEY");
-  expect(screen.getByLabelText("Secret", { exact: true })).toHaveValue(key);
+  expect(screen.getByLabelText("Value", { exact: true })).toHaveValue(key);
   await fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   expect(save).toHaveBeenCalledWith("BUILD_KEY", key, false);
   const expected = `部署 BUILD_KEY=${masked} and ${token}`;

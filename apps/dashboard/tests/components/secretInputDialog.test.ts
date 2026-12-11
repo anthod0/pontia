@@ -22,8 +22,8 @@ test("keeps pasted CRLF bytes through subsequent edits and pasted ranges", async
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "new-key" } });
   const paste = (target: HTMLElement, text: string) =>
     fireEvent.paste(target, { clipboardData: { getData: () => text } });
-  await paste(screen.getByLabelText("Secret", { exact: true }), "a\r\nb");
-  const field = screen.getByLabelText("Secret", { exact: true }) as HTMLTextAreaElement;
+  await paste(screen.getByLabelText("Value", { exact: true }), "a\r\nb");
+  const field = screen.getByLabelText("Value", { exact: true }) as HTMLTextAreaElement;
   field.setSelectionRange(field.value.length, field.value.length);
   await paste(field, "x\ny");
   field.value += "!";
@@ -36,7 +36,7 @@ test("keeps pasted CRLF bytes through subsequent edits and pasted ranges", async
 test("requires a name and confirms a case-insensitive overwrite", async () => {
   const onConfirm = vi.fn();
   const view = render(SecretInputDialog, { open: true, onConfirm, onClose: vi.fn() });
-  const secret = screen.getByLabelText("Secret", { exact: true });
+  const secret = screen.getByLabelText("Value", { exact: true });
   const label = screen.getByLabelText("Name");
   await fireEvent.input(secret, { target: { value: "sample-credential" } });
   expect(label).toHaveValue("");
@@ -46,13 +46,25 @@ test("requires a name and confirms a case-insensitive overwrite", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onConfirm).not.toHaveBeenCalled();
   await view.rerender({ open: true, onConfirm, onClose: vi.fn() });
-  expect(screen.getByLabelText("Secret", { exact: true })).toHaveValue("");
+  expect(screen.getByLabelText("Value", { exact: true })).toHaveValue("");
   expect(screen.getByLabelText("Name")).toHaveValue("");
-  await fireEvent.input(screen.getByLabelText("Secret", { exact: true }), {
+  await fireEvent.input(screen.getByLabelText("Value", { exact: true }), {
     target: { value: "new-sample" },
   });
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: " dEv " } });
-  await fireEvent.click(screen.getByRole("button", { name: "Confirm overwrite", exact: true }));
+  await fireEvent.click(screen.getByRole("button", { name: "Rotate", exact: true }));
   expect(testDevice.api.saveSecret).toHaveBeenCalledWith("dEv", "new-sample", true);
   expect(onConfirm).toHaveBeenCalledWith(saved);
+});
+
+test("rotates using a masked current value and a blank new value", async () => {
+  render(SecretInputDialog, { open: true, editing: saved, onConfirm: vi.fn(), onClose: vi.fn() });
+  expect(screen.getByRole("heading", { name: "Rotate Dev" })).toBeVisible();
+  expect(screen.getByText(saved.masked_preview)).toBeVisible();
+  expect(testDevice.api.listSecrets).not.toHaveBeenCalled();
+  const field = screen.getByLabelText("New value");
+  expect(field).toHaveValue("");
+  await fireEvent.input(field, { target: { value: "new-value" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Rotate", exact: true }));
+  expect(testDevice.api.saveSecret).toHaveBeenCalledWith("Dev", "new-value", true);
 });

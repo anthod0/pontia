@@ -1410,6 +1410,27 @@ export function createApi(device: DeviceRuntime) {
         directResponse: true,
       }),
     listSecrets: (signal?: AbortSignal) => request<DeviceSecret[]>("/secrets", { signal }),
+    async readSecretValue(name: string, signal: AbortSignal) {
+      const headers = new Headers();
+      device.access.applyApiAuthentication(headers);
+      const response = await device.access.apiFetch(
+        device.access.apiUrl(`${API_BASE}/secrets/${encodeURIComponent(name)}/value`),
+        {
+          headers,
+          credentials: device.access.apiCredentials,
+          signal: device.access.apiSignal(signal),
+          cache: "no-store",
+        },
+      );
+      if (!response.ok) {
+        if (isAuthenticationFailure(response.status))
+          device.access.handleApiAuthenticationFailure();
+        throw new ApiError(response.statusText, "secret_read_failed", response.status);
+      }
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        await response.arrayBuffer(),
+      );
+    },
     saveSecret: (name: string, value: string, overwrite: boolean) =>
       request<DeviceSecret>(`/secrets/${encodeURIComponent(name)}?overwrite=${overwrite}`, {
         method: "PUT",

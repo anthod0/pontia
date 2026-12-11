@@ -21,6 +21,14 @@ pub async fn list(State(app): State<AppState>) -> Result<Response, ApiError> {
     .into_response())
 }
 
+pub async fn value(
+    State(app): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<Response, ApiError> {
+    let value = secrets::read_value(&app.db(), &app.pontia_home().join("secrets"), &name).await?;
+    Ok(value.into_response())
+}
+
 pub async fn save(
     State(app): State<AppState>,
     Path(name): Path<String>,

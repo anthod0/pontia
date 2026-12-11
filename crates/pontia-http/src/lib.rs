@@ -189,6 +189,10 @@ pub fn core_router(state: AppState) -> Router {
                 .delete(api::secrets::delete)
                 .layer(middleware::map_response(api::no_store)),
         )
+        .route(
+            "/api/v1/secrets/{name}/value",
+            get(api::secrets::value).layer(middleware::map_response(api::no_store)),
+        )
         .route("/api/v1/uploads", post(api::create_upload))
         .route("/api/v1/uploads/{upload_id}/image", get(api::upload_image))
         .route(

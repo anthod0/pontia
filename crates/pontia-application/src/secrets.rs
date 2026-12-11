@@ -3,6 +3,8 @@ use serde::Serialize;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::{fs, io, path::Path};
 
+const MAX_SECRET_BYTES: usize = 64 * 1024;
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Secret {
     pub name: String,
@@ -125,6 +127,39 @@ pub async fn list(pool: &SqlitePool, dir: &Path) -> Result<Vec<Secret>> {
     Ok(rows)
 }
 
+pub async fn read_value(pool: &SqlitePool, dir: &Path, input: &str) -> Result<Vec<u8>> {
+    use rustix::fs::{Mode, OFlags, open, openat};
+    use std::io::Read;
+
+    let mut tx = transaction(pool, dir).await?;
+    let name: String = sqlx::query_scalar("SELECT name FROM device_secrets WHERE name=?")
+        .bind(validated_name(input)?)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| Error::NotFound("Secret not found".into()))?;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let directory = open(dir, flags | OFlags::DIRECTORY, Mode::empty()).map_err(io::Error::from)?;
+    let fd = openat(
+        directory,
+        name.as_str(),
+        flags | OFlags::NONBLOCK,
+        Mode::empty(),
+    )
+    .map_err(io::Error::from)?;
+    let file = fs::File::from(fd);
+    if !file.metadata()?.is_file() {
+        return Err(Error::Domain("Expected a regular secret file".into()));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_SECRET_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SECRET_BYTES {
+        return Err(Error::Domain("Secret exceeds 64 KiB".into()));
+    }
+    tx.commit().await?;
+    Ok(bytes)
+}
+
 pub async fn save(
     pool: &SqlitePool,
     dir: &Path,
@@ -133,7 +168,7 @@ pub async fn save(
     overwrite: bool,
 ) -> Result<Secret> {
     let name = validated_name(input)?;
-    if value.is_empty() || value.len() > 65536 {
+    if value.is_empty() || value.len() > MAX_SECRET_BYTES {
         return Err(Error::Domain("Secret must contain 1 to 65536 bytes".into()));
     }
     let mut tx = transaction(pool, dir).await?;

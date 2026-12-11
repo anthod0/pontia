@@ -118,3 +118,38 @@ async fn recovers_committed_operations_and_serializes_competing_creates() {
     );
     assert!(!path.exists());
 }
+
+#[tokio::test]
+async fn single_value_requires_auth_and_returns_uncached_original_bytes() {
+    let app = TestApp::new().await;
+    let value = b"\xef\xbb\xbfline\r\n\xff";
+    assert_eq!(put(&app, "Dev", value, false).await.0, StatusCode::OK);
+    let dir = app.pontia_home().path().join("secrets");
+    fs::write(dir.join("Unregistered"), b"unregistered").unwrap();
+    for (name, authenticated, expected) in [
+        ("Dev", false, StatusCode::UNAUTHORIZED),
+        ("Unregistered", true, StatusCode::NOT_FOUND),
+        ("dEv", true, StatusCode::OK),
+    ] {
+        let mut request = Request::get(format!("{COLLECTION}/{name}/value"));
+        if authenticated {
+            request = request.header("Authorization", "Bearer test-token");
+        }
+        let response = app
+            .router()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(response.headers()["cache-control"], "no-store");
+            assert_eq!(
+                axum::body::to_bytes(response.into_body(), 65536)
+                    .await
+                    .unwrap()
+                    .as_ref(),
+                value
+            );
+        }
+    }
+}

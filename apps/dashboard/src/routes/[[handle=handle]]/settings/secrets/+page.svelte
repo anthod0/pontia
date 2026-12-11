@@ -1,11 +1,26 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
+  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
+  import { copyText } from '$lib/copyText'
+  import { toast } from 'svelte-sonner'
   import { createQuery } from '@tanstack/svelte-query'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
+  import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
   import { Button } from '$lib/components/ui/button'
-  import { formatDateTime } from '$lib/format'
+  import * as Item from '$lib/components/ui/item/index.js'
+  import * as Empty from '$lib/components/ui/empty/index.js'
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
+  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js'
+  import { Skeleton } from '$lib/components/ui/skeleton/index.js'
+  import { formatRelativeTime } from '$lib/format'
   import { t, currentLocale } from '$lib/i18n'
   import { useDeviceRuntime } from '../../../../device/context'
+  import type { DeviceSecret } from '../../../../api/types'
   import SecretInputDialog from '../../../../components/chat/SecretInputDialog.svelte'
 
   const device = useDeviceRuntime()
@@ -14,60 +29,170 @@
     queryFn: ({signal}) => device.api.listSecrets(signal),
   }), () => device.queryClient)
   let open = $state(false)
-  let initialName = $state('')
-  let deleting = $state('')
-  let busy = $state(false)
-  let error = $state('')
+  let editing = $state<DeviceSecret | null>(null)
+  let deleting = $state<DeviceSecret | null>(null)
 
-  function edit(name: string) {
-    initialName = name
+  const row = 'min-h-14 flex-nowrap gap-3 rounded-none px-0 py-2.5'
+  const separator = 'my-0 bg-foreground/6 dark:bg-foreground/7'
+  const directory = $derived(secrets.data?.[0]?.path.replace(/\/[^/]+$/, '') ?? '')
+
+  let revealed = $state<{name: string, value: string} | null>(null)
+  let pendingName = $state('')
+  let request: AbortController | undefined
+  let busy = $state(false)
+  let deleteError = $state('')
+
+  function hide() {
+    request?.abort()
+    request = undefined
+    pendingName = ''
+    revealed = null
+  }
+  onDestroy(hide)
+
+  async function copy(value: string) {
+    if (await copyText(value)) toast.success($t('common.copied'))
+    else toast.error($t('secrets.copyFailed'))
+  }
+
+  async function read(name: string, action: 'view' | 'copy') {
+    const closing = action === 'view' && (revealed?.name === name || pendingName === name)
+    hide()
+    if (closing) return
+    const controller = new AbortController()
+    request = controller
+    if (action === 'view') pendingName = name
+    try {
+      const value = await device.api.readSecretValue(name, controller.signal)
+      if (controller.signal.aborted) return
+      if (action === 'view') revealed = {name, value}
+      else await copy(value)
+    } catch {
+      if (!controller.signal.aborted) toast.error($t('secrets.readFailed'))
+    } finally {
+      if (request === controller) {
+        request = undefined
+        pendingName = ''
+      }
+    }
+  }
+  function edit(secret: DeviceSecret | null) {
+    hide()
+    editing = secret
     open = true
   }
-  async function remove(name: string) {
+  function confirmDelete(secret: DeviceSecret) {
+    hide()
+    deleteError = ''
+    deleting = secret
+  }
+  async function remove(event: MouseEvent) {
+    event.preventDefault()
+    if (!deleting || busy) return
     busy = true
-    error = ''
+    deleteError = ''
     try {
-      await device.api.deleteSecret(name)
-      deleting = ''
+      await device.api.deleteSecret(deleting.name)
+      deleting = null
       await secrets.refetch()
-    } catch (reason) {
-      error = reason instanceof Error ? reason.message : String(reason)
+    } catch (error) {
+      deleteError = error instanceof Error ? error.message : String(error)
     } finally {
       busy = false
     }
   }
 </script>
 
-<section class="space-y-5">
-  <div class="flex flex-wrap items-center justify-between gap-3">
+<svelte:document onvisibilitychange={() => { if (document.hidden) hide() }} />
+<svelte:window onpagehide={hide} />
+
+<section class="mx-auto max-w-4xl">
+  <div class="mb-7 flex items-center justify-between gap-4">
     <p class="text-sm text-muted-foreground">{$t('secrets.settingsDescription')}</p>
-    <Button onclick={() => edit('')}><PlusIcon />{$t('secrets.add')}</Button>
+    {#if secrets.data?.length}
+      <Button class="shrink-0" onclick={() => edit(null)}><PlusIcon data-icon="inline-start" />{$t('secrets.add')}</Button>
+    {/if}
   </div>
-  {#if secrets.isPending}<p>{$t('common.loading')}</p>
-  {:else if secrets.error}<p role="alert" class="text-destructive">{secrets.error.message}</p>
-  {:else if !secrets.data?.length}<p class="py-6 text-center text-muted-foreground">{$t('secrets.empty')}</p>
-  {:else}
-    <ul class="divide-y rounded-panel border bg-card">
-      {#each secrets.data as secret (secret.name)}
-        <li class="flex flex-wrap items-center gap-4 p-4">
-          <KeyIcon class="size-5 shrink-0 text-muted-foreground" />
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-baseline gap-x-3"><strong class="break-all font-medium">{secret.name}</strong><code class="text-xs text-muted-foreground">{secret.masked_preview}</code></div>
-            <p class="break-all font-mono text-xs text-muted-foreground">{secret.path}</p>
-            <p class="text-xs text-muted-foreground">{$t('common.updated')} · {formatDateTime(secret.updated_at,$currentLocale)}</p>
-          </div>
-          {#if deleting === secret.name}
-            <span class="text-sm">{$t('secrets.confirmDelete', {name:secret.name})}</span>
-            <Button size="sm" variant="outline" disabled={busy} onclick={() => deleting = ''}>{$t('common.cancel')}</Button>
-            <Button size="sm" variant="destructive" disabled={busy} onclick={() => remove(secret.name)}>{$t('common.delete')}</Button>
-          {:else}
-            <Button size="sm" variant="outline" disabled={busy} onclick={() => edit(secret.name)}>{$t('common.update')}</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onclick={() => deleting = secret.name}>{$t('common.delete')}</Button>
-          {/if}
-        </li>
+
+  {#if secrets.isPending}
+    <div role="status" class="divide-y divide-foreground/6 dark:divide-foreground/7">
+      {#each [96, 72, 120] as width, index (index)}
+        <div class="flex min-h-14 items-center gap-3 py-2.5">
+          <div class="flex-1 space-y-1.5"><Skeleton class="h-3.5" style="width:{width}px" /><Skeleton class="h-2.5" style="width:{width + 110}px" /></div>
+          <Skeleton class="h-7 w-12 rounded-action" />
+        </div>
       {/each}
-    </ul>
+    </div>
+  {:else if secrets.error}
+    <p role="alert" class="text-destructive">{secrets.error.message}</p>
+  {:else if !secrets.data?.length}
+    <Empty.Root class="min-h-72 border">
+      <Empty.Header>
+        <Empty.Media variant="icon"><KeyIcon /></Empty.Media>
+        <Empty.Title>{$t('secrets.empty')}</Empty.Title>
+        <Empty.Description>{$t('secrets.emptyDescription')}</Empty.Description>
+      </Empty.Header>
+      <Empty.Content>
+        <Button onclick={() => edit(null)}><PlusIcon data-icon="inline-start" />{$t('secrets.add')}</Button>
+      </Empty.Content>
+    </Empty.Root>
+  {:else}
+    <h3 class="mb-0.5 text-xs font-medium text-muted-foreground">{$t('secrets.deviceGroup', {count: secrets.data.length})}</h3>
+    <Item.Group class="gap-0">
+      {#each secrets.data as secret, index (secret.name)}
+        {#if index > 0}<Item.Separator class={separator} />{/if}
+        <Item.Root class={row}>
+          <Item.Content class="min-w-0 gap-0.5">
+            <Item.Title class="min-w-0 break-all text-heading">{secret.name}</Item.Title>
+            <Item.Description class="line-clamp-1 text-xs">
+              <span class="font-mono">{secret.masked_preview}</span>
+              <span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}
+            </Item.Description>
+            {#if revealed?.name === secret.name}
+              <pre class="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-item bg-muted/60 px-2 py-1.5 font-mono text-xs">{revealed.value}</pre>
+            {/if}
+          </Item.Content>
+          <Item.Actions class="gap-1">
+            <Button size="icon-sm" variant="ghost" aria-label={$t(revealed?.name === secret.name || pendingName === secret.name ? 'secrets.hideValue' : 'secrets.viewValue', {name: secret.name})} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
+              {#if revealed?.name === secret.name}<EyeSlashIcon />{:else}<EyeIcon />{/if}
+            </Button>
+            <Button size="sm" variant="ghost" onclick={() => edit(secret)}>{$t('secrets.rotate')}</Button>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <Button {...props} size="icon-sm" variant="ghost" class="-mr-1.5 text-muted-foreground" aria-label={$t('secrets.more', {name: secret.name})}><DotsThreeVerticalIcon weight="bold" /></Button>
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end" class="min-w-40">
+                <DropdownMenu.Item onclick={() => read(secret.name, 'copy')}><CopyIcon />{$t('secrets.copyValue')}</DropdownMenu.Item>
+                <DropdownMenu.Item onclick={() => copy(secret.path)}><CopyIcon />{$t('secrets.copyPath')}</DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item variant="destructive" onclick={() => confirmDelete(secret)}><TrashIcon />{$t('common.delete')}</DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          </Item.Actions>
+        </Item.Root>
+      {/each}
+    </Item.Group>
+    <p class="mt-3 flex items-center gap-1.5 border-t border-foreground/6 pt-4 text-xs text-muted-foreground dark:border-foreground/7">
+      <ShieldCheckIcon class="size-3.5 shrink-0" />
+      <span>{$t('secrets.fileLocation')} <span class="font-mono">{directory}</span></span>
+    </p>
   {/if}
-  {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
 </section>
-<SecretInputDialog bind:open {initialName} onConfirm={() => void secrets.refetch()} onClose={() => {}} />
+
+<SecretInputDialog bind:open {editing} onConfirm={() => void secrets.refetch()} onClose={() => {}} />
+
+<AlertDialog.Root open={!!deleting} onOpenChange={(next) => { if (!next && !busy) deleting = null }}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>{$t('secrets.confirmDelete', {name: deleting?.name ?? ''})}</AlertDialog.Title>
+      <AlertDialog.Description>{$t('secrets.deleteDescription')}</AlertDialog.Description>
+    </AlertDialog.Header>
+    {#if deleteError}<p role="alert" class="text-sm text-destructive">{deleteError}</p>{/if}
+    <AlertDialog.Footer class="mx-0 mb-0 border-0 bg-transparent p-0">
+      <AlertDialog.Cancel disabled={busy}>{$t('common.cancel')}</AlertDialog.Cancel>
+      <AlertDialog.Action disabled={busy} onclick={remove} variant="destructive">{$t('common.delete')}</AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>
