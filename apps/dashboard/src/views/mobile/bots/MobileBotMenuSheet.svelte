@@ -43,8 +43,13 @@
   }
 </script>
 
-{#snippet edit()}<BotSettingsForm {bot} oncancel={() => stack.back()} onsaved={() => stack.back(onsaved)} />
-  <button class="mobile-row text-destructive" onclick={() => stack.back(() => (deleting = true))}>{$t('bots.delete')}</button>{/snippet}
+{#snippet edit()}
+  <BotSettingsForm {bot} oncancel={() => stack.back()} onsaved={() => stack.back(onsaved)}>
+    {#snippet additionalSettings()}
+      <button type="button" class="mobile-row text-destructive" onclick={() => stack.back(() => (deleting = true))}>{$t('bots.delete')}</button>
+    {/snippet}
+  </BotSettingsForm>
+{/snippet}
 <MobileBotSheet bind:open title={bot.name}>
   <p class="flex items-center gap-2 pb-3 text-muted-foreground">
     <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-9" />{bot.client_key} · {bot.model}

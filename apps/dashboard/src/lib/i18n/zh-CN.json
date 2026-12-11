@@ -186,7 +186,7 @@
   "bots.deleteHelpersOpen": "删除前请先关闭以下 helper。可以让 Bot 关闭它们，或打开每个 helper 后结束它。",
   "bots.openHelpers": "未关闭的 helper",
   "bots.name": "名称",
-  "bots.instructions": "指令（AGENTS.md）",
+  "bots.instructionsTab": "指令",
   "bots.instructionsHint": "下次新会话或重新加载 Bot 时生效",
   "bots.description": "描述",
   "bots.model": "模型",

@@ -221,7 +221,7 @@ test("preselects the client default model for a new Bot in the selected language
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
   render(BotSettingsForm, { onsaved: vi.fn() });
   expect(testDevice.api.getBotInstructions).not.toHaveBeenCalled();
-  expect(screen.queryByLabelText("指令（AGENTS.md）")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "指令" })).not.toBeInTheDocument();
   await fireEvent.input(screen.getByLabelText("名称"), { target: { value: "New" } });
   await waitFor(() => expect(screen.getByLabelText("模型")).toHaveTextContent("Second model"));
   await fireEvent.click(screen.getByRole("button", { name: "创建 Bot" }));
@@ -269,7 +269,8 @@ test("loads instructions on retry and preserves the draft when writing fails", a
   const onsaved = vi.fn();
   const form = render(BotSettingsForm, { bot, onsaved });
   const submit = screen.getByRole("button", { name: "Save" });
-  const editor = screen.getByLabelText("Instructions (AGENTS.md)");
+  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
+  const editor = screen.getByRole("textbox", { name: "AGENTS.md" });
   await screen.findByRole("alert");
   expect(submit).toBeDisabled();
   expect(editor).toBeDisabled();
@@ -277,6 +278,10 @@ test("loads instructions on retry and preserves the draft when writing fails", a
   await waitFor(() => expect(editor).toHaveValue("# Existing rules\n"));
   const draft = "  # Updated\n\n";
   await fireEvent.input(editor, { target: { value: draft } });
+  await fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+  expect(screen.queryByRole("textbox", { name: "AGENTS.md" })).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
+  expect(editor).toHaveValue(draft);
   await fireEvent.click(submit);
   await screen.findByText("Write failed");
   expect(onsaved).not.toHaveBeenCalled();

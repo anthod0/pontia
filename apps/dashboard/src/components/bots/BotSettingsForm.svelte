@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+  import * as Tabs from '$lib/components/ui/tabs'
   import { showErrorToast } from '$lib/errorToast'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
@@ -17,11 +19,12 @@
   import { Textarea } from '$lib/components/ui/textarea/index.js'
   import { useAgentClientOnboardingStatus } from '../../features/onboarding/context.svelte'
 
-  let { bot, onboarding, oncancel, onsaved, saving = $bindable(false) }: {
+  let { bot, onboarding, oncancel, onsaved, additionalSettings, saving = $bindable(false) }: {
     bot?: Bot
     onboarding?: 'desktop' | 'mobile'
     oncancel?: () => void
     onsaved: (bot: Bot) => void
+    additionalSettings?: Snippet
     saving?: boolean
   } = $props()
   const id = $props.id()
@@ -111,7 +114,7 @@
   }
 </script>
 
-<form class="grid gap-4" onsubmit={save}>
+{#snippet settings()}
   <BotAvatarPicker bind:shape={avatarShape} bind:color={avatarColor} disabled={saving} />
   {#if onboarding !== 'desktop'}
     <div class="grid gap-2">
@@ -161,17 +164,37 @@
       <ModelSelectPlaceholder id={`${id}-model`} label={$t('model.choose')} />
     {/if}
   </div>
+{/snippet}
+
+<form class={bot ? 'flex h-full min-h-0 min-w-0 flex-col gap-3' : 'grid gap-4'} onsubmit={save}>
   {#if bot}
-    <div class="grid min-w-0 gap-2">
-      <Label for={`${id}-instructions`}>{$t('bots.instructions')}</Label>
-      <Textarea id={`${id}-instructions`} bind:value={instructions} rows={5} spellcheck={false}
-        class="field-sizing-fixed max-h-64 resize-y font-mono" disabled={saving || waitingForInstructions}
-        aria-describedby={`${id}-instructions-hint`} placeholder={waitingForInstructions && !loadError ? $t('common.loading') : undefined} />
-      <p id={`${id}-instructions-hint`} class="text-xs text-muted-foreground">{$t('bots.instructionsHint')}</p>
-      {#if loadError}<ErrorToast message={loadError} retry={() => { loadAttempt++ }} />{/if}
-    </div>
+    <Tabs.Root value="settings" class="min-h-0 flex-1 gap-3">
+      <Tabs.List class="w-full shrink-0" aria-label={$t('bots.edit')}>
+        <Tabs.Trigger value="settings">{$t('settings.title')}</Tabs.Trigger>
+        <Tabs.Trigger value="instructions">{$t('bots.instructionsTab')}</Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="settings" class="min-h-0 overflow-y-auto overscroll-contain px-1 py-1">
+        <div class="grid gap-4">
+          {@render settings()}
+          {@render additionalSettings?.()}
+        </div>
+      </Tabs.Content>
+      <Tabs.Content value="instructions" class="min-h-0">
+        <div class="flex h-full min-h-0 flex-col gap-2">
+          <Label for={`${id}-instructions`} class="font-mono">AGENTS.md</Label>
+          <Textarea id={`${id}-instructions`} bind:value={instructions} spellcheck={false}
+            class="field-sizing-fixed min-h-0 flex-1 resize-none px-3 py-3 font-mono leading-relaxed"
+            disabled={saving || waitingForInstructions} aria-describedby={`${id}-instructions-hint`}
+            placeholder={waitingForInstructions && !loadError ? $t('common.loading') : undefined} />
+          <p id={`${id}-instructions-hint`} class="text-xs text-muted-foreground">{$t('bots.instructionsHint')}</p>
+        </div>
+      </Tabs.Content>
+    </Tabs.Root>
+    {#if loadError}<ErrorToast message={loadError} retry={() => { loadAttempt++ }} />{/if}
+  {:else}
+    {@render settings()}
   {/if}
-  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
+  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', bot ? 'shrink-0 border-t pt-3' : !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
     {#if oncancel}<Button variant="outline" type="button" disabled={saving} onclick={oncancel}>{$t('common.cancel')}</Button>{/if}
     <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions}>
       {$t(bot ? 'common.save' : onboarding ? 'bots.startChat' : 'bots.create')}

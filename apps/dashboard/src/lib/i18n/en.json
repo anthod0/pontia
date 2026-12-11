@@ -186,7 +186,7 @@
   "bots.deleteHelpersOpen": "Close these open helpers before deleting the Bot. Ask the Bot to close them, or open each one and end it.",
   "bots.openHelpers": "Open helpers",
   "bots.name": "Name",
-  "bots.instructions": "Instructions (AGENTS.md)",
+  "bots.instructionsTab": "Instructions",
   "bots.instructionsHint": "Changes take effect in a new session or when you reload the Bot.",
   "bots.description": "Description",
   "bots.model": "Model",
