@@ -188,6 +188,8 @@
   "bots.deleteHelpersOpen": "Bot を削除する前に、使用中のヘルパーを閉じてください。Bot に依頼するか、各ヘルパーを開いて終了してください。",
   "bots.openHelpers": "使用中のヘルパー",
   "bots.name": "名前",
+  "bots.instructions": "指示（AGENTS.md）",
+  "bots.instructionsHint": "次の新しいセッション、または Bot の再読み込み時に反映されます。",
   "bots.description": "説明",
   "bots.model": "モデル",
   "bots.modelUnavailable": "保存したモデルは利用できなくなりました。別のモデルを選んでください。",

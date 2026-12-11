@@ -11,6 +11,7 @@ use sqlx::SqlitePool;
 use crate::identity::IdentityError;
 
 mod initialization;
+mod instructions;
 
 const BOT_DESCRIPTION_LIMIT: usize = 2_000;
 
@@ -260,6 +261,7 @@ impl BotService {
         bot_id: &str,
         schedules: Option<crate::conversation::ScheduleLifecycle>,
     ) -> Result<()> {
+        let _guard = self.initialization_gate.lock().await;
         let mut tx = self.pool.begin().await?;
         if let Some(disable) = schedules {
             disable(&mut tx, bot_id, None).await?;

@@ -471,3 +471,47 @@ async fn messages_with_equal_timestamps_have_a_stable_id_order() {
         vec!["a", "b", "c"]
     );
 }
+
+#[tokio::test]
+async fn instructions_round_trip_and_stay_inside_the_registered_directory() {
+    use std::{fs, os::unix::fs::symlink};
+    let f = Fixture::new().await;
+    let id = f
+        .bots
+        .create(configuration("A", "a", "model"))
+        .await
+        .unwrap()
+        .bot_id;
+    let root = f.root.path().join("bot");
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(f.bots.instructions(&id).await.unwrap(), "");
+    assert!(!root.exists());
+    let content = "# 指令\n\n- Keep whitespace  \n";
+    f.bots
+        .write_instructions(&id, content.into())
+        .await
+        .unwrap();
+    assert_eq!(f.bots.instructions(&id).await.unwrap(), content);
+    f.bots.write_instructions(&id, String::new()).await.unwrap();
+    let path = root.join(&id).join("AGENTS.md");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "");
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("AGENTS.md");
+    fs::write(&target, "private").unwrap();
+    fs::remove_file(&path).unwrap();
+    symlink(&target, &path).unwrap();
+    for link in [&path, &root.join(&id), &root] {
+        if link != &path {
+            fs::remove_dir_all(link).unwrap();
+            symlink(outside.path(), link).unwrap();
+        }
+        assert!(f.bots.instructions(&id).await.is_err());
+        assert!(
+            f.bots
+                .write_instructions(&id, "wrong".into())
+                .await
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "private");
+    }
+}

@@ -9,6 +9,7 @@ pontia-agent-control.workspace = true
 pontia-core.workspace = true
 pontia-config.workspace = true
 pontia-workflow.workspace = true
+rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "rt", "sync"] }
 tracing = "0.1"

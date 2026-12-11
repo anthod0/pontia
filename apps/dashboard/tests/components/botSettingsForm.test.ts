@@ -24,6 +24,7 @@ const models = [
 ];
 
 beforeEach(() => {
+  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("# Existing rules\n");
   vi.spyOn(testDevice.api, "listBotClients").mockResolvedValue([
     { id: "pi", name: "Pi", client_type: "pi", client_key: "default", version: "0.70.2" },
     {
@@ -219,6 +220,8 @@ test("preselects the client default model for a new Bot in the selected language
   });
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
   render(BotSettingsForm, { onsaved: vi.fn() });
+  expect(testDevice.api.getBotInstructions).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("指令（AGENTS.md）")).not.toBeInTheDocument();
   await fireEvent.input(screen.getByLabelText("名称"), { target: { value: "New" } });
   await waitFor(() => expect(screen.getByLabelText("模型")).toHaveTextContent("Second model"));
   await fireEvent.click(screen.getByRole("button", { name: "创建 Bot" }));
@@ -253,4 +256,34 @@ test("keeps the saved model usable while a client upgrade refreshes its catalog"
     models: [{ ...models[0], name: "Renamed model" }],
   });
   await waitFor(() => expect(screen.getByLabelText("Model")).toHaveTextContent("Renamed model"));
+});
+
+test("loads instructions on retry and preserves the draft when writing fails", async () => {
+  render(Toaster);
+  vi.mocked(testDevice.api.getBotInstructions).mockRejectedValueOnce(new Error("Offline"));
+  vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
+  const write = vi
+    .spyOn(testDevice.api, "saveBotInstructions")
+    .mockRejectedValueOnce(new Error("Write failed"))
+    .mockResolvedValue(undefined);
+  const onsaved = vi.fn();
+  const form = render(BotSettingsForm, { bot, onsaved });
+  const submit = screen.getByRole("button", { name: "Save" });
+  const editor = screen.getByLabelText("Instructions (AGENTS.md)");
+  await screen.findByRole("alert");
+  expect(submit).toBeDisabled();
+  expect(editor).toBeDisabled();
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(editor).toHaveValue("# Existing rules\n"));
+  const draft = "  # Updated\n\n";
+  await fireEvent.input(editor, { target: { value: draft } });
+  await fireEvent.click(submit);
+  await screen.findByText("Write failed");
+  expect(onsaved).not.toHaveBeenCalled();
+  await form.rerender({ bot: { ...bot }, onsaved });
+  expect(testDevice.api.getBotInstructions).toHaveBeenCalledTimes(2);
+  expect(editor).toHaveValue(draft);
+  await fireEvent.click(submit);
+  await waitFor(() => expect(onsaved).toHaveBeenCalledWith(bot));
+  expect(write).toHaveBeenLastCalledWith(bot.bot_id, draft);
 });

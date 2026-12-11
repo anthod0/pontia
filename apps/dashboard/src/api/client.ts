@@ -258,6 +258,18 @@ export function createApi(device: DeviceRuntime) {
     return request(`${botPath(id)}/messages/${encodeURIComponent(messageId)}/context`, { signal });
   }
 
+  async function getBotInstructions(id: string, signal?: AbortSignal): Promise<string> {
+    return (await request<{ content: string }>(`${botPath(id)}/instructions`, { signal })).content;
+  }
+
+  async function saveBotInstructions(id: string, content: string): Promise<void> {
+    await request(`${botPath(id)}/instructions`, {
+      method: "PUT",
+      body: { content },
+      retryNetworkErrors: false,
+    });
+  }
+
   async function saveBot(input: BotConfiguration, id?: string, locale?: Locale): Promise<Bot> {
     const path = id ? botPath(id) : "/bots";
     return (
@@ -1403,6 +1415,8 @@ export function createApi(device: DeviceRuntime) {
     setBotBookmark,
     getBotTodos,
     setBotTodo,
+    getBotInstructions,
+    saveBotInstructions,
     saveBot,
     getBotDeletionBlockers,
     deleteBot,

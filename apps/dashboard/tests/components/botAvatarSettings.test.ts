@@ -21,6 +21,8 @@ const bot: Bot = {
 
 test("edits an avatar, retains the selection after a failed save, and saves it on retry", async () => {
   render(Toaster);
+  const writeInstructions = vi.spyOn(testDevice.api, "saveBotInstructions");
+  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("# Existing rules\n");
   vi.spyOn(testDevice.api, "listBotClients").mockResolvedValue([
     { id: "pi", name: "Pi", client_type: "pi", client_key: "default" },
   ]);
@@ -50,6 +52,7 @@ test("edits an avatar, retains the selection after a failed save, and saves it o
   expect(onsaved).not.toHaveBeenCalled();
   await fireEvent.click(submit);
   await waitFor(() => expect(onsaved).toHaveBeenCalledWith(saved));
+  expect(writeInstructions).not.toHaveBeenCalled();
   expect(save).toHaveBeenLastCalledWith(
     {
       name: "Bot",

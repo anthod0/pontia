@@ -36,6 +36,30 @@
   )
   let name = $derived(bot?.name ?? (onboarding ? 'Pontia' : ''))
   let description = $derived(bot?.description ?? '')
+  const botId = $derived(bot?.bot_id)
+  let instructions = $state('')
+  let loadedInstructions = $state<string>()
+  let loadError = $state('')
+  let loadAttempt = $state(0)
+  const waitingForInstructions = $derived(!!bot && loadedInstructions === undefined)
+
+  $effect(() => {
+    void loadAttempt
+    if (!botId) return
+    const controller = new AbortController()
+    loadedInstructions = undefined
+    instructions = ''
+    loadError = ''
+    device.api.getBotInstructions(botId, controller.signal).then((content) => {
+      if (controller.signal.aborted) return
+      instructions = content
+      loadedInstructions = content
+    }).catch((error) => {
+      if (!controller.signal.aborted) loadError = error instanceof Error ? error.message : String(error)
+    })
+    return () => controller.abort()
+  })
+
   const initialAvatar = randomAvatar()
   let avatarShape = $derived(bot?.avatar_shape ?? initialAvatar.shape)
   let avatarColor = $derived(bot?.avatar_color ?? initialAvatar.color)
@@ -57,7 +81,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault()
-    if (!selected || !name.trim() || !modelAvailable || effortUnavailable || saving) return
+    if (!selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions || saving) return
     saving = true
 
     try {
@@ -75,6 +99,9 @@
         ? await device.api.saveBot(input, bot.bot_id)
         : await device.api.saveBot(input, undefined, $currentLocale)
       void device.queryClient.invalidateQueries({ queryKey: ['bots'] })
+      if (bot && instructions !== loadedInstructions) {
+        await device.api.saveBotInstructions(bot.bot_id, instructions)
+      }
       onsaved(saved)
     } catch (failure) {
       showErrorToast(failure)
@@ -134,9 +161,19 @@
       <ModelSelectPlaceholder id={`${id}-model`} label={$t('model.choose')} />
     {/if}
   </div>
+  {#if bot}
+    <div class="grid min-w-0 gap-2">
+      <Label for={`${id}-instructions`}>{$t('bots.instructions')}</Label>
+      <Textarea id={`${id}-instructions`} bind:value={instructions} rows={5} spellcheck={false}
+        class="field-sizing-fixed max-h-64 resize-y font-mono" disabled={saving || waitingForInstructions}
+        aria-describedby={`${id}-instructions-hint`} placeholder={waitingForInstructions && !loadError ? $t('common.loading') : undefined} />
+      <p id={`${id}-instructions-hint`} class="text-xs text-muted-foreground">{$t('bots.instructionsHint')}</p>
+      {#if loadError}<ErrorToast message={loadError} retry={() => { loadAttempt++ }} />{/if}
+    </div>
+  {/if}
   <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
     {#if oncancel}<Button variant="outline" type="button" disabled={saving} onclick={oncancel}>{$t('common.cancel')}</Button>{/if}
-    <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable}>
+    <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions}>
       {$t(bot ? 'common.save' : onboarding ? 'bots.startChat' : 'bots.create')}
     </Button>
   </div>

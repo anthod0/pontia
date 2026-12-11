@@ -84,6 +84,34 @@ pub async fn update(
     ))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Instructions {
+    content: String,
+}
+
+pub async fn instructions(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let content = state.bots().records().instructions(&bot_id).await?;
+    Ok(ok(json!({"content": content})))
+}
+
+pub async fn write_instructions(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+    request: Result<Json<Instructions>, JsonRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    state
+        .bots()
+        .records()
+        .write_instructions(&bot_id, request.content)
+        .await?;
+    Ok(ok(json!({})))
+}
+
 pub async fn deletion_blockers(
     State(state): State<BotState>,
     Path(bot_id): Path<String>,
