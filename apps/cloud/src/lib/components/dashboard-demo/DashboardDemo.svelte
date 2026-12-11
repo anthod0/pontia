@@ -26,7 +26,7 @@
 	import DemoInline from './DemoInline.svelte';
 	import DemoPanel from './DemoPanel.svelte';
 	import DemoPeerExchange from './DemoPeerExchange.svelte';
-	import { bots, conversationBot, savedMessages, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
+	import { bots, conversationBot, sessions, files, workflow, type Message, type Conversation, type Panel } from './mockData';
 
 	let thread = $state.raw<Conversation>(bots[0]);
 	let query = $state('archived');
@@ -55,7 +55,7 @@
 	export function send() {
 		void flow.send(thread, () => new Promise(resolve => setTimeout(resolve, 650)));
 	}
-	let badgeCount = $derived(1 + (owner ? savedMessages(owner, 'Todo').length : 0));
+	let badgeCount = $derived(1 + (owner ? flow.saved(owner, 'Todo').length : 0));
 
 	function select(next: Conversation) {
 		thread = next;
@@ -179,16 +179,16 @@
 							<li data-message={index}><DemoPeerExchange {peer} text={message.text} inTopic={thread.kind === 'Topic'} /></li>
 						{:else}
 							<li data-message={index} class={['group flex min-w-0 gap-1', message.user ? 'justify-end' : 'justify-start']}>
-								{#if message.user}{@render menu(index)}{#if message.mark === 'Todo'}{@render todo()}{/if}{/if}
+								{#if message.user}{@render menu(index)}{#if flow.mark(message) === 'Todo'}{@render todo()}{/if}{/if}
 								<div class="max-w-[90%] min-w-0 space-y-2">
 									<div class={['rounded-panel px-4 py-3 text-sm break-words', message.user ? 'border border-border bg-background leading-6' : 'bg-muted leading-[1.85]']}>
 										<DemoInline text={message.text} code={message.user ? undefined : 'bg-background text-primary'} onlink={openFile} onpreview={openPreview} />
 									</div>
 									<div class={['-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground', message.user ? 'justify-end' : 'justify-start']}>
-										{#if message.mark === 'Bookmarks'}<BookmarkSimpleIcon class="size-3" weight="fill" /><span class="sr-only">Bookmarked</span>{/if}<time class="px-1 tabular-nums">{message.time}</time>
+										{#if flow.mark(message) === 'Bookmarks'}<BookmarkSimpleIcon class="size-3" weight="fill" /><span class="sr-only">Bookmarked</span>{/if}<time class="px-1 tabular-nums">{message.time}</time>
 									</div>
 								</div>
-								{#if !message.user}{#if message.mark === 'Todo'}{@render todo()}{/if}{@render menu(index)}{/if}
+								{#if !message.user}{#if flow.mark(message) === 'Todo'}{@render todo()}{/if}{@render menu(index)}{/if}
 							</li>
 						{/if}
 						{#if message.workflow}
@@ -233,7 +233,7 @@
 	{#if visible}
 		<aside aria-label="Conversation sidebar" class="panel flex min-w-0 flex-col border-l border-border bg-surface outline-none">
 			{#key thread}
-				<DemoPanel {flow} bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} onjump={jump} onopensession={select} onclose={closePanel} />
+				<DemoPanel {flow} bind:query bind:filter bind:selected {thread} {contextIndex} bind:tab bind:file bind:saved bind:workflowDetail {url} {recent} onopenfile={openFile} onpreview={openPreview} onclearfiles={() => recent = []} oncontext={(target, index) => { if (target !== thread) select(target); contextIndex = index; reveal('Context'); }} onjump={jump} onopensession={select} onclose={closePanel} />
 			{/key}
 		</aside>
 	{/if}

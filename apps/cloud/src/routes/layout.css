@@ -6,6 +6,11 @@
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant touch-target {
+  @media (width < 48rem), (pointer: coarse), (hover: none) {
+    @slot;
+  }
+}
 
 @theme inline {
   --color-background: var(--background);

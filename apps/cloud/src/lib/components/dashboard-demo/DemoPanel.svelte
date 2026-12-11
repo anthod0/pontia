@@ -2,8 +2,7 @@
 	import type { ConversationFlow } from './conversationFlow';
 	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
 	import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
-	import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
-	import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon';
+	import DemoMarkedMessage from './DemoMarkedMessage.svelte';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
@@ -27,13 +26,11 @@
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Empty from '$lib/components/ui/empty';
-	import BotAvatarMark from '../bot-story/BotAvatarMark.svelte';
-	import { inlineTokens } from './text';
-	import { type Message, conversationBot, previewUrl, savedMessages, type Conversation, type Panel } from './mockData';
+	import { type Message, conversationBot, previewUrl, type Conversation, type Panel } from './mockData';
 
-	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, onjump, onopensession, onclose }: {
+	let { flow, query = $bindable(), filter = $bindable(), selected = $bindable(), thread, contextIndex, tab = $bindable(), file = $bindable(), saved = $bindable(), workflowDetail = $bindable(), url, recent, onopenfile, onclearfiles, onpreview, oncontext, onjump, onopensession, onclose }: {
 		flow: ConversationFlow;
-		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
+		query: string; filter: string; selected: Message | null; thread: Conversation; contextIndex: number | null; recent: string[]; onopenfile: (path: string) => void; onclearfiles: () => void; onpreview: (url: string) => void; oncontext: (thread: Conversation, index: number) => void; onjump: (thread: Conversation, index: number) => void; tab: Panel; file: string | null; saved: 'Todo' | 'Bookmarks'; workflowDetail: boolean; url: string; onopensession: (session: Conversation) => void; onclose: () => void;
 	} = $props();
 	const icons = { Context: ChatsTeardropIcon, Search: MagnifyingGlassIcon, Files: FileTextIcon, Preview: GlobeIcon, Messages: ChatTeardropDotsIcon, Workflows: TreeStructureIcon, Git: GitBranchIcon };
 	const botTabs: Panel[] = ['Files', 'Preview', 'Context', 'Messages', 'Workflows', 'Search', 'Git'];
@@ -41,8 +38,8 @@
 	const lists = ['Todo', 'Bookmarks'] as const;
 	let previewWidth = $state(0);
 	const owner = $derived(conversationBot(thread));
-	const todos = $derived(savedMessages(thread, 'Todo'));
-	const bookmarks = $derived(savedMessages(thread, 'Bookmarks'));
+	const todos = $derived(flow.saved(thread, 'Todo'));
+	const bookmarks = $derived(flow.saved(thread, 'Bookmarks'));
 </script>
 
 <Tabs.Root bind:value={tab} class="min-h-0 flex-1 flex-col gap-0">
@@ -68,27 +65,10 @@
 			</Tabs.List>
 			{#each lists as name}
 				<Tabs.Content tabindex={-1} value={name}>
-					{#each name === 'Todo' ? todos : bookmarks as item}
+					{#each name === 'Todo' ? todos : bookmarks as item (item.message)}
 						{@const index = item.thread.messages.indexOf(item.message)}
-						<article class="marked-row group relative mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1 rounded-item py-2.5 pr-2 pl-1.5">
-							<span class="group/state grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted" aria-hidden="true">
-								{#if name === 'Bookmarks'}<BookmarkSimpleIcon weight="fill" class="size-4" />
-								{:else}<CircleIcon class="size-4 group-hover/state:hidden" /><CheckCircleIcon class="hidden size-4 text-primary group-hover/state:block" />{/if}
-							</span>
-							<div class="col-start-2 min-w-0">
-								<span class="flex min-h-6 min-w-0 items-center gap-1 pr-7 text-xs text-muted-foreground">
-									{#if !item.message.user}<span class="size-4 shrink-0"><BotAvatarMark shape="mochi" color={owner!.color} /></span>{/if}
-									<span class="font-medium text-foreground">{item.message.user ? 'You' : owner!.title}</span> · <time class="tabular-nums">{item.message.time}</time>
-								</span>
-								<p class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{inlineTokens(item.message.text).map(token => token.value).join('')}</p>
-								{#if item.thread.kind === 'Topic' && thread.kind === 'Bot'}
-									<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-										<button tabindex="-1" type="button" class="inline-flex max-w-full items-center gap-1 hover:underline" onclick={() => onjump(item.thread, index)}><span>#</span><span class="truncate">{item.thread.title}</span></button>
-									</div>
-								{/if}
-							</div>
-							<button tabindex="-1" type="button" class="absolute top-2.5 right-2 grid size-6 place-items-center rounded-full text-muted-foreground group-hover:text-heading hover:bg-muted" aria-label={`Show ${item.message.user ? 'your' : `${owner!.title}'s`} message from ${item.message.time} in chat`} title="Show in chat" onclick={() => onjump(item.thread, index)}><CrosshairSimpleIcon class="size-[15px]" /></button>
-						</article>
+						<DemoMarkedMessage message={item.message} bot={owner!} topic={item.thread.kind === 'Topic' && thread.kind === 'Bot' ? item.thread.title : undefined}
+							onclear={() => flow.clearedMarks.add(item.message)} onjump={() => onjump(item.thread, index)} oncontext={() => oncontext(item.thread, index)} onlink={onopenfile} {onpreview} />
 					{:else}
 						<Empty.Root class="min-h-0 p-6"><Empty.Header>
 							<Empty.Media variant="icon" class="rounded-item">{#if name === 'Todo'}<CheckCircleIcon />{:else}<BookmarkSimpleIcon />{/if}</Empty.Media>
@@ -134,10 +114,3 @@
 		<DemoGit session={thread.kind === 'Session'} />
 	</Tabs.Content>
 </Tabs.Root>
-
-<style>
-	.marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); }
-	.marked-row + .marked-row::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
-	.marked-row:hover { background: var(--hover); }
-	.marked-row:hover::before, .marked-row:hover + .marked-row::before { opacity: 0; }
-</style>

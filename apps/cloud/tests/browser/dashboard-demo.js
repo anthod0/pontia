@@ -163,7 +163,22 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   const fullscreen = frame.getByRole("button", { name: "View Dashboard demo fullscreen" });
   await fullscreen.click();
   await checkWindowFocus();
+  const marked = content("Messages").locator("article").first();
+  const labels = await marked.getByRole("button").allTextContents();
+  if (labels.slice(1, -1).join(",") !== "Mark done,Reply,Show,Context,Quote,Copy")
+    throw new Error("Wide Messages action order changed");
+  await marked.getByRole("button", { name: "Show more" }).click();
+  await marked.getByRole("button", { name: "Show less" }).click();
   await page.setViewportSize({ width: 1024, height: 460 });
+  await marked.getByRole("button", { name: "More actions" }).click();
+  const overflow = marked.getByRole("group", { name: "More actions" });
+  await overflow.waitFor();
+  if ((await overflow.getByRole("button").allTextContents()).join(",") !== "Context,Quote,Copy")
+    throw new Error("Narrow Messages overflow must contain only the hidden actions");
+  await checkWindowFocus();
+  await overflow.getByRole("button", { name: "Context" }).click();
+  await content("Context").locator('[aria-current="true"]').waitFor();
+  await checkWindowFocus();
   await feed.hover();
   await page.mouse.wheel(0, 180);
   await page.waitForFunction(

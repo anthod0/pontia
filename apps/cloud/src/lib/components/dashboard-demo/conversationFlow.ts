@@ -1,8 +1,18 @@
-import { SvelteMap } from "svelte/reactivity";
-import type { Conversation } from "./mockData";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { savedMessages, type Message, type Conversation } from "./mockData";
 
 export class ConversationFlow {
   private progress = new SvelteMap<Conversation, number>();
+
+  readonly clearedMarks = new SvelteSet<Message>();
+
+  mark(message: Message) {
+    return this.clearedMarks.has(message) ? undefined : message.mark;
+  }
+
+  saved(thread: Conversation, mark: NonNullable<Message["mark"]>) {
+    return savedMessages(thread, mark).filter(({ message }) => !this.clearedMarks.has(message));
+  }
 
   view(thread: Conversation) {
     const count = this.progress.get(thread) ?? 0;
