@@ -1,0 +1,127 @@
+---
+title: "7 Months, One Solo Dev, and Parallel Coding Agents on a Rust + TS Monorepo"
+description: "What 234 days of solo development with parallel coding agents actually taught me about CoW worktrees, targeted checks, placeholder versioning, merge rules, and where parallelization still fails."
+published: "2026-12-12"
+cta:
+  title: "Run parallel Helpers in isolated worktrees"
+  text: "Coordinate local coding CLIs from one Lead Bot, isolate work by Topic and Git worktree, and keep shared rules in Memory and USER.md."
+---
+
+Between April 23 and December 12, 2026 (234 days), I built [Pontia](https://github.com/anthod0/pontia) as a solo developer. As of December 12, the monorepo spans 24 Rust crates: the `pontia` CLI, `pontiad` daemon, `pontia-edge` relay, SQLite storage, tunnel, bot, workflow, schedule, and five client adapters for Pi, Codex, Claude Code, OpenCode, and ACP. On the TypeScript and packaging side, it includes two SvelteKit web apps (`apps/dashboard` and `apps/cloud`), two Cloudflare Workers (`apps/cowork` and `apps/cron`), bundled client packages (`clients/pi` and `clients/claude`), an npm installer (`@pontia/cli`), and a universal macOS `.pkg` installer with a native `Pontia.app` launcher. The Rust workspace alone has 2,462 test functions (`#[test]` and `#[tokio::test]`).
+
+Running several coding agents in parallel made that surface area manageable for one person. The models themselves were rarely the bottleneck. What actually set the throughput ceiling was repository discipline: filesystem isolation, targeted checks, release layering, merge rules, and knowing which tasks should never run in parallel.
+
+## The `v0.8.0` dogfooding inflection point
+
+On November 20, 2026, I shipped `v0.8.0`, which introduced persistent device-level Bots and durable asynchronous Helpers. That release was the point where I stopped coordinating agents by hand across terminal tabs and started building Pontia with Pontia itself.
+
+Comparing two equal 23-day windows directly from git history and `CHANGELOG.md` shows a sharp jump in cadence:
+
+| Window | Dates | Non-merge commits | Releases |
+| --- | --- | --- | --- |
+| 23 days before `v0.8.0` | `2026-10-28` to `2026-11-19` | 316 | 24 (`v0.6.9` to `v0.7.16`) |
+| 23 days from `v0.8.0` onward | `2026-11-20` to `2026-12-12` | 1,366 | 56 (`v0.8.0` to `v0.11.20`) |
+
+Correlation here is not full causation, and I do not want to pretend that turning on Bots magically quadrupled engineering output on its own. By late November, the core architecture was settled, crate and frontend patterns were already in place, changes were smaller and more incremental, and the release pipeline was automated.
+
+Parallel agents amplify whatever workflow sits underneath them. Without isolation, fast per-module checks, and clean merges, running four or five agents at once just produces merge conflicts, half-broken builds, and review fatigue faster. The sections below cover the exact mechanics that kept parallel work net-positive.
+
+## CoW worktrees and single-agent end-to-end loops
+
+Two agents editing the same checkout will collide even when they touch different files. Package managers, `.svelte-kit` build outputs, Cargo locks, and `git add` all share directory state. Every parallel writer needs its own Git worktree and branch.
+
+Plain `git worktree add` solves Git isolation, but in a Rust + TypeScript monorepo a bare checkout forces repeated `bun install` runs and rebuilds before an agent can even run a type check. I wrote `scripts/create-workspace <name> [base]` to eliminate that cold start:
+
+1. It creates a linked worktree at `$HOME/worktrees/pontia/<name>` on branch `agent/<name>`.
+2. Before creating the branch, it probes Copy-on-Write support with `cp --reflink=always` and fails immediately if the filesystem does not support reflinks. Silent fallbacks to full byte copies hide disk and time penalties.
+3. It reflinks preinstalled `node_modules` and built `.svelte-kit` / `dist` directories across `apps/` and `clients/` (along with `.env` and `.env.local`), then rewrites relative symlinks, `.bin` shims, and package metadata paths inside the copied tree so the worktree is usable without reinstalling dependencies.
+4. It symlinks ignored paths that should stay authoritative in the primary checkout, including local `specs`, Docker E2E credentials, and the sibling `../pontia-docs` directory so relative documentation links resolve identically.
+5. It no longer copies Cargo `target/`. Early on I reflinked `target/` into each worktree and rewrote paths inside rustc `.d` depfiles. On November 24 (`969f5824`), I ripped both out and added `scripts/remove-workspace` ten minutes later (`3fc53654`). Each worktree now builds into its own Cargo cache and drops that cache cleanly on teardown.
+
+Two generated inputs still need explicit regeneration in a fresh worktree, so I documented them directly in `AGENTS.md`: Dashboard WASM bindings (`scripts/build-dashboard-wasm`) and Cloud Paraglide translations (`bun run paraglide-js compile --project ./project.inlang`).
+
+Inside that worktree, two workflow rules matter just as much as the script:
+
+- Keep one agent on one task end to end. I do not split an implementation into separate Planner, Coder, and Reviewer agents. Each Helper owns a scoped change from start to finish: read the relevant code, edit, run targeted checks and tests, inspect its own diff, and commit locally. Splitting iterative work across stage agents drops implicit context (which approaches failed, which compiler constraint forced a signature, why a test fixture stayed untouched) and wastes turns on coder-reviewer ping-pong.
+- Do not interrupt a running agent to sync `main`. Pulling or rebasing `main` into an active worktree invalidates files the agent already read and forces conflict resolution on unfinished code. Let the agent finish and commit against its starting base commit, then integrate once at merge time.
+
+## Targeted checks and release layering
+
+In a monorepo with 24 Rust crates, four apps, and three client packages, verification speed determines how fast parallel branches turn around.
+
+### Why `just check-changed` lasted six hours
+
+On December 5 (`83d67cd4`), I added `scripts/check-changed.py` and a `just check-changed` recipe. It inspected `git diff` against `main` and mapped changed paths to coarse module groups like `check-rust`, `check-dashboard`, `check-cloud`, and `check-clients`.
+
+Six hours later, on December 6 (`0e7af6ae`), I deleted `scripts/check-changed.py` and removed `just check-changed`. Three minutes after that (`552933ec`), I split `justfile` and `AGENTS.md` into explicit per-crate, per-app, and per-client recipes:
+
+```text
+just check-crate <crate>
+just clippy-crate <crate>
+just test-crate <crate>
+just check-dashboard
+just check-cloud
+just check-cowork
+just check-cron
+just check-pi-client
+just check-claude-client
+just check-shared-client
+just check-npm-cli
+```
+
+`check-changed` failed for two practical reasons:
+
+1. One-line edits triggered workspace-wide Rust tests. Touching any file under `crates/` mapped to `check-rust`, which ran `cargo test --workspace` across all 24 crates and 2,462 test functions. Five Helpers running workspace-wide Rust builds and tests at the same time saturated CPU and slowed every iteration loop.
+2. Static path-mapping heuristics drift from reality. Maintaining glob rules for cross-module dependencies added a fragile layer between the agent and the build tool, even though an agent that just edited `crates/pontia-bot` already knows which crate it modified.
+
+Giving agents explicit per-module recipes fixed both problems. Full-workspace checks and Docker E2E stayed where they belong: after integration on broad changes, and before releases.
+
+### Release layering with placeholder manifests
+
+Shipping 56 releases in 23 days is only viable when version bumps do not conflict with open feature branches. If a release commit edits `Cargo.toml` and ten `package.json` files every few hours, every parallel worktree hits trivial version-string merge conflicts.
+
+Pontia separates version declaration from package manifests using `VERSION` and `scripts/release-version.py`:
+
+- One file at the repository root, `VERSION`, holds the product version. Rust code reads it at compile time through `include_str!("../../../VERSION")` in `crates/pontia-version`.
+- Every tracked manifest (`Cargo.toml`, `apps/*/package.json`, `clients/*/package.json`, `npm/cli*/package.json`, and `@pontia/cli`'s `optionalDependencies`) stays permanently pinned to `"0.0.0"` in Git.
+- `scripts/release-version.py check` verifies that `VERSION` is valid SemVer and fails if any tracked manifest drifts from `"0.0.0"`. During CI packaging, `scripts/release-version.py materialize-npm` stamps the real version into staged npm tarballs only.
+
+Cutting a release is one commit directly on `main` touching only `VERSION` and `CHANGELOG.md`. I run version validation and automated tests (skipping Docker E2E on the bump commit itself), then push `main` without creating a Git tag. Pushing a changed `VERSION` triggers `.github/workflows/release.yml`, which validates the placeholder invariant and matching changelog section, compiles four Rust targets, and builds the local Dashboard bundle plus the universal macOS `.pkg` installer (including the C launcher in `scripts/macos-pkg/launcher.c` that runs `/Library/Pontia/activate --dashboard`). From there, CI signs and uploads artifacts to GitHub Releases and R2, publishes npm packages with Trusted Publishing, applies remote D1 migrations, deploys the Cloudflare Dashboard and Workers, and notifies online Edges.
+
+Feature branches almost never touch `VERSION` or `CHANGELOG.md`, so releases land continuously without breaking parallel worktrees.
+
+## Merge discipline and context isolation
+
+Fast branch creation turns messy if merging and cleanup are sloppy. Three habits kept `main` readable and disk usage bounded:
+
+1. Rebase single-commit branches onto `main`. Small fixes and isolated updates stay linear and easy to scan with `git log`.
+2. Merge multi-commit feature branches with `--no-ff`. When a change spans several cohesive commits, a merge commit (`Merge branch 'agent/topic-inline-pin'`, `Merge scheduled workflows`) keeps the unit together and makes it trivial to inspect or revert as one piece.
+3. Delete the worktree, branch, and Cargo cache immediately after landing. I run `scripts/remove-workspace <name>` as soon as a branch lands on `main`. The script refuses to run if the worktree has uncommitted files or commits not yet merged into `main` (unless `--force` is passed), verifies `CACHEDIR.TAG` on the Cargo build directory, acquires a non-blocking `flock` on Cargo lock files so it never deletes an active build, removes the Git worktree, wipes its dedicated Cargo cache, and deletes the local `agent/<name>` branch. Leaving old worktrees around quietly eats tens of gigabytes of disk and adds mental clutter.
+
+File isolation handles the repository, while context isolation handles the models. Cramming unrelated tasks into one long chat degrades attention long before you hit a hard token limit. In Pontia, I keep one persistent Lead [Bot](/docs/bots) as the coordinator, split unrelated workstreams into separate Topics (each backed by its own Session), and dispatch concrete edits to fresh [Helpers](/docs/bots/helpers) in dedicated worktrees.
+
+Standing knowledge never lives only in chat scrollback. Cross-project preferences and working habits stay in device-wide [Memory](/docs/memory) and `USER.md`. Project constraints, check recipes, and current SQL schema snapshots (`docs/database/control-plane.md` and `docs/database/cloud.md`) live in Git. Every new Helper starts with zero stale stack traces and still inherits the exact constraints of the repository.
+
+## Where parallel agents still break
+
+Parallelization is not free, and three classes of work still break down reliably when I try to fan them out:
+
+- Cross-crate foundational refactors. Changing shared domain types in `pontia-core`, storage contracts in `pontia-storage-sqlite`, or application boundaries ripples across `pontia-application`, `pontia-http`, and `pontiad`. Two worktrees stacked on a shifting foundation can each pass local tests and still fail semantically after merge. I serialize foundational refactors on one branch and hold overlapping writers until the new contract is on `main`.
+- UI and visual layout changes. Passing `svelte-check`, `oxlint`, and unit tests says nothing about clipped dropdowns, cramped mobile headers, dark-mode contrast issues, or misaligned buttons. Every visual or layout change still requires opening a real browser or inspecting screenshots before shipping.
+- Architecture and scope cutting. Coding agents bias heavily toward adding layers: extra abstractions, optional flags, fallbacks, and compatibility shims. Deciding what to delete, when to throw away an idea like `check-changed.py` six hours after committing it, and when to enforce removing replaced code in the same change remains a human judgment call.
+
+## Five rules you can copy into `AGENTS.md` today
+
+None of the discipline above requires Pontia. If you run more than one coding agent on a monorepo, these five rules transfer directly into your own `AGENTS.md`:
+
+1. Isolate every parallel writer in its own Git worktree, and remove the worktree, local branch, and dedicated build cache immediately after merging.
+2. Keep one agent per task end to end: avoid splitting iterative code changes into separate coder and reviewer agents, and never interrupt an active agent mid-task to pull or rebase `main`.
+3. Define explicit per-module check recipes (by crate, app, or package) instead of running workspace-wide test suites or diff-mapping scripts on every edit; reserve full-workspace checks for integration and releases.
+4. Keep one canonical `VERSION` file and pin all tracked manifests to a `0.0.0` placeholder, stamping real versions only during CI packaging so releases never create merge conflicts on feature branches.
+5. Require deleting replaced code in the same change with no fallbacks or compatibility layers, and document generated artifacts and schema snapshots explicitly so fresh worktrees do not guess.
+
+## Related
+
+- [From one Claude Code session to an ADE](/blog/why-you-need-an-ade)
+- [Agent Harness to Coding Agent Orchestrator: Lead and Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers)
+- [Bots](/docs/bots), [Run Helpers in parallel](/docs/bots/helpers), [Workspaces](/docs/workspaces), and [Shared memory and USER.md](/docs/memory)
