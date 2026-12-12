@@ -45,7 +45,7 @@
     placeholder?: string | string[]
     workspaceId?: string
     tray?: Snippet
-    prefix?: Snippet
+    prefix?: Snippet<[Snippet?]>
     onRemovePrefix?: () => void
     onWorkflowOpen?: (workflowId: string) => void
     draftId: string
@@ -89,6 +89,7 @@
     },
   })
   const mentionIdentities = new Map<string, FilePickerFileView>()
+  const hasCaption = $derived(Boolean(topicTitle || prefix))
   const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
   let inlineInput = $state<ChatCommandInput>()
   let expandedInput = $state<ChatCommandInput>()
@@ -131,25 +132,46 @@
   />{/if}
 {/snippet}
 
-{#snippet composerPrefix()}
-  {@render prefix?.()}
-  {#if controller.workflowReferences.length}<WorkflowReferenceChips
-    references={controller.workflowReferences}
-    details={controller.workflowDetails}
-    pulse={controller.workflowReferencePulse}
-    disabled={busy || controller.sending}
-    mobile
-    onremove={controller.removeWorkflowReference}
-    onopen={onWorkflowOpen}
-  />{/if}
+{#snippet expandButton()}
+  <button
+    class={['mobile-icon', hasCaption ? 'mr-1 text-muted-foreground' : 'absolute right-1 top-1']}
+    aria-label={$t('chat.expandComposer')}
+    onclick={() => {
+      expanded = true
+      stack.open({
+        content: editor,
+        title: $t('chat.expandedComposer'),
+        modal: true,
+        dismiss: () => (expanded = false),
+      })
+    }}><ArrowsOutIcon class="size-4" /></button
+  >
+{/snippet}
+
+{#snippet composerPrefix(fullscreen: boolean)}
+  {@const expand = !fullscreen && showExpand ? expandButton : undefined}
+  {#if topicTitle}<TopicComposerCaption mobile {expand} onclose={() => selectTopic()} title={topicTitle} id={fullscreen ? captionId + "-expanded" : captionId} />{/if}
+  {@render prefix?.(topicTitle ? undefined : expand)}
+  {#if controller.workflowReferences.length}
+    <div class={!fullscreen ? ['ml-12', showExpand && !hasCaption ? 'mr-11' : 'mr-1.5'] : undefined}>
+      <WorkflowReferenceChips
+        references={controller.workflowReferences}
+        details={controller.workflowDetails}
+        pulse={controller.workflowReferencePulse}
+        disabled={busy || controller.sending}
+        mobile
+        onremove={controller.removeWorkflowReference}
+        onopen={onWorkflowOpen}
+      />
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
     {#if topicTitle || hasPrefix}
       <div class="mx-3 mt-1.5 flex min-w-0 flex-col gap-0.5">
-        {#if topicTitle}<TopicComposerCaption onclose={() => selectTopic()} title={topicTitle} id={captionId + "-expanded"} />{/if}
-        {@render composerPrefix()}
+        {@render composerPrefix(true)}
       </div>
     {/if}
     {#if topicTitle}{@render attachments()}{/if}
@@ -184,9 +206,8 @@
 {@render tray?.()}
 <div class={['mobile-glass relative flex flex-col rounded-composer p-1', tray && 'z-1']}>
   {#if topicTitle || hasPrefix}
-    <div class={['ml-12 mt-1.5 flex min-w-0 flex-col gap-0.5', showExpand ? 'mr-11' : 'mr-1.5']}>
-      {#if topicTitle}<TopicComposerCaption onclose={() => selectTopic()} title={topicTitle} id={captionId} />{/if}
-      {@render composerPrefix()}
+    <div class={['flex min-w-0 flex-col gap-1', hasCaption ? 'mb-1 -mt-1' : 'mt-1.5']}>
+      {@render composerPrefix(false)}
     </div>
   {/if}
   <div class={['flex items-end [&>.mobile-icon]:mb-0.5', showExpand && 'min-h-24']}>
@@ -209,19 +230,7 @@
       class="max-h-36 px-1"
     />
   </div>
-  {#if showExpand}<button
-      class="mobile-icon absolute right-1 top-1"
-      aria-label={$t('chat.expandComposer')}
-      onclick={() => {
-        expanded = true
-        stack.open({
-          content: editor,
-          title: $t('chat.expandedComposer'),
-          modal: true,
-          dismiss: () => (expanded = false),
-        })
-      }}><ArrowsOutIcon class="size-4" /></button
-    >{/if}
+  {#if showExpand && !hasCaption}{@render expandButton()}{/if}
   {#if onInterrupt && !value.trim() && !controller.attachments.items.length}
     <button class="mobile-icon bg-destructive text-white" aria-label={$t('chat.interrupt')} disabled={busy} onmousedown={holdFocus} onclick={onInterrupt}><StopIcon class="size-4" weight="fill"/></button>
   {:else}

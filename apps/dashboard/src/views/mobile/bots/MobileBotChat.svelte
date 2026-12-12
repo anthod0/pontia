@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import MobileBotTopicSheet from './MobileBotTopicSheet.svelte'
   import { Button } from '$lib/components/ui/button'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
@@ -181,8 +182,8 @@
   }
 </script>
 <MobilePanelEntry botId={chat.botId} open={openPanel} onmessage={id => target = id} />
-{#snippet chip()}
-  {#if chat.quote}<BotQuoteChip quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
+{#snippet chip(expand?: Snippet)}
+  {#if chat.quote}<BotQuoteChip {expand} quote={chat.quote} speaker={chat.quoteSpeaker(chat.quote)} image={chat.quoteImage(chat.quote)} onremove={() => chat.setQuote(null)} />{/if}
 {/snippet}
 
 {#snippet title()}

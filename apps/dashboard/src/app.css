@@ -580,13 +580,33 @@ body {
   color: var(--primary);
   font-weight: 600;
 }
+.mobile-caption-action,
 .mobile-icon {
   flex-shrink: 0;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
+}
+.mobile-icon {
   border-radius: 50%;
+}
+.mobile-caption-action {
+  color: var(--muted-foreground);
+}
+.mobile-caption-action::before,
+.mobile-caption-action svg {
+  grid-area: 1 / 1;
+}
+.mobile-caption-action::before {
+  content: "";
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.mobile-caption-action:focus-visible::before {
+  outline: 2px solid var(--primary);
 }
 .mobile-row {
   display: flex;
@@ -662,9 +682,7 @@ body {
   max-width: min(100%, 260px);
 }
 :is(.mobile-bot-chat, .mobile-bot-screen, [data-mobile-bot-sheet])
-  button:where(
-    :not([data-bot-quote-jump], [data-bot-pending-quote] button, [data-topic-caption-close])
-  ) {
+  button:where(:not([data-bot-quote-jump])) {
   min-width: 44px;
   min-height: 44px;
 }
