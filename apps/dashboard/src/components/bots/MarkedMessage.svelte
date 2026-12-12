@@ -64,10 +64,9 @@
   const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? 'bots.reopen' : 'bots.cancelTodo'))
   const locate = $derived($t('bots.locateInChat', {name: author, time: new Date(item.created_at).toLocaleString($currentLocale)}))
   const expandedButtonClass = 'aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground'
-  const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13'
+  const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13 touch-target:@max-[21rem]/actions:px-0.5 touch-target:@max-[21rem]/actions:gap-0.5 touch-target:@max-[21rem]/actions:text-xs'
   const primaryActionClass = actionClass + ' touch-target:@max-[32rem]/actions:min-w-11'
   const iconClass = 'size-3.5 touch-target:size-4'
-  const actionIconClass = iconClass + ' touch-target:@max-[32rem]/actions:hidden'
   const iconButtonClass = 'size-6 p-0 text-muted-foreground touch-target:size-11'
   const secondaryActions = $derived([
     { label: $t('bots.context'), icon: ChatsTeardropIcon, run: oncontext },
@@ -158,7 +157,7 @@
     {/if}
   </div>
   {#if expanded}
-    <Button variant="ghost" size="xs" class={[actionClass, expandedButtonClass, 'mt-1 -ml-1']} aria-controls={id} aria-expanded={true} onclick={toggle}>
+    <Button variant="ghost" size="xs" class={[actionClass, expandedButtonClass, 'mt-1 ml-auto flex']} aria-controls={id} aria-expanded={true} onclick={toggle}>
       {$t('bots.showLess')}<CaretUpIcon class={iconClass}/>
     </Button>
   {/if}
@@ -168,14 +167,14 @@
         {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
       </Button>
       <Button variant="ghost" size="xs" class={[primaryActionClass, 'ml-auto']} aria-label={locate} title={locate} onclick={onjump}>
-        <CrosshairSimpleIcon class={actionIconClass}/>{$t('bots.locateShort')}
+        <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
       </Button>
       {#each secondaryActions as action}
         <Button variant="ghost" size="xs" class={[actionClass, 'hidden @min-[32rem]/actions:inline-flex']} onclick={action.run}>
           <action.icon class={iconClass}/>{action.label}
         </Button>
       {/each}
-      <Button id="{id}-reply" aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined} variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@max-[32rem]/actions:ml-1.5']} onclick={() => onreply(id + '-reply')}><ArrowBendUpLeftIcon class={actionIconClass}/>{$t('bots.reply')}</Button>
+      <Button id="{id}-reply" aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined} variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']} onclick={() => onreply(id + '-reply')}><ArrowBendUpLeftIcon class={iconClass}/>{$t('bots.reply')}</Button>
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({props})}
