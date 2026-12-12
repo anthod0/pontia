@@ -35,8 +35,8 @@ struct Bucket {
     name: String,
     window: String,
     remaining_fraction: f64,
-    #[serde(with = "time::serde::rfc3339")]
-    reset_time: OffsetDateTime,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    reset_time: Option<OffsetDateTime>,
 }
 
 pub(crate) async fn query(mut agy: Command, timeout: Duration) -> QuotaFetchOutcome {
@@ -127,7 +127,7 @@ impl Bucket {
             },
             remaining_percent: Some(remaining),
             used_percent: Some(100.0 - remaining),
-            resets_at: quota_reset_at(self.reset_time),
+            resets_at: self.reset_time.and_then(quota_reset_at),
             severity: if remaining == 0.0 {
                 QuotaSeverity::Exhausted
             } else if remaining <= 10.0 {
