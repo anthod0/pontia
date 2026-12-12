@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.22] - 2026-12-12
+
+### Added
+
+- Choose the default model and reasoning effort for built-in agent clients in Dashboard settings.
+- Preview and download sent uploads from Session file cards. Dashboard Markdown displays workspace images inline and asks before loading external images.
+- Active Topic Bots can manage shared Profiles, link messages within their Topic, and rename, pin, unpin, or archive that Topic.
+
+### Changed
+
+- Open pinned Topics from the mobile Bot directory or above the chat composer. Message actions are easier to reach on touchscreens.
+- Device settings reflect files in the private secrets directory. You can reveal and copy values in place, and local chat prompts you to review detected secrets when you paste text.
+
+### Fixed
+
+- Bot message exchanges appear only in the conversations that took part.
+- Reasoning effort indicators show the correct strength regardless of the order in which a client lists its options.
+- Long Topic text, secret names, and multiline secret values stay within their panels and dialogs.
+
 ## [0.11.21] - 2026-12-12
 
 ### Added
@@ -1931,6 +1950,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.22]: https://github.com/anthod0/pontia/compare/v0.11.21...v0.11.22
 [0.11.21]: https://github.com/anthod0/pontia/compare/v0.11.20...v0.11.21
 [0.11.20]: https://github.com/anthod0/pontia/compare/v0.11.19...v0.11.20
 [0.11.19]: https://github.com/anthod0/pontia/compare/v0.11.18...v0.11.19
