@@ -94,6 +94,7 @@
   let expandedInput = $state<ChatCommandInput>()
   let picker = $state<UploadAttachments>()
   let height = $state(0)
+  const showExpand = $derived(height > 72)
   export function focusInput() {
     (expanded ? expandedInput : inlineInput)?.focusEnd()
   }
@@ -181,14 +182,14 @@
 {/snippet}
 {#if !expanded || !topicTitle}{@render attachments()}{/if}
 {@render tray?.()}
-<div class={['mobile-glass flex flex-col rounded-composer p-1', tray && 'relative z-1']}>
+<div class={['mobile-glass relative flex flex-col rounded-composer p-1', tray && 'z-1']}>
   {#if topicTitle || hasPrefix}
-    <div class="ml-12 mr-1.5 mt-1.5 flex min-w-0 flex-col gap-0.5">
+    <div class={['ml-12 mt-1.5 flex min-w-0 flex-col gap-0.5', showExpand ? 'mr-11' : 'mr-1.5']}>
       {#if topicTitle}<TopicComposerCaption onclose={() => selectTopic()} title={topicTitle} id={captionId} />{/if}
       {@render composerPrefix()}
     </div>
   {/if}
-  <div class="flex items-end [&>.mobile-icon]:mb-0.5">
+  <div class={['flex items-end [&>.mobile-icon]:mb-0.5', showExpand && 'min-h-24']}>
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
     <ChatCommandInput {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
@@ -208,8 +209,8 @@
       class="max-h-36 px-1"
     />
   </div>
-  {#if height > 72}<button
-      class="mobile-icon"
+  {#if showExpand}<button
+      class="mobile-icon absolute right-1 top-1"
       aria-label={$t('chat.expandComposer')}
       onclick={() => {
         expanded = true
