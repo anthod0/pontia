@@ -227,7 +227,7 @@
       shortcutFocusTarget
       {autofocus}
       {placeholder}
-      class="max-h-36 px-1"
+      class="no-scrollbar max-h-36 px-1"
     />
   </div>
   {#if showExpand && !hasCaption}{@render expandButton()}{/if}

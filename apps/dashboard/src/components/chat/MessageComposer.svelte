@@ -426,7 +426,7 @@
   {/if}
   <PromptInput.Body class={compact ? 'col-start-2 row-start-3' : undefined} onpastecapture={pasteFiles}>
     <div bind:this={inlineInput} class="relative">
-      <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={editor} id={inputId} describedBy={topicTitle ? captionId : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4'} />
+      <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={editor} id={inputId} describedBy={topicTitle ? captionId : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={cn('no-scrollbar', fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4')} />
       {#if fullscreen && !compact}
         <Button type="button" variant="ghost" size="icon-sm" class="absolute right-1 top-1 sm:hidden" aria-label={$t('chat.expandComposer')} onclick={() => void openFullscreen()}>
           <ArrowsOutIcon class="size-4" />
