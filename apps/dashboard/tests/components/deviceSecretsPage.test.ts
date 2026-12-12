@@ -71,13 +71,30 @@ test("keeps the full long name available in the row and confirmations", async ()
   vi.mocked(testDevice.api.listSecrets).mockResolvedValue([{ ...secret, name }]);
   render(Page);
   const title = await screen.findByTitle(name);
-  expect(title).toHaveClass("truncate");
+  expect(title).toHaveClass("min-w-0", "truncate");
   expect(title).toHaveTextContent(name);
   const more = screen.getByRole("button", { name: `More actions for ${name}` });
   expect(more.parentElement).toHaveClass("shrink-0");
   await fireEvent.keyDown(more, { key: "Enter" });
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
   expect(await screen.findByText(`Delete secret ${name}?`)).toHaveClass("wrap-anywhere");
+});
+
+test("keeps the update time beside the name while showing and hiding the value", async () => {
+  vi.spyOn(testDevice.api, "readSecretValue").mockResolvedValue("temporary value");
+  render(Page);
+  const title = await screen.findByTitle(secret.name);
+  const updated = screen.getByText(/^Updated /);
+  expect(updated).toHaveAttribute("datetime", secret.updated_at);
+  expect(updated).toHaveClass("shrink-0");
+  expect(title.parentElement).toContainElement(updated);
+  expect(title.parentElement).not.toContainElement(screen.getByText(secret.masked_preview));
+
+  await fireEvent.click(screen.getByRole("button", { name: "Show Dev" }));
+  expect(await screen.findByText("temporary value")).toBeVisible();
+  expect(updated).toBeVisible();
+  await fireEvent.click(screen.getByRole("button", { name: "Hide Dev" }));
+  expect(updated).toBeVisible();
 });
 
 test("replaces the preview and copies the displayed value without another read", async () => {

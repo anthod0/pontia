@@ -34,7 +34,7 @@
   let editing = $state<DeviceSecret | null>(null)
   let deleting = $state<DeviceSecret | null>(null)
 
-  const row = 'min-h-14 flex-nowrap gap-3 rounded-none px-0 py-2.5'
+  const row = 'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-none px-0 py-2.5'
   const separator = 'my-0 bg-foreground/6 dark:bg-foreground/7'
   const directory = $derived(secrets.data?.[0]?.path.replace(/\/[^/]+$/, '') ?? '')
 
@@ -147,16 +147,11 @@
         {@const moreLabel = $t('secrets.more', {name: secret.name})}
         {#if index > 0}<Item.Separator class={separator} />{/if}
         <Item.Root class={row}>
-          <Item.Content class="min-w-0 gap-0.5">
-            <Item.Title class="block w-full truncate text-heading" title={secret.name}>{secret.name}</Item.Title>
-            {#if revealed?.name === secret.name}
-              <RevealedSecret value={revealed.value} />
-            {:else}
-              <Item.Description class="line-clamp-none wrap-anywhere text-xs leading-6">
-                <span class="font-mono">{secret.masked_preview}</span>
-                <span class="inline-block"><span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}</span>
-              </Item.Description>
-            {/if}
+          <Item.Content class="min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
+            <Item.Title class="block min-w-0 truncate text-heading" title={secret.name}>{secret.name}</Item.Title>
+            <time class="shrink-0 text-xs text-muted-foreground" datetime={secret.updated_at}>
+              {$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}
+            </time>
           </Item.Content>
           <Item.Actions class="shrink-0 gap-1 text-muted-foreground">
             <Button size="icon-sm" variant="ghost" aria-label={viewLabel} title={viewLabel} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
@@ -179,6 +174,13 @@
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           </Item.Actions>
+          {#if revealed?.name === secret.name}
+            <RevealedSecret value={revealed.value} />
+          {:else}
+            <Item.Description class="col-span-full line-clamp-none wrap-anywhere font-mono text-xs leading-6">
+              {secret.masked_preview}
+            </Item.Description>
+          {/if}
         </Item.Root>
       {/each}
     </Item.Group>
