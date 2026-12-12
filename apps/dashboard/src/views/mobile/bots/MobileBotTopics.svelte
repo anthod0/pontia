@@ -26,6 +26,13 @@
     if (query.isSuccess && query.hasNextPage && !query.isFetching) void query.fetchNextPage()
   })
   const topics = $derived(query.data?.pages.flatMap(page => page.topics) ?? [])
+  const archived = createInfiniteQuery(
+    () => ({
+      ...topicListOptions(device, botId, 'archived'),
+      enabled: query.isSuccess && !topics.length,
+    }),
+    () => device.queryClient,
+  )
   const pinned = $derived(topics.filter(topic => topic.pinned))
   const status = $derived(unpinnedStatus(topics))
   let open = $state(false)
@@ -44,15 +51,17 @@
   {/if}
 {/snippet}
 
-<button class="flex min-h-11 min-w-11 items-center justify-end text-13 tabular-nums"
-  aria-haspopup="dialog" aria-expanded={open} onclick={() => open = true}>
-  <span class="sr-only">{$t('botTopics.namedTopics', { name: bot.name })}</span>
-  <span class={['flex h-7 items-center gap-1 rounded-full px-1.5', topics.length ? 'min-w-10 justify-center bg-muted font-semibold text-heading' : 'px-2.5 opacity-60']}>
-    {@render dot(status)}
-    <span class="text-muted-foreground">#</span>
-    {#if topics.length}{topics.length}{/if}
-  </span>
-</button>
+{#if topics.length || archived.data?.pages[0].topics.length}
+  <button class="ml-2 flex min-h-11 min-w-11 items-center justify-end text-13 tabular-nums"
+    aria-haspopup="dialog" aria-expanded={open} onclick={() => open = true}>
+    <span class="sr-only">{$t('botTopics.namedTopics', { name: bot.name })}</span>
+    <span class={['flex h-7 items-center gap-1 rounded-full px-1.5', topics.length ? 'min-w-10 justify-center bg-muted font-semibold text-heading' : 'px-2.5 opacity-60']}>
+      {@render dot(status)}
+      <span class="text-muted-foreground">#</span>
+      {#if topics.length}{topics.length}{/if}
+    </span>
+  </button>
+{/if}
 {#if pinned.length}
   <nav aria-label={$t('botTopics.pinned')}
     class="no-scrollbar col-span-2 -mr-4 ml-14 flex gap-1.5 overflow-x-auto overscroll-x-contain pr-4 pb-2">

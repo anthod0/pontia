@@ -97,7 +97,7 @@
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
   {@const count = directory.summaries[i]?.main_open_todo_count ?? 0}
-  <div class="grid min-h-[68px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b has-[nav]:pt-2">
+  <div class="grid min-h-[68px] grid-cols-[minmax(0,1fr)_auto] items-center border-b has-[nav]:pt-2">
     <ContextMenu.Root>
       <ContextMenu.Trigger>
         {#snippet child({ props })}

@@ -1,7 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
-import { expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { BotTopicSummary } from "../../src/api/types";
 import MobilePinnedTopics from "../../src/views/mobile/bots/MobilePinnedTopics.svelte";
+
+import { testDevice } from "../deviceFixture";
+import MobileBotTopics from "../../src/views/mobile/bots/MobileBotTopics.svelte";
 
 function pinnedTopic(): BotTopicSummary {
   return {
@@ -58,4 +61,51 @@ test("selects a pinned topic and prioritizes activity over todos", async () => {
   } finally {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   }
+});
+
+const bot = {
+  bot_id: "a",
+  name: "Reviewer",
+  description: null,
+  avatar_shape: "classic",
+  avatar_color: "blue",
+  client_type: "pi",
+  client_key: "default",
+  model: "test",
+  reasoning_effort: null,
+} as const;
+
+function renderTopics(open: BotTopicSummary[], archived: BotTopicSummary[]) {
+  const list = vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (_, filter) => ({
+    topics: filter === "open" ? open : archived,
+    next_before: null,
+  }));
+  onTestFinished(() => list.mockRestore());
+  render(MobileBotTopics, { bot });
+  return list;
+}
+
+test("hides the Bot list topic button when both lists are empty", async () => {
+  renderTopics([], []);
+  await waitFor(() =>
+    expect(
+      testDevice.queryClient.getQueryState(["bot-topics", "a", "list", "archived"])?.status,
+    ).toBe("success"),
+  );
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("keeps the topic button for archived-only Bots", async () => {
+  renderTopics(
+    [],
+    [{ ...pinnedTopic(), pinned: false, status: "archived", archived_at: "2026-12-09" }],
+  );
+  expect(await screen.findByRole("button", { name: /Reviewer/ })).toBeVisible();
+});
+
+test("shows the active count and pinned topic without querying archives", async () => {
+  const list = renderTopics([pinnedTopic()], []);
+  expect(await screen.findByRole("button", { name: /Reviewer/ })).toHaveTextContent("# 1");
+  expect(screen.getByRole("button", { name: /Release notes/ })).toBeVisible();
+  expect(list).toHaveBeenCalledOnce();
 });
