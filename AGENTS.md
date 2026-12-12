@@ -11,6 +11,11 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 - For version bumps, update `VERSION` and `CHANGELOG.md` directly on `main`, commit the changes, and push `main` to `origin` without creating or pushing a Git tag. Run only version sync and automated checks and tests. Skip Docker E2E.
 - When performing a pure file split of Rust code without changing behavior, refer to [Rust Module Refactoring](docs/agents/rust-module-refactoring.md) and [Rust Test Refactoring](docs/agents/rust-test-refactoring.md).
 
+## Session security model
+
+- `PONTIA_SESSION_TOKEN` is only a guardrail against accidental misuse. It is not a secret. Do not rely on it for authentication, authorization, or isolation between processes running under the same UID.
+- The `mode` parameter at session startup and its permission restrictions are also guardrails against accidental misuse. They provide no hard security guarantees or sandbox isolation.
+
 ## Documentation
 
 - Undocumented means unsupported. Do not write "X is not supported"; mention a limitation only when it is especially important.
