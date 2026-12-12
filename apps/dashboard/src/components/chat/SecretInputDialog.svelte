@@ -36,6 +36,7 @@
   const validValue = $derived(secretSizeValid(value))
   const name = $derived(label.trim())
   const validLabel = $derived(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,254}$/.test(name) && !name.includes('..'))
+  const showLabelError = $derived(!!label && !validLabel)
   let names = $state<string[]>([])
   let loading = $state(false)
   let saving = $state(false)
@@ -138,8 +139,10 @@
       {:else}
         <div class="grid gap-2">
           <Label for={id+'-label'}>{$t('secrets.label')}</Label>
-          <Input id={id+'-label'} bind:value={label} autocomplete="off" required readonly={saving} placeholder="GITHUB_TOKEN" class="font-mono" aria-invalid={!!label && !validLabel} />
-          <p class={['text-xs', label && !validLabel ? 'text-destructive' : 'text-muted-foreground']}>{$t('secrets.labelLimit')}</p>
+          <Input id={id+'-label'} bind:value={label} autocomplete="off" required readonly={saving} placeholder="GITHUB_TOKEN" class="font-mono" aria-invalid={showLabelError} aria-describedby={showLabelError ? id+'-label-error' : undefined} />
+          {#if showLabelError}
+            <p id={id+'-label-error'} class="text-xs text-destructive">{$t('secrets.labelLimit')}</p>
+          {/if}
           {#if existingName}
             <p role="status" class="flex items-start gap-1.5 text-xs text-warning"><WarningCircleIcon class="mt-px size-3.5 shrink-0" weight="fill" /><span>{$t('secrets.duplicate', {name: existingName})}</span></p>
           {/if}

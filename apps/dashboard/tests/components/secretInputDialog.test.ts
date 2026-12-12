@@ -33,6 +33,26 @@ test("keeps pasted CRLF bytes through subsequent edits and pasted ranges", async
   expect(onConfirm).toHaveBeenCalledWith(saved);
 });
 
+test("shows name format guidance only while the entered name is invalid", async () => {
+  render(SecretInputDialog, { open: true, onConfirm: vi.fn(), onClose: vi.fn() });
+  const label = screen.getByLabelText("Name");
+  const guidance = /Use letters/;
+  expect(screen.queryByText(guidance)).not.toBeInTheDocument();
+
+  for (const value of ["bad/key", ".key", "bad..key", "a".repeat(256)]) {
+    await fireEvent.input(label, { target: { value } });
+    expect(label).toHaveAttribute("aria-invalid", "true");
+    expect(label).toHaveAccessibleDescription(guidance);
+    expect(screen.getByText(guidance)).toBeVisible();
+  }
+
+  for (const value of ["dev.API_key-1", ""]) {
+    await fireEvent.input(label, { target: { value } });
+    expect(label).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText(guidance)).not.toBeInTheDocument();
+  }
+});
+
 test("requires a name and confirms a case-insensitive overwrite", async () => {
   const onConfirm = vi.fn();
   const view = render(SecretInputDialog, { open: true, onConfirm, onClose: vi.fn() });
