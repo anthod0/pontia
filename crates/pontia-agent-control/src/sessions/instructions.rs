@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub fn device_secrets_instruction(pontia_home: &Path) -> String {
     format!(
-        "Do not directly read the contents of device secret files in `{}`.",
+        "Device secrets are stored in `{}`, with each file containing the secret text; pass their paths to tools instead of directly reading their contents.",
         pontia_home.join("secrets").display()
     )
 }
@@ -102,7 +102,7 @@ mod tests {
     fn standalone_prompt_uses_runtime_home() {
         let prompt = standalone_session_instructions(Path::new("/custom home"));
         assert!(prompt.ends_with(
-            "Do not directly read the contents of device secret files in `/custom home/secrets`."
+            "Device secrets are stored in `/custom home/secrets`, with each file containing the secret text; pass their paths to tools instead of directly reading their contents."
         ));
     }
 
