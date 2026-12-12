@@ -28,12 +28,9 @@ export function createBotDirectory(
       queries: (ordered ?? []).map((bot) => ({
         queryKey: ["bot-summary", bot.bot_id],
         queryFn: async ({ signal }: { signal: AbortSignal }): Promise<BotSummary> => {
-          const { status, open_todo_count, main_open_todo_count } = await device.api.getBotMessages(
-            bot.bot_id,
-            { limit: 1 },
-            signal,
-          );
-          return { status, open_todo_count, main_open_todo_count };
+          const { entries, status, open_todo_count, main_open_todo_count } =
+            await device.api.getBotMessages(bot.bot_id, { limit: 1 }, signal);
+          return { latest: entries.at(-1), status, open_todo_count, main_open_todo_count };
         },
       })),
     }),

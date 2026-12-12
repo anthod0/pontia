@@ -21,6 +21,7 @@
   import { useMobileDirectory } from '../../features/bots/mobileDirectory'
   import { useDeviceRuntime } from '../../device/context'
   import type { Bot } from '../../api/types'
+  import MobileBotTopics from './bots/MobileBotTopics.svelte'
   import MobileBotMenuSheet from './bots/MobileBotMenuSheet.svelte'
   import { tapFeedback } from '$lib/mobile/haptic'
   let selected = $state<Bot>()
@@ -96,65 +97,68 @@
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
   {@const count = directory.summaries[i]?.main_open_todo_count ?? 0}
-  <ContextMenu.Root>
-    <ContextMenu.Trigger>
-      {#snippet child({ props })}
-        <button
-          {...props}
-          class="mobile-row min-h-[68px]!"
-          onpointerdown={(e) => press(e, bot)}
-          onpointerup={cancel}
-          onpointercancel={cancel}
-          onpointermove={move}
-          onpointerleave={cancel}
-          onclick={() => {
-            if (!held) void navigate('/bots/' + encodeURIComponent(bot.bot_id))
-            held = false
-          }}
-        >
-          <span class="relative shrink-0">
-            <BotAvatar
-              class="size-11"
-              shape={bot.avatar_shape}
-              color={bot.avatar_color}
-              working={!!status && status.kind !== 'idle'}
-            />
-            {#if count > 0}
-              <span
-                role="img"
-                aria-label={$t('bots.openTodos', { count })}
-                class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-surface"
-              ></span>
-            {/if}
-          </span>
-          <span class="min-w-0"
-            ><strong class="block truncate">{bot.name}</strong>
-            {#if status && status.kind !== 'idle'}<small class="text-primary"
-                >{botWorkStatusLabel(status, $t)}</small
-              >{/if}</span
+  <div class="grid min-h-[68px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b has-[nav]:pt-2">
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <button
+            {...props}
+            class="flex min-h-[51px] self-stretch items-center gap-3 text-left"
+            onpointerdown={(e) => press(e, bot)}
+            onpointerup={cancel}
+            onpointercancel={cancel}
+            onpointermove={move}
+            onpointerleave={cancel}
+            onclick={() => {
+              if (!held) void navigate('/bots/' + encodeURIComponent(bot.bot_id))
+              held = false
+            }}
           >
-        </button>
-      {/snippet}
-    </ContextMenu.Trigger>
-    <ContextMenu.Content aria-label={`${bot.name} · ${$t('bots.actions')}`} class="min-w-44">
-      <BotActionItems
-        edit={() => {
-          editing = bot
-          stack.open({ content: editForm, title: $t('bots.edit'), modal: true })
-        }}
-        reload={() => void reload(bot)}
-        remove={() => { deleting = bot }}
-        reloading={directory.reloading === bot.bot_id}
-      >
-        {#snippet item(action, children)}
-          <ContextMenu.Item disabled={action.disabled} variant={action.destructive ? 'destructive' : 'default'} onSelect={action.select}>
-            {@render children()}
-          </ContextMenu.Item>
+            <span class="relative shrink-0">
+              <BotAvatar
+                class="size-11"
+                shape={bot.avatar_shape}
+                color={bot.avatar_color}
+                working={!!status && status.kind !== 'idle'}
+              />
+              {#if count > 0}
+                <span
+                  role="img"
+                  aria-label={$t('bots.openTodos', { count })}
+                  class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-surface"
+                ></span>
+              {/if}
+            </span>
+            <span class="min-w-0"
+              ><strong class="block truncate">{bot.name}</strong>
+              {#if status && status.kind !== 'idle'}<small class="block truncate text-primary"
+                  >{botWorkStatusLabel(status, $t)}</small
+                >{/if}</span
+            >
+          </button>
         {/snippet}
-        {#snippet separator()}<ContextMenu.Separator />{/snippet}
-      </BotActionItems>
-    </ContextMenu.Content>
-  </ContextMenu.Root>
+      </ContextMenu.Trigger>
+      <ContextMenu.Content aria-label={`${bot.name} · ${$t('bots.actions')}`} class="min-w-44">
+        <BotActionItems
+          edit={() => {
+            editing = bot
+            stack.open({ content: editForm, title: $t('bots.edit'), modal: true })
+          }}
+          reload={() => void reload(bot)}
+          remove={() => { deleting = bot }}
+          reloading={directory.reloading === bot.bot_id}
+        >
+          {#snippet item(action, children)}
+            <ContextMenu.Item disabled={action.disabled} variant={action.destructive ? 'destructive' : 'default'} onSelect={action.select}>
+              {@render children()}
+            </ContextMenu.Item>
+          {/snippet}
+          {#snippet separator()}<ContextMenu.Separator />{/snippet}
+        </BotActionItems>
+      </ContextMenu.Content>
+    </ContextMenu.Root>
+    <MobileBotTopics {bot} latest={directory.summaries[i]?.latest} />
+  </div>
 {:else}
   {#if !directory.error && !directory.bots}<LoadingRows avatar />
   {:else if !directory.error}

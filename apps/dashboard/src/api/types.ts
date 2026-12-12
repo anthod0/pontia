@@ -128,7 +128,7 @@ export interface WorkflowCancelResult {
 export type BotSummary = Pick<
   BotMessagePage,
   "status" | "open_todo_count" | "main_open_todo_count"
->;
+> & { latest?: BotEntry };
 
 export type BotClient = Pick<
   AgentClientView,

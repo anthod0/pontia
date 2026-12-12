@@ -1,14 +1,12 @@
 <script lang="ts">
+  import MobileBotTopicSheet from './MobileBotTopicSheet.svelte'
   import { Button } from '$lib/components/ui/button'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
-  import * as Sheet from '$lib/components/ui/sheet'
   import MobilePinnedTopics from './MobilePinnedTopics.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
-  import BotNewTopicButton from '../../../components/bots/BotNewTopicButton.svelte'
-  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import { openBotView } from '../../../features/bots/topicRoute'
   import type { BotMessage, BotTopicFilter } from '../../../api/types'
   import MobilePanelEntry from '../../../shell/mobile/MobilePanelEntry.svelte'
@@ -248,14 +246,8 @@
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.bot}
     <BotConversation mobile {chat} bottomInset={dockHeight} oncontext={viewContext} onworkflowopen={openWorkflow} ontodos={viewTodos} />
-    <MobileBotSheet bind:open={switcher} height="85dvh">
-      {#snippet header()}
-        <BotAvatar class="size-5 shrink-0" shape={timeline.bot!.avatar_shape} color={timeline.bot!.avatar_color} />
-        <Sheet.Title class="min-w-0 flex-1 truncate text-lg font-semibold">{$t('botTopics.namedTopics', { name: timeline.bot!.name })}</Sheet.Title>
-        <BotNewTopicButton mobile botId={chat.botId} onopen={selectTopic}/>
-      {/snippet}
-      <BotTopicList {chat} initialFilter={filter} onselect={selectTopic}/>
-    </MobileBotSheet>
+    <MobileBotTopicSheet bind:open={switcher} bot={timeline.bot} {chat} {filter} onselect={selectTopic}
+      latest={timeline.entries.findLast(entry => 'content' in entry)} />
     <div
       data-mobile-toast-anchor
       bind:clientHeight={dockHeight}

@@ -27,7 +27,7 @@
   let { device, children }: { device?: DeviceRuntime; children: Snippet } = $props()
   const cowork = tryUseCowork()
   const host = useDashboardHost()
-  const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device) : null))
+  const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device, () => path === '/bots') : null))
   const stack = provideMobileStack()
   const sessionDetail = $derived(device?.sessions.sessionDetail ?? readable(null))
   const sessionTitle = $derived($sessionDetail && $sessionDetail.session.session_id === page.params.sessionId ? sessionChatTitle($sessionDetail.session,$t) : undefined)

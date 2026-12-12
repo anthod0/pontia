@@ -14,13 +14,14 @@
   import CheckSquareIcon from 'phosphor-svelte/lib/CheckSquareIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import { entryText, plainLine } from '$lib/botQuote'
-  import type { BotTopicFilter } from '../../api/types'
+  import type { BotEntry, BotTopicFilter } from '../../api/types'
   import BotTopicActions from './BotTopicActions.svelte'
   import { formatRelativeTime } from '$lib/format'
   import * as Tabs from '$lib/components/ui/tabs'
-  let { chat, onselect, initialFilter = 'open' }: { chat: BotChatController; initialFilter?: BotTopicFilter; onselect?: (id?: string) => void } = $props()
+  type TopicListChat = Pick<BotChatController, 'botId' | 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'> & Partial<Pick<BotChatController, 'view'>>
+  let { chat, latest, onselect, initialFilter = 'open' }: { chat: TopicListChat; latest?: BotEntry; initialFilter?: BotTopicFilter; onselect?: (id?: string) => void } = $props()
   let sheetFilter = $derived(initialFilter)
-  const filter = $derived(onselect ? sheetFilter : chat.view.filter)
+  const filter = $derived(onselect ? sheetFilter : chat.view?.filter ?? initialFilter)
   function open(id: string) {
     if (onselect) onselect(id)
     else void openBotView(chat.botId, {topic:id})
@@ -31,13 +32,13 @@
     () => device.queryClient,
   )
   const rows = $derived(topics.data?.pages.flatMap((p) => p.topics) ?? [])
-  const latest = $derived(onselect ? chat.timeline.entries.findLast(entry => 'content' in entry) : undefined)
-  const preview = $derived(latest ? plainLine(latest.kind === 'peer_message' ? latest.content : entryText(latest)) : '')
+  const streamActive = $derived(chat.view?.mode === 'stream')
+  const preview = $derived(latest && 'content' in latest ? plainLine(latest.kind === 'peer_message' ? latest.content : entryText(latest)) : '')
   let list: HTMLElement
   let revealed = $state(false)
   $effect(() => {
-    if (!onselect || revealed || !chat.view.topic || filter !== initialFilter) return
-    if (rows.some(topic => topic.id === chat.view.topic)) {
+    if (!onselect || revealed || !chat.view?.topic || filter !== initialFilter) return
+    if (rows.some(topic => topic.id === chat.view?.topic)) {
       list.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({block:'nearest'})
       revealed = true
     } else if (topics.hasNextPage && !topics.isFetching && !topics.isError) {
@@ -71,12 +72,12 @@
     </Tabs.List>
     <Tabs.Content value={filter}>
       {#if onselect}
-        <button class={['mt-2 flex w-full flex-col gap-1 rounded-item px-2 py-2.5 text-left active:bg-muted/60', !chat.view.topic && 'bg-muted']} aria-current={!chat.view.topic ? 'page' : undefined} onclick={() => onselect?.()}>
+        <button class={['mt-2 flex w-full flex-col gap-1 rounded-item px-2 py-2.5 text-left active:bg-muted/60', streamActive && 'bg-muted']} aria-current={streamActive ? 'page' : undefined} onclick={() => onselect?.()}>
           <span class="flex w-full items-center gap-1.5"><ChatCircleIcon class="size-3.5 text-muted-foreground"/>
             <span class="min-w-0 flex-1 text-[15px] font-medium text-heading">{$t('botTopics.stream')}</span>
             {#if latest}<time class="text-xs tabular-nums text-muted-foreground" datetime={latest.created_at}>{formatRelativeTime(latest.created_at, $currentLocale)}</time>{/if}
           </span>
-          {#if latest}<span class="w-full truncate pl-5 text-[13.5px] text-muted-foreground">{preview}</span>{/if}
+          {#if preview}<span class="w-full truncate pl-5 text-[13.5px] text-muted-foreground">{preview}</span>{/if}
         </button>
       {/if}
       {#if topics.error}<ErrorToast message={topics.error} retry={() => topics.refetch()} />
@@ -104,10 +105,10 @@
                 {#snippet children(trigger)}
                   {@const summary = topic.latest_reply?.summary ?? topic.root_summary}
                   <div class={['group relative flex flex-col', onselect
-                    ? ['gap-1 rounded-item px-2 py-2.5 active:bg-muted/60', chat.view.topic === topic.id && 'bg-muted']
+                    ? ['gap-1 rounded-item px-2 py-2.5 active:bg-muted/60', chat.view?.topic === topic.id && 'bg-muted']
                     : 'gap-[3px] rounded-item px-3 py-2.5 hover:bg-muted/60 focus-within:bg-muted/60']}>
                     <div class="flex items-center gap-1.5">
-                      <button class={['flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-heading after:absolute after:inset-0', onselect ? 'min-h-0! text-[15px]' : 'text-sm']} aria-current={onselect && chat.view.topic === topic.id ? 'page' : undefined} onclick={() => open(topic.id)}>
+                      <button class={['flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-heading after:absolute after:inset-0', onselect ? 'min-h-0! text-[15px]' : 'text-sm']} aria-current={onselect && chat.view?.topic === topic.id ? 'page' : undefined} onclick={() => open(topic.id)}>
                         <span class={['shrink-0 text-muted-foreground', onselect ? 'w-3.5' : 'w-2.5']}>#</span><span class="truncate">{topic.title}</span>{#if onselect && topic.pinned}<PushPinIcon class="size-3 shrink-0 text-muted-foreground"/>{/if}
                       </button>
                       {#if topic.open_todo_count}
