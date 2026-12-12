@@ -22,18 +22,20 @@
     {#each topics as topic (topic.id)}
       {@const active = topic.id === current}
       <button
-        class={['flex max-w-44 shrink-0 items-center gap-1 rounded-chip border px-2.5 text-13 text-heading shadow-sm',
-          active ? 'border-primary/50 bg-primary/10 font-semibold' : 'border-border bg-card']}
+        class="flex max-w-48 shrink-0 items-center"
         aria-current={active ? 'page' : undefined}
         onclick={() => onselect(topic.id)}
       >
-        <span class={active ? 'text-primary' : 'text-muted-foreground'}>#</span>
-        <span class="truncate">{topic.title}</span>
-        {#if topic.work_status.kind !== 'idle'}
-          <span class="flex text-busy"><TopicActivity {topic} /></span>
-        {:else if topic.open_todo_count > 0}
-          <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-[7px] shrink-0 rounded-full bg-primary"></span>
-        {/if}
+        <span class={['flex h-7 min-w-0 items-center gap-1 rounded-item px-2.5 text-13',
+          active ? 'bg-primary/15 font-semibold text-primary' : 'bg-muted text-heading']}>
+          <span class={active ? undefined : 'text-muted-foreground'}>#</span>
+          <span class="truncate">{topic.title}</span>
+          {#if topic.work_status.kind !== 'idle'}
+            <span class="flex text-busy"><TopicActivity {topic} /></span>
+          {:else if topic.open_todo_count > 0}
+            <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-[7px] shrink-0 rounded-full bg-primary"></span>
+          {/if}
+        </span>
       </button>
     {/each}
   </nav>
