@@ -82,11 +82,55 @@ test("offers the default effort before model options and nothing for effortless 
   expect(effortChoices(undefined)).toEqual([]);
 });
 
-test("maps effort order onto four meter bars", () => {
-  const lit = (index: number, count: number) => meterBars(index, count).filter(Boolean).length;
+test("shows descending Grok Build strengths in catalog order using labels for opaque IDs", async () => {
+  const reasoning_efforts = ["Extra High", "High", "Medium", "Low"].map((name, index) => ({
+    ...effort(String(index)),
+    name,
+  }));
+  vi.mocked(testDevice.api.listAgentClientModels).mockResolvedValue({
+    models: [{ ...models[0], reasoning_efforts }],
+    version: null,
+    fetched_at: Date.now(),
+    default_model: "max",
+  });
+  render(Harness, { model: "max" });
+  await waitFor(() => expect(document.getElementById("picker")).toHaveTextContent("Max"));
+  await fireEvent.click(document.getElementById("picker")!);
+  const rows = within(await screen.findByLabelText("Reasoning effort")).getAllByRole("option");
+  expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+    "Default",
+    "Extra High",
+    "High",
+    "Medium",
+    "Low",
+  ]);
+  expect(rows[0].querySelector("svg")).toBeInTheDocument();
+  expect(rows.map((row) => row.querySelectorAll("i:not(.bg-border)").length)).toEqual([
+    0, 4, 3, 2, 1,
+  ]);
+});
+
+test("maps common effort IDs independently of position and display name", () => {
+  const levels = [
+    ["none", "off", "minimal", "low"],
+    ["medium", "med", "normal", "balanced"],
+    ["high"],
+    ["xhigh", "Extra High", "extra_high", "extra-high", "max", "maximum"],
+  ];
+  levels.forEach((ids, index) => {
+    for (const id of ids) {
+      expect(meterBars({ ...effort(id), name: "High" }, 0, 1), id).toEqual(
+        [0, 1, 2, 3].map((bar) => bar <= index),
+      );
+    }
+  });
+});
+
+test("scales custom efforts by their original position", () => {
+  const lit = (index: number, count: number) =>
+    meterBars(effort("thorough"), index, count).filter(Boolean).length;
   expect([0, 1, 2].map((index) => lit(index, 3))).toEqual([1, 3, 4]);
   expect(lit(0, 1)).toBe(1);
-  expect(meterBars(4, 5)).toHaveLength(4);
 });
 
 test("wraps mobile effort chips into three columns above five choices", () => {

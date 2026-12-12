@@ -1,4 +1,9 @@
-import type { SessionCreationOption, SessionModel, SessionView } from "../../api/types";
+import type {
+  ReasoningEffortOption,
+  SessionCreationOption,
+  SessionModel,
+  SessionView,
+} from "../../api/types";
 
 export function sessionCreationOption(
   session: SessionView,
@@ -42,10 +47,32 @@ export function effortChoices(model: SessionModel | undefined): string[] {
 
 export const meterBarCount = 4;
 
-/** Maps an option's position to lit bars; the scale only reflects option order. */
-export function meterBars(index: number, count: number): boolean[] {
-  const lit = count <= 1 ? 0 : Math.round((index / (count - 1)) * (meterBarCount - 1));
-  return Array.from({ length: meterBarCount }, (_, bar) => bar <= lit);
+const effortStrength = new Map([
+  ["none", 1],
+  ["off", 1],
+  ["minimal", 1],
+  ["low", 1],
+  ["medium", 2],
+  ["med", 2],
+  ["normal", 2],
+  ["balanced", 2],
+  ["high", 3],
+  ["xhigh", 4],
+  ["extrahigh", 4],
+  ["max", 4],
+  ["maximum", 4],
+]);
+
+function strength(value: string) {
+  return effortStrength.get(value.toLowerCase().replace(/[\s_-]+/g, ""));
+}
+
+export function meterBars(option: ReasoningEffortOption, index: number, count: number): boolean[] {
+  const lit =
+    strength(option.id) ??
+    strength(option.name) ??
+    (count <= 1 ? 1 : 1 + Math.round((index / (count - 1)) * (meterBarCount - 1)));
+  return Array.from({ length: meterBarCount }, (_, bar) => bar < lit);
 }
 
 /** Mobile effort chips fit on one row up to five choices, otherwise wrap into three columns. */

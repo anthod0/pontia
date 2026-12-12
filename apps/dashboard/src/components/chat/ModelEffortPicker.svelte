@@ -213,9 +213,9 @@
   {:else if !matchCount && !rows.length}<p role="status" class="px-2 py-3 text-sm text-muted-foreground">{$t('model.empty')}</p>{/if}
 {/snippet}
 
-{#snippet meter(index: number, count: number, active: boolean)}
+{#snippet meter(bars: boolean[], active: boolean)}
   <span aria-hidden="true" class="mt-1 inline-flex h-3 w-[22px] shrink-0 items-end gap-0.5">
-    {#each meterBars(index, count) as lit, bar (bar)}
+    {#each bars as lit, bar (bar)}
       <i class={cn('w-[3px] rounded-item', lit ? (active ? 'bg-primary' : 'bg-muted-foreground') : 'bg-border')} style:height={`${4 + bar * 2.6}px`}></i>
     {/each}
   </span>
@@ -291,7 +291,7 @@
             onpointermove={() => { if (effortHighlight !== choice || column !== 'efforts') { effortHighlight = choice; column = 'efforts' } }}
             onpointerdown={(event) => event.preventDefault()} onclick={() => chooseEffort(activeRow, choice)}>
             {#if option}
-              {@render meter(index - 1, activeChoices.length - 1, isSelected)}
+              {@render meter(meterBars(option, index - 1, activeChoices.length - 1), isSelected)}
             {:else}
               <span class="mt-0.5 inline-flex w-[22px] shrink-0 justify-center text-muted-foreground"><SparkleIcon class="size-[13px]" aria-hidden="true" /></span>
             {/if}
