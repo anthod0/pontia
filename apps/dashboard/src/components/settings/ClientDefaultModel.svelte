@@ -13,10 +13,10 @@
   const id = $props.id()
   let saving = $state(false)
 
-  async function change(model: string) {
+  async function change(model: string, effort?: string | null) {
     saving = true
     try {
-      await setDefaultModel(device, client, model)
+      await setDefaultModel(device, client, model, effort)
     } catch (error) {
       showErrorToast(error)
     } finally {
@@ -30,7 +30,7 @@
     <Item.Title class={cn('text-heading', mobile && 'text-15')}><label for={id}>{$t('clients.defaultModel')}</label></Item.Title>
     <Item.Description class={cn('line-clamp-none text-xs', mobile && 'text-13 leading-[18px]')}>{$t('clients.defaultModelDescription')}</Item.Description>
   </Item.Content>
-  <div class={cn('grid min-w-0 gap-2', mobile ? 'w-full' : 'w-52 max-w-[48%]')}>
+  <div class={cn('grid min-w-0 gap-2', mobile ? 'w-full' : 'w-64 max-w-[48%]')}>
     <ModelEffortPicker {id} {client} onDefaultModelChange={change} disabled={saving} />
   </div>
 </Item.Root>

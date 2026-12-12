@@ -53,8 +53,7 @@
     available?: boolean
     effortUnavailable?: boolean
     allowDefault?: boolean
-    /** Edit the catalog default directly, without selecting a reasoning effort. */
-    onDefaultModelChange?: (model: string) => void
+    onDefaultModelChange?: (model: string, effort?: string | null) => void
     variant?: 'toolbar' | 'form'
     disabled?: boolean
   } = $props()
@@ -74,12 +73,24 @@
   let column = $state<'models' | 'efforts'>('models')
   let effortHighlight = $state('')
 
-  const models = $derived(catalog.data?.models ?? [])
+  const editingDefault = $derived(Boolean(onDefaultModelChange))
+  const native = $derived(editingDefault ? catalog.data?.native_efforts : undefined)
+  const modelOnly = $derived(editingDefault && !Object.keys(native ?? {}).length)
+  const models = $derived.by(() => {
+    const entries = catalog.data?.models ?? []
+    if (!editingDefault) return entries
+    return entries.map((entry) => ({
+      ...entry,
+      default_reasoning_effort: null,
+      reasoning_efforts: entry.reasoning_efforts?.filter((option) => native?.[entry.id]?.choices.includes(option.id)),
+    }))
+  })
   const defaultModel = $derived(models.find((entry) => entry.id === catalog.data?.default_model))
-  const modelOnly = $derived(Boolean(onDefaultModelChange))
-  const triggerDisabled = $derived(disabled || (modelOnly && !models.length))
-  const title = $derived(modelOnly ? $t('clients.defaultModel') : $t('model.pickerTitle'))
-  const modelValue = $derived(modelOnly ? catalog.data?.default_model ?? '' : model)
+  const triggerDisabled = $derived(disabled || (editingDefault && !models.length))
+  const title = $derived(editingDefault ? $t('clients.defaultModel') : $t('model.pickerTitle'))
+  const drafting = $derived(editingDefault && open && !modelOnly && (mobileStack || isMobile.current))
+  const modelValue = $derived(editingDefault && !drafting ? catalog.data?.default_model ?? '' : model)
+  const effortValue = $derived(editingDefault && !drafting ? native?.[modelValue]?.configured ?? '' : effort)
   const current = $derived(modelValue || (allowDefault ? catalog.data?.default_model : '') || '')
   const selected = $derived(models.find((entry) => entry.id === current))
   const selectedEfforts = $derived(selected?.reasoning_efforts ?? [])
@@ -97,10 +108,10 @@
   const sheetChoices = $derived(effortChoices(sheetModel))
   const triggerName = $derived(selected?.name ?? (current || (allowDefault ? $t('model.default') : $t('model.choose'))))
 
-  $effect(() => { if (!modelOnly && !allowDefault && !model && defaultModel) model = defaultModel.id })
+  $effect(() => { if (!editingDefault && !allowDefault && !model && defaultModel) model = defaultModel.id })
   $effect(() => { available = Boolean(selected) })
   $effect(() => { effortUnavailable = savedUnavailable })
-  $effect(() => { if (selected && effort && !savedUnavailable && !selectedEfforts.some((option) => option.id === effort)) effort = '' })
+  $effect(() => { if (!editingDefault && selected && effort && !savedUnavailable && !selectedEfforts.some((option) => option.id === effort)) effort = '' })
 
   function optionName(entry: SessionModel | undefined, value: string): string {
     return entry?.reasoning_efforts?.find((option) => option.id === value)?.name ?? value
@@ -112,6 +123,10 @@
 
   function openChange(next: boolean) {
     if (!next) return
+    if (editingDefault) {
+      model = catalog.data?.default_model ?? ''
+      effort = native?.[model]?.configured ?? ''
+    }
     search = ''
     highlight = selectedRow?.key ?? allRows[0]?.key ?? null
     column = 'models'
@@ -119,10 +134,15 @@
     void catalog.refetch({ cancelRefetch: false })
   }
 
+  function saveDefault(key: string, value?: string) {
+    if (!key || disabled || (key === catalog.data?.default_model && (value ?? '') === (native?.[key]?.configured ?? ''))) return
+    onDefaultModelChange?.(key, modelOnly ? undefined : value || null)
+  }
+
   function chooseModel(row: PickerRow) {
     if (onDefaultModelChange) {
       open = false
-      if (!disabled && row.key !== modelValue) onDefaultModelChange(row.key)
+      saveDefault(row.key, native?.[row.key]?.configured ?? '')
       return
     }
     if (effortChoices(row.model).length) {
@@ -137,6 +157,11 @@
   }
 
   function chooseEffort(row: PickerRow, value: string) {
+    if (editingDefault) {
+      open = false
+      saveDefault(row.key, value)
+      return
+    }
     model = row.key
     effort = value
     open = false
@@ -146,7 +171,7 @@
     if (modelOnly) return chooseModel(row)
     if (row.key === model) return
     model = row.key
-    effort = ''
+    effort = native?.[row.key]?.configured ?? ''
   }
 
   async function revealActive() {
@@ -164,7 +189,7 @@
       void revealActive()
     } else if (event.key === 'ArrowRight' && column === 'models' && activeChoices.length && input.selectionStart === input.value.length) {
       column = 'efforts'
-      effortHighlight = activeRow.key === model && activeChoices.includes(effort) ? effort : ''
+      effortHighlight = editingDefault ? native?.[activeRow.key]?.configured ?? '' : activeRow.key === model && activeChoices.includes(effort) ? effort : ''
     } else if (event.key === 'ArrowLeft' && column === 'efforts') {
       column = 'models'
     } else if (event.key === 'Enter') {
@@ -186,13 +211,13 @@
   {#if variant === 'toolbar'}
     <span class={targetLabelClass}>{triggerName}</span>
     {#if selectedEfforts.length || savedUnavailable}
-      <span class="min-w-0 wrap-anywhere font-normal text-muted-foreground md:shrink-0">· {#if effort}<span class="font-mono text-xs">{optionName(selected, effort)}</span>{:else}{$t('effort.default')}{/if}</span>
+      <span class="min-w-0 wrap-anywhere font-normal text-muted-foreground md:shrink-0">· {#if effortValue}<span class="font-mono text-xs">{optionName(selected, effortValue)}</span>{:else}{$t('effort.default')}{/if}</span>
     {/if}
   {:else}
-    <span class="min-w-0 flex-1 truncate text-left">{modelOnly && disabled ? $t('common.saving') : triggerName}</span>
+    <span class="min-w-0 flex-1 truncate text-left">{editingDefault && disabled ? $t('common.saving') : triggerName}</span>
     {#if selected && !modelOnly}
-      {#if effort}
-        <span class={cn(tagClass, 'bg-selected font-mono text-primary')}>{optionName(selected, effort)}</span>
+      {#if effortValue}
+        <span class={cn(tagClass, 'bg-selected font-mono text-primary')}>{optionName(selected, effortValue)}</span>
       {:else if selectedEfforts.length}
         <span class={cn(tagClass, 'bg-muted text-muted-foreground')}>{$t('effort.default')}{#if selected.default_reasoning_effort}&nbsp;·&nbsp;<span class="font-mono">{optionName(selected, selected.default_reasoning_effort)}</span>{/if}</span>
       {:else}
@@ -257,8 +282,8 @@
                 <span class="block truncate font-mono text-11 text-muted-foreground">{row.model.id}</span>
               {/if}
             </span>
-            {#if isSelected && (choices.length || effort)}
-              <span class={cn(tagClass, 'font-mono', effort ? 'bg-selected text-primary' : 'bg-muted text-muted-foreground')}>{effort ? optionName(row.model, effort) : $t('effort.default')}</span>
+            {#if isSelected && (choices.length || effortValue)}
+              <span class={cn(tagClass, 'font-mono', effortValue ? 'bg-selected text-primary' : 'bg-muted text-muted-foreground')}>{effortValue ? optionName(row.model, effortValue) : $t('effort.default')}</span>
             {/if}
             {#if isSelected}<CheckIcon class="size-3.5 shrink-0 text-primary" aria-hidden="true" />{/if}
             {#if choices.length}<CaretRightIcon class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />{:else if !modelOnly}<span class="w-3 shrink-0"></span>{/if}
@@ -278,12 +303,12 @@
       {#if activeRow}<span class="ml-auto min-w-0 truncate font-medium text-heading">{rowName(activeRow)}</span>{/if}
     </div>
     {#if activeRow && activeChoices.length}
-      {@const activeSelected = activeRow.key === model}
+      {@const activeSelected = activeRow.key === modelValue}
       {@const activeModel = activeRow.model}
       <div role="listbox" aria-label={$t('effort.title')} class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
         {#each activeChoices as choice, index (choice)}
           {@const option = activeModel?.reasoning_efforts?.find((entry) => entry.id === choice)}
-          {@const isSelected = activeSelected && effort === choice}
+          {@const isSelected = activeSelected && effortValue === choice}
           {#if index === 1}<div class="mx-2 my-1 h-px bg-border"></div>{/if}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div role="option" id={`${uid}-effort-${index}`} aria-selected={isSelected} aria-label={option?.name ?? $t('effort.default')} tabindex="-1"
@@ -303,7 +328,7 @@
               {#if option?.description}<span class="mt-px block text-11 leading-snug text-muted-foreground">{option.description}</span>
               {:else if !option}
                 <span class="mt-px block text-11 leading-snug text-muted-foreground">
-                  {#if activeModel?.default_reasoning_effort}{$t('effort.followModel', { value: optionName(activeModel, activeModel.default_reasoning_effort) })}{:else}{$t('effort.clientDefault')}{/if}
+                  {#if activeModel?.default_reasoning_effort}{$t('effort.followModel', { value: optionName(activeModel, activeModel.default_reasoning_effort) })}{:else if editingDefault}{$t('effort.followClient')}{:else}{$t('effort.clientDefault')}{/if}
                 </span>
               {/if}
             </span>
@@ -395,7 +420,7 @@
       </div>
       <p class="mt-2 min-h-4 text-xs text-muted-foreground">
         {#if !effort}
-          {#if sheetModel?.default_reasoning_effort}{$t('effort.followModel', { value: optionName(sheetModel, sheetModel.default_reasoning_effort) })}{:else}{$t('effort.clientDefault')}{/if}
+          {#if sheetModel?.default_reasoning_effort}{$t('effort.followModel', { value: optionName(sheetModel, sheetModel.default_reasoning_effort) })}{:else if editingDefault}{$t('effort.followClient')}{:else}{$t('effort.clientDefault')}{/if}
         {:else}
           {@const option = sheetModel?.reasoning_efforts?.find((entry) => entry.id === effort)}
           {#if option?.description}{option.description}{:else if sheetModel?.default_reasoning_effort}{$t('effort.modelDefaultIs', { value: optionName(sheetModel, sheetModel.default_reasoning_effort) })}{/if}
@@ -407,11 +432,10 @@
         <span class="min-w-0 truncate">{$t('effort.unsupportedNamed', { name: selectedRow ? rowName(selectedRow) : triggerName })}</span>
       </div>
     {/if}
-    <Sheet.Close>
-      {#snippet child({ props })}
-        <Button {...props} size="lg" class="mt-3 h-11 w-full">{$t('common.done')}</Button>
-      {/snippet}
-    </Sheet.Close>
+    <Button type="button" size="lg" class="mt-3 h-11 w-full" onclick={() => {
+      if (editingDefault) saveDefault(model, effort)
+      open = false
+    }}>{$t('common.done')}</Button>
   </div>
 {/snippet}
 
@@ -429,7 +453,7 @@
     <Popover.Trigger {id} type="button" data-size="default" data-placeholder={selected || current ? undefined : ''} aria-invalid={savedUnavailable || undefined} class={triggerClass} disabled={triggerDisabled}>
       {@render triggerContent()}
     </Popover.Trigger>
-    <Popover.Content side={variant === 'toolbar' ? 'top' : 'bottom'} align={modelOnly ? 'end' : 'start'} sideOffset={6} aria-label={title}
+    <Popover.Content side={variant === 'toolbar' ? 'top' : 'bottom'} align={editingDefault ? 'end' : 'start'} sideOffset={6} aria-label={title}
       class={cn('grid gap-0 overflow-hidden p-0',
         modelOnly
           ? 'max-h-[min(23.25rem,var(--bits-popover-content-available-height))] w-[min(20rem,calc(100vw-2rem))] grid-cols-1'
@@ -445,6 +469,6 @@
     <ErrorToast message={catalog.error} />
     <Button type="button" variant="outline" disabled={catalog.isFetching} onclick={() => void catalog.refetch()}>{$t('common.retry')}</Button>
   {:else if !catalog.data?.models.length}<p role="status" class="text-sm text-muted-foreground">{$t('model.empty')}</p>
-  {:else if model && !selected}<p role="status" class="text-sm text-muted-foreground">{$t('bots.modelUnavailable')}</p>{/if}
+  {:else if !editingDefault && model && !selected}<p role="status" class="text-sm text-muted-foreground">{$t('bots.modelUnavailable')}</p>{/if}
   {#if savedUnavailable}<p role="alert" class="text-sm text-destructive">{$t('effort.unavailable')}</p>{/if}
 {/if}

@@ -1,6 +1,6 @@
 use crate::runtime::{CodexRuntime, CodexServerTarget};
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext,
+    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -48,15 +48,49 @@ impl ClientConfiguration for CodexConfiguration {
         true
     }
 
+    fn native_efforts<'a>(
+        &'a self,
+        _: &'a str,
+        models: &'a [pontia_agent_control::sessions::SessionModel],
+        directory: &'a std::path::Path,
+    ) -> ClientOperation<'a, model_settings::NativeEfforts> {
+        Box::pin(async move {
+            let runtime = CodexRuntime::ensure(directory, CodexServerTarget::User).await?;
+            let value = match std::fs::read_to_string(runtime.codex_home().join("config.toml")) {
+                Ok(text) => toml::from_str::<toml::Table>(&text)
+                    .map_err(|_| Error::Domain("Invalid Codex configuration".into()))?
+                    .get("model_reasoning_effort")
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_owned),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e.into()),
+            };
+            Ok(model_settings::native_efforts(
+                models,
+                |_| value.clone(),
+                |_| true,
+            ))
+        })
+    }
+
     fn set_default_model<'a>(
         &'a self,
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
+        effort: Option<&'a str>,
         home: &'a std::path::Path,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             let runtime = CodexRuntime::ensure(home, CodexServerTarget::User).await?;
-            let response = write_config(&runtime, "model", &model.id).await?;
+            let edits = json!([
+                {"keyPath":"model","value":model.id,"mergeStrategy":"replace"},
+                {"keyPath":"model_reasoning_effort","value":effort,"mergeStrategy":"replace"}
+            ]);
+            let response = runtime
+                .connection()
+                .await?
+                .call("config/batchWrite", json!({"edits": edits}))
+                .await?;
             match response["status"].as_str() {
                 Some("ok" | "okOverridden") => Ok(()),
                 _ => Err(Error::Domain(

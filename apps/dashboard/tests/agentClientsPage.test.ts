@@ -1217,6 +1217,7 @@ test("changes the native default and hides the control for custom peers", async 
     version: null,
     fetched_at: Date.now(),
     default_model: "one/a",
+    native_efforts: {},
     models: [
       { id: "one/a", name: "First" },
       { id: "two/b", name: "Second", reasoning_efforts: [{ id: "high", name: "High" }] },
@@ -1241,6 +1242,7 @@ test("changes the native default and hides the control for custom peers", async 
   expect(api.setAgentClientDefaultModel).toHaveBeenCalledWith(
     expect.objectContaining({ client_type: "pi" }),
     "two/b",
+    undefined,
   );
   pending.resolve({ ...catalog, default_model: "two/b" });
   await waitFor(() => expect(picker).toHaveTextContent("Second"));
@@ -1252,4 +1254,44 @@ test("changes the native default and hides the control for custom peers", async 
   expect(picker).toBeEnabled();
   await user.click(within(nav()).getByRole("button", { name: /custom/ }));
   expect(screen.queryByText("Default model")).toBeNull();
+});
+
+test("saves and clears only persistent effort options independently of the probed default", async () => {
+  const user = userEvent.setup();
+  const catalog = (configured: string | null) => ({
+    version: null,
+    fetched_at: Date.now(),
+    default_model: "one",
+    models: [
+      {
+        id: "one",
+        name: "First",
+        default_reasoning_effort: "high",
+        reasoning_efforts: ["low", "high", "max"].map((id) => ({ id, name: id })),
+      },
+    ],
+    native_efforts: { one: { configured, choices: ["low", "high"] } },
+  });
+  api.listAgentClients.mockResolvedValue([pi]);
+  api.listAgentClientModels.mockResolvedValue(catalog(null));
+  api.setAgentClientDefaultModel
+    .mockResolvedValueOnce(catalog("high"))
+    .mockResolvedValueOnce(catalog(null));
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: /^pi/ }));
+  const picker = await screen.findByRole("button", { name: "Default model" });
+  await waitFor(() => expect(picker).toHaveTextContent("First"));
+  await fireEvent.click(picker);
+  const choices = await screen.findByRole("listbox", { name: "Reasoning effort" });
+  expect(within(choices).queryByRole("option", { name: "max" })).toBeNull();
+  expect(within(choices).getByRole("option", { selected: true })).toHaveTextContent(
+    "Use the client default",
+  );
+  await fireEvent.click(within(choices).getByRole("option", { name: "high" }));
+  await waitFor(() => expect(picker).toHaveTextContent("high"));
+  expect(api.setAgentClientDefaultModel).toHaveBeenCalledWith(expect.anything(), "one", "high");
+  await fireEvent.click(picker);
+  await fireEvent.click(await screen.findByRole("option", { name: "Default" }));
+  await waitFor(() => expect(picker).not.toHaveTextContent("high"));
+  expect(api.setAgentClientDefaultModel).toHaveBeenLastCalledWith(expect.anything(), "one", null);
 });

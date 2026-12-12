@@ -129,13 +129,20 @@ impl Fixture {
                 }
                 let thread = json!({"id":"thread-one","name":server_thread_name.lock().await.clone(),"cwd":cwd,"canAcceptDirectInput":true,"status":{"type":if unloaded { "notLoaded" } else { "idle" }}});
                 let result = match method.as_str() {
-                    "config/value/write" => {
+                    "config/batchWrite" => {
+                        let edits = &request["params"]["edits"];
                         assert_eq!(
-                            request["params"],
+                            edits[0],
                             json!({"keyPath":"model","value":"model-one","mergeStrategy":"replace"})
                         );
-                        server_configuration.lock().await["model"] =
-                            request["params"]["value"].clone();
+                        assert_eq!(edits[1]["keyPath"], "model_reasoning_effort");
+                        server_configuration.lock().await["model"] = edits[0]["value"].clone();
+                        let text = match edits[1]["value"].as_str() {
+                            Some("high") => "model_reasoning_effort = 'high'",
+                            None => "",
+                            _ => panic!("invalid effort"),
+                        };
+                        std::fs::write(codex_home.join("config.toml"), text).unwrap();
                         json!({"status":"ok"})
                     }
                     "config/read" => {
@@ -190,7 +197,7 @@ impl Fixture {
                         json!({})
                     }
                     "model/list" => {
-                        json!({"data":[{"model":"model-one","displayName":"Model One","description":"test","hidden":false,"isDefault":true,"supportedReasoningEfforts":[]}],"nextCursor":null})
+                        json!({"data":[{"model":"model-one","displayName":"Model One","description":"test","hidden":false,"isDefault":true,"defaultReasoningEffort":"high","supportedReasoningEfforts":[{"reasoningEffort":"high","description":"High"}]}],"nextCursor":null})
                     }
                     "thread/archive" => {
                         materialized = true;
@@ -1549,10 +1556,27 @@ async fn client_catalog_reports_native_default_and_configuration_override() {
     assert_eq!(catalog.default_model.as_deref(), Some("configured-model"));
     assert_eq!(catalog.models[0].id, "model-one");
     let saved = service
-        .set_default_model("codex", "default", "model-one", fixture.root.path())
+        .set_default_model("codex", "default", "model-one", None, fixture.root.path())
         .await
         .unwrap();
     assert_eq!(saved.catalog.default_model.as_deref(), Some("model-one"));
+    assert_eq!(saved.native_efforts["model-one"].configured, None);
+    for value in [Some("high"), None] {
+        let saved = service
+            .set_default_model(
+                "codex",
+                "default",
+                "model-one",
+                Some(value),
+                fixture.root.path(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            saved.native_efforts["model-one"].configured.as_deref(),
+            value
+        );
+    }
     fixture.shutdown().await;
 }
 

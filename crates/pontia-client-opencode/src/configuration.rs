@@ -40,6 +40,7 @@ macro_rules! configuration {
                 &'a self,
                 _: &'a str,
                 model: &'a pontia_agent_control::sessions::SessionModel,
+                _effort: Option<&'a str>,
                 _: &'a std::path::Path,
             ) -> ClientOperation<'a, ()> {
                 Box::pin(async move {

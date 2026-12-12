@@ -1,6 +1,6 @@
 use crate::{AcpAgentDefinition, AcpAgents, AcpLaunch};
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext,
+    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -58,14 +58,28 @@ impl ClientConfiguration for AcpConfiguration {
         true
     }
 
+    fn native_efforts<'a>(
+        &'a self,
+        key: &'a str,
+        models: &'a [pontia_agent_control::sessions::SessionModel],
+        directory: &'a std::path::Path,
+    ) -> ClientOperation<'a, model_settings::NativeEfforts> {
+        Box::pin(async move {
+            crate::models::settings::read(key, &self.definition(key)?.launch, models, directory)
+                .await
+        })
+    }
+
     fn set_default_model<'a>(
         &'a self,
         key: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
+        effort: Option<&'a str>,
         home: &'a std::path::Path,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            crate::models::settings::write(key, &self.definition(key)?.launch, model, home).await
+            crate::models::settings::write(key, &self.definition(key)?.launch, model, effort, home)
+                .await
         })
     }
 

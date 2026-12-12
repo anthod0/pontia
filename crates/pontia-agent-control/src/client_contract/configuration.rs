@@ -29,10 +29,20 @@ pub trait ClientConfiguration: Send + Sync {
         false
     }
 
+    fn native_efforts<'a>(
+        &'a self,
+        _key: &'a str,
+        _models: &'a [crate::sessions::SessionModel],
+        _directory: &'a std::path::Path,
+    ) -> super::ClientOperation<'a, super::model_settings::NativeEfforts> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
     fn set_default_model<'a>(
         &'a self,
         _: &'a str,
         _model: &'a crate::sessions::SessionModel,
+        _effort: Option<&'a str>,
         _: &'a std::path::Path,
     ) -> super::ClientOperation<'a, ()> {
         Box::pin(async move {

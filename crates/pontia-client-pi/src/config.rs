@@ -1,5 +1,5 @@
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext,
+    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -29,10 +29,32 @@ impl ClientConfiguration for PiConfiguration {
         true
     }
 
+    fn native_efforts<'a>(
+        &'a self,
+        _: &'a str,
+        models: &'a [pontia_agent_control::sessions::SessionModel],
+        _: &'a std::path::Path,
+    ) -> ClientOperation<'a, model_settings::NativeEfforts> {
+        Box::pin(async move {
+            let root = std::env::var_os("PI_CODING_AGENT_DIR")
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::home_dir().map(|home| home.join(".pi/agent")))
+                .ok_or_else(|| Error::Domain("Cannot locate Pi settings".into()))?;
+            let value =
+                model_settings::read_string(&root.join("settings.json"), "defaultThinkingLevel")?;
+            Ok(model_settings::native_efforts(
+                models,
+                |_| value.clone(),
+                |_| true,
+            ))
+        })
+    }
+
     fn set_default_model<'a>(
         &'a self,
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
+        effort: Option<&'a str>,
         home: &'a std::path::Path,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
@@ -56,6 +78,7 @@ impl ClientConfiguration for PiConfiguration {
                 .arg(extension.path())
                 .env("PONTIA_PI_PROVIDER", provider)
                 .env("PONTIA_PI_MODEL", id)
+                .env("PONTIA_PI_EFFORT", effort.unwrap_or_default())
                 .kill_on_drop(true);
             let output = tokio::time::timeout(std::time::Duration::from_secs(30), command.output())
                 .await

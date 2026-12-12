@@ -21,7 +21,7 @@ pub async fn seed_model_catalog(pool: &sqlx::SqlitePool, client: &str, key: &str
         .iter()
         .map(|id| json!({"id":id,"name":id,"description":""}))
         .collect();
-    let catalog = json!({"models":models,"fetched_at":1});
+    let catalog = json!({"models":models,"native_efforts":{},"fetched_at":1});
     pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
         pool.clone(),
     )

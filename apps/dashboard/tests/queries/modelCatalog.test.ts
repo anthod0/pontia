@@ -5,6 +5,7 @@ import { testDevice } from "../deviceFixture";
 
 const client = { client_type: "acp", client_key: "grok", version: "1" };
 const entry = {
+  native_efforts: {},
   version: "1",
   fetched_at: Date.now(),
   default_model: "first",

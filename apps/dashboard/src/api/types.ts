@@ -1141,6 +1141,7 @@ export interface SessionModel {
 }
 
 export interface AgentClientModels {
+  native_efforts?: Record<string, { configured: string | null; choices: string[] }>;
   version: string | null;
   fetched_at: number;
   models: SessionModel[];

@@ -648,6 +648,7 @@
   "common.exit": "終了",
   "effort.unavailable": "保存した推論レベルは利用できません。別の値を選んでください。",
   "effort.title": "推論レベル",
+  "effort.followClient": "クライアントの既定値に従う",
   "effort.clientDefault": "クライアントの既定値",
   "effort.default": "既定値",
   "effort.short": "レベル",

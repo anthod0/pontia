@@ -127,6 +127,7 @@ pub struct AgentClientModels {
 pub struct CachedModelCatalog {
     #[serde(flatten)]
     pub catalog: AgentClientModels,
+    pub native_efforts: crate::client_contract::model_settings::NativeEfforts,
     pub version: Option<String>,
     pub fetched_at: i64,
 }
@@ -494,6 +495,7 @@ impl AgentClientService {
         client: &str,
         key: &str,
         id: &str,
+        requested: Option<Option<&str>>,
         home: &Path,
     ) -> Result<CachedModelCatalog> {
         let catalog = self.model_catalog(client, key, home, true).await?;
@@ -505,8 +507,24 @@ impl AgentClientService {
             .ok_or_else(|| {
                 Error::Domain(format!("Model {id} is unavailable for {client}/{key}"))
             })?;
+        let native = catalog.native_efforts.get(id);
+        let effort = match requested {
+            None => native.and_then(|entry| entry.configured.as_deref()),
+            Some(None) => None,
+            Some(Some(value))
+                if native
+                    .is_some_and(|entry| entry.choices.iter().any(|choice| choice == value)) =>
+            {
+                Some(value)
+            }
+            Some(Some(value)) => {
+                return Err(Error::Domain(format!(
+                    "Cannot persist reasoning effort {value} for {id}"
+                )));
+            }
+        };
         self.configuration(client)?
-            .set_default_model(key, model, home)
+            .set_default_model(key, model, effort, home)
             .await?;
         self.repository.clear_model_catalog(client, key).await?;
         self.model_catalog(client, key, home, false).await
@@ -533,8 +551,14 @@ impl AgentClientService {
             .and_then(|row| row.version);
         let fetched_at =
             (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
+        let catalog = self.list_models(client, key, directory).await?;
+        let native_efforts = self
+            .configuration(client)?
+            .native_efforts(key, &catalog.models, directory)
+            .await?;
         let entry = CachedModelCatalog {
-            catalog: self.list_models(client, key, directory).await?,
+            catalog,
+            native_efforts,
             version,
             fetched_at,
         };

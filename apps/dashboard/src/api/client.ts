@@ -131,10 +131,11 @@ export function createApi(device: DeviceRuntime) {
   function setAgentClientDefaultModel(
     client: AgentClientView,
     model: string,
+    reasoning_effort?: string | null,
   ): Promise<AgentClientModels> {
     return request(`${agentClientPath(client)}/default-model`, {
       method: "PUT",
-      body: { model },
+      body: { model, reasoning_effort },
       mutating: true,
       idempotency: false,
       retryNetworkErrors: false,

@@ -417,19 +417,35 @@ function findProfile(device: MockDevice, profileId: string) {
 
 function clientCatalog(device: MockDevice, type: string, key: string) {
   const client = findAgentClient(device, type, key);
+  const supported =
+    ["pi", "codex", "claude-agent"].includes(type) ||
+    (type === "acp" && ["kiro", "grok"].includes(key));
+  const choices =
+    type === "pi" ? ["off", "low", "medium", "high"] : ["low", "medium", "high", "xhigh"];
+  const models = [...device.data.models, ...(device.data.clientModels[type] ?? [])].map(
+    (model) => ({
+      ...model,
+      reasoning_efforts: choices.map((id) => ({ id, name: id, description: "" })),
+      default_reasoning_effort: "medium",
+    }),
+  );
   return {
     version: client.version,
     fetched_at: Date.now(),
-    models: [...device.data.models, ...(device.data.clientModels[type] ?? [])].map(
-      (model, index) => ({
-        ...model,
-        reasoning_efforts:
-          type === "pi"
-            ? ["off", "low", "medium", "high"].map((id) => ({ id, name: id, description: "" }))
-            : [],
-        default_reasoning_effort: type === "pi" && index === 0 ? "medium" : null,
-      }),
-    ),
+    models,
+    native_efforts: supported
+      ? Object.fromEntries(
+          models.map(({ id }) => [
+            id,
+            {
+              choices,
+              configured:
+                device.data.defaultEfforts[key === "kiro" ? client.id + "/" + id : client.id] ??
+                null,
+            },
+          ]),
+        )
+      : {},
     default_model: device.data.defaultModels[client.id] ?? device.data.models[0]?.id ?? null,
   };
 }
@@ -751,6 +767,10 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       )
         throw new HttpError(400, "invalid_request", "Unknown model");
       device.data.defaultModels[client.id] = body.model;
+      if (typeof body.reasoning_effort === "string" || body.reasoning_effort === null) {
+        device.data.defaultEfforts[key === "kiro" ? client.id + "/" + body.model : client.id] =
+          body.reasoning_effort;
+      }
       return clientCatalog(device, type, key);
     },
   ],

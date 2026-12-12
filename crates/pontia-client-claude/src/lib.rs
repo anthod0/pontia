@@ -106,16 +106,34 @@ impl ClientConfiguration for Configuration {
         true
     }
 
+    fn native_efforts<'a>(
+        &'a self,
+        _: &'a str,
+        models: &'a [pontia_agent_control::sessions::SessionModel],
+        _: &'a std::path::Path,
+    ) -> ClientOperation<'a, model_settings::NativeEfforts> {
+        Box::pin(async move {
+            let value = model_settings::read_string(&models::settings_path()?, "effortLevel")?;
+            Ok(model_settings::native_efforts(
+                models,
+                |_| value.clone(),
+                |id| matches!(id, "low" | "medium" | "high" | "xhigh"),
+            ))
+        })
+    }
+
     fn set_default_model<'a>(
         &'a self,
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
+        effort: Option<&'a str>,
         _: &'a std::path::Path,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            pontia_agent_control::client_contract::model_settings::write_json(
+            model_settings::write_settings(
                 &models::settings_path()?,
                 &model.id,
+                Some(("effortLevel", effort)),
             )
         })
     }

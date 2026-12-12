@@ -2,6 +2,40 @@ use jsonc_parser::cst::CstRootNode;
 use pontia_core::{Error, Result, private_fs};
 use std::{fs, path::Path};
 
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct NativeEffort {
+    pub configured: Option<String>,
+    pub choices: Vec<String>,
+}
+
+pub type NativeEfforts = std::collections::BTreeMap<String, NativeEffort>;
+
+pub fn native_efforts(
+    models: &[crate::sessions::SessionModel],
+    configured: impl Fn(&str) -> Option<String>,
+    persistent: impl Fn(&str) -> bool,
+) -> NativeEfforts {
+    models
+        .iter()
+        .map(|model| {
+            let choices: Vec<_> = model
+                .reasoning_efforts
+                .iter()
+                .filter(|option| persistent(&option.id))
+                .map(|option| option.id.clone())
+                .collect();
+            let configured = configured(&model.id).filter(|value| choices.contains(value));
+            (
+                model.id.clone(),
+                NativeEffort {
+                    configured,
+                    choices,
+                },
+            )
+        })
+        .collect()
+}
+
 fn document(path: &Path) -> Result<CstRootNode> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -13,23 +47,40 @@ fn document(path: &Path) -> Result<CstRootNode> {
 }
 
 pub fn read_json(path: &Path) -> Result<Option<String>> {
+    read_string(path, "model")
+}
+
+pub fn read_string(path: &Path, key: &str) -> Result<Option<String>> {
     Ok(document(path)?
         .object_value()
-        .and_then(|o| o.get("model"))
+        .and_then(|o| o.get(key))
         .and_then(|p| p.value())
         .and_then(|v| v.as_string_lit())
         .and_then(|s| s.decoded_value().ok()))
 }
 
 pub fn write_json(path: &Path, model: &str) -> Result<()> {
+    write_settings(path, model, None)
+}
+
+pub fn write_settings(
+    path: &Path,
+    model: &str,
+    effort: Option<(&str, Option<&str>)>,
+) -> Result<()> {
     let root = document(path)?;
     let object = root
         .object_value_or_create()
         .ok_or_else(|| Error::Domain(format!("Expected an object in {}", path.display())))?;
-    if let Some(prop) = object.get("model") {
-        prop.set_value(model.into())
-    } else {
-        object.append("model", model.into());
+    for (key, value) in std::iter::once(("model", Some(model))).chain(effort) {
+        match (object.get(key), value) {
+            (Some(prop), Some(value)) => prop.set_value(value.into()),
+            (None, Some(value)) => {
+                object.append(key, value.into());
+            }
+            (Some(prop), None) => prop.remove(),
+            (None, None) => {}
+        }
     }
     private_fs::atomic_write(path, root.to_string().as_bytes()).map_err(Error::Domain)
 }

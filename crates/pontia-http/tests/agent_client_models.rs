@@ -33,6 +33,7 @@ async fn fixture_with_state(
         )
         .unwrap(),
     );
+    env.set("PI_CODING_AGENT_DIR", root.path().into());
     let script = root.path().join("pi");
     std::fs::write(
         &script,
@@ -47,6 +48,8 @@ if '--extension' in sys.argv:
     assert '--no-session' in sys.argv and '--no-extensions' in sys.argv
     assert 'setDefaultModelAndProvider' in Path(sys.argv[-1]).read_text()
     Path('default.json').write_text(json.dumps(dict(provider=os.environ['PONTIA_PI_PROVIDER'], id=os.environ['PONTIA_PI_MODEL'], name='Chosen')))
+    effort = os.environ["PONTIA_PI_EFFORT"]
+    Path("settings.json").write_text(json.dumps(dict(defaultThinkingLevel=effort) if effort else dict()))
     print("pontia-model-saved")
     sys.exit(0)
 assert sys.argv[1:] == ['--mode', 'rpc', '--no-session']
@@ -333,23 +336,40 @@ mod bot_profiles;
 #[tokio::test]
 async fn default_model_write_validates_selection_and_refreshes_cached_catalog() {
     let (app, db, root, _env) = fixture(json!({"success":true,"data":{"models":[
-        {"provider":"one","id":"group/model","name":"Chosen"}
+        {"provider":"one","id":"group/model","name":"Chosen","reasoning":true},{"provider":"one","id":"plain","name":"Plain"}
     ]}}))
     .await;
-    let put = |model: &str| {
+    let put = |body: Value| {
         app.clone().oneshot(
             Request::builder()
                 .method("PUT")
                 .uri("/api/v1/agent-clients/pi/default/default-model")
                 .header("Authorization", "Bearer test-token")
                 .header("Content-Type", "application/json")
-                .body(Body::from(json!({"model":model}).to_string()))
+                .body(Body::from(body.to_string()))
                 .unwrap(),
         )
     };
-    assert!(put("unknown").await.unwrap().status().is_client_error());
+    assert!(
+        put(json!({"model":"unknown"}))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
     assert!(!root.path().join("default.json").exists());
-    let response = put("one/group/model").await.unwrap();
+    let model = "one/group/model";
+    assert!(
+        put(json!({"model":model,"reasoning_effort":"max"}))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
+    assert!(!root.path().join("default.json").exists());
+    let response = put(json!({"model":model,"reasoning_effort":"high"}))
+        .await
+        .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
@@ -357,6 +377,25 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
     assert_eq!(body["data"]["default_model"], "one/group/model");
     let (_, cached) = models_request(&app, "pi/default", true, "?prefer_cache=true").await;
     assert_eq!(cached["data"], body["data"]);
+    assert_eq!(
+        cached["data"]["native_efforts"][model]["configured"],
+        "high"
+    );
+    for (payload, expected) in [
+        (json!({"model":model}), json!("high")),
+        (json!({"model":model,"reasoning_effort":null}), Value::Null),
+        (
+            json!({"model":model,"reasoning_effort":"low"}),
+            json!("low"),
+        ),
+        (json!({"model":"one/plain"}), Value::Null),
+    ] {
+        assert!(put(payload).await.unwrap().status().is_success());
+        let settings: Value =
+            serde_json::from_slice(&std::fs::read(root.path().join("settings.json")).unwrap())
+                .unwrap();
+        assert_eq!(settings["defaultThinkingLevel"], expected);
+    }
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
         .fetch_one(&db)
         .await
@@ -375,7 +414,14 @@ async fn json_clients_update_only_their_user_settings() {
         name: "Chosen".into(),
         description: String::new(),
         default_reasoning_effort: None,
-        reasoning_efforts: vec![],
+        reasoning_efforts: ["low", "medium", "high", "xhigh", "max"]
+            .into_iter()
+            .map(|id| pontia_agent_control::sessions::ReasoningEffortOption {
+                id: id.into(),
+                name: id.into(),
+                description: String::new(),
+            })
+            .collect(),
     };
     for (client, relative) in [
         (pontia_client_claude::registration(), "claude/settings.json"),
@@ -387,10 +433,24 @@ async fn json_clients_update_only_their_user_settings() {
         let path = root.path().join(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, r#"{"keep":true,"model":"old"}"#).unwrap();
-        client
-            .configuration
-            .unwrap()
-            .set_default_model("default", &model, root.path())
+        let config = client.configuration.unwrap();
+        if relative.starts_with("claude") {
+            config
+                .set_default_model("default", &model, Some("xhigh"), root.path())
+                .await
+                .unwrap();
+            let efforts = config
+                .native_efforts("default", std::slice::from_ref(&model), root.path())
+                .await
+                .unwrap();
+            assert_eq!(efforts["chosen"].configured.as_deref(), Some("xhigh"));
+            assert_eq!(
+                efforts["chosen"].choices,
+                ["low", "medium", "high", "xhigh"]
+            );
+        }
+        config
+            .set_default_model("default", &model, None, root.path())
             .await
             .unwrap();
         let result: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();

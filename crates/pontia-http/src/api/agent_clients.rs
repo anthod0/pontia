@@ -71,6 +71,15 @@ pub async fn get_agent_client_quota(
 #[derive(serde::Deserialize)]
 pub struct DefaultModelRequest {
     model: String,
+    // Missing keeps a compatible override. Explicit null restores the client default.
+    #[serde(default, deserialize_with = "deserialize_effort")]
+    reasoning_effort: Option<Option<String>>,
+}
+
+fn deserialize_effort<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    serde::Deserialize::deserialize(d).map(Some)
 }
 
 pub async fn set_agent_client_default_model(
@@ -80,7 +89,13 @@ pub async fn set_agent_client_default_model(
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let catalog = state
         .agent_clients()
-        .set_default_model(&client, &key, &request.model, state.pontia_home())
+        .set_default_model(
+            &client,
+            &key,
+            &request.model,
+            request.reasoning_effort.as_ref().map(|v| v.as_deref()),
+            state.pontia_home(),
+        )
         .await?;
     Ok(ok(json!(catalog)))
 }

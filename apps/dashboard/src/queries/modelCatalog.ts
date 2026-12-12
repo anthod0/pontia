@@ -13,9 +13,10 @@ export async function setDefaultModel(
   device: DeviceRuntime,
   client: AgentClientView,
   model: string,
+  effort?: string | null,
 ) {
   const { client_type, client_key } = client;
-  const entry = await device.api.setAgentClientDefaultModel(client, model);
+  const entry = await device.api.setAgentClientDefaultModel(client, model, effort);
   const queryKey = ["agent-client-models", client_type, client_key];
   await device.queryClient.cancelQueries({ queryKey });
   writeStored(
@@ -37,7 +38,12 @@ export function modelCatalogQuery(
     return (
       readStoredWith(storageKey, (saved) => {
         const entry = JSON.parse(saved);
-        if (Array.isArray(entry?.models) && typeof entry.fetched_at === "number") return entry;
+        if (
+          entry?.native_efforts &&
+          Array.isArray(entry.models) &&
+          typeof entry.fetched_at === "number"
+        )
+          return entry;
       }) ?? undefined
     );
   }
