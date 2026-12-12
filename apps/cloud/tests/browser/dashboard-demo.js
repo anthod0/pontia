@@ -59,6 +59,15 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
   }
 
   await content("Messages").waitFor();
+  const toggle = frame.locator(".fullscreen-toggle");
+  const covered = await toggle.evaluate((button) => {
+    const header = document.querySelector(".site-header-bar");
+    const y = header.getBoundingClientRect().height / 2;
+    const rect = button.getBoundingClientRect();
+    window.scrollBy({ top: rect.top + rect.height / 2 - y, behavior: "instant" });
+    return header.contains(document.elementFromPoint(rect.left + rect.width / 2, y));
+  });
+  if (!covered) throw new Error("Fullscreen button appeared above the sticky header");
   await frame.scrollIntoViewIfNeeded();
   async function wheelOverFeed() {
     await feed.hover();
@@ -163,6 +172,8 @@ async function verifyDashboardDemo(page, capture = async () => {}) {
 
   const fullscreen = frame.getByRole("button", { name: "View Dashboard demo fullscreen" });
   await fullscreen.click();
+  if (!(await frame.evaluate((node) => node.contains(document.elementFromPoint(20, 20)))))
+    throw new Error("Fullscreen demo did not cover the sticky header");
   await checkWindowFocus();
   const marked = content("Messages").locator("article").first();
   const labels = await marked.getByRole("button").allTextContents();
