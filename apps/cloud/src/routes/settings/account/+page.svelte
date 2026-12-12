@@ -7,6 +7,7 @@
   import { authError } from "$lib/auth-errors";
   import { m } from "$lib/paraglide/messages";
   import { getLocale, localizeHref } from "$lib/paraglide/runtime";
+  import ArrowUpRightIcon from "phosphor-svelte/lib/ArrowUpRightIcon";
   import type { ActionData, PageData } from "./$types";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -23,7 +24,12 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<h1>{m.settings_account()}</h1>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <h1 class="mb-0!">{m.settings_account()}</h1>
+  <Button href="https://app.pontia.dev" size="lg">
+    {m.open_dashboard()} <ArrowUpRightIcon aria-hidden="true" />
+  </Button>
+</div>
 <p>{m.account_intro()}</p>
 {#if message}<Alert variant="destructive" class="my-4">{message}</Alert>{/if}
 
