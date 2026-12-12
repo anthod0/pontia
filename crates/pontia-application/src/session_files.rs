@@ -112,7 +112,7 @@ fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) 
         if requested != relative {
             return true;
         }
-        if crate::uploads::is_upload_file(relative) {
+        if crate::uploads::is_completed_upload_file(&canonical_home, relative) {
             return !resolved.is_file();
         }
     }
@@ -121,6 +121,18 @@ fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) 
         && parts.next().is_some()
         && parts.next() == Some("AGENTS.md".as_ref())
         && parts.next().is_none())
+}
+
+fn sensitive_env_file(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        name == ".env"
+            || (name.starts_with(".env.")
+                && !matches!(
+                    name.as_str(),
+                    ".env.example" | ".env.sample" | ".env.template"
+                ))
+    })
 }
 
 fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
@@ -149,6 +161,26 @@ fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
                 ".azure",
                 ".config/gcloud",
                 ".config/gh",
+                ".claude/.credentials.json",
+                ".claude.json",
+                ".claude/settings.json",
+                ".claude/settings.local.json",
+                ".codex/auth.json",
+                ".codex/config.toml",
+                ".pi/agent/auth.json",
+                ".pi/agent/models.json",
+                ".local/share/opencode/auth.json",
+                ".config/opencode/opencode.json",
+                ".config/opencode/opencode.jsonc",
+                ".gemini/settings.json",
+                ".gemini/oauth_creds.json",
+                ".cargo/credentials.toml",
+                ".cargo/credentials",
+                ".config/git/credentials",
+                ".config/glab-cli/config.yml",
+                ".pgpass",
+                ".my.cnf",
+                ".terraform.d/credentials.tfrc.json",
                 ".npmrc",
                 ".netrc",
                 ".pypirc",
@@ -223,7 +255,11 @@ fn resolve_content(
         std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
         _ => content_io_error(error),
     })?;
-    if protected_pontia_path(path, &resolved, pontia_home) || sensitive_path(&resolved, home) {
+    if sensitive_env_file(path)
+        || sensitive_env_file(&resolved)
+        || protected_pontia_path(path, &resolved, pontia_home)
+        || sensitive_path(&resolved, home)
+    {
         return Err(FileContentError::Forbidden);
     }
     Ok(resolved)
@@ -334,6 +370,26 @@ mod tests {
             ".config/gcloud/token",
             ".config/gh/hosts.yml",
             "Library/Keychains/login.keychain-db",
+            ".claude/.credentials.json",
+            ".claude.json",
+            ".claude/settings.json",
+            ".claude/settings.local.json",
+            ".codex/auth.json",
+            ".codex/config.toml",
+            ".pi/agent/auth.json",
+            ".pi/agent/models.json",
+            ".local/share/opencode/auth.json",
+            ".config/opencode/opencode.json",
+            ".config/opencode/opencode.jsonc",
+            ".gemini/settings.json",
+            ".gemini/oauth_creds.json",
+            ".cargo/credentials.toml",
+            ".cargo/credentials",
+            ".config/git/credentials",
+            ".config/glab-cli/config.yml",
+            ".pgpass",
+            ".my.cnf",
+            ".terraform.d/credentials.tfrc.json",
             ".npmrc",
             ".netrc",
             ".pypirc",
@@ -361,6 +417,48 @@ mod tests {
             let mut bytes = Vec::new();
             preview.file.read_to_end(&mut bytes).unwrap();
             assert_eq!(bytes, b"preview");
+        }
+    }
+
+    #[test]
+    fn protects_env_files_and_allows_examples_without_a_home_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = root.path().join("runtime");
+        for name in [
+            ".env",
+            ".env.local",
+            ".env.production.local",
+            ".ENV",
+            ".env.sample.local",
+        ] {
+            let path = root.path().join(name);
+            fs::write(&path, "secret").unwrap();
+            assert!(
+                matches!(
+                    read_content(&path, &runtime, None),
+                    Err(FileContentError::Forbidden)
+                ),
+                "{name}"
+            );
+        }
+        for name in [
+            ".env.example",
+            ".env.sample",
+            ".env.template",
+            ".environment",
+        ] {
+            let path = root.path().join(name);
+            fs::write(&path, "example").unwrap();
+            let preview = read_content(&path, &runtime, None).unwrap();
+            assert_eq!(preview.name, name);
+        }
+        for (name, target) in [("alias", ".env"), (".env.test", ".env.example")] {
+            let path = root.path().join(name);
+            symlink(target, &path).unwrap();
+            assert!(matches!(
+                read_content(&path, &runtime, None),
+                Err(FileContentError::Forbidden)
+            ));
         }
     }
 
@@ -425,16 +523,33 @@ mod tests {
     }
 
     #[test]
-    fn only_direct_upload_files_are_readable_under_state() {
+    fn only_completed_direct_upload_files_are_readable_under_state() {
+        use sha2::{Digest, Sha256};
+
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("runtime");
         let uploads = home.join("state/uploads");
         let id = uuid::Uuid::new_v4();
         let upload = uploads.join(id.to_string());
         let files = upload.join("files");
-        fs::create_dir_all(files.join("nested")).unwrap();
+        fs::create_dir(&home).unwrap();
+        let service = crate::uploads::UploadService::new(home.clone());
+        let key = id.to_string();
+        service
+            .create(
+                &key,
+                "笔记.md".into(),
+                5,
+                format!("{:x}", Sha256::digest(b"notes")),
+            )
+            .unwrap();
+        service.append(&key, 0, b"notes").unwrap();
         let file = files.join("笔记.md");
-        fs::write(&file, "notes").unwrap();
+        assert!(matches!(
+            read_content(&file, &home, None),
+            Err(FileContentError::Forbidden)
+        ));
+        service.complete(&key).unwrap();
         let mut preview = read_content(&file, &home, None).unwrap();
         let mut text = String::new();
         preview.file.read_to_string(&mut text).unwrap();
@@ -445,7 +560,8 @@ mod tests {
         let invalid = uploads.join("not-a-uuid/files/notes.md");
         let compact = uploads.join(id.simple().to_string()).join("files/notes.md");
         let outside = root.path().join("outside");
-        for path in [&record, &nested, &invalid, &compact, &outside] {
+        let sibling = files.join("other.md");
+        for path in [&sibling, &nested, &invalid, &compact, &outside] {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "private").unwrap();
         }
@@ -458,7 +574,8 @@ mod tests {
             upload,
             files.clone(),
             files.join("nested"),
-            record,
+            record.clone(),
+            sibling,
             nested,
             invalid,
             compact,
@@ -478,6 +595,16 @@ mod tests {
                 path.display()
             );
         }
+        fs::write(&record, "invalid").unwrap();
+        assert!(matches!(
+            read_content(&file, &home, None),
+            Err(FileContentError::Forbidden)
+        ));
+        fs::remove_file(record).unwrap();
+        assert!(matches!(
+            read_content(&file, &home, None),
+            Err(FileContentError::Forbidden)
+        ));
         assert!(matches!(
             read_content(&files.join("gone"), &home, None),
             Err(FileContentError::NotFound)

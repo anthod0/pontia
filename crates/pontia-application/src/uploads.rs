@@ -276,7 +276,7 @@ fn valid_upload_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
 }
 
-pub(crate) fn is_upload_file(relative: &Path) -> bool {
+pub(crate) fn is_completed_upload_file(home: &Path, relative: &Path) -> bool {
     let Some((id, name)) = relative
         .to_str()
         .and_then(|path| path.strip_prefix("state/uploads/"))
@@ -284,7 +284,11 @@ pub(crate) fn is_upload_file(relative: &Path) -> bool {
     else {
         return false;
     };
-    upload_id(id).is_ok_and(|canonical| canonical == id) && valid_upload_name(name)
+    upload_id(id).is_ok_and(|canonical| canonical == id)
+        && valid_upload_name(name)
+        && UploadService::new(home.to_owned())
+            .get(id)
+            .is_ok_and(|upload| upload.completed && upload.upload_id == id && upload.name == name)
 }
 
 fn upload_id(value: &str) -> Result<String> {
