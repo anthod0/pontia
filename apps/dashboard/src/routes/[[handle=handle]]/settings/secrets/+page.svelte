@@ -152,9 +152,9 @@
             {#if revealed?.name === secret.name}
               <RevealedSecret value={revealed.value} />
             {:else}
-              <Item.Description class="line-clamp-1 text-xs leading-6">
+              <Item.Description class="line-clamp-none wrap-anywhere text-xs leading-6">
                 <span class="font-mono">{secret.masked_preview}</span>
-                <span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}
+                <span class="inline-block"><span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}</span>
               </Item.Description>
             {/if}
           </Item.Content>

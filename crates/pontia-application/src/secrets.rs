@@ -31,7 +31,7 @@ fn validated_name(input: &str) -> Result<&str> {
 }
 
 fn preview(bytes: &[u8]) -> String {
-    const MASK: &str = "*******";
+    const MASK: &str = "••••";
     let Ok(value) = std::str::from_utf8(bytes) else {
         return MASK.into();
     };
@@ -57,11 +57,11 @@ fn preview(bytes: &[u8]) -> String {
     if chars.len() <= 8 || chars.iter().any(|c| c.is_control()) {
         return MASK.into();
     }
-    let (start, end) = if chars.len() < 16 { (2, 2) } else { (4, 3) };
+    let visible = if chars.len() < 16 { 2 } else { 4 };
     format!(
         "{}{MASK}{}",
-        chars[..start].iter().collect::<String>(),
-        chars[chars.len() - end..].iter().collect::<String>()
+        chars[..visible].iter().collect::<String>(),
+        chars[chars.len() - visible..].iter().collect::<String>()
     )
 }
 
@@ -218,17 +218,20 @@ mod tests {
     #[test]
     fn masks_tokens_and_multiline_values() {
         for (value, expected) in [
-            ("x", "*******"),
-            ("12345678", "*******"),
-            ("123456789", "12*******89"),
-            ("1234567890123456", "1234*******456"),
-            ("🗝🔑12345🔒🔓", "🗝🔑*******🔒🔓"),
-            ("ab1234567890\x7f", "*******"),
+            ("x", "••••"),
+            ("12345678", "••••"),
+            ("123456789", "12••••89"),
+            ("123456789012345", "12••••45"),
+            ("1234567890123456", "1234••••3456"),
+            ("密钥测试12345678结尾🔒🔓", "密钥测试••••结尾🔒🔓"),
+            ("密钥测试结尾🔒🔓", "••••"),
+            ("🗝🔑12345🔒🔓", "🗝🔑••••🔒🔓"),
+            ("ab1234567890\x7f", "••••"),
             (
                 "-----BEGIN PRIVATE KEY-----\r\nabc\r\n",
-                "PEM(PRIVATE KEY, *******, 2 lines)",
+                "PEM(PRIVATE KEY, ••••, 2 lines)",
             ),
-            ("abc\rdef\r\r", "******* (3 lines)"),
+            ("abc\rdef\r\r", "•••• (3 lines)"),
         ] {
             assert_eq!(preview(value.as_bytes()), expected);
         }

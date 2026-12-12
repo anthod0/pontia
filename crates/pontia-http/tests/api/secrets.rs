@@ -43,7 +43,7 @@ async fn saves_original_bytes_and_preserves_path_on_confirmed_overwrite() {
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
-    assert_eq!(saved["data"]["masked_preview"], "*******");
+    assert_eq!(saved["data"]["masked_preview"], "••••");
     assert_eq!(
         put(&app, "dev.JSON", b"replacement-token", false).await.0,
         StatusCode::CONFLICT
@@ -53,7 +53,7 @@ async fn saves_original_bytes_and_preserves_path_on_confirmed_overwrite() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["data"]["name"], "Dev.json");
     assert_eq!(updated["data"]["created_at"], saved["data"]["created_at"]);
-    assert_eq!(updated["data"]["masked_preview"], "repl*******ken");
+    assert_eq!(updated["data"]["masked_preview"], "repl••••oken");
     assert_eq!(fs::read(&path).unwrap(), b"replacement-token");
     let (_, list) = get_json(app.state.clone(), COLLECTION).await;
     assert_eq!(list["data"], json!([updated["data"]]));

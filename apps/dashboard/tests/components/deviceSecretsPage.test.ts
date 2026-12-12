@@ -7,7 +7,7 @@ import * as clipboard from "../../src/lib/copyText";
 const secret = {
   name: "Dev",
   path: "/device/secrets/Dev",
-  masked_preview: "*******",
+  masked_preview: "sk-1••••abcd",
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
@@ -20,6 +20,7 @@ test("reads on reveal, clears on hide and discards a late response after leaving
   const read = vi.spyOn(testDevice.api, "readSecretValue").mockResolvedValueOnce("temporary value");
   const view = render(Page);
   const show = await screen.findByRole("button", { name: "Show Dev" });
+  expect(screen.getByText(secret.masked_preview)).toBeVisible();
   expect(read).not.toHaveBeenCalled();
   await fireEvent.click(show);
   expect(await screen.findByText("temporary value")).toBeVisible();
