@@ -361,7 +361,7 @@ mod tests {
         let png = encoded.get_ref().as_slice();
         for (name, bytes, allowed) in [
             ("chart.png", png, true),
-            ("sec_12345678.secret", png, false),
+            ("notes.txt", png, false),
             ("script.png", b"<svg/>".as_slice(), false),
             ("truncated.png", &png[..16], false),
         ] {

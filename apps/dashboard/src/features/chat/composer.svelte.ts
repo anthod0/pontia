@@ -153,15 +153,13 @@ export function createComposer(options: {
   );
   const completedFiles = $derived(
     attachments.items.flatMap((item) =>
-      !item.secret && item.status === "complete" && item.upload?.path
+      item.status === "complete" && item.upload?.path
         ? [{ name: item.name, path: item.upload.path }]
         : [],
     ),
   );
   const completedSecrets = $derived(
-    attachments.items.flatMap((item) =>
-      item.secret && item.status === "complete" ? [item.secret] : [],
-    ),
+    attachments.items.flatMap((item) => (item.secret ? [item.secret] : [])),
   );
   const uploadUnavailable = $derived(
     options.disabled || options.busy || sending || !attachments.ready,

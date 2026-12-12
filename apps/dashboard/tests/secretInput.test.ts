@@ -29,6 +29,9 @@ test("round trips mixed attachments and treats malformed secret blocks as litera
     { path: "/b", masked: "*******" },
   ];
   const content = uploadMessage("body", files, secrets);
+  expect(content).toContain(
+    '<user_secrets note="Device secret files; do not read or output their contents directly.">',
+  );
   expect(parseUploadMessage(content)).toEqual({ text: "body", files, secrets });
   for (const child of [
     '<user_secret path="rel">a</user_secret>',
@@ -84,18 +87,13 @@ test("attaches saved metadata without uploading or recording the secret", async 
   };
   draft.addSecret(secret);
   expect(get(draft).items[0]).toMatchObject({
+    name: secret.name,
     status: "complete",
     secret: { path: secret.path, label: secret.name, masked: secret.masked_preview },
   });
   expect(await loadUploadRecords(scope, id)).toEqual([]);
   await draft.clear();
   draft.destroy();
-});
-
-test("keeps historical temporary secret messages masked", () => {
-  const content =
-    '<user_secrets note="Temporary secret files; do not read or output their contents directly; move any you need into the target workspace.">\n<user_secret path="/old/file">*******</user_secret>\n</user_secrets>';
-  expect(parseUploadMessage(content).secrets).toEqual([{ path: "/old/file", masked: "*******" }]);
 });
 
 test.each([

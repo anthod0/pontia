@@ -1,6 +1,4 @@
 <script module lang="ts">
-  import type { SecretFile } from '$lib/uploads/message'
-
   export function formatSize(bytes: number) {
     const units = ['B', 'KB', 'MB', 'GB']
     let value = bytes
@@ -13,7 +11,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { useTranslator } from '$lib/i18n/context'
-  import SecretChip from './SecretChip.svelte'
+  import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import { fileKind, fileKindOf } from './fileKind'
   import XIcon from 'phosphor-svelte/lib/XIcon'
 
@@ -23,7 +21,7 @@
     name: string
     size: number
     thumbnail?: string
-    secret?: Omit<SecretFile, 'path'>
+    secret?: boolean
     failed?: boolean
     disabled?: boolean
     title?: string
@@ -42,7 +40,10 @@
 <li class="relative size-16 shrink-0" title={title ?? `${name}\n${formatSize(size)}`}>
   <div class={['relative size-full overflow-hidden rounded-item', failed ? 'bg-destructive/10' : 'bg-muted']}>
     {#if secret}
-      <SecretChip {secret} {failed} />
+      <div class="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground">
+        <KeyIcon class="size-6" />
+        <span class="max-w-full truncate px-1.5 text-10 font-semibold leading-none">{name}</span>
+      </div>
     {:else if thumbnail}
       <button type="button" class="block size-full cursor-zoom-in rounded-item focus-visible:outline-ring focus-visible:-outline-offset-2" aria-label={$t('files.enlargeNamed', { name })} onclick={() => onpreview(thumbnail!)}>
         <img src={thumbnail} alt={name} class="size-full object-cover" draggable="false" />
