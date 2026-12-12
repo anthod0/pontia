@@ -81,7 +81,9 @@ pub use client_store::ClientControlStore;
 pub use pontia_core::SessionMode;
 pub use views::WorkspaceView;
 
-pub use sessions::instructions::{SessionInstructionsService, standalone_session_instructions};
+pub use sessions::instructions::{
+    SessionInstructionsService, device_secrets_instruction, standalone_session_instructions,
+};
 
 mod timeline_cache;
 pub use timeline_cache::TimelineCacheWriter;

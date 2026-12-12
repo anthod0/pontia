@@ -2,9 +2,21 @@ use crate::{client_contract::InstructionsBindingInput, clients::ClientRegistry};
 use pontia_core::{Error, Result};
 use serde_json::Value;
 use sqlx::SqlitePool;
+use std::path::Path;
 
-pub fn standalone_session_instructions() -> &'static str {
-    include_str!("standalone_session_instructions.md").trim()
+pub fn device_secrets_instruction(pontia_home: &Path) -> String {
+    format!(
+        "Do not directly read the contents of device secret files in `{}`.",
+        pontia_home.join("secrets").display()
+    )
+}
+
+pub fn standalone_session_instructions(pontia_home: &Path) -> String {
+    format!(
+        "{}\n\n{}",
+        include_str!("standalone_session_instructions.md").trim(),
+        device_secrets_instruction(pontia_home)
+    )
 }
 
 pub fn validate_static_instructions(system: Option<&str>) -> Result<()> {
@@ -37,7 +49,7 @@ impl SessionInstructionsService {
         &self,
         client_type: &str,
         system_instructions: Option<&str>,
-        include_standalone_session_instructions: bool,
+        standalone_home: Option<&Path>,
     ) -> Result<Option<Value>> {
         validate_static_instructions(system_instructions)?;
         let Some(policy) = self
@@ -52,15 +64,13 @@ impl SessionInstructionsService {
             }
             return Ok(None);
         };
-        let mut parts = Vec::new();
-        if include_standalone_session_instructions
-            && policy.inject_standalone_session_instructions()
-        {
-            parts.push(standalone_session_instructions());
-        }
-        if let Some(instructions) = system_instructions {
-            parts.push(instructions);
-        }
+        let standalone = standalone_home
+            .filter(|_| policy.inject_standalone_session_instructions())
+            .map(standalone_session_instructions);
+        let parts = [standalone.as_deref(), system_instructions]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
         if parts.is_empty() {
             return Ok(None);
         }
@@ -87,6 +97,14 @@ impl SessionInstructionsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standalone_prompt_uses_runtime_home() {
+        let prompt = standalone_session_instructions(Path::new("/custom home"));
+        assert!(prompt.ends_with(
+            "Do not directly read the contents of device secret files in `/custom home/secrets`."
+        ));
+    }
 
     #[test]
     fn instructions_allow_literal_braces_and_reject_blank_text() {

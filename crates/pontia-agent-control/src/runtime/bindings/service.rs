@@ -16,6 +16,7 @@ static RUNTIME_BINDING_UPSERT_LOCK: Mutex<()> = Mutex::const_new(());
 pub struct RuntimeBindingUpsertService {
     pub(super) session_identity_hint: Option<String>,
     pub(super) clients: crate::clients::ClientRegistry,
+    pub(super) pontia_home: std::path::PathBuf,
     pub(super) pool: SqlitePool,
     pub(super) events: crate::EventIngestService,
 }
@@ -27,11 +28,13 @@ impl RuntimeBindingUpsertService {
     }
 
     pub(crate) fn new(
+        pontia_home: std::path::PathBuf,
         pool: SqlitePool,
         clients: crate::clients::ClientRegistry,
         events: crate::EventIngestService,
     ) -> Self {
         Self {
+            pontia_home,
             pool,
             clients,
             events,

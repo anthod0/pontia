@@ -11,7 +11,8 @@ async fn instructions_compose_only_the_requested_sources() {
     let mut clients = ClientRegistry::default();
     clients.register(pontia_client_pi::registration());
     let service = SessionInstructionsService::new(pool).with_clients(clients);
-    let standalone = standalone_session_instructions();
+    let home = std::path::Path::new("/custom home");
+    let standalone = standalone_session_instructions(home);
     for (system, include_standalone, expected) in [
         (None, true, Some(standalone.to_owned())),
         (
@@ -23,13 +24,15 @@ async fn instructions_compose_only_the_requested_sources() {
         (None, false, None),
     ] {
         assert_eq!(
-            service.resolve("pi", system, include_standalone).unwrap(),
+            service
+                .resolve("pi", system, include_standalone.then_some(home))
+                .unwrap(),
             expected.map(|prompt| json!({"system_prompt":prompt}))
         );
     }
     for invalid in ["", " \n"] {
         assert!(matches!(
-            service.resolve("pi", Some(invalid), false),
+            service.resolve("pi", Some(invalid), None),
             Err(pontia_core::Error::Domain(_))
         ));
     }
@@ -42,8 +45,13 @@ async fn caller_instructions_require_client_injection_capability() {
     clients.register(pontia_agent_control::client_contract::test_registration());
     let service = SessionInstructionsService::new(pool).with_clients(clients);
     assert!(matches!(
-        service.resolve("generic", Some("Keep context"), false),
+        service.resolve("generic", Some("Keep context"), None),
         Err(pontia_core::Error::Unsupported(_))
     ));
-    assert_eq!(service.resolve("generic", None, true).unwrap(), None);
+    assert_eq!(
+        service
+            .resolve("generic", None, Some(std::path::Path::new("/custom home")))
+            .unwrap(),
+        None
+    );
 }

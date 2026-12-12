@@ -864,6 +864,14 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .session_id
         .clone();
     let handoff = instructions(&control, &session).await;
+    assert_eq!(
+        handoff
+            .matches(&pontia_agent_control::device_secrets_instruction(
+                control.pontia_home()
+            ))
+            .count(),
+        1
+    );
     for body in [
         "[root]",
         "[Related to:",

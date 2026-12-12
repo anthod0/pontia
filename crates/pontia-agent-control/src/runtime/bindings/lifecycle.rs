@@ -65,7 +65,7 @@ impl RuntimeBindingUpsertService {
             .await?;
         let instructions = crate::SessionInstructionsService::new(self.pool.clone())
             .with_clients(self.clients.clone())
-            .resolve(&request.client_type, None, true)?;
+            .resolve(&request.client_type, None, Some(&self.pontia_home))?;
         let session_id = new_session_id().to_string();
         let ingest = &self.events;
         ingest

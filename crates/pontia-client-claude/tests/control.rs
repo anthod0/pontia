@@ -1995,7 +1995,7 @@ async fn standalone_session_instructions_are_fixed_before_input_and_survive_resu
         .collect();
     let expected = format!(
         "{}\n\ncaller-marker",
-        pontia_agent_control::standalone_session_instructions()
+        pontia_agent_control::standalone_session_instructions(h.app.pontia_home())
     );
     assert_eq!(prompts, vec![json!(expected), json!(expected)]);
     let modes: Vec<_> = h
@@ -2057,7 +2057,7 @@ async fn session_instructions_are_validated_fixed_and_preserved_across_resume() 
         .collect();
     let expected = format!(
         "{}\n\nexplicit-marker\n\n{{{{name}}}}",
-        pontia_agent_control::standalone_session_instructions()
+        pontia_agent_control::standalone_session_instructions(h.app.pontia_home())
     );
     assert_eq!(prompts, vec![json!(expected), json!(expected)]);
     h.stop().await;

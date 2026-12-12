@@ -78,7 +78,7 @@ async fn registration_establishes_identity_and_reconnect_never_resumes_or_replac
         .unwrap();
     assert_eq!(
         snapshot["session_instructions"]["system_prompt"],
-        pontia_agent_control::standalone_session_instructions()
+        pontia_agent_control::standalone_session_instructions(state.pontia_home())
     );
     assert!(support::connected(&state, session).await);
     assert_eq!(registered["session"]["state"], "starting");
@@ -960,7 +960,7 @@ async fn rpc_queries_read_workspace_and_session_instructions() {
         .unwrap();
     assert_eq!(
         result["session_instructions"]["system_prompt"],
-        pontia_agent_control::standalone_session_instructions()
+        pontia_agent_control::standalone_session_instructions(state.pontia_home())
     );
     for (method, params) in [
         ("session.get", json!({"session_id":"missing"})),

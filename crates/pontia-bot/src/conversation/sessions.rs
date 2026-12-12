@@ -240,7 +240,10 @@ impl ConversationService {
                 workspace: Some(directory.to_string_lossy().into_owned()),
                 workspace_id: None,
                 handle: None,
-                system_instructions: Some(instructions),
+                system_instructions: Some(format!(
+                    "{instructions}\n\n{}",
+                    pontia_agent_control::device_secrets_instruction(self.control.pontia_home())
+                )),
                 include_standalone_session_instructions: false,
                 metadata: self
                     .session_metadata(&bot.client_type, &bot.client_key)

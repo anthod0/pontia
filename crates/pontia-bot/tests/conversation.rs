@@ -2409,16 +2409,13 @@ async fn profile_helper_uses_the_profile_launch_config_and_keeps_its_instruction
         Some("high")
     );
     let binding = instructions(&control, target).await;
-    assert!(
-        !binding.contains(pontia_agent_control::standalone_session_instructions()),
-        "helper session must not receive standalone session instructions"
-    );
-    assert!(
-        !instructions(&control, &session)
-            .await
-            .contains(pontia_agent_control::standalone_session_instructions()),
-        "bot session must not receive standalone session instructions"
-    );
+    let bot_prompt = instructions(&control, &session).await;
+    let standalone = pontia_agent_control::standalone_session_instructions(control.pontia_home());
+    let notice = pontia_agent_control::device_secrets_instruction(control.pontia_home());
+    for prompt in [&binding, &bot_prompt] {
+        assert!(!prompt.contains(&standalone));
+        assert_eq!(prompt.matches(&notice).count(), 1);
+    }
     assert_eq!(binding.matches("Review only").count(), 1);
     assert_eq!(binding.matches(HELPER_INSTRUCTIONS).count(), 1);
     profiles
@@ -2603,7 +2600,10 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
     let writer = create_helper(&helpers, &session, "writer").await.unwrap();
     assert_eq!(
         instructions(&control, writer["session_id"].as_str().unwrap()).await,
-        HELPER_INSTRUCTIONS
+        format!(
+            "{HELPER_INSTRUCTIONS}\n{}",
+            pontia_agent_control::device_secrets_instruction(control.pontia_home())
+        )
     );
 
     profiles.delete("writer", None).await.unwrap();

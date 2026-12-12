@@ -352,11 +352,17 @@ impl HelperService {
                         "agent profile {id} has no launch defaults"
                     )));
                 };
-                let instructions = [profile.system_prompt.as_deref(), Some(HELPER_INSTRUCTIONS)]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join("\n\n");
+                let instructions = [
+                    profile.system_prompt.as_deref(),
+                    Some(HELPER_INSTRUCTIONS.trim_end()),
+                    Some(&pontia_agent_control::device_secrets_instruction(
+                        self.control.pontia_home(),
+                    )),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n\n");
                 (
                     client_type,
                     client_key,
@@ -372,21 +378,13 @@ impl HelperService {
                     },
                 )
             } else {
-                let (instructions, mode) = if retrieval {
-                    (
-                        include_str!("helpers/retrieval.md"),
-                        pontia_core::SessionMode::Restricted,
-                    )
-                } else {
-                    (HELPER_INSTRUCTIONS, pontia_core::SessionMode::Default)
-                };
                 (
                     &bot.client_type,
                     &bot.client_key,
                     Some(bot.model.as_str()),
                     &bot.reasoning_effort,
-                    instructions.into(),
-                    mode,
+                    include_str!("helpers/retrieval.md").into(),
+                    pontia_core::SessionMode::Restricted,
                 )
             };
         self.conversation.require_helper_client(client_type)?;

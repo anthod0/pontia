@@ -772,8 +772,9 @@ async fn start_and_resume_preserve_environment_filters_and_override_session_iden
         let requests = fixture.thread_requests.lock().await;
         assert_eq!(requests.len(), 2);
         let mut expected = expected_filter;
-        expected["developer_instructions"] =
-            json!(pontia_agent_control::standalone_session_instructions());
+        expected["developer_instructions"] = json!(
+            pontia_agent_control::standalone_session_instructions(fixture.app.pontia_home())
+        );
         let token: String =
             sqlx::query_scalar("SELECT session_token FROM sessions WHERE session_id=?")
                 .bind(&fixture.session)
@@ -1320,7 +1321,7 @@ async fn profile_survives_first_input_and_resume_without_mutable_profiles() {
     assert_eq!(requests.len(), 2);
     let expected = format!(
         "native-marker\n\n{}\n\ncaller-marker",
-        pontia_agent_control::standalone_session_instructions()
+        pontia_agent_control::standalone_session_instructions(fixture.app.pontia_home())
     );
     for request in requests.iter() {
         assert_eq!(

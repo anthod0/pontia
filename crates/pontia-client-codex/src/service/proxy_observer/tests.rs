@@ -846,7 +846,7 @@ async fn delayed_resume_receipt_does_not_reopen_a_thread_unloaded_again() {
 #[tokio::test]
 async fn native_start_pins_profile_and_resume_preserves_it_without_profile_queries() {
     let f = Fixture::new().await;
-    let default = pontia_agent_control::standalone_session_instructions();
+    let default = pontia_agent_control::standalone_session_instructions(f.app.pontia_home());
     let expected = format!("native-user-marker\n\n{default}");
     let mut cli = f.client().await;
     let response = rpc(
@@ -867,7 +867,7 @@ async fn native_start_pins_profile_and_resume_preserves_it_without_profile_queri
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(binding.system_prompt.as_deref(), Some(default));
+    assert_eq!(binding.system_prompt.as_deref(), Some(default.as_str()));
     assert_eq!(
         binding.native_developer_instructions.as_deref(),
         Some("native-user-marker")

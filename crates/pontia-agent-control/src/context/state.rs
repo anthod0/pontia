@@ -283,6 +283,7 @@ impl ClientServiceContext {
     }
     pub fn session_runtimes(&self) -> crate::RuntimeBindingUpsertService {
         crate::RuntimeBindingUpsertService::new(
+            self.pontia_home().to_owned(),
             self.db(),
             self.clients(),
             self.event_ingest_service(),

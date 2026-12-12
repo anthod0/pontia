@@ -129,7 +129,9 @@ impl SessionCommandService {
             .resolve(
                 &request.client_type,
                 request.system_instructions.as_deref(),
-                request.include_standalone_session_instructions,
+                request
+                    .include_standalone_session_instructions
+                    .then_some(&self.pontia_home),
             )?;
 
         let handle = request.handle.as_deref();

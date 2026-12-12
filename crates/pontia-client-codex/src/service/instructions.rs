@@ -65,7 +65,7 @@ pub(crate) async fn prepare_proxy_request(
                 .store()
                 .instructions()
                 .with_clients(state.clients())
-                .resolve("codex", None, true)?;
+                .resolve("codex", None, Some(state.pontia_home()))?;
             resolved
                 .map(|resolved| {
                     serde_json::from_value::<crate::instructions::CodexInstructionsBinding>(

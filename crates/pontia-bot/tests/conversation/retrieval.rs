@@ -67,9 +67,9 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
         pontia_core::SessionMode::Restricted
     );
     assert!(
-        !instructions(&control, &reader)
-            .await
-            .contains(pontia_agent_control::standalone_session_instructions()),
+        !instructions(&control, &reader).await.contains(
+            &pontia_agent_control::standalone_session_instructions(control.pontia_home())
+        ),
         "retrieval session must not receive standalone session instructions"
     );
     assert_eq!(

@@ -79,7 +79,7 @@ async fn explicit_instructions_are_appended_and_pinned_across_history_and_restar
     h.wait_ready(&session, 2).await;
     let expected = format!(
         "{}\n\nprofile-marker\n\n{{{{name}}}}",
-        standalone_session_instructions()
+        standalone_session_instructions(h.app.pontia_home())
     );
     assert_prompts(&h, Some(&expected));
     assert_eq!(h.requests("session/new"), 1);
@@ -177,7 +177,10 @@ async fn standalone_instructions_are_opt_in_and_injected_when_supported() {
         .await
         .unwrap();
     assert!(injected(&h, &session).await);
-    assert_prompts(&h, Some(standalone_session_instructions()));
+    assert_prompts(
+        &h,
+        Some(&standalone_session_instructions(h.app.pontia_home())),
+    );
     h.stop().await;
 }
 
@@ -669,7 +672,7 @@ async fn kiro_prompts_include_bound_instructions_once_per_context_and_replay_use
         .collect();
     assert_eq!(sent.len(), inputs.len());
     for i in [0, 2] {
-        assert!(sent[i].contains(standalone_session_instructions()));
+        assert!(sent[i].contains(&standalone_session_instructions(h.app.pontia_home())));
         assert!(sent[i].contains("profile-marker"));
         assert!(sent[i].ends_with(inputs[i]));
     }

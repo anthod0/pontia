@@ -66,9 +66,9 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
     let first = service.start().await.unwrap().unwrap();
     assert_launch_mode(&control, &client, &first, LaunchMode::Background).await;
     assert!(
-        !instructions(&control, &first)
-            .await
-            .contains(pontia_agent_control::standalone_session_instructions()),
+        !instructions(&control, &first).await.contains(
+            &pontia_agent_control::standalone_session_instructions(control.pontia_home())
+        ),
         "dreaming session must not receive standalone session instructions"
     );
     assert_eq!(
