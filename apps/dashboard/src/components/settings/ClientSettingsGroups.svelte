@@ -24,6 +24,7 @@
   import type { createAgentClients } from '../../features/settings/agentClients.svelte'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { preferredInstallMethod } from '../../features/settings/agentClientInstall'
+  import ClientDefaultModel from './ClientDefaultModel.svelte'
   import AgentClientInstall from './AgentClientInstall.svelte'
   import AgentClientUsage from './AgentClientUsage.svelte'
   import AgentClientAccount from './AgentClientAccount.svelte'
@@ -49,6 +50,9 @@
     (['codex', 'claude-agent'].includes(client.client_type) && client.client_key === 'default') ||
     (client.client_type === 'acp' && ['antigravity', 'kiro', 'grok'].includes(client.client_key))
   )
+  const editableModel = $derived(client.client_type === 'acp'
+    ? ['kiro', 'antigravity', 'grok'].includes(client.client_key)
+    : client.client_key === 'default' && ['codex', 'pi', 'claude-agent', 'opencode'].includes(client.client_type))
   const accountReady = $derived(!client.auth_supported || auth !== undefined)
   const signedOut = $derived(auth?.state === 'unauthenticated' || auth?.state === 'expired')
   const apiKeyAccount = $derived(auth?.method_id === 'api_key' || auth?.method_id === 'env_api_key')
@@ -117,7 +121,7 @@
       <Item.Root class={row}>
         <Item.Content class="min-w-0 gap-0.5">
           <Item.Title class={title}>{$t('clients.enable')}</Item.Title>
-          <Item.Description class={cn(description, wrap)}>{$t('clients.enableDescription')}{#if mobile} {$t('clients.sessionsUnchanged')}{/if}</Item.Description>
+          <Item.Description class={cn(description, wrap)}>{$t('clients.enableDescription')}</Item.Description>
         </Item.Content>
         <Item.Actions>
           <Switch
@@ -129,6 +133,12 @@
           />
         </Item.Actions>
       </Item.Root>
+      {#if detected && client.enabled && editableModel}
+        <Item.Separator class={separator} />
+        {#key client.id}
+          <ClientDefaultModel {client} {mobile} />
+        {/key}
+      {/if}
       {#if detected}
         <Item.Separator class={separator} />
         <Item.Root

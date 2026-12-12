@@ -68,6 +68,23 @@ pub async fn get_agent_client_quota(
     Ok(ok(json!({ "quota": quota })))
 }
 
+#[derive(serde::Deserialize)]
+pub struct DefaultModelRequest {
+    model: String,
+}
+
+pub async fn set_agent_client_default_model(
+    State(state): State<AppState>,
+    Path((client, key)): Path<(String, String)>,
+    Json(request): Json<DefaultModelRequest>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let catalog = state
+        .agent_clients()
+        .set_default_model(&client, &key, &request.model, state.pontia_home())
+        .await?;
+    Ok(ok(json!(catalog)))
+}
+
 pub async fn list_agent_client_models(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,

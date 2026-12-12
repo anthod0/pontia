@@ -29,6 +29,48 @@ impl ClientConfiguration for PiConfiguration {
         true
     }
 
+    fn set_default_model<'a>(
+        &'a self,
+        _: &'a str,
+        model: &'a pontia_agent_control::sessions::SessionModel,
+        home: &'a std::path::Path,
+    ) -> ClientOperation<'a, ()> {
+        Box::pin(async move {
+            let (provider, id) = model
+                .id
+                .split_once('/')
+                .ok_or_else(|| Error::Domain("Invalid Pi model".into()))?;
+            // Load the SDK inside Pi so standalone installations work without a Node package.
+            let extension = tempfile::Builder::new().suffix(".ts").tempfile()?;
+            std::fs::write(extension.path(), include_str!("default-model.ts"))?;
+            let mut command = tokio::process::Command::new("pi");
+            command
+                .current_dir(home)
+                .args([
+                    "--mode",
+                    "rpc",
+                    "--no-session",
+                    "--no-extensions",
+                    "--extension",
+                ])
+                .arg(extension.path())
+                .env("PONTIA_PI_PROVIDER", provider)
+                .env("PONTIA_PI_MODEL", id)
+                .kill_on_drop(true);
+            let output = tokio::time::timeout(std::time::Duration::from_secs(30), command.output())
+                .await
+                .map_err(|_| Error::Unavailable("Pi settings write timed out".into()))??;
+            if !output.status.success()
+                || !String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .any(|line| line == "pontia-model-saved")
+            {
+                return Err(Error::Unavailable("Could not save Pi default model".into()));
+            }
+            Ok(())
+        })
+    }
+
     fn list_models<'a>(
         &'a self,
         _effective: &'a Value,

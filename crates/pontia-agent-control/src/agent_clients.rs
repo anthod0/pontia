@@ -489,6 +489,29 @@ impl AgentClientService {
         configuration.list_models(&effective, directory).await
     }
 
+    pub async fn set_default_model(
+        &self,
+        client: &str,
+        key: &str,
+        id: &str,
+        home: &Path,
+    ) -> Result<CachedModelCatalog> {
+        let catalog = self.model_catalog(client, key, home, true).await?;
+        let model = catalog
+            .catalog
+            .models
+            .iter()
+            .find(|model| model.id == id)
+            .ok_or_else(|| {
+                Error::Domain(format!("Model {id} is unavailable for {client}/{key}"))
+            })?;
+        self.configuration(client)?
+            .set_default_model(key, model, home)
+            .await?;
+        self.repository.clear_model_catalog(client, key).await?;
+        self.model_catalog(client, key, home, false).await
+    }
+
     pub async fn model_catalog(
         &self,
         client: &str,

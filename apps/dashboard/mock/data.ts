@@ -37,6 +37,7 @@ export interface MockData {
   creationOptions: Omit<SessionCreationOption, "version">[];
   models: SessionModel[];
   /** Models a client offers after the shared `models`. */
+  defaultModels: Record<string, string>;
   clientModels: Record<string, SessionModel[]>;
   files: string[];
   memory: MockMemoryData;
@@ -700,6 +701,7 @@ export function createSampleData(): MockData {
     ],
     creationOptions,
     models,
+    defaultModels: {},
     clientModels,
     files: [
       "README.md",

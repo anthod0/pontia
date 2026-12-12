@@ -58,6 +58,17 @@ impl ClientConfiguration for AcpConfiguration {
         true
     }
 
+    fn set_default_model<'a>(
+        &'a self,
+        key: &'a str,
+        model: &'a pontia_agent_control::sessions::SessionModel,
+        home: &'a std::path::Path,
+    ) -> ClientOperation<'a, ()> {
+        Box::pin(async move {
+            crate::models::settings::write(key, &self.definition(key)?.launch, model, home).await
+        })
+    }
+
     fn list_models<'a>(
         &'a self,
         effective: &'a Value,

@@ -74,7 +74,8 @@ async fn discover(
     let meta = initialize.agent_capabilities.meta.as_ref();
     let grok = meta.is_some_and(|meta| meta.contains_key("x.ai/capabilities"));
     let deferred = super::deferred_options(&initialize.agent_capabilities);
-    let rotate = deferred || meta.is_some_and(|meta| meta.contains_key("antigravity"));
+    let antigravity = meta.is_some_and(|meta| meta.contains_key("antigravity"));
+    let rotate = deferred || antigravity;
     let capabilities = &initialize.agent_capabilities.session_capabilities;
     if response
         .pointer("/agentCapabilities/sessionCapabilities/options")
@@ -99,6 +100,9 @@ async fn discover(
         let mut models = super::catalog(options.config_options.as_deref().unwrap_or_default());
         if grok {
             super::grok::read_efforts(&mut models, &response);
+        }
+        if antigravity {
+            super::settings::resolve_label(&mut models);
         }
         return Ok(models);
     }
@@ -141,6 +145,9 @@ async fn discover(
         }
     }
     let mut models = super::catalog(&initial);
+    if antigravity {
+        super::settings::resolve_label(&mut models);
+    }
     if grok {
         super::grok::read_efforts(&mut models, &raw);
     } else if rotate

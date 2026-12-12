@@ -43,6 +43,12 @@ from pathlib import Path
 if sys.argv[1:] == ['--version']:
     print('1.2.3')
     sys.exit(0)
+if '--extension' in sys.argv:
+    assert '--no-session' in sys.argv and '--no-extensions' in sys.argv
+    assert 'setDefaultModelAndProvider' in Path(sys.argv[-1]).read_text()
+    Path('default.json').write_text(json.dumps(dict(provider=os.environ['PONTIA_PI_PROVIDER'], id=os.environ['PONTIA_PI_MODEL'], name='Chosen')))
+    print("pontia-model-saved")
+    sys.exit(0)
 assert sys.argv[1:] == ['--mode', 'rpc', '--no-session']
 assert Path.cwd() == Path(__file__).parent
 request = json.loads(sys.stdin.readline())
@@ -59,6 +65,8 @@ if response.get('success'):
     request = json.loads(sys.stdin.readline())
     assert request['type'] == 'get_state'
     state = json.loads({state:?})
+    if Path('default.json').exists():
+        state['data']['model'] = json.loads(Path('default.json').read_text())
     state.update(type='response', id=request['id'])
     print(json.dumps(state), flush=True)
 assert sys.stdin.read() == ''
@@ -321,3 +329,71 @@ async fn times_out_a_stalled_catalog_and_stops_its_process() {
 
 #[path = "agent_client_models/bot_profiles.rs"]
 mod bot_profiles;
+
+#[tokio::test]
+async fn default_model_write_validates_selection_and_refreshes_cached_catalog() {
+    let (app, db, root, _env) = fixture(json!({"success":true,"data":{"models":[
+        {"provider":"one","id":"group/model","name":"Chosen"}
+    ]}}))
+    .await;
+    let put = |model: &str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/agent-clients/pi/default/default-model")
+                .header("Authorization", "Bearer test-token")
+                .header("Content-Type", "application/json")
+                .body(Body::from(json!({"model":model}).to_string()))
+                .unwrap(),
+        )
+    };
+    assert!(put("unknown").await.unwrap().status().is_client_error());
+    assert!(!root.path().join("default.json").exists());
+    let response = put("one/group/model").await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["default_model"], "one/group/model");
+    let (_, cached) = models_request(&app, "pi/default", true, "?prefer_cache=true").await;
+    assert_eq!(cached["data"], body["data"]);
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn json_clients_update_only_their_user_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let mut env = EnvGuard::new();
+    env.set("CLAUDE_CONFIG_DIR", root.path().join("claude").into());
+    env.set("XDG_CONFIG_HOME", root.path().join("config").into());
+    let model = pontia_agent_control::sessions::SessionModel {
+        id: "chosen".into(),
+        name: "Chosen".into(),
+        description: String::new(),
+        default_reasoning_effort: None,
+        reasoning_efforts: vec![],
+    };
+    for (client, relative) in [
+        (pontia_client_claude::registration(), "claude/settings.json"),
+        (
+            pontia_client_opencode::registration(),
+            "config/opencode/opencode.jsonc",
+        ),
+    ] {
+        let path = root.path().join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"keep":true,"model":"old"}"#).unwrap();
+        client
+            .configuration
+            .unwrap()
+            .set_default_model("default", &model, root.path())
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(result, json!({"keep":true,"model":"chosen"}));
+    }
+}

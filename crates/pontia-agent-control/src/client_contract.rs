@@ -3,6 +3,7 @@ pub mod auth;
 pub mod conformance;
 mod detection;
 pub mod install;
+pub mod model_settings;
 pub use detection::{ClientDetection, DetectionContext, DetectionStatus};
 mod launch_file;
 pub mod version;

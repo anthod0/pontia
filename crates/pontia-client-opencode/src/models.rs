@@ -7,6 +7,20 @@ use pontia_core::{Error, Result};
 use serde_json::Value;
 use std::{collections::HashSet, path::Path, sync::Arc};
 
+pub(crate) fn settings_path() -> Result<std::path::PathBuf> {
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+        .ok_or_else(|| Error::Domain("Cannot locate OpenCode settings".into()))?
+        .join("opencode");
+    let jsonc = dir.join("opencode.jsonc");
+    Ok(if jsonc.try_exists()? {
+        jsonc
+    } else {
+        dir.join("opencode.json")
+    })
+}
+
 pub async fn list(shared: &Arc<Shared>, directory: &Path) -> Result<AgentClientModels> {
     let directory = directory
         .to_str()
@@ -75,7 +89,9 @@ pub async fn list(shared: &Arc<Shared>, directory: &Path) -> Result<AgentClientM
     drop(limits);
 
     let default_model =
-        model_ref(&default).filter(|model| catalog.iter().any(|item| item.id == *model));
+        pontia_agent_control::client_contract::model_settings::read_json(&settings_path()?)?
+            .or_else(|| model_ref(&default))
+            .filter(|model| catalog.iter().any(|item| item.id == *model));
     Ok(AgentClientModels {
         models: catalog,
         default_model,

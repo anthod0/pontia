@@ -1,7 +1,7 @@
 import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import "./shallowRouting";
 import { testDevice } from "./deviceFixture";
-import { render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import AgentClientsPage from "../src/pages/AgentClientsPage.svelte";
@@ -11,6 +11,8 @@ import type { AgentClientAuthMethod, AgentClientView } from "../src/api/types";
 
 const api = vi.hoisted(() => ({
   listAgentClients: vi.fn(),
+  listAgentClientModels: vi.fn(),
+  setAgentClientDefaultModel: vi.fn(),
   listAgentProfiles: vi.fn(),
   patchAgentClient: vi.fn(),
   resetAgentClient: vi.fn(),
@@ -78,6 +80,11 @@ const nav = () => screen.getByRole("navigation", { name: "Agent clients" });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.listAgentClientModels.mockResolvedValue({
+    models: [],
+    version: null,
+    fetched_at: Date.now(),
+  });
   api.getAgentClientQuota.mockResolvedValue({ state: "unsupported" });
   api.getAgentClientSetup.mockResolvedValue(null);
   api.getLatestAgentClientOperation.mockResolvedValue(null);
@@ -530,7 +537,7 @@ test("a client shows its detected version only when one is recorded", async () =
   expect(screen.queryByText("0.70.2")).toBeNull();
 });
 
-test("default model and parameters link to Agent profiles with the client's profile count", async () => {
+test("client settings link to Agent profiles with the client's profile count", async () => {
   api.listAgentProfiles.mockResolvedValue([
     { profile_id: "a", client_type: "pi", client_key: "default" },
     { profile_id: "b", client_type: "pi", client_key: "default" },
@@ -539,7 +546,7 @@ test("default model and parameters link to Agent profiles with the client's prof
   const user = userEvent.setup();
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^pi/ }));
-  const link = await screen.findByRole("link", { name: /Default model and parameters/ });
+  const link = await screen.findByRole("link", { name: /Customize models and parameters/ });
   await waitFor(() => expect(link).toHaveTextContent("2 profiles"));
   expect(link).toHaveAttribute("href", expect.stringMatching(/\/settings\/agent-profiles$/));
 });
@@ -1142,6 +1149,7 @@ test("refresh marks the Codex list item and upgrade uses its detected source", a
     expect(within(dialog).getByText(detail)).toBeVisible();
   await user.click(within(dialog).getByRole("button", { name: "Upgrade" }));
   expect(api.upgradeAgentClient).toHaveBeenCalledWith(updated);
+  await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
   await user.click(screen.getByRole("button", { name: "View output" }));
   expect(within(screen.getByRole("dialog")).getByText("first")).toBeVisible();
 });
@@ -1201,4 +1209,48 @@ test("an upgrade stream closes the cancel prompt when the new binary is active",
   );
   stream.close();
   await waitFor(() => expect(api.listAgentClients).toHaveBeenCalledTimes(2));
+});
+
+test("changes the native default and hides the control for custom peers", async () => {
+  const user = userEvent.setup();
+  const catalog = {
+    version: null,
+    fetched_at: Date.now(),
+    default_model: "one/a",
+    models: [
+      { id: "one/a", name: "First" },
+      { id: "two/b", name: "Second" },
+    ],
+  };
+  api.listAgentClients.mockResolvedValue([pi, peer("custom")]);
+  api.listAgentClientModels.mockResolvedValue(catalog);
+  api.setAgentClientDefaultModel.mockResolvedValueOnce({ ...catalog, default_model: "two/b" });
+  render(Toaster);
+  render(AgentClientsPage);
+  await user.click(await screen.findByRole("button", { name: /^pi/ }));
+  const picker = await screen.findByRole("combobox", { name: "Default model" });
+  await waitFor(() => expect(picker).toHaveTextContent("First"));
+  await fireEvent.keyDown(picker, { key: "ArrowDown" });
+  await screen.findByRole("option", { name: /Second/ });
+  await fireEvent.keyDown(picker, { key: "End" });
+  await fireEvent.keyDown(picker, { key: "Enter" });
+  await waitFor(() =>
+    expect(api.setAgentClientDefaultModel).toHaveBeenCalledWith(
+      expect.objectContaining({ client_type: "pi" }),
+      "two/b",
+    ),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Default model" })).toHaveTextContent("Second"),
+  );
+  api.setAgentClientDefaultModel.mockRejectedValueOnce(new Error("Settings are read-only"));
+  const updated = screen.getByRole("combobox", { name: "Default model" });
+  await fireEvent.keyDown(updated, { key: "ArrowDown" });
+  await screen.findByRole("option", { name: /First/ });
+  await fireEvent.keyDown(updated, { key: "Home" });
+  await fireEvent.keyDown(updated, { key: "Enter" });
+  expect(await screen.findByText("Settings are read-only")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Default model" })).toHaveTextContent("Second");
+  await user.click(within(nav()).getByRole("button", { name: /custom/ }));
+  expect(screen.queryByText("Default model")).toBeNull();
 });

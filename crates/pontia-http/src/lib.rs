@@ -247,6 +247,10 @@ pub fn core_router(state: AppState) -> Router {
             "/api/v1/agent-clients/{client_type}/{client_key}/upgrade",
             post(api::upgrade_agent_client),
         )
+        .route(
+            "/api/v1/agent-clients/{client_type}/{client_key}/default-model",
+            axum::routing::put(api::set_agent_client_default_model),
+        )
         .route("/api/v1/agent-clients", get(api::list_agent_clients))
         .route(
             "/api/v1/agent-clients/{client_type}/{client_key}/models",

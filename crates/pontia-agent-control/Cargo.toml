@@ -26,6 +26,7 @@ time = { workspace = true, features = ["formatting", "parsing", "serde"] }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time", "net", "process", "io-util", "signal"] }
 tracing = "0.1"
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+jsonc-parser = { version = "0.34.2", features = ["cst"] }
 
 [dev-dependencies]
 pontia-agent-control = { path = ".", features = ["generic-test-client"] }

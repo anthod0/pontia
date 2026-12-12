@@ -129,6 +129,15 @@ impl Fixture {
                 }
                 let thread = json!({"id":"thread-one","name":server_thread_name.lock().await.clone(),"cwd":cwd,"canAcceptDirectInput":true,"status":{"type":if unloaded { "notLoaded" } else { "idle" }}});
                 let result = match method.as_str() {
+                    "config/value/write" => {
+                        assert_eq!(
+                            request["params"],
+                            json!({"keyPath":"model","value":"model-one","mergeStrategy":"replace"})
+                        );
+                        server_configuration.lock().await["model"] =
+                            request["params"]["value"].clone();
+                        json!({"status":"ok"})
+                    }
                     "config/read" => {
                         assert_eq!(request["params"]["cwd"], json!(cwd));
                         let mut reply = json!({"config":server_configuration.lock().await.clone()});
@@ -1539,6 +1548,11 @@ async fn client_catalog_reports_native_default_and_configuration_override() {
         .unwrap();
     assert_eq!(catalog.default_model.as_deref(), Some("configured-model"));
     assert_eq!(catalog.models[0].id, "model-one");
+    let saved = service
+        .set_default_model("codex", "default", "model-one", fixture.root.path())
+        .await
+        .unwrap();
+    assert_eq!(saved.catalog.default_model.as_deref(), Some("model-one"));
     fixture.shutdown().await;
 }
 

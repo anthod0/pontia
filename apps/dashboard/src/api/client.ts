@@ -128,6 +128,19 @@ export function createApi(device: DeviceRuntime) {
     return (await request<{ clients: BotClient[] }>("/bots/clients", { signal })).clients;
   }
 
+  function setAgentClientDefaultModel(
+    client: AgentClientView,
+    model: string,
+  ): Promise<AgentClientModels> {
+    return request(`${agentClientPath(client)}/default-model`, {
+      method: "PUT",
+      body: { model },
+      mutating: true,
+      idempotency: false,
+      retryNetworkErrors: false,
+    });
+  }
+
   async function listAgentClientModels(
     clientType: string,
     clientKey: string,
@@ -1445,6 +1458,7 @@ export function createApi(device: DeviceRuntime) {
       }),
     listBots,
     listBotClients,
+    setAgentClientDefaultModel,
     listAgentClientModels,
     listBotTopics,
     createBotTopic,

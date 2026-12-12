@@ -36,6 +36,20 @@ macro_rules! configuration {
                 true
             }
 
+            fn set_default_model<'a>(
+                &'a self,
+                _: &'a str,
+                model: &'a pontia_agent_control::sessions::SessionModel,
+                _: &'a std::path::Path,
+            ) -> ClientOperation<'a, ()> {
+                Box::pin(async move {
+                    pontia_agent_control::client_contract::model_settings::write_json(
+                        &crate::models::settings_path()?,
+                        &model.id,
+                    )
+                })
+            }
+
             fn list_models<'a>(
                 &'a self,
                 _: &'a Value,

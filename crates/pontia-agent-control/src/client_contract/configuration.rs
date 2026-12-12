@@ -29,6 +29,19 @@ pub trait ClientConfiguration: Send + Sync {
         false
     }
 
+    fn set_default_model<'a>(
+        &'a self,
+        _: &'a str,
+        _model: &'a crate::sessions::SessionModel,
+        _: &'a std::path::Path,
+    ) -> super::ClientOperation<'a, ()> {
+        Box::pin(async move {
+            Err(pontia_core::Error::Domain(
+                "Client does not support default model changes".into(),
+            ))
+        })
+    }
+
     fn list_models<'a>(
         &'a self,
         _effective: &'a Value,

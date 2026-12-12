@@ -9,6 +9,22 @@ import { readStoredWith, scopedKey, writeStored } from "../lib/storage/webStorag
 
 const catalogLifetime = 15 * 60 * 1000;
 
+export async function setDefaultModel(
+  device: DeviceRuntime,
+  client: AgentClientView,
+  model: string,
+) {
+  const { client_type, client_key } = client;
+  const entry = await device.api.setAgentClientDefaultModel(client, model);
+  const queryKey = ["agent-client-models", client_type, client_key];
+  await device.queryClient.cancelQueries({ queryKey });
+  writeStored(
+    scopedKey("pontia.modelCatalog", device.id, client_type, client_key),
+    JSON.stringify(entry),
+  );
+  device.queryClient.setQueriesData({ queryKey }, entry);
+}
+
 export function modelCatalogQuery(
   device: DeviceRuntime,
   client: Pick<AgentClientView, "client_type" | "client_key" | "version">,

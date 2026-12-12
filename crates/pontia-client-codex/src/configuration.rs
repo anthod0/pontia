@@ -14,23 +14,15 @@ impl ClientConfiguration for CodexConfiguration {
             let directory = directory.to_str().ok_or_else(|| {
                 Error::Domain("Codex directory trust requires a UTF-8 path".into())
             })?;
+            let key = directory.replace('\\', "\\\\").replace('"', "\\\"");
             let home = pontia_config::pontia_home(&std::env::vars().collect())?;
             let runtime = CodexRuntime::ensure(&home, CodexServerTarget::Background).await?;
-            let connection = runtime.connection().await?;
-            let key = directory.replace('\\', "\\\\").replace('"', "\\\"");
-            // Codex preserves unrelated settings and comments on an individual write.
-            // Concurrent config.toml writes by separate Codex processes can lose edits,
-            // even with expectedVersion.
-            let response = connection
-                .call(
-                    "config/value/write",
-                    json!({
-                        "keyPath": format!("projects.\"{key}\".trust_level"),
-                        "value": "trusted",
-                        "mergeStrategy": "replace",
-                    }),
-                )
-                .await?;
+            let response = write_config(
+                &runtime,
+                &format!("projects.\"{key}\".trust_level"),
+                "trusted",
+            )
+            .await?;
             match response["status"].as_str() {
                 Some("ok") => Ok(()),
                 Some("okOverridden") => Err(Error::Domain(format!(
@@ -54,6 +46,24 @@ impl ClientConfiguration for CodexConfiguration {
 
     fn supports_startup_reasoning_effort(&self) -> bool {
         true
+    }
+
+    fn set_default_model<'a>(
+        &'a self,
+        _: &'a str,
+        model: &'a pontia_agent_control::sessions::SessionModel,
+        home: &'a std::path::Path,
+    ) -> ClientOperation<'a, ()> {
+        Box::pin(async move {
+            let runtime = CodexRuntime::ensure(home, CodexServerTarget::User).await?;
+            let response = write_config(&runtime, "model", &model.id).await?;
+            match response["status"].as_str() {
+                Some("ok" | "okOverridden") => Ok(()),
+                _ => Err(Error::Domain(
+                    "Codex did not confirm the default model".into(),
+                )),
+            }
+        })
     }
 
     fn list_models<'a>(
@@ -104,4 +114,22 @@ impl ClientConfiguration for CodexConfiguration {
         }
         Ok(json!({}))
     }
+}
+
+async fn write_config(runtime: &CodexRuntime, key: &str, value: &str) -> Result<Value> {
+    let connection = runtime.connection().await?;
+    // Codex preserves unrelated settings and comments on an individual write.
+    // Concurrent config.toml writes by separate Codex processes can lose edits,
+    // even with expectedVersion.
+    let response = connection
+        .call(
+            "config/value/write",
+            json!({
+                "keyPath": key,
+                "value": value,
+                "mergeStrategy": "replace",
+            }),
+        )
+        .await?;
+    Ok(response)
 }

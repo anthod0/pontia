@@ -19,6 +19,7 @@ tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "process"
 tokio-util = { version = "0.7.19", features = ["compat"] }
 tracing = "0.1.44"
 time = { workspace = true, features = ["formatting", "parsing", "serde"] }
+toml_edit = "0.23"
 
 [dev-dependencies]
 pontia-agent-control = { workspace = true, features = ["conformance"] }

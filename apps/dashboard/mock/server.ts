@@ -415,6 +415,25 @@ function findProfile(device: MockDevice, profileId: string) {
   );
 }
 
+function clientCatalog(device: MockDevice, type: string, key: string) {
+  const client = findAgentClient(device, type, key);
+  return {
+    version: client.version,
+    fetched_at: Date.now(),
+    models: [...device.data.models, ...(device.data.clientModels[type] ?? [])].map(
+      (model, index) => ({
+        ...model,
+        reasoning_efforts:
+          type === "pi"
+            ? ["off", "low", "medium", "high"].map((id) => ({ id, name: id, description: "" }))
+            : [],
+        default_reasoning_effort: type === "pi" && index === 0 ? "medium" : null,
+      }),
+    ),
+    default_model: device.data.defaultModels[client.id] ?? device.data.models[0]?.id ?? null,
+  };
+}
+
 function findAgentClient(device: MockDevice, clientType: string, clientKey: string) {
   return (
     device.data.agentClients.find(
@@ -719,24 +738,21 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   [
     "GET",
     "/agent-clients/:type/:key/models",
-    ({ device, params: [type, key] }) => ({
-      version:
-        device.data.agentClients.find(
-          (client) => client.client_type === type && client.client_key === key,
-        )?.version ?? null,
-      fetched_at: Date.now(),
-      models: [...device.data.models, ...(device.data.clientModels[type] ?? [])].map(
-        (model, index) => ({
-          ...model,
-          reasoning_efforts:
-            type === "pi"
-              ? ["off", "low", "medium", "high"].map((id) => ({ id, name: id, description: "" }))
-              : [],
-          default_reasoning_effort: type === "pi" && index === 0 ? "medium" : null,
-        }),
-      ),
-      default_model: device.data.models[0]?.id ?? null,
-    }),
+    ({ device, params: [type, key] }) => clientCatalog(device, type, key),
+  ],
+  [
+    "PUT",
+    "/agent-clients/:type/:key/default-model",
+    ({ device, params: [type, key], body }) => {
+      const client = findAgentClient(device, type, key);
+      if (
+        typeof body.model !== "string" ||
+        !clientCatalog(device, type, key).models.some((model) => model.id === body.model)
+      )
+        throw new HttpError(400, "invalid_request", "Unknown model");
+      device.data.defaultModels[client.id] = body.model;
+      return clientCatalog(device, type, key);
+    },
   ],
   [
     "GET",

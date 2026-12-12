@@ -1,5 +1,6 @@
 mod grok;
 pub(crate) mod probe;
+pub(crate) mod settings;
 
 use crate::peer::{Peer, SessionState, protocol_error};
 use agent_client_protocol::v1::schema::{
