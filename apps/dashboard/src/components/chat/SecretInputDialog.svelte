@@ -151,9 +151,9 @@
       <div class="grid gap-2">
         <div class="flex h-4 items-center justify-between">
           <Label for={id}>{$t(editing ? 'secrets.newValue' : 'secrets.value')}</Label>
-          <Button type="button" size="xs" variant="ghost" class="-mr-1 text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground" aria-pressed={multiline} disabled={multiline && /[\r\n]/.test(value)} onclick={() => multiline = !multiline}><TextAlignLeftIcon data-icon="inline-start" />{$t('secrets.multiline')}</Button>
+          <Button type="button" size="xs" variant="ghost" class="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground" aria-pressed={multiline} disabled={multiline && /[\r\n]/.test(value)} onclick={() => multiline = !multiline}><TextAlignLeftIcon data-icon="inline-start" />{$t('secrets.multiline')}</Button>
         </div>
-        <div class="relative">
+        <div class="relative min-w-0">
           {#if multiline}
             <Textarea bind:ref={field} readonly={saving} id={id} value={value} oninput={e => editMultiline(e.currentTarget)} onpaste={paste} {...protections} class={['w-full min-h-24 max-h-36 resize-none overflow-auto pr-10 font-mono text-xs', !visible && '[-webkit-text-security:disc]']} />
           {:else}

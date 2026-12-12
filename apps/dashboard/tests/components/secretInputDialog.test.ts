@@ -88,3 +88,16 @@ test("rotates using a masked current value and a blank new value", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Rotate", exact: true }));
   expect(testDevice.api.saveSecret).toHaveBeenCalledWith("Dev", "new-value", true);
 });
+
+test("keeps long multiline secrets in a shrinkable grid item without changing the value", async () => {
+  render(SecretInputDialog, { open: true, editing: saved, onConfirm: vi.fn(), onClose: vi.fn() });
+  await fireEvent.click(screen.getByRole("button", { name: "Multiline" }));
+  const field = screen.getByLabelText("New value");
+  expect(field.parentElement).toHaveClass("min-w-0");
+  const token = "A".repeat(4096);
+  await fireEvent.input(field, { target: { value: token } });
+  await fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(field).toHaveValue(token);
+  await fireEvent.click(screen.getByRole("button", { name: "Rotate", exact: true }));
+  expect(testDevice.api.saveSecret).toHaveBeenCalledWith("Dev", token, true);
+});
