@@ -48,3 +48,20 @@ test("blank submissions clear the draft slot without caching attachment-only inp
   history.blur("  ");
   expect(recallAll()).toEqual(["first"]);
 });
+
+test("masks all matches before writing drafts, sent messages and previous history", () => {
+  const key = "pontia.inputHistory:device";
+  const secret = "sk-0123456789abcdefghijkl";
+  const token = "ghp_abcdefghijkl0123456789";
+  localStorage.setItem(key, JSON.stringify([{ text: "old " + token }]));
+  const history = createInputHistory("device", "reply:one");
+  const draft = "🔑 token=" + secret + ".abc " + token + " 完";
+  history.blur(draft);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual([
+    { text: "🔑 token=******* ******* 完", draft: "reply:one" },
+    { text: "old *******" },
+  ]);
+  history.sent("sent " + secret, draft);
+  expect(localStorage.getItem(key)).not.toContain(secret);
+  expect(recallAll()).toEqual(["🔑 token=******* ******* 完", "sent *******", "old *******"]);
+});

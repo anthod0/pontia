@@ -7,7 +7,8 @@
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
-  import { createInputHistory } from '../../../features/chat/inputHistory'
+  import { ReplyDraft } from '../../../features/chat/replyDraft.svelte'
+  import ReplySecrets from '../../../components/chat/ReplySecrets.svelte'
   import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
@@ -189,29 +190,30 @@
   }
 
   // One message at a time has its reply box open; it stays open while sending so a failure keeps the text.
-  type Reply = { triggerId: string; message: BotMessage; text: string; sending: boolean; history: ReturnType<typeof createInputHistory> }
+  type Reply = { triggerId: string; message: BotMessage; draft: ReplyDraft }
   let reply = $state<Reply | null>(null)
 
   function toggleReply(message: BotMessage, triggerId: string) {
-    if (reply?.sending) return
-    reply = reply?.triggerId === triggerId ? null : { triggerId, message, text: '', sending: false, history: createInputHistory(device.id, 'reply:' + message.id) }
+    if (reply?.draft.sending) return
+    reply = reply?.triggerId === triggerId ? null : { triggerId, message, draft: new ReplyDraft(device.id, message.id) }
   }
 
   function closeReply() {
-    if (!reply || reply.sending) return
+    if (!reply || reply.draft.sending) return
     document.getElementById(reply.triggerId)?.focus()
     reply = null
   }
 
   // Retrying from the error toast resends the reply that failed, and only while its box is still open.
   function submitReply(current: Reply): boolean {
-    if (reply !== current || current.sending || !current.text.trim()) return false
-    current.sending = true
-    void onreply(entryQuote(current.message)!, current.text, () => submitReply(current)).then(sent => {
-      current.sending = false
+    if (reply !== current) return false
+    const text = current.draft.prepareSend()
+    if (!text) return false
+    void onreply(entryQuote(current.message)!, text, () => submitReply(current)).then(sent => {
+      current.draft.sending = false
       if (sent) {
-        current.history.sent(current.text)
-        current.text = ''
+        current.draft.history.sent(current.draft.value)
+        current.draft.value = ''
         closeReply()
       }
     })
@@ -219,8 +221,8 @@
   }
 
   function replyKeydown(event: KeyboardEvent, current: Reply) {
-    const recalled = navigateReplyHistory(event, current.history)
-    if (recalled !== undefined) { current.text = recalled; return }
+    const recalled = navigateReplyHistory(event, current.draft.history)
+    if (recalled !== undefined) { current.draft.value = recalled; return }
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -229,10 +231,10 @@
       return
     }
     // Alt+Enter sends too, as in the chat input.
-    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || current.sending) return
+    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || current.draft.sending) return
     event.preventDefault()
-    const next = event.altKey ? null : promptValueAfterEnter(current.text)
-    if (next !== null) current.text = next
+    const next = event.altKey ? null : promptValueAfterEnter(current.draft.value)
+    if (next !== null) current.draft.value = next
     else submitReply(current)
   }
   panel.sync((tab, params) => {
@@ -273,11 +275,13 @@
 {#snippet replyBox(message: BotMessage)}
     {#if reply?.message.id === message.id}
       {@const current = reply}
+      {@const draft = current.draft}
       <PromptInput.Root class="mt-2 border-0 bg-background p-3 shadow-[0_1px_3px_rgb(0_0_0/0.04)]" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
-        <PromptInput.Textarea {@attach node => node.focus()} bind:value={current.text} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={current.sending} onblur={() => current?.history.blur(current.text)} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
+        <ReplySecrets {draft} />
+        <PromptInput.Textarea {@attach node => node.focus()} bind:ref={draft.input} bind:value={draft.value} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={draft.sending} oninput={draft.oninput} onblur={draft.onblur} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
         <PromptInput.Toolbar class="justify-end gap-1 px-0 pt-2 pb-0">
-          <Button variant="ghost" size="xs" disabled={current.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
-          <PromptInput.Submit class="h-6 touch-target:min-h-11 gap-1 px-2.5 text-xs" busy={current.sending} disabled={!current.text.trim()} />
+          <Button variant="ghost" size="xs" disabled={draft.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
+          <PromptInput.Submit class="h-6 touch-target:min-h-11 gap-1 px-2.5 text-xs" busy={draft.sending} disabled={!draft.value.trim()} />
         </PromptInput.Toolbar>
       </PromptInput.Root>
     {/if}

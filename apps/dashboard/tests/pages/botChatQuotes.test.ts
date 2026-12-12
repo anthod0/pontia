@@ -917,6 +917,23 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
   expect(item.getByRole("button", { name: "Reply" })).toHaveFocus();
 });
 
+test("Enter reviews a typed secret in a desktop todo reply before sending", async () => {
+  serve([todo]);
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([]);
+  const send = sent();
+  const item = await openTodos();
+  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
+  const input = item.getByRole("textbox", { name: "Message" });
+  const key = "sk-0123456789abcdefghijkl";
+  await fireEvent.input(input, { target: { value: key } });
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(await screen.findByLabelText("Value", { exact: true })).toHaveValue(key);
+  expect(send).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Keep original text" }));
+  await fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo(key)));
+});
+
 test("cancels a todo reply without sending it", async () => {
   serve([todo]);
   const send = sent();

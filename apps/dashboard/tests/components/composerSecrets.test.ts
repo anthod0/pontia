@@ -1,3 +1,4 @@
+import MobileBotReplySheet from "../../src/views/mobile/bots/MobileBotReplySheet.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -79,4 +80,67 @@ test("saving a pasted secret cannot rewrite or attach to a changed draft", async
   const send = await screen.findByRole("button", { name: "Send" });
   await fireEvent.click(send);
   expect(onSubmit).toHaveBeenCalledWith("updated text", "immediate");
+});
+
+test("dialog focus does not save a pasted draft", async () => {
+  render(MessageComposer, { draftId: "session:one", value: "", onSubmit: vi.fn() });
+  const editor = screen.getByRole("textbox");
+  editor.focus();
+  await paste(key);
+  await screen.findByLabelText("Name");
+  await fireEvent.blur(editor);
+  expect(localStorage.getItem("pontia.inputHistory:local")).toBeNull();
+});
+
+function renderReply() {
+  const message = {
+    id: "one",
+    kind: "user_input",
+    status: "normal",
+    content: "hello",
+    created_at: "",
+  } as const;
+  const onsubmit = vi.fn().mockResolvedValue(message);
+  render(MobileBotReplySheet, { open: true, message, onsubmit });
+  return onsubmit;
+}
+
+test("inline reply reviews a paste before blur and sends the saved reference", async () => {
+  const onsubmit = renderReply();
+  vi.spyOn(testDevice.api, "saveSecret").mockResolvedValue({
+    name: "API_KEY",
+    path: "/device/secrets/API_KEY",
+    masked_preview: "*******",
+    created_at: "",
+    updated_at: "",
+  });
+  const input = await screen.findByRole("textbox");
+  await fireEvent.input(input, { target: { value: key }, inputType: "insertFromPaste" });
+  const save = await screen.findByRole("button", { name: "Save", exact: true });
+  await fireEvent.blur(input);
+  expect(localStorage.getItem("pontia.inputHistory:local")).toBeNull();
+  await waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  await waitFor(() => expect(input).toHaveValue("*******"));
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(onsubmit).toHaveBeenCalledWith(
+    expect.stringContaining("/device/secrets/API_KEY"),
+    expect.anything(),
+  );
+  expect(onsubmit.mock.calls[0][0]).not.toContain(key);
+});
+
+test("inline reply checks typed secrets and masks history even when kept", async () => {
+  const onsubmit = renderReply();
+  const input = await screen.findByRole("textbox");
+  await fireEvent.input(input, { target: { value: token } });
+  const send = screen.getByRole("button", { name: "Send" });
+  await fireEvent.click(send);
+  expect(onsubmit).not.toHaveBeenCalled();
+  await fireEvent.click(await screen.findByRole("button", { name: "Keep original text" }));
+  await fireEvent.click(send);
+  expect(onsubmit).toHaveBeenCalledWith(token, expect.anything());
+  expect(JSON.parse(localStorage.getItem("pontia.inputHistory:local")!)).toEqual([
+    { text: "*******" },
+  ]);
 });

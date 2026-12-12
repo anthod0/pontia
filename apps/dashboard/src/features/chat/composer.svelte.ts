@@ -4,7 +4,7 @@ import { translate } from "$lib/i18n";
 import { uploadMessage } from "$lib/uploads/message";
 import type { UploadDraftState } from "$lib/uploads/draft";
 import { findChatCommand, type ChatCommand } from "$lib/chatCommands";
-import type { DeviceSecret, MessageMode, WorkflowListItemView } from "../../api/types";
+import type { MessageMode, WorkflowListItemView } from "../../api/types";
 import { useDeviceRuntime } from "../../device/context";
 import { showErrorToast } from "$lib/errorToast";
 import { createQuery } from "@tanstack/svelte-query";
@@ -12,7 +12,7 @@ import { workflowListQuery } from "../workflows/queries";
 import { workflowReferenceMessage } from "../workflows/reference";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
 import { createInputHistory } from "./inputHistory";
-import { nextDetectedSecret } from "./detectedSecret";
+import { createSecretReview } from "./secretReview.svelte";
 
 function workflowTarget(draftId: string | undefined) {
   if (!draftId) return null;
@@ -182,19 +182,9 @@ export function createComposer(options: {
             completedSecrets.length === 0)),
   );
 
-  let detected = $state<ReturnType<typeof nextDetectedSecret>>(null);
-  let reviewedText: string | undefined;
-  let reviewedEnd = 0;
-  let reviewedDraft: typeof uploads;
-  function reviewSecrets() {
-    if (detected) return true;
-    if (!uploads || sentAwaitingCleanup) return false;
-    if (options.value !== reviewedText || uploads !== reviewedDraft) reviewedEnd = 0;
-    reviewedText = options.value;
-    reviewedDraft = uploads;
-    detected = nextDetectedSecret(options.value, reviewedEnd);
-    return !!detected;
-  }
+  const review = createSecretReview(options, () =>
+    mounted && !sentAwaitingCleanup ? uploads : null,
+  );
 
   async function reviewPaste() {
     if (uploads && !attachments.ready) {
@@ -203,24 +193,7 @@ export function createComposer(options: {
       await draft.initialized;
       if (!mounted || uploads !== draft || options.value !== text || !attachments.ready) return;
     }
-    reviewSecrets();
-  }
-
-  function finishReview(secret?: DeviceSecret) {
-    if (mounted && detected && uploads === reviewedDraft && options.value === reviewedText) {
-      if (secret) {
-        uploads?.addSecret(secret);
-        options.value =
-          options.value.slice(0, detected.start) +
-          secret.masked_preview +
-          options.value.slice(detected.end);
-        reviewedText = options.value;
-        reviewedEnd = detected.start + secret.masked_preview.length;
-      } else {
-        reviewedEnd = detected.end;
-      }
-    }
-    detected = null;
+    review.reviewSecrets();
   }
 
   /** Returns false when the composer cannot submit right now. */
@@ -228,7 +201,7 @@ export function createComposer(options: {
     if (cannotSubmit) return false;
     if (command) executeCommand(command);
     else {
-      if (reviewSecrets()) return false;
+      if (review.reviewSecrets()) return false;
       void submitMessage(mode);
     }
     return true;
@@ -253,7 +226,7 @@ export function createComposer(options: {
           mode,
         );
         if (submitted !== false) {
-          reviewedText = undefined;
+          review.reset();
           sentHistory.sent(input, options.value);
           referenceDraft?.clearSent(sentWorkflowReferences);
         }
@@ -299,15 +272,15 @@ export function createComposer(options: {
 
   return {
     get detected() {
-      return detected;
+      return review.detected;
     },
     reviewPaste,
-    finishReview,
+    finishReview: review.finishReview,
     get topicCreation() {
       return options.onCreateTopic ? topicCreation : undefined;
     },
     get history() {
-      return history;
+      return review.detected ? undefined : history;
     },
     get attachments() {
       return attachments;
