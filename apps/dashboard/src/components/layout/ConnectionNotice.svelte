@@ -22,8 +22,24 @@
   }
 
   const handle = $derived(active?.handle)
+  let hidden = $state(typeof document !== 'undefined' && document.visibilityState === 'hidden')
+  let resumeUntil = $state(0)
+  let resumeLoss = false
+
+  function visibilityChanged() {
+    if (document.visibilityState === 'hidden') {
+      hidden = true
+      if (automaticLoss) clear()
+    } else if (hidden && document.visibilityState === 'visible') {
+      hidden = false
+      resumeUntil = performance.now() + 5000
+    }
+  }
+
   $effect(() => {
     void handle
+    resumeUntil = 0
+    resumeLoss = false
     onlineHandle = undefined
     return clear
   })
@@ -46,9 +62,13 @@
     return active.state === 'online' ? 'online' : 'clear'
   })
 
+  const automaticLoss = $derived(kind === 'lost' || kind === 'offline')
+
   $effect(() => {
-    void handle
+    const device = handle
     const state = kind
+    if (!automaticLoss || hidden) resumeLoss = false
+    if (automaticLoss && hidden) return
     if (state === 'clear') { clear(); return }
     if (state === 'online') {
       release?.()
@@ -67,15 +87,19 @@
       : state === 'offline' ? $t('devices.offlineNamed', { name })
       : state === 'lost' ? $t('connection.lost') : host.loadError!
     const retry = $t('common.retry')
-    const delay = state === 'retrying' || state === 'retryFailed' ? 0
+    const remaining = automaticLoss ? resumeUntil - performance.now() : 0
+    // An automatic retry can change offline to lost just as the deadline expires.
+    if (remaining > 0) resumeLoss = true
+    const delay = resumeLoss ? Math.max(0, Math.ceil(remaining))
       : state === 'listing' ? 300 : state === 'lost' ? 3000
       : state === 'connecting' ? 400 : 0
     const timer = setTimeout(() => {
+      if (device !== handle || state !== kind || (automaticLoss && document.visibilityState !== 'visible')) return
       release ??= suppressStarPrompt()
       const options = { id, duration: Infinity, dismissible: false }
       if (state === 'listing' || state === 'connecting' || state === 'retrying') toast.loading(message, { ...options, action: undefined })
       else {
-        displayedLoss = state === 'lost' || state === 'offline' || state === 'retryFailed'
+        displayedLoss = automaticLoss || state === 'retryFailed'
         toast.warning(message, { ...options, action: { label: retry, onClick(event) {
           event.preventDefault()
           host.retryActiveOrRefresh()
@@ -88,3 +112,5 @@
     }
   })
 </script>
+
+<svelte:document onvisibilitychange={visibilityChanged} />
