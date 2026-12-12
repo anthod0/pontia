@@ -1,0 +1,40 @@
+<script lang="ts">
+  import { t } from '$lib/i18n'
+  import type { BotTopicSummary } from '../../../api/types'
+  import TopicActivity from '../../../components/bots/TopicActivity.svelte'
+
+  let { topics, current, onselect }: {
+    topics: BotTopicSummary[]
+    current: string | null
+    onselect: (id: string) => void
+  } = $props()
+
+  let strip = $state<HTMLElement>()
+  const selected = $derived(topics.findIndex(topic => topic.id === current))
+  $effect(() => {
+    if (selected >= 0) strip?.children[selected]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
+</script>
+
+{#if topics.length}
+  <nav bind:this={strip} aria-label={$t('botTopics.pinned')}
+    class="no-scrollbar pointer-events-auto -mx-4 flex scroll-px-4 gap-1.5 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-1.5 mask-x-from-[calc(100%-1rem)] motion-safe:scroll-smooth">
+    {#each topics as topic (topic.id)}
+      {@const active = topic.id === current}
+      <button
+        class={['flex max-w-44 shrink-0 items-center gap-1 rounded-chip border px-2.5 text-13 text-heading shadow-sm',
+          active ? 'border-primary/50 bg-primary/10 font-semibold' : 'border-border bg-card']}
+        aria-current={active ? 'page' : undefined}
+        onclick={() => onselect(topic.id)}
+      >
+        <span class={active ? 'text-primary' : 'text-muted-foreground'}>#</span>
+        <span class="truncate">{topic.title}</span>
+        {#if topic.work_status.kind !== 'idle'}
+          <span class="flex text-busy"><TopicActivity {topic} /></span>
+        {:else if topic.open_todo_count > 0}
+          <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-[7px] shrink-0 rounded-full bg-primary"></span>
+        {/if}
+      </button>
+    {/each}
+  </nav>
+{/if}

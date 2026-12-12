@@ -27,20 +27,24 @@ export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
   const view = $derived(botTopicView(page.url.searchParams));
   const detail = createBotTopicDetail(device, botId, () => view.topic);
+  const loadTopics = $derived(view.mode === "stream" || isMobileShell());
   const openTopics = createInfiniteQuery(
-    () => ({ ...topicListOptions(device, botId, "open"), enabled: view.mode === "stream" }),
+    () => ({ ...topicListOptions(device, botId, "open"), enabled: loadTopics }),
     () => device.queryClient,
   );
+  const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
+  const pinnedTopics = $derived(topics.filter((topic) => topic.pinned));
   $effect(() => {
     if (
-      view.mode === "stream" &&
+      loadTopics &&
       openTopics.isSuccess &&
       openTopics.hasNextPage &&
-      !openTopics.isFetching
+      !openTopics.isFetching &&
+      // Open topics are pinned first. Only the stream composer needs the rest.
+      (view.mode === "stream" || pinnedTopics.length === topics.length)
     )
       void openTopics.fetchNextPage();
   });
-  const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
   let focusTopicId = $state<string | null>(null);
   async function createTopic(title: string) {
     const { topic } = await device.api.createBotTopic(botId, { title });
@@ -566,6 +570,9 @@ export function createBotChat(botId: string) {
     createTopic,
     get topicsLoading() {
       return !openTopics.isError && (openTopics.isFetching || !!openTopics.hasNextPage);
+    },
+    get pinnedTopics() {
+      return pinnedTopics;
     },
     get composerTopics() {
       return view.mode === "stream" ? topics : undefined;

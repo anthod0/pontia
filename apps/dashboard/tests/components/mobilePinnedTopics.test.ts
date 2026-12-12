@@ -1,0 +1,57 @@
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
+import type { BotTopicSummary } from "../../src/api/types";
+import MobilePinnedTopics from "../../src/views/mobile/bots/MobilePinnedTopics.svelte";
+
+function pinnedTopic(): BotTopicSummary {
+  return {
+    id: "release",
+    title: "Release notes",
+    bot_id: "a",
+    color: "blue",
+    status: "open",
+    work_status: { kind: "idle" },
+    pinned: true,
+    archived_at: null,
+    created_at: "2026-12-08",
+    last_activity_at: "2026-12-08",
+    message_count: 0,
+    reply_count: 0,
+    open_todo_count: 2,
+    root_message_id: null,
+    summary: null,
+    summary_updated_at: null,
+    root_summary: null,
+    latest_reply: null,
+  };
+}
+
+test("hides the entire navigation when no topics are pinned", () => {
+  render(MobilePinnedTopics, { topics: [], current: null, onselect: vi.fn() });
+  expect(screen.queryByRole("navigation")).toBeNull();
+});
+
+test("selects a pinned topic and prioritizes activity over todos", async () => {
+  const topics: BotTopicSummary[] = [
+    pinnedTopic(),
+    { ...pinnedTopic(), id: "design", title: "Design", work_status: { kind: "busy" } },
+  ];
+  const onselect = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
+  try {
+    const { rerender } = render(MobilePinnedTopics, { topics, current: null, onselect });
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(2);
+    expect(screen.queryByRole("button", { current: "page" })).toBeNull();
+    expect(within(buttons[0]).getByRole("img", { name: "2 open todos" })).toBeVisible();
+    expect(within(buttons[1]).getByTitle("Still working")).toBeVisible();
+    expect(within(buttons[1]).queryByRole("img")).toBeNull();
+    await fireEvent.click(buttons[1]);
+    expect(onselect).toHaveBeenCalledWith("design");
+    await rerender({ current: "design" });
+    expect(screen.getByRole("button", { current: "page" })).toBe(buttons[1]);
+    expect(buttons[1].scrollIntoView).toHaveBeenCalledOnce();
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
+});

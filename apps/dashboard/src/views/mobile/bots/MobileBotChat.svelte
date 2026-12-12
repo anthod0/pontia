@@ -3,6 +3,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import BotTopicActions from '../../../components/bots/BotTopicActions.svelte'
   import * as Sheet from '$lib/components/ui/sheet'
+  import MobilePinnedTopics from './MobilePinnedTopics.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
@@ -267,16 +268,21 @@
           <Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
         </div>
       {/if}
-      {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
-      {#if chat.queued}
-        <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
-          <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
-          <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
-        </p>
-      {:else}
-        <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
+      {#if !chat.view.topic || chat.detail.topic?.status === 'open'}
+        {#if chat.queued}
+          <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
+            <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
+            <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
+          </p>
+        {:else}
+          <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
+        {/if}
+        <ProfileHint {chat} name={timeline.bot.name} />
       {/if}
-      <ProfileHint {chat} name={timeline.bot.name} />
+      <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.view.topic} onselect={openTopic} />
+      {#if chat.detail.topic?.status === 'archived'}
+        <BotArchivedTopicBar {chat} topic={chat.detail.topic} />
+      {:else if !chat.view.topic || chat.detail.topic}
       {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
