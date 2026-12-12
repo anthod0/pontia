@@ -1,8 +1,18 @@
-use pontia_core::{Error, Result, private_fs};
+use pontia_core::{Error, Result};
+use rustix::{
+    fs::{self as at, AtFlags, Dir, FileType, Mode, OFlags},
+    io::Errno,
+};
 use serde::Serialize;
-use std::{fs, io, path::Path};
-use std::{io::Read, sync::Mutex, time::SystemTime};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Component, Path},
+    sync::Mutex,
+    time::SystemTime,
+};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use uuid::Uuid;
 
 const MAX_SECRET_BYTES: usize = 64 * 1024;
 
@@ -67,45 +77,90 @@ fn preview(bytes: &[u8]) -> String {
 
 static MUTATIONS: Mutex<()> = Mutex::new(());
 
-fn names(dir: &Path) -> Result<Vec<String>> {
-    if dir.is_symlink() {
-        return Err(io::Error::other("Secret directory must not be a symlink").into());
+const OPEN: OFlags = OFlags::NOFOLLOW.union(OFlags::CLOEXEC);
+
+// NOFOLLOW protects only the last component of each open. Keep the final
+// directory pinned through lookup, mutation and sync.
+fn directory(path: &Path, create: bool) -> io::Result<File> {
+    if path.as_os_str().is_empty() {
+        return Err(io::ErrorKind::NotFound.into());
     }
-    let entries = match fs::read_dir(dir) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        result => result?,
-    };
+    let flags = OPEN | OFlags::RDONLY | OFlags::DIRECTORY;
+    let mut dir = at::open(
+        if path.is_absolute() { "/" } else { "." },
+        flags,
+        Mode::empty(),
+    )?;
+    for component in path.components() {
+        if matches!(component, Component::RootDir | Component::CurDir) {
+            continue;
+        }
+        let name = component.as_os_str();
+        dir = match at::openat(&dir, name, flags, Mode::empty()) {
+            Err(Errno::NOENT) if create => {
+                match at::mkdirat(&dir, name, Mode::RWXU) {
+                    Ok(()) | Err(Errno::EXIST) => {}
+                    Err(error) => return Err(error.into()),
+                }
+                at::openat(&dir, name, flags, Mode::empty())?
+            }
+            result => result?,
+        };
+    }
+    Ok(dir.into())
+}
+
+fn file_type(dir: &File, name: &str) -> io::Result<Option<FileType>> {
+    match at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => Ok(Some(FileType::from_raw_mode(stat.st_mode))),
+        Err(Errno::NOENT) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn names(dir: &File) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
-    for entry in entries {
+    for entry in Dir::read_from(dir)? {
         let entry = entry?;
-        let Ok(name) = entry.file_name().into_string() else {
+        let Ok(name) = entry.file_name().to_str() else {
             continue;
         };
-        if validated_name(&name).is_ok_and(|valid| valid == name) && entry.file_type()?.is_file() {
-            names.push(name);
+        if validated_name(name).is_ok_and(|valid| valid == name)
+            && file_type(dir, name)? == Some(FileType::RegularFile)
+        {
+            names.push(name.to_owned());
         }
     }
     Ok(names)
 }
 
-fn find(dir: &Path, name: &str) -> Result<Option<String>> {
+fn find(dir: &File, name: &str) -> Result<Option<String>> {
     Ok(names(dir)?
         .into_iter()
         .filter(|candidate| candidate.eq_ignore_ascii_case(name))
         .min_by_key(|candidate| (candidate != name, candidate.clone())))
 }
 
-fn existing(dir: &Path, input: &str) -> Result<String> {
-    find(dir, validated_name(input)?)?.ok_or_else(|| Error::NotFound("Secret not found".into()))
+fn existing(path: &Path, input: &str) -> Result<(File, String)> {
+    let input = validated_name(input)?;
+    let missing = || Error::NotFound("Secret not found".into());
+    let dir = match directory(path, false) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(missing()),
+        result => result?,
+    };
+    let name = find(&dir, input)?.ok_or_else(missing)?;
+    Ok((dir, name))
 }
 
-fn read(dir: &Path, name: &str) -> Result<(fs::Metadata, Vec<u8>)> {
-    use rustix::fs::{Mode, OFlags, open, openat};
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let directory = open(dir, flags | OFlags::DIRECTORY, Mode::empty()).map_err(io::Error::from)?;
-    let fd = openat(directory, name, flags | OFlags::NONBLOCK, Mode::empty())
-        .map_err(io::Error::from)?;
-    let file = fs::File::from(fd);
+fn read(dir: &File, name: &str) -> Result<(fs::Metadata, Vec<u8>)> {
+    let fd = at::openat(
+        dir,
+        name,
+        OPEN | OFlags::RDONLY | OFlags::NONBLOCK,
+        Mode::empty(),
+    )
+    .map_err(io::Error::from)?;
+    let file = File::from(fd);
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(Error::Domain("Expected a regular secret file".into()));
@@ -137,8 +192,12 @@ fn describe(dir: &Path, name: String, metadata: fs::Metadata, bytes: &[u8]) -> R
 
 pub fn list(dir: &Path) -> Result<Vec<Secret>> {
     let mut secrets = Vec::new();
-    for name in names(dir)? {
-        if let Ok((metadata, bytes)) = read(dir, &name) {
+    let directory = match directory(dir, false) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(secrets),
+        result => result?,
+    };
+    for name in names(&directory)? {
+        if let Ok((metadata, bytes)) = read(&directory, &name) {
             secrets.push(describe(dir, name, metadata, &bytes)?);
         }
     }
@@ -147,8 +206,8 @@ pub fn list(dir: &Path) -> Result<Vec<Secret>> {
 }
 
 pub fn read_value(dir: &Path, input: &str) -> Result<Vec<u8>> {
-    let name = existing(dir, input)?;
-    Ok(read(dir, &name)?.1)
+    let (directory, name) = existing(dir, input)?;
+    Ok(read(&directory, &name)?.1)
 }
 
 pub fn save(dir: &Path, input: &str, value: &[u8], overwrite: bool) -> Result<Secret> {
@@ -157,30 +216,55 @@ pub fn save(dir: &Path, input: &str, value: &[u8], overwrite: bool) -> Result<Se
     }
     let input = validated_name(input)?;
     let _guard = MUTATIONS.lock().unwrap();
-    let name = find(dir, input)?.unwrap_or_else(|| input.to_owned());
-    let path = dir.join(&name);
-    match fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-        Ok(metadata) if overwrite && metadata.is_file() => {}
-        Ok(_) => {
+    let directory = directory(dir, true)?;
+    let name = find(&directory, input)?.unwrap_or_else(|| input.to_owned());
+    match file_type(&directory, &name)? {
+        None => {}
+        Some(FileType::RegularFile) if overwrite => {}
+        Some(_) => {
             return Err(Error::Conflict {
                 code: "secret_exists",
                 message: "A secret with this name already exists".into(),
             });
         }
     }
-    private_fs::directory(dir)?;
-    private_fs::atomic_write(&path, value).map_err(io::Error::other)?;
-    describe(dir, name, fs::symlink_metadata(path)?, value)
+    let metadata = atomic_write(&directory, &name, value)?;
+    describe(dir, name, metadata, value)
+}
+
+fn atomic_write(dir: &File, name: &str, value: &[u8]) -> io::Result<fs::Metadata> {
+    at::fchmod(dir, Mode::RWXU)?;
+    let temp = format!(".secret-{}", Uuid::now_v7());
+    let mut file = File::from(at::openat(
+        dir,
+        &temp,
+        OPEN | OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY,
+        Mode::RUSR | Mode::WUSR,
+    )?);
+    let result = (|| -> io::Result<()> {
+        file.write_all(value)?;
+        file.sync_all()?;
+        at::renameat(dir, &temp, dir, name)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = at::unlinkat(dir, &temp, AtFlags::empty());
+        return Err(error);
+    }
+    dir.sync_all()?;
+    file.metadata()
 }
 
 pub fn delete(dir: &Path, input: &str) -> Result<()> {
     let _guard = MUTATIONS.lock().unwrap();
-    let name = existing(dir, input)?;
-    fs::remove_file(dir.join(name))?;
-    fs::File::open(dir)?.sync_all()?;
+    let (directory, name) = existing(dir, input)?;
+    remove(&directory, &name)?;
     Ok(())
+}
+
+fn remove(dir: &File, name: &str) -> io::Result<()> {
+    at::unlinkat(dir, name, AtFlags::empty())?;
+    dir.sync_all()
 }
 
 #[cfg(test)]
@@ -271,6 +355,59 @@ mod tests {
         assert_eq!(read_value(dir, "TOKEN").unwrap(), bytes);
         delete(dir, "tOKen").unwrap();
         assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn refuses_symlinked_ancestors_even_when_creating_directories() {
+        use std::os::unix::fs::symlink;
+        let home = tempfile::tempdir().unwrap();
+        let outside = home.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        let link = home.path().join("link");
+        symlink(&outside, &link).unwrap();
+        let dir = link.join("secrets");
+        assert!(save(&dir, "Token", b"new", false).is_err());
+        assert!(!outside.join("secrets").exists());
+
+        let real = outside.join("secrets");
+        save(&real, "Token", b"original", false).unwrap();
+        assert!(list(&dir).is_err());
+        assert!(read_value(&dir, "Token").is_err());
+        assert!(save(&dir, "Token", b"new", true).is_err());
+        assert!(delete(&dir, "Token").is_err());
+        assert_eq!(fs::read(real.join("Token")).unwrap(), b"original");
+    }
+
+    #[test]
+    fn mutations_stay_in_open_directory_after_symlink_swap() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("nested/secrets");
+        let moved = home.path().join("moved");
+        let outside = home.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::set_permissions(&outside, fs::Permissions::from_mode(0o750)).unwrap();
+        fs::write(outside.join("Token"), b"untouched").unwrap();
+        assert!(matches!(delete(&dir, "Token"), Err(Error::NotFound(_))));
+        save(&dir, "Token", b"original", false).unwrap();
+        let (handle, name) = existing(&dir, "token").unwrap();
+
+        fs::rename(&dir, &moved).unwrap();
+        symlink(&outside, &dir).unwrap();
+        let metadata = atomic_write(&handle, &name, b"new").unwrap();
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&moved).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(fs::read(moved.join("Token")).unwrap(), b"new");
+        remove(&handle, &name).unwrap();
+        assert_eq!(fs::read_dir(moved).unwrap().count(), 0);
+        assert_eq!(
+            fs::metadata(&outside).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        assert_eq!(fs::read(outside.join("Token")).unwrap(), b"untouched");
     }
 
     #[test]
