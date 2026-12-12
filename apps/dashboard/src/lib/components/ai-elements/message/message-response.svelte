@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import SvelteMarkdown, { allowHtmlOnly, defaultRenderers, type MarkedExtension } from '@humanspeak/svelte-markdown'
+  import SvelteMarkdown, { allowHtmlOnly, type MarkedExtension } from '@humanspeak/svelte-markdown'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { cn, type WithElementRef } from '$lib/utils.js'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -9,6 +9,8 @@
   import { parseLocalhostPreviewTarget } from '$lib/localhostPreview'
   import { useLocalhostPreview } from '../../../../components/chat/localhostPreviewContext'
   import LocalhostPreviewLink from './localhost-preview-link.svelte'
+  import MarkdownImage from './markdown-image.svelte'
+  import { imageDimension } from './markdownImage'
   import MarkdownAnchor from './markdown-anchor.svelte'
   import MarkdownCodeBlock from './markdown-code-block.svelte'
   import LocalFileLink from './local-file-link.svelte'
@@ -17,6 +19,7 @@
 
   export interface MessageResponseProps extends WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
     content: string
+    filePreview?: boolean
     markdown?: boolean
     streaming?: boolean
     streamId?: string | number
@@ -53,6 +56,7 @@
   let {
     content,
     markdown = false,
+    filePreview = false,
     streaming = false,
     streamId,
     sessionId,
@@ -139,14 +143,22 @@
             </a>
           {/if}
         {/snippet}
+        {#snippet html_img({ attributes })}
+          {#if filePreview && attributes}
+            <MarkdownImage href={String(attributes.src ?? '')} alt={String(attributes.alt ?? '')}
+              title={typeof attributes.title === 'string' ? attributes.title : undefined}
+              width={imageDimension(attributes.width)} height={imageDimension(attributes.height)}
+              {sessionId} document={linkBase} />
+          {/if}
+        {/snippet}
         {#snippet image({ href, title, text })}
-          {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
+          {@const local = !filePreview && sessionId ? resolveLocalFileLink(href, linkBase) : null}
           {#if sessionId && local && href}
             {#key `${sessionId}:${local.path}`}
               <LocalFileLink {sessionId} {href} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
             {/key}
           {:else}
-            <defaultRenderers.image {href} {title} {text} />
+            <MarkdownImage {href} {title} alt={text} {sessionId} document={filePreview ? linkBase : null} />
           {/if}
         {/snippet}
       </SvelteMarkdown>

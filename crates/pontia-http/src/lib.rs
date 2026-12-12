@@ -421,6 +421,10 @@ pub fn core_router(state: AppState) -> Router {
             put(api::respond_interaction),
         )
         .route(
+            "/api/v1/sessions/{session_id}/files/markdown-image",
+            get(api::markdown_image),
+        )
+        .route(
             "/api/v1/sessions/{session_id}/files/content",
             get(api::path_file_content),
         )

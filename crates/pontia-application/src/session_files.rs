@@ -19,6 +19,10 @@ pub enum FileContentError {
     PathChanged,
     #[error("File exceeds the 1 GiB download limit")]
     TooLarge,
+    #[error("Image exceeds the 5 MiB preview limit")]
+    ImageTooLarge,
+    #[error("Unsupported preview image")]
+    UnsupportedImage,
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -49,6 +53,30 @@ impl SessionFileService {
             return Err(Error::NotFound(format!("Session {session_id} not found")));
         }
         Ok(())
+    }
+
+    pub async fn markdown_image(
+        &self,
+        session_id: &str,
+        document: PathBuf,
+        path: PathBuf,
+    ) -> std::result::Result<FileContent, FileContentError> {
+        let session = self
+            .sessions
+            .get_session(session_id)
+            .await?
+            .ok_or(FileContentError::NotFound)?;
+        // Unregistered launch directories can also have a workspace_ref.
+        let root = session
+            .workspace_ref
+            .filter(|_| session.workspace_id.is_some())
+            .ok_or(FileContentError::Forbidden)?;
+        let pontia_home = self.pontia_home.clone();
+        tokio::task::spawn_blocking(move || {
+            read_markdown_image(Path::new(&root), &document, &path, &pontia_home)
+        })
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?
     }
 
     pub async fn path_content(
@@ -132,11 +160,65 @@ fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
         })
 }
 
+fn read_markdown_image(
+    root: &Path,
+    document: &Path,
+    path: &Path,
+    pontia_home: &Path,
+) -> std::result::Result<FileContent, FileContentError> {
+    if !document.is_absolute() || root.canonicalize().map_err(content_io_error)? != root {
+        return Err(FileContentError::Forbidden);
+    }
+    let home = std::env::home_dir();
+    let resolve = |path: &Path| {
+        let resolved = resolve_content(path, pontia_home, home.as_deref())?;
+        if !resolved.starts_with(root) {
+            return Err(FileContentError::Forbidden);
+        }
+        Ok(resolved)
+    };
+    let markdown = resolve(document)?;
+    if !markdown
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "md" | "markdown" | "mdx" | "svx"
+            )
+        })
+    {
+        return Err(FileContentError::Forbidden);
+    }
+    open_file(&markdown).map_err(content_io_error)?;
+    let image = resolve(&markdown.with_file_name(path))?;
+    let content = opened_content(&image, &image)?;
+    if content.size > 5 * 1024 * 1024 {
+        return Err(FileContentError::ImageTooLarge);
+    }
+    if !matches!(
+        content.media_type,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    ) {
+        return Err(FileContentError::UnsupportedImage);
+    }
+    Ok(content)
+}
+
 fn read_content(
     path: &Path,
     pontia_home: &Path,
     home: Option<&Path>,
 ) -> std::result::Result<FileContent, FileContentError> {
+    let resolved = resolve_content(path, pontia_home, home)?;
+    opened_content(path, &resolved)
+}
+
+fn resolve_content(
+    path: &Path,
+    pontia_home: &Path,
+    home: Option<&Path>,
+) -> std::result::Result<PathBuf, FileContentError> {
     let resolved = path.canonicalize().map_err(|error| match error.kind() {
         std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
         _ => content_io_error(error),
@@ -144,12 +226,19 @@ fn read_content(
     if protected_pontia_path(path, &resolved, pontia_home) || sensitive_path(&resolved, home) {
         return Err(FileContentError::Forbidden);
     }
+    Ok(resolved)
+}
+
+fn opened_content(
+    path: &Path,
+    resolved: &Path,
+) -> std::result::Result<FileContent, FileContentError> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(FileContentError::NotFound)?
         .to_owned();
-    let (file, media_type) = open_file(&resolved).map_err(content_io_error)?;
+    let (file, media_type) = open_file(resolved).map_err(content_io_error)?;
     let size = file.metadata().map_err(content_io_error)?.len();
     if size > MAX_FILE_SIZE {
         return Err(FileContentError::TooLarge);

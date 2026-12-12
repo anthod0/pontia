@@ -116,14 +116,12 @@ test("local Markdown keeps a loopback link as a direct new-tab link", () => {
   expect(link.dispatchEvent(new MouseEvent("click", { cancelable: true }))).toBe(true);
 });
 
-test("Markdown images suppress the referrer", () => {
+test("message images wait for consent before contacting an external origin", () => {
   render(MessageResponse, {
     props: { markdown: true, content: "![Diagram](https://example.com/diagram.png)" },
   });
-  expect(screen.getByRole("img", { name: "Diagram" })).toHaveAttribute(
-    "referrerpolicy",
-    "no-referrer",
-  );
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByText("example.com")).toBeInTheDocument();
 });
 
 test("renders a four-space indented code block as literal text", () => {

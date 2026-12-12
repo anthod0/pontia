@@ -14,13 +14,16 @@ export function createFileApi(device: DeviceRuntime) {
     path: string,
     method: "GET" | "HEAD",
     signal?: AbortSignal,
+    document?: string,
   ): Promise<Response> {
     const headers = new Headers();
     device.access.applyApiAuthentication(headers);
     const query = new URLSearchParams({ path });
+    const endpoint = document !== undefined ? "markdown-image" : "content";
+    if (document !== undefined) query.set("document", document);
     const response = await device.access.apiFetch(
       device.access.apiUrl(
-        `/api/v1/sessions/${encodeURIComponent(sessionId)}/files/content?${query}`,
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/files/${endpoint}?${query}`,
       ),
       {
         method,
@@ -60,5 +63,9 @@ export function createFileApi(device: DeviceRuntime) {
     };
   }
 
-  return { pathFileContent, pathFileInfo };
+  function markdownImage(sessionId: string, document: string, path: string, signal: AbortSignal) {
+    return fileRequest(sessionId, path, "GET", signal, document);
+  }
+
+  return { pathFileContent, pathFileInfo, markdownImage };
 }

@@ -1015,6 +1015,7 @@
   "chat.detailsSummary": "セッションの詳細：{summary}",
   "chat.instructionsInjected": "このセッションでは Pontia の指示が有効です。",
   "chat.instructionsNotInjected": "このセッションでは Pontia の指示が無効です。",
+  "files.loadImage": "画像を読み込む",
   "files.enlargeNamed": "{name} を拡大",
   "files.receivingNamed": "{name} を受信中",
   "files.downloadNamed": "{name} をダウンロード",

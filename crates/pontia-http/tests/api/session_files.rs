@@ -228,3 +228,96 @@ async fn path_download_forbids_configured_pontia_home() {
         StatusCode::FORBIDDEN
     );
 }
+
+#[tokio::test]
+async fn markdown_images_are_scoped_to_the_registered_workspace() {
+    use std::{fs, os::unix::fs::symlink};
+    let app = fixture().await;
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = base.join("workspace");
+    fs::create_dir_all(root.join("docs")).unwrap();
+    let doc = root.join("docs/page.md");
+    fs::write(&doc, "![photo](../photo.png)").unwrap();
+    let png = b"\x89PNG\r\n\x1a\n";
+    fs::write(root.join("photo.png"), png).unwrap();
+    fs::write(root.join("fake.png"), "<svg/>").unwrap();
+    fs::write(base.join("outside.png"), png).unwrap();
+    fs::write(base.join("outside.md"), "").unwrap();
+    symlink(&base, root.join("escape")).unwrap();
+    sqlx::query("INSERT INTO workspaces (workspace_id, canonical_path, display_path) VALUES ('w', ?, 'test')")
+        .bind(root.to_str().unwrap()).execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE sessions SET workspace_ref = ?, workspace_id = CASE WHEN session_id = 's' THEN 'w' END")
+        .bind(root.to_str().unwrap()).execute(&app.db).await.unwrap();
+
+    let request = async |session: &str, document: &std::path::Path, path: &str, auth: bool| {
+        let mut url = reqwest::Url::parse(&format!(
+            "http://localhost/api/v1/sessions/{session}/files/markdown-image"
+        ))
+        .unwrap();
+        url.query_pairs_mut()
+            .append_pair("document", document.to_str().unwrap())
+            .append_pair("path", path);
+        let mut req = Request::builder().uri(url.path().to_owned() + "?" + url.query().unwrap());
+        if auth {
+            req = req.header("Authorization", "Bearer test-token");
+        }
+        crate::common::http::router(app.state.clone())
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    };
+    let image = root.join("photo.png");
+    let absolute = image.to_str().unwrap();
+    for path in ["../photo.png", absolute] {
+        let response = request("s", &doc, path, true).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(
+            response.into_body().collect().await.unwrap().to_bytes(),
+            png.as_slice()
+        );
+    }
+    assert_eq!(
+        request("s", &doc, absolute, false).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        request("missing", &doc, absolute, true).await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        request("other", &doc, absolute, true).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    for path in [
+        "../../outside.png",
+        "../escape/outside.png",
+        base.join("outside.png").to_str().unwrap(),
+    ] {
+        assert_eq!(
+            request("s", &doc, path, true).await.status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    for document in [
+        root.join("escape/outside.md"),
+        base.join("outside.md"),
+        image.clone(),
+    ] {
+        assert_eq!(
+            request("s", &document, absolute, true).await.status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(
+        request("s", &doc, "../fake.png", true).await.status(),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    let file = fs::OpenOptions::new().write(true).open(image).unwrap();
+    file.set_len(5 * 1024 * 1024 + 1).unwrap();
+    assert_eq!(
+        request("s", &doc, "../photo.png", true).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}

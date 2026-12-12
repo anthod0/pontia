@@ -29,6 +29,23 @@ pub async fn path_file_content(
     file_response(content)
 }
 
+#[derive(Deserialize)]
+pub struct MarkdownImageQuery {
+    document: std::path::PathBuf,
+    path: std::path::PathBuf,
+}
+
+pub async fn markdown_image(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    Query(query): Query<MarkdownImageQuery>,
+) -> Result<Response, ApiError> {
+    let content = SessionFileService::new(state.db(), state.pontia_home().to_owned())
+        .markdown_image(&session_id, query.document, query.path)
+        .await;
+    file_response(content)
+}
+
 fn file_response(content: Result<FileContent, FileContentError>) -> Result<Response, ApiError> {
     let content = content.map_err(|e| match e {
         FileContentError::NotFound => ApiError::not_found(e.to_string()),
@@ -38,7 +55,12 @@ fn file_response(content: Result<FileContent, FileContentError>) -> Result<Respo
         FileContentError::PathChanged => {
             ApiError::custom(StatusCode::CONFLICT, "file_path_changed", e.to_string())
         }
-        FileContentError::TooLarge => ApiError::custom(
+        FileContentError::UnsupportedImage => ApiError::custom(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_image",
+            e.to_string(),
+        ),
+        FileContentError::TooLarge | FileContentError::ImageTooLarge => ApiError::custom(
             StatusCode::PAYLOAD_TOO_LARGE,
             "file_too_large",
             e.to_string(),

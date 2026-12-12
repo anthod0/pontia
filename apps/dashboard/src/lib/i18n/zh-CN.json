@@ -1015,6 +1015,7 @@
   "chat.detailsSummary": "会话详情：{summary}",
   "chat.instructionsInjected": "此会话已启用 Pontia 指令注入。",
   "chat.instructionsNotInjected": "此会话未启用 Pontia 指令注入。",
+  "files.loadImage": "加载图片",
   "files.enlargeNamed": "放大 {name}",
   "files.receivingNamed": "正在接收 {name}",
   "files.downloadNamed": "下载 {name}",
