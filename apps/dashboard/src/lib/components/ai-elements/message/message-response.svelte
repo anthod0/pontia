@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import SvelteMarkdown, { allowHtmlOnly, type MarkedExtension } from '@humanspeak/svelte-markdown'
+  import SvelteMarkdown, { allowHtmlOnly, defaultSanitizeUrl, type MarkedExtension, type SanitizeUrlFn } from '@humanspeak/svelte-markdown'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { cn, type WithElementRef } from '$lib/utils.js'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -14,7 +14,7 @@
   import MarkdownAnchor from './markdown-anchor.svelte'
   import MarkdownCodeBlock from './markdown-code-block.svelte'
   import LocalFileLink from './local-file-link.svelte'
-  import { resolveLocalFileLink } from '$lib/downloads/localFilePath'
+  import { normalizeLocalFileUrl, resolveLocalFileLink } from '$lib/downloads/localFilePath'
   import { setMarkdownRenderContext } from './markdownRenderContext'
 
   export interface MessageResponseProps extends WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
@@ -69,6 +69,14 @@
   }: MessageResponseProps = $props()
   let deferredSource = $state('')
   let destroyed = false
+
+  const sanitizeUrl: SanitizeUrlFn = (href, context) => {
+    if (sessionId && context.type === 'link') {
+      const normalized = normalizeLocalFileUrl(href)
+      if (normalized !== href) return resolveLocalFileLink(normalized) ? normalized : ''
+    }
+    return defaultSanitizeUrl(href, context)
+  }
 
   setMarkdownRenderContext({
     get deferHeavyRendering() { return deferHeavyRendering },
@@ -127,6 +135,7 @@
         options={{ breaks: variant === 'user' }}
         extensions={[anchorExtension]}
         {renderers}
+        {sanitizeUrl}
       >
         {#snippet link({ href, title, children })}
           {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}

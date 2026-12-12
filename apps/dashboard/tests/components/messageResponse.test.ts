@@ -177,3 +177,23 @@ test("preserves Markdown blocks around user-entered line breaks", () => {
   expect(container.querySelector("tbody td")).toHaveTextContent("value");
   expect(container.querySelectorAll("br")).toHaveLength(1);
 });
+
+test("keeps file URLs inert without a session", () => {
+  const { container } = render(MessageResponse, {
+    markdown: true,
+    content: "[file](file:///repo/file.svx)",
+  });
+  expect(container).toHaveTextContent("file");
+  expect(container.querySelector("a[href]")).toBeNull();
+});
+
+test("blocks remote file hosts, unsafe schemes and file images in chat", () => {
+  const { container } = render(MessageResponse, {
+    markdown: true,
+    sessionId: "session-1",
+    linkBase: "/repo/",
+    content:
+      "[remote](file://evil.com/file.md) [js](javascript:alert(1)) [data](data:text/plain,unsafe) ![image](file:///repo/img.png)",
+  });
+  expect(container.querySelector("a[href], img")).toBeNull();
+});

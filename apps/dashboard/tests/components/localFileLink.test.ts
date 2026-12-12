@@ -310,3 +310,18 @@ test("downloads a file the preview panel cannot show instead of opening it", asy
   expect(saved[0].name).toBe("demo.mp4");
   expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["file:///repo/file.svx#L10-L20", "file.svx"],
+  ["file://localhost/repo/%E4%B8%AD%20one.md", "中 one.md"],
+])("opens %s through the session preview only on click", async (href, name) => {
+  const fetch = vi.fn().mockResolvedValue(new Response("preview content"));
+  vi.stubGlobal("fetch", fetch);
+  render(FilePreviewHarness, { content: `[${name}](${href})` });
+  const link = screen.getByRole("link", { name: `Preview ${name}` });
+  expect(link.getAttribute("href")).toMatch(/^\/repo\//);
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.click(link);
+  await within(screen.getByRole("complementary")).findByText("preview content");
+  expect(requestedPath(fetch.mock.calls[0])).toBe(`/repo/${name}`);
+});
