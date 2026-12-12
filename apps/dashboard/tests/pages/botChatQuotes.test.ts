@@ -718,7 +718,7 @@ async function openTodos() {
   return within(item);
 }
 
-test("expands and collapses a todo from its action row", async () => {
+test("expands and collapses a todo from its header", async () => {
   serve([todo]);
   const item = await openTodos();
   await fireEvent.click(item.getByRole("button", { name: "Show more", expanded: false }));
@@ -729,13 +729,20 @@ test("expands and collapses a todo from its action row", async () => {
 test("quotes a collapsed todo through the overflow menu", async () => {
   serve([todo]);
   const item = await openTodos();
-  // jsdom does not apply the container query that hides these two inline actions.
-  item.getByRole("button", { name: "Quote" }).style.display = "none";
-  item.getByRole("button", { name: "Copy" }).style.display = "none";
+  const actions = item.getByRole("button", { name: "Mark done" }).parentElement!;
+  expect(
+    within(actions)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Mark done", "Show", "Context", "Copy", "Quote", "Reply", ""]);
   item.getByRole("button", { name: "More actions" }).focus();
   await userEvent.keyboard("{ArrowDown}");
   const menu = within(await screen.findByRole("menu", { hidden: true }));
-  expect(menu.getAllByRole("menuitem", { hidden: true })).toHaveLength(2);
+  expect(menu.getAllByRole("menuitem", { hidden: true }).map((item) => item.textContent)).toEqual([
+    "Context",
+    "Copy",
+    "Quote",
+  ]);
   await fireEvent.click(menu.getByText("Quote"));
   expect(await screen.findByRole("button", { name: /^Remove quote/ })).toBeVisible();
 });

@@ -262,6 +262,7 @@
   "bots.contextCurrent": "当前消息",
   "bots.moreActions": "更多操作",
   "bots.locate": "定位",
+  "bots.locateShort": "定位",
   "bots.locateInChat": "在聊天中定位 {name} {time} 的消息",
   "bots.showMore": "展开全文",
   "bots.showLess": "收起",

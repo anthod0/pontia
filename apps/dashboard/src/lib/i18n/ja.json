@@ -262,6 +262,7 @@
   "bots.contextCurrent": "このメッセージ",
   "bots.moreActions": "その他の操作",
   "bots.locate": "チャット内で表示",
+  "bots.locateShort": "表示",
   "bots.locateInChat": "{time} の {name} のメッセージをチャットで表示",
   "bots.showMore": "さらに表示",
   "bots.showLess": "折りたたむ",

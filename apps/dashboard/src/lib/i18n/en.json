@@ -262,6 +262,7 @@
   "bots.contextCurrent": "This message",
   "bots.moreActions": "More actions",
   "bots.locate": "Show",
+  "bots.locateShort": "Show",
   "bots.locateInChat": "Show {name}'s message from {time} in chat",
   "bots.showMore": "Show more",
   "bots.showLess": "Show less",
