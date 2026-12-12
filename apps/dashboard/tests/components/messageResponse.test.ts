@@ -45,14 +45,14 @@ test("allows line breaks without creating executable elements from other raw HTM
   const { container } = render(MessageResponse, {
     props: {
       content:
-        'safe<br onclick="alert(1)">break<img src="x" onerror="alert(1)"><script>alert("unsafe")</script>',
+        'safe<br style="background-image:url(https://example.com/pixel.png)" class="custom" id="injected" onclick="alert(1)">break<img src="x" onerror="alert(1)"><script>alert("unsafe")</script>',
       markdown: true,
     },
   });
 
   const lineBreak = container.querySelector("br");
   expect(lineBreak).toBeInTheDocument();
-  expect(lineBreak).not.toHaveAttribute("onclick");
+  expect(lineBreak?.getAttributeNames()).toEqual([]);
   expect(container.querySelector("img")).not.toBeInTheDocument();
   expect(container.querySelector("script")).not.toBeInTheDocument();
   expect(container).toHaveTextContent('alert("unsafe")');

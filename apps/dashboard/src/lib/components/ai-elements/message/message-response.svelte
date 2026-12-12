@@ -44,7 +44,7 @@
   const renderers = {
     markdownAnchor: MarkdownAnchor,
     code: MarkdownCodeBlock,
-    html: allowHtmlOnly(['br']),
+    html: allowHtmlOnly([]),
   }
 </script>
 
@@ -151,6 +151,9 @@
               {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}<ArrowSquareOutIcon data-testid="markdown-external-link-icon" class="absolute bottom-0.5 left-1 size-3.5" /></span>
             </a>
           {/if}
+        {/snippet}
+        {#snippet html_br()}
+          <br />
         {/snippet}
         {#snippet html_img({ attributes })}
           {#if filePreview && attributes}
