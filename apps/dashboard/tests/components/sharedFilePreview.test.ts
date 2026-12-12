@@ -47,6 +47,13 @@ test.each(["article.mdx", "article.svx"])(
   },
 );
 
+test("the public HTML preview blocks form submissions without restricting scripts or fetch", () => {
+  const headers = readFileSync("public/_headers", "utf8").split("/file-preview.htm")[1];
+  expect(headers).toContain(
+    "Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; form-action 'none'\n",
+  );
+});
+
 test.each(["demo.html", "demo.HTM"])(
   "opens %s in a sandbox and switches to source",
   async (name) => {
@@ -70,7 +77,7 @@ test.each(["demo.html", "demo.HTM"])(
     shell.write(readFileSync("public/file-preview.htm", "utf8"));
     shell.close();
     const sandbox = shell.querySelector("iframe")!;
-    expect(sandbox.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(sandbox.getAttribute("sandbox")).toBe("allow-scripts");
     await fireEvent.load(frame);
     expect(sandbox.src).toBe("blob:http://localhost/first");
     const [blob] = createUrl.mock.calls[0];

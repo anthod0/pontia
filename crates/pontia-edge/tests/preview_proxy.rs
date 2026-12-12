@@ -125,6 +125,54 @@ async fn isolates_hosts_and_reserves_the_probe() {
 }
 
 #[tokio::test]
+async fn preview_checks_cross_site_headers_only_for_unsafe_http_methods() {
+    let p = Preview::start().await;
+    let cookie = p.cookie().await;
+    let _device = p
+        .server
+        .device(p.device, |_| async { Response::new(Body::empty()) })
+        .await;
+    let request = |method| p.request(method, "/api").header(header::COOKIE, &cookie);
+    let origin = format!("https://{}", p.host);
+    for method in [Method::GET, Method::HEAD, Method::OPTIONS] {
+        let response = request(method)
+            .header("sec-fetch-site", "cross-site")
+            .header(header::ORIGIN, DASHBOARD)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+    }
+    for (req, status) in [
+        (
+            request(Method::POST).header("sec-fetch-site", "CrOsS-SiTe"),
+            403,
+        ),
+        (request(Method::PUT).header(header::ORIGIN, DASHBOARD), 403),
+        (request(Method::PATCH).header(header::ORIGIN, "null"), 403),
+        (
+            request(Method::DELETE)
+                .header("sec-fetch-site", "same-site")
+                .header(header::ORIGIN, format!("{origin}:8443")),
+            403,
+        ),
+        (
+            request(Method::POST)
+                .header("sec-fetch-site", "same-origin")
+                .header(header::ORIGIN, &origin),
+            200,
+        ),
+        (
+            request(Method::PATCH).header("sec-fetch-site", "same-site"),
+            200,
+        ),
+        (request(Method::PUT), 200),
+    ] {
+        assert_eq!(req.send().await.unwrap().status(), status);
+    }
+}
+
+#[tokio::test]
 async fn exchange_rejects_invalid_forms_origins_and_redirects() {
     let p = Preview::start().await;
     let token = signed_jwt(TYP, &p.claims, &[5; 32]);

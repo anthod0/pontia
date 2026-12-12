@@ -327,7 +327,16 @@ async fn relay(
             .iter()
             .flat_map(|value| value.as_bytes().split(|&b| b == b','))
             .any(|token| token.trim_ascii().eq_ignore_ascii_case(b"upgrade"));
-    if is_ws {
+    let unsafe_method = !req.method().is_safe();
+    if unsafe_method
+        && headers
+            .get_all("sec-fetch-site")
+            .iter()
+            .any(|value| value.as_bytes().eq_ignore_ascii_case(b"cross-site"))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if is_ws || (unsafe_method && headers.contains_key(header::ORIGIN)) {
         let host = auth.host().to_ascii_lowercase();
         let origin = match auth.port_u16() {
             None | Some(443) => format!("https://{host}"),

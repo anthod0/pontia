@@ -109,7 +109,9 @@ async fn try_dashboard_dist_file(
         if relative_path == "file-preview.htm" {
             response.headers_mut().insert(
                 header::CONTENT_SECURITY_POLICY,
-                HeaderValue::from_static("frame-ancestors 'self'; object-src 'none'"),
+                HeaderValue::from_static(
+                    "frame-ancestors 'self'; object-src 'none'; form-action 'none'",
+                ),
             );
             response.headers_mut().insert(
                 header::X_FRAME_OPTIONS,
