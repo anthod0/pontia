@@ -29,7 +29,7 @@
   import { currentLocale, t } from '$lib/i18n'
   import type { Bot, BotMessage } from '../../api/types'
   import CoworkRequestCard from './CoworkRequestCard.svelte'
-  import UploadedFiles, { uploadImageId } from '../chat/files/UploadedFiles.svelte'
+  import UploadedFiles from '../chat/files/UploadedFiles.svelte'
   import SentSecrets from '../chat/SentSecrets.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
@@ -57,8 +57,8 @@
   const user = $derived(item.kind === 'user_input' ? parseUserInput(item.content) : null)
   const author = $derived(user ? $t('bots.you') : bot.name)
   const files = $derived(user?.files ?? attachedPaths(item.content).map(attachedFile))
-  const showUploadedImages = $derived(expanded && user?.files.some(uploadImageId))
-  const summaryFiles = $derived(showUploadedImages ? [] : files)
+  const showUploads = $derived(expanded && user?.files.length && fileLinkSession)
+  const summaryFiles = $derived(showUploads ? [] : files)
   const linkBase = $derived(fileLinkSession?.workspace ? fileLinkSession.workspace.replace(/\/+$/, '') + '/' : null)
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
   const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? 'bots.reopen' : 'bots.cancelTodo'))
@@ -147,8 +147,8 @@
         {/each}
       {/if}
     {/if}
-    {#if showUploadedImages && user}
-      <UploadedFiles files={user.files} class="mt-1 ml-0" />
+    {#if showUploads && user}
+      <UploadedFiles files={user.files} sessionId={fileLinkSession?.session_id} class="mt-1 ml-0" />
     {/if}
     {#if summaryFiles.length || (showTopics && item.topics?.length)}
       <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground touch-target:text-13">

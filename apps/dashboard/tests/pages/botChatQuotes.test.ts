@@ -18,6 +18,7 @@ import DesktopBotChatHarness from "./DesktopBotChatHarness.svelte";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
 import BotTopicTree from "../../src/components/bots/BotTopicTree.svelte";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
+import { uploadMessage } from "../../src/lib/uploads/message";
 import { saveUploadRecord } from "../../src/lib/uploads/records";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
 
@@ -991,6 +992,18 @@ test("a todo reply recalls the Bot composer draft and respects textarea line bou
   expect(box).toHaveValue("first\nlast");
 });
 
+test("user uploads use the Bot timeline file session", async () => {
+  vi.stubGlobal("IntersectionObserver", VisibleObserver);
+  const info = mockFileInfo();
+  const path = `/home/user/.pontia/state/uploads/${crypto.randomUUID()}/files/notes.md`;
+  serve([message(1, "user_input", uploadMessage("Review", [{ path, name: "notes.md" }]))]);
+  render(BotChatPage, { botId: bot.bot_id });
+  expect(await screen.findByRole("button", { name: "Preview notes.md" })).toBeVisible();
+  expect(info).toHaveBeenCalledWith("s", path);
+  expect(screen.getByRole("button", { name: "Download notes.md" })).toBeVisible();
+  vi.unstubAllGlobals();
+});
+
 test("renders only the cowork body, files and note until the delivery is requested", async () => {
   const content = [
     '<user_uploads note="Temporary files; copy any you need into the workspace.">',
@@ -1017,6 +1030,7 @@ test("renders only the cowork body, files and note until the delivery is request
   expect(within(card).getByText("@Helper Bot")).toBeVisible();
   expect(card.textContent).toContain('<img src="https://evil.example/img">');
   expect(card.querySelector("[data-user-message-uploads]")?.textContent).toContain("report.txt");
+  expect(within(card).getByRole("button", { name: "Download report.txt" })).toBeVisible();
   expect(within(card).getByText("Check the report")).toBeVisible();
   expect(screen.queryByText(/private delivery command/)).toBeNull();
   await tap(screen.getByRole("button", { name: "Message actions" }));

@@ -658,7 +658,7 @@ body {
 .mobile-bot-chat [role="alert"]:first-child {
   margin-top: var(--mobile-header-h);
 }
-.mobile-bot-chat :is([data-shared-file], [data-shared-files]) {
+.mobile-bot-chat :is([data-shared-file], [data-shared-files], [data-user-message-uploads]) {
   max-width: min(100%, 260px);
 }
 :is(.mobile-bot-chat, .mobile-bot-screen, [data-mobile-bot-sheet])

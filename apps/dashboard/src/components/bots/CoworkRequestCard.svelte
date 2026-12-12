@@ -6,9 +6,10 @@
   import type { UploadedFile } from '$lib/uploads/message'
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
 
-  let { request, files, botName, class: className, ...rest }: HTMLAttributes<HTMLElement> & {
+  let { request, files, sessionId, botName, class: className, ...rest }: HTMLAttributes<HTMLElement> & {
     request: CoworkRequest
     files: UploadedFile[]
+    sessionId?: string
     botName: string
   } = $props()
   const location = $derived(request.channel === null ? $t('bots.coworkRequest.dm') : '#' + request.channel)
@@ -37,7 +38,7 @@
         {#if index % 2}<pre class="my-1 overflow-x-auto rounded-item bg-muted px-3 py-2.5 font-mono text-[12.5px] leading-relaxed"><code>{block.replace(/\r?\n$/, '')}</code></pre>{:else}<span class="whitespace-pre-wrap">{@render inline(block)}</span>{/if}
       {/each}
     </div>
-    {#if files.length}<UploadedFiles {files} />{/if}
+    {#if files.length}<UploadedFiles {files} {sessionId} />{/if}
   </div>
   {#if request.ownerNote !== null}
     <footer class="border-t bg-muted/55 px-4 pt-2 pb-3">

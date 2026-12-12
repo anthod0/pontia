@@ -159,6 +159,7 @@
     {#if parts.files.length && !request}
       <UploadedFiles
         files={parts.files}
+        sessionId={fileSession}
         class={parts.text ? undefined : highlightableClass}
         {...!parts.text ? quotableProps : {}}
       />
@@ -192,6 +193,7 @@
       <CoworkRequestCard
         {request}
         files={parts.files}
+        sessionId={fileSession}
         botName={timeline.bot?.name ?? ''}
         class={highlightableClass}
         {...quotableProps}

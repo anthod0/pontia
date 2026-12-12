@@ -75,9 +75,7 @@ impl UploadService {
         sha256: String,
     ) -> Result<(Upload, bool)> {
         let id = upload_id(key)?;
-        if name.is_empty()
-            || matches!(name.as_str(), "." | "..")
-            || name.contains(['/', '\\', '\0'])
+        if !valid_upload_name(&name)
             || sha256.len() != 64
             || !sha256
                 .bytes()
@@ -272,6 +270,21 @@ impl UploadService {
         fs::flock(&dir, FlockOperation::LockExclusive)?;
         Ok(dir)
     }
+}
+
+fn valid_upload_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
+}
+
+pub(crate) fn is_upload_file(relative: &Path) -> bool {
+    let Some((id, name)) = relative
+        .to_str()
+        .and_then(|path| path.strip_prefix("state/uploads/"))
+        .and_then(|path| path.split_once("/files/"))
+    else {
+        return false;
+    };
+    upload_id(id).is_ok_and(|canonical| canonical == id) && valid_upload_name(name)
 }
 
 fn upload_id(value: &str) -> Result<String> {

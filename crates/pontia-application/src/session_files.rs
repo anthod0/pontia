@@ -80,8 +80,13 @@ fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) 
     let Ok(relative) = resolved.strip_prefix(&canonical_home) else {
         return requested_relative.is_ok() || resolved.starts_with(pontia_home);
     };
-    if requested_relative.is_ok_and(|requested| requested != relative) {
-        return true;
+    if let Ok(requested) = requested_relative {
+        if requested != relative {
+            return true;
+        }
+        if crate::uploads::is_upload_file(relative) {
+            return !resolved.is_file();
+        }
     }
     let mut parts = relative.iter();
     !(parts.next() == Some("bot".as_ref())
@@ -271,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn only_bot_instructions_are_readable_in_pontia_home() {
+    fn protects_bot_files_except_instructions() {
         let root = tempfile::tempdir().unwrap();
         let runtime = root.path().join("runtime");
         let alias = root.path().join("pontia-home");
@@ -327,6 +332,66 @@ mod tests {
         assert!(matches!(
             read_content(&bot.join("../../private.key"), &alias, None),
             Err(FileContentError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn only_direct_upload_files_are_readable_under_state() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("runtime");
+        let uploads = home.join("state/uploads");
+        let id = uuid::Uuid::new_v4();
+        let upload = uploads.join(id.to_string());
+        let files = upload.join("files");
+        fs::create_dir_all(files.join("nested")).unwrap();
+        let file = files.join("笔记.md");
+        fs::write(&file, "notes").unwrap();
+        let mut preview = read_content(&file, &home, None).unwrap();
+        let mut text = String::new();
+        preview.file.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "notes");
+
+        let record = upload.join("record.json");
+        let nested = files.join("nested/notes.md");
+        let invalid = uploads.join("not-a-uuid/files/notes.md");
+        let compact = uploads.join(id.simple().to_string()).join("files/notes.md");
+        let outside = root.path().join("outside");
+        for path in [&record, &nested, &invalid, &compact, &outside] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "private").unwrap();
+        }
+        let alias = root.path().join("alias");
+        symlink(&file, &alias).unwrap();
+        symlink(&file, files.join("link")).unwrap();
+        symlink(&outside, files.join("external")).unwrap();
+        symlink(&record, files.join("metadata")).unwrap();
+        for path in [
+            upload,
+            files.clone(),
+            files.join("nested"),
+            record,
+            nested,
+            invalid,
+            compact,
+            alias,
+            files.join("link"),
+            files.join("external"),
+            files.join("metadata"),
+            files.join("../record.json"),
+            files.join("nested/../笔记.md"),
+        ] {
+            assert!(
+                matches!(
+                    read_content(&path, &home, None),
+                    Err(FileContentError::Forbidden)
+                ),
+                "{}",
+                path.display()
+            );
+        }
+        assert!(matches!(
+            read_content(&files.join("gone"), &home, None),
+            Err(FileContentError::NotFound)
         ));
     }
 

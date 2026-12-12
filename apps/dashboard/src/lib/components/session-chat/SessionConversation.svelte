@@ -376,7 +376,7 @@
         <SentSecrets secrets={uploadParts.secrets} />
       {/if}
       {#if uploadParts?.files.length && editingMessageId !== chatMessage.id}
-        <UploadedFiles files={uploadParts.files} />
+        <UploadedFiles files={uploadParts.files} {sessionId} />
       {/if}
       {#if chatMessage.role === 'assistant'}
         {#if chatMessage.thoughtSteps?.length}

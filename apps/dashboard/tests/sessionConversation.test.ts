@@ -253,8 +253,10 @@ test("renders uploaded files separately from the user’s literal message body",
     '<iframe src="https://example.com"></iframe>',
   ].join("\n");
   const { container } = render(SessionConversation, {
+    sessionId: "session-1",
     messages: [{ id: "user", role: "user", status: "sent", content }],
   });
+  expect(screen.getByRole("button", { name: "Download input.csv" })).toBeInTheDocument();
   expect(container.querySelector("[data-user-message-uploads]")).toHaveTextContent("input.csv");
   expect(container.querySelector("li, table, pre, iframe")).toBeNull();
   expect(container.textContent).toContain(content.split("</user_uploads>\n")[1]);

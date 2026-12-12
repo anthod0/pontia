@@ -308,10 +308,10 @@
                 >
                   {#if user && uploaded}
                     {#if uploaded.request}
-                      <CoworkRequestCard request={uploaded.request} files={uploaded.files} botName={bot.name} />
+                      <CoworkRequestCard request={uploaded.request} files={uploaded.files} sessionId={fileLinkSession?.session_id} botName={bot.name} />
                     {:else}
                       {#if uploaded.secrets.length}<SentSecrets secrets={uploaded.secrets} class="mb-2 justify-start" />{/if}
-                      {#if uploaded.files.length}<UploadedFiles files={uploaded.files} class="mb-2 ml-0" />{/if}
+                      {#if uploaded.files.length}<UploadedFiles files={uploaded.files} sessionId={fileLinkSession?.session_id} class="mb-2 ml-0" />{/if}
                       {#if uploaded.quote}
                         {@const quote = uploaded.quote}
                         <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
