@@ -62,7 +62,7 @@ pub async fn run(config: Bootstrap) -> Result<()> {
 }
 
 async fn run_agent(config: Bootstrap) -> Result<std::process::ExitStatus> {
-    let mut child = Command::new(&config.command)
+    let mut child = Command::from(pontia_runtime::child_command(&config.command))
         .args(&config.args)
         .envs(&config.environment)
         .env("PONTIA_SESSION_ID", &config.session_id)
@@ -433,4 +433,33 @@ async fn handle(
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn relay_isolates_session_environment() {
+        let root = tempfile::tempdir().unwrap();
+        let config = Bootstrap {
+            pontia_home: root.path().into(),
+            session_id: "current".into(),
+            runtime_id: "runtime".into(),
+            client_session_key: None,
+            cwd: root.path().into(),
+            command: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                r#"test "$PONTIA_SESSION_ID" = current &&
+                test "$PONTIA_RUNTIME_INSTANCE_ID" = runtime &&
+                test "$PONTIA_SESSION_TOKEN" = fresh &&
+                test -z "${PONTIA_EXTERNAL_API_TOKEN+x}" &&
+                test -z "${PONTIA_BOT_ID+x}""#
+                    .into(),
+            ],
+            environment: [("PONTIA_SESSION_TOKEN".into(), "fresh".into())].into(),
+        };
+        assert!(run_agent(config).await.unwrap().success());
+    }
 }

@@ -7,6 +7,7 @@ pub async fn output(command: &mut Command) -> Option<String> {
 }
 
 pub async fn bounded_output(command: &mut Command, max_bytes: usize) -> Option<String> {
+    pontia_runtime::clear_session_environment(command.as_std_mut());
     tokio::time::timeout(Duration::from_secs(3), async {
         let mut child = command
             .stdin(Stdio::null())
@@ -49,6 +50,19 @@ pub async fn probe(command: &mut Command, prefix: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn probes_strip_session_variables_from_copied_environments() {
+        let mut command = Command::new("/bin/sh");
+        command
+            .env_clear()
+            .env("PONTIA_EXTERNAL_API_TOKEN", "parent")
+            .args([
+                "-c",
+                r#"test -z "${PONTIA_EXTERNAL_API_TOKEN+x}" && echo 1.2.3"#,
+            ]);
+        assert_eq!(probe(&mut command, "").await.as_deref(), Some("1.2.3"));
+    }
 
     #[tokio::test]
     async fn reads_version_identifiers_from_native_cli_output() {

@@ -38,8 +38,8 @@ fn stdin_fifo(directory: &Path) -> Result<File> {
 pub(crate) fn independent_command(cli: &Path, description: &str) -> std::io::Result<Command> {
     #[cfg(target_os = "linux")]
     if Path::new("/run/systemd/system").is_dir() {
-        let mut command = Command::new("systemd-run");
-        let help = Command::new("systemd-run").arg("--help").output()?;
+        let mut command = crate::child_command("systemd-run");
+        let help = crate::child_command("systemd-run").arg("--help").output()?;
         if !help.status.success() {
             return Err(std::io::Error::other(
                 String::from_utf8_lossy(&help.stderr).into_owned(),
@@ -62,14 +62,12 @@ pub(crate) fn independent_command(cli: &Path, description: &str) -> std::io::Res
     }
     #[cfg(not(target_os = "linux"))]
     let _ = description;
-    Ok(Command::new(cli))
+    Ok(crate::child_command(cli))
 }
 
 /// Build a command that can outlive the service manager's cleanup of pontiad.
 pub fn detached_command(program: &Path, description: &str) -> io::Result<Command> {
     let mut command = independent_command(program, description)?;
-    command.env_remove("PONTIA_BOT_ID");
-    command.env_remove("PONTIA_BOT_TOPIC_ID");
     unsafe {
         command.pre_exec(|| {
             if libc::setsid() < 0 {
@@ -121,9 +119,6 @@ impl GenericRuntimeManager {
             .current_dir(&workspace)
             .stdin(stdin_fifo(&logs.log_dir)?)
             .stdout(Stdio::null());
-        for name in crate::SESSION_ENVIRONMENT_VARIABLES {
-            child.env_remove(name);
-        }
         crate::script::validate_runtime_environment(&request)?;
         child.env("PONTIA_HOME", root).envs(&request.environment);
         let mut child = diagnostics::DiagnosedChild::spawn(child, stderr)?;
@@ -225,6 +220,23 @@ impl GenericRuntimeManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detached_command_clears_inherited_session_before_applying_overrides() {
+        let mut command = detached_command(Path::new("/bin/sh"), "Pontia test").unwrap();
+        command.env("PONTIA_SESSION_ID", "current");
+        for name in crate::SESSION_ENVIRONMENT_VARIABLES {
+            let expected = (name == "PONTIA_SESSION_ID").then(|| std::ffi::OsStr::new("current"));
+            assert_eq!(
+                command
+                    .get_envs()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value),
+                Some(expected),
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn detached_process_owns_its_session_and_fifo_until_verified_termination() {

@@ -49,6 +49,20 @@ pub const SESSION_ENVIRONMENT_VARIABLES: [&str; 12] = [
     "PONTIA_EXTERNAL_API_TOKEN",
 ];
 
+/// Start with the parent environment minus credentials and identity of its session.
+pub fn child_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    clear_session_environment(&mut command);
+    command
+}
+
+/// Strip session data from commands built with an explicit copy of the parent environment.
+pub fn clear_session_environment(command: &mut std::process::Command) {
+    for name in SESSION_ENVIRONMENT_VARIABLES {
+        command.env_remove(name);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PontiaLogPaths {
     pub log_dir: PathBuf,

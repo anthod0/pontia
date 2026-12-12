@@ -134,7 +134,7 @@ pub(super) async fn run_update(
             return Ok(true);
         };
         if let Some(cli) = installed_cli {
-            let output = tokio::process::Command::new(&cli)
+            let output = tokio::process::Command::from(pontia_runtime::child_command(&cli))
                 .arg("maintain-updated-clients")
                 .arg(config.pontia_home)
                 .output()

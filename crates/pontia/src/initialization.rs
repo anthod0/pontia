@@ -3,7 +3,7 @@ use std::{
     env,
     net::SocketAddr,
     path::{Path, PathBuf},
-    process::{Command as ProcessCommand, Stdio},
+    process::Stdio,
     sync::Arc,
 };
 
@@ -149,7 +149,7 @@ fn open_browser(_url: &str) -> Result<(), String> {
 }
 
 fn run_browser_opener(program: &str, url: &str) -> Result<(), String> {
-    let status = ProcessCommand::new(program)
+    let status = pontia_runtime::child_command(program)
         .arg(url)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

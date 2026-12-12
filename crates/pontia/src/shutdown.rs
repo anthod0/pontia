@@ -71,15 +71,16 @@ pub async fn run(
                 "The running Pontia service is unavailable at http://{addr}"
             ));
         }
-        let mut child = tokio::process::Command::new(crate::sibling_pontiad()?)
-            .arg("shutdown")
-            .env("PONTIA_HOME", &config.pontia_home)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut child =
+            tokio::process::Command::from(pontia_runtime::child_command(crate::sibling_pontiad()?))
+                .arg("shutdown")
+                .env("PONTIA_HOME", &config.pontia_home)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|e| e.to_string())?;
         let input = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
         child
             .stdin

@@ -2,7 +2,6 @@ use std::{
     env,
     ffi::OsStr,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +57,7 @@ impl CommandRunner for ProcessCommandRunner {
     }
 
     fn run_status(&self, program: &str, args: &[String]) -> Result<i32, String> {
-        Command::new(program)
+        crate::child_command(program)
             .args(args)
             .output()
             .map(|output| output.status.code().unwrap_or(-1))
@@ -66,7 +65,7 @@ impl CommandRunner for ProcessCommandRunner {
     }
 
     fn run_interactive(&self, program: &str, args: &[String]) -> Result<i32, String> {
-        Command::new(program)
+        crate::child_command(program)
             .args(args)
             .status()
             .map(|status| status.code().unwrap_or(-1))
@@ -79,7 +78,7 @@ fn run_process(
     args: &[String],
     environment: &[(String, String)],
 ) -> Result<CommandOutput, String> {
-    let output = Command::new(program)
+    let output = crate::child_command(program)
         .args(args)
         .envs(environment.iter().map(|(key, value)| (key, value)))
         .output()

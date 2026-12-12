@@ -5,7 +5,7 @@ use std::{
     io::{self, Read, Write},
     os::unix::{ffi::OsStrExt, process::CommandExt},
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -42,7 +42,9 @@ fn enabled(mode: Option<&str>, managed: bool) -> bool {
 // Resolve the account inside the timed child, since NSS may contact a directory service.
 pub(crate) fn exec_account_shell() -> io::Result<()> {
     let shell = account_shell().ok_or_else(|| io::Error::other("account shell unavailable"))?;
-    Err(Command::new(shell).args(env::args_os().skip(2)).exec())
+    Err(pontia_runtime::child_command(shell)
+        .args(env::args_os().skip(2))
+        .exec())
 }
 
 fn account_shell() -> Option<OsString> {
@@ -91,7 +93,7 @@ fn attempt(
     let marker = uuid::Uuid::now_v7().simple().to_string();
     let (mut reader, writer) = UnixStream::pair().ok()?;
     reader.set_nonblocking(true).ok()?;
-    let mut command = Command::new(shell.unwrap_or(exe.as_os_str()));
+    let mut command = pontia_runtime::child_command(shell.unwrap_or(exe.as_os_str()));
     if shell.is_none() {
         command.arg("--exec-account-shell");
     }

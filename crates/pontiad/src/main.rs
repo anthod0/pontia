@@ -74,7 +74,13 @@ fn main() -> Result<()> {
                 unsafe { std::env::set_var(key, value) };
             }
             let _ = pontia_runtime::SHELL_ENVIRONMENT.set(delta);
-            return run(serve_daemon());
+            let config = pontia_config::AppConfig::from_env()?;
+            // Client probes also copy the daemon environment into explicit environment maps.
+            for name in pontia_runtime::SESSION_ENVIRONMENT_VARIABLES {
+                // SAFETY: startup is still single-threaded before run creates the Tokio runtime.
+                unsafe { std::env::remove_var(name) };
+            }
+            return run(serve_daemon(config));
         }
         Command::StdioRelay => return run(pontia_clients::run_stdio_relay()),
         Command::Shutdown => {
@@ -95,8 +101,7 @@ async fn run(command: impl Future<Output = Result<()>>) -> Result<()> {
     command.await
 }
 
-async fn serve_daemon() -> Result<()> {
-    let config = pontia_config::AppConfig::from_env()?;
+async fn serve_daemon(config: pontia_config::AppConfig) -> Result<()> {
     init_tracing();
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     let app_state = initialization::initialize(&config).await?;

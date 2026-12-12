@@ -56,8 +56,8 @@ fn tmux_launcher() -> std::io::Result<Command> {
     if Path::new("/run/systemd/system").is_dir() {
         // A newly created server must outlive pontiad's service cgroup, including
         // user sessions subsequently added to the same default tmux server.
-        let mut command = Command::new("systemd-run");
-        let help = Command::new("systemd-run").arg("--help").output()?;
+        let mut command = crate::child_command("systemd-run");
+        let help = crate::child_command("systemd-run").arg("--help").output()?;
         if !help.status.success() {
             return Err(std::io::Error::other(
                 String::from_utf8_lossy(&help.stderr).into_owned(),
@@ -78,11 +78,11 @@ fn tmux_launcher() -> std::io::Result<Command> {
         ]);
         return Ok(command);
     }
-    Ok(Command::new("tmux"))
+    Ok(crate::child_command("tmux"))
 }
 
 pub(crate) fn terminate_session(runtime_handle: &str) -> Result<()> {
-    let status = Command::new("tmux")
+    let status = crate::child_command("tmux")
         .args(["kill-session", "-t", runtime_handle])
         .stderr(Stdio::null())
         .status()
@@ -97,7 +97,7 @@ pub(crate) fn terminate_session(runtime_handle: &str) -> Result<()> {
 }
 
 pub fn is_alive(runtime_handle: &str) -> bool {
-    Command::new("tmux")
+    crate::child_command("tmux")
         .args(["has-session", "-t", runtime_handle])
         .stderr(Stdio::null())
         .status()

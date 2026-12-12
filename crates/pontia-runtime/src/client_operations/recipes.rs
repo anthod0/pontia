@@ -361,6 +361,7 @@ impl InstallOperation {
 
     pub fn run_logged(&self, command: &mut Command) -> io::Result<()> {
         self.checkpoint()?;
+        crate::clear_session_environment(command);
         let mut child = command
             .stdin(Stdio::null())
             .stdout(self.log.try_clone()?)

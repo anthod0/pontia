@@ -14,7 +14,7 @@ use crate::{ProcessFingerprint, ProcessObservation};
 /// Build a command whose child leads a new process group, with stdin closed.
 pub fn group_command(program: &Path) -> Command {
     use std::os::unix::process::CommandExt;
-    let mut command = Command::new(program);
+    let mut command = crate::child_command(program);
     command.process_group(0).stdin(Stdio::null());
     command
 }

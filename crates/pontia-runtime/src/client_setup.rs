@@ -178,7 +178,7 @@ pub fn run_worker(
     writeln!(receipt)
         .and_then(|_| receipt.flush())
         .map_err(|error| error.to_string())?;
-    let result = Command::new(cli)
+    let result = crate::child_command(cli)
         .args(["setup", setup_name])
         .env("PONTIA_HOME", home)
         .env("NO_COLOR", "1")

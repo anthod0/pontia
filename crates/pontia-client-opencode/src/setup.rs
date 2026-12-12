@@ -356,13 +356,13 @@ pub(crate) fn detect(context: &DetectionContext<'_>) -> ClientDetection {
 
 pub(crate) async fn supports_v2(executable: &Path, vars: &HashMap<String, String>) -> bool {
     for command in ["start", "status"] {
-        let Ok(output) = tokio::process::Command::new(executable)
+        let mut probe = tokio::process::Command::new(executable);
+        probe
             .args(["service", command, "--help"])
             .env_clear()
-            .envs(vars)
-            .output()
-            .await
-        else {
+            .envs(vars);
+        pontia_runtime::clear_session_environment(probe.as_std_mut());
+        let Ok(output) = probe.output().await else {
             return false;
         };
         if !output.status.success() {
@@ -471,4 +471,24 @@ fn require_command(
 fn utf8_path<'a>(path: &'a Path, description: &str) -> Result<&'a str, String> {
     path.to_str()
         .ok_or_else(|| format!("{description} is not valid UTF-8: {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    async fn service_probe_strips_copied_session_credentials() {
+        let root = tempfile::tempdir().unwrap();
+        let executable = root.path().join("opencode");
+        std::fs::write(
+            &executable,
+            "#!/bin/sh\ntest -z \"${PONTIA_EXTERNAL_API_TOKEN+x}\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let vars = HashMap::from([("PONTIA_EXTERNAL_API_TOKEN".into(), "parent".into())]);
+        assert!(supports_v2(&executable, &vars).await);
+    }
 }

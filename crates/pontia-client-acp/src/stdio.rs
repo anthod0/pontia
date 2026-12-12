@@ -20,8 +20,6 @@ where
     command
         .args(&launch.args)
         .envs(&launch.env)
-        .env_remove("PONTIA_SESSION_ID")
-        .env_remove("PONTIA_RUNTIME_INSTANCE_ID")
         .current_dir(cwd);
     run_command(command, Duration::from_secs(30), timeout_message, connect).await
 }
@@ -35,6 +33,7 @@ pub(crate) async fn run_command<T, F>(
 where
     F: Future<Output = agent_client_protocol::Result<Result<T>>>,
 {
+    pontia_runtime::clear_session_environment(command.as_std_mut());
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
