@@ -154,7 +154,7 @@
       <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground touch-target:text-13">
         {#each expanded ? summaryFiles : summaryFiles.slice(0,2) as file}<span class="inline-flex min-w-0 max-w-full items-center gap-1"><PaperclipIcon class="shrink-0"/><span class="truncate">{file.name}</span></span>{/each}
         {#if !expanded && files.length > 2}<span>+{files.length - 2}</span>{/if}
-        {#if showTopics}{#each item.topics ?? [] as topic}<BotTopicTag plain {topic} botId={bot.bot_id} message={item.id}/>{/each}{/if}
+        {#if showTopics}{#each item.topics ?? [] as topic}<BotTopicTag variant="plain" {topic} botId={bot.bot_id} message={item.id}/>{/each}{/if}
       </div>
     {/if}
   </div>

@@ -261,7 +261,7 @@
       {#if !pending}<MessageTime value={entry.created_at} />
       {:else if !mobile}<span class="px-1">{$t(pendingLabel)}</span>{/if}
       {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
-          {#if topic.id !== entry.root_topic?.id}<BotTopicTag botId={chat.botId} {topic} message={entry.id} />{/if}
+          {#if topic.id !== entry.root_topic?.id}<BotTopicTag variant="stream" botId={chat.botId} {topic} message={entry.id} />{/if}
         {/each}{/if}
       {#if mobile}{#if pending}{@render pendingMark()}{:else}{@render menuButton(entry.id)}{/if}{/if}
     </div>
