@@ -127,7 +127,7 @@
 <Dialog.Root bind:open={() => open, next => { if (!next && !saving) dismiss() }}>
   <ResponsiveDialog mode="sheet" class="sm:max-w-md" dismiss={() => { if (!saving) dismiss() }} showCloseButton={!saving} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
     <Dialog.Header>
-      <Dialog.Title>{editing ? $t('secrets.rotateTitle', {name: editing.name}) : $t(suggestion ? 'secrets.detected' : 'secrets.add')}</Dialog.Title>
+      <Dialog.Title class="wrap-anywhere pr-9 leading-snug">{editing ? $t('secrets.rotateTitle', {name: editing.name}) : $t(suggestion ? 'secrets.detected' : 'secrets.add')}</Dialog.Title>
       <Dialog.Description>{$t(editing ? 'secrets.rotateDescription' : 'secrets.description')}</Dialog.Description>
     </Dialog.Header>
     <form onsubmit={confirm} class="grid min-w-0 gap-5 pt-2 [&>*]:min-w-0">
@@ -144,7 +144,7 @@
             <p id={id+'-label-error'} class="text-xs text-destructive">{$t('secrets.labelLimit')}</p>
           {/if}
           {#if existingName}
-            <p role="status" class="flex items-start gap-1.5 text-xs text-warning"><WarningCircleIcon class="mt-px size-3.5 shrink-0" weight="fill" /><span>{$t('secrets.duplicate', {name: existingName})}</span></p>
+            <p role="status" class="flex items-start gap-1.5 text-xs text-warning"><WarningCircleIcon class="mt-px size-3.5 shrink-0" weight="fill" /><span class="wrap-anywhere">{$t('secrets.duplicate', {name: existingName})}</span></p>
           {/if}
         </div>
       {/if}
@@ -163,7 +163,7 @@
         </div>
         {#if value && !validValue}<p class="text-xs text-destructive">{$t('secrets.sizeLimit')}</p>{:else}<p class="text-xs text-muted-foreground">{$t('secrets.valueHint')}</p>{/if}
       </div>
-      {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+      {#if error}<p role="alert" class="wrap-anywhere text-sm text-destructive">{error}</p>{/if}
       <Dialog.Footer class="mx-0 mb-0 mt-1 border-0 bg-transparent p-0"><Button type="button" variant="outline" disabled={saving} onclick={dismiss}>{$t(suggestion ? 'secrets.keepText' : 'common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(editing || existingName ? 'secrets.rotate' : 'common.save')}</Button></Dialog.Footer>
     </form>
   </ResponsiveDialog>

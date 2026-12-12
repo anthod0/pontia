@@ -101,3 +101,16 @@ test("keeps long multiline secrets in a shrinkable grid item without changing th
   await fireEvent.click(screen.getByRole("button", { name: "Rotate", exact: true }));
   expect(testDevice.api.saveSecret).toHaveBeenCalledWith("Dev", token, true);
 });
+
+test("wraps the full secret name in rotation and duplicate warnings", async () => {
+  const name = "PRODUCTION_".repeat(22);
+  const editing = { ...saved, name };
+  const props = { open: true, onConfirm: vi.fn(), onClose: vi.fn() };
+  const view = render(SecretInputDialog, { ...props, editing });
+  expect(screen.getByRole("heading", { name: `Rotate ${name}` })).toHaveClass("wrap-anywhere");
+  view.unmount();
+  vi.mocked(testDevice.api.listSecrets).mockResolvedValue([editing]);
+  render(SecretInputDialog, props);
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: name } });
+  expect(await screen.findByText(new RegExp(name))).toHaveClass("wrap-anywhere");
+});

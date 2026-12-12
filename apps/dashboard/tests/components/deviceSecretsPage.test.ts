@@ -64,3 +64,33 @@ test("labels the row icons and opens rotation for the selected secret", async ()
   await fireEvent.click(screen.getByRole("button", { name: "Rotate Dev" }));
   expect(await screen.findByRole("dialog", { name: "Rotate Dev" })).toBeVisible();
 });
+
+test("keeps the full long name available in the row and confirmations", async () => {
+  const name = "LONG_SECRET_".repeat(20);
+  vi.mocked(testDevice.api.listSecrets).mockResolvedValue([{ ...secret, name }]);
+  render(Page);
+  const title = await screen.findByTitle(name);
+  expect(title).toHaveClass("truncate");
+  expect(title).toHaveTextContent(name);
+  const more = screen.getByRole("button", { name: `More actions for ${name}` });
+  expect(more.parentElement).toHaveClass("shrink-0");
+  await fireEvent.keyDown(more, { key: "Enter" });
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  expect(await screen.findByText(`Delete secret ${name}?`)).toHaveClass("wrap-anywhere");
+});
+
+test("replaces the preview and copies the displayed value without another read", async () => {
+  const value = "long".repeat(50) + "\nsecond line";
+  const read = vi.spyOn(testDevice.api, "readSecretValue").mockResolvedValue(value);
+  const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
+  render(Page);
+  await fireEvent.click(await screen.findByRole("button", { name: "Show Dev" }));
+  const button = await screen.findByRole("button", { name: "Copy plaintext" });
+  expect(screen.queryByText(secret.masked_preview)).toBeNull();
+  await fireEvent.click(button);
+  expect(copy).toHaveBeenCalledWith(value);
+  expect(read).toHaveBeenCalledTimes(1);
+  await fireEvent.click(screen.getByRole("button", { name: "Hide Dev" }));
+  expect(button).not.toBeInTheDocument();
+  expect(screen.getByText(secret.masked_preview)).toBeVisible();
+});

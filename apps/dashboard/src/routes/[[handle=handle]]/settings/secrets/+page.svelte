@@ -22,6 +22,7 @@
   import { t, currentLocale } from '$lib/i18n'
   import { useDeviceRuntime } from '../../../../device/context'
   import type { DeviceSecret } from '../../../../api/types'
+  import RevealedSecret from './RevealedSecret.svelte'
   import SecretInputDialog from '../../../../components/chat/SecretInputDialog.svelte'
 
   const device = useDeviceRuntime()
@@ -147,16 +148,17 @@
         {#if index > 0}<Item.Separator class={separator} />{/if}
         <Item.Root class={row}>
           <Item.Content class="min-w-0 gap-0.5">
-            <Item.Title class="min-w-0 break-all text-heading">{secret.name}</Item.Title>
-            <Item.Description class="line-clamp-1 text-xs">
-              <span class="font-mono">{secret.masked_preview}</span>
-              <span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}
-            </Item.Description>
+            <Item.Title class="block w-full truncate text-heading" title={secret.name}>{secret.name}</Item.Title>
             {#if revealed?.name === secret.name}
-              <pre class="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-item bg-muted/60 px-2 py-1.5 font-mono text-xs">{revealed.value}</pre>
+              <RevealedSecret value={revealed.value} />
+            {:else}
+              <Item.Description class="line-clamp-1 text-xs leading-6">
+                <span class="font-mono">{secret.masked_preview}</span>
+                <span class="mx-1">·</span>{$t('secrets.updated', {time: formatRelativeTime(secret.updated_at, $currentLocale)})}
+              </Item.Description>
             {/if}
           </Item.Content>
-          <Item.Actions class="gap-1 text-muted-foreground">
+          <Item.Actions class="shrink-0 gap-1 text-muted-foreground">
             <Button size="icon-sm" variant="ghost" aria-label={viewLabel} title={viewLabel} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
               {#if revealed?.name === secret.name}<EyeSlashIcon />{:else}<EyeIcon />{/if}
             </Button>
@@ -192,10 +194,10 @@
 <AlertDialog.Root open={!!deleting} onOpenChange={(next) => { if (!next && !busy) deleting = null }}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>{$t('secrets.confirmDelete', {name: deleting?.name ?? ''})}</AlertDialog.Title>
+      <AlertDialog.Title class="wrap-anywhere">{$t('secrets.confirmDelete', {name: deleting?.name ?? ''})}</AlertDialog.Title>
       <AlertDialog.Description>{$t('secrets.deleteDescription')}</AlertDialog.Description>
     </AlertDialog.Header>
-    {#if deleteError}<p role="alert" class="text-sm text-destructive">{deleteError}</p>{/if}
+    {#if deleteError}<p role="alert" class="wrap-anywhere text-sm text-destructive">{deleteError}</p>{/if}
     <AlertDialog.Footer class="mx-0 mb-0 border-0 bg-transparent p-0">
       <AlertDialog.Cancel disabled={busy}>{$t('common.cancel')}</AlertDialog.Cancel>
       <AlertDialog.Action disabled={busy} onclick={remove} variant="destructive">{$t('common.delete')}</AlertDialog.Action>
