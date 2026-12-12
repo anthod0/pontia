@@ -118,7 +118,7 @@ test("uploads files pasted into the input", async () => {
     vi.fn(() => new Promise(() => {})),
   );
   const draftId = crypto.randomUUID();
-  render(MessageComposer, { value: "", draftId, onSubmit: vi.fn() });
+  render(MessageComposer, { value: "sk-0123456789abcdefghijkl", draftId, onSubmit: vi.fn() });
   const send = await screen.findByRole("button", { name: "Send" });
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Add", exact: true })).toBeEnabled(),
@@ -129,6 +129,7 @@ test("uploads files pasted into the input", async () => {
   });
   expect(pasted).toBe(false);
   await screen.findByRole("button", { name: "Remove attachment image.png" });
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(send).toBeDisabled();
 });
 

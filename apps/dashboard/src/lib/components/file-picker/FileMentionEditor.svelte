@@ -35,6 +35,7 @@
     describedBy?: string
     id?: string
     onkeydown?: (event: KeyboardEvent) => void
+    onTextPaste?: () => void
     onfocus?: (event: FocusEvent) => void
     shortcutFocusTarget?: boolean
     autofocus?: boolean
@@ -56,6 +57,7 @@
     id,
     describedBy,
     onkeydown,
+    onTextPaste,
     onfocus,
     shortcutFocusTarget = false,
     autofocus = false,
@@ -304,9 +306,11 @@
           },
         },
       },
-      onUpdate: ({ editor }) => {
+      onUpdate: ({ editor, transaction }) => {
         const nextValue = promptTextFromDocument(editor.getJSON())
-        if (nextValue !== value) value = nextValue
+        if (nextValue === value) return
+        value = nextValue
+        if (transaction.getMeta('paste')) onTextPaste?.()
       },
     })
 

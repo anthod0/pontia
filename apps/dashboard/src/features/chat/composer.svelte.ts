@@ -186,8 +186,28 @@ export function createComposer(options: {
   let reviewedText: string | undefined;
   let reviewedEnd = 0;
   let reviewedDraft: typeof uploads;
+  function reviewSecrets() {
+    if (detected) return true;
+    if (!uploads || sentAwaitingCleanup) return false;
+    if (options.value !== reviewedText || uploads !== reviewedDraft) reviewedEnd = 0;
+    reviewedText = options.value;
+    reviewedDraft = uploads;
+    detected = nextDetectedSecret(options.value, reviewedEnd);
+    return !!detected;
+  }
+
+  async function reviewPaste() {
+    if (uploads && !attachments.ready) {
+      const draft = uploads;
+      const text = options.value;
+      await draft.initialized;
+      if (!mounted || uploads !== draft || options.value !== text || !attachments.ready) return;
+    }
+    reviewSecrets();
+  }
+
   function finishReview(secret?: DeviceSecret) {
-    if (detected && uploads === reviewedDraft && options.value === reviewedText) {
+    if (mounted && detected && uploads === reviewedDraft && options.value === reviewedText) {
       if (secret) {
         uploads?.addSecret(secret);
         options.value =
@@ -208,13 +228,7 @@ export function createComposer(options: {
     if (cannotSubmit) return false;
     if (command) executeCommand(command);
     else {
-      if (uploads && !sentAwaitingCleanup) {
-        if (options.value !== reviewedText || uploads !== reviewedDraft) reviewedEnd = 0;
-        reviewedText = options.value;
-        reviewedDraft = uploads;
-        detected = nextDetectedSecret(options.value, reviewedEnd);
-        if (detected) return false;
-      }
+      if (reviewSecrets()) return false;
       void submitMessage(mode);
     }
     return true;
@@ -287,6 +301,7 @@ export function createComposer(options: {
     get detected() {
       return detected;
     },
+    reviewPaste,
     finishReview,
     get topicCreation() {
       return options.onCreateTopic ? topicCreation : undefined;

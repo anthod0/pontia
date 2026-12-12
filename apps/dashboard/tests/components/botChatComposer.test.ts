@@ -238,8 +238,14 @@ test("reviews multiple secrets and sends the masked and explicitly kept text", a
     content: "",
     created_at: "",
   });
-  await userEvent.type(editor, `部署 BUILD_KEY=${key} and ${token}`);
-  await fireEvent.click(submit);
+  await userEvent.type(editor, "部署 BUILD_KEY=");
+  await fireEvent.paste(editor, {
+    clipboardData: {
+      files: [],
+      types: ["text/plain"],
+      getData: (type: string) => (type === "text/plain" ? `${key} and ${token}` : ""),
+    },
+  });
   expect(screen.getByLabelText("Name")).toHaveValue("BUILD_KEY");
   expect(screen.getByLabelText("Value", { exact: true })).toHaveValue(key);
   await fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
