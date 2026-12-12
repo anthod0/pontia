@@ -71,7 +71,7 @@
 
 <a class="skip-link" href="#post">{m.skip_to_content()}</a>
 
-<SiteHeader showGetStarted />
+<SiteHeader showGetStarted opaque />
 
 <main id="post" class="post page-width">
   <div class="post-column">

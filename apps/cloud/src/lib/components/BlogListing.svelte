@@ -53,7 +53,7 @@
 
 <a class="skip-link" href="#blog">{m.skip_to_content()}</a>
 
-<SiteHeader showGetStarted />
+<SiteHeader showGetStarted opaque />
 
 <main id="blog" class="blog page-width">
   <div class="column">

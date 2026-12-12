@@ -9,7 +9,7 @@
   import ListIcon from "phosphor-svelte/lib/ListIcon";
   import { onMount } from "svelte";
 
-  let { showGetStarted = false }: { showGetStarted?: boolean } = $props();
+  let { showGetStarted = false, opaque = false }: { showGetStarted?: boolean; opaque?: boolean } = $props();
 
   let headerBar: HTMLElement;
   let menuButton = $state<HTMLButtonElement | null>(null);
@@ -56,7 +56,7 @@
 <svelte:window onclick={handleWindowClick} onkeydown={handleKeydown} />
 
 <div class="site-header-slot">
-  <div class:stuck={isStuck} class="site-header-bar" bind:this={headerBar}>
+  <div class:opaque class:stuck={isStuck} class="site-header-bar" bind:this={headerBar}>
     <header class="site-header page-width">
       <a class="brand" href={localizeHref("/")} aria-label={m.home_link_label()}>
         <img src="/logo.svg" alt="" />
@@ -135,8 +135,13 @@
       border-color 0.2s,
       background-color 0.2s;
   }
+  .site-header-bar.opaque {
+    background: var(--background);
+  }
   .site-header-bar.stuck {
     border-color: var(--border);
+  }
+  .site-header-bar.stuck:not(.opaque) {
     background: color-mix(in srgb, var(--background) 86%, transparent);
     backdrop-filter: blur(10px);
   }
