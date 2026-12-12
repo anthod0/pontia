@@ -37,6 +37,18 @@ pub struct ProfileRequest {
     command: ProfileCommand,
 }
 
+impl ProfileRequest {
+    pub fn is_read_only(&self) -> bool {
+        matches!(
+            self.command,
+            ProfileCommand::List
+                | ProfileCommand::Show { .. }
+                | ProfileCommand::Clients
+                | ProfileCommand::Models { .. }
+        )
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(
     tag = "action",

@@ -22,9 +22,13 @@ pub async fn profile_command(
     let Json(mut request) =
         request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     if let super::authentication::Principal::Session(id) = principal {
-        bots.require_conversation_session(&id)
+        let (_, topic) = bots
+            .require_conversation_session(&id)
             .await
             .map_err(super::bots::bot_tool_error)?;
+        if topic.is_some() && !request.is_read_only() {
+            return Err(super::authentication::forbidden());
+        }
         request.session_id = Some(id);
     }
     Ok(ok(bots.profile_command(request).await?))

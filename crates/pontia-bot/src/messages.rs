@@ -297,6 +297,18 @@ impl MessageService {
             .chain(&reply.resolve_todos)
             .collect::<BTreeSet<_>>()
         {
+            if let Some(topic) = topic_id {
+                let belongs: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
+                )
+                .bind(topic).bind(target).fetch_one(&mut *tx).await?;
+                if !belongs {
+                    return Err(Error::Conflict {
+                        code: "bot_session_required",
+                        message: "A Topic Session can only link messages in its own topic".into(),
+                    });
+                }
+            }
             if !link_message(&mut tx, &message, target).await? {
                 return Err(Error::Domain(format!(
                     "related message {target} does not exist in this Bot chat"
@@ -319,18 +331,6 @@ impl MessageService {
         let mut resolved = Vec::new();
         let mut already_resolved = Vec::new();
         for target in reply.resolve_todos.iter().collect::<BTreeSet<_>>() {
-            if let Some(topic) = topic_id {
-                let belongs: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
-                )
-                .bind(topic).bind(target).fetch_one(&mut *tx).await?;
-                if !belongs {
-                    return Err(Error::Conflict {
-                        code: "bot_session_required",
-                        message: "A Topic Session can only resolve todos in its own topic".into(),
-                    });
-                }
-            }
             let updated = sqlx::query(
                 "UPDATE bot_todos SET state = 'done', resolved_by = 'bot',
                     resolved_message_id = ?, resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')

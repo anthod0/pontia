@@ -107,6 +107,137 @@ async fn link_message_requires_an_active_topic_session_and_membership_on_both_si
         .unwrap();
 }
 
+async fn start_topic_session(
+    service: &ConversationService,
+    client: &Client,
+    bot: &str,
+    topic: &str,
+) -> (pontia_bot::messages::BotMessage, String) {
+    let input = service
+        .send_in_topic(bot, "Continue", Some(topic))
+        .await
+        .unwrap()
+        .message;
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    (input, session)
+}
+
+#[tokio::test]
+async fn topic_cannot_replace_links_inherited_from_main_chat() {
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    let first = service.chat(&bot).await.unwrap().messages.remove(0);
+    let messages = MessageService::new(pool);
+    let links = |source: &str, target: &str| MessageLinks {
+        message_id: source.into(),
+        related_to: [target.into()].into(),
+    };
+    let mut chain = vec![first.id];
+    for text in ["parent", "context", "root"] {
+        let next = messages
+            .append(&bot, MessageKind::UserInput, text)
+            .await
+            .unwrap();
+        service
+            .link_message(&main, &links(&next.id, chain.last().unwrap()))
+            .await
+            .unwrap();
+        chain.push(next.id);
+    }
+    let topic = service
+        .create_topic(&bot, create(&chain[3], "Review", true))
+        .await
+        .unwrap()
+        .topic;
+    let (input, session) = start_topic_session(&service, &client, &bot, &topic.id).await;
+    for source in [&chain[2], &chain[3]] {
+        assert!(matches!(
+            service
+                .link_message(&session, &links(source, &chain[0]))
+                .await,
+            Err(Error::Domain(_))
+        ));
+    }
+    let context = service.message_context(&bot, &chain[3]).await.unwrap();
+    assert_eq!(
+        context
+            .messages
+            .into_iter()
+            .map(|m| m.id)
+            .collect::<Vec<_>>(),
+        chain
+    );
+    service
+        .link_message(&session, &links(&input.id, &chain[2]))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn topic_replies_only_link_to_messages_in_the_current_topic() {
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    let messages = MessageService::new(pool);
+    let outside = messages
+        .append(&bot, MessageKind::UserInput, "Main only")
+        .await
+        .unwrap();
+    let other = messages
+        .append(&bot, MessageKind::UserInput, "Other topic")
+        .await
+        .unwrap();
+    service
+        .create_topic(&bot, create(&other.id, "Other", false))
+        .await
+        .unwrap();
+    let (input, session) = start_topic_session(&service, &client, &bot, &topic.id).await;
+    let reply = |target| ReplyRequest {
+        session_id: session.clone(),
+        input: Reply {
+            topic_summary: None,
+            message: "Follow up".into(),
+            related_to: vec![root.id.clone(), target],
+            resolve_todos: vec![],
+            todo: false,
+        },
+    };
+    for invalid in [outside.id, other.id] {
+        assert!(matches!(
+            service.send_to_user(reply(invalid)).await,
+            Err(Error::Conflict {
+                code: "bot_session_required",
+                ..
+            })
+        ));
+    }
+    let sent = service.send_to_user(reply(input.id.clone())).await.unwrap();
+    let context = service
+        .message_context(&bot, &sent.message.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        context
+            .messages
+            .into_iter()
+            .map(|m| m.id)
+            .collect::<Vec<_>>(),
+        [root.id, input.id, sent.message.id]
+    );
+}
+
 #[tokio::test]
 async fn concurrent_create_imports_only_ancestors_and_descendants() {
     let (_root, pool, _, control, service) = fixture().await;

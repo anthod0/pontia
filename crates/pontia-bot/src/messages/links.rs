@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
-use super::{MAX_RELATED, MessageService};
+use super::{MAX_RELATED, MessageService, topics::TopicMembership};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -32,16 +32,19 @@ impl MessageService {
                 return Err(super::topics::topic_session_required());
             }
             for message in std::iter::once(id).chain(&links.related_to) {
-                let belongs: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
+                let membership: TopicMembership = sqlx::query_scalar(
+                    "SELECT membership FROM bot_topic_messages WHERE topic_id=? AND message_id=?",
                 )
                 .bind(topic)
                 .bind(message)
-                .fetch_one(&mut *tx)
-                .await?;
-                if !belongs {
-                    return Err(Error::NotFound(format!(
-                        "Message {message} not found in topic {topic}"
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| {
+                    Error::NotFound(format!("Message {message} not found in topic {topic}"))
+                })?;
+                if message == id && membership != TopicMembership::Reply {
+                    return Err(Error::Domain(format!(
+                        "message {id} must be a reply in topic {topic}"
                     )));
                 }
             }
