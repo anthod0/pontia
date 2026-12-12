@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { topicDotClass } from '../../../components/bots/topicDot'
   import { t } from '$lib/i18n'
   import type { BotTopicSummary } from '../../../api/types'
   import TopicActivity from '../../../components/bots/TopicActivity.svelte'
@@ -33,7 +34,7 @@
           {#if topic.work_status.kind !== 'idle'}
             <span class="flex text-busy"><TopicActivity {topic} /></span>
           {:else if topic.open_todo_count > 0}
-            <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-[7px] shrink-0 rounded-full bg-primary"></span>
+            <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="{topicDotClass} bg-primary"></span>
           {/if}
         </span>
       </button>

@@ -43,8 +43,12 @@ test("selects a pinned topic and prioritizes activity over todos", async () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(2);
     expect(screen.queryByRole("button", { current: "page" })).toBeNull();
-    expect(within(buttons[0]).getByRole("img", { name: "2 open todos" })).toBeVisible();
-    expect(within(buttons[1]).getByTitle("Still working")).toBeVisible();
+    const todo = within(buttons[0]).getByRole("img", { name: "2 open todos" });
+    expect(todo).toBeVisible();
+    expect(todo).toHaveClass("size-2", "shrink-0");
+    const working = within(buttons[1]).getByTitle("Still working");
+    expect(working).toBeVisible();
+    expect(working.firstElementChild).toHaveClass("size-2", "shrink-0");
     expect(within(buttons[1]).queryByRole("img")).toBeNull();
     await fireEvent.click(buttons[1]);
     expect(onselect).toHaveBeenCalledWith("design");

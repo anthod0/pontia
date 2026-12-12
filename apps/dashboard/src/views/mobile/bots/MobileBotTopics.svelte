@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { topicDotClass } from '../../../components/bots/topicDot'
   import { untrack } from 'svelte'
   import { createInfiniteQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
@@ -39,7 +40,7 @@
 {#snippet dot(state: ReturnType<typeof topicStatus>)}
   {#if state}
     <span role="img" aria-label={$t(state === 'running' ? 'common.running' : 'botTopics.todoShort')}
-      class={['size-[7px] shrink-0 rounded-full', state === 'running' ? 'bg-busy' : 'bg-primary']}></span>
+      class={[topicDotClass, state === 'running' ? 'bg-busy' : 'bg-primary']}></span>
   {/if}
 {/snippet}
 

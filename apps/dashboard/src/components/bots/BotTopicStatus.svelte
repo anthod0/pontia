@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { topicDotClass } from './topicDot'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import { t } from '$lib/i18n'
   import { botWorkStatusLabel } from '$lib/i18n/status'
@@ -13,7 +14,7 @@
   {#if archived}
     <ArchiveIcon class="size-3.5" />
   {:else}
-    <span class={['size-2 rounded-full', running ? 'bg-heading motion-safe:animate-pulse' : 'border border-muted-foreground']}></span>
+    <span class={[topicDotClass, running ? 'bg-heading motion-safe:animate-pulse' : 'border border-muted-foreground']}></span>
   {/if}
   <span class="sr-only">
     {archived ? $t('botTopics.archived') : topic.work_status.kind === 'idle' ? $t('state.idle') : botWorkStatusLabel(topic.work_status, $t)}

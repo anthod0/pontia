@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { topicDotClass } from './topicDot'
   import { untrack } from 'svelte'
   import type { BotTopicSummary } from '../../api/types'
   import { t } from '$lib/i18n'
@@ -40,7 +41,7 @@
             {#if workStatus}
               <TopicActivity {topic}/>
             {:else if topic.open_todo_count > 0}
-              <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="size-2 rounded-full bg-primary max-md:size-2.5"></span>
+              <span role="img" aria-label={$t('botTopics.todos', { n: topic.open_todo_count })} class="{topicDotClass} bg-primary"></span>
             {/if}
           </span>
         </span>
