@@ -128,4 +128,6 @@ I give the Bot a lot of permissions so it can actually filter out the noise. If 
 
 When I bought that second hand laptop in late August, I thought the limiting factor on running agents in parallel was how fast the models could write code. Now I think the limit on how many threads one person can run is their own attention. Hand verification off to the agents, let the Bot handle the splitting and scheduling, take the small stuff off your plate, and only spend your attention looking and deciding when it's something that affects the whole project and is hard to reverse.
 
-All of this coordination is implemented in the open-source project [Pontia](https://github.com/anthod0/pontia).
+## References
+
+- [Pontia on GitHub](https://github.com/anthod0/pontia)

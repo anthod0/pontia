@@ -128,4 +128,6 @@ Dou bastante autonomia ao Bot para que ele realmente filtre o ruído. Se trava e
 
 Quando comprei aquele notebook usado no fim de agosto, achei que o teto para rodar agentes em paralelo seria a velocidade com que os modelos escrevem código. Hoje eu vejo que o limite de quantas frentes uma pessoa consegue tocar é a própria atenção. Passe a verificação para os agentes, deixe a quebra de tarefas e o agendamento com o Bot, filtre o trabalho miúdo e gaste a sua atenção só onde a decisão afeta o projeto inteiro e custa caro para voltar atrás.
 
-Toda essa coordenação está implementada no projeto open source [Pontia](https://github.com/anthod0/pontia).
+## Referências
+
+- [Pontia no GitHub](https://github.com/anthod0/pontia)
