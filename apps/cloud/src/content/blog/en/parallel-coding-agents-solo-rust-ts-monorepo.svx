@@ -1,127 +1,131 @@
 ---
-title: "7 Months, One Solo Dev, and Parallel Coding Agents on a Rust + TS Monorepo"
-description: "What 234 days of solo development with parallel coding agents actually taught me about CoW worktrees, targeted checks, placeholder versioning, merge rules, and where parallelization still fails."
+title: "How I run six coding agents: screenshot diffs, a coordinator bot, and a 30-minute kill switch"
+description: "Seven months of running coding agents in parallel on a solo Rust and TypeScript monorepo. The limit was my attention, so I moved verification, scheduling, and context splitting onto the agents and an always-on Bot."
 published: "2026-12-12"
 cta:
-  title: "Run parallel Helpers in isolated worktrees"
-  text: "Coordinate local coding CLIs from one Lead Bot, isolate work by Topic and Git worktree, and keep shared rules in Memory and USER.md."
+  title: "Coordinate coding agents from one always-on Bot"
+  text: "Hand investigation, coding, and verification to agents running in the background, split unrelated discussions into separate Topics, and keep your attention for the decisions that need you."
 ---
 
-Between April 23 and December 12, 2026 (234 days), I built [Pontia](https://github.com/anthod0/pontia) as a solo developer. As of December 12, the monorepo spans 24 Rust crates: the `pontia` CLI, `pontiad` daemon, `pontia-edge` relay, SQLite storage, tunnel, bot, workflow, schedule, and five client adapters for Pi, Codex, Claude Code, OpenCode, and ACP. On the TypeScript and packaging side, it includes two SvelteKit web apps (`apps/dashboard` and `apps/cloud`), two Cloudflare Workers (`apps/cowork` and `apps/cron`), bundled client packages (`clients/pi` and `clients/claude`), an npm installer (`@pontia/cli`), and a universal macOS `.pkg` installer with a native `Pontia.app` launcher. The Rust workspace alone has 2,462 test functions (`#[test]` and `#[tokio::test]`).
+I purchased a used Linux laptop solely for my coding agents on August 26, 2026, so they'd have a full-blown desktop with the ability to open directories, run tests and make sure everything works end to end after making changes to the code.
 
-Running several coding agents in parallel made that surface area manageable for one person. The models themselves were rarely the bottleneck. What actually set the throughput ceiling was repository discipline: filesystem isolation, targeted checks, release layering, merge rules, and knowing which tasks should never run in parallel.
+I was the sole maintainer of Pontia, an open-source tool that remotely orchestrates the coding tools on your computer. In the span of 234 days (April 23 to December 12, 2026), the monorepo grew to a size of 24 Rust crates and 4 frontend and backend apps.
 
-## The `v0.8.0` dogfooding inflection point
+Like most people, I started with a few tmux windows with coding agents running in them. But I quickly hit my limit. It wasn't a machine limit, it was a me limit. I'd give the first one a task, and then work on the 2nd and 3rd. By the time I returned to the first one, I would have to scroll several screens to remember what task I had given it.
 
-On November 20, 2026, I shipped `v0.8.0`, which introduced persistent device-level Bots and durable asynchronous Helpers. That release was the point where I stopped coordinating agents by hand across terminal tabs and started building Pontia with Pontia itself.
+So if I want to have more agents working on my code concurrently, then the problem I need to fix is my attention, and not my hardware. I have to figure out verification, scheduling, how to break up context, reduce switching costs, and conserve energy for the decisions that demand my input.
 
-Comparing two equal 23-day windows directly from git history and `CHANGELOG.md` shows a sharp jump in cadence:
+## Let the agents check their own work
 
-| Window | Dates | Non-merge commits | Releases |
-| --- | --- | --- | --- |
-| 23 days before `v0.8.0` | `2026-10-28` to `2026-11-19` | 316 | 24 (`v0.6.9` to `v0.7.16`) |
-| 23 days from `v0.8.0` onward | `2026-11-20` to `2026-12-12` | 1,366 | 56 (`v0.8.0` to `v0.11.20`) |
+In the days of me hand-coding frontend stuff, I'd change a line of CSS and immediately look to the side to see the effect in the hot reload in the browser right next to my editor. But when the agents got into fast iteration, the browser part got slow, because I'd have to open the browser (and find the page that changed and click the right buttons) to see the effect of the change, and it would pull me out of the task at hand. So I did something about it. I don't open the browser anymore. Every agent opens its own browser and walks the flow, taking screenshots and sending them to me.
 
-Correlation here is not full causation, and I do not want to pretend that turning on Bots magically quadrupled engineering output on its own. By late November, the core architecture was settled, crate and frontend patterns were already in place, changes were smaller and more incremental, and the release pipeline was automated.
+Passing tests isn't going to tell me if the menu is cut off on mobile. So I have the agent capture the step where the change actually shows up. So if it is a dropdown, it has to resize the viewport to phone width, open the menu, then take a screenshot that goes all the way down to the last item, and make sure the menu is not covering the input. It sends that screenshot right to me, so if there is something wrong, I just point at it and it keeps going.
 
-Parallel agents amplify whatever workflow sits underneath them. Without isolation, fast per-module checks, and clean merges, running four or five agents at once just produces merge conflicts, half-broken builds, and review fatigue faster. The sections below cover the exact mechanics that kept parallel work net-positive.
+I once sent a message from my phone and got the impression that I saw some movement in the message bubble and timestamp. I passed it on to an agent, which grabbed the "sending" optimistic state and the "message saved on server" state, did a zoomed-in comparison of the two, added some measurement lines in red and blue, measured the movement of each element and sent me the diagnostic image below.
 
-## CoW worktrees and single-agent end-to-end loops
+<figure aria-label="Side-by-side measurement of an optimistic message on a 390×844 mobile viewport, while sending and after the server saves it. While sending, the status text takes its own line (16px plus an 8px gap). After saving, the status line is removed and a 44×44px action button appears to the right of the timestamp, so the timestamp row grows from 16px to 44px, the timestamp moves 52px left, the message's net height goes from 93.3px to 97.3px, and the bottom-anchored list shifts up 4px.">
+  <img
+    class="theme-light"
+    src="https://files.pontia.dev/cloud/blog/parallel-coding-agents-solo-rust-ts-monorepo/ai-diagnostic-card-en-light-4759512d0fa4.png"
+    alt="Chat where an agent diagnoses a 4px jump in a mobile message bubble, with a side-by-side measurement of the sending and saved states"
+    width="2160"
+    height="1264"
+    loading="lazy"
+  />
+  <img
+    class="theme-dark"
+    src="https://files.pontia.dev/cloud/blog/parallel-coding-agents-solo-rust-ts-monorepo/ai-diagnostic-card-en-dark-9572b5919043.png"
+    alt="Chat where an agent diagnoses a 4px jump in a mobile message bubble, with a side-by-side measurement of the sending and saved states"
+    width="2160"
+    height="1264"
+    loading="lazy"
+  />
+  <figcaption>The zoomed side-by-side image the agent made on its own: the optimistic sending state (left) next to the state after the server saved the message (right), with red and blue reference lines, pixel coordinates, and how far each element moved.</figcaption>
+</figure>
 
-Two agents editing the same checkout will collide even when they touch different files. Package managers, `.svelte-kit` build outputs, Cargo locks, and `git add` all share directory state. Every parallel writer needs its own Git worktree and branch.
+That screenshot saved me the agony of opening DevTools and working through it one element at a time. The 4px shift was right there in the screenshot. I could see the reason for it immediately, and how to fix it.
 
-Plain `git worktree add` solves Git isolation, but in a Rust + TypeScript monorepo a bare checkout forces repeated `bun install` runs and rebuilds before an agent can even run a type check. I wrote `scripts/create-workspace <name> [base]` to eliminate that cold start:
+If a change touches both the frontend and backend, or several applications, it's not sufficient to do mock frontends and/or screenshots. I set up a kind of isolated Docker environment, with its own container for each part of the system: cloud service, dashboard, relay, device, browser. The agent builds the images from the code in its own working directory (so it catches uncommitted changes too). It spins up new containers, a new network and a new database for each verification run, so several branches can be end-to-end tested in parallel without interfering. All of this is done in the background, so I don't have to switch environments or clean up data. I just read the result.
 
-1. It creates a linked worktree at `$HOME/worktrees/pontia/<name>` on branch `agent/<name>`.
-2. Before creating the branch, it probes Copy-on-Write support with `cp --reflink=always` and fails immediately if the filesystem does not support reflinks. Silent fallbacks to full byte copies hide disk and time penalties.
-3. It reflinks preinstalled `node_modules` and built `.svelte-kit` / `dist` directories across `apps/` and `clients/` (along with `.env` and `.env.local`), then rewrites relative symlinks, `.bin` shims, and package metadata paths inside the copied tree so the worktree is usable without reinstalling dependencies.
-4. It symlinks ignored paths that should stay authoritative in the primary checkout, including local `specs`, Docker E2E credentials, and the sibling `../pontia-docs` directory so relative documentation links resolve identically.
-5. It no longer copies Cargo `target/`. Early on I reflinked `target/` into each worktree and rewrote paths inside rustc `.d` depfiles. On November 24 (`969f5824`), I ripped both out and added `scripts/remove-workspace` ten minutes later (`3fc53654`). Each worktree now builds into its own Cargo cache and drops that cache cleanly on teardown.
+## An always-on Bot instead of terminals
 
-Two generated inputs still need explicit regeneration in a fresh worktree, so I documented them directly in `AGENTS.md`: Dashboard WASM bindings (`scripts/build-dashboard-wasm`) and Cloud Paraglide translations (`bun run paraglide-js compile --project ./project.inlang`).
+When the agents could run tests, take screenshots and do end to end verifications by themselves, the bottleneck moved on to me. I did not want to keep switching back and forth between terminals and scrolling back through chat history, so I added an always-on Bot to the project. The idea is simple: I have a lightweight chat in front of me. It takes my ideas and relays them to background agents. I can write something anytime I want and the Bot immediately sees it. If an agent in the background has completed its work or needs a decision from me, the Bot relays the result.
 
-Inside that worktree, two workflow rules matter just as much as the script:
+I shipped the first release with the Bot on November 20 and closed the TUI the same day. Haven't opened it since.
 
-- Keep one agent on one task end to end. I do not split an implementation into separate Planner, Coder, and Reviewer agents. Each Helper owns a scoped change from start to finish: read the relevant code, edit, run targeted checks and tests, inspect its own diff, and commit locally. Splitting iterative work across stage agents drops implicit context (which approaches failed, which compiler constraint forced a signature, why a test fixture stayed untouched) and wastes turns on coder-reviewer ping-pong.
-- Do not interrupt a running agent to sync `main`. Pulling or rebasing `main` into an active worktree invalidates files the agent already read and forces conflict resolution on unfinished code. Let the agent finish and commit against its starting base commit, then integrate once at merge time.
+So I went through the Git history and the release log and pulled out 23 days on either side of that release:
 
-## Targeted checks and release layering
+| Period | Non-merge commits | Releases |
+| --- | ---: | --- |
+| Oct 28 to Nov 19 | 316 | 24, from v0.6.9 to v0.7.16 |
+| Nov 20 to Dec 12 | 1,366 | 56, from v0.8.0 to v0.11.20 |
 
-In a monorepo with 24 Rust crates, four apps, and three client packages, verification speed determines how fast parallel branches turn around.
+On a longer timescale, it's more apparent. Before the Bot, I would spend weeks on a major feature. Since November 20, I've been able to go from an idea to a finished major feature in two or three days.
 
-### Why `just check-changed` lasted six hours
+<figure aria-label="Cumulative commits from August 20 to December 12, 2026, with 11 major features marked: Web Dashboard on August 20, Remote Control on September 30, E2E Encryption on October 6, Multi-Agent on November 17, Bot on November 20, Mobile on November 25, Git & Live Preview on November 28, Workflow on November 29, Schedules on November 30, Cowork on December 4, and Topics on December 8. The curve gets much steeper after the Bot shipped on November 20.">
+  <img
+    class="theme-light"
+    src="https://files.pontia.dev/cloud/blog/parallel-coding-agents-solo-rust-ts-monorepo/dev-velocity-timeline-light-3c190990ca7e.png"
+    alt="Cumulative commit line and major feature timeline from August 20 to December 12, 2026"
+    width="2400"
+    height="1350"
+    loading="lazy"
+  />
+  <img
+    class="theme-dark"
+    src="https://files.pontia.dev/cloud/blog/parallel-coding-agents-solo-rust-ts-monorepo/dev-velocity-timeline-dark-9f303ad5f4ad.png"
+    alt="Cumulative commit line and major feature timeline from August 20 to December 12, 2026"
+    width="2400"
+    height="1350"
+    loading="lazy"
+  />
+  <figcaption>Cumulative commits and major features from August 20 to December 12, 2026. The always-on Bot shipped on November 20.</figcaption>
+</figure>
 
-On December 5 (`83d67cd4`), I added `scripts/check-changed.py` and a `just check-changed` recipe. It inspected `git diff` against `main` and mapped changed paths to coarse module groups like `check-rust`, `check-dashboard`, `check-cloud`, and `check-clients`.
+Day to day, it feels a lot different. Long-running tasks don't block the chat anymore. I have 5 or 6 independent tasks running at the same time under a single Bot: one refactoring a module, another fixing a page layout, one researching, one filling in docs, one designing the next feature. Often I'll just give a vague request and the Bot will break it down into phases, enlisting multiple agents to work through them in order. If something requires input from me, it gets added to my to-do list and the Bot moves on to other non-blocked tasks instead of waiting around.
 
-Six hours later, on December 6 (`0e7af6ae`), I deleted `scripts/check-changed.py` and removed `just check-changed`. Three minutes after that (`552933ec`), I split `justfile` and `AGENTS.md` into explicit per-crate, per-app, and per-client recipes:
+I don't track the progress of five or six threads in my head anymore, or switch between terminals to see which ones are stuck. I made the transition from monitoring execution to making decisions. It's this transition that lets me run five or six threads at once.
 
-```text
-just check-crate <crate>
-just clippy-crate <crate>
-just test-crate <crate>
-just check-dashboard
-just check-cloud
-just check-cowork
-just check-cron
-just check-pi-client
-just check-claude-client
-just check-shared-client
-just check-npm-cli
-```
+## Bots and agents run out of attention too
 
-`check-changed` failed for two practical reasons:
+I gave the Bot control of the schedule, and then I hit the next problem: models have a limited attention span as well. If an agent is trying to do too many things, or a single Bot conversation has too many unrelated topics, it starts to conflate requirements and lose assumptions. And if the models get confused, the rework and correcting ends up being my responsibility again.
 
-1. One-line edits triggered workspace-wide Rust tests. Touching any file under `crates/` mapped to `check-rust`, which ran `cargo test --workspace` across all 24 crates and 2,462 test functions. Five Helpers running workspace-wide Rust builds and tests at the same time saturated CPU and slowed every iteration loop.
-2. Static path-mapping heuristics drift from reality. Maintaining glob rules for cross-module dependencies added a fragile layer between the agent and the build tool, even though an agent that just edited `crates/pontia-bot` already knows which crate it modified.
+To keep the Bot and the agents on track, I've adopted two rules.
 
-Giving agents explicit per-module recipes fixed both problems. Full-workspace checks and Docker E2E stayed where they belong: after integration on broad changes, and before releases.
+First, one task = one agent, from start to finish. Break it down to the smallest loop you can verify, and close the agent when it's done.
 
-### Release layering with placeholder manifests
+The same agent reads all the code, modifies the implementation, and runs the checks and tests. I no longer break a task down into plan, code and review and farm it out to different agents. That background knowledge (e.g. which approach failed or why an interface changed) is lost on every hand-off, and if you try to re-inject it, you end up doing more rework. I'm also cutting tasks down as small as possible. If they can run their checks and report a result on their own, they count as a loop. Then I just close the agent at the end of the task, so it doesn't carry the last error logs or stale code into the next one.
 
-Shipping 56 releases in 23 days is only viable when version bumps do not conflict with open feature branches. If a release commit edits `Cargo.toml` and ten `package.json` files every few hours, every parallel worktree hits trivial version-string merge conflicts.
+Splitting tasks, setting boundaries, closing agents once verification is done, all of that used to be something I had to keep track of, and it always got in the way of my thinking whenever I switched tasks. Now I just tell the Bot what the goal is. The Bot handles the splitting. The Bot sends out as many agents as it needs. The Bot decides when to close an agent and start over. No more managing scheduling for me, and every agent the Bot sends out is only doing one thing with a clean context.
 
-Pontia separates version declaration from package manifests using `VERSION` and `scripts/release-version.py`:
+Second, I put unrelated things into different conversations and split long ones out into new topics.
 
-- One file at the repository root, `VERSION`, holds the product version. Rust code reads it at compile time through `include_str!("../../../VERSION")` in `crates/pontia-version`.
-- Every tracked manifest (`Cargo.toml`, `apps/*/package.json`, `clients/*/package.json`, `npm/cli*/package.json`, and `@pontia/cli`'s `optionalDependencies`) stays permanently pinned to `"0.0.0"` in Git.
-- `scripts/release-version.py check` verifies that `VERSION` is valid SemVer and fails if any tracked manifest drifts from `"0.0.0"`. During CI packaging, `scripts/release-version.py materialize-npm` stamps the real version into staged npm tarballs only.
+I found that when I was trying to do too much in a single long conversation, the Bot would get confused on the details of various requests a long time before it hit the context limit. I now use a single, always-on Bot for coordination and small fixes that I mention off to the side are handled within the main conversation.
 
-Cutting a release is one commit directly on `main` touching only `VERSION` and `CHANGELOG.md`. I run version validation and automated tests (skipping Docker E2E on the bump commit itself), then push `main` without creating a Git tag. Pushing a changed `VERSION` triggers `.github/workflows/release.yml`, which validates the placeholder invariant and matching changelog section, compiles four Rust targets, and builds the local Dashboard bundle plus the universal macOS `.pkg` installer (including the C launcher in `scripts/macos-pkg/launcher.c` that runs `/Library/Pontia/activate --dashboard`). From there, CI signs and uploads artifacts to GitHub Releases and R2, publishes npm packages with Trusted Publishing, applies remote D1 migrations, deploys the Cloudflare Dashboard and Workers, and notifies online Edges.
+If it's something that has gone around for a while and never concluded (or is turning into its own ongoing line of work), I'll break it out into a subtopic and give it to a different Bot. The new Bot starts with a summary of the discussion to date (no need to rehash that part), and it won't get buried in the rest of the discussion. The main conversation stays clean, and when I get into the subtopic I'm focused on that one thing.
 
-Feature branches almost never touch `VERSION` or `CHANGELOG.md`, so releases land continuously without breaking parallel worktrees.
+## Rust build times: I might not use Rust next time
 
-## Merge discipline and context isolation
+At one point the repo was getting a new commit every few minutes. On average an agent took about 10 minutes per task, but occasionally one would get stuck for over an hour and everything waiting on it was blocked for that whole time.
 
-Fast branch creation turns messy if merging and cleanup are sloppy. Three habits kept `main` readable and disk usage bounded:
+That was mostly spent compiling Rust. I timed some full Rust tasks in the first few releases and verification by itself was taking over 70% of the overall time. Sometimes a full verification would take 30 minutes. The agent would make a single edit based on the error and re-run, and that would take another 30 minutes.
 
-1. Rebase single-commit branches onto `main`. Small fixes and isolated updates stay linear and easy to scan with `git log`.
-2. Merge multi-commit feature branches with `--no-ff`. When a change spans several cohesive commits, a merge commit (`Merge branch 'agent/topic-inline-pin'`, `Merge scheduled workflows`) keeps the unit together and makes it trivial to inspect or revert as one piece.
-3. Delete the worktree, branch, and Cargo cache immediately after landing. I run `scripts/remove-workspace <name>` as soon as a branch lands on `main`. The script refuses to run if the worktree has uncommitted files or commits not yet merged into `main` (unless `--force` is passed), verifies `CACHEDIR.TAG` on the Cargo build directory, acquires a non-blocking `flock` on Cargo lock files so it never deletes an active build, removes the Git worktree, wipes its dedicated Cargo cache, and deletes the local `agent/<name>` branch. Leaving old worktrees around quietly eats tens of gigabytes of disk and adds mental clutter.
+The problem with slow builds is that they cost more than time on the box. They cost you attention. You get a task that goes quiet for half an hour, and any threads that depend on it get stuck halfway through. All the context you've already set down is still sitting in your head, and you keep checking to see if it's still compiling, and if it's stuck, you have to throw it out and start from scratch.
 
-File isolation handles the repository, while context isolation handles the models. Cramming unrelated tasks into one long chat degrades attention long before you hit a hard token limit. In Pontia, I keep one persistent Lead [Bot](/docs/bots) as the coordinator, split unrelated workstreams into separate Topics (each backed by its own Session), and dispatch concrete edits to fresh [Helpers](/docs/bots/helpers) in dedicated worktrees.
+I split up the checks to reduce the time spent waiting. Now agents only verify the parts they changed. That cut the average verification time by almost half. Another thing I started doing is watching the long tasks. If I see that a task has been running for 30 minutes and isn't finished yet, I don't wait. I reassign it and redo it. Usually what happened is the agent got stuck in an edit/error/edit loop, and because Rust rebuilds slowly each time, that adds up really fast.
 
-Standing knowledge never lives only in chat scrollback. Cross-project preferences and working habits stay in device-wide [Memory](/docs/memory) and `USER.md`. Project constraints, check recipes, and current SQL schema snapshots (`docs/database/control-plane.md` and `docs/database/cloud.md`) live in Git. Every new Helper starts with zero stale stack traces and still inherits the exact constraints of the repository.
+Still, the part that eats more than half of my development time is compiling and verifying Rust. You really feel the compiler bottleneck when you have a lot of agents doing frequent changes and re-verification. Maybe for the next project I just give up on Rust and go with a faster compiling language like Go.
 
-## Where parallel agents still break
+## What I still decide myself
 
-Parallelization is not free, and three classes of work still break down reliably when I try to fan them out:
+Everything above is to get the tedious verifying and scheduling out of the way so I can focus my attention on the decisions that are costly to get wrong.
 
-- Cross-crate foundational refactors. Changing shared domain types in `pontia-core`, storage contracts in `pontia-storage-sqlite`, or application boundaries ripples across `pontia-application`, `pontia-http`, and `pontiad`. Two worktrees stacked on a shifting foundation can each pass local tests and still fail semantically after merge. I serialize foundational refactors on one branch and hold overlapping writers until the new contract is on `main`.
-- UI and visual layout changes. Passing `svelte-check`, `oxlint`, and unit tests says nothing about clipped dropdowns, cramped mobile headers, dark-mode contrast issues, or misaligned buttons. Every visual or layout change still requires opening a real browser or inspecting screenshots before shipping.
-- Architecture and scope cutting. Coding agents bias heavily toward adding layers: extra abstractions, optional flags, fallbacks, and compatibility shims. Deciding what to delete, when to throw away an idea like `check-changed.py` six hours after committing it, and when to enforce removing replaced code in the same change remains a human judgment call.
+If it's a mistake that can be easily undone within one module, fine, the agent can make the call. If it has a big blast radius and is hard to undo later, the agent has to stop and ask me, unless I've already decided or it's spelled out in the requirements. This includes stuff like the underlying data model, state machines, API contracts, external dependencies, etc. These kinds of things quickly spread from a single request to the entire codebase and end up as a large project if they need to be fixed later.
 
-## Five rules you can copy into `AGENTS.md` today
+Outside of those, I leave it to the agents. Practically speaking, it tends to be the agents doing the work asking the Bot questions anyway, and when it comes to that, I care most about whether the Bot understands the requirement well enough to make a call itself first (can it just handle this for me, or does it need to leave me a to-do?).
 
-None of the discipline above requires Pontia. If you run more than one coding agent on a monorepo, these five rules transfer directly into your own `AGENTS.md`:
+I give the Bot a lot of permissions so it can actually filter out the noise. If it gets stuck, it can do its own research and check with the other Bots working on related topics to figure out what's going on. If the blocker can be resolved with research and coordination, it'll go do that and not bother me. If it's something I actually have to make a decision on, it can't just throw a vague question at me. It has to do some digging and come back to me with a recommendation and a rationale. Then when it's my turn, it's often something I can decide at a glance, instead of spending 10 minutes reading code to get up to speed.
 
-1. Isolate every parallel writer in its own Git worktree, and remove the worktree, local branch, and dedicated build cache immediately after merging.
-2. Keep one agent per task end to end: avoid splitting iterative code changes into separate coder and reviewer agents, and never interrupt an active agent mid-task to pull or rebase `main`.
-3. Define explicit per-module check recipes (by crate, app, or package) instead of running workspace-wide test suites or diff-mapping scripts on every edit; reserve full-workspace checks for integration and releases.
-4. Keep one canonical `VERSION` file and pin all tracked manifests to a `0.0.0` placeholder, stamping real versions only during CI packaging so releases never create merge conflicts on feature branches.
-5. Require deleting replaced code in the same change with no fallbacks or compatibility layers, and document generated artifacts and schema snapshots explicitly so fresh worktrees do not guess.
+When I bought that second hand laptop in late August, I thought the limiting factor on running agents in parallel was how fast the models could write code. Now I think the limit on how many threads one person can run is their own attention. Hand verification off to the agents, let the Bot handle the splitting and scheduling, take the small stuff off your plate, and only spend your attention looking and deciding when it's something that affects the whole project and is hard to reverse.
 
-## Related
-
-- [From one Claude Code session to an ADE](/blog/why-you-need-an-ade)
-- [Agent Harness to Coding Agent Orchestrator: Lead and Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers)
-- [Bots](/docs/bots), [Run Helpers in parallel](/docs/bots/helpers), [Workspaces](/docs/workspaces), and [Shared memory and USER.md](/docs/memory)
+All of this coordination is implemented in the open-source project [Pontia](https://github.com/anthod0/pontia).

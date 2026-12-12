@@ -166,6 +166,29 @@
   border: 0;
   border-top: 1px solid var(--border);
 }
+.article-content figure:not(.architecture-diagram) {
+  margin: 24px 0;
+}
+.article-content img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.article-content img.theme-dark,
+.dark .article-content img.theme-light {
+  display: none;
+}
+.dark .article-content img.theme-dark {
+  display: block;
+}
+.article-content figure:not(.architecture-diagram) figcaption {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.6;
+}
 
 @media (max-width: 760px) {
   .article-content h2 {
