@@ -11,7 +11,10 @@ const saved = {
   created_at: "",
 };
 beforeEach(() => {
-  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([saved]);
+  vi.spyOn(testDevice.api, "listSecrets").mockImplementation(async (options) => ({
+    secrets: options?.name?.toLowerCase() === "dev" ? [saved] : [],
+    next_cursor: null,
+  }));
   vi.spyOn(testDevice.api, "saveSecret").mockResolvedValue(saved);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -109,7 +112,10 @@ test("wraps the full secret name in rotation and duplicate warnings", async () =
   const view = render(SecretInputDialog, { ...props, editing });
   expect(screen.getByRole("heading", { name: `Rotate ${name}` })).toHaveClass("wrap-anywhere");
   view.unmount();
-  vi.mocked(testDevice.api.listSecrets).mockResolvedValue([editing]);
+  vi.mocked(testDevice.api.listSecrets).mockResolvedValue({
+    secrets: [editing],
+    next_cursor: null,
+  });
   render(SecretInputDialog, props);
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: name } });
   expect(await screen.findByText(new RegExp(name))).toHaveClass("wrap-anywhere");

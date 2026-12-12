@@ -1,7 +1,7 @@
 use super::{ApiError, response::ok};
 use axum::{
     body::Bytes,
-    extract::{Path, Query, State},
+    extract::{Path, Query, State, rejection::QueryRejection},
     response::{IntoResponse, Response},
 };
 use pontia_application::{AppState, secrets};
@@ -25,8 +25,13 @@ async fn run<T: Send + 'static>(
         .map_err(Into::into)
 }
 
-pub async fn list(State(app): State<AppState>) -> Result<Response, ApiError> {
-    Ok(ok(json!(run(app, secrets::list).await?)).into_response())
+pub async fn list(
+    State(app): State<AppState>,
+    query: Result<Query<secrets::ListOptions>, QueryRejection>,
+) -> Result<Response, ApiError> {
+    let Query(options) = query.map_err(|e| ApiError::invalid_request(e.to_string()))?;
+    let page = run(app, move |dir| secrets::list(dir, options)).await?;
+    Ok(ok(json!(page)).into_response())
 }
 
 pub async fn value(

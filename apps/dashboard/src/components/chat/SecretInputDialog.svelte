@@ -37,11 +37,10 @@
   const name = $derived(label.trim())
   const validLabel = $derived(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,254}$/.test(name) && !name.includes('..'))
   const showLabelError = $derived(!!label && !validLabel)
-  let names = $state<string[]>([])
+  let existingName = $state<string>()
   let loading = $state(false)
   let saving = $state(false)
   let error = $state('')
-  const existingName = $derived(names.find(existing => existing.toLowerCase() === name.toLowerCase()))
 
   $effect(() => {
     if (!open) return
@@ -49,15 +48,17 @@
     multiline = /[\r\n]/.test(suggestion?.value ?? '')
     label = suggestion?.name ?? editing?.name ?? ''
     error = ''
-    if (editing) {
-      loading = false
-      return
-    }
+  })
+
+  $effect(() => {
+    existingName = undefined
+    loading = false
+    if (!open || editing || !validLabel) return
     const controller = new AbortController()
     loading = true
-    names = []
-    device.api.listSecrets(controller.signal).then(rows => {
-      if (!controller.signal.aborted) names = rows.map(row => row.name)
+    error = ''
+    device.api.listSecrets({name, limit: 1, signal: controller.signal}).then(page => {
+      if (!controller.signal.aborted) existingName = page.secrets[0]?.name
     }).catch(reason => {
       if (!controller.signal.aborted) error = reason.message
     }).finally(() => { if (!controller.signal.aborted) loading = false })
@@ -85,7 +86,7 @@
       onConfirm(secret)
       close()
     } catch (reason) {
-      if (reason instanceof ApiError && reason.code === 'secret_exists') names.push(name)
+      if (reason instanceof ApiError && reason.code === 'secret_exists') existingName = name
       else error = reason instanceof Error ? reason.message : String(reason)
     } finally {
       saving = false

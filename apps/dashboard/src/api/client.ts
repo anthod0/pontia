@@ -1423,7 +1423,18 @@ export function createApi(device: DeviceRuntime) {
         body: settings,
         directResponse: true,
       }),
-    listSecrets: (signal?: AbortSignal) => request<DeviceSecret[]>("/secrets", { signal }),
+    listSecrets: (
+      options: ReadRequestOptions & { limit?: number; cursor?: string; name?: string } = {},
+    ) => {
+      const query = new URLSearchParams();
+      if (options.limit !== undefined) query.set("limit", String(options.limit));
+      if (options.cursor !== undefined) query.set("cursor", options.cursor);
+      if (options.name !== undefined) query.set("name", options.name);
+      return request<{ secrets: DeviceSecret[]; next_cursor: string | null }>(
+        query.size ? `/secrets?${query}` : "/secrets",
+        { signal: options.signal },
+      );
+    },
     async readSecretValue(name: string, signal: AbortSignal) {
       const headers = new Headers();
       device.access.applyApiAuthentication(headers);

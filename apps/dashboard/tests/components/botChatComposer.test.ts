@@ -223,7 +223,7 @@ test("reviews multiple secrets and sends the masked and explicitly kept text", a
   const key = "sk-0123456789abcdefghijkl";
   const token = "ghp_abcdefghijkl0123456789";
   const masked = "sk-0*******jkl";
-  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({ secrets: [], next_cursor: null });
   const save = vi.spyOn(testDevice.api, "saveSecret").mockResolvedValue({
     name: "BUILD_KEY",
     path: "/device/secrets/BUILD_KEY",

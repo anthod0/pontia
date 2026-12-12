@@ -12,7 +12,10 @@ const secret = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 beforeEach(() => {
-  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([secret]);
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({
+    secrets: [secret],
+    next_cursor: null,
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,7 +54,10 @@ test("copies a freshly requested value without revealing it", async () => {
   await waitFor(() => expect(copy).toHaveBeenCalledWith("copy only"));
   expect(read).toHaveBeenCalledTimes(1);
   expect(screen.queryByText("copy only")).toBeNull();
-  expect(testDevice.queryClient.getQueryData(["secrets", testDevice.id])).toEqual([secret]);
+  expect(testDevice.queryClient.getQueryData(["secrets", testDevice.id])).toEqual({
+    pages: [{ secrets: [secret], next_cursor: null }],
+    pageParams: [undefined],
+  });
 });
 
 test("labels the row icons and opens rotation for the selected secret", async () => {
@@ -68,7 +74,10 @@ test("labels the row icons and opens rotation for the selected secret", async ()
 
 test("keeps the full long name available in the row and confirmations", async () => {
   const name = "LONG_SECRET_".repeat(20);
-  vi.mocked(testDevice.api.listSecrets).mockResolvedValue([{ ...secret, name }]);
+  vi.mocked(testDevice.api.listSecrets).mockResolvedValue({
+    secrets: [{ ...secret, name }],
+    next_cursor: null,
+  });
   render(Page);
   const title = await screen.findByTitle(name);
   expect(title).toHaveClass("min-w-0", "truncate");
@@ -111,4 +120,35 @@ test("replaces the preview and copies the displayed value without another read",
   await fireEvent.click(screen.getByRole("button", { name: "Hide Dev" }));
   expect(button).not.toBeInTheDocument();
   expect(screen.getByText(secret.masked_preview)).toBeVisible();
+});
+
+test("loads the next secrets on demand and keeps earlier rows", async () => {
+  const list = vi
+    .mocked(testDevice.api.listSecrets)
+    .mockResolvedValueOnce({ secrets: [secret], next_cursor: "Dev" })
+    .mockResolvedValueOnce({ secrets: [{ ...secret, name: "Prod" }], next_cursor: null });
+  render(Page);
+  const more = await screen.findByRole("button", { name: "Load more" });
+  expect(list).toHaveBeenCalledTimes(1);
+  await fireEvent.click(more);
+  expect(await screen.findByRole("button", { name: "Show Prod" })).toBeEnabled();
+  expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "Dev" }));
+  expect(screen.getByRole("button", { name: "Show Dev" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+});
+
+test("retries the same cursor after an empty page and a failed load", async () => {
+  const list = vi
+    .mocked(testDevice.api.listSecrets)
+    .mockResolvedValueOnce({ secrets: [], next_cursor: "Broken" })
+    .mockRejectedValueOnce(new Error("offline"));
+  render(Page);
+  await fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Show Dev" })).toBeEnabled();
+  expect(list.mock.calls.map(([options]) => options?.cursor)).toEqual([
+    undefined,
+    "Broken",
+    "Broken",
+  ]);
 });

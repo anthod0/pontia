@@ -10,7 +10,7 @@ const key = "sk-0123456789abcdefghijkl";
 const token = "ghp_abcdefghijkl0123456789";
 
 beforeEach(() => {
-  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({ secrets: [], next_cursor: null });
 });
 afterEach(() => vi.restoreAllMocks());
 

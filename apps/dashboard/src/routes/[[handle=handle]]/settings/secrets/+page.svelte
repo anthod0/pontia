@@ -5,7 +5,7 @@
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
   import { copyText } from '$lib/copyText'
   import { toast } from 'svelte-sonner'
-  import { createQuery } from '@tanstack/svelte-query'
+  import { createInfiniteQuery } from '@tanstack/svelte-query'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
@@ -26,17 +26,20 @@
   import SecretInputDialog from '../../../../components/chat/SecretInputDialog.svelte'
 
   const device = useDeviceRuntime()
-  const secrets = createQuery(() => ({
+  const secrets = createInfiniteQuery(() => ({
     queryKey: ['secrets', device.id],
-    queryFn: ({signal}) => device.api.listSecrets(signal),
+    queryFn: ({pageParam, signal}) => device.api.listSecrets({cursor: pageParam, signal}),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: page => page.next_cursor ?? undefined,
   }), () => device.queryClient)
+  const rows = $derived(secrets.data?.pages.flatMap(page => page.secrets) ?? [])
   let open = $state(false)
   let editing = $state<DeviceSecret | null>(null)
   let deleting = $state<DeviceSecret | null>(null)
 
   const row = 'grid min-h-14 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-none px-0 py-2.5'
   const separator = 'my-0 bg-foreground/6 dark:bg-foreground/7'
-  const directory = $derived(secrets.data?.[0]?.path.replace(/\/[^/]+$/, '') ?? '')
+  const directory = $derived(rows[0]?.path.replace(/\/[^/]+$/, '') ?? '')
 
   let revealed = $state<{name: string, value: string} | null>(null)
   let pendingName = $state('')
@@ -111,7 +114,7 @@
 <section class="mx-auto max-w-4xl">
   <div class="mb-7 flex items-center justify-between gap-4">
     <p class="text-sm text-muted-foreground">{$t('secrets.settingsDescription')}</p>
-    {#if secrets.data?.length}
+    {#if rows.length || secrets.hasNextPage}
       <Button class="shrink-0" onclick={() => edit(null)}><PlusIcon data-icon="inline-start" />{$t('secrets.add')}</Button>
     {/if}
   </div>
@@ -125,9 +128,9 @@
         </div>
       {/each}
     </div>
-  {:else if secrets.error}
+  {:else if secrets.error && !secrets.isFetchNextPageError}
     <p role="alert" class="text-destructive">{secrets.error.message}</p>
-  {:else if !secrets.data?.length}
+  {:else if !rows.length && !secrets.hasNextPage}
     <Empty.Root class="min-h-72 border">
       <Empty.Header>
         <Empty.Media variant="icon"><KeyIcon /></Empty.Media>
@@ -139,9 +142,9 @@
       </Empty.Content>
     </Empty.Root>
   {:else}
-    <h3 class="mb-0.5 text-xs font-medium text-muted-foreground">{$t('secrets.deviceGroup', {count: secrets.data.length})}</h3>
+    <h3 class="mb-0.5 text-xs font-medium text-muted-foreground">{$t('secrets.deviceGroup', {count: rows.length})}</h3>
     <Item.Group class="gap-0">
-      {#each secrets.data as secret, index (secret.name)}
+      {#each rows as secret, index (secret.name)}
         {@const viewLabel = $t(revealed?.name === secret.name || pendingName === secret.name ? 'secrets.hideValue' : 'secrets.viewValue', {name: secret.name})}
         {@const rotateLabel = $t('secrets.rotateTitle', {name: secret.name})}
         {@const moreLabel = $t('secrets.more', {name: secret.name})}
@@ -184,10 +187,19 @@
         </Item.Root>
       {/each}
     </Item.Group>
-    <p class="mt-3 flex items-center gap-1.5 border-t border-foreground/6 pt-4 text-xs text-muted-foreground dark:border-foreground/7">
-      <ShieldCheckIcon class="size-3.5 shrink-0" />
-      <span>{$t('secrets.fileLocation')} <span class="font-mono">{directory}</span></span>
-    </p>
+    {#if secrets.hasNextPage}
+      <div class="py-2 text-center">
+        <Button variant="outline" size="sm" disabled={secrets.isFetching} onclick={() => secrets.fetchNextPage()}>
+          {secrets.isFetchingNextPage ? $t('common.loading') : secrets.isFetchNextPageError ? $t('common.retry') : $t('common.loadMore')}
+        </Button>
+      </div>
+    {/if}
+    {#if directory}
+      <p class="mt-3 flex items-center gap-1.5 border-t border-foreground/6 pt-4 text-xs text-muted-foreground dark:border-foreground/7">
+        <ShieldCheckIcon class="size-3.5 shrink-0" />
+        <span>{$t('secrets.fileLocation')} <span class="font-mono">{directory}</span></span>
+      </p>
+    {/if}
   {/if}
 </section>
 

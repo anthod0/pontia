@@ -3,8 +3,9 @@ use rustix::{
     fs::{self as at, AtFlags, Dir, FileType, Mode, OFlags},
     io::Errno,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
+    collections::BinaryHeap,
     fs::{self, File},
     io::{self, Read, Write},
     path::{Component, Path},
@@ -118,27 +119,31 @@ fn file_type(dir: &File, name: &str) -> io::Result<Option<FileType>> {
     }
 }
 
-fn names(dir: &File) -> io::Result<Vec<String>> {
-    let mut names = Vec::new();
+fn visit_names(dir: &File, filter: Option<&str>, mut visit: impl FnMut(&str)) -> io::Result<()> {
     for entry in Dir::read_from(dir)? {
         let entry = entry?;
         let Ok(name) = entry.file_name().to_str() else {
             continue;
         };
-        if validated_name(name).is_ok_and(|valid| valid == name)
+        if filter.is_none_or(|filter| name.eq_ignore_ascii_case(filter))
+            && validated_name(name).is_ok_and(|valid| valid == name)
             && file_type(dir, name)? == Some(FileType::RegularFile)
         {
-            names.push(name.to_owned());
+            visit(name);
         }
     }
-    Ok(names)
+    Ok(())
 }
 
 fn find(dir: &File, name: &str) -> Result<Option<String>> {
-    Ok(names(dir)?
-        .into_iter()
-        .filter(|candidate| candidate.eq_ignore_ascii_case(name))
-        .min_by_key(|candidate| (candidate != name, candidate.clone())))
+    let mut best = None;
+    visit_names(dir, Some(name), |candidate| {
+        let key = (candidate != name, candidate.to_owned());
+        if best.as_ref().is_none_or(|old| &key < old) {
+            best = Some(key);
+        }
+    })?;
+    Ok(best.map(|(_, name)| name))
 }
 
 fn existing(path: &Path, input: &str) -> Result<(File, String)> {
@@ -190,19 +195,66 @@ fn describe(dir: &Path, name: String, metadata: fs::Metadata, bytes: &[u8]) -> R
     })
 }
 
-pub fn list(dir: &Path) -> Result<Vec<Secret>> {
-    let mut secrets = Vec::new();
+#[derive(Default, Deserialize)]
+pub struct ListOptions {
+    pub limit: Option<usize>,
+    pub cursor: Option<String>,
+    pub name: Option<String>,
+}
+
+#[derive(Default, Serialize)]
+pub struct SecretPage {
+    pub secrets: Vec<Secret>,
+    pub next_cursor: Option<String>,
+}
+
+pub fn list(dir: &Path, options: ListOptions) -> Result<SecretPage> {
+    let limit = options.limit.unwrap_or(50);
+    if !(1..=200).contains(&limit) {
+        return Err(Error::Domain("limit must be from 1 to 200".into()));
+    }
+    let cursor = options
+        .cursor
+        .map(|name| {
+            if validated_name(&name)? != name {
+                return Err(Error::Domain("Invalid secret cursor".into()));
+            }
+            Ok((name.to_ascii_lowercase(), name))
+        })
+        .transpose()?;
+    let filter = options.name.as_deref().map(validated_name).transpose()?;
     let directory = match directory(dir, false) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(secrets),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(SecretPage::default()),
         result => result?,
     };
-    for name in names(&directory)? {
+    // Directory order is arbitrary. Keep only this page and one lookahead name.
+    let mut candidates = BinaryHeap::new();
+    visit_names(&directory, filter, |name| {
+        let key = (name.to_ascii_lowercase(), name.to_owned());
+        if cursor.as_ref().is_none_or(|after| &key > after) {
+            candidates.push(key);
+            if candidates.len() > limit + 1 {
+                candidates.pop();
+            }
+        }
+    })?;
+    // Advance past unreadable files too, even if the entire page was skipped.
+    let next_cursor = if candidates.len() > limit {
+        candidates.pop();
+        candidates.peek().map(|(_, name)| name.clone())
+    } else {
+        None
+    };
+    let mut secrets = Vec::new();
+    for (_, name) in candidates.into_sorted_vec() {
         if let Ok((metadata, bytes)) = read(&directory, &name) {
             secrets.push(describe(dir, name, metadata, &bytes)?);
         }
     }
-    secrets.sort_by_cached_key(|secret| (secret.name.to_ascii_lowercase(), secret.name.clone()));
-    Ok(secrets)
+    Ok(SecretPage {
+        secrets,
+        next_cursor,
+    })
 }
 
 pub fn read_value(dir: &Path, input: &str) -> Result<Vec<u8>> {
@@ -310,7 +362,12 @@ mod tests {
     fn lists_live_files_with_metadata_and_bounded_previews() {
         let home = tempfile::tempdir().unwrap();
         let dir = &home.path().join("secrets");
-        assert!(list(dir).unwrap().is_empty());
+        assert!(
+            list(dir, ListOptions::default())
+                .unwrap()
+                .secrets
+                .is_empty()
+        );
         fs::create_dir(dir).unwrap();
         for name in [".hidden", ".write.tmp", "a..b", " spaced ", "Zoo", "alpha"] {
             fs::write(dir.join(name), b"123456789").unwrap();
@@ -323,7 +380,7 @@ mod tests {
             .unwrap()
             .set_modified(SystemTime::UNIX_EPOCH)
             .unwrap();
-        let rows = list(dir).unwrap();
+        let rows = list(dir, ListOptions::default()).unwrap().secrets;
         assert_eq!(
             rows.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
             ["alpha", "Zoo"]
@@ -331,10 +388,46 @@ mod tests {
         assert_eq!(rows[0].updated_at, "1970-01-01T00:00:00Z");
         assert_eq!(rows[0].masked_preview, "12••••89");
         fs::write(&path, b"987654321").unwrap();
-        assert_eq!(list(dir).unwrap()[0].masked_preview, "98••••21");
+        assert_eq!(
+            list(dir, ListOptions::default()).unwrap().secrets[0].masked_preview,
+            "98••••21"
+        );
         fs::remove_file(path).unwrap();
         assert!(matches!(read_value(dir, "alpha"), Err(Error::NotFound(_))));
-        assert_eq!(list(dir).unwrap().len(), 1);
+        assert_eq!(list(dir, ListOptions::default()).unwrap().secrets.len(), 1);
+    }
+
+    #[test]
+    fn pages_past_unreadable_files_and_deleted_cursors() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        for name in ["Zoo", "Apple"] {
+            fs::write(dir.join(name), b"value").unwrap();
+        }
+        fs::write(dir.join("A"), vec![0; MAX_SECRET_BYTES + 1]).unwrap();
+        let page = |cursor| {
+            list(
+                dir,
+                ListOptions {
+                    limit: Some(1),
+                    cursor,
+                    name: None,
+                },
+            )
+            .unwrap()
+        };
+        let first = page(None);
+        assert!(first.secrets.is_empty());
+        assert_eq!(first.next_cursor.as_deref(), Some("A"));
+        let second = page(first.next_cursor);
+        assert_eq!(second.secrets[0].name, "Apple");
+        fs::remove_file(dir.join("Apple")).unwrap();
+        fs::write(dir.join("apple"), b"value").unwrap();
+        let third = page(second.next_cursor);
+        assert_eq!(third.secrets[0].name, "apple");
+        let last = page(third.next_cursor);
+        assert_eq!(last.secrets[0].name, "Zoo");
+        assert!(last.next_cursor.is_none());
     }
 
     #[test]
@@ -371,7 +464,7 @@ mod tests {
 
         let real = outside.join("secrets");
         save(&real, "Token", b"original", false).unwrap();
-        assert!(list(&dir).is_err());
+        assert!(list(&dir, ListOptions::default()).is_err());
         assert!(read_value(&dir, "Token").is_err());
         assert!(save(&dir, "Token", b"new", true).is_err());
         assert!(delete(&dir, "Token").is_err());
@@ -419,7 +512,12 @@ mod tests {
         let target = home.path().join("target");
         fs::write(&target, b"original").unwrap();
         symlink(&target, dir.join("Link")).unwrap();
-        assert!(list(dir).unwrap().is_empty());
+        assert!(
+            list(dir, ListOptions::default())
+                .unwrap()
+                .secrets
+                .is_empty()
+        );
         for name in ["Link", "../target"] {
             assert!(read_value(dir, name).is_err());
             assert!(delete(dir, name).is_err());
@@ -428,7 +526,7 @@ mod tests {
         assert!(dir.join("Link").is_symlink());
         let linked_dir = home.path().join("linked");
         symlink(home.path(), &linked_dir).unwrap();
-        assert!(list(&linked_dir).is_err());
+        assert!(list(&linked_dir, ListOptions::default()).is_err());
         assert!(read_value(&linked_dir, "target").is_err());
         assert!(delete(&linked_dir, "target").is_err());
         assert!(save(&linked_dir, "target", b"replacement", true).is_err());

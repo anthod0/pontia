@@ -919,7 +919,7 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
 
 test("Enter reviews a typed secret in a desktop todo reply before sending", async () => {
   serve([todo]);
-  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({ secrets: [], next_cursor: null });
   const send = sent();
   const item = await openTodos();
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
