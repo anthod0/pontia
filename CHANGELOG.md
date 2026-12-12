@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.23] - 2026-12-12
+
+### Changed
+
+- On mobile, tap the active Topic chip to return to the Bot chat. Bots without Topics now hide the Topic buttons.
+- Updated the Cloud blog post on working with parallel coding agents in all four languages.
+
+### Fixed
+
+- Dashboard opens local file previews from Markdown links that use `file://` URLs.
+- Antigravity quota windows remain visible when the client omits the reset time.
+- The embedded Dashboard demo stays below the sticky header on the Cloud homepage.
+
 ## [0.11.22] - 2026-12-12
 
 ### Added
@@ -1950,6 +1963,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.23]: https://github.com/anthod0/pontia/compare/v0.11.22...v0.11.23
 [0.11.22]: https://github.com/anthod0/pontia/compare/v0.11.21...v0.11.22
 [0.11.21]: https://github.com/anthod0/pontia/compare/v0.11.20...v0.11.21
 [0.11.20]: https://github.com/anthod0/pontia/compare/v0.11.19...v0.11.20
