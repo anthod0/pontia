@@ -235,7 +235,7 @@ async fn schedule_view(
     let workspace_name = app
         .control()
         .queries()
-        .get_workspace(&schedule.workspace_id)
+        .workspace_metadata(&schedule.workspace_id)
         .await?
         .map(|w| w.name.unwrap_or(w.display_path));
     let last_run = match last_run {

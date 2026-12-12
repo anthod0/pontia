@@ -3,7 +3,7 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 /// Read a short, successful CLI response. Dropping the future also stops the child.
 pub async fn output(command: &mut Command) -> Option<String> {
-    bounded_output(command, 4096).await
+    bounded_output(command.current_dir("/"), 4096).await
 }
 
 pub async fn bounded_output(command: &mut Command, max_bytes: usize) -> Option<String> {
@@ -61,6 +61,15 @@ mod tests {
                 "-c",
                 r#"test -z "${PONTIA_EXTERNAL_API_TOKEN+x}" && echo 1.2.3"#,
             ]);
+        assert_eq!(probe(&mut command, "").await.as_deref(), Some("1.2.3"));
+    }
+
+    #[tokio::test]
+    async fn version_probes_run_outside_the_project() {
+        let mut command = Command::new("/bin/sh");
+        command
+            .current_dir(std::env::current_dir().unwrap())
+            .args(["-c", r#"test "$PWD" = / && echo 1.2.3"#]);
         assert_eq!(probe(&mut command, "").await.as_deref(), Some("1.2.3"));
     }
 

@@ -53,12 +53,20 @@ fn verify_staged(binary: &Path) -> io::Result<String> {
 }
 
 fn prerequisite(context: &DetectionContext<'_>, program: &str) -> PrerequisiteStatus {
+    check_prerequisite(context, program, false)
+}
+
+fn check_prerequisite(
+    context: &DetectionContext<'_>,
+    program: &str,
+    check_version: bool,
+) -> PrerequisiteStatus {
     // The package recipe inherits PATH without Pontia's fallback directories.
     let path = context.vars.get("PATH").map(String::as_str);
     let executable = pontia_runtime::executable::find(program, path)
         .ok()
         .flatten();
-    let (label, detail, satisfied) = if program == "node" {
+    let (label, detail, satisfied) = if program == "node" && check_version {
         let version = executable
             .as_ref()
             .and_then(|node| cli_version(node, path?, "v"));
@@ -97,8 +105,8 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
     })
 }
 
-fn managed_methods(context: &DetectionContext) -> Vec<InstallMethod> {
-    let node = prerequisite(context, "node");
+fn managed_methods(context: &DetectionContext, check_node: bool) -> Vec<InstallMethod> {
+    let node = check_prerequisite(context, "node", check_node);
 
     let preferred = pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
     [("npm_managed", "npm"), ("bun_managed", "bun")]
@@ -126,14 +134,8 @@ fn managed_methods(context: &DetectionContext) -> Vec<InstallMethod> {
         .collect()
 }
 
-impl ClientInstaller for CodexInstaller {
-    fn client_type(&self) -> &'static str {
-        BINARY
-    }
-    fn client_key(&self) -> &'static str {
-        "default"
-    }
-    fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
+impl CodexInstaller {
+    fn install_spec(context: &DetectionContext<'_>, check_node: bool) -> InstallSpec {
         let keys = ["OPENAI_API_KEY"];
         let directory = context
             .vars
@@ -156,7 +158,7 @@ impl ClientInstaller for CodexInstaller {
         let provenance = provenance(context);
         let methods = match provenance {
             InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled => {
-                managed_methods(context)
+                managed_methods(context, check_node)
             }
             _ => updates::external_method(provenance, context)
                 .into_iter()
@@ -184,6 +186,22 @@ impl ClientInstaller for CodexInstaller {
                 docs_url: Some("https://developers.openai.com/codex/auth/".into()),
             },
         }
+    }
+}
+
+impl ClientInstaller for CodexInstaller {
+    fn client_type(&self) -> &'static str {
+        BINARY
+    }
+    fn client_key(&self) -> &'static str {
+        "default"
+    }
+    fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
+        Self::install_spec(context, true)
+    }
+
+    fn inspect_passive(&self, context: &DetectionContext<'_>) -> InstallSpec {
+        Self::install_spec(context, false)
     }
 
     fn service_restart(&self) -> Option<ServiceRestart> {

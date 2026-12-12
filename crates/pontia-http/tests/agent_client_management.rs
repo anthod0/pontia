@@ -735,6 +735,12 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
         pontia_client_acp::AcpAgents::new([("grok".into(), agent)]),
         acp_relay::executable(),
     ));
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
+        db.clone(),
+    )
+    .save("acp", "grok", true)
+    .await
+    .unwrap();
     let app = pontia_http::core_router(
         AppState::builder(
             pontia_agent_control::AgentControl::builder(db, root.path().into())
@@ -752,7 +758,7 @@ async fn listing_returns_saved_details_while_the_version_check_runs() {
         loop {
             let (_, data) = request(&app, "GET", "/acp/grok", None, true).await;
             if data["data"]["agent_client"]["version"] == "2.3.4" {
-                assert_eq!(data["data"]["agent_client"]["has_record"], false);
+                assert_eq!(data["data"]["agent_client"]["has_record"], true);
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;

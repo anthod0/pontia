@@ -115,7 +115,7 @@ impl ClientIntegration for Integration {
             context.vars.get("PONTIA_CLAUDE_HOST_PATH").map(Path::new),
         )
     }
-    fn detect_setup<'a>(
+    fn detect_setup_passive<'a>(
         &'a self,
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, ClientSetup> {

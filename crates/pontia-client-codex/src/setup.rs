@@ -60,7 +60,7 @@ impl ClientIntegration for CodexIntegration {
     ) -> pontia_agent_control::client_contract::ClientDetection {
         detect(context)
     }
-    fn detect_setup<'a>(
+    fn detect_setup_passive<'a>(
         &'a self,
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, ClientSetup> {

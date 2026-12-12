@@ -105,20 +105,28 @@ pub async fn list_agent_client_models(
     Path((client, key)): Path<(String, String)>,
     Query(query): Query<ModelsQuery>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let directory = match query.workspace_id {
-        Some(id) => state
-            .control()
-            .queries()
-            .get_workspace(&id)
-            .await?
-            .ok_or_else(|| ApiError::not_found(format!("workspace {id} not found")))?
-            .canonical_path
-            .into(),
-        None => state.pontia_home().to_path_buf(),
+    let queries = state.control().queries();
+    let workspace = match query.workspace_id {
+        Some(id) => Some(
+            queries
+                .workspace_metadata(&id)
+                .await?
+                .ok_or_else(|| ApiError::not_found(format!("workspace {id} not found")))?,
+        ),
+        None => None,
     };
-    let service = state.agent_clients();
-    let models = service
-        .model_catalog(&client, &key, &directory, query.prefer_cache)
+    let models = state
+        .agent_clients()
+        .model_catalog_with_directory(&client, &key, query.prefer_cache, async {
+            match workspace {
+                Some(workspace) => Ok(queries
+                    .check_workspace(workspace)
+                    .await?
+                    .canonical_path
+                    .into()),
+                None => Ok(state.pontia_home().to_path_buf()),
+            }
+        })
         .await?;
     Ok(ok(json!(models)))
 }
@@ -197,9 +205,12 @@ pub async fn patch_agent_client(
     if enabled && let Err(error) = service.probe_version(&client, &key, &context, true).await {
         tracing::warn!(%error, %client, %key, "Cannot check enabled client version");
     }
-    Ok(ok(
-        json!({"agent_client": service.get(&client, &key, &context).await?}),
-    ))
+    let details = if enabled {
+        service.get(&client, &key, &context).await?
+    } else {
+        service.listed_details(&client, &key, &context).await?
+    };
+    Ok(ok(json!({"agent_client": details})))
 }
 
 pub async fn delete_agent_client(

@@ -23,13 +23,16 @@ pub trait ClientIntegration: Send + Sync {
     fn detect(&self, context: &super::DetectionContext<'_>) -> super::ClientDetection;
     fn detect_setup<'a>(
         &'a self,
+        context: &'a super::DetectionContext<'_>,
+    ) -> super::ClientOperation<'a, ClientSetup> {
+        self.detect_setup_passive(context)
+    }
+    /// Check local files only, without launching a process.
+    fn detect_setup_passive<'a>(
+        &'a self,
         _context: &'a super::DetectionContext<'_>,
     ) -> super::ClientOperation<'a, ClientSetup> {
-        Box::pin(async {
-            Ok(ClientSetup::Unknown(
-                "No setup detector is available".into(),
-            ))
-        })
+        Box::pin(async { Ok(ClientSetup::Unknown("Setup has not been checked".into())) })
     }
     fn client_key(&self) -> &'static str {
         "default"

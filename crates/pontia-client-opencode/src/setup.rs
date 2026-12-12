@@ -37,7 +37,7 @@ impl ClientIntegration for OpenCodeIntegration {
         detect(context)
     }
 
-    fn detect_setup<'a>(
+    fn detect_setup_passive<'a>(
         &'a self,
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, ClientSetup> {
@@ -358,6 +358,7 @@ pub(crate) async fn supports_v2(executable: &Path, vars: &HashMap<String, String
     for command in ["start", "status"] {
         let mut probe = tokio::process::Command::new(executable);
         probe
+            .current_dir("/")
             .args(["service", command, "--help"])
             .env_clear()
             .envs(vars);

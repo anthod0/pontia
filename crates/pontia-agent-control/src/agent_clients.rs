@@ -221,7 +221,7 @@ impl AgentClientService {
         let identities = self.identities().await?;
         let mut result = Vec::new();
         for (client, key) in identities {
-            result.push(self.details(&client, &key, context, true).await?);
+            result.push(self.listed_details(&client, &key, context).await?);
         }
         Ok(result)
     }
@@ -238,8 +238,22 @@ impl AgentClientService {
         Ok(identities)
     }
 
+    async fn enabled_identities(&self) -> Result<BTreeSet<(String, String)>> {
+        let mut entries = self.identities().await?;
+        let enabled: BTreeSet<_> = self
+            .repository
+            .list()
+            .await?
+            .into_iter()
+            .filter(|row| row.enabled)
+            .map(|row| (row.client_type, row.client_key))
+            .collect();
+        entries.retain(|identity| enabled.contains(identity));
+        Ok(entries)
+    }
+
     pub async fn warm_inspections(&self, context: &DetectionContext<'_>) -> Result<()> {
-        for (client, key) in self.identities().await? {
+        for (client, key) in self.enabled_identities().await? {
             self.inspection(&client, &key, context, true).await;
         }
         Ok(())
@@ -265,26 +279,55 @@ impl AgentClientService {
         if cached && let Some(snapshot) = self.inspections.read().await.get(&identity) {
             return snapshot.clone();
         }
-        let setup = match self.clients.integration(client, key) {
-            Some(integration) => integration
-                .detect_setup(context)
-                .await
-                .unwrap_or_else(|e| ClientSetup::Unknown(e.to_string())),
-            None => ClientSetup::NotRequired,
-        };
-        let inspection = LocalInspection {
-            install: self
-                .clients
-                .installer(client, key)
-                .map(|i| i.inspect(context)),
-            setup,
-            inspected_at: std::time::Instant::now(),
-        };
+        let inspection = self.inspect_local(client, key, context, false).await;
         self.inspections
             .write()
             .await
             .insert(identity, inspection.clone());
         inspection
+    }
+
+    async fn inspect_local(
+        &self,
+        client: &str,
+        key: &str,
+        context: &DetectionContext<'_>,
+        passive: bool,
+    ) -> LocalInspection {
+        let setup = match self.clients.integration(client, key) {
+            Some(integration) => {
+                let check = if passive {
+                    integration.detect_setup_passive(context)
+                } else {
+                    integration.detect_setup(context)
+                };
+                check
+                    .await
+                    .unwrap_or_else(|e| ClientSetup::Unknown(e.to_string()))
+            }
+            None => ClientSetup::NotRequired,
+        };
+        let install = self.clients.installer(client, key).map(|installer| {
+            if passive {
+                installer.inspect_passive(context)
+            } else {
+                installer.inspect(context)
+            }
+        });
+        LocalInspection {
+            install,
+            setup,
+            inspected_at: std::time::Instant::now(),
+        }
+    }
+
+    pub async fn listed_details(
+        &self,
+        client: &str,
+        key: &str,
+        context: &DetectionContext<'_>,
+    ) -> Result<AgentClientDetails> {
+        self.details(client, key, context, true).await
     }
 
     async fn details(
@@ -305,11 +348,16 @@ impl AgentClientService {
         let (name, short_id) = configuration.presentation(key, &effective);
         let integration = self.clients.integration(client, key);
         let installer = self.clients.installer(client, key);
+        let enabled = record.as_ref().is_some_and(|row| row.enabled);
         let LocalInspection {
             install: spec,
             setup,
             ..
-        } = self.inspection(client, key, context, cached).await;
+        } = if cached && !enabled {
+            self.inspect_local(client, key, context, true).await
+        } else {
+            self.inspection(client, key, context, cached).await
+        };
         let reason = installer
             .as_ref()
             .map_or("Update management is unavailable for this client", |i| {
@@ -346,7 +394,7 @@ impl AgentClientService {
             setup_command: integration
                 .map(|integration| format!("pontia setup {}", integration.setup_name())),
             install,
-            enabled: record.as_ref().is_some_and(|row| row.enabled),
+            enabled,
             has_record: record.is_some(),
             auth_supported: self
                 .clients
@@ -394,7 +442,7 @@ impl AgentClientService {
         let Ok(_guard) = self.probing.try_lock() else {
             return;
         };
-        let entries = match self.identities().await {
+        let entries = match self.enabled_identities().await {
             Ok(entries) => entries,
             Err(error) => {
                 tracing::warn!(%error, "Cannot list clients for probing");
@@ -436,11 +484,6 @@ impl AgentClientService {
             }
             if at_startup
                 && config.supports_startup_model()
-                && self
-                    .repository
-                    .get(client, key)
-                    .await
-                    .is_ok_and(|row| row.is_some_and(|r| r.enabled))
                 && let Err(error) = self.model_catalog(client, key, &home, true).await
             {
                 tracing::warn!(%error, %client, %key, "Cannot preload client models");
@@ -537,13 +580,31 @@ impl AgentClientService {
         directory: &Path,
         prefer_cache: bool,
     ) -> Result<CachedModelCatalog> {
+        self.model_catalog_with_directory(client, key, prefer_cache, async {
+            Ok(directory.to_owned())
+        })
+        .await
+    }
+
+    pub async fn model_catalog_with_directory(
+        &self,
+        client: &str,
+        key: &str,
+        prefer_cache: bool,
+        directory: impl Future<Output = Result<std::path::PathBuf>>,
+    ) -> Result<CachedModelCatalog> {
+        let configuration = self.configuration(client)?;
+        let effective = self
+            .for_creation_key(client, key)
+            .await?
+            .expect("client has configuration");
         if prefer_cache
             && let Some(saved) = self.repository.model_catalog(client, key).await?
             && let Ok(catalog) = serde_json::from_str(&saved)
         {
-            self.for_creation_key(client, key).await?;
             return Ok(catalog);
         }
+        let directory = directory.await?;
         let version = self
             .repository
             .get(client, key)
@@ -551,10 +612,9 @@ impl AgentClientService {
             .and_then(|row| row.version);
         let fetched_at =
             (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
-        let catalog = self.list_models(client, key, directory).await?;
-        let native_efforts = self
-            .configuration(client)?
-            .native_efforts(key, &catalog.models, directory)
+        let catalog = configuration.list_models(&effective, &directory).await?;
+        let native_efforts = configuration
+            .native_efforts(key, &catalog.models, &directory)
             .await?;
         let entry = CachedModelCatalog {
             catalog,

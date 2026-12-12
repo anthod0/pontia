@@ -457,3 +457,90 @@ async fn json_clients_update_only_their_user_settings() {
         assert_eq!(result, json!({"keep":true,"model":"chosen"}));
     }
 }
+
+#[tokio::test]
+async fn cached_models_validate_workspace_and_skip_directory_resolution() {
+    let (app, db, root, _env) = fixture(json!({"success":true,"data":{"models":[]}})).await;
+    let (workspace, _) = pontia_agent_control::workspaces::upsert_canonical_workspace(
+        &db,
+        root.path().to_str().unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    let query = format!("?workspace_id={}&prefer_cache=true", workspace.workspace_id);
+    let (status, first) = models_request(&app, "pi/default", true, &query).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let service = AgentClientService::new(db, clients_with_pi());
+    service
+        .model_catalog_with_directory("pi", "default", true, async {
+            panic!("cache hit polled directory resolution")
+        })
+        .await
+        .unwrap();
+    let (status, cached) = models_request(&app, "pi/default", true, &query).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first["data"], cached["data"]);
+    let (status, _) = models_request(
+        &app,
+        "pi/default",
+        true,
+        "?workspace_id=missing&prefer_cache=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn disabled_and_unconfigured_clients_skip_automatic_commands_and_update_checks() {
+    use pontia_agent_control::client_contract::{DetectionContext, DetectionStatus};
+    use std::{fs, sync::Arc};
+    let (_, db, root, mut env) = fixture(json!({})).await;
+    env.set("PATH", root.path().into());
+    env.set("HOME", root.path().into());
+    env.set("NPM_CONFIG_REGISTRY", "http://127.0.0.1:1".into());
+    let marker = root.path().join("invoked");
+    for name in ["pi", "node"] {
+        let executable = root.path().join(name);
+        fs::write(
+            &executable,
+            format!(
+                "#!/bin/sh\necho \"$@\" >> '{}'\necho 1.2.3\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(executable, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut clients = clients_with_pi();
+    clients.register_integration(pontia_client_pi::setup::integration());
+    clients.register_installer(Arc::new(pontia_client_pi::config::PiConfiguration));
+    clients.register_installer(Arc::new(pontia_client_codex::install::CodexInstaller));
+    let service = AgentClientService::new(db.clone(), clients);
+    service.save("pi", "default", false).await.unwrap();
+    let context = DetectionContext {
+        vars: &std::env::vars().collect(),
+        pontia_home: root.path(),
+    };
+    service.warm_inspections(&context).await.unwrap();
+    let entries = service.list(&context).await.unwrap();
+    let pi = entries.iter().find(|e| e.client_type == "pi").unwrap();
+    assert_eq!(pi.detection.status, DetectionStatus::Detected);
+    let codex = entries.iter().find(|e| e.client_type == "codex").unwrap();
+    assert!(!codex.has_record);
+    assert!(codex.install.is_some());
+    for startup in [true, false] {
+        service
+            .clone()
+            .probe_detected(root.path().into(), startup)
+            .await;
+    }
+    assert!(!marker.exists());
+    let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_client_version_cache")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(checks, 0);
+    service.get("pi", "default", &context).await.unwrap();
+    assert_eq!(fs::read_to_string(marker).unwrap().trim(), "list");
+}

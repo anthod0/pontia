@@ -47,12 +47,20 @@ fn verify_staged(binary: &Path) -> io::Result<String> {
 }
 
 fn prerequisite(context: &DetectionContext<'_>, program: &str) -> PrerequisiteStatus {
+    check_prerequisite(context, program, false)
+}
+
+fn check_prerequisite(
+    context: &DetectionContext<'_>,
+    program: &str,
+    check_version: bool,
+) -> PrerequisiteStatus {
     // The package recipe inherits PATH without Pontia's fallback directories.
     let path = context.vars.get("PATH").map(String::as_str);
     let executable = pontia_runtime::executable::find(program, path)
         .ok()
         .flatten();
-    let (label, detail, satisfied) = if program == "node" {
+    let (label, detail, satisfied) = if program == "node" && check_version {
         let version = executable
             .as_ref()
             .and_then(|node| cli_version(node, path?, "v"));
@@ -108,20 +116,14 @@ fn external_upgrade(source: InstallProvenance) -> Option<UpgradeCommand> {
     }
 }
 
-impl ClientInstaller for PiConfiguration {
-    fn client_type(&self) -> &'static str {
-        BINARY
-    }
-    fn client_key(&self) -> &'static str {
-        "default"
-    }
-    fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
+impl PiConfiguration {
+    fn install_spec(context: &DetectionContext<'_>, check_node: bool) -> InstallSpec {
         let provenance = provenance(context);
         let methods = if matches!(
             provenance,
             InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled
         ) {
-            let node = prerequisite(context, "node");
+            let node = check_prerequisite(context, "node", check_node);
             let tmux = prerequisite(context, "tmux");
             let preferred =
                 pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
@@ -191,6 +193,22 @@ impl ClientInstaller for PiConfiguration {
                 docs_url: Some("https://pi.dev/docs/latest/quickstart".into()),
             },
         }
+    }
+}
+
+impl ClientInstaller for PiConfiguration {
+    fn client_type(&self) -> &'static str {
+        BINARY
+    }
+    fn client_key(&self) -> &'static str {
+        "default"
+    }
+    fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec {
+        Self::install_spec(context, true)
+    }
+
+    fn inspect_passive(&self, context: &DetectionContext<'_>) -> InstallSpec {
+        Self::install_spec(context, false)
     }
 
     fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {

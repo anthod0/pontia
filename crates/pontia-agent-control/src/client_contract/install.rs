@@ -219,6 +219,10 @@ pub trait ClientInstaller: Send + Sync {
     fn client_key(&self) -> &'static str;
     /// Inspect the device locally without modifying it or accessing the network.
     fn inspect(&self, context: &DetectionContext<'_>) -> InstallSpec;
+    /// Inspect without launching processes. Defer version checks to installation.
+    fn inspect_passive(&self, context: &DetectionContext<'_>) -> InstallSpec {
+        self.inspect(context)
+    }
     fn upgrade_method<'a>(&self, _spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
         Err(self.unavailable_reason().into())
     }
