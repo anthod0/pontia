@@ -10,6 +10,7 @@ import type {
   BotEntry,
   BotMessage,
   BotTopicListPage,
+  BotTopicSummary,
   BotTopicMessagesPage,
 } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
@@ -1311,7 +1312,14 @@ test("the sidebar keeps a linked archived topic in its four shortcuts until the 
 test("the mobile title switches topics and returns to the message stream", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
-  const other = { ...renewalTopic, id: "backups", title: "Backups", open_todo_count: 2 };
+  const task = "BackupVerification".repeat(20);
+  const other: BotTopicSummary = {
+    ...renewalTopic,
+    id: "backups",
+    title: "Backups",
+    open_todo_count: 2,
+    work_status: { kind: "working", title: task },
+  };
   const list = Promise.withResolvers<BotTopicListPage>();
   vi.spyOn(testDevice.api, "listBotTopics").mockReturnValue(list.promise);
   const messages = Promise.withResolvers<BotTopicMessagesPage>();
@@ -1345,6 +1353,8 @@ test("the mobile title switches topics and returns to the message stream", async
     "aria-current",
     "page",
   );
+  expect(sheet.getByTitle(task)).toHaveClass("min-w-0");
+  expect(sheet.getByText(task)).toHaveClass("truncate");
   expect(sheet.getByLabelText("2 open todos")).toHaveClass("text-primary", "bg-primary/14");
   expect(loading).not.toBeInTheDocument();
   await fireEvent.click(sheet.getByRole("button", { name: /Backups/ }));

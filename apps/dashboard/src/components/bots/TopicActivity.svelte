@@ -7,7 +7,8 @@
 </script>
 
 {#if topic.status === 'open' && topic.work_status.kind !== 'idle'}
-  <span title={botWorkStatusLabel(topic.work_status, $t)} class="inline-flex shrink-0 items-center gap-1">
-    <span class="{topicDotClass} bg-current"></span><span class={label ? undefined : 'sr-only'}>{botWorkStatusLabel(topic.work_status, $t)}</span>
+  <span title={botWorkStatusLabel(topic.work_status, $t)} class={['inline-flex items-center gap-1', label ? 'min-w-0' : 'shrink-0']}>
+    <span class="{topicDotClass} bg-current"></span>
+    <span class={label ? 'truncate' : 'sr-only'}>{botWorkStatusLabel(topic.work_status, $t)}</span>
   </span>
 {/if}
