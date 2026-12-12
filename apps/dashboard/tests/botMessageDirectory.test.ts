@@ -52,6 +52,7 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
   render(DesktopMessagesPage);
   await userEvent.click(await screen.findByRole("tab", { name: /Bookmarks/ }));
   const atlas = (await screen.findByText("Atlas release notes")).closest("article")!;
+  atlas.scrollIntoView = vi.fn();
   const row = within(atlas);
   const trigger = row.getByRole("button", { name: /Atlas release notes/, expanded: false });
   const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);

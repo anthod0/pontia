@@ -64,8 +64,8 @@
   const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? 'bots.reopen' : 'bots.cancelTodo'))
   const locate = $derived($t('bots.locateInChat', {name: author, time: new Date(item.created_at).toLocaleString($currentLocale)}))
   const expandedButtonClass = 'aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground'
-  const toggleLabel = $derived($t(expanded ? 'bots.showLess' : 'bots.showMore'))
   const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13'
+  const primaryActionClass = actionClass + ' touch-target:@max-[32rem]/actions:min-w-11'
   const iconClass = 'size-3.5 touch-target:size-4'
   const actionIconClass = iconClass + ' touch-target:@max-[32rem]/actions:hidden'
   const iconButtonClass = 'size-6 p-0 text-muted-foreground touch-target:size-11'
@@ -89,11 +89,9 @@
     if (!expanded && document.getSelection()?.toString()) return
     expanded = !expanded
     if (!expanded) {
-      const scroller = row.parentElement?.closest('.overflow-auto, .overflow-y-auto')
-      const above = row.getBoundingClientRect().top < (scroller?.getBoundingClientRect().top ?? 0)
       await tick()
       header.focus({ preventScroll: true })
-      if (above) row.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      row.scrollIntoView({ block: 'nearest' })
     }
   }
 
@@ -119,10 +117,12 @@
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
-    <Button variant="ghost" size="xs" class={[iconButtonClass, expandedButtonClass]} aria-label={toggleLabel} title={toggleLabel}
-      aria-controls={id} aria-expanded={expanded} onclick={toggle}>
-      {#if expanded}<CaretUpIcon class={iconClass}/>{:else}<CaretDownIcon class={iconClass}/>{/if}
-    </Button>
+    {#if !expanded}
+      <Button variant="ghost" size="xs" class={iconButtonClass} aria-label={$t('bots.showMore')} title={$t('bots.showMore')}
+        aria-controls={id} aria-expanded={false} onclick={toggle}>
+        <CaretDownIcon class={iconClass}/>
+      </Button>
+    {/if}
   </div>
   <div id={id} class="min-w-0 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">
     {#if expanded}
@@ -157,12 +157,17 @@
       </div>
     {/if}
   </div>
+  {#if expanded}
+    <Button variant="ghost" size="xs" class={[actionClass, expandedButtonClass, 'mt-1 -ml-1']} aria-controls={id} aria-expanded={true} onclick={toggle}>
+      {$t('bots.showLess')}<CaretUpIcon class={iconClass}/>
+    </Button>
+  {/if}
   <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
     <div class="flex items-center gap-0.5">
       <Button variant="ghost" size="xs" class={actionClass} title={status} disabled={pending} onclick={change}>
         {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
       </Button>
-      <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} aria-label={locate} title={locate} onclick={onjump}>
+      <Button variant="ghost" size="xs" class={[primaryActionClass, 'ml-auto']} aria-label={locate} title={locate} onclick={onjump}>
         <CrosshairSimpleIcon class={actionIconClass}/>{$t('bots.locateShort')}
       </Button>
       {#each secondaryActions as action}
@@ -170,7 +175,7 @@
           <action.icon class={iconClass}/>{action.label}
         </Button>
       {/each}
-      <Button id="{id}-reply" aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined} variant="ghost" size="xs" class={[actionClass, expandedButtonClass]} onclick={() => onreply(id + '-reply')}><ArrowBendUpLeftIcon class={actionIconClass}/>{$t('bots.reply')}</Button>
+      <Button id="{id}-reply" aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined} variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@max-[32rem]/actions:ml-1.5']} onclick={() => onreply(id + '-reply')}><ArrowBendUpLeftIcon class={actionIconClass}/>{$t('bots.reply')}</Button>
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({props})}

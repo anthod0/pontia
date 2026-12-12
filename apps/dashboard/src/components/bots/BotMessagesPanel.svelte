@@ -55,7 +55,7 @@
     onreply={triggerId => onreply(item, triggerId)} onquote={() => onquote(item)} {replyBox} {replyTriggerId}/>
 {/snippet}
 
-<Tabs.Root bind:value={list} class="min-w-0 gap-3">
+<Tabs.Root bind:value={list} class={['min-w-0 gap-3', mobile && '[&_.marked-row]:scroll-mt-14']}>
   <div class={['flex flex-wrap items-center gap-1', mobile && 'sticky top-0 z-10 bg-popover py-2 mr-10']}>
     <BotMessageTabs todos={todos.data?.open.length} bookmarks={items?.length} onPopover={mobile} />
   </div>

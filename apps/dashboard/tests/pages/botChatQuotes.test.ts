@@ -718,11 +718,27 @@ async function openTodos() {
   return within(item);
 }
 
-test("expands and collapses a todo from its header", async () => {
+test("expands a todo from its summary and collapses it between the body and actions", async () => {
   serve([todo]);
   const item = await openTodos();
-  await fireEvent.click(item.getByRole("button", { name: "Show more", expanded: false }));
-  await fireEvent.click(item.getByRole("button", { name: "Show less", expanded: true }));
+  const summary = item.getByRole("button", { name: /Renew/, expanded: false });
+  await fireEvent.click(summary);
+  expect(item.queryByRole("button", { name: "Show more" })).toBeNull();
+  const collapse = item.getByRole("button", { name: "Show less", expanded: true });
+  const row = collapse.closest("article")!;
+  const scroll = vi.spyOn(row, "scrollIntoView");
+  expect(collapse).toHaveTextContent("Show less");
+  expect(
+    item.getByText("certificate").compareDocumentPosition(collapse) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    collapse.compareDocumentPosition(item.getByRole("button", { name: "Mark done" })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await fireEvent.click(collapse);
+  expect(summary).toHaveFocus();
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   expect(item.getByRole("button", { name: "Show more" })).toHaveAttribute("aria-expanded", "false");
 });
 
