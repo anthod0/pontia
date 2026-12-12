@@ -29,8 +29,8 @@ function pinnedTopic(): BotTopicSummary {
   };
 }
 
-test("hides the entire navigation when no topics are pinned", () => {
-  render(MobilePinnedTopics, { topics: [], current: null, onselect: vi.fn() });
+test("hides the entire navigation when there is no current or pinned topic", () => {
+  render(MobilePinnedTopics, { topics: [], onselect: vi.fn() });
   expect(screen.queryByRole("navigation")).toBeNull();
 });
 
@@ -40,27 +40,47 @@ test("selects a pinned topic and prioritizes activity over todos", async () => {
     { ...pinnedTopic(), id: "design", title: "Design", work_status: { kind: "busy" } },
   ];
   const onselect = vi.fn();
-  Element.prototype.scrollIntoView = vi.fn();
-  try {
-    const { rerender } = render(MobilePinnedTopics, { topics, current: null, onselect });
-    const buttons = screen.getAllByRole("button");
-    expect(buttons).toHaveLength(2);
-    expect(screen.queryByRole("button", { current: "page" })).toBeNull();
-    const todo = within(buttons[0]).getByRole("img", { name: "2 open todos" });
-    expect(todo).toBeVisible();
-    expect(todo).toHaveClass("size-2", "shrink-0");
-    const working = within(buttons[1]).getByTitle("Still working");
-    expect(working).toBeVisible();
-    expect(working.firstElementChild).toHaveClass("size-2", "shrink-0");
-    expect(within(buttons[1]).queryByRole("img")).toBeNull();
-    await fireEvent.click(buttons[1]);
-    expect(onselect).toHaveBeenCalledWith("design");
-    await rerender({ current: "design" });
-    expect(screen.getByRole("button", { current: "page" })).toBe(buttons[1]);
-    expect(buttons[1].scrollIntoView).toHaveBeenCalledOnce();
-  } finally {
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
-  }
+  const { rerender } = render(MobilePinnedTopics, { topics, onselect });
+  const buttons = screen.getAllByRole("button");
+  expect(buttons).toHaveLength(2);
+  expect(screen.queryByRole("button", { current: "page" })).toBeNull();
+  const todo = within(buttons[0]).getByRole("img", { name: "2 open todos" });
+  expect(todo).toBeVisible();
+  expect(todo).toHaveClass("size-2", "shrink-0");
+  const working = within(buttons[1]).getByTitle("Still working");
+  expect(working).toBeVisible();
+  expect(working.firstElementChild).toHaveClass("size-2", "shrink-0");
+  expect(within(buttons[1]).queryByRole("img")).toBeNull();
+  await fireEvent.click(buttons[1]);
+  expect(onselect).toHaveBeenCalledWith("design");
+  const strip = screen.getByRole("navigation");
+  strip.scrollLeft = 120;
+  await rerender({ current: topics[1] });
+  expect(strip.scrollLeft).toBe(0);
+  expect(screen.getAllByRole("button")).toEqual([buttons[1], buttons[0]]);
+  expect(screen.getByRole("button", { current: "page" })).toBe(buttons[1]);
+  expect(working).toBeVisible();
+  await fireEvent.click(buttons[0]);
+  expect(onselect).toHaveBeenLastCalledWith("release");
+  await fireEvent.click(buttons[1]);
+  expect(onselect).toHaveBeenLastCalledWith(undefined);
+  await rerender({ current: undefined });
+  expect(screen.getAllByRole("button")).toEqual(buttons);
+});
+
+test("an unpinned current topic remains accessible without any pins", async () => {
+  const current = { ...pinnedTopic(), pinned: false };
+  const onselect = vi.fn();
+  const { rerender } = render(MobilePinnedTopics, { topics: [], current, onselect });
+  const active = screen.getByRole("button", {
+    current: "page",
+    name: /Release notes.*Back to chat/,
+  });
+  expect(within(active).getByRole("img", { name: "2 open todos" })).toBeVisible();
+  await fireEvent.click(active);
+  expect(onselect).toHaveBeenCalledWith(undefined);
+  await rerender({ current: undefined });
+  expect(screen.queryByRole("navigation")).toBeNull();
 });
 
 const bot = {

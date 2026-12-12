@@ -272,7 +272,7 @@
         {/if}
         <ProfileHint {chat} name={timeline.bot.name} />
       {/if}
-      <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.view.topic} onselect={openTopic} />
+      <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.detail.topic} onselect={openTopic} />
       {#if chat.detail.topic?.status === 'archived'}
         <BotArchivedTopicBar {chat} topic={chat.detail.topic} />
       {:else if !chat.view.topic || chat.detail.topic}

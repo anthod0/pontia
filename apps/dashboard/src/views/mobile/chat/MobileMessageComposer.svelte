@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { BotTopicRef, FilePickerFileView } from '../../../api/types'
-  import TopicComposerCaption from '../../../components/chat/TopicComposerCaption.svelte'
   import ChatCommandInput from '../../../components/chat/ChatCommandInput.svelte'
   import { t } from '$lib/i18n'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -40,7 +39,7 @@
     topicsLoading?: boolean
     onCreateTopic?: (title: string) => Promise<string>
     topics?: BotTopicRef[]
-    onSelectTopic?: (id?: string) => void
+    onSelectTopic?: (id: string) => void
     topicTitle?: string
     placeholder?: string | string[]
     workspaceId?: string
@@ -89,7 +88,6 @@
     },
   })
   const mentionIdentities = new Map<string, FilePickerFileView>()
-  const hasCaption = $derived(Boolean(topicTitle || prefix))
   const hasPrefix = $derived(Boolean(prefix) || controller.workflowReferences.length > 0)
   let inlineInput = $state<ChatCommandInput>()
   let expandedInput = $state<ChatCommandInput>()
@@ -108,7 +106,7 @@
     event.preventDefault()
     void controller.uploads?.add(Array.from(data.files))
   }
-  function selectTopic(id?: string) {
+  function selectTopic(id: string) {
     if (expanded) stack.back(() => onSelectTopic?.(id))
     else onSelectTopic?.(id)
   }
@@ -134,7 +132,7 @@
 
 {#snippet expandButton()}
   <button
-    class={['mobile-icon', hasCaption ? 'mr-1 text-muted-foreground' : 'absolute right-1 top-1']}
+    class={['mobile-icon', prefix ? 'mr-1 text-muted-foreground' : 'absolute right-1 top-1']}
     aria-label={$t('chat.expandComposer')}
     onclick={() => {
       expanded = true
@@ -150,10 +148,9 @@
 
 {#snippet composerPrefix(fullscreen: boolean)}
   {@const expand = !fullscreen && showExpand ? expandButton : undefined}
-  {#if topicTitle}<TopicComposerCaption mobile {expand} onclose={() => selectTopic()} title={topicTitle} id={fullscreen ? captionId + "-expanded" : captionId} />{/if}
-  {@render prefix?.(topicTitle ? undefined : expand)}
+  {@render prefix?.(expand)}
   {#if controller.workflowReferences.length}
-    <div class={!fullscreen ? ['ml-12', showExpand && !hasCaption ? 'mr-11' : 'mr-1.5'] : undefined}>
+    <div class={!fullscreen ? ['ml-12', showExpand && !prefix ? 'mr-11' : 'mr-1.5'] : undefined}>
       <WorkflowReferenceChips
         references={controller.workflowReferences}
         details={controller.workflowDetails}
@@ -169,7 +166,7 @@
 
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
-    {#if topicTitle || hasPrefix}
+    {#if hasPrefix}
       <div class="mx-3 mt-1.5 flex min-w-0 flex-col gap-0.5">
         {@render composerPrefix(true)}
       </div>
@@ -179,7 +176,7 @@
       <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
         history={controller.history}
         bind:this={expandedInput}
-        describedBy={topicTitle ? captionId + "-expanded" : undefined}
+        describedBy={topicTitle ? captionId : undefined}
         bind:value
         {hasPrefix}
         onRemovePrefix={removePrefixItem}
@@ -202,11 +199,12 @@
     >
   </div>
 {/snippet}
+{#if topicTitle}<span id={captionId} class="sr-only">{$t('bots.toTopic', { topic: topicTitle })}</span>{/if}
 {#if !expanded || !topicTitle}{@render attachments()}{/if}
 {@render tray?.()}
 <div class={['mobile-glass relative flex flex-col rounded-composer p-1', tray && 'z-1']}>
-  {#if topicTitle || hasPrefix}
-    <div class={['flex min-w-0 flex-col gap-1', hasCaption ? 'mb-1 -mt-1' : 'mt-1.5']}>
+  {#if hasPrefix}
+    <div class={['flex min-w-0 flex-col gap-1', prefix ? 'mb-1 -mt-1' : 'mt-1.5']}>
       {@render composerPrefix(false)}
     </div>
   {/if}
@@ -230,7 +228,7 @@
       class="no-scrollbar max-h-36 px-1"
     />
   </div>
-  {#if showExpand && !hasCaption}{@render expandButton()}{/if}
+  {#if showExpand && !prefix}{@render expandButton()}{/if}
   {#if onInterrupt && !value.trim() && !controller.attachments.items.length}
     <button class="mobile-icon bg-destructive text-white" aria-label={$t('chat.interrupt')} disabled={busy} onmousedown={holdFocus} onclick={onInterrupt}><StopIcon class="size-4" weight="fill"/></button>
   {:else}

@@ -1313,7 +1313,12 @@ test("the mobile title switches topics and returns to the message stream", async
   messages.resolve({ topic: renewalTopic, root_message: reply, entries: [], next_before: null });
   const title = await screen.findByRole("button", { name: "# Certificate renewal" });
   expect(within(title).getByText("# Certificate renewal")).toHaveClass("truncate");
-  expect(screen.queryByRole("navigation", { name: "Topics" })).toBeNull();
+  const chips = within(screen.getByRole("navigation", { name: "Topics" }));
+  expect(
+    chips.getByRole("button", { current: "page", name: /Certificate renewal.*Back to chat/ }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Back to chat" })).toBeNull();
+  expect(screen.getByRole("textbox")).toHaveAccessibleDescription("To topic Certificate renewal");
   expect(conversation).not.toBeInTheDocument();
   await fireEvent.click(title);
   const sheet = within(await screen.findByRole("dialog", { name: "Helper Bot’s topics" }));
