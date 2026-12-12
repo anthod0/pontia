@@ -1219,38 +1219,37 @@ test("changes the native default and hides the control for custom peers", async 
     default_model: "one/a",
     models: [
       { id: "one/a", name: "First" },
-      { id: "two/b", name: "Second" },
+      { id: "two/b", name: "Second", reasoning_efforts: [{ id: "high", name: "High" }] },
     ],
   };
   api.listAgentClients.mockResolvedValue([pi, peer("custom")]);
   api.listAgentClientModels.mockResolvedValue(catalog);
-  api.setAgentClientDefaultModel.mockResolvedValueOnce({ ...catalog, default_model: "two/b" });
+  const pending = Promise.withResolvers<typeof catalog>();
+  api.setAgentClientDefaultModel.mockReturnValueOnce(pending.promise);
   render(Toaster);
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^pi/ }));
-  const picker = await screen.findByRole("combobox", { name: "Default model" });
+  const picker = await screen.findByRole("button", { name: "Default model" });
   await waitFor(() => expect(picker).toHaveTextContent("First"));
-  await fireEvent.keyDown(picker, { key: "ArrowDown" });
-  await screen.findByRole("option", { name: /Second/ });
-  await fireEvent.keyDown(picker, { key: "End" });
-  await fireEvent.keyDown(picker, { key: "Enter" });
-  await waitFor(() =>
-    expect(api.setAgentClientDefaultModel).toHaveBeenCalledWith(
-      expect.objectContaining({ client_type: "pi" }),
-      "two/b",
-    ),
+  await fireEvent.click(picker);
+  const search = await screen.findByLabelText("Search models");
+  await fireEvent.input(search, { target: { value: "two/" } });
+  expect(screen.queryByRole("option", { name: "First" })).toBeNull();
+  expect(screen.getByRole("option", { name: "Second" })).toBeVisible();
+  await fireEvent.keyDown(search, { key: "Enter" });
+  expect(picker).toBeDisabled();
+  expect(api.setAgentClientDefaultModel).toHaveBeenCalledWith(
+    expect.objectContaining({ client_type: "pi" }),
+    "two/b",
   );
-  await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "Default model" })).toHaveTextContent("Second"),
-  );
+  pending.resolve({ ...catalog, default_model: "two/b" });
+  await waitFor(() => expect(picker).toHaveTextContent("Second"));
   api.setAgentClientDefaultModel.mockRejectedValueOnce(new Error("Settings are read-only"));
-  const updated = screen.getByRole("combobox", { name: "Default model" });
-  await fireEvent.keyDown(updated, { key: "ArrowDown" });
-  await screen.findByRole("option", { name: /First/ });
-  await fireEvent.keyDown(updated, { key: "Home" });
-  await fireEvent.keyDown(updated, { key: "Enter" });
+  await fireEvent.click(picker);
+  await fireEvent.click(await screen.findByLabelText("First"));
   expect(await screen.findByText("Settings are read-only")).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Default model" })).toHaveTextContent("Second");
+  expect(picker).toHaveTextContent("Second");
+  expect(picker).toBeEnabled();
   await user.click(within(nav()).getByRole("button", { name: /custom/ }));
   expect(screen.queryByText("Default model")).toBeNull();
 });

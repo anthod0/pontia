@@ -39,6 +39,7 @@
     available = $bindable(false),
     effortUnavailable = $bindable(false),
     allowDefault = false,
+    onDefaultModelChange,
     variant = 'form',
     disabled = false,
   }: {
@@ -52,6 +53,8 @@
     available?: boolean
     effortUnavailable?: boolean
     allowDefault?: boolean
+    /** Edit the catalog default directly, without selecting a reasoning effort. */
+    onDefaultModelChange?: (model: string) => void
     variant?: 'toolbar' | 'form'
     disabled?: boolean
   } = $props()
@@ -73,7 +76,11 @@
 
   const models = $derived(catalog.data?.models ?? [])
   const defaultModel = $derived(models.find((entry) => entry.id === catalog.data?.default_model))
-  const current = $derived(model || (allowDefault ? catalog.data?.default_model : '') || '')
+  const modelOnly = $derived(Boolean(onDefaultModelChange))
+  const triggerDisabled = $derived(disabled || (modelOnly && !models.length))
+  const title = $derived(modelOnly ? $t('clients.defaultModel') : $t('model.pickerTitle'))
+  const modelValue = $derived(modelOnly ? catalog.data?.default_model ?? '' : model)
+  const current = $derived(modelValue || (allowDefault ? catalog.data?.default_model : '') || '')
   const selected = $derived(models.find((entry) => entry.id === current))
   const selectedEfforts = $derived(selected?.reasoning_efforts ?? [])
   const savedUnavailable = $derived(Boolean(selected && effort && effort === savedEffort && !selectedEfforts.some((option) => option.id === effort)))
@@ -81,16 +88,16 @@
   const allRows = $derived(pickerRows(models, defaultModel, allowDefault, ''))
   const matchCount = $derived(rows.filter((row) => !row.clientDefault).length)
   const activeRow = $derived(rows.find((row) => row.key === highlight) ?? rows[0])
-  const activeChoices = $derived(effortChoices(activeRow?.model))
+  const activeChoices = $derived(modelOnly ? [] : effortChoices(activeRow?.model))
   const activeId = $derived(column === 'efforts'
     ? `${uid}-effort-${activeChoices.indexOf(effortHighlight)}`
     : activeRow ? `${uid}-model-${rows.indexOf(activeRow)}` : undefined)
-  const selectedRow = $derived(allRows.find((row) => row.key === model))
+  const selectedRow = $derived(allRows.find((row) => row.key === modelValue))
   const sheetModel = $derived(selectedRow?.model)
   const sheetChoices = $derived(effortChoices(sheetModel))
   const triggerName = $derived(selected?.name ?? (current || (allowDefault ? $t('model.default') : $t('model.choose'))))
 
-  $effect(() => { if (!allowDefault && !model && defaultModel) model = defaultModel.id })
+  $effect(() => { if (!modelOnly && !allowDefault && !model && defaultModel) model = defaultModel.id })
   $effect(() => { available = Boolean(selected) })
   $effect(() => { effortUnavailable = savedUnavailable })
   $effect(() => { if (selected && effort && !savedUnavailable && !selectedEfforts.some((option) => option.id === effort)) effort = '' })
@@ -113,6 +120,11 @@
   }
 
   function chooseModel(row: PickerRow) {
+    if (onDefaultModelChange) {
+      open = false
+      if (!disabled && row.key !== modelValue) onDefaultModelChange(row.key)
+      return
+    }
     if (effortChoices(row.model).length) {
       highlight = row.key
       column = 'efforts'
@@ -131,6 +143,7 @@
   }
 
   function selectMobileModel(row: PickerRow) {
+    if (modelOnly) return chooseModel(row)
     if (row.key === model) return
     model = row.key
     effort = ''
@@ -176,8 +189,8 @@
       <span class="min-w-0 wrap-anywhere font-normal text-muted-foreground md:shrink-0">· {#if effort}<span class="font-mono text-xs">{optionName(selected, effort)}</span>{:else}{$t('effort.default')}{/if}</span>
     {/if}
   {:else}
-    <span class="min-w-0 flex-1 truncate text-left">{triggerName}</span>
-    {#if selected}
+    <span class="min-w-0 flex-1 truncate text-left">{modelOnly && disabled ? $t('common.saving') : triggerName}</span>
+    {#if selected && !modelOnly}
       {#if effort}
         <span class={cn(tagClass, 'bg-selected font-mono text-primary')}>{optionName(selected, effort)}</span>
       {:else if selectedEfforts.length}
@@ -209,7 +222,7 @@
 {/snippet}
 
 {#snippet desktopPanel()}
-  <div class="flex min-h-0 flex-col border-r">
+  <div class={cn('flex min-h-0 flex-col', !modelOnly && 'border-r')}>
     <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-muted-foreground">
       <MagnifyingGlassIcon class="size-3.5 shrink-0" aria-hidden="true" />
       <input role="combobox" aria-expanded="true" aria-controls={`${uid}-models`} aria-activedescendant={activeId} aria-label={$t('model.search')}
@@ -221,8 +234,8 @@
       {@render catalogState()}
       {#if catalog.data}
         {#each rows as row, index (row.key)}
-          {@const choices = effortChoices(row.model)}
-          {@const isSelected = row.key === model && (row.clientDefault || Boolean(selected))}
+          {@const choices = modelOnly ? [] : effortChoices(row.model)}
+          {@const isSelected = row.key === modelValue && (row.clientDefault || Boolean(selected))}
           {#if !row.clientDefault && index === (allowDefault && !search ? 1 : 0)}
             {#if allowDefault && !search}<div class="mx-2 my-1 h-px bg-border"></div>{/if}
             {#if allowDefault || search}<div class="px-2 pt-2 pb-1 text-11 font-medium text-muted-foreground">{search ? $t('model.matches', { count: matchCount }) : $t('model.allModels')}</div>{/if}
@@ -248,12 +261,16 @@
               <span class={cn(tagClass, 'font-mono', effort ? 'bg-selected text-primary' : 'bg-muted text-muted-foreground')}>{effort ? optionName(row.model, effort) : $t('effort.default')}</span>
             {/if}
             {#if isSelected}<CheckIcon class="size-3.5 shrink-0 text-primary" aria-hidden="true" />{/if}
-            {#if choices.length}<CaretRightIcon class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />{:else}<span class="w-3 shrink-0"></span>{/if}
+            {#if choices.length}<CaretRightIcon class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />{:else if !modelOnly}<span class="w-3 shrink-0"></span>{/if}
           </div>
         {/each}
       {/if}
     </div>
   </div>
+  {#if !modelOnly}{@render desktopEfforts()}{/if}
+{/snippet}
+
+{#snippet desktopEfforts()}
   <div class="flex min-h-0 flex-col bg-surface">
     <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
       <GaugeIcon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -316,7 +333,7 @@
   <div class="shrink-0">
     <div class="flex items-center gap-2 pr-2 pb-2 pl-4">
       <ClientIcon clientType={client.client_type} clientKey={client.client_key} class="size-4 text-foreground" />
-      <Sheet.Title class="min-w-0 flex-1 truncate text-base font-semibold text-heading">{$t('model.pickerTitle')}</Sheet.Title>
+      <Sheet.Title class="min-w-0 flex-1 truncate text-base font-semibold text-heading">{title}</Sheet.Title>
       <Sheet.Description class="sr-only">{client.name}</Sheet.Description>
       <Sheet.Close>
         {#snippet child({ props })}
@@ -334,7 +351,7 @@
     {@render catalogState()}
     {#if catalog.data}
       {#each rows as row (row.key)}
-        {@const isSelected = row.key === model && (row.clientDefault || Boolean(selected))}
+        {@const isSelected = row.key === modelValue && (row.clientDefault || Boolean(selected))}
         <div role="option" aria-selected={isSelected} aria-label={row.clientDefault ? $t('model.default') : row.model.name} tabindex="0"
           class={cn('flex min-h-14 cursor-default items-center gap-2 rounded-item px-3 py-2 outline-none focus-visible:bg-muted', isSelected && 'bg-selected')}
           onclick={() => selectMobileModel(row)} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectMobileModel(row) } }}>
@@ -349,13 +366,17 @@
               <span class="block truncate font-mono text-xs text-muted-foreground">{row.model.id}</span>
             {/if}
           </span>
-          {#if !row.clientDefault && !effortChoices(row.model).length}<span class={cn(tagClass, 'text-muted-foreground')}>{$t('effort.none')}</span>{/if}
+          {#if !modelOnly && !row.clientDefault && !effortChoices(row.model).length}<span class={cn(tagClass, 'text-muted-foreground')}>{$t('effort.none')}</span>{/if}
           {#if isSelected}<CheckIcon class="size-[18px] shrink-0 text-primary" aria-hidden="true" />{/if}
         </div>
         {#if row.clientDefault}<div class="mx-2 my-1 h-px bg-border"></div>{/if}
       {/each}
     {/if}
   </div>
+  {#if !modelOnly}{@render mobileEfforts()}{/if}
+{/snippet}
+
+{#snippet mobileEfforts()}
   <div class="shrink-0 border-t bg-surface px-4 pt-3">
     <div class="mb-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <GaugeIcon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -396,20 +417,23 @@
 
 {#if variant === 'form' && (mobileStack || isMobile.current)}
   <Sheet.Root bind:open onOpenChange={openChange}>
-    <Sheet.Trigger {id} type="button" data-size="default" data-placeholder={selected || current ? undefined : ''} aria-invalid={savedUnavailable || undefined} class={triggerClass} {disabled}>
+    <Sheet.Trigger {id} type="button" data-size="default" data-placeholder={selected || current ? undefined : ''} aria-invalid={savedUnavailable || undefined} class={triggerClass} disabled={triggerDisabled}>
       {@render triggerContent()}
     </Sheet.Trigger>
-    <BottomSheet dismiss={() => open = false} showCloseButton={false} class="data-[side=bottom]:h-(--visual-viewport-height) px-0">
+    <BottomSheet dismiss={() => open = false} showCloseButton={false} class={cn('px-0', !modelOnly && 'data-[side=bottom]:h-(--visual-viewport-height)')}>
       {@render mobileSheet()}
     </BottomSheet>
   </Sheet.Root>
 {:else}
   <Popover.Root bind:open onOpenChange={openChange}>
-    <Popover.Trigger {id} type="button" data-size="default" data-placeholder={selected || current ? undefined : ''} aria-invalid={savedUnavailable || undefined} class={triggerClass} {disabled}>
+    <Popover.Trigger {id} type="button" data-size="default" data-placeholder={selected || current ? undefined : ''} aria-invalid={savedUnavailable || undefined} class={triggerClass} disabled={triggerDisabled}>
       {@render triggerContent()}
     </Popover.Trigger>
-    <Popover.Content side={variant === 'toolbar' ? 'top' : 'bottom'} align="start" sideOffset={6} aria-label={$t('model.pickerTitle')}
-      class="grid h-[min(23.25rem,var(--bits-popover-content-available-height))] w-[min(38.75rem,calc(100vw-2rem))] grid-cols-[minmax(0,18.5rem)_minmax(0,1fr)] gap-0 overflow-hidden p-0">
+    <Popover.Content side={variant === 'toolbar' ? 'top' : 'bottom'} align={modelOnly ? 'end' : 'start'} sideOffset={6} aria-label={title}
+      class={cn('grid gap-0 overflow-hidden p-0',
+        modelOnly
+          ? 'max-h-[min(23.25rem,var(--bits-popover-content-available-height))] w-[min(20rem,calc(100vw-2rem))] grid-cols-1'
+          : 'h-[min(23.25rem,var(--bits-popover-content-available-height))] w-[min(38.75rem,calc(100vw-2rem))] grid-cols-[minmax(0,18.5rem)_minmax(0,1fr)]')}>
       {@render desktopPanel()}
     </Popover.Content>
   </Popover.Root>
