@@ -14,18 +14,26 @@ pub struct SaveOptions {
     overwrite: bool,
 }
 
+async fn run<T: Send + 'static>(
+    app: AppState,
+    operation: impl FnOnce(&std::path::Path) -> pontia_core::Result<T> + Send + 'static,
+) -> Result<T, ApiError> {
+    let dir = app.pontia_home().join("secrets");
+    tokio::task::spawn_blocking(move || operation(&dir))
+        .await
+        .map_err(|err| pontia_core::Error::Io(std::io::Error::other(err)))?
+        .map_err(Into::into)
+}
+
 pub async fn list(State(app): State<AppState>) -> Result<Response, ApiError> {
-    Ok(ok(json!(
-        secrets::list(&app.db(), &app.pontia_home().join("secrets")).await?
-    ))
-    .into_response())
+    Ok(ok(json!(run(app, secrets::list).await?)).into_response())
 }
 
 pub async fn value(
     State(app): State<AppState>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiError> {
-    let value = secrets::read_value(&app.db(), &app.pontia_home().join("secrets"), &name).await?;
+    let value = run(app, move |dir| secrets::read_value(dir, &name)).await?;
     Ok(value.into_response())
 }
 
@@ -35,13 +43,9 @@ pub async fn save(
     Query(options): Query<SaveOptions>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let secret = secrets::save(
-        &app.db(),
-        &app.pontia_home().join("secrets"),
-        &name,
-        &body,
-        options.overwrite,
-    )
+    let secret = run(app, move |dir| {
+        secrets::save(dir, &name, &body, options.overwrite)
+    })
     .await?;
     Ok(ok(json!(secret)).into_response())
 }
@@ -50,6 +54,6 @@ pub async fn delete(
     State(app): State<AppState>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiError> {
-    secrets::delete(&app.db(), &app.pontia_home().join("secrets"), &name).await?;
+    run(app, move |dir| secrets::delete(dir, &name)).await?;
     Ok(ok(json!({})).into_response())
 }

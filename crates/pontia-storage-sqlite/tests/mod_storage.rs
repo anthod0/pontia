@@ -54,6 +54,14 @@ async fn migrations_preserve_removed_schema_contracts() {
         .collect::<Vec<_>>();
     assert!(!event_columns.contains(&"seq".to_string()));
 
+    let secrets_table_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'device_secrets'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(secrets_table_count, 0);
+
     let idempotency_table_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'idempotency_keys'",
     )

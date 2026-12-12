@@ -52,7 +52,7 @@ async fn saves_original_bytes_and_preserves_path_on_confirmed_overwrite() {
     let (status, updated) = put(&app, "dev.JSON", b"replacement-token", true).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["data"]["name"], "Dev.json");
-    assert_eq!(updated["data"]["created_at"], saved["data"]["created_at"]);
+    assert!(updated["data"]["created_at"].is_string());
     assert_eq!(updated["data"]["masked_preview"], "repl••••oken");
     assert_eq!(fs::read(&path).unwrap(), b"replacement-token");
     let (_, list) = get_json(app.state.clone(), COLLECTION).await;
@@ -76,7 +76,7 @@ async fn saves_original_bytes_and_preserves_path_on_confirmed_overwrite() {
 }
 
 #[tokio::test]
-async fn recovers_committed_operations_and_serializes_competing_creates() {
+async fn serializes_competing_creates() {
     let app = TestApp::new().await;
     let dir = app.pontia_home().path().join("secrets");
     let (first, second) = tokio::join!(
@@ -87,48 +87,64 @@ async fn recovers_committed_operations_and_serializes_competing_creates() {
     statuses.sort();
     assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
     let (_, list) = get_json(app.state.clone(), COLLECTION).await;
-    let path = dir.join(list["data"][0]["name"].as_str().unwrap());
-    // Interrupt a write immediately after its metadata commits, then replay after the rename.
-    fs::write(dir.join(".pending"), b"next").unwrap();
-    sqlx::query("UPDATE device_secrets SET pending='write'")
-        .execute(&app.db)
-        .await
-        .unwrap();
+    assert_eq!(list["data"].as_array().unwrap().len(), 1);
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn manages_manual_files_and_ignores_hidden_files_and_links() {
+    let app = TestApp::new().await;
+    let dir = app.pontia_home().path().join("secrets");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Manual");
+    fs::write(&path, b"123456789").unwrap();
+    fs::write(dir.join(".hidden"), b"hidden").unwrap();
+    std::os::unix::fs::symlink(&path, dir.join("Link")).unwrap();
+    let (_, list) = get_json(app.state.clone(), COLLECTION).await;
+    assert_eq!(list["data"].as_array().unwrap().len(), 1);
+    assert_eq!(list["data"][0]["name"], "Manual");
+    assert_eq!(list["data"][0]["masked_preview"], "12••••89");
     assert_eq!(
-        get_json(app.state.clone(), COLLECTION).await.0,
-        StatusCode::OK
+        put(&app, "MANUAL", b"other", false).await.0,
+        StatusCode::CONFLICT
     );
-    assert_eq!(fs::read(&path).unwrap(), b"next");
-    sqlx::query("UPDATE device_secrets SET pending='write'")
-        .execute(&app.db)
-        .await
-        .unwrap();
+    fs::write(&path, b"987654321").unwrap();
     assert_eq!(
-        get_json(app.state.clone(), COLLECTION).await.0,
-        StatusCode::OK
+        get_json(app.state.clone(), COLLECTION).await.1["data"][0]["masked_preview"],
+        "98••••21"
     );
-    assert_eq!(fs::read(&path).unwrap(), b"next");
-    sqlx::query("UPDATE device_secrets SET pending='delete'")
-        .execute(&app.db)
-        .await
-        .unwrap();
+    for (name, status) in [("link", StatusCode::NOT_FOUND), ("manual", StatusCode::OK)] {
+        let response = app
+            .router()
+            .oneshot(
+                Request::delete(format!("{COLLECTION}/{name}"))
+                    .header("Authorization", "Bearer test-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+    }
+    assert!(!path.exists());
+    assert!(dir.join("Link").is_symlink());
     assert_eq!(
         get_json(app.state.clone(), COLLECTION).await.1["data"],
         json!([])
     );
-    assert!(!path.exists());
 }
 
 #[tokio::test]
 async fn single_value_requires_auth_and_returns_uncached_original_bytes() {
     let app = TestApp::new().await;
     let value = b"\xef\xbb\xbfline\r\n\xff";
-    assert_eq!(put(&app, "Dev", value, false).await.0, StatusCode::OK);
     let dir = app.pontia_home().path().join("secrets");
-    fs::write(dir.join("Unregistered"), b"unregistered").unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("Dev"), value).unwrap();
+    std::os::unix::fs::symlink(dir.join("Dev"), dir.join("Link")).unwrap();
     for (name, authenticated, expected) in [
         ("Dev", false, StatusCode::UNAUTHORIZED),
-        ("Unregistered", true, StatusCode::NOT_FOUND),
+        ("Link", true, StatusCode::NOT_FOUND),
         ("dEv", true, StatusCode::OK),
     ] {
         let mut request = Request::get(format!("{COLLECTION}/{name}/value"));
