@@ -309,6 +309,7 @@
   "clients.loading": "Loading clients",
   "clients.runSetup": "Initialize",
   "clients.settingUp": "Initializing…",
+  "clients.setupBusyOther": "{name} is initializing. Wait for it to finish.",
   "clients.setupRunning": "Initialization is running. You can leave this page and return to view the result.",
   "clients.setupSucceeded": "Initialization completed. The client is enabled.",
   "clients.setupOutput": "Initialization output",

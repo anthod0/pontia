@@ -663,8 +663,11 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ],
   ["GET", "/auth/validate", () => ({ valid: true })],
 
-  ["GET", "/agent-client-setup", ({ device }) => ({ operation: device.data.clientSetup })],
-  ["GET", "/agent-client-operations/latest", () => ({ operation: null })],
+  [
+    "GET",
+    "/agent-client-operations/latest",
+    ({ device }) => ({ operation: device.data.clientOperation }),
+  ],
   [
     "GET",
     "/agent-clients/auth-probe",
@@ -700,15 +703,27 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       if (!client.setup_command) throw new Error("Setup is unavailable for this client");
       client.enabled = true;
       client.setup = { status: "initialized" };
-      device.data.clientSetup = {
+      const output = "Demo setup completed.";
+      device.data.clientOperation = {
+        action: "setup",
+        method_id: null,
+        from_version: null,
+        to_version: null,
+        restart_required: false,
+        restart_pending: false,
+        phase: "done",
+        cancel_requested: false,
+        log_size: output.length,
+        output_offset: 0,
+        next_offset: output.length,
         id: crypto.randomUUID(),
         client_type: type,
         client_key: key,
         status: "succeeded",
         error: null,
-        output: "Demo setup completed.",
+        output,
       };
-      return { operation: device.data.clientSetup };
+      return { operation: device.data.clientOperation };
     },
   ],
   [

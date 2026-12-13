@@ -204,10 +204,6 @@ pub fn core_router(state: AppState) -> Router {
             post(api::complete_upload),
         )
         .route(
-            "/api/v1/agent-client-setup",
-            get(api::agent_client_setup_status),
-        )
-        .route(
             "/api/v1/agent-client-operations/latest",
             get(api::latest_agent_client_operation),
         )

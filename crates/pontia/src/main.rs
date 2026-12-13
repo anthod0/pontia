@@ -106,10 +106,7 @@ enum Command {
         upgrade: bool,
     },
     #[command(hide = true)]
-    SetupWorker {
-        client: String,
-        operation_id: uuid::Uuid,
-    },
+    SetupWorker { client: String },
     /// Manage Agent Client settings through the Pontia service
     Client(pontia::client::ClientCommand),
     /// Sign in to Pontia Cloud
@@ -282,37 +279,24 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             )?;
             Ok(true)
         }
-        Command::SetupWorker {
-            client,
-            operation_id,
-        } => {
-            let result = (|| {
-                let integration = pontia_clients::integrations()
-                    .into_iter()
-                    .find(|entry| entry.client_type() == client)
-                    .ok_or_else(|| format!("Unknown setup integration: {client}"))?;
-                let home = env::var_os("PONTIA_HOME")
-                    .map(PathBuf::from)
-                    .ok_or("PONTIA_HOME is required")?;
-                let cli = env::current_exe().map_err(|error| error.to_string())?;
-                pontia_runtime::client_setup::run_worker(
-                    &home,
-                    &cli,
-                    &client,
-                    integration.client_key(),
-                    integration.setup_name(),
-                    &operation_id.to_string(),
-                    &mut std::io::stdout(),
-                )
-            })();
-            if let Err(error) = &result {
-                println!(
-                    "{}",
-                    serde_json::to_string(&Err::<(), _>(error))
-                        .map_err(|error| error.to_string())?
-                );
-            }
-            result.map(|_| true)
+        Command::SetupWorker { client } => {
+            let integration = pontia_clients::integrations()
+                .into_iter()
+                .find(|entry| entry.client_type() == client)
+                .ok_or_else(|| format!("Unknown setup integration: {client}"))?;
+            let home = env::var_os("PONTIA_HOME")
+                .map(PathBuf::from)
+                .ok_or("PONTIA_HOME is required")?;
+            let cli = env::current_exe().map_err(|error| error.to_string())?;
+            pontia_runtime::client_operations::run_setup(
+                &home,
+                &cli,
+                &client,
+                integration.client_key(),
+                integration.setup_name(),
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(true)
         }
         Command::Client(command) => {
             let config = pontia_config::AppConfig::from_env().map_err(|error| error.to_string())?;

@@ -1,4 +1,5 @@
 #![cfg(target_os = "linux")]
+use pontia_runtime::client_operations::{self, Action, LaunchOptions};
 use std::{
     env, fs,
     os::unix::fs::PermissionsExt,
@@ -15,8 +16,9 @@ fn setup_parent_service() {
     };
     let root = PathBuf::from(root);
     let operation =
-        pontia_runtime::client_setup::start(&root, &root.join("cli"), "test", "operation").unwrap();
-    assert_eq!(operation.id, "operation");
+        client_operations::start(&root, &root.join("cli"), "test", None, LaunchOptions::Setup)
+            .unwrap();
+    assert_eq!(operation.action, Action::Setup);
     fs::write(root.join("accepted"), "").unwrap();
     thread::sleep(Duration::from_secs(30));
 }
@@ -43,9 +45,22 @@ fn setup_subprocess_survives_parent_service_shutdown() {
     );
     let fixture = Fixture { root, unit };
     let cli = fixture.root.path().join("cli");
-    fs::write(&cli, r##"#!/bin/sh
+    fs::write(
+        &cli,
+        format!(
+            r##"#!/bin/sh
 [ "$1" = setup-worker ] && [ "$2" = test ] || exit 90
-printf '%s\n' '{"Ok":{"id":"operation","client_type":"test","client_key":"default","status":"running","error":null,"output":""}}'
+exec '{}' --exact setup_worker_process
+"##,
+            env::current_exe().unwrap().display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    let cli = fixture.root.path().join("setup");
+    fs::write(
+        &cli,
+        r##"#!/bin/sh
 cat /proc/self/cgroup > "$PONTIA_HOME/worker-cgroup"
 for attempt in $(seq 1 300); do
   if [ -e "$PONTIA_HOME/release" ]; then
@@ -55,7 +70,9 @@ for attempt in $(seq 1 300); do
   sleep 0.05
 done
 exit 91
-"##).unwrap();
+"##,
+    )
+    .unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
     let output = Command::new("systemd-run")
         .args([
@@ -103,4 +120,13 @@ exit 91
         fs::read_to_string(fixture.root.path().join("completed")).unwrap(),
         "completed"
     );
+}
+
+#[test]
+fn setup_worker_process() {
+    let Some(root) = env::var_os("PONTIA_SETUP_TEST_ROOT") else {
+        return;
+    };
+    let root = PathBuf::from(root);
+    client_operations::run_setup(&root, &root.join("setup"), "test", "default", "test").unwrap();
 }

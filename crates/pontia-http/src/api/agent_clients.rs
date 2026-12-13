@@ -5,10 +5,11 @@ use axum::{
     response::sse::{Event, KeepAlive, Sse},
 };
 use pontia_agent_control::{
-    agent_clients::{AgentClientService, ClientInstallStartError},
+    agent_clients::{AgentClientService, ClientOperationStartError},
     client_contract::{DetectionContext, ModelContext},
 };
 use pontia_application::AppState;
+use pontia_runtime::client_operations::LaunchOptions;
 use serde_json::{Value, json};
 use std::{convert::Infallible, time::Duration};
 use tokio::sync::mpsc;
@@ -234,12 +235,19 @@ pub async fn delete_agent_client(
 pub async fn setup_agent_client(
     State(state): State<AppState>,
     Path((client, key)): Path<(String, String)>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let service = state.agent_clients();
-    let operation = service
-        .setup(state.pontia_home().to_path_buf(), &client, &key)
-        .await?;
-    Ok(ok(json!({"operation": operation})))
+) -> Result<(StatusCode, Json<ApiResponse<Value>>), ApiError> {
+    let operation = state
+        .agent_clients()
+        .start_operation(
+            state.pontia_home().into(),
+            &client,
+            &key,
+            None,
+            LaunchOptions::Setup,
+        )
+        .await
+        .map_err(operation_start_error)?;
+    Ok((StatusCode::ACCEPTED, ok(json!({"operation": operation}))))
 }
 
 pub async fn install_agent_client(
@@ -265,41 +273,39 @@ pub async fn install_agent_client(
             &client,
             &key,
             request.method_id.as_deref(),
-            pontia_runtime::client_operations::LaunchOptions {
-                action: pontia_runtime::client_operations::Action::Install,
-                restart_service: Default::default(),
+            LaunchOptions::Install {
                 auto_setup: request.auto_setup,
                 auto_enable: request.auto_enable,
             },
         )
         .await
-        .map_err(install_error)?;
+        .map_err(operation_start_error)?;
     Ok((StatusCode::ACCEPTED, ok(json!({"operation": operation}))))
 }
 
-fn install_error(error: ClientInstallStartError) -> ApiError {
+fn operation_start_error(error: ClientOperationStartError) -> ApiError {
     match error {
-        ClientInstallStartError::ActionUnavailable(message) => ApiError::custom(
+        ClientOperationStartError::ActionUnavailable(message) => ApiError::custom(
             StatusCode::UNPROCESSABLE_ENTITY,
             "action_unavailable",
             message,
         ),
-        ClientInstallStartError::Control(error) => error.into(),
-        ClientInstallStartError::AlreadyInstalled(message) => {
+        ClientOperationStartError::Control(error) => error.into(),
+        ClientOperationStartError::AlreadyInstalled(message) => {
             pontia_core::Error::StateConflict(message).into()
         }
-        ClientInstallStartError::Unsupported(message) => {
+        ClientOperationStartError::Unsupported(message) => {
             pontia_core::Error::Unsupported(message).into()
         }
-        ClientInstallStartError::PrerequisiteMissing(message) => ApiError::custom(
+        ClientOperationStartError::PrerequisiteMissing(message) => ApiError::custom(
             StatusCode::UNPROCESSABLE_ENTITY,
             "prerequisite_missing",
             message,
         ),
-        ClientInstallStartError::InProgress(message) => {
+        ClientOperationStartError::InProgress(message) => {
             ApiError::custom(StatusCode::CONFLICT, "operation_in_progress", message)
         }
-        ClientInstallStartError::Io(error) => pontia_core::Error::Io(error).into(),
+        ClientOperationStartError::Io(error) => pontia_core::Error::Io(error).into(),
     }
 }
 
@@ -414,13 +420,6 @@ fn parse_operation_id(value: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(value).map_err(|_| ApiError::invalid_request("Invalid operation ID"))
 }
 
-pub async fn agent_client_setup_status(
-    State(state): State<AppState>,
-) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    let operation = AgentClientService::setup_status(state.pontia_home().to_path_buf()).await?;
-    Ok(ok(json!({"operation": operation})))
-}
-
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateFilter {
@@ -500,14 +499,12 @@ pub async fn upgrade_agent_client(
             &client,
             &key,
             None,
-            pontia_runtime::client_operations::LaunchOptions {
-                action: pontia_runtime::client_operations::Action::Upgrade,
+            LaunchOptions::Upgrade {
                 restart_service: req.restart_service,
                 auto_setup: req.auto_setup,
-                auto_enable: false,
             },
         )
         .await
-        .map_err(install_error)?;
+        .map_err(operation_start_error)?;
     Ok((StatusCode::ACCEPTED, ok(json!({"operation":operation}))))
 }

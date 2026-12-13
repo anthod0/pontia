@@ -209,6 +209,9 @@ describe("the onboarding dialog", () => {
       streamLogin: vi.fn(),
       cancelLogin: vi.fn(),
       submitLoginInput: vi.fn(),
+      operation: null,
+      reconnecting: false,
+      cancelOperation: vi.fn(),
       enable: vi.fn(async (value: AgentClientView) => ({ ...value, enabled: true })),
       onSignedIn: vi.fn(),
       onSkip: vi.fn(),
@@ -234,6 +237,43 @@ describe("the onboarding dialog", () => {
 
     expect(actions.onSkip).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  test("shows live setup output and cancels the active operation", async () => {
+    const user = userEvent.setup();
+    const installed = client("installed", { enabled: false, setup: { status: "required" } });
+    const actions = callbacks();
+    render(AgentClientOnboardingDialog, {
+      open: true,
+      deviceName: "My Device",
+      clients: [installed],
+      initialAuth: [{ client: installed, auth: auth("authenticated") }],
+      install: vi.fn(),
+      ...actions,
+      operation: {
+        id: "setup-1",
+        action: "setup",
+        status: "running",
+        phase: "setting_up",
+        client_type: installed.client_type,
+        client_key: installed.client_key,
+        method_id: null,
+        from_version: null,
+        to_version: null,
+        restart_required: false,
+        restart_pending: false,
+        cancel_requested: false,
+        error: null,
+        output: "Preparing\nSetting up",
+        output_offset: 0,
+        log_size: 20,
+        next_offset: 20,
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Set up and enable" }));
+    expect(screen.getByText("Setting up")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(actions.cancelOperation).toHaveBeenCalledWith("setup-1");
   });
 
   test("completes install, terminal sign-in, and enable in order", async () => {

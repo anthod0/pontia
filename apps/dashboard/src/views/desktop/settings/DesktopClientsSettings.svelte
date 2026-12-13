@@ -78,7 +78,7 @@
                   />
                   <span class="min-w-0 flex-1 space-y-0.5">
                     <span class="block truncate text-sm font-medium text-heading">{client.name}</span>
-                    <ClientStatus status={clientStatus(client, settings.operationFor(client), settings.installOperationFor(client))} />
+                    <ClientStatus status={clientStatus(client, settings.operationFor(client))} />
                   </span>
                   {#if client.update_check.update_available === true}
                     <span class="size-1.5 shrink-0 rounded-full bg-primary/60" title={$t('clients.update.update_available')}><span class="sr-only">{$t('clients.update.update_available')}</span></span>

@@ -13,7 +13,6 @@ import type {
   AgentClientModels,
   AgentClientQuota,
   AgentClientView,
-  AgentClientSetupOperation,
   AgentClientOperation,
   AgentClientAuthStatus,
   AgentClientAuthProbe,
@@ -375,22 +374,14 @@ export function createApi(device: DeviceRuntime) {
     });
   }
 
-  async function setupAgentClient(target: AgentClientView): Promise<AgentClientSetupOperation> {
+  async function setupAgentClient(target: AgentClientView): Promise<AgentClientOperation> {
     return (
-      await request<{ operation: AgentClientSetupOperation }>(`${agentClientPath(target)}/setup`, {
+      await request<{ operation: AgentClientOperation }>(`${agentClientPath(target)}/setup`, {
         method: "POST",
         mutating: true,
         idempotency: false,
         retryNetworkErrors: false,
       })
-    ).operation;
-  }
-
-  async function getAgentClientSetup(
-    options: ReadRequestOptions = {},
-  ): Promise<AgentClientSetupOperation | null> {
-    return (
-      await request<{ operation: AgentClientSetupOperation | null }>("/agent-client-setup", options)
     ).operation;
   }
 
@@ -1501,7 +1492,6 @@ export function createApi(device: DeviceRuntime) {
     patchAgentClient,
     resetAgentClient,
     setupAgentClient,
-    getAgentClientSetup,
     installAgentClient,
     upgradeAgentClient,
     checkAgentClientUpdates,

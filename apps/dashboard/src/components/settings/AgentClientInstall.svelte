@@ -46,10 +46,11 @@
   let following = $state(true)
   const copyFeedback = createCopyFeedback()
 
-  const operation = $derived(settings.installOperationFor(client))
+  const current = $derived(settings.operationFor(client))
+  const operation = $derived(current?.action === 'setup' ? null : current)
   const upgrading = $derived(operation?.action === 'upgrade')
   const cancellable = $derived(operation?.status === 'running' && !(upgrading && operation.to_version != null))
-  const cancelPending = $derived(settings.cancellingInstall || operation?.cancel_requested)
+  const cancelPending = $derived(settings.cancellingOperation || operation?.cancel_requested)
   const cancelLabel = $derived($t(cancelPending ? 'clients.install.cancelling' : upgrading ? 'clients.upgrade.cancelAction' : 'clients.install.cancelAction'))
   const methods = $derived(client.install?.methods ?? [])
   const preferred = $derived(preferredInstallMethod(client))
@@ -60,11 +61,11 @@
     (client.detection.status === 'not_detected' && methods.length > 0) || operation !== null,
   )
   const activeOther = $derived(
-    settings.activeInstall?.status === 'running' && !operation
+    settings.activeOperation?.status === 'running' && !current
       ? settings.clients.find(
           (entry) =>
-            entry.client_type === settings.activeInstall?.client_type &&
-            entry.client_key === settings.activeInstall?.client_key,
+            entry.client_type === settings.activeOperation?.client_type &&
+            entry.client_key === settings.activeOperation?.client_key,
         )
       : null,
   )
@@ -142,7 +143,7 @@
       <Item.Description class={description}>
         <span role="status">
           {#if activeOther}
-            <span class="text-warning">{$t(settings.activeInstall?.action === 'upgrade' ? 'clients.upgrade.busyOther' : 'clients.install.busyOther', { name: activeOther.name })}</span>
+            <span class="text-warning">{$t(settings.activeOperation?.action === 'setup' ? 'clients.setupBusyOther' : settings.activeOperation?.action === 'upgrade' ? 'clients.upgrade.busyOther' : 'clients.install.busyOther', { name: activeOther.name })}</span>
           {:else if operation?.status === 'running'}
             <span class="inline-flex items-center gap-1.5">
               <CircleNotchIcon class="size-3 shrink-0 animate-spin" />
@@ -197,7 +198,7 @@
         {#if latestLine}
           <p class={cn('truncate rounded-item bg-muted px-2 py-1 font-mono text-xs', operation.status === 'failed' && 'text-destructive')} aria-live="off" title={latestLine}>{latestLine}</p>
         {/if}
-        {#if settings.installConnectionError}
+        {#if settings.reconnecting}
           <p class="text-warning">{$t('clients.install.reconnecting')}</p>
         {:else if operation.status === 'running'}
           <p>{$t('clients.install.leaveHint')}</p>
@@ -229,7 +230,7 @@
               <Button class="h-11" disabled={settings.operationBusy} onclick={() => openConfirmation(methods.find((method) => method.id === operation.method_id) ?? preferred)}>{$t(operation.status === 'cancelled' ? 'clients.install.reinstall' : 'common.retry')}</Button>
             {/if}
           {:else}
-            <Button class="col-span-2 h-11" disabled={allBlocked || settings.operationBusy || settings.installLoading} onclick={() => openConfirmation()}><DownloadSimpleIcon data-icon="inline-start" />{$t('clients.install.actionNamed', { name: client.name })}</Button>
+            <Button class="col-span-2 h-11" disabled={allBlocked || settings.operationBusy || settings.loading} onclick={() => openConfirmation()}><DownloadSimpleIcon data-icon="inline-start" />{$t('clients.install.actionNamed', { name: client.name })}</Button>
           {/if}
         </div>
       {/if}
@@ -247,7 +248,7 @@
         {:else if allBlocked}
           <Button variant="ghost" size="sm" class={button} disabled={settings.refreshing} onclick={settings.refresh}><ArrowClockwiseIcon data-icon="inline-start" class={settings.refreshing ? 'animate-spin' : undefined} />{$t('clients.install.recheck')}</Button>
         {:else}
-          <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading} onclick={() => openConfirmation()}><DownloadSimpleIcon data-icon="inline-start" />{$t('clients.install.action')}</Button>
+          <Button size="sm" class={button} disabled={settings.operationBusy || settings.loading} onclick={() => openConfirmation()}><DownloadSimpleIcon data-icon="inline-start" />{$t('clients.install.action')}</Button>
         {/if}
       </Item.Actions>
     {/if}
@@ -318,7 +319,7 @@
       <Sheet.Description>{$t(upgrading ? 'clients.upgrade.cancelBody' : 'clients.install.cancelBody')}</Sheet.Description>
       <div class="flex justify-end gap-2 py-4">
         <Button variant="outline" onclick={() => (cancelOpen = false)}>{$t(upgrading ? 'clients.upgrade.keepGoing' : 'clients.install.keepGoing')}</Button>
-        <Button variant="destructive" disabled={cancelPending} onclick={() => void settings.cancelInstall()}>{cancelLabel}</Button>
+        <Button variant="destructive" disabled={cancelPending} onclick={() => void settings.cancelOperation()}>{cancelLabel}</Button>
       </div>
     </BottomSheet>
   </Sheet.Root>
@@ -331,7 +332,7 @@
       </AlertDialog.Header>
       <AlertDialog.Footer>
         <AlertDialog.Cancel>{$t(upgrading ? 'clients.upgrade.keepGoing' : 'clients.install.keepGoing')}</AlertDialog.Cancel>
-        <AlertDialog.Action variant="destructive" disabled={cancelPending} onclick={(event) => { event.preventDefault(); void settings.cancelInstall() }}>{cancelLabel}</AlertDialog.Action>
+        <AlertDialog.Action variant="destructive" disabled={cancelPending} onclick={(event) => { event.preventDefault(); void settings.cancelOperation() }}>{cancelLabel}</AlertDialog.Action>
       </AlertDialog.Footer>
     </AlertDialog.Content>
   </AlertDialog.Root>

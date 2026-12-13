@@ -84,10 +84,11 @@
 
   const profilesPath = '/settings/agent-profiles'
   const detected = $derived(client.detection.status !== 'not_detected')
-  const operation = $derived(settings.operationFor(client))
-  const installOperation = $derived(settings.installOperationFor(client))
+  const current = $derived(settings.operationFor(client))
+  const operation = $derived(current?.action === 'setup' ? current : null)
+  const cancelPending = $derived(settings.cancellingOperation || operation?.cancel_requested)
   const profileCount = $derived(settings.profileCount(client))
-  const setupDisabled = $derived(settings.operationBusy || settings.setupLoading || !!settings.setupConnectionError)
+  const setupDisabled = $derived(settings.operationBusy || settings.loading)
   const showIntegration = $derived(!!client.setup_command && client.setup.status !== 'not_required')
 
   const row = 'min-h-14 flex-nowrap gap-3 rounded-none px-0 py-2.5'
@@ -116,7 +117,7 @@
   <section>
     <Item.Group class="gap-0">
       <AgentClientInstall {settings} {client} {mobile} />
-      {#if (client.detection.status === 'not_detected' && (client.install?.methods.length ?? 0) > 0) || installOperation}
+      {#if (client.detection.status === 'not_detected' && (client.install?.methods.length ?? 0) > 0) || (current && !operation)}
         <Item.Separator class={separator} />
       {/if}
       <Item.Root class={row}>
@@ -129,7 +130,7 @@
             aria-label={$t('clients.enableNamed', { name: client.name })}
             class={cn(mobile && 'after:-inset-x-2.5 after:-inset-y-3.5')}
             checked={client.enabled}
-            disabled={settings.saving(client) || installOperation?.status === 'running'}
+            disabled={settings.saving(client) || current?.status === 'running'}
             onCheckedChange={() => settings.toggle(client)}
           />
         </Item.Actions>
@@ -231,7 +232,7 @@
           </Item.Content>
           <Item.Actions>
             {#if client.upgrade.supported && client.update_check.status === 'update_available'}
-              <Button size="sm" class={button} disabled={settings.operationBusy || settings.installLoading || settings.setupLoading} onclick={() => { upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
+              <Button size="sm" class={button} disabled={settings.operationBusy || settings.loading} onclick={() => { upgradeOpen = true }}>{$t('clients.upgrade.title')}</Button>
             {/if}
           </Item.Actions>
         </Item.Root>
@@ -246,6 +247,8 @@
                 <span class="inline-flex items-center gap-1.5"
                   ><CircleNotchIcon class="size-3 shrink-0 animate-spin" />{$t('clients.setupRunning')}</span
                 >
+              {:else if operation?.status === 'cancelled'}
+                {$t('clients.install.outputStatus.cancelled')}
               {:else if operation?.status === 'failed'}
                 <span class="text-destructive"
                   >{operation.error
@@ -264,7 +267,7 @@
               {:else}
                 {$t('clients.setupInitialized')}
               {/if}
-              {#if settings.setupConnectionError}
+              {#if operation && settings.reconnecting}
                 <span role="status" class="block">{$t('clients.setupReconnecting')}</span>
               {/if}
             </Item.Description>
@@ -276,8 +279,8 @@
               >
             {/if}
             {#if operation?.status === 'running'}
-              <Button variant="ghost" size="sm" class={cn(button, lastGhost)} disabled
-                ><CircleNotchIcon data-icon="inline-start" class="animate-spin" />{$t('clients.settingUp')}</Button
+              <Button variant="ghost" size="sm" class={cn(button, lastGhost)} disabled={cancelPending} onclick={() => void settings.cancelOperation()}
+                >{$t(cancelPending ? 'clients.install.cancelling' : 'common.cancel')}</Button
               >
             {:else if !operation && client.setup.status === 'required'}
               <Button size="sm" class={button} disabled={setupDisabled} onclick={() => settings.setup(client)}

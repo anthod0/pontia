@@ -593,26 +593,9 @@ async fn setup_is_advertised_only_for_registered_integrations_and_rejects_other_
             .0,
         StatusCode::NOT_FOUND
     );
-    assert!(!root.path().join("state/client-setup").exists());
-    for authorized in [false, true] {
-        let mut req = Request::builder().uri("/api/v1/agent-client-setup");
-        if authorized {
-            req = req.header("Authorization", "Bearer test-token");
-        }
-        let response = app
-            .clone()
-            .oneshot(req.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(
-            response.status(),
-            if authorized {
-                StatusCode::OK
-            } else {
-                StatusCode::UNAUTHORIZED
-            }
-        );
-    }
+    assert!(!root.path().join("state/client-operations").exists());
+    let removed = external_request(&app, "GET", "/api/v1/agent-client-setup", None, true).await;
+    assert_eq!(removed.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -813,6 +796,40 @@ async fn install_inspection_and_preflight_errors_are_exposed_by_the_external_api
 }
 
 #[tokio::test]
+async fn setup_output_and_terminal_state_use_the_operation_stream() {
+    let (app, root) = app().await;
+    let operation = pontia_runtime::client_operations::run_setup(
+        root.path(),
+        std::path::Path::new("/bin/echo"),
+        "pi",
+        "default",
+        "pi",
+    )
+    .unwrap();
+    let stream = external_request(
+        &app,
+        "GET",
+        &format!("/api/v1/agent-client-operations/{}/stream", operation.id),
+        None,
+        true,
+    )
+    .await;
+    assert_eq!(stream.status(), StatusCode::OK);
+    let body = String::from_utf8(
+        to_bytes(stream.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(body.contains(r#""action":"setup""#));
+    assert!(body.contains(r#""method_id":null"#));
+    assert!(body.contains(r#""chunk":"setup pi\n""#));
+    assert!(body.contains("event: done"));
+    assert!(body.contains(r#""status":"succeeded""#));
+}
+
+#[tokio::test]
 async fn operation_snapshots_and_sse_resume_logs_by_byte_offset() {
     use pontia_runtime::client_operations::{self as operations, Phase};
 
@@ -933,6 +950,10 @@ async fn install_conflicts_and_cancellation_use_the_persisted_operation() {
         serde_json::from_slice(&to_bytes(conflict.into_body(), usize::MAX).await.unwrap()).unwrap();
     assert_eq!(conflict["error"]["code"], "operation_in_progress");
 
+    let (status, setup) = request(&app, "POST", "/pi/default/setup", None, true).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(setup["error"]["code"], "operation_in_progress");
+
     let cancelled = external_request(
         &app,
         "POST",
@@ -978,6 +999,7 @@ async fn operation_routes_require_authentication() {
         ),
         ("POST", "/api/v1/agent-clients/acp/grok/install"),
         ("POST", "/api/v1/agent-clients/acp/grok/upgrade"),
+        ("POST", "/api/v1/agent-clients/pi/default/setup"),
         ("POST", "/api/v1/agent-clients/acp/grok/refresh"),
         ("POST", "/api/v1/agent-clients/check-updates"),
     ] {

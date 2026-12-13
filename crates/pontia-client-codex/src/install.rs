@@ -6,8 +6,8 @@ use pontia_agent_control::client_contract::{
         PrerequisiteStatus, ServiceRestart, managed_writability,
     },
 };
-use pontia_runtime::client_operations::{InstallOperation, PackageManager, Phase};
-use std::{io, path::Path};
+use pontia_runtime::client_operations::{Action, InstallOperation, PackageManager, Phase};
+use std::io;
 
 const PATH_VARIABLES: &[&str] = &["CODEX_HOME"];
 const PACKAGE: &str = "@openai/codex";
@@ -211,7 +211,7 @@ impl CodexInstaller {
             vars,
             pontia_home: operation.pontia_home(),
         };
-        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
+        if operation.action() == Action::Upgrade
             && !matches!(method_id, "bun_managed" | "npm_managed")
         {
             let command = external_upgrade(provenance(&context))
@@ -239,8 +239,9 @@ impl CodexInstaller {
         };
         let spec = self.inspect(&context);
         let expected = match operation.action() {
-            pontia_runtime::client_operations::Action::Install => InstallProvenance::NotInstalled,
-            pontia_runtime::client_operations::Action::Upgrade => InstallProvenance::PontiaManaged,
+            Action::Install => InstallProvenance::NotInstalled,
+            Action::Upgrade => InstallProvenance::PontiaManaged,
+            Action::Setup => return Err(io::Error::other("Setup cannot install packages")),
         };
         if spec.provenance != expected {
             return Err(io::Error::new(
@@ -267,7 +268,7 @@ impl CodexInstaller {
                 operation.log(hint)?;
             }
         }
-        if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
+        if operation.action() == Action::Upgrade {
             operation.set_from_version(updates::cli_version(
                 &operation.pontia_home().join("tools/bin").join(BINARY),
                 vars,
@@ -298,7 +299,7 @@ mod tests {
 
     #[test]
     fn native_upgrade_uses_codex_home_and_only_updates_non_interactively() {
-        use client_operations::{Action, run_action};
+        use client_operations::run_action;
         let root = tempfile::tempdir().unwrap();
         let bin = root.path().join(".local/bin");
         fs::create_dir_all(&bin).unwrap();

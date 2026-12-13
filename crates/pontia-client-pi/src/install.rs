@@ -7,11 +7,8 @@ use pontia_agent_control::client_contract::{
         PrerequisiteStatus, managed_writability,
     },
 };
-use pontia_runtime::client_operations::{InstallOperation, PackageManager, Phase};
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use pontia_runtime::client_operations::{Action, InstallOperation, PackageManager, Phase};
+use std::{io, path::PathBuf};
 
 const PATH_VARIABLES: &[&str] = &["PI_CODING_AGENT_DIR"];
 const PACKAGE: &str = "@earendil-works/pi-coding-agent";
@@ -179,7 +176,7 @@ impl ClientInstaller for PiConfiguration {
             vars: &vars,
             pontia_home: operation.pontia_home(),
         };
-        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
+        if operation.action() == Action::Upgrade
             && let Some(command) = external_upgrade(provenance(&context))
         {
             let binary = context
@@ -220,8 +217,9 @@ impl PiConfiguration {
             pontia_home: operation.pontia_home(),
         });
         let expected = match operation.action() {
-            pontia_runtime::client_operations::Action::Install => InstallProvenance::NotInstalled,
-            pontia_runtime::client_operations::Action::Upgrade => InstallProvenance::PontiaManaged,
+            Action::Install => InstallProvenance::NotInstalled,
+            Action::Upgrade => InstallProvenance::PontiaManaged,
+            Action::Setup => return Err(io::Error::other("Setup cannot install packages")),
         };
         if spec.provenance != expected {
             return Err(io::Error::new(
@@ -248,7 +246,7 @@ impl PiConfiguration {
                 operation.log(hint)?;
             }
         }
-        if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
+        if operation.action() == Action::Upgrade {
             operation.set_from_version(updates::cli_version(
                 &operation.pontia_home().join("tools/bin").join(BINARY),
                 vars,

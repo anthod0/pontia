@@ -5,7 +5,6 @@
 
 pub mod auth_process;
 pub mod client_operations;
-pub mod client_setup;
 mod detached;
 pub mod executable;
 mod in_process;

@@ -1,7 +1,7 @@
 mod updates;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use pontia_core::{Error, Result};
-use pontia_runtime::client_operations::{Action, LaunchOptions};
+use pontia_runtime::client_operations::LaunchOptions;
 use pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -87,7 +87,7 @@ impl From<InstallSpec> for AgentClientInstallDetails {
 #[derive(Debug, Serialize)]
 pub struct AgentClientOperationView {
     #[serde(flatten)]
-    pub operation: pontia_runtime::client_operations::InstallState,
+    pub operation: pontia_runtime::client_operations::OperationState,
     pub log_size: u64,
     pub output_offset: u64,
     pub next_offset: u64,
@@ -101,7 +101,7 @@ impl AgentClientOperationView {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum ClientInstallStartError {
+pub enum ClientOperationStartError {
     #[error(transparent)]
     Control(#[from] Error),
     #[error("{0}")]
@@ -718,65 +718,75 @@ impl AgentClientService {
         key: &str,
         method_id: Option<&str>,
         options: LaunchOptions,
-    ) -> std::result::Result<AgentClientOperationView, ClientInstallStartError> {
+    ) -> std::result::Result<AgentClientOperationView, ClientOperationStartError> {
         let vars = std::env::vars().collect();
         let context = DetectionContext {
             vars: &vars,
             pontia_home: &home,
         };
         let details = self.get(client, key, &context).await?;
-        let installer = self.clients.installer(client, key).ok_or_else(|| {
-            ClientInstallStartError::Unsupported(
-                "Installation is unavailable for this client".into(),
-            )
-        })?;
-        let spec = installer.inspect(&context);
-        if options.action == Action::Upgrade {
-            installer
-                .upgrade_method(&spec)
-                .map_err(ClientInstallStartError::ActionUnavailable)?;
-        }
-        if options.action == Action::Install && spec.provenance != InstallProvenance::NotInstalled {
-            return Err(ClientInstallStartError::AlreadyInstalled(
-                "Client is already installed".into(),
-            ));
-        }
-        let method = spec.select_method(method_id).ok_or_else(|| {
-            ClientInstallStartError::Unsupported(format!(
-                "No matching installation method: {}",
-                method_id.unwrap_or("recommended")
-            ))
-        })?;
-        if !method.ready() {
-            let missing = method
-                .prerequisites
-                .iter()
-                .filter(|prerequisite| prerequisite.required && !prerequisite.satisfied)
-                .map(|prerequisite| {
-                    prerequisite
-                        .missing_hint
-                        .as_deref()
-                        .unwrap_or(&prerequisite.label)
-                })
-                .collect::<Vec<_>>();
-            return Err(ClientInstallStartError::PrerequisiteMissing(
-                if missing.is_empty() {
-                    "Installation method is unavailable on this platform".into()
-                } else {
-                    missing.join("\n")
-                },
-            ));
-        }
+        let (selector, method_id) = if matches!(options, LaunchOptions::Setup) {
+            let integration = self.clients.integration(client, key).ok_or_else(|| {
+                ClientOperationStartError::Unsupported(
+                    "Setup is unavailable for this client".into(),
+                )
+            })?;
+            (integration.client_type().to_owned(), None)
+        } else {
+            let installer = self.clients.installer(client, key).ok_or_else(|| {
+                ClientOperationStartError::Unsupported(
+                    "Installation is unavailable for this client".into(),
+                )
+            })?;
+            let spec = installer.inspect(&context);
+            if matches!(options, LaunchOptions::Upgrade { .. }) {
+                installer
+                    .upgrade_method(&spec)
+                    .map_err(ClientOperationStartError::ActionUnavailable)?;
+            }
+            if matches!(options, LaunchOptions::Install { .. })
+                && spec.provenance != InstallProvenance::NotInstalled
+            {
+                return Err(ClientOperationStartError::AlreadyInstalled(
+                    "Client is already installed".into(),
+                ));
+            }
+            let method = spec.select_method(method_id).ok_or_else(|| {
+                ClientOperationStartError::Unsupported(format!(
+                    "No matching installation method: {}",
+                    method_id.unwrap_or("recommended")
+                ))
+            })?;
+            if !method.ready() {
+                let missing = method
+                    .prerequisites
+                    .iter()
+                    .filter(|prerequisite| prerequisite.required && !prerequisite.satisfied)
+                    .map(|prerequisite| {
+                        prerequisite
+                            .missing_hint
+                            .as_deref()
+                            .unwrap_or(&prerequisite.label)
+                    })
+                    .collect::<Vec<_>>();
+                return Err(ClientOperationStartError::PrerequisiteMissing(
+                    if missing.is_empty() {
+                        "Installation method is unavailable on this platform".into()
+                    } else {
+                        missing.join("\n")
+                    },
+                ));
+            }
+            (details.short_id, Some(method.id.clone()))
+        };
         let cli = std::env::current_exe()?.with_file_name("pontia");
-        let selector = details.short_id;
-        let method_id = method.id.clone();
         let operation_home = home.clone();
         let operation = tokio::task::spawn_blocking(move || {
             pontia_runtime::client_operations::start(
                 &operation_home,
                 &cli,
                 &selector,
-                &method_id,
+                method_id.as_deref(),
                 options,
             )
         })
@@ -784,14 +794,14 @@ impl AgentClientService {
         .map_err(|error| io::Error::other(error.to_string()))?
         .map_err(|error| {
             if error.kind() == io::ErrorKind::WouldBlock {
-                ClientInstallStartError::InProgress(error.to_string())
+                ClientOperationStartError::InProgress(error.to_string())
             } else {
-                ClientInstallStartError::Io(error)
+                ClientOperationStartError::Io(error)
             }
         })?;
         operation_view(&home, operation.id, Some(0), 64 * 1024)
             .await
-            .map_err(ClientInstallStartError::from)
+            .map_err(ClientOperationStartError::from)
     }
 
     pub async fn latest_operation(
@@ -907,51 +917,5 @@ fn operation_error(error: io::Error) -> Error {
         io::ErrorKind::NotFound => Error::NotFound("Client operation not found".into()),
         io::ErrorKind::Other => Error::StateConflict(error.to_string()),
         _ => Error::Io(error),
-    }
-}
-
-impl AgentClientService {
-    pub async fn setup(
-        &self,
-        home: std::path::PathBuf,
-        client: &str,
-        key: &str,
-    ) -> Result<pontia_runtime::client_setup::SetupOperation> {
-        self.get(
-            client,
-            key,
-            &DetectionContext {
-                vars: &std::env::vars().collect(),
-                pontia_home: &home,
-            },
-        )
-        .await?;
-        let integration = self
-            .clients
-            .integration(client, key)
-            .ok_or_else(|| Error::Unsupported("Setup is unavailable for this client".into()))?;
-        let client = integration.client_type().to_string();
-        tokio::task::spawn_blocking(move || {
-            let cli = std::env::current_exe()?.with_file_name("pontia");
-            pontia_runtime::client_setup::start(
-                &home,
-                &cli,
-                &client,
-                &uuid::Uuid::now_v7().to_string(),
-            )
-            .map_err(Error::Domain)
-        })
-        .await
-        .map_err(|error| Error::Domain(error.to_string()))?
-    }
-
-    pub async fn setup_status(
-        home: std::path::PathBuf,
-    ) -> Result<Option<pontia_runtime::client_setup::SetupOperation>> {
-        tokio::task::spawn_blocking(move || {
-            pontia_runtime::client_setup::latest(&home).map_err(Error::Domain)
-        })
-        .await
-        .map_err(|error| Error::Domain(error.to_string()))?
     }
 }

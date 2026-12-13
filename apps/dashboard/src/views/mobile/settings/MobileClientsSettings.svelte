@@ -68,7 +68,7 @@
                   </Item.Media>
                   <Item.Content class="min-w-0 gap-0.5 text-left">
                     <Item.Title class="text-15 text-heading">{client.name}</Item.Title>
-                    <ClientStatus class="text-13" status={clientStatus(client, settings.operationFor(client), settings.installOperationFor(client))} />
+                    <ClientStatus class="text-13" status={clientStatus(client, settings.operationFor(client))} />
                   </Item.Content>
 
                   {#if client.update_check.update_available === true}
