@@ -54,7 +54,9 @@ async fn get(app: &TestApp, uri: &str) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn external_workflow_context_returns_active_node_details() {
-    let app = TestApp::new().await;
+    let mut clients = crate::common::clients::clients();
+    clients.register(pontia_client_acp::registration());
+    let app = TestApp::builder().clients(clients).build().await;
     let mut current = node("node_context", 0, "Build", "Implement");
     current.instructions = "Implement the requested change.".to_string();
     current.execution_profile_id = Some("writer".to_string());

@@ -38,6 +38,8 @@ export function createRemoteAccessFixture() {
     }
     if (path.endsWith("/system/settings")) return Response.json({ cowork: { enabled: true } });
     if (path.endsWith("/schedules")) return Response.json({ data: [] });
+    if (path.endsWith("/topics?filter=open"))
+      return Response.json({ data: { topics: [], next_before: null } });
     const data = path.endsWith("/workspaces")
       ? { workspaces: [] }
       : { active: [], pinned: [], list: [], next_cursor: null };

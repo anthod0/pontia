@@ -8,7 +8,7 @@ use std::{
 };
 
 fn entry(client: &str, key: &str, id: &str, short: &str) -> Value {
-    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"upgrade":{"supported":false,"active_session_count":null,"unavailable_reason":"fixture"},"update_check":{"status":"unsupported","update_available":false,"checked_at":null,"latest_version":null,"stale":false,"unavailable_reason":"fixture","error":null},"auth_supported":false,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
+    json!({"id":id,"client_type":client,"client_key":key,"name":"Editable display name","short_id":short,"enabled":true,"detection":{"status":"detected","detail":null},"setup_command":null,"has_record":false,"upgrade":{"supported":false,"active_session_count":null,"unavailable_reason":"fixture"},"update_check":{"status":"unsupported","update_available":false,"checked_at":null,"latest_version":null,"stale":false,"unavailable_reason":"fixture","error":null},"auth_supported":false,"quota_supported":false,"default_model_editable":true,"version":null,"version_checked_at":null,"created_at":null,"updated_at":null})
 }
 
 fn run(
@@ -121,6 +121,7 @@ fn run(
 fn list_prints_a_table_by_default_and_full_entries_with_json() {
     let mut disabled = entry("acp", "grok", "opaque-grok", "grok");
     disabled["name"] = json!("Grok Build");
+    disabled["quota_supported"] = json!(true);
     disabled["setup"] = json!({"status":"not_required"});
     disabled["enabled"] = json!(false);
     let entries = vec![entry("pi", "default", "opaque-pi", "pi"), disabled];

@@ -481,7 +481,7 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
             .unwrap();
         router.clone().oneshot(request)
     };
-    let input = json!({"message":"Topic reply","related_to":["root"]});
+    let input = json!({"message":"Topic reply","related_to":["second"]});
     assert_eq!(
         call("/local/bot/send-to-user", "pst_v1_s", input.clone())
             .await
@@ -510,6 +510,17 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
             "/local/bot/send-to-user",
             "pst_v1_topic",
             json!({"message":"resolve elsewhere","resolve_todos":["context"]})
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            "/local/bot/send-to-user",
+            "pst_v1_topic",
+            json!({"message":"link elsewhere","related_to":["root"]})
         )
         .await
         .unwrap()
