@@ -137,13 +137,6 @@ impl ClientQuota for CodexQuota {
         key == "default"
     }
 
-    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
-        QuotaCachePolicy {
-            fetch_timeout: FETCH_TIMEOUT,
-            ..Default::default()
-        }
-    }
-
     fn fetch<'a>(
         &'a self,
         key: &'a str,

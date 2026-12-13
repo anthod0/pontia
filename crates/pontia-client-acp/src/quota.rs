@@ -19,13 +19,6 @@ impl ClientQuota for crate::adapter::AcpAdapter {
             .is_some_and(|a| a.vendor.quota.is_some())
     }
 
-    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
-        QuotaCachePolicy {
-            fetch_timeout: FETCH_TIMEOUT,
-            ..Default::default()
-        }
-    }
-
     fn fetch<'a>(
         &'a self,
         key: &'a str,

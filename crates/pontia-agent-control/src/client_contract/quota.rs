@@ -133,13 +133,6 @@ pub struct ClientQuotaSnapshot {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct QuotaCachePolicy {
-    pub ttl: Duration,
-    pub manual_cooldown: Duration,
-    pub fetch_timeout: Duration,
-}
-
 #[derive(Debug)]
 pub enum QuotaFetchOutcome {
     Resolved(Box<ClientQuotaSnapshot>),
@@ -209,8 +202,6 @@ impl ClientQuotaSnapshot {
 pub trait ClientQuota: Send + Sync {
     /// Checks client support without I/O.
     fn supports_quota(&self, key: &str) -> bool;
-
-    fn cache_policy(&self, key: &str) -> QuotaCachePolicy;
 
     fn fetch<'a>(
         &'a self,
