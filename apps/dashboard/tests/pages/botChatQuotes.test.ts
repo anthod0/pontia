@@ -856,18 +856,24 @@ test("replies to a todo from its own box with the same request as quoting it, le
   expect(screen.getByRole("button", { name: /^Remove quote: Other answer/ })).toBeInTheDocument();
 });
 
-test("moves a replied-to todo from pending to resolved on its message update", async () => {
+test("keeps a replied-to todo open until it is explicitly marked done", async () => {
   serve([todo]);
   const send = sent();
+  const done: BotMessage = {
+    ...todo,
+    todo: { state: "done", by: "user", at: todo.created_at },
+  };
+  const change = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(done);
   const item = await openTodos();
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   await userEvent.type(item.getByRole("textbox"), "Approved{Enter}");
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
-  const done: BotMessage = {
-    ...todo,
-    todo: { state: "done", by: "user", at: todo.created_at, message_id: id(99) },
-  };
+  await waitFor(() => expect(item.queryByRole("textbox")).not.toBeInTheDocument());
+  expect(change).not.toHaveBeenCalled();
+
   vi.mocked(testDevice.api.getBotTodos).mockResolvedValue({ open: [], recently_resolved: [done] });
+  await fireEvent.click(item.getByRole("button", { name: "Mark done" }));
+  expect(change).toHaveBeenCalledWith(bot.bot_id, todo.id, false);
   const [, , update] = vi.mocked(openBotChatStream).mock.lastCall!;
   update({ type: "message", message: done });
   const panel = within(screen.getByRole("complementary"));

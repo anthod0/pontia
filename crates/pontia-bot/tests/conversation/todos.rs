@@ -204,7 +204,7 @@ async fn user_todo_changes_notify_once_and_preserve_who_closed_it() {
 }
 
 #[tokio::test]
-async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
+async fn quoted_replies_and_retries_leave_the_target_todo_open() {
     use pontia_bot::messages::TodoAction::Mark;
     let (_root, _pool, _client, _control, service) = fixture().await;
     let bot = service
@@ -236,29 +236,27 @@ async fn only_delivered_quotes_resolve_the_target_todo_and_publish_it() {
         .message;
     assert_eq!(failed.status, MessageStatus::Failed);
     open.no_reply = false;
-    assert_eq!(service.todos(id).await.unwrap().open, [open]);
+    assert_eq!(
+        service.todos(id).await.unwrap().open,
+        std::slice::from_ref(&open)
+    );
     let mut updates = service.subscribe(id);
     let retried = service.retry(id, &failed.id).await.unwrap().message;
     assert_eq!(retried.status, MessageStatus::Normal);
-    let todos = service.todos(id).await.unwrap();
-    assert!(todos.open.is_empty());
-    let [done] = todos.recently_resolved.as_slice() else {
-        panic!("expected one resolved todo")
-    };
-    assert!(
-        matches!(&done.todo, Some(Todo::Done {by, message_id: Some(reply), ..}) if by == "user" && reply == &retried.id)
+    assert_eq!(
+        service.todos(id).await.unwrap().open,
+        std::slice::from_ref(&open)
     );
-    assert!(
-        std::iter::from_fn(|| updates.try_recv().ok()).any(
-            |update| matches!(update, ConversationUpdate::Message {message} if &message == done)
-        )
-    );
-    service
+
+    let sent = service
         .send(id, &format!("{quote}\nConfirmed"))
         .await
         .unwrap();
-    assert_eq!(
-        service.todos(id).await.unwrap().recently_resolved,
-        std::slice::from_ref(done)
-    );
+    assert_eq!(sent.message.status, MessageStatus::Normal);
+    let todos = service.todos(id).await.unwrap();
+    assert_eq!(todos.open, [open]);
+    assert!(todos.recently_resolved.is_empty());
+    assert!(!std::iter::from_fn(|| updates.try_recv().ok()).any(
+        |update| matches!(update, ConversationUpdate::Message {message} if message.id == target.id)
+    ));
 }
