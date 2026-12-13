@@ -1,5 +1,34 @@
 use pontia_core::Result;
 use serde_json::Value;
+use std::{collections::HashMap, path::Path};
+
+#[derive(Clone, Copy)]
+pub struct ModelContext<'a> {
+    pub pontia_home: &'a Path,
+    pub workspace_dir: Option<&'a Path>,
+    pub vars: &'a HashMap<String, String>,
+}
+
+impl<'a> ModelContext<'a> {
+    pub fn global(pontia_home: &'a Path, vars: &'a HashMap<String, String>) -> Self {
+        Self {
+            pontia_home,
+            vars,
+            workspace_dir: None,
+        }
+    }
+
+    pub fn cwd(self) -> &'a Path {
+        self.workspace_dir.unwrap_or(self.pontia_home)
+    }
+
+    pub fn detection_context(self) -> super::DetectionContext<'a> {
+        super::DetectionContext {
+            pontia_home: self.pontia_home,
+            vars: self.vars,
+        }
+    }
+}
 
 /// Client-owned interpretation of management identities and effective configuration.
 pub trait ClientConfiguration: Send + Sync {
@@ -33,7 +62,7 @@ pub trait ClientConfiguration: Send + Sync {
         &'a self,
         _key: &'a str,
         _models: &'a [crate::sessions::SessionModel],
-        _directory: &'a std::path::Path,
+        _: ModelContext<'a>,
     ) -> super::ClientOperation<'a, super::model_settings::NativeEfforts> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -43,7 +72,7 @@ pub trait ClientConfiguration: Send + Sync {
         _: &'a str,
         _model: &'a crate::sessions::SessionModel,
         _effort: Option<&'a str>,
-        _: &'a std::path::Path,
+        _: ModelContext<'a>,
     ) -> super::ClientOperation<'a, ()> {
         Box::pin(async move {
             Err(pontia_core::Error::Domain(
@@ -55,7 +84,7 @@ pub trait ClientConfiguration: Send + Sync {
     fn list_models<'a>(
         &'a self,
         _effective: &'a Value,
-        _directory: &'a std::path::Path,
+        _: ModelContext<'a>,
     ) -> super::ClientOperation<'a, crate::agent_clients::AgentClientModels> {
         Box::pin(async {
             Err(pontia_core::Error::Unsupported(

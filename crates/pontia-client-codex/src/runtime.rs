@@ -1,6 +1,7 @@
 pub(crate) mod daemon;
 pub mod protocol;
 
+use pontia_agent_control::client_contract::DetectionContext;
 use pontia_core::{Error, Result};
 use protocol::Connection;
 use std::{
@@ -102,11 +103,12 @@ async fn connect_daemon(
     endpoint: &daemon::Endpoint,
     target: CodexServerTarget,
     unloaded: Arc<Mutex<HashMap<String, u64>>>,
+    startup: Option<&DetectionContext<'_>>,
 ) -> Result<Arc<Connection>> {
-    let (socket, starting) = match target {
-        CodexServerTarget::User => (protocol::open(&endpoint.socket).await?, None),
-        CodexServerTarget::Background => {
-            let (stream, starting) = daemon::connect_background(endpoint).await?;
+    let (socket, starting) = match startup {
+        None => (protocol::open(&endpoint.socket).await?, None),
+        Some(context) => {
+            let (stream, starting) = daemon::connect_background(endpoint, context).await?;
             (protocol::websocket(stream).await?, starting)
         }
     };
@@ -168,12 +170,46 @@ impl CodexRuntime {
             root.clone(),
             target,
             daemon::Endpoint { socket, home: root },
+            None,
         )
         .await
     }
 
     pub async fn ensure(root: &Path, target: CodexServerTarget) -> Result<Arc<Self>> {
-        let root = root.canonicalize()?;
+        Self::ensure_in(
+            &DetectionContext {
+                pontia_home: root,
+                vars: &std::env::vars().collect(),
+            },
+            target,
+        )
+        .await
+    }
+
+    pub(crate) async fn ensure_in(
+        context: &DetectionContext<'_>,
+        target: CodexServerTarget,
+    ) -> Result<Arc<Self>> {
+        Self::open(context, target, target == CodexServerTarget::Background).await
+    }
+
+    pub(crate) async fn running(context: &DetectionContext<'_>) -> Result<Arc<Self>> {
+        for target in [CodexServerTarget::User, CodexServerTarget::Background] {
+            if let Ok(runtime) = Self::open(context, target, false).await {
+                return Ok(runtime);
+            }
+        }
+        Err(Error::Unavailable(
+            "Codex app-server is not running or ready".into(),
+        ))
+    }
+
+    async fn open(
+        context: &DetectionContext<'_>,
+        target: CodexServerTarget,
+        start_background: bool,
+    ) -> Result<Arc<Self>> {
+        let root = context.pontia_home.canonicalize()?;
         let _guard = target.connection_gate().lock().await;
         let endpoint = if let Some(runtime) = Self::existing_target(&root, target).await {
             if runtime.connection.is_connected() {
@@ -184,19 +220,20 @@ impl CodexRuntime {
                 home: runtime.connection.codex_home.clone(),
             }
         } else {
-            let mut endpoint = daemon::Endpoint::resolve()?;
+            let mut endpoint = daemon::Endpoint::from_vars(context.vars)?;
             if target == CodexServerTarget::Background {
                 endpoint.socket = root.join("state/codex/background-app-server.sock");
             }
             endpoint
         };
-        Self::connect(root, target, endpoint).await
+        Self::connect(root, target, endpoint, start_background.then_some(context)).await
     }
 
     async fn connect(
         root: PathBuf,
         target: CodexServerTarget,
         endpoint: daemon::Endpoint,
+        startup: Option<&DetectionContext<'_>>,
     ) -> Result<Arc<Self>> {
         let previous = Self::existing_target(&root, target).await;
         let unloaded = previous
@@ -207,10 +244,11 @@ impl CodexRuntime {
             .as_ref()
             .map(|runtime| runtime.operations.clone())
             .unwrap_or_default();
-        let _launch = (target == CodexServerTarget::Background)
+        let _launch = startup
+            .is_some()
             .then(|| pontia_runtime::launch_lock::launch(&root))
             .transpose()?;
-        let connection = connect_daemon(&endpoint, target, unloaded).await?;
+        let connection = connect_daemon(&endpoint, target, unloaded, startup).await?;
         let runtime = Arc::new(Self {
             root: root.clone(),
             target,

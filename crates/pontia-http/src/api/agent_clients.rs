@@ -6,7 +6,7 @@ use axum::{
 };
 use pontia_agent_control::{
     agent_clients::{AgentClientService, ClientInstallStartError},
-    client_contract::DetectionContext,
+    client_contract::{DetectionContext, ModelContext},
 };
 use pontia_application::AppState;
 use serde_json::{Value, json};
@@ -94,7 +94,7 @@ pub async fn set_agent_client_default_model(
             &key,
             &request.model,
             request.reasoning_effort.as_ref().map(|v| v.as_deref()),
-            state.pontia_home(),
+            ModelContext::global(state.pontia_home(), &std::env::vars().collect()),
         )
         .await?;
     Ok(ok(json!(catalog)))
@@ -117,16 +117,25 @@ pub async fn list_agent_client_models(
     };
     let models = state
         .agent_clients()
-        .model_catalog_with_directory(&client, &key, query.prefer_cache, async {
-            match workspace {
-                Some(workspace) => Ok(queries
-                    .check_workspace(workspace)
-                    .await?
-                    .canonical_path
-                    .into()),
-                None => Ok(state.pontia_home().to_path_buf()),
-            }
-        })
+        .model_catalog_with_workspace(
+            &client,
+            &key,
+            state.pontia_home(),
+            &std::env::vars().collect(),
+            query.prefer_cache,
+            async {
+                match workspace {
+                    Some(workspace) => Ok(Some(
+                        queries
+                            .check_workspace(workspace)
+                            .await?
+                            .canonical_path
+                            .into(),
+                    )),
+                    None => Ok(None),
+                }
+            },
+        )
         .await?;
     Ok(ok(json!(models)))
 }

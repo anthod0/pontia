@@ -1,4 +1,5 @@
 use crate::shared::Shared;
+use pontia_agent_control::client_contract::ModelContext;
 use pontia_agent_control::{
     agent_clients::AgentClientModels,
     sessions::{ReasoningEffortOption, SessionModel},
@@ -7,10 +8,17 @@ use pontia_core::{Error, Result};
 use serde_json::Value;
 use std::{collections::HashSet, path::Path, sync::Arc};
 
-pub(crate) fn settings_path() -> Result<std::path::PathBuf> {
-    let dir = std::env::var_os("XDG_CONFIG_HOME")
+pub(crate) fn settings_path(context: ModelContext<'_>) -> Result<std::path::PathBuf> {
+    let dir = context
+        .vars
+        .get("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+        .or_else(|| {
+            context
+                .vars
+                .get("HOME")
+                .map(|home| Path::new(home).join(".config"))
+        })
         .ok_or_else(|| Error::Domain("Cannot locate OpenCode settings".into()))?
         .join("opencode");
     let jsonc = dir.join("opencode.jsonc");
@@ -21,11 +29,15 @@ pub(crate) fn settings_path() -> Result<std::path::PathBuf> {
     })
 }
 
-pub async fn list(shared: &Arc<Shared>, directory: &Path) -> Result<AgentClientModels> {
-    let directory = directory
+pub async fn list(shared: &Arc<Shared>, context: ModelContext<'_>) -> Result<AgentClientModels> {
+    let directory = context
+        .cwd()
         .to_str()
         .ok_or_else(|| Error::Domain("OpenCode model directory is not UTF-8".into()))?;
-    let service = shared.manager()?.ensure().await?;
+    let service = shared
+        .settings_manager(&context.detection_context())?
+        .running()
+        .await?;
     let models = service.client.models(directory).await?;
     let default = service.client.default_model(directory).await?;
     let integrations = service
@@ -89,7 +101,7 @@ pub async fn list(shared: &Arc<Shared>, directory: &Path) -> Result<AgentClientM
     drop(limits);
 
     let default_model =
-        pontia_agent_control::client_contract::model_settings::read_json(&settings_path()?)?
+        pontia_agent_control::client_contract::model_settings::read_json(&settings_path(context)?)?
             .or_else(|| model_ref(&default))
             .filter(|model| catalog.iter().any(|item| item.id == *model));
     Ok(AgentClientModels {

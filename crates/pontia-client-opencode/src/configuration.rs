@@ -1,5 +1,5 @@
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientDetection, ClientOperation, DetectionContext,
+    ClientConfiguration, ClientDetection, ClientOperation, DetectionContext, ModelContext,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -41,11 +41,11 @@ macro_rules! configuration {
                 _: &'a str,
                 model: &'a pontia_agent_control::sessions::SessionModel,
                 _effort: Option<&'a str>,
-                _: &'a std::path::Path,
+                context: ModelContext<'a>,
             ) -> ClientOperation<'a, ()> {
                 Box::pin(async move {
                     pontia_agent_control::client_contract::model_settings::write_json(
-                        &crate::models::settings_path()?,
+                        &crate::models::settings_path(context)?,
                         &model.id,
                     )
                 })
@@ -54,11 +54,11 @@ macro_rules! configuration {
             fn list_models<'a>(
                 &'a self,
                 _: &'a Value,
-                directory: &'a std::path::Path,
+                context: ModelContext<'a>,
             ) -> ClientOperation<'a, pontia_agent_control::agent_clients::AgentClientModels> {
                 Box::pin(async move {
                     let shared: Arc<crate::shared::Shared> = $shared(self);
-                    crate::models::list(&shared, directory).await
+                    crate::models::list(&shared, context).await
                 })
             }
 

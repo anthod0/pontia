@@ -12,7 +12,9 @@ struct Fixture {
 impl Fixture {
     fn new(models: &str, auth_command: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let program = root.path().join("pi");
+        let program = root.path().join("tools/bin/pi");
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::copy("/bin/false", root.path().join("pi")).unwrap();
         let script = format!(
             r#"#!/bin/sh
 printf '%s\n' "$*" >> "$OUT/args"

@@ -15,6 +15,7 @@ use pontia::{
 
 struct Runner {
     home: PathBuf,
+    pi: PathBuf,
     fail_stop: bool,
     fail_pi: bool,
     calls: RefCell<Vec<String>>,
@@ -25,7 +26,7 @@ impl CommandRunner for Runner {
         let command = format!("{program} {}", args.join(" "));
         self.calls.borrow_mut().push(command.clone());
         if (self.fail_stop && command == "systemctl --user disable --now pontia.service")
-            || (self.fail_pi && program == "pi" && args[0] == "remove")
+            || (self.fail_pi && Path::new(program) == self.pi && args[0] == "remove")
         {
             return Ok(CommandOutput {
                 code: 1,
@@ -34,7 +35,7 @@ impl CommandRunner for Runner {
             });
         }
         let mut stdout = String::new();
-        if program == "pi" {
+        if Path::new(program) == self.pi {
             let settings_path = self.home.join(".pi/agent/settings.json");
             let mut settings: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
@@ -134,7 +135,11 @@ impl Fixture {
             &home.join(".pi/agent/settings.json"),
             r#"{"theme":"dark","packages":["npm:@pontia/pi-client-plugin@1.2.3","npm:other-plugin"]}"#,
         );
+        let pi = pontia.join("tools/bin/pi");
+        fs::create_dir_all(pi.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", &pi).unwrap();
         let runner = Runner {
+            pi,
             home: home.clone(),
             fail_stop: false,
             fail_pi: false,
@@ -196,7 +201,7 @@ fn cleanup_removes_integrations_and_preserves_data_binaries_and_other_shell_cont
             .calls
             .borrow()
             .iter()
-            .all(|call| call == "pi list")
+            .all(|call| call == &format!("{} list", fixture.runner.pi.display()))
     );
     prepared
         .uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
@@ -350,7 +355,7 @@ fn unmanaged_launcher_or_malformed_shell_block_refuses_cleanup_before_mutation()
             .calls
             .borrow()
             .iter()
-            .all(|call| call == "pi list")
+            .all(|call| call == &format!("{} list", fixture.runner.pi.display()))
     );
 }
 
@@ -359,6 +364,7 @@ fn empty_installation_needs_no_client_executables_or_service_manager() {
     let root = tempfile::tempdir().unwrap();
     let runner = Runner {
         home: root.path().into(),
+        pi: root.path().join(".pontia/tools/bin/pi"),
         fail_stop: true,
         fail_pi: true,
         calls: RefCell::new(Vec::new()),

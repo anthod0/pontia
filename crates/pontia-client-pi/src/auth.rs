@@ -33,17 +33,20 @@ impl PiAuth {
         if !self.supports_auth(key) {
             return Err(Error::Domain("Pi requires the default client key".into()));
         }
-        let providers = available_providers(&context.pontia_home, &context.vars).await?;
+        let pi =
+            crate::setup::require_pi(&context.detection_context()).map_err(Error::Unavailable)?;
+        let providers = available_providers(&pi, &context.pontia_home, &context.vars).await?;
         if providers.is_empty() {
             return Ok(status(AuthState::Unauthenticated));
         }
 
         let mut checks = tokio::task::JoinSet::new();
         for provider in providers {
+            let pi = pi.clone();
             let directory = context.pontia_home.clone();
             let vars = context.vars.clone();
             checks.spawn(async move {
-                let output = run_auth_check(&provider, &directory, &vars).await?;
+                let output = run_auth_check(&pi, &provider, &directory, &vars).await?;
                 parse_auth_check(&output, &provider)
             });
         }
@@ -150,10 +153,11 @@ struct AvailableModel {
 }
 
 async fn available_providers(
+    pi: &Path,
     directory: &Path,
     vars: &HashMap<String, String>,
 ) -> Result<Vec<String>> {
-    let mut child = tokio::process::Command::new("pi")
+    let mut child = tokio::process::Command::new(pi)
         .args([
             "--offline",
             "--no-approve",
@@ -208,11 +212,12 @@ async fn available_providers(
 }
 
 async fn run_auth_check(
+    pi: &Path,
     provider: &str,
     directory: &Path,
     vars: &HashMap<String, String>,
 ) -> Result<Output> {
-    tokio::process::Command::new("pi")
+    tokio::process::Command::new(pi)
         .args([
             "auth",
             "check",

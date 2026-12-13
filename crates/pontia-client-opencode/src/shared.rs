@@ -6,6 +6,7 @@ use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
 
 #[derive(Clone)]
 pub struct Shared {
+    injected_manager: Option<ServiceManager>,
     manager: Arc<std::sync::Mutex<Option<ServiceManager>>>,
     pub health: ServiceHealth,
     session_locks: Arc<std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>>,
@@ -71,6 +72,7 @@ impl Drop for SessionGuard {
 impl Shared {
     pub fn production(health: ServiceHealth) -> Self {
         Self {
+            injected_manager: None,
             manager: Arc::new(std::sync::Mutex::new(None)),
             health,
             session_locks: Default::default(),
@@ -89,12 +91,20 @@ impl Shared {
     }
 
     pub fn with_manager(manager: ServiceManager, health: ServiceHealth) -> Self {
-        let shared = Self::production(health);
-        *shared
-            .manager
-            .lock()
-            .expect("OpenCode manager lock poisoned") = Some(manager);
-        shared
+        Self {
+            injected_manager: Some(manager),
+            ..Self::production(health)
+        }
+    }
+
+    pub(crate) fn settings_manager(
+        &self,
+        context: &pontia_agent_control::client_contract::DetectionContext<'_>,
+    ) -> Result<ServiceManager> {
+        if let Some(manager) = &self.injected_manager {
+            return Ok(manager.clone());
+        }
+        ServiceManager::production(Some(context.pontia_home), context.vars.clone())
     }
 
     pub fn manager(&self) -> Result<ServiceManager> {
@@ -102,9 +112,15 @@ impl Shared {
     }
 
     pub fn manager_at(&self, pontia_home: Option<&Path>) -> Result<ServiceManager> {
+        if let Some(manager) = &self.injected_manager {
+            return Ok(manager.clone());
+        }
         let mut manager = self.manager.lock().expect("OpenCode manager lock poisoned");
         if manager.is_none() {
-            *manager = Some(ServiceManager::production(pontia_home)?);
+            *manager = Some(ServiceManager::production(
+                pontia_home,
+                std::env::vars().collect(),
+            )?);
         }
         Ok(manager.as_ref().expect("manager initialized").clone())
     }

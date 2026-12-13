@@ -1,6 +1,6 @@
 use crate::{AcpAgentDefinition, AcpAgents, AcpLaunch};
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
+    ClientConfiguration, ClientOperation, DetectionContext, ModelContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -29,6 +29,23 @@ fn effective_config(agent: &AcpAgentDefinition) -> Value {
         "args": agent.launch.args,
         "env": agent.launch.env,
     })
+}
+
+fn model_launch(mut launch: AcpLaunch, context: ModelContext<'_>) -> Result<AcpLaunch> {
+    if !launch.env.contains_key("PATH") {
+        let path = std::env::join_paths(context.detection_context().search_path())
+            .map_err(|error| Error::Domain(error.to_string()))?;
+        launch
+            .env
+            .insert("PATH".into(), path.to_string_lossy().into_owned());
+    }
+    for (key, value) in context.vars {
+        launch
+            .env
+            .entry(key.clone())
+            .or_insert_with(|| value.clone());
+    }
+    Ok(launch)
 }
 
 impl ClientConfiguration for AcpConfiguration {
@@ -62,11 +79,17 @@ impl ClientConfiguration for AcpConfiguration {
         &'a self,
         key: &'a str,
         models: &'a [pontia_agent_control::sessions::SessionModel],
-        directory: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
             let agent = self.definition(key)?;
-            crate::models::settings::read(agent.vendor, &agent.launch, models, directory).await
+            crate::models::settings::read(
+                agent.vendor,
+                &model_launch(agent.launch.clone(), context)?,
+                models,
+                context.cwd(),
+            )
+            .await
         })
     }
 
@@ -75,25 +98,32 @@ impl ClientConfiguration for AcpConfiguration {
         key: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
         effort: Option<&'a str>,
-        home: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             let agent = self.definition(key)?;
-            crate::models::settings::write(agent.vendor, &agent.launch, model, effort, home).await
+            crate::models::settings::write(
+                agent.vendor,
+                &model_launch(agent.launch.clone(), context)?,
+                model,
+                effort,
+                context.pontia_home,
+            )
+            .await
         })
     }
 
     fn list_models<'a>(
         &'a self,
         effective: &'a Value,
-        directory: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> pontia_agent_control::client_contract::ClientOperation<
         'a,
         pontia_agent_control::agent_clients::AgentClientModels,
     > {
         Box::pin(async move {
-            let launch: AcpLaunch = serde_json::from_value(effective.clone())?;
-            let cwd = std::path::absolute(directory)?;
+            let launch = model_launch(serde_json::from_value(effective.clone())?, context)?;
+            let cwd = std::path::absolute(context.cwd())?;
             let config = crate::peer::resolve_command(&launch, &cwd)?;
             crate::models::probe::list(&config, &cwd).await
         })

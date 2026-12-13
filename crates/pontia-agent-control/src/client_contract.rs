@@ -9,7 +9,7 @@ mod launch_file;
 pub mod version;
 pub use launch_file::{LaunchFile, install_launch_file};
 mod configuration;
-pub use configuration::ClientConfiguration;
+pub use configuration::{ClientConfiguration, ModelContext};
 mod interactions;
 pub use interactions::ClientInteractions;
 mod lifecycle;

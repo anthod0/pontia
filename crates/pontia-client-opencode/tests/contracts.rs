@@ -3693,8 +3693,16 @@ async fn model_catalog_filters_connections_and_reuses_the_saved_catalog() {
         harness.app.db(),
         harness.app.clients(),
     );
+    let context = pontia_agent_control::client_contract::ModelContext {
+        pontia_home: harness.root.path(),
+        workspace_dir: Some(&harness.workspace),
+        vars: &std::collections::HashMap::from([(
+            "HOME".into(),
+            harness.root.path().display().to_string(),
+        )]),
+    };
     let first = service
-        .model_catalog("opencode", "default", &harness.workspace, false)
+        .model_catalog("opencode", "default", context, false)
         .await
         .unwrap();
     assert_eq!(
@@ -3715,7 +3723,7 @@ async fn model_catalog_filters_connections_and_reuses_the_saved_catalog() {
 
     harness.fake.inner.lock().await.models.clear();
     let cached = service
-        .model_catalog("opencode", "default", &harness.workspace, true)
+        .model_catalog("opencode", "default", context, true)
         .await
         .unwrap();
     assert_eq!(cached.catalog.models.len(), 2);

@@ -66,7 +66,14 @@ async fn model_updates_preserve_the_active_turn_and_session_identity() {
 
 async fn list(h: &Harness) -> Result<pontia_agent_control::agent_clients::AgentClientModels> {
     pontia_agent_control::agent_clients::AgentClientService::new(h.app.db(), h.app.clients())
-        .list_models("acp", "first", h.root.path())
+        .list_models(
+            "acp",
+            "first",
+            pontia_agent_control::client_contract::ModelContext::global(
+                h.root.path(),
+                &std::env::vars().collect(),
+            ),
+        )
         .await
 }
 
@@ -227,7 +234,14 @@ async fn kiro_and_antigravity_collect_model_specific_efforts_and_restore_origina
             h.app.db(),
             h.app.clients(),
         )
-        .list_models("acp", key, h.root.path())
+        .list_models(
+            "acp",
+            key,
+            pontia_agent_control::client_contract::ModelContext::global(
+                h.root.path(),
+                &std::env::vars().collect(),
+            ),
+        )
         .await
         .unwrap();
         assert_eq!(models.default_model.as_deref(), Some("fast"));
@@ -422,7 +436,18 @@ async fn probe_timeout_reaps_the_process_without_falling_back() {
     let service =
         pontia_agent_control::agent_clients::AgentClientService::new(h.app.db(), h.app.clients());
     let directory = h.root.path().to_owned();
-    let task = tokio::spawn(async move { service.list_models("acp", "first", &directory).await });
+    let task = tokio::spawn(async move {
+        service
+            .list_models(
+                "acp",
+                "first",
+                pontia_agent_control::client_contract::ModelContext::global(
+                    &directory,
+                    &std::env::vars().collect(),
+                ),
+            )
+            .await
+    });
     h.wait_requests("session/options", 1).await;
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(31)).await;

@@ -16,9 +16,15 @@ pub(crate) async fn list(config: &AcpLaunch, cwd: &Path) -> Result<AgentClientMo
     // Leave time within the stdio deadline for restoring and closing the probe session.
     let switch_deadline = Instant::now() + Duration::from_secs(24);
     let (options_tx, mut options_rx) = tokio::sync::watch::channel(None);
-    crate::stdio::run(
-        config,
-        cwd,
+    let mut command = tokio::process::Command::new(&config.command);
+    command
+        .args(&config.args)
+        .env_clear()
+        .envs(&config.env)
+        .current_dir(cwd);
+    crate::stdio::run_command(
+        command,
+        Duration::from_secs(30),
         "ACP model listing timed out",
         |streams| async move {
             agent_client_protocol::Client

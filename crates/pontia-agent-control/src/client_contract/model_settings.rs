@@ -68,11 +68,18 @@ pub fn write_settings(
     model: &str,
     effort: Option<(&str, Option<&str>)>,
 ) -> Result<()> {
+    update_strings(path, std::iter::once(("model", Some(model))).chain(effort))
+}
+
+pub fn update_strings<'a>(
+    path: &Path,
+    settings: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+) -> Result<()> {
     let root = document(path)?;
     let object = root
         .object_value_or_create()
         .ok_or_else(|| Error::Domain(format!("Expected an object in {}", path.display())))?;
-    for (key, value) in std::iter::once(("model", Some(model))).chain(effort) {
+    for (key, value) in settings {
         match (object.get(key), value) {
             (Some(prop), Some(value)) => prop.set_value(value.into()),
             (None, Some(value)) => {

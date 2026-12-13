@@ -92,11 +92,13 @@ async fn kiro(launch: &AcpLaunch, cwd: &Path, args: &[&str]) -> Result<Vec<u8>> 
     let resolved = crate::peer::resolve_command(launch, cwd)?;
     let mut command = tokio::process::Command::new(resolved.command);
     command
+        .env_clear()
         .envs(resolved.env)
         .current_dir(cwd)
         .args(["settings", "--global"])
         .args(args)
         .kill_on_drop(true);
+    pontia_runtime::clear_session_environment(command.as_std_mut());
     let output = tokio::time::timeout(Duration::from_secs(15), command.output())
         .await
         .map_err(|_| Error::Unavailable("Kiro settings timed out".into()))??;

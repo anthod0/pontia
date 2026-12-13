@@ -65,9 +65,17 @@ fn maintenance_client_list_accepts_unknown_install_provenance() {
     assert_eq!(entries[0].client_type, "pi");
 }
 
+fn managed_pi(home: &Path) -> String {
+    let pi = home.join(".pontia/tools/bin/pi");
+    std::fs::create_dir_all(pi.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", &pi).unwrap();
+    pi.display().to_string()
+}
+
 #[test]
 fn only_explicitly_enabled_integrations_maintain_artifacts_not_client_binaries() {
     let root = tempfile::tempdir().unwrap();
+    let pi = managed_pi(root.path());
     std::fs::write(
         root.path().join("package.json"),
         r#"{"name":"@pontia/pi-client-plugin","version":"0.1.0","pi":{"extensions":["index.ts"]}}"#,
@@ -96,10 +104,10 @@ fn only_explicitly_enabled_integrations_maintain_artifacts_not_client_binaries()
             assert_eq!(
                 calls,
                 vec![
-                    ("pi".into(), vec!["--version".into()]),
-                    ("pi".into(), vec!["list".into()]),
+                    (pi.clone(), vec!["--version".into()]),
+                    (pi.clone(), vec!["list".into()]),
                     (
-                        "pi".into(),
+                        pi.clone(),
                         vec![
                             "update".into(),
                             "npm:@pontia/pi-client-plugin".into(),
@@ -117,6 +125,7 @@ fn only_explicitly_enabled_integrations_maintain_artifacts_not_client_binaries()
 #[test]
 fn failed_maintenance_is_not_reported_as_success() {
     let root = tempfile::tempdir().unwrap();
+    managed_pi(root.path());
     let platform = Platform {
         fail: true,
         ..Default::default()

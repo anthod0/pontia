@@ -1,6 +1,6 @@
 use crate::runtime::{CodexRuntime, CodexServerTarget};
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
+    ClientConfiguration, ClientOperation, DetectionContext, ModelContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -52,10 +52,10 @@ impl ClientConfiguration for CodexConfiguration {
         &'a self,
         _: &'a str,
         models: &'a [pontia_agent_control::sessions::SessionModel],
-        directory: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
-            let runtime = CodexRuntime::ensure(directory, CodexServerTarget::User).await?;
+            let runtime = CodexRuntime::running(&context.detection_context()).await?;
             let value = match std::fs::read_to_string(runtime.codex_home().join("config.toml")) {
                 Ok(text) => toml::from_str::<toml::Table>(&text)
                     .map_err(|_| Error::Domain("Invalid Codex configuration".into()))?
@@ -78,10 +78,10 @@ impl ClientConfiguration for CodexConfiguration {
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
         effort: Option<&'a str>,
-        home: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            let runtime = CodexRuntime::ensure(home, CodexServerTarget::User).await?;
+            let runtime = CodexRuntime::running(&context.detection_context()).await?;
             let edits = json!([
                 {"keyPath":"model","value":model.id,"mergeStrategy":"replace"},
                 {"keyPath":"model_reasoning_effort","value":effort,"mergeStrategy":"replace"}
@@ -103,12 +103,12 @@ impl ClientConfiguration for CodexConfiguration {
     fn list_models<'a>(
         &'a self,
         _: &'a Value,
-        directory: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> pontia_agent_control::client_contract::ClientOperation<
         'a,
         pontia_agent_control::agent_clients::AgentClientModels,
     > {
-        Box::pin(crate::CodexService::available_models(directory))
+        Box::pin(crate::CodexService::available_models(context))
     }
 
     fn probe_version<'a>(

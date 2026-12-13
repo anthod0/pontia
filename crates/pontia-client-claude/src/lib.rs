@@ -110,10 +110,11 @@ impl ClientConfiguration for Configuration {
         &'a self,
         _: &'a str,
         models: &'a [pontia_agent_control::sessions::SessionModel],
-        _: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
-            let value = model_settings::read_string(&models::settings_path()?, "effortLevel")?;
+            let value =
+                model_settings::read_string(&models::settings_path(context)?, "effortLevel")?;
             Ok(model_settings::native_efforts(
                 models,
                 |_| value.clone(),
@@ -127,11 +128,11 @@ impl ClientConfiguration for Configuration {
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
         effort: Option<&'a str>,
-        _: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             model_settings::write_settings(
-                &models::settings_path()?,
+                &models::settings_path(context)?,
                 &model.id,
                 Some(("effortLevel", effort)),
             )
@@ -141,15 +142,15 @@ impl ClientConfiguration for Configuration {
     fn list_models<'a>(
         &'a self,
         _: &'a Value,
-        directory: &'a Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, pontia_agent_control::agent_clients::AgentClientModels> {
         Box::pin(async move {
             let script = std::path::absolute(
                 self.host
                     .clone()
-                    .unwrap_or_else(|| setup::host_path(directory)),
+                    .unwrap_or_else(|| setup::host_path(context.pontia_home)),
             )?;
-            models::list(&script, directory).await
+            models::list(&script, context).await
         })
     }
 

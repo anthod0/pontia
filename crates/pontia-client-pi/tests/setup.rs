@@ -1,6 +1,13 @@
 use pontia_runtime::local_service::{CommandOutput, CommandRunner, DefinitionStore};
 use std::{cell::RefCell, collections::HashMap, path::Path};
 
+fn environment(home: &Path) -> HashMap<String, String> {
+    let pi = home.join(".pontia/tools/bin/pi");
+    std::fs::create_dir_all(pi.parent().unwrap()).unwrap();
+    std::fs::copy("/bin/true", &pi).unwrap();
+    HashMap::from([("PATH".into(), "/bin".into())])
+}
+
 struct Runner {
     code: i32,
     calls: RefCell<Vec<(String, Vec<String>)>>,
@@ -44,18 +51,23 @@ fn preparation_is_read_only_and_installation_uses_the_existing_plugin_package() 
         calls: RefCell::new(Vec::new()),
     };
     let setup = pontia_client_pi::setup::integration()
-        .prepare(&HashMap::new(), root.path(), &runner)
+        .prepare(&environment(root.path()), root.path(), &runner)
         .unwrap();
     assert!(runner.calls.borrow().is_empty());
     setup.preflight(&runner).unwrap();
     setup.install(&runner, &NoDefinitions).unwrap();
+    let pi = root
+        .path()
+        .join(".pontia/tools/bin/pi")
+        .display()
+        .to_string();
     assert_eq!(
         runner.calls.into_inner(),
         vec![
-            ("pi".into(), vec!["--version".into()]),
-            ("pi".into(), vec!["list".into()]),
+            (pi.clone(), vec!["--version".into()]),
+            (pi.clone(), vec!["list".into()]),
             (
-                "pi".into(),
+                pi,
                 vec!["install".into(), "npm:@pontia/pi-client-plugin".into()]
             ),
         ]
@@ -71,7 +83,7 @@ fn preflight_and_installation_propagate_native_command_failure() {
         calls: RefCell::new(Vec::new()),
     };
     let setup = pontia_client_pi::setup::integration()
-        .prepare(&HashMap::new(), root.path(), &runner)
+        .prepare(&environment(root.path()), root.path(), &runner)
         .unwrap();
     assert!(setup.preflight(&runner).is_err());
     assert!(setup.install(&runner, &NoDefinitions).is_err());
@@ -104,7 +116,7 @@ fn version_preflight_ignores_output_encoding_but_respects_exit_status() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         let runner = VersionWrapper(path);
         let setup = pontia_client_pi::setup::integration()
-            .prepare(&HashMap::new(), root.path(), &runner)
+            .prepare(&environment(root.path()), root.path(), &runner)
             .unwrap();
 
         assert_eq!(setup.preflight(&runner).is_ok(), succeeds);
@@ -177,7 +189,7 @@ fn reuses_installed_npm_and_local_plugins_and_repairs_missing_npm_entrypoint() {
             command_code: 0,
         };
         let setup = pontia_client_pi::setup::integration()
-            .prepare(&HashMap::new(), root.path(), &runner)
+            .prepare(&environment(root.path()), root.path(), &runner)
             .unwrap();
         setup.install(&runner, &NoDefinitions).unwrap();
         setup.install(&runner, &NoDefinitions).unwrap();
@@ -191,7 +203,7 @@ fn reuses_installed_npm_and_local_plugins_and_repairs_missing_npm_entrypoint() {
         command_code: 0,
     };
     let setup = pontia_client_pi::setup::integration()
-        .prepare(&HashMap::new(), root.path(), &runner)
+        .prepare(&environment(root.path()), root.path(), &runner)
         .unwrap();
     setup.install(&runner, &NoDefinitions).unwrap();
     setup.install(&runner, &NoDefinitions).unwrap();
@@ -221,7 +233,12 @@ fn maintenance_updates_the_user_package_and_reinstalls_a_damaged_package() {
             command_code: 0,
         };
         pontia_client_pi::setup::integration()
-            .maintain(&HashMap::new(), root.path(), &runner, &NoDefinitions)
+            .maintain(
+                &environment(root.path()),
+                root.path(),
+                &runner,
+                &NoDefinitions,
+            )
             .unwrap();
 
         let expected = if entrypoint_exists {
@@ -250,7 +267,12 @@ fn maintenance_preserves_local_plugin_installations() {
         command_code: 0,
     };
     pontia_client_pi::setup::integration()
-        .maintain(&HashMap::new(), root.path(), &runner, &NoDefinitions)
+        .maintain(
+            &environment(root.path()),
+            root.path(),
+            &runner,
+            &NoDefinitions,
+        )
         .unwrap();
 
     assert!(runner.commands.borrow().is_empty());
@@ -267,7 +289,12 @@ fn maintenance_propagates_plugin_installation_failure() {
     };
     assert!(
         pontia_client_pi::setup::integration()
-            .maintain(&HashMap::new(), root.path(), &runner, &NoDefinitions)
+            .maintain(
+                &environment(root.path()),
+                root.path(),
+                &runner,
+                &NoDefinitions
+            )
             .is_err()
     );
     assert_eq!(

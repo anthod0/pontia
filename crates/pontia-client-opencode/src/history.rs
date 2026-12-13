@@ -153,7 +153,7 @@ impl OpenCodeHistory {
                     .shared
                     .manager()
                     .map_err(|_| unavailable())?
-                    .ensure()
+                    .running()
                     .await
                     .map_err(|_| unavailable())?;
                 let session = service

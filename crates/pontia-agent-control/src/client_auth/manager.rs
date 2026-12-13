@@ -647,7 +647,7 @@ impl ClientAuthService {
         }
         let db = self.inner.db.clone();
         let service = AgentClientService::new(db.clone(), self.inner.clients.clone());
-        let home = self.inner.pontia_home.clone();
+        let context = self.context();
         tokio::spawn(async move {
             let enabled = SqliteAgentClientRepository::new(db)
                 .get(&client, &key)
@@ -655,7 +655,18 @@ impl ClientAuthService {
                 .ok()
                 .flatten()
                 .is_some_and(|row| row.enabled);
-            if enabled && let Err(error) = service.model_catalog(&client, &key, &home, false).await
+            if enabled
+                && let Err(error) = service
+                    .model_catalog(
+                        &client,
+                        &key,
+                        crate::client_contract::ModelContext::global(
+                            &context.pontia_home,
+                            &context.vars,
+                        ),
+                        false,
+                    )
+                    .await
             {
                 tracing::warn!(%error, %client, %key, "Cannot refresh client models after login");
             }
