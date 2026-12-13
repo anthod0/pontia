@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+  import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import {useMobileStack} from '$lib/mobile/overlayStack.svelte'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { toast } from 'svelte-sonner'
@@ -25,12 +27,13 @@
   import { useDeviceRuntime } from '../../device/context'
   import type { AttachedFile, BotEntry, BotMessage } from '../../api/types'
 
-  let { onedit, ondelete, root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
+  let { onretry, onedit, ondelete, root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
     /** Element containing the feed rows; events are delegated from it. */
     root: HTMLElement | undefined
     /** Session through which attached files are read. */
     fileSessionId: string | undefined
     entry: (id: string) => BotEntry | undefined
+    onretry: (id:string)=>void
     onedit?: (id: string) => void
     ondelete?: (id: string) => void
     ontopic?: (message: BotMessage) => void
@@ -50,6 +53,11 @@
   /** The row's menu button that opened the menu, if any. */
   let opener = $state<HTMLElement | null>(null)
   let menuOpen = $state(false)
+  let diagnostics = $state<Snippet<[(action:()=>void)=>void]>>()
+  function runFromSheet(action:()=>void) {
+    if(stack) stack.back(action)
+    else { sheetOpen=false; action() }
+  }
   let sheetOpen = $state(false)
   let anchor = $state({ x: 0, y: 0 })
   let selection = $state<{ target: Target; rect: DOMRect; touch: boolean } | null>(null)
@@ -91,6 +99,7 @@
   }
 
   function open(next: Target, touch: boolean, point: { x: number; y: number }, from: HTMLElement | null = null) {
+    diagnostics = undefined
     opener = from
     selection = null
     target = next
@@ -119,7 +128,7 @@
   }
 
   /** Opens a row's menu from its menu button: a sheet on touch, a dropdown with a mouse or keyboard. */
-  export function openMenu(id: string, event: MouseEvent) {
+  export function openMenu(id: string, event: MouseEvent, details?: Snippet<[(action:()=>void)=>void]>) {
     const button = event.currentTarget as HTMLElement
     const own = button.closest<HTMLElement>('[data-bot-quotable]')
     const element = own ?? button.closest('[data-bot-entry-id]')?.querySelector<HTMLElement>('[data-bot-quotable]')
@@ -129,7 +138,8 @@
     const row = own ? found : { ...found, file: null }
     const rect = button.getBoundingClientRect()
     const touch = !!stack || (event instanceof PointerEvent && event.pointerType === 'touch') || matchMedia('(pointer: coarse)').matches
-    open({ ...row, excerpt: null }, touch, { x: rect.left, y: rect.bottom }, button)
+    open({ ...row, excerpt: null }, !!details || touch, { x: rect.left, y: rect.bottom }, button)
+    diagnostics = details
   }
 
   function updateSelection() {
@@ -332,7 +342,13 @@
       {#if preview}
         <Sheet.Description class="mx-2 mb-2 rounded-item bg-muted px-3 py-2 text-13 leading-5"><span class="line-clamp-2 [overflow-wrap:anywhere]">{quoteSummary(preview)}</span></Sheet.Description>
       {/if}
+      {#if diagnostics}
+        {@render diagnostics(runFromSheet)}
+      {:else}
       <div class="flex flex-col" role="menu" aria-label={$t('bots.messageActions')}>
+        {#if row && 'status' in row && row.status === 'failed' && isMessage}
+          <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base hover:bg-muted" onclick={() => runFromSheet(() => onretry(current.entry.id))}><ArrowClockwiseIcon class="size-5" />{$t('chat.resendFailed')}</button>
+        {/if}
         {#if current.entry.id.startsWith('local:')}
           {#each [true, false] as edit}
             <button type="button" role="menuitem" class="rounded-item px-3.5 py-3 text-start text-base hover:bg-muted" onclick={() => localAction(edit, current.entry.id)}>{$t(edit ? 'common.edit' : 'common.delete')}</button>
@@ -361,6 +377,7 @@
         {/if}
         {/if}
       </div>
+      {/if}
     {/if}
   </BottomSheet>
 </Sheet.Root>

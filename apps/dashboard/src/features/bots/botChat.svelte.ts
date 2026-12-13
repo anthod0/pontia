@@ -17,9 +17,16 @@ import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
 import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
-import type { BotEntry, BotMessage, BotNotice, WorkflowListItemView } from "../../api/types";
+import type {
+  BotEntry,
+  BotMessage,
+  BotNotice,
+  FailureInfo,
+  WorkflowListItemView,
+} from "../../api/types";
 import { createWorkflowReferenceDraft } from "../workflows/referenceDraft.svelte";
-import { BotOutbox } from "./botOutbox.svelte";
+import { SvelteMap } from "svelte/reactivity";
+import { BotOutbox, sendFailure } from "./botOutbox.svelte";
 
 const NO_REPLY_GRACE_MS = 1500;
 
@@ -75,6 +82,7 @@ export function createBotChat(botId: string) {
   );
   let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
+  const retries = new SvelteMap<string, { count: number; failure?: FailureInfo }>();
   let retrying = $state<string[]>([]);
   let feed = $state.raw<{ scrollToEntry?(id: string): void; followSend(): void }>();
   let composer = $state.raw<{ focusInput(): void; submit(): boolean }>();
@@ -302,7 +310,8 @@ export function createBotChat(botId: string) {
         ? device.api.sendBotMessage(botId, row.content, topic)
         : device.api.sendBotMessage(botId, row.content);
     },
-    (message, topic, alreadyVisible) => {
+    (message, topic, alreadyVisible, failures) => {
+      if (failures && message.status === "failed") retries.set(message.id, { count: failures + 1 });
       if (!alreadyVisible || message.status === "failed") {
         timeline.message(message, true);
         if (topic) detail.received(topic, message);
@@ -521,13 +530,15 @@ export function createBotChat(botId: string) {
     retrying = [...retrying, id];
     toast.dismiss(actionToastId);
     try {
-      showDelivery(await device.api.retryBotMessage(botId, id), topicId);
+      const message = await device.api.retryBotMessage(botId, id);
+      if (message.status === "failed")
+        retries.set(id, { count: (retries.get(id)?.count ?? 1) + 1 });
+      else retries.delete(id);
+      showDelivery(message, topicId);
       if (topicId) await device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
     } catch (failure) {
       if (isAbortError(failure)) return;
-      showActionError(failure, () => {
-        if (!retrying.includes(id)) void retry(id, topicId);
-      });
+      retries.set(id, { count: (retries.get(id)?.count ?? 1) + 1, failure: sendFailure(failure) });
       timeline.refresh();
     } finally {
       retrying = retrying.filter((messageId) => messageId !== id);
@@ -597,8 +608,16 @@ export function createBotChat(botId: string) {
     get typing() {
       return !view.topic && typing;
     },
-    get retrying() {
-      return retrying;
+    sendStatus(id: string) {
+      const local = outbox.items.find((item) => item.row.id === id);
+      const attempt = retries.get(id);
+      return {
+        retrying: local
+          ? local.failures > 0 && local.row.status !== "failed"
+          : retrying.includes(id),
+        count: local?.failures ?? attempt?.count ?? 1,
+        failure: attempt?.failure,
+      };
     },
     get quote() {
       return quote;

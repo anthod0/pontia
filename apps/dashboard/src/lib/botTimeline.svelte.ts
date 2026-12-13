@@ -75,7 +75,7 @@ export class BotTimeline {
   private readonly known = new Map<string, BotEntry>();
   private visible: string[] = [];
   private stale = new Set<string>();
-  private noticeSession: string | null = null;
+  noticeSession = $state<string | null>(null);
   // Entries restored from the device cache, shown until the first latest page replaces them.
   private cached = $state(false);
 

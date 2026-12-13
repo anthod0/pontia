@@ -2,7 +2,8 @@
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
   import { MessageResponse } from '$lib/components/ai-elements/message/index.js'
-  import RetryMessageButton from '../chat/RetryMessageButton.svelte'
+  import BotSendFailure from './BotSendFailure.svelte'
+  import type BotMessageActions from './BotMessageActions.svelte'
   import SharedFiles from '../chat/files/SharedFiles.svelte'
   import { fileActionButton, fileActionClass, type FileActionLook } from '../chat/files/fileActionButton'
   import SentSecrets from '../chat/SentSecrets.svelte'
@@ -41,7 +42,7 @@
     chat: BotChatController
     entry: BotMessage
     mobile: boolean
-    onmenu: (id: string, event: MouseEvent) => void
+    onmenu: ReturnType<typeof BotMessageActions>['openMenu']
     onworkflowopen: (id: string) => void
     ontodos: () => void
     rawId: string | null
@@ -60,6 +61,7 @@
       : { text: entry.content, quote: null, files: [], secrets: [], request: null },
   )
   const local = $derived(entry.id.startsWith("local:"))
+  const failed = $derived(entry.status === 'failed' || (local && chat.sendStatus(entry.id).retrying))
   const pending = $derived(local && entry.status !== "failed")
   const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const request = $derived(parts.request)
@@ -143,11 +145,6 @@
   {#if !mobile && entry.kind === 'user_input'}{@render menuButton(
       entry.id,
     )}{#if entry.todo?.state === 'open'}{@render todoButton()}{/if}{/if}
-  {#if entry.status === 'failed' && entry.kind === 'user_input'}
-    <div class="mt-1.5 self-start max-md:mt-0">
-      <RetryMessageButton reason={entry.failure?.summary} disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
-    </div>
-  {/if}
   <div class="max-w-[90%] [.mobile-shell_&]:max-w-[86%] min-w-0 space-y-2">
     {#if parts.secrets.length}
       <SentSecrets
@@ -237,47 +234,40 @@
         {/if}
       </div>
     {/if}
-    {#if entry.status === 'failed' && entry.failure}
-      {#if entry.failure.detail}
-        <details class="break-words text-xs text-destructive">
-          <summary class="cursor-pointer">{entry.failure.summary} · {$t('failure.details')}</summary>
-          <pre class="max-h-48 overflow-auto whitespace-pre-wrap py-2">{entry.failure.detail}</pre>
-        </details>
-      {:else}
-        <p class="break-words text-xs text-destructive">{entry.failure.summary}</p>
-      {/if}
+    {#if !failed || entry.bookmarked_at || (chat.view.mode === 'stream' && entry.topics?.length) || (mobile && entry.todo?.state === 'open')}
+      <div
+        class={[
+          '-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground',
+          entry.kind === 'user_input' ? 'justify-end' : 'justify-start',
+        ]}
+        data-bot-message-meta
+      >
+        {#if mobile && entry.todo?.state === 'open'}
+          {@render todoButton()}
+        {/if}
+        {#if entry.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" /><span class="sr-only">{$t('bots.bookmarked')}</span>{/if}
+        {#if !failed && !pending}<MessageTime value={entry.created_at} />
+        {:else if !failed && !mobile}<span class="px-1">{$t(pendingLabel)}</span>{/if}
+        {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
+            {#if topic.id !== entry.root_topic?.id}<BotTopicTag variant="stream" botId={chat.botId} {topic} message={entry.id} />{/if}
+          {/each}{/if}
+        {#if mobile && !failed}{#if pending}{@render pendingMark()}{:else}{@render menuButton(entry.id)}{/if}{/if}
+      </div>
     {/if}
-    <div
-      class={[
-        '-mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground',
-        entry.kind === 'user_input' ? 'justify-end' : 'justify-start',
-      ]}
-      data-bot-message-meta
-    >
-      {#if mobile && entry.todo?.state === 'open'}
-        {@render todoButton()}
-      {/if}
-      {#if entry.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" /><span class="sr-only">{$t('bots.bookmarked')}</span>{/if}
-      {#if !pending}<MessageTime value={entry.created_at} />
-      {:else if !mobile}<span class="px-1">{$t(pendingLabel)}</span>{/if}
-      {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
-          {#if topic.id !== entry.root_topic?.id}<BotTopicTag variant="stream" botId={chat.botId} {topic} message={entry.id} />{/if}
-        {/each}{/if}
-      {#if mobile}{#if pending}{@render pendingMark()}{:else}{@render menuButton(entry.id)}{/if}{/if}
-    </div>
     {#if entry.root_topic && chat.view.mode === 'stream'}
       <div class={['flex', entry.kind === 'user_input' && 'justify-end']}>
         <BotInlineTopicCard topic={entry.root_topic} />
       </div>
     {/if}
   </div>
-  {#if entry.status === 'failed' && entry.kind === 'bot_reply'}
-    <div class="mt-1.5 self-start max-md:mt-0">
-      <RetryMessageButton reason={entry.failure?.summary} disabled={chat.retrying.includes(entry.id)} onclick={() => void chat.retry(entry.id)} />
-    </div>
-  {/if}
   {#if !mobile && entry.kind === 'bot_reply' && entry.todo?.state === 'open'}
     {@render todoButton()}
   {/if}
   {#if !mobile && entry.kind === 'bot_reply'}{@render menuButton(entry.id)}{/if}
 </div>
+
+{#if failed}
+  <BotSendFailure {chat} {entry} {mobile} {onmenu}>
+    {#snippet menu()}{@render menuButton(entry.id)}{/snippet}
+  </BotSendFailure>
+{/if}

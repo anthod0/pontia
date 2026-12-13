@@ -1,16 +1,29 @@
 import { SvelteMap } from "svelte/reactivity";
 import { compareBotEntries } from "$lib/botTimeline.svelte";
-import type { BotMessage } from "../../api/types";
+import { ApiError } from "../../api/errors";
+import type { BotMessage, FailureInfo } from "../../api/types";
 import type { BotQuote } from "$lib/botQuote";
 
 type Draft = { content: string; quote: BotQuote | null; topic: string | null };
 type Delivery = BotMessage & { delivery?: string };
-type Item = Draft & { row: BotMessage };
+type Item = Draft & { row: BotMessage; failures: number };
+
 type Attempt = {
   item: Item;
   confirmedId?: string;
   previousTail?: { id: string; created_at: string };
 };
+
+export function sendFailure(error: unknown): FailureInfo {
+  const http = error instanceof ApiError && error.status >= 400;
+  return {
+    category: http ? "unknown" : "network",
+    code: http ? String(error.status) : undefined,
+    retryable: true,
+    summary:
+      error instanceof Error || error instanceof DOMException ? error.message : String(error),
+  };
+}
 
 export class BotOutbox {
   items = $state.raw<Item[]>([]);
@@ -26,6 +39,7 @@ export class BotOutbox {
       message: Delivery,
       topic: string | null,
       alreadyVisible: boolean,
+      failures: number,
     ) => void,
   ) {}
 
@@ -85,7 +99,7 @@ export class BotOutbox {
       content: body,
       no_reply: false,
     };
-    const item = { ...draft, row };
+    const item = { ...draft, row, failures: 0 };
     this.items = [...this.items, item];
     this.enqueue(item);
   }
@@ -114,16 +128,17 @@ export class BotOutbox {
           }
           this.confirm(item, message.id);
         }
-        this.delivered(message, topic, alreadyVisible);
+        this.delivered(message, topic, alreadyVisible, item.failures);
       } catch (error) {
-        const failure = {
-          category: "network" as const,
-          retryable: true,
-          summary:
-            error instanceof Error || error instanceof DOMException ? error.message : String(error),
-        };
+        const failure = sendFailure(error);
         this.items = this.items.map((current) =>
-          current === item ? { ...item, row: { ...item.row, status: "failed", failure } } : current,
+          current === item
+            ? {
+                ...item,
+                failures: item.failures + 1,
+                row: { ...item.row, status: "failed", failure },
+              }
+            : current,
         );
       } finally {
         this.active.delete(topic);

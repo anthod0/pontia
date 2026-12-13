@@ -276,7 +276,7 @@ test("restores a failed local message and quote through Edit", async () => {
   await quoteFromMenu(rows()[0]);
   await typeReply("hi");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  const failed = (await screen.findByText("Offline")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  const failed = (await screen.findByText("Not sent")).closest<HTMLElement>("[data-bot-entry-id]")!;
   expect(toast.error).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: /^Remove quote/ })).toBeNull();
   await userEvent.click(within(failed).getByRole("button", { name: "Message actions" }));
@@ -1801,6 +1801,60 @@ test("keeps a mobile topic row mounted when the topic snapshot confirms it first
   expect(screen.getAllByText("topic send")).toHaveLength(1);
 });
 
+test("desktop diagnostics show the summary once and copy the full stack before expansion", async () => {
+  await goto("/dashboard/bots/quotes");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const failure = {
+    category: "client_process" as const,
+    retryable: true,
+    summary: "Missing executable",
+    detail: "Missing executable\nfirst\nsecond\nthird\nfourth\nfifth",
+    code: "ENOENT",
+  };
+  serve([{ ...reply, kind: "user_input", status: "failed", failure }]);
+  render(BotChatPage, { botId: bot.bot_id });
+  const row = (await screen.findByText("Undelivered")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  await fireEvent.click(within(row).getByRole("button", { name: "Details" }));
+  expect(await within(row).findByText("Missing executable")).toBeVisible();
+  expect(row.querySelector("pre")?.textContent).toBe("first\nsecond\nthird");
+  expect(within(row).getByRole("button", { name: "View session" })).toBeVisible();
+  await fireEvent.click(within(row).getByRole("button", { name: "Copy diagnostics" }));
+  expect(JSON.parse(writeText.mock.calls[0][0])).toMatchObject({
+    ...failure,
+    current_session_id: "s",
+  });
+  await fireEvent.click(within(row).getByRole("button", { name: "Show 2 more lines" }));
+  expect(row.querySelector("pre")?.textContent).toBe("first\nsecond\nthird\nfourth\nfifth");
+});
+
+test("mobile delivery details keep raw diagnostics in the message sheet", async () => {
+  await goto("/dashboard/bots/quotes");
+  serve([
+    {
+      ...reply,
+      kind: "user_input",
+      status: "failed",
+      failure: {
+        category: "protocol",
+        retryable: true,
+        summary: "Raw server error",
+        detail: "Raw server error\nfirst\nsecond\nthird\nfourth",
+      },
+    },
+  ]);
+  render(MobileBotChatHarness, { botId: bot.bot_id });
+  const row = (await screen.findByText("Undelivered")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  expect(row).not.toHaveTextContent("Raw server error");
+  await tap(within(row).getByRole("button", { name: "Details" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.getByText("Raw server error")).toBeVisible();
+  expect(sheet.queryByText(/fourth/)).toBeNull();
+  await fireEvent.click(sheet.getByRole("button", { name: "Show 1 more line" }));
+  expect(sheet.getByText(/fourth/)).toBeVisible();
+  expect(sheet.getByRole("button", { name: "Resend" })).toBeEnabled();
+});
+
 test("deletes a failed mobile topic send without touching the next draft", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");
   serve([reply]);
@@ -1814,9 +1868,10 @@ test("deletes a failed mobile topic send without touching the next draft", async
   render(MobileBotChatHarness, { botId: bot.bot_id });
   await typeReply("failed draft");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  const row = (await screen.findByText("Offline")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  const row = (await screen.findByText("Not sent")).closest<HTMLElement>("[data-bot-entry-id]")!;
   await typeReply("next draft");
   await tap(within(row).getByRole("button", { name: "Message actions" }));
+  expect(await screen.findByRole("menuitem", { name: "Resend" })).toBeVisible();
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
   expect(row).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toHaveTextContent("next draft");
@@ -1838,7 +1893,7 @@ test("a failed topic send stays in its topic and retries its original body", asy
   });
   await typeReply("topic draft");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await screen.findByText("topic send failed");
+  await screen.findByText("Not sent");
   expect(toast.error).not.toHaveBeenCalled();
   await fireEvent.keyDown(topicActions, {
     key: "ArrowDown",
@@ -1846,14 +1901,12 @@ test("a failed topic send stays in its topic and retries its original body", asy
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Show in message stream" }));
   await screen.findByRole("log");
   await typeReply("stream draft");
-  expect(screen.queryByText("topic send failed")).toBeNull();
+  expect(screen.queryByText("Not sent")).toBeNull();
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("textbox")).toHaveTextContent("stream draft");
   const { openBotView } = await import("../../src/features/bots/topicRoute");
   await openBotView(bot.bot_id, { topic: renewalTopic.id });
-  const failed = (await screen.findByText("topic send failed")).closest<HTMLElement>(
-    "[data-bot-entry-id]",
-  )!;
+  const failed = (await screen.findByText("Not sent")).closest<HTMLElement>("[data-bot-entry-id]")!;
   await fireEvent.click(within(failed).getByRole("button", { name: /resend/i }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);

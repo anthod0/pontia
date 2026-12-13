@@ -1,3 +1,4 @@
+import { ApiError } from "../../src/api/errors";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
@@ -19,11 +20,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
-
-type ToastAction = { label: string; onClick: (event: MouseEvent) => void };
-function lastToastAction(): ToastAction {
-  return (toast.error.mock.lastCall![1] as { action: ToastAction }).action;
-}
 
 async function openChat(entries: BotEntry[] = [], status: BotWorkStatus = { kind: "idle" }) {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
@@ -115,7 +111,7 @@ test("acknowledges queued Bot input without offering a failed-send retry", async
   await fireEvent.click(submit);
   await waitFor(() => expect(toast.info).toHaveBeenCalledOnce());
   expect(toast.error).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: "Click to resend" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Resend" })).not.toBeInTheDocument();
 });
 
 test("shows the pending file before accepted delivery and confirms it in place", async () => {
@@ -154,16 +150,16 @@ test("keeps text and attachments after a rejected send so the user can retry", a
   const editor = screen.getByRole("textbox");
   await userEvent.type(editor, "Read this report");
   await fireEvent.click(submit);
-  await screen.findByText("Offline");
+  await screen.findByText("Not sent");
   expect(editor.textContent).toBe("");
   expect(toast.error).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole("button", { name: "Click to resend" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Resend" }));
   await waitFor(async () => expect(await loadUploadRecords(scope, draft)).toEqual([]));
   expect(send).toHaveBeenNthCalledWith(2, botId, `${attachment}\nRead this report`);
   expect(editor.textContent).toBe("");
 });
 
-test("reports a failed message retry in a toast with a Retry action", async () => {
+test("updates a failed delivery in place and lets the user resend without a toast", async () => {
   const failed: BotEntry = {
     id: "m4",
     status: "failed",
@@ -176,24 +172,73 @@ test("reports a failed message retry in a toast with a Retry action", async () =
     .spyOn(testDevice.api, "retryBotMessage")
     .mockRejectedValueOnce(new Error("Still offline"))
     .mockResolvedValueOnce({ ...failed, status: "normal" });
-  await fireEvent.click(await screen.findByRole("button", { name: "Click to resend" }));
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      "Still offline",
-      expect.objectContaining({ id: "bot-action-error" }),
-    ),
-  );
-  expect(screen.queryByText("Still offline")).not.toBeInTheDocument();
-  lastToastAction().onClick(new MouseEvent("click"));
+  await fireEvent.click(await screen.findByRole("button", { name: "Resend" }));
+  expect(await screen.findByText("×2")).toBeVisible();
+  expect(screen.getByText(/Network connection failed/)).toHaveAttribute("title", "Still offline");
+  expect(toast.error).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Resend" }));
   await waitFor(() => expect(retry).toHaveBeenNthCalledWith(2, botId, "m4"));
 });
+
+test("local HTTP failures keep the diagnostic and show retry progress and counts inline", async () => {
+  const { send, submit } = await openChat();
+  const pending = Promise.withResolvers<never>();
+  send
+    .mockRejectedValueOnce(new ApiError("Gateway error", "unavailable", 503))
+    .mockReturnValueOnce(pending.promise);
+  await fireEvent.click(submit);
+  expect(await screen.findByText(/Service unavailable .*503/)).toHaveAttribute(
+    "title",
+    "Gateway error",
+  );
+  await fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(await screen.findByText("Gateway error")).toBeVisible();
+  expect(screen.getByText(/only saved on this page/)).toBeVisible();
+  await fireEvent.click(screen.getByRole("button", { name: "Resend" }));
+  expect(await screen.findByText(/Resending/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resend" })).toBeNull();
+  pending.reject(new TypeError("Failed to fetch"));
+  expect(await screen.findByText("×2")).toBeVisible();
+  expect(screen.getByText(/Network connection failed/)).toHaveAttribute("title", "Failed to fetch");
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+test.each(["auth", "quota", "model"] as const)(
+  "offers the %s recovery action for a failed input",
+  async (category) => {
+    await openChat([
+      {
+        id: "failed",
+        kind: "user_input",
+        status: "failed",
+        content: "Hello",
+        created_at: new Date().toISOString(),
+        no_reply: false,
+        failure: { category, summary: "original", retryable: false },
+      },
+    ]);
+    const status = (await screen.findByText("Undelivered")).closest<HTMLElement>(
+      '[role="status"]',
+    )!;
+    expect(
+      within(status).getByRole("button", {
+        name: category === "auth" ? /sign in/i : "Change model",
+      }),
+    ).toBeEnabled();
+    expect(within(status).queryByRole("button", { name: "Resend" }) !== null).toBe(
+      category === "auth",
+    );
+  },
+);
 
 test("keeps an aborted send in a failed row without an error toast", async () => {
   const { send, submit } = await openChat();
   send.mockRejectedValue(new DOMException("Request aborted", "AbortError"));
   await fireEvent.click(submit);
-  await screen.findByText("Request aborted");
-  expect(screen.getByRole("button", { name: "Click to resend" })).toBeEnabled();
+  await screen.findByText("Not sent");
+  await fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(await screen.findByText("Request aborted")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resend" })).toBeEnabled();
   expect(toast.error).not.toHaveBeenCalled();
 });
 

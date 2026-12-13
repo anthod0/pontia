@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+  import { failureActions, failureDot, failureCount, recoveryClass } from './failureActions'
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import * as Collapsible from '$lib/components/ui/collapsible'
@@ -58,11 +59,7 @@
   let pending = $state(false)
   let actionError = $state('')
   let copied = $state.raw<FailureDiagnostic>()
-  const modelFailure = $derived(failure.category === 'model' || failure.category === 'quota')
-  const retry = $derived(onretry && (startup || failure.retryable || !modelFailure) ? onretry : undefined)
-  const login = $derived(failure.category === 'auth' ? onlogin : undefined)
-  const model = $derived(modelFailure ? onmodel : undefined)
-  const primary = $derived(startup && retry ? retry : login ?? model ?? retry)
+  const {login, model, retry, primary} = $derived(failureActions(failure, {retry:onretry,login:onlogin,model:onmodel}, startup))
   const buttonClass = 'h-[22px] gap-[3px] px-1.5 font-normal'
   async function run(action: () => void | Promise<void>) {
     if (pending) return
@@ -84,7 +81,7 @@
 </script>
 
 {#snippet action(callback: () => void | Promise<void>, main: boolean)}
-  <Button size="xs" variant="ghost" class={buttonClass + (main ? ' text-primary' : '')} disabled={pending} onclick={() => run(callback)}>
+  <Button size="xs" variant={main ? "outline" : "ghost"} class={main ? recoveryClass : buttonClass} disabled={pending} onclick={() => run(callback)}>
     {#if callback === login}<SignInIcon/>{$t('failure.login', { client: client ?? '' })}
     {:else if callback === model}<SwapIcon/>{modelActionLabel ?? $t('failure.modelAction')}
     {:else}<ArrowClockwiseIcon/>{$t('common.retry')}{/if}
@@ -114,8 +111,8 @@
 <div class="notice relative min-w-0 px-1" role={earlier.length ? 'group' : 'status'} aria-label={earlier.length ? $t('failure.round', {count: earlier.length + 1}) : undefined} class:open class:stack={earlier.length > 0}>
   <Collapsible.Root bind:open>
     <div class="flex items-start gap-2 text-sm leading-[22px]">
-      <span class="dot mt-2"></span>
-      <span class="min-w-0 wrap-anywhere">{failure.summary}{#if latestCount > 1}<small>×{latestCount}</small>{/if}</span>
+      <span class={[failureDot,"mt-2"]}></span>
+      <span class="min-w-0 wrap-anywhere">{failure.summary}{#if latestCount > 1}<small class={["ml-1.5",failureCount]}>×{latestCount}</small>{/if}</span>
     </div>
     <div class="ml-3.5 mt-px flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
       <span class="inline-flex items-center gap-1.5">
@@ -145,10 +142,10 @@
                 {@const item = items[items.length - 1]}
                 <Collapsible.Root>
                   <Collapsible.Trigger class="group flex h-[30px] w-full items-center gap-2 text-left text-muted-foreground">
-                    <span class="dot relative" class:older={index < runs.length - 1}></span>
+                    <span class={[failureDot,"relative"]} class:older={index < runs.length - 1}></span>
                     <span class="flex min-w-0 flex-1 items-baseline text-[13px] group-aria-expanded:text-foreground">
                       <span class="truncate">{item.summary}</span>
-                      {#if items.length > 1}<small>×{items.length}</small>{/if}
+                      {#if items.length > 1}<small class={["ml-1.5",failureCount]}>×{items.length}</small>{/if}
                     </span>
                     <span class="hidden font-mono text-[11px] sm:inline">{item.event_type ?? ''}</span>
                     {#if item.time}<span>{#if items.length > 1 && items[0].time}<MessageTime value={items[0].time}/>–{/if}<MessageTime value={item.time}/></span>{/if}
@@ -173,20 +170,16 @@
 
 <style>
   .notice {
-    --dot: color-mix(in srgb, var(--destructive) 70%, var(--muted-foreground));
     --rail: color-mix(in srgb, var(--muted-foreground) 28%, var(--border));
     color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground));
   }
   :global(.dark) .notice {
-    --dot: color-mix(in srgb, var(--destructive) 62%, var(--muted-foreground));
     --rail: color-mix(in srgb, var(--muted-foreground) 30%, var(--border));
     color: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
   }
-  .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dot); }
-  .dot.older { border: 1px solid var(--muted-foreground); background: var(--background); }
+  .older { border: 1px solid var(--muted-foreground); background: var(--background); }
   .stack::before, .open::before { content: ''; position: absolute; left: 6.5px; top: 18px; width: 1px; pointer-events: none; }
   .stack::before { height: 20px; background: linear-gradient(var(--rail), transparent); }
   .open::before { height: auto; bottom: 4px; background: var(--rail); }
   .open.stack::before { bottom: 15px; }
-  small { margin-left: 6px; color: var(--muted-foreground); font: 12px var(--font-mono); white-space: nowrap; }
 </style>
