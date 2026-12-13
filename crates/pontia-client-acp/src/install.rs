@@ -238,6 +238,7 @@ impl ClientInstaller for Installer {
                 cfg!(target_env = "musl"),
             ),
             "grok" => Some(updates::npm_latest(context, "@xai-official/grok")),
+            "kiro" => Some("https://prod.download.cli.kiro.dev/stable/latest/manifest.json".into()),
             _ => None,
         }
     }
@@ -405,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn native_upgrades_compare_versions_with_and_without_release_feeds() {
+    fn native_upgrades_compare_versions_and_use_vendor_release_feeds() {
         use pontia_runtime::client_operations::{Action, run_action};
         for installer in builtin() {
             let root = tempfile::tempdir().unwrap();
@@ -444,7 +445,9 @@ esac"#,
                         cfg!(target_env = "musl"),
                     ),
                     "grok" => Some("https://registry.npmjs.org/@xai-official/grok/latest".into()),
-                    "kiro" => None,
+                    "kiro" => Some(
+                        "https://prod.download.cli.kiro.dev/stable/latest/manifest.json".into()
+                    ),
                     _ => unreachable!(),
                 }
             );
