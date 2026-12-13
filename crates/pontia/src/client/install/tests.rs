@@ -1,7 +1,5 @@
 use super::*;
-use pontia_agent_control::client_contract::install::{
-    AuthGuidance, AuthStatus, PrerequisiteStatus,
-};
+use pontia_agent_control::client_contract::install::{AuthGuidance, PrerequisiteStatus};
 
 struct Installer {
     ready: bool,
@@ -34,7 +32,6 @@ impl ClientInstaller for Installer {
                 }],
             }],
             auth: AuthGuidance {
-                status: AuthStatus::Unknown,
                 login_command: None,
                 headless_login_command: None,
                 env_vars: vec![],

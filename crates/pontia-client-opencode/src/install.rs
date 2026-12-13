@@ -2,7 +2,7 @@ use pontia_agent_control::client_contract::install::updates::{self, UpgradeComma
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
-        AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
+        AuthGuidance, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
         PrerequisiteStatus, ServiceRestart,
     },
 };
@@ -138,7 +138,6 @@ impl ClientInstaller for OpenCodeInstaller {
             provenance,
             methods,
             auth: AuthGuidance {
-                status: AuthStatus::Unknown,
                 login_command: Some("opencode auth login".into()),
                 headless_login_command: None,
                 env_vars: Vec::new(),

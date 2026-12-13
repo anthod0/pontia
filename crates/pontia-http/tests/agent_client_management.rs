@@ -9,8 +9,8 @@ use pontia_agent_control::{
     client_contract::{
         DetectionContext,
         install::{
-            AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance,
-            InstallSpec, PrerequisiteStatus,
+            AuthGuidance, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
+            PrerequisiteStatus,
         },
     },
     clients::ClientRegistry,
@@ -62,8 +62,7 @@ impl ClientInstaller for TestInstaller {
                 }],
             }],
             auth: AuthGuidance {
-                status: AuthStatus::Unknown,
-                login_command: None,
+                login_command: Some("grok login".into()),
                 headless_login_command: None,
                 env_vars: Vec::new(),
                 docs_url: None,
@@ -776,6 +775,8 @@ async fn install_inspection_and_preflight_errors_are_exposed_by_the_external_api
     let install = &response["data"]["agent_client"]["install"];
     assert_eq!(install["provenance"], "not_installed");
     assert_eq!(install["supported"], true);
+    assert_eq!(install["auth"]["login_command"], "grok login");
+    assert!(install["auth"].get("status").is_none());
     assert_eq!(install["available_actions"], json!(["install"]));
     assert_eq!(install["methods"][0]["id"], "test");
     assert_eq!(install["methods"][0]["ready"], false);

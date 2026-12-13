@@ -2,15 +2,12 @@ use pontia_agent_control::client_contract::install::updates::{self, UpgradeComma
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
-        AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
+        AuthGuidance, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
         PrerequisiteStatus, ServiceRestart, managed_writability,
     },
 };
 use pontia_runtime::client_operations::{InstallOperation, PackageManager, Phase};
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::{io, path::Path};
 
 const PATH_VARIABLES: &[&str] = &["CODEX_HOME"];
 const PACKAGE: &str = "@openai/codex";
@@ -120,25 +117,6 @@ fn managed_methods(context: &DetectionContext, check_node: bool) -> Vec<InstallM
 
 impl CodexInstaller {
     fn install_spec(context: &DetectionContext<'_>, check_node: bool) -> InstallSpec {
-        let keys = ["OPENAI_API_KEY"];
-        let directory = context
-            .vars
-            .get("CODEX_HOME")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                context
-                    .vars
-                    .get("HOME")
-                    .map(|h| Path::new(h).join(".codex"))
-            });
-        let configured = keys
-            .iter()
-            .any(|key| context.vars.get(*key).is_some_and(|s| !s.is_empty()))
-            || directory
-                .filter(|d| d.is_absolute())
-                .and_then(|d| d.join("auth.json").metadata().ok())
-                .is_some_and(|m| m.is_file() && m.len() > 0);
         let provenance = provenance(context);
         let methods = match provenance {
             InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled => {
@@ -165,14 +143,9 @@ impl CodexInstaller {
             provenance,
             methods,
             auth: AuthGuidance {
-                status: if configured {
-                    AuthStatus::Configured
-                } else {
-                    AuthStatus::Unknown
-                },
                 login_command: Some(format!("{login_binary} login")),
                 headless_login_command: Some(format!("{login_binary} login --device-auth")),
-                env_vars: keys.into_iter().map(String::from).collect(),
+                env_vars: vec!["OPENAI_API_KEY".into()],
                 docs_url: Some("https://developers.openai.com/codex/auth/".into()),
             },
         }

@@ -480,7 +480,6 @@
   "clients.account.copyCommand": "ログインコマンドをコピー",
   "clients.account.env": "Pontia サービスの環境変数 {vars} を設定することもできます。",
   "clients.account.docs": "ログイン手順",
-  "clients.account.configured": "ログイン情報を検出しました",
   "clients.account.unknown": "ログイン状態を確認できません",
   "clients.account.signIn": "ログイン",
   "clients.account.signingIn": "ログイン中…",

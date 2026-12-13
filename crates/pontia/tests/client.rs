@@ -227,10 +227,19 @@ fn install_discovery_and_unknown_selectors_work_offline() {
         "{}",
         String::from_utf8_lossy(&list.stderr)
     );
+    let entries: Vec<Value> = serde_json::from_slice(&list.stdout).unwrap();
+    let codex = entries
+        .iter()
+        .find(|entry| entry["client"] == "codex")
+        .unwrap();
+    let auth = &codex["install"]["auth"];
+    assert!(auth.get("status").is_none());
+    assert!(auth["login_command"].as_str().unwrap().ends_with(" login"));
     assert!(
-        serde_json::from_slice::<Value>(&list.stdout)
+        auth["headless_login_command"]
+            .as_str()
             .unwrap()
-            .is_array()
+            .ends_with(" login --device-auth")
     );
     assert!(!install(&["no-such-client", "--yes"]).status.success());
     assert!(!install(&["--list", "no-such-client"]).status.success());

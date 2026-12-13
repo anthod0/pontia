@@ -41,7 +41,6 @@ function client(id: string, overrides: Partial<AgentClientView> = {}): AgentClie
         },
       ],
       auth: {
-        status: "not_configured",
         login_command: "codex login",
         headless_login_command: null,
         env_vars: [],
@@ -263,6 +262,7 @@ describe("the onboarding dialog", () => {
     expect(screen.getByRole("heading", { name: "Set up Codex" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(actions.getAuth).toHaveBeenCalledWith(installed));
+    expect(await screen.findByText("codex login")).toBeVisible();
     await user.click(await screen.findByRole("button", { name: "I signed in from the terminal" }));
     await user.click(await screen.findByRole("button", { name: "Enable" }));
 
