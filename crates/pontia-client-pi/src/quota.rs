@@ -7,10 +7,6 @@ impl ClientQuota for PiQuota {
         false
     }
 
-    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
-        QuotaCachePolicy::default()
-    }
-
     fn fetch<'a>(
         &'a self,
         _: &'a str,

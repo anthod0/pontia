@@ -4,19 +4,11 @@ use pontia_agent_control::client_contract::{ClientOperation, client_command, quo
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-const POLICY: QuotaCachePolicy = QuotaCachePolicy {
-    ttl: Duration::from_secs(300),
-    manual_cooldown: Duration::from_secs(60),
-    fetch_timeout: Duration::from_secs(15),
-};
+const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
 impl ClientQuota for crate::Adapter {
     fn supports_quota(&self, key: &str) -> bool {
         key == "default"
-    }
-
-    fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
-        POLICY
     }
 
     fn fetch<'a>(
@@ -46,13 +38,11 @@ impl ClientQuota for crate::Adapter {
                 .stderr(Stdio::null())
                 .kill_on_drop(true)
                 .output();
-            Ok(
-                match tokio::time::timeout(POLICY.fetch_timeout, command).await {
-                    Ok(Ok(out)) if out.status.success() => parse(key, &out.stdout),
-                    Err(_) => transient("Claude Code usage query timed out"),
-                    _ => transient("Claude Code usage host failed"),
-                },
-            )
+            Ok(match tokio::time::timeout(FETCH_TIMEOUT, command).await {
+                Ok(Ok(out)) if out.status.success() => parse(key, &out.stdout),
+                Err(_) => transient("Claude Code usage query timed out"),
+                _ => transient("Claude Code usage host failed"),
+            })
         })
     }
 }
