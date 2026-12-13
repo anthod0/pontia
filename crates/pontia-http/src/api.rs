@@ -5,8 +5,8 @@ pub use bot_memory::{edit_memory, list_memories, memory_command, memory_graph};
 mod agent_clients;
 pub mod bots;
 pub use agent_clients::{
-    agent_client_setup_status, cancel_agent_client_operation, check_updates, delete_agent_client,
-    get_agent_client, get_agent_client_operation, get_agent_client_quota, install_agent_client,
+    cancel_agent_client_operation, check_updates, delete_agent_client, get_agent_client,
+    get_agent_client_operation, get_agent_client_quota, install_agent_client,
     latest_agent_client_operation, list_agent_client_models, list_agent_clients,
     patch_agent_client, refresh_agent_client, set_agent_client_default_model, setup_agent_client,
     stream_agent_client_operation, upgrade_agent_client,

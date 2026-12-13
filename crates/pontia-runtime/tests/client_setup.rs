@@ -1,4 +1,4 @@
-use pontia_runtime::client_setup::{SetupStatus, latest, run_worker};
+use pontia_runtime::client_operations::{Action, Status, cancel, latest, read_log, run, run_setup};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -20,130 +20,54 @@ fn executable(root: &Path, script: &str) -> std::path::PathBuf {
 
 #[test]
 fn setup_records_the_real_exit_result_and_combined_output_for_later_readers() {
-    for (exit, status) in [(0, SetupStatus::Succeeded), (7, SetupStatus::Failed)] {
+    for (exit, status) in [(0, Status::Succeeded), (7, Status::Failed)] {
         let root = tempfile::tempdir().unwrap();
         let cli = executable(
             root.path(),
             &format!("echo installed; echo diagnostic >&2; exit {exit}"),
         );
-        let mut receipt = Vec::new();
-        run_worker(
-            root.path(),
-            &cli,
-            "test-client",
-            "default",
-            "sample",
-            "first",
-            &mut receipt,
-        )
-        .unwrap();
-        let accepted: Result<pontia_runtime::client_setup::SetupOperation, String> =
-            serde_json::from_slice(&receipt).unwrap();
-        assert_eq!(accepted.unwrap().status, SetupStatus::Running);
+        let state = run_setup(root.path(), &cli, "test-client", "default", "sample").unwrap();
+        assert_eq!(state.action, Action::Setup);
+        assert!(state.method_id.is_none());
         let result = latest(root.path()).unwrap().unwrap();
         assert_eq!(result.status, status);
-        assert!(result.output.contains("installed\ndiagnostic"));
+        assert!(read_log(root.path(), state.id, 0).unwrap() == b"installed\ndiagnostic\n");
         assert_eq!(result.error.is_some(), exit != 0);
         assert_eq!(latest(root.path()).unwrap().unwrap().status, status);
     }
 }
 
 #[test]
-fn concurrent_setup_is_rejected_and_a_later_retry_can_run() {
+fn setup_blocks_installs_and_can_be_cancelled_and_retried() {
     let root = tempfile::tempdir().unwrap();
-    let cli = executable(
-        root.path(),
-        "for attempt in $(seq 1 100); do [ -e \"$PONTIA_HOME/release\" ] && break; sleep 0.05; done\necho ready",
-    );
+    let home = root.path();
+    let cli = executable(home, "echo ready; sleep 30");
     thread::scope(|scope| {
-        let worker = scope.spawn(|| {
-            run_worker(
-                root.path(),
-                &cli,
-                "test-client",
-                "default",
-                "sample",
-                "first",
-                &mut Vec::new(),
-            )
-        });
+        let worker = scope.spawn(|| run_setup(home, &cli, "test-client", "default", "sample"));
         let deadline = Instant::now() + Duration::from_secs(5);
-        while latest(root.path()).unwrap().is_none() {
+        let id = loop {
+            if let Some(state) = latest(home).unwrap()
+                && !read_log(home, state.id, 0).unwrap().is_empty()
+            {
+                break state.id;
+            }
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(10));
-        }
-        let duplicate = run_worker(
-            root.path(),
-            &cli,
-            "test-client",
-            "default",
-            "sample",
-            "second",
-            &mut Vec::new(),
+        };
+        let duplicate = run(home, "other", "default", "test", |_| Ok(()));
+        cancel(home, id).unwrap();
+        assert_eq!(
+            duplicate.unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
         );
-        // Release the subprocess before assertions so a failure cannot strand the worker.
-        fs::write(root.path().join("release"), "").unwrap();
-        worker.join().unwrap().unwrap();
-        assert!(duplicate.is_err());
-        assert_eq!(latest(root.path()).unwrap().unwrap().id, "first");
+        assert_eq!(worker.join().unwrap().unwrap().status, Status::Cancelled);
+        assert_eq!(latest(home).unwrap().unwrap().status, Status::Cancelled);
     });
-    run_worker(
-        root.path(),
-        &cli,
-        "test-client",
-        "default",
-        "sample",
-        "retry",
-        &mut Vec::new(),
-    )
-    .unwrap();
-    assert_eq!(latest(root.path()).unwrap().unwrap().id, "retry");
-}
-
-#[test]
-fn setup_worker_process() {
-    let Some(root) = std::env::var_os("PONTIA_SETUP_WORKER_TEST_ROOT") else {
-        return;
-    };
-    let root = std::path::PathBuf::from(root);
-    run_worker(
-        &root,
-        &root.join("fake-pontia"),
-        "test-client",
-        "default",
-        "sample",
-        "interrupted",
-        &mut Vec::new(),
-    )
-    .unwrap();
-}
-
-#[test]
-fn an_exited_worker_is_reported_as_failed_instead_of_running_forever() {
-    let root = tempfile::tempdir().unwrap();
-    executable(
-        root.path(),
-        "echo ready > \"$PONTIA_HOME/started\"; for attempt in $(seq 1 100); do [ -e \"$PONTIA_HOME/release\" ] && break; sleep 0.05; done\necho done > \"$PONTIA_HOME/finished\"",
+    let cli = executable(home, "echo done");
+    assert_eq!(
+        run_setup(home, &cli, "test-client", "default", "sample")
+            .unwrap()
+            .status,
+        Status::Succeeded
     );
-    let mut worker = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "setup_worker_process"])
-        .env("PONTIA_SETUP_WORKER_TEST_ROOT", root.path())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !root.path().join("started").exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(10));
-    }
-    let initial = latest(root.path()).unwrap();
-    worker.kill().unwrap();
-    worker.wait().unwrap();
-    fs::write(root.path().join("release"), "").unwrap();
-    while !root.path().join("finished").exists() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(10));
-    }
-    let result = latest(root.path()).unwrap().unwrap();
-    assert_eq!(initial.unwrap().status, SetupStatus::Running);
-    assert_eq!(result.status, SetupStatus::Failed);
-    assert!(result.error.is_some());
 }

@@ -153,6 +153,7 @@ impl InstallOperation {
                     }
                 }
             }
+            Action::Setup => return Err(io::Error::other("Setup cannot install packages")),
             Action::Upgrade => {
                 if destination.symlink_metadata()?.file_type().is_symlink() {
                     return Err(io::Error::other("Managed install root must be a directory"));
@@ -209,7 +210,7 @@ impl InstallOperation {
             serde_json::to_vec(&ManagedInstall {
                 client: client.into(),
                 binary: binary.into(),
-                method_id: self.state.method_id.clone(),
+                method_id: self.state.method_id.clone().expect("installation method"),
                 replaces_legacy: self.action() == Action::Upgrade
                     && old_release.as_deref().is_none_or(|p| p == Path::new(".")),
             })?,
@@ -362,6 +363,7 @@ impl InstallOperation {
     pub fn run_logged(&self, command: &mut Command) -> io::Result<()> {
         self.checkpoint()?;
         crate::clear_session_environment(command);
+        command.env_remove(super::WORKER_OPERATION_ID);
         let mut child = command
             .stdin(Stdio::null())
             .stdout(self.log.try_clone()?)
@@ -375,7 +377,14 @@ impl InstallOperation {
             match child.try_wait() {
                 Ok(Some(status)) if status.success() => return Ok(()),
                 Ok(Some(status)) => {
-                    return Err(io::Error::other(format!("Installer exited with {status}")));
+                    return Err(io::Error::other(format!(
+                        "{} exited with {status}",
+                        if self.phase() == Phase::SettingUp {
+                            "Setup"
+                        } else {
+                            "Installer"
+                        }
+                    )));
                 }
                 Ok(None) => thread::sleep(Duration::from_millis(100)),
                 Err(error) => break Err(error),

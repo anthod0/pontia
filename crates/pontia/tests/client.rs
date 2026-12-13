@@ -289,12 +289,10 @@ exec "$PONTIA_HOME/pontia" "$@""#,
         home,
         &worker,
         "codex",
-        "npm_managed",
-        LaunchOptions {
+        Some("npm_managed"),
+        LaunchOptions::Upgrade {
             restart_service: Default::default(),
-            action: Action::Upgrade,
             auto_setup: false,
-            auto_enable: false,
         },
     )
     .unwrap();

@@ -26,6 +26,7 @@ pub enum Action {
     #[default]
     Install,
     Upgrade,
+    Setup,
 }
 
 impl Action {
@@ -33,6 +34,7 @@ impl Action {
         match self {
             Self::Install => Phase::Installing,
             Self::Upgrade => Phase::Upgrading,
+            Self::Setup => Phase::SettingUp,
         }
     }
 }
@@ -58,11 +60,11 @@ pub enum Status {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct InstallState {
+pub struct OperationState {
     pub id: Uuid,
     pub client_type: String,
     pub client_key: String,
-    pub method_id: String,
+    pub method_id: Option<String>,
     #[serde(default)]
     pub action: Action,
     pub from_version: Option<String>,
@@ -106,7 +108,7 @@ fn state_lock(dir: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-fn save(dir: &Path, state: &mut InstallState) -> io::Result<()> {
+fn save(dir: &Path, state: &mut OperationState) -> io::Result<()> {
     let now = utc_now().unix_timestamp();
     state.updated_at = Some(now);
     if state.status != Status::Running {
@@ -119,8 +121,8 @@ fn save(dir: &Path, state: &mut InstallState) -> io::Result<()> {
     Ok(())
 }
 
-fn read_state(dir: &Path, path: &Path) -> io::Result<InstallState> {
-    let mut state: InstallState = serde_json::from_reader(File::open(path)?)?;
+fn read_state(dir: &Path, path: &Path) -> io::Result<OperationState> {
+    let mut state: OperationState = serde_json::from_reader(File::open(path)?)?;
     if state.status != Status::Running {
         return Ok(state);
     }
@@ -140,7 +142,7 @@ fn read_state(dir: &Path, path: &Path) -> io::Result<InstallState> {
     Ok(state)
 }
 
-pub fn latest(home: &Path) -> io::Result<Option<InstallState>> {
+pub fn latest(home: &Path) -> io::Result<Option<OperationState>> {
     let dir = directory(home);
     if !dir.try_exists()? {
         return Ok(None);
@@ -166,7 +168,7 @@ pub fn latest(home: &Path) -> io::Result<Option<InstallState>> {
     Ok(Some(state))
 }
 
-pub fn state(home: &Path, id: Uuid) -> io::Result<InstallState> {
+pub fn state(home: &Path, id: Uuid) -> io::Result<OperationState> {
     let dir = directory(home);
     let _guard = state_lock(&dir)?;
     read_state(&dir, &dir.join(format!("{id}.json")))
@@ -177,7 +179,7 @@ pub fn cancel(home: &Path, id: Uuid) -> io::Result<()> {
     let _guard = state_lock(&dir)?;
     let mut state = read_state(&dir, &dir.join(format!("{id}.json")))?;
     if state.status != Status::Running {
-        return Err(io::Error::other("Install has finished"));
+        return Err(io::Error::other("Client operation has finished"));
     }
     if state.action == Action::Upgrade && state.to_version.is_some() {
         return Err(io::Error::other("Upgrade is already active"));
@@ -216,11 +218,16 @@ impl RestartService {
     }
 }
 
-pub struct LaunchOptions {
-    pub restart_service: RestartService,
-    pub action: Action,
-    pub auto_setup: bool,
-    pub auto_enable: bool,
+pub enum LaunchOptions {
+    Setup,
+    Install {
+        auto_setup: bool,
+        auto_enable: bool,
+    },
+    Upgrade {
+        auto_setup: bool,
+        restart_service: RestartService,
+    },
 }
 
 /// Starts the existing foreground CLI orchestration as a process that can outlive pontiad.
@@ -228,9 +235,9 @@ pub fn start(
     home: &Path,
     cli: &Path,
     selector: &str,
-    method_id: &str,
+    method_id: Option<&str>,
     options: LaunchOptions,
-) -> io::Result<InstallState> {
+) -> io::Result<OperationState> {
     let dir = directory(home);
     private_fs::directory(&dir)?;
     let launch = lock(&dir, "launch.lock")?;
@@ -244,12 +251,43 @@ pub fn start(
     let id = Uuid::now_v7();
     let mut errors = tempfile::tempfile()?;
     let mut command = crate::detached::detached_command(cli, "Pontia Agent Client operation")?;
-    let verb = match options.action {
-        Action::Install => "install",
-        Action::Upgrade => "upgrade",
-    };
+    match options {
+        LaunchOptions::Setup => {
+            command.args(["setup-worker", selector]);
+        }
+        LaunchOptions::Install {
+            auto_setup,
+            auto_enable,
+        } => {
+            command.args(["client", "install", selector, "--yes"]);
+            if !auto_setup {
+                command.arg("--no-setup");
+            }
+            if !auto_enable {
+                command.arg("--no-enable");
+            }
+        }
+        LaunchOptions::Upgrade {
+            auto_setup,
+            restart_service,
+        } => {
+            command.args([
+                "client",
+                "upgrade",
+                selector,
+                "--yes",
+                "--restart-service",
+                restart_service.cli_value(),
+            ]);
+            if !auto_setup {
+                command.arg("--no-setup");
+            }
+        }
+    }
+    if let Some(method) = method_id {
+        command.args(["--method", method]);
+    }
     command
-        .args(["client", verb, selector, "--method", method_id, "--yes"])
         .env("PONTIA_HOME", home)
         .env(WORKER_OPERATION_ID, id.to_string())
         .env("NO_COLOR", "1")
@@ -257,15 +295,6 @@ pub fn start(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(errors.try_clone()?);
-    if options.action == Action::Upgrade {
-        command.args(["--restart-service", options.restart_service.cli_value()]);
-    }
-    if !options.auto_setup {
-        command.arg("--no-setup");
-    }
-    if options.action == Action::Install && !options.auto_enable {
-        command.arg("--no-enable");
-    }
     let mut child = command.spawn()?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -302,7 +331,7 @@ pub fn start(
 pub struct InstallOperation {
     home: PathBuf,
     dir: PathBuf,
-    state: InstallState,
+    state: OperationState,
     log: File,
     deadline: Instant,
 }
@@ -321,7 +350,7 @@ impl InstallOperation {
     }
 
     fn requested(&self) -> io::Result<bool> {
-        let state: InstallState =
+        let state: OperationState =
             serde_json::from_reader(File::open(self.dir.join(format!("{}.json", self.id())))?)?;
         Ok(state.cancel_requested)
     }
@@ -376,7 +405,9 @@ impl InstallOperation {
                     | (Phase::Verifying, Phase::SettingUp)
             )
         {
-            return Err(io::Error::other("Invalid install phase transition"));
+            return Err(io::Error::other(
+                "Invalid client operation phase transition",
+            ));
         }
         self.state.phase = next;
         save(&self.dir, &mut self.state)
@@ -390,7 +421,7 @@ pub fn run(
     client_key: &str,
     method_id: &str,
     install: impl FnOnce(&mut InstallOperation) -> io::Result<()>,
-) -> io::Result<InstallState> {
+) -> io::Result<OperationState> {
     run_action(
         home,
         client_type,
@@ -408,13 +439,49 @@ pub fn run_action(
     method_id: &str,
     action: Action,
     install: impl FnOnce(&mut InstallOperation) -> io::Result<()>,
-) -> io::Result<InstallState> {
+) -> io::Result<OperationState> {
+    run_operation(
+        home,
+        client_type,
+        client_key,
+        Some(method_id),
+        action,
+        install,
+    )
+}
+
+pub fn run_setup(
+    home: &Path,
+    cli: &Path,
+    client_type: &str,
+    client_key: &str,
+    setup_name: &str,
+) -> io::Result<OperationState> {
+    run_operation(home, client_type, client_key, None, Action::Setup, |op| {
+        op.advance(Phase::SettingUp)?;
+        op.run_setup(
+            crate::child_command(cli)
+                .args(["setup", setup_name])
+                .env("PONTIA_HOME", home)
+                .current_dir(home),
+        )
+    })
+}
+
+fn run_operation(
+    home: &Path,
+    client_type: &str,
+    client_key: &str,
+    method_id: Option<&str>,
+    action: Action,
+    execute: impl FnOnce(&mut InstallOperation) -> io::Result<()>,
+) -> io::Result<OperationState> {
     let dir = directory(home);
     private_fs::directory(&dir)?;
     let exclusive = lock(&dir, "lock")?;
     exclusive.try_lock()?;
     let worker = ProcessFingerprint::capture(std::process::id())
-        .ok_or_else(|| io::Error::other("Cannot identify install worker"))?;
+        .ok_or_else(|| io::Error::other("Cannot identify client operation worker"))?;
     let id = match std::env::var(WORKER_OPERATION_ID) {
         Ok(value) => Uuid::parse_str(&value).map_err(io::Error::other)?,
         Err(_) => Uuid::now_v7(),
@@ -425,11 +492,11 @@ pub fn run_action(
             "Operation ID already used",
         ));
     }
-    let mut state = InstallState {
+    let mut state = OperationState {
         id,
         client_type: client_type.into(),
         client_key: client_key.into(),
-        method_id: method_id.into(),
+        method_id: method_id.map(str::to_owned),
         action,
         from_version: None,
         to_version: None,
@@ -460,7 +527,7 @@ pub fn run_action(
         log,
         deadline: Instant::now() + Duration::from_secs(600),
     };
-    let result = install(&mut operation);
+    let result = execute(&mut operation);
     let _guard = state_lock(&operation.dir)?;
     operation.state.cancel_requested = operation.requested()?;
     if operation.state.cancel_requested {

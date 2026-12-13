@@ -411,8 +411,8 @@ export interface AgentClientOperationState {
   id: string;
   client_type: string;
   client_key: string;
-  method_id: string;
-  action: "install" | "upgrade";
+  method_id: string | null;
+  action: "install" | "upgrade" | "setup";
   from_version: string | null;
   to_version: string | null;
   restart_required: boolean;
@@ -513,15 +513,6 @@ export interface AgentClientAuthSession {
   updated_at: string;
   expires_at: string;
   terminal_at?: string;
-}
-
-export interface AgentClientSetupOperation {
-  id: string;
-  client_type: string;
-  client_key: string;
-  status: "running" | "succeeded" | "failed";
-  error: string | null;
-  output: string;
 }
 
 export type SessionState =

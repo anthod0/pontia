@@ -309,6 +309,7 @@
   "clients.loading": "クライアントを読み込み中",
   "clients.runSetup": "初期化",
   "clients.settingUp": "初期化中…",
+  "clients.setupBusyOther": "{name} を初期化しています。完了までお待ちください。",
   "clients.setupRunning": "初期化中です。このページを離れても、後で結果を確認できます。",
   "clients.setupSucceeded": "初期化が完了し、クライアントが有効になりました。",
   "clients.setupOutput": "初期化の出力",

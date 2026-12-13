@@ -18,7 +18,6 @@ const api = vi.hoisted(() => ({
   patchAgentClient: vi.fn(),
   resetAgentClient: vi.fn(),
   setupAgentClient: vi.fn(),
-  getAgentClientSetup: vi.fn(),
   installAgentClient: vi.fn(),
   upgradeAgentClient: vi.fn(),
   checkAgentClientUpdates: vi.fn(),
@@ -87,7 +86,6 @@ beforeEach(() => {
     fetched_at: Date.now(),
   });
   api.getAgentClientQuota.mockResolvedValue({ state: "unsupported" });
-  api.getAgentClientSetup.mockResolvedValue(null);
   api.getLatestAgentClientOperation.mockResolvedValue(null);
   api.listAgentProfiles.mockResolvedValue([]);
   api.checkAgentClientUpdates.mockResolvedValue([peer("grok"), pi]);
@@ -732,14 +730,14 @@ test("a detected client shows its current status and hides the previous failed i
   expect(screen.queryByRole("button", { name: "View output" })).toBeNull();
 });
 
-test("another running operation disables installation retry", async () => {
-  const client = { ...peer("kiro"), name: "Kiro" };
-  api.listAgentClients.mockResolvedValue([client, setupClient()]);
-  api.getLatestAgentClientOperation.mockResolvedValue(installOperation("failed"));
-  api.getAgentClientSetup.mockResolvedValue(operation("running"));
+test("idle settings do not poll operation snapshots or open a stream", async () => {
+  api.listAgentClients.mockResolvedValue([setupClient()]);
   render(AgentClientsPage);
-  const retry = await screen.findByRole("button", { name: "Retry" });
-  expect(retry).toBeDisabled();
+  await screen.findByRole("button", { name: "Initialize" });
+  await new Promise((resolve) => setTimeout(resolve, 1700));
+  expect(api.getLatestAgentClientOperation).toHaveBeenCalledTimes(1);
+  expect(api.getAgentClientOperation).not.toHaveBeenCalled();
+  expect(api.streamAgentClientOperation).not.toHaveBeenCalled();
 });
 
 test("a disconnected installation stream resumes from the next byte offset", async () => {
@@ -806,28 +804,59 @@ const setupClient = (): AgentClientView => ({
   setup_command: "pontia setup pi",
 });
 const operation = (status: "running" | "succeeded" | "failed") => ({
+  ...installOperation(status),
+  action: "setup",
+  phase: status === "succeeded" ? "done" : "setting_up",
+  method_id: null,
+  log_size: 0,
+  next_offset: 0,
   id: "setup-1",
   client_type: "pi",
   client_key: "default",
   status,
   error: status === "failed" ? "Process exited with 1" : null,
-  output: "Setup output",
+  output: "",
 });
 
 test("setup enables the selected client", async () => {
   const user = userEvent.setup();
   api.listAgentClients.mockResolvedValue([setupClient()]);
   api.setupAgentClient.mockResolvedValue(operation("running"));
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  api.streamAgentClientOperation.mockResolvedValue(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          stream = controller;
+        },
+      }),
+    ),
+  );
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^Pi/ }));
   await user.click(screen.getByRole("button", { name: "Initialize" }));
   expect(api.setupAgentClient).toHaveBeenCalledWith(setupClient());
-  expect(screen.getByRole("button", { name: "Initializing…" })).toBeDisabled();
+  expect(api.streamAgentClientOperation).toHaveBeenCalledWith(
+    "setup-1",
+    0,
+    expect.any(AbortSignal),
+  );
   expect(within(nav()).getByRole("button", { name: /^Pi/ })).toHaveTextContent("Initializing…");
   api.listAgentClients.mockResolvedValue([
     { ...setupClient(), enabled: true, setup: { status: "initialized" } },
   ]);
-  api.getAgentClientSetup.mockResolvedValue(operation("succeeded"));
+  stream.enqueue(
+    new TextEncoder().encode(
+      'event: log\ndata: {"offset":0,"next_offset":12,"chunk":"Setup output"}\n\n',
+    ),
+  );
+  const state = { id: "setup-1", status: "succeeded", phase: "done" };
+  stream.enqueue(
+    new TextEncoder().encode(
+      `event: done\ndata: ${JSON.stringify({ operation: state, log_size: 12 })}\n\n`,
+    ),
+  );
+  stream.close();
   await waitFor(() => expect(screen.getByRole("switch", { name: "Enable Pi" })).toBeChecked(), {
     timeout: 4000,
   });
@@ -841,26 +870,38 @@ test("other clients stay selectable while setup runs, but cannot start another s
   const user = userEvent.setup();
   const other = { ...setupClient(), id: "other", client_type: "codex", name: "Codex" };
   api.listAgentClients.mockResolvedValue([setupClient(), other]);
-  api.getAgentClientSetup.mockResolvedValue(operation("running"));
+  api.getLatestAgentClientOperation.mockResolvedValue(operation("running"));
+  api.streamAgentClientOperation.mockImplementation(() => new Promise(() => {}));
+  api.cancelAgentClientOperation.mockResolvedValue({
+    ...operation("running"),
+    cancel_requested: true,
+  });
   render(AgentClientsPage);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Initializing…" })).toBeDisabled());
+  await screen.findByRole("button", { name: "Cancel" });
   await user.click(within(nav()).getByRole("button", { name: /^Codex/ }));
   expect(screen.getByRole("heading", { name: "Codex" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Initialize" })).toBeDisabled();
   expect(within(nav()).getByRole("button", { name: /^Pi/ })).toHaveTextContent("Initializing…");
+  await user.click(within(nav()).getByRole("button", { name: /^Pi/ }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(api.cancelAgentClientOperation).toHaveBeenCalledWith("setup-1");
+  expect(screen.getByRole("button", { name: "Cancelling…" })).toBeDisabled();
 });
 
 test("a reopened page recovers a running setup across a temporary disconnect and permits retry after failure", async () => {
   const user = userEvent.setup();
   api.listAgentClients.mockResolvedValue([setupClient()]);
-  api.getAgentClientSetup
-    .mockResolvedValueOnce(operation("running"))
+  api.getLatestAgentClientOperation.mockResolvedValue(operation("running"));
+  api.streamAgentClientOperation
     .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-    .mockResolvedValue(operation("failed"));
+    .mockImplementation(() => new Promise(() => {}));
+  api.getAgentClientOperation.mockResolvedValue(operation("failed"));
   api.setupAgentClient.mockResolvedValue({ ...operation("running"), id: "retry" });
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^Pi/ }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Initializing…" })).toBeDisabled());
+  expect(api.getAgentClientOperation).toHaveBeenCalledWith("setup-1", 0, {
+    signal: expect.any(AbortSignal),
+  });
   await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled(), {
     timeout: 6000,
   });

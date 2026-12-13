@@ -4,45 +4,41 @@ import { onMount } from "svelte";
 import { toast } from "svelte-sonner";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import { ApiError } from "../../api/errors";
-import { isTransientNetworkError } from "../../api/client";
 import type {
   AgentClientInstallMethod,
   AgentClientOperation,
-  AgentClientOperationState,
-  AgentClientSetupOperation,
   AgentClientView,
 } from "../../api/types";
-import { readOperationStream } from "./agentClientInstall";
+import { followOperation } from "./agentClientInstall";
 
 export type ClientStatusTone = "busy" | "error" | "inactive" | "warning" | "off" | "success";
 
 /** One status per client: problems first, then whether it is enabled. */
 export function clientStatus(
   client: AgentClientView,
-  setup: AgentClientSetupOperation | null,
-  install: AgentClientOperation | null,
+  operation: AgentClientOperation | null,
 ): { tone: ClientStatusTone; label: MessageKey } {
-  if (install?.status === "running")
+  if (operation?.status === "running")
     return {
       tone: "busy",
-      label: install.cancel_requested
+      label: operation.cancel_requested
         ? "clients.install.status.cancelling"
-        : install.phase === "setting_up"
+        : operation.action === "setup" || operation.phase === "setting_up"
           ? "clients.settingUp"
-          : install.action === "upgrade"
+          : operation.action === "upgrade"
             ? "clients.install.phase.upgrading"
             : "clients.install.status.installing",
     };
-  if (install?.status === "failed")
+  if (operation?.status === "failed")
     return {
       tone: "error",
       label:
-        install.action === "upgrade"
-          ? "clients.upgrade.statusFailed"
-          : "clients.install.status.failed",
+        operation.action === "setup"
+          ? "clients.status.setupFailed"
+          : operation.action === "upgrade"
+            ? "clients.upgrade.statusFailed"
+            : "clients.install.status.failed",
     };
-  if (setup?.status === "running") return { tone: "busy", label: "clients.settingUp" };
-  if (setup?.status === "failed") return { tone: "error", label: "clients.status.setupFailed" };
   if (client.detection.status === "not_detected")
     return { tone: "inactive", label: "clients.detection.not_detected" };
   if (client.detection.status === "unknown")
@@ -63,14 +59,12 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     patchAgentClient,
     resetAgentClient,
     setupAgentClient,
-    getAgentClientSetup,
     installAgentClient,
     upgradeAgentClient,
     checkAgentClientUpdates,
     getLatestAgentClientOperation,
     getAgentClientOperation,
     cancelAgentClientOperation,
-    streamAgentClientOperation,
   } = device.api;
   const profiles = device.agentProfileQueries.createAgentProfilesQuery();
 
@@ -80,15 +74,11 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
   let loadFailed = $state(false);
   let refreshing = $state(false);
   let saving = $state<string[]>([]);
-  let startingSetup = $state<string | null>(null);
-  let startingInstall = $state<string | null>(null);
-  let cancellingInstall = $state(false);
-  let setupOperation = $state<AgentClientSetupOperation | null>(null);
-  let installOperation = $state<AgentClientOperation | null>(null);
-  let setupConnectionError = $state("");
-  let installConnectionError = $state("");
-  let setupLoading = $state(true);
-  let installLoading = $state(true);
+  let starting = $state(false);
+  let disposed = false;
+  let cancellingOperation = $state(false);
+  let currentOperation = $state<AgentClientOperation | null>(null);
+  let reconnecting = $state(false);
   let loading = $state(true);
   let streamController: AbortController | null = null;
   let settledOperationId: string | null = null;
@@ -105,38 +95,20 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
   const selected = $derived(
     ordered.find((client) => client.id === selectedId) ?? ordered[0] ?? null,
   );
-  const setupBusy = $derived(startingSetup !== null || setupOperation?.status === "running");
-  const installBusy = $derived(
-    startingInstall !== null || installOperation?.status === "running" || cancellingInstall,
+  const operationBusy = $derived(
+    starting || currentOperation?.status === "running" || cancellingOperation,
   );
-  const operationBusy = $derived(setupBusy || installBusy);
 
-  function operationFor(client: AgentClientView): AgentClientSetupOperation | null {
-    if (startingSetup === client.id && setupOperation?.status !== "running")
-      return {
-        id: "",
-        client_type: client.client_type,
-        client_key: client.client_key,
-        status: "running",
-        error: null,
-        output: "",
-      };
-    return setupOperation?.client_type === client.client_type &&
-      setupOperation.client_key === client.client_key
-      ? setupOperation
-      : null;
-  }
-
-  function installOperationFor(client: AgentClientView): AgentClientOperation | null {
+  function operationFor(client: AgentClientView): AgentClientOperation | null {
     if (
       client.detection.status === "detected" &&
-      installOperation?.status === "failed" &&
-      installOperation.action === "install"
+      currentOperation?.status === "failed" &&
+      currentOperation.action === "install"
     )
       return null;
-    return installOperation?.client_type === client.client_type &&
-      installOperation.client_key === client.client_key
-      ? installOperation
+    return currentOperation?.client_type === client.client_type &&
+      currentOperation.client_key === client.client_key
+      ? currentOperation
       : null;
   }
 
@@ -168,13 +140,11 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     loadFailed = false;
   }
 
-  async function loadLatestInstall() {
-    installOperation = await getLatestAgentClientOperation();
-    installConnectionError = "";
-    if (!installOperation) return;
-    if (installOperation.output_offset > 0)
-      installOperation = await loadFullOutput(installOperation);
-    if (installOperation.status === "running") startOperationStream(installOperation);
+  async function loadLatestOperation() {
+    const previous = currentOperation;
+    let latest = await getLatestAgentClientOperation();
+    if (latest && latest.output_offset > 0) latest = await loadFullOutput(latest);
+    if (!disposed && currentOperation === previous) trackOperation(latest);
   }
 
   async function loadFullOutput(operation: AgentClientOperation): Promise<AgentClientOperation> {
@@ -195,7 +165,7 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     error = "";
     try {
       if (checkUpdates) await checkAgentClientUpdates();
-      await Promise.all([load(), loadLatestInstall()]);
+      await Promise.all([load(), loadLatestOperation()]);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
       loadFailed = clients.length === 0;
@@ -204,16 +174,18 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     }
   }
 
-  function mergeInstallState(state: AgentClientOperationState, logSize: number) {
-    if (!installOperation || installOperation.id !== state.id) return;
-    installOperation = { ...installOperation, ...state, log_size: logSize };
-  }
-
   async function settleOperation() {
-    const completed = installOperation;
+    const completed = currentOperation;
     if (!completed || completed.status === "running") return;
-    installConnectionError = "";
+    reconnecting = false;
     await load();
+    if (completed.action === "setup") {
+      await Promise.all([
+        device.queryClient.invalidateQueries({ queryKey: [device.id, "session-creation-options"] }),
+        device.queryClient.invalidateQueries({ queryKey: ["bot-clients"] }),
+      ]);
+      return;
+    }
     if (completed.status === "succeeded" && settledOperationId !== completed.id) {
       settledOperationId = completed.id;
       const installed = clients.find(
@@ -234,65 +206,28 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     }
   }
 
-  function startOperationStream(operation: AgentClientOperation) {
+  function trackOperation(operation: AgentClientOperation | null) {
     streamController?.abort();
+    currentOperation = operation;
+    reconnecting = false;
+    if (
+      !operation ||
+      (operation.status !== "running" && operation.next_offset >= operation.log_size)
+    )
+      return;
     const controller = new AbortController();
     streamController = controller;
-    void (async () => {
-      while (!controller.signal.aborted && installOperation?.id === operation.id) {
-        try {
-          const response = await streamAgentClientOperation(
-            operation.id,
-            installOperation.next_offset,
-            controller.signal,
-          );
-          installConnectionError = "";
-          await readOperationStream(response.body!, (event) => {
-            if (controller.signal.aborted || installOperation?.id !== operation.id) return;
-            if (event.event === "log") {
-              if (event.offset === installOperation.next_offset) {
-                installOperation = {
-                  ...installOperation,
-                  output: installOperation.output + event.chunk,
-                  next_offset: event.next_offset,
-                  log_size: Math.max(installOperation.log_size, event.next_offset),
-                };
-              }
-              return;
-            }
-            mergeInstallState(event.operation, event.log_size);
-          });
-          if (controller.signal.aborted || installOperation?.id !== operation.id) return;
-          if (installOperation.status !== "running") {
-            await settleOperation();
-            return;
-          }
-          installConnectionError = translate("clients.install.reconnecting");
-        } catch (cause) {
-          if (controller.signal.aborted) return;
-          installConnectionError = cause instanceof Error ? cause.message : String(cause);
-          try {
-            const snapshot = await getAgentClientOperation(
-              operation.id,
-              installOperation?.next_offset ?? 0,
-              { signal: controller.signal },
-            );
-            if (installOperation?.id !== operation.id) return;
-            installOperation = {
-              ...snapshot,
-              output: installOperation.output + snapshot.output,
-            };
-            if (snapshot.status !== "running") {
-              await settleOperation();
-              return;
-            }
-          } catch {
-            // The device can be temporarily unavailable while Pontia integration restarts it.
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-    })();
+    void followOperation(device.api, operation, controller.signal, (snapshot, disconnected) => {
+      currentOperation = snapshot;
+      reconnecting = disconnected;
+    })
+      .then(() => {
+        if (!controller.signal.aborted) return settleOperation();
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted)
+          error = cause instanceof Error ? cause.message : String(cause);
+      });
   }
 
   onMount(() => {
@@ -302,93 +237,51 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
       first = false;
       void refresh().finally(() => {
         loading = false;
-        installLoading = false;
       });
     });
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function pollSetup() {
-      try {
-        const operation = await getAgentClientSetup({ signal: controller.signal });
-        if (controller.signal.aborted) return;
-        const completed =
-          operation &&
-          operation.status !== "running" &&
-          (setupOperation?.id !== operation.id || setupOperation.status === "running");
-        setupOperation = operation;
-        setupConnectionError = "";
-        if (completed) await load();
-      } catch (cause) {
-        if (!controller.signal.aborted)
-          setupConnectionError = cause instanceof Error ? cause.message : String(cause);
-      } finally {
-        if (!controller.signal.aborted) {
-          setupLoading = false;
-          timer = setTimeout(pollSetup, 1500);
-        }
-      }
-    }
-    void pollSetup();
     return () => {
       unsubscribe();
-      controller.abort();
       streamController?.abort();
-      clearTimeout(timer);
+      disposed = true;
     };
   });
 
-  async function setup(client: AgentClientView) {
-    startingSetup = client.id;
+  async function startOperation(start: () => Promise<AgentClientOperation>) {
+    starting = true;
     error = "";
     try {
-      setupOperation = await setupAgentClient(client);
-      setupConnectionError = "";
-      if (setupOperation.status !== "running") await load();
+      const operation = await start();
+      if (disposed) return;
+      trackOperation(operation);
+      if (operation.status !== "running" && operation.next_offset >= operation.log_size)
+        await settleOperation();
     } catch (cause) {
-      if (isTransientNetworkError(cause)) setupConnectionError = String(cause);
-      else error = cause instanceof Error ? cause.message : String(cause);
-    } finally {
-      startingSetup = null;
-    }
-  }
-
-  async function startOperation(
-    client: AgentClientView,
-    start: () => Promise<AgentClientOperation>,
-  ) {
-    startingInstall = client.id;
-    error = "";
-    try {
-      installOperation = await start();
-      installConnectionError = "";
-      if (installOperation.status === "running") startOperationStream(installOperation);
-      else await settleOperation();
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) await loadLatestInstall();
+      if (cause instanceof ApiError && cause.status === 409) await loadLatestOperation();
       else throw cause;
     } finally {
-      startingInstall = null;
+      starting = false;
     }
   }
 
-  async function cancelInstall() {
-    if (!installOperation || installOperation.status !== "running") return;
-    cancellingInstall = true;
+  async function cancelOperation() {
+    if (!currentOperation || currentOperation.status !== "running") return;
+    cancellingOperation = true;
     error = "";
     try {
-      const cancelled = await cancelAgentClientOperation(installOperation.id);
-      installOperation = {
-        ...installOperation,
+      const cancelled = await cancelAgentClientOperation(currentOperation.id);
+      if (currentOperation?.id !== cancelled.id || currentOperation.status !== "running") return;
+      currentOperation = {
+        ...currentOperation,
         phase: cancelled.phase,
         status: cancelled.status,
         cancel_requested: cancelled.cancel_requested,
         error: cancelled.error,
-        log_size: Math.max(installOperation.log_size, cancelled.log_size),
+        log_size: Math.max(currentOperation.log_size, cancelled.log_size),
       };
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      cancellingInstall = false;
+      cancellingOperation = false;
     }
   }
 
@@ -445,47 +338,32 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     get refreshing() {
       return refreshing;
     },
-    get setupBusy() {
-      return setupBusy;
-    },
-    get installBusy() {
-      return installBusy;
-    },
-    get activeInstall() {
-      return installOperation;
+    get activeOperation() {
+      return currentOperation;
     },
     get operationBusy() {
       return operationBusy;
     },
-    get cancellingInstall() {
-      return cancellingInstall;
+    get cancellingOperation() {
+      return cancellingOperation;
     },
-    get setupConnectionError() {
-      return setupConnectionError;
-    },
-    get installConnectionError() {
-      return installConnectionError;
-    },
-    get setupLoading() {
-      return setupLoading;
-    },
-    get installLoading() {
-      return installLoading;
+    get reconnecting() {
+      return reconnecting;
     },
     get loading() {
       return loading;
     },
     saving: (client: AgentClientView) => saving.includes(client.id),
     operationFor,
-    installOperationFor,
     profileCount,
     select,
     refresh: () => refresh(true),
-    setup,
+    setup: (client: AgentClientView) =>
+      perform(client, () => startOperation(() => setupAgentClient(client))),
     install: (client: AgentClientView, method: AgentClientInstallMethod) =>
-      startOperation(client, () => installAgentClient(client, method.id)),
-    upgrade: (client: AgentClientView) => startOperation(client, () => upgradeAgentClient(client)),
-    cancelInstall,
+      startOperation(() => installAgentClient(client, method.id)),
+    upgrade: (client: AgentClientView) => startOperation(() => upgradeAgentClient(client)),
+    cancelOperation,
     toggle,
     reset,
   };

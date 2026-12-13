@@ -1,6 +1,6 @@
 import type {
   AgentClientView,
-  AgentClientSetupOperation,
+  AgentClientOperation,
   AgentProfileView,
   EventView,
   QueuedMessageView,
@@ -33,7 +33,7 @@ export interface MockData {
   sessions: MockSession[];
   agentProfiles: AgentProfileView[];
   agentClients: AgentClientView[];
-  clientSetup: AgentClientSetupOperation | null;
+  clientOperation: AgentClientOperation | null;
   creationOptions: Omit<SessionCreationOption, "version">[];
   models: SessionModel[];
   /** Models a client offers after the shared `models`. */
@@ -692,7 +692,7 @@ export function createSampleData(): MockData {
         "openai/gpt-5-codex",
       ),
     ],
-    clientSetup: null,
+    clientOperation: null,
     agentClients: [
       agentClient("pi", "default", "Pi", "0.70.2"),
       agentClient("codex", "default", "Codex", "0.171.0"),

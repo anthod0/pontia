@@ -309,6 +309,7 @@
   "clients.loading": "正在加载客户端",
   "clients.runSetup": "初始化",
   "clients.settingUp": "初始化中…",
+  "clients.setupBusyOther": "{name} 正在初始化，请等待完成。",
   "clients.setupRunning": "正在初始化。可以离开此页面，稍后返回查看结果。",
   "clients.setupSucceeded": "初始化已完成，客户端已启用。",
   "clients.setupOutput": "初始化输出",

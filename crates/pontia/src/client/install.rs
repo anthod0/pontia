@@ -322,10 +322,10 @@ async fn refresh(
 }
 
 async fn monitor(
-    mut task: tokio::task::JoinHandle<io::Result<operations::InstallState>>,
+    mut task: tokio::task::JoinHandle<io::Result<operations::OperationState>>,
     id: tokio::sync::oneshot::Receiver<uuid::Uuid>,
     home: &Path,
-) -> Result<operations::InstallState, String> {
+) -> Result<operations::OperationState, String> {
     let mut offset = 0;
     let id = id.await.ok();
     let result = if let Some(id) = id {

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { suppressStarPrompt } from '$lib/githubStar.svelte'
+  import { followOperation } from '../settings/agentClientInstall'
   import { onMount } from 'svelte'
   import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import { dashboardRelativePath, navigate } from '$lib/navigation'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useDeviceRuntime } from '../../device/context'
-  import type { AgentClientAuthStatus, AgentClientInstallMethod, AgentClientView } from '../../api/types'
+  import type { AgentClientAuthStatus, AgentClientInstallMethod, AgentClientOperation, AgentClientView } from '../../api/types'
   import AgentClientOnboardingDialog from './AgentClientOnboardingDialog.svelte'
   import { useAgentClientOnboardingStatus } from './context.svelte'
   import {
@@ -17,6 +18,9 @@
 
   const device = useDeviceRuntime()
   const status = useAgentClientOnboardingStatus()
+  const lifetime = new AbortController()
+  let operation = $state<AgentClientOperation | null>(null)
+  let reconnecting = $state(false)
   let open = $state(false)
   let clients = $state<AgentClientView[]>([])
   let initialAuth = $state<Array<{ client: AgentClientView; auth: AgentClientAuthStatus }>>([])
@@ -76,16 +80,27 @@
         status!.probing = false
       })
     })
-    return () => { unsubscribe(); active = false; status!.probing = false }
+    return () => { unsubscribe(); lifetime.abort(); active = false; status!.probing = false }
   })
 
-  async function install(client: AgentClientView, method: AgentClientInstallMethod): Promise<AgentClientView> {
-    let operation = await device.api.installAgentClient(client, method.id)
-    while (operation.status === 'running') {
-      await delay(750)
-      operation = await device.api.getAgentClientOperation(operation.id, operation.next_offset)
+  async function waitForOperation(initial: AgentClientOperation) {
+    lifetime.signal.throwIfAborted()
+    operation = initial
+    try {
+      const result = await followOperation(device.api, initial, lifetime.signal, (snapshot, disconnected) => {
+        operation = snapshot
+        reconnecting = disconnected
+      })
+      if (result.status === 'cancelled') throw new Error($t('clients.install.outputStatus.cancelled'))
+      if (result.status !== 'succeeded') throw new Error(result.error ?? $t(result.action === 'setup' ? 'onboarding.clients.enable.failed' : 'onboarding.clients.install.failed'))
+    } finally {
+      operation = null
+      reconnecting = false
     }
-    if (operation.status !== 'succeeded') throw new Error(operation.error ?? $t('onboarding.clients.install.failed'))
+  }
+
+  async function install(client: AgentClientView, method: AgentClientInstallMethod): Promise<AgentClientView> {
+    await waitForOperation(await device.api.installAgentClient(client, method.id))
     const listed = await device.api.listAgentClients()
     clients = listed
     const updated = listed.find(entry => entry.id === client.id)
@@ -96,12 +111,7 @@
   async function enable(client: AgentClientView): Promise<AgentClientView> {
     let current = client
     if (current.setup.status === 'required') {
-      let operation = await device.api.setupAgentClient(current)
-      while (operation.status === 'running') {
-        await delay(750)
-        operation = await device.api.getAgentClientSetup() ?? operation
-      }
-      if (operation.status !== 'succeeded') throw new Error(operation.error ?? $t('onboarding.clients.enable.failed'))
+      await waitForOperation(await device.api.setupAgentClient(current))
       current = (await device.api.listAgentClients()).find(entry => entry.id === current.id) ?? current
     }
     if (!current.enabled) current = await device.api.patchAgentClient(current, { enabled: true })
@@ -143,6 +153,7 @@
 
 {#if clients.length}
   <AgentClientOnboardingDialog bind:open deviceName={device.name ?? $t('onboarding.clients.thisDevice')} {clients} {initialAuth}
+    {operation} {reconnecting} cancelOperation={device.api.cancelAgentClientOperation}
     {install} getAuth={device.api.getAgentClientAuth} startLogin={device.api.startAgentClientLogin}
     getLogin={device.api.getAgentClientLoginSession} streamLogin={device.api.streamAgentClientLoginSession}
     cancelLogin={device.api.cancelAgentClientLogin} submitLoginInput={device.api.submitAgentClientLoginInput}
