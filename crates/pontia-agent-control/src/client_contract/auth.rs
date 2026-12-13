@@ -59,6 +59,7 @@ pub struct AuthAccountInfo {
 #[serde(rename_all = "snake_case")]
 pub enum AuthMethodKind {
     DeviceCode,
+    #[serde(rename = "oauth_loopback_relay")]
     OAuthLoopbackRelay,
     OAuthCodePaste,
     ApiKey,
@@ -396,6 +397,20 @@ pub trait ClientAuth: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oauth_method_kinds_use_their_api_names() {
+        for (kind, name) in [
+            (AuthMethodKind::OAuthLoopbackRelay, "oauth_loopback_relay"),
+            (AuthMethodKind::OAuthCodePaste, "o_auth_code_paste"),
+        ] {
+            assert_eq!(serde_json::to_value(kind).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<AuthMethodKind>(name.into()).unwrap(),
+                kind
+            );
+        }
+    }
 
     #[test]
     fn debug_never_prints_sensitive_input() {
