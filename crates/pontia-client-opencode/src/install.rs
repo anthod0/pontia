@@ -57,7 +57,10 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
 
 fn external_upgrade(source: InstallProvenance, binary: &std::path::Path) -> Option<UpgradeCommand> {
     match source {
-        InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["upgrade"])),
+        InstallProvenance::VendorNative => Some(UpgradeCommand::Native {
+            args: &["upgrade"],
+            env: &[],
+        }),
         InstallProvenance::HomebrewFormula => {
             let real = binary.canonicalize().ok()?;
             if real.ancestors().any(|p| p.ends_with("Cellar/opencode-v2")) {
@@ -186,7 +189,7 @@ impl ClientInstaller for OpenCodeInstaller {
                 .ok_or_else(|| io::Error::other("OpenCode executable unavailable"))?;
             let command = external_upgrade(provenance(&context), &binary)
                 .ok_or_else(|| io::Error::other("Upgrade with the original installer"))?;
-            command.run(method_id, operation, binary.clone(), "", &vars)?;
+            command.run(method_id, operation, binary.clone(), "", &vars, &[])?;
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;

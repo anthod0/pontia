@@ -6,7 +6,6 @@ use pontia_agent_control::client_contract::{
         AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
         PrerequisiteStatus, managed_writability,
     },
-    version,
 };
 use pontia_runtime::client_operations::{InstallOperation, PackageManager, Phase};
 use std::{
@@ -14,37 +13,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const PATH_VARIABLES: &[&str] = &["PI_CODING_AGENT_DIR"];
 const PACKAGE: &str = "@earendil-works/pi-coding-agent";
 const BINARY: &str = "pi";
-
-fn cli_version(binary: &Path, path: &str, prefix: &str) -> Option<String> {
-    // Inspection is synchronous and may be called from an async runtime.
-    std::thread::scope(|scope| {
-        scope
-            .spawn(|| {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .ok()?;
-                runtime.block_on(async {
-                    version::probe(
-                        tokio::process::Command::new(binary)
-                            .env_clear()
-                            .env("PATH", path),
-                        prefix,
-                    )
-                    .await
-                })
-            })
-            .join()
-            .expect("version probe panicked")
-    })
-}
-
-fn verify_staged(binary: &Path) -> io::Result<String> {
-    cli_version(binary, &std::env::var("PATH").unwrap_or_default(), "")
-        .ok_or_else(|| io::Error::other("Staged executable did not report a version"))
-}
 
 fn prerequisite(context: &DetectionContext<'_>, program: &str) -> PrerequisiteStatus {
     check_prerequisite(context, program, false)
@@ -63,7 +34,7 @@ fn check_prerequisite(
     let (label, detail, satisfied) = if program == "node" && check_version {
         let version = executable
             .as_ref()
-            .and_then(|node| cli_version(node, path?, "v"));
+            .and_then(|node| updates::cli_version(node, context.vars, "v", &[]));
         let sufficient = version
             .as_deref()
             .and_then(|v| semver::Version::parse(v).ok())
@@ -105,7 +76,10 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
 
 fn external_upgrade(source: InstallProvenance) -> Option<UpgradeCommand> {
     match source {
-        InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["update", "--self"])),
+        InstallProvenance::VendorNative => Some(UpgradeCommand::Native {
+            args: &["update", "--self"],
+            env: &[],
+        }),
         InstallProvenance::NpmGlobal => Some(UpgradeCommand::Npm {
             package: PACKAGE,
             ignore_scripts: true,
@@ -236,10 +210,13 @@ impl ClientInstaller for PiConfiguration {
                 .executable(BINARY)
                 .map_err(io::Error::other)?
                 .ok_or_else(|| io::Error::other("Pi executable unavailable"))?;
-            return command.run(method_id, operation, binary, "", &vars);
+            return command.run(method_id, operation, binary, "", &vars, PATH_VARIABLES);
         }
         self.install_with(method_id, operation, &vars, |manager, op| {
-            op.install_package(manager, BINARY, PACKAGE, BINARY, true, verify_staged)
+            op.install_package(manager, BINARY, PACKAGE, BINARY, true, |binary| {
+                updates::cli_version(binary, &vars, "", PATH_VARIABLES)
+                    .ok_or_else(|| io::Error::other("Staged executable did not report a version"))
+            })
         })
     }
 }
@@ -296,22 +273,19 @@ impl PiConfiguration {
             }
         }
         if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
-            operation.set_from_version(cli_version(
+            operation.set_from_version(updates::cli_version(
                 &operation.pontia_home().join("tools/bin").join(BINARY),
-                vars.get("PATH").map(String::as_str).unwrap_or_default(),
+                vars,
                 "",
+                PATH_VARIABLES,
             ));
         }
         operation.advance(operation.action().phase())?;
         install_package(manager, operation)?;
         operation.advance(Phase::Verifying)?;
         let binary = operation.pontia_home().join("tools/bin/pi");
-        let version = cli_version(
-            &binary,
-            vars.get("PATH").map(String::as_str).unwrap_or_default(),
-            "",
-        )
-        .ok_or_else(|| io::Error::other("Installed Pi did not report a version"))?;
+        let version = updates::cli_version(&binary, vars, "", PATH_VARIABLES)
+            .ok_or_else(|| io::Error::other("Installed Pi did not report a version"))?;
         operation.verified_version(version.clone());
         operation.log(&format!("Installed Pi {version}"))
     }
@@ -336,7 +310,10 @@ mod tests {
         fs::write(&node, "#!/bin/sh\necho v22.19.0").unwrap();
         fs::set_permissions(&node, fs::Permissions::from_mode(0o700)).unwrap();
         symlink("/bin/true", bin.join("npm")).unwrap();
-        let vars = HashMap::from([("PATH".into(), bin.display().to_string())]);
+        let vars = HashMap::from([
+            ("PATH".into(), bin.display().to_string()),
+            ("PI_CODING_AGENT_DIR".into(), "/custom/pi".into()),
+        ]);
         let installer = PiConfiguration;
         for (version, expected) in [("invalid", Status::Failed), ("1.2.3", Status::Succeeded)] {
             let home = root.path().join(version);
@@ -348,7 +325,7 @@ mod tests {
                     let command = bin.join(BINARY);
                     fs::write(
                         &command,
-                        format!("#!/bin/sh\n[ \"$1\" = --version ] && echo '{version}'"),
+                        format!("#!/bin/sh\n[ \"$PI_CODING_AGENT_DIR\" = /custom/pi ] && [ \"$1\" = --version ] && echo '{version}'"),
                     )?;
                     fs::set_permissions(&command, fs::Permissions::from_mode(0o700))
                 })

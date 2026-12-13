@@ -1,5 +1,5 @@
 use pontia_agent_control::client_contract::install::updates::{self, UpgradeCommand};
-use pontia_agent_control::client_contract::{DetectionContext, install::*, version};
+use pontia_agent_control::client_contract::{DetectionContext, install::*};
 use pontia_runtime::client_operations::{InstallOperation, Phase, ScriptSource};
 use std::{
     collections::HashMap,
@@ -9,6 +9,7 @@ use std::{
 };
 
 pub(crate) struct InstallOptions {
+    pub path_variables: &'static [&'static str],
     pub auth_var: Option<&'static str>,
     pub npm: Option<&'static str>,
     pub cask: Option<&'static str>,
@@ -23,6 +24,7 @@ pub(crate) struct InstallOptions {
 impl Default for InstallOptions {
     fn default() -> Self {
         Self {
+            path_variables: &[],
             auth_var: None,
             npm: None,
             cask: None,
@@ -71,7 +73,10 @@ impl Installer {
 
     fn upgrade_command(&self, source: InstallProvenance) -> Option<UpgradeCommand> {
         match source {
-            InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["update"])),
+            InstallProvenance::VendorNative => Some(UpgradeCommand::Native {
+                args: &["update"],
+                env: &[],
+            }),
             InstallProvenance::HomebrewCask => self.options.cask.map(UpgradeCommand::Cask),
             InstallProvenance::NpmGlobal => self.options.npm.map(|package| UpgradeCommand::Npm {
                 package,
@@ -205,7 +210,14 @@ impl Installer {
             let binary = self
                 .binary_path(&context)
                 .ok_or_else(|| io::Error::other("Client executable unavailable"))?;
-            return command.run(method_id, operation, binary, self.version_prefix, vars);
+            return command.run(
+                method_id,
+                operation,
+                binary,
+                self.version_prefix,
+                vars,
+                self.options.path_variables,
+            );
         }
         let spec = self.inspect(&context);
         let method = spec
@@ -257,18 +269,13 @@ impl Installer {
             )));
         }
         let path = discovered.unwrap_or_else(|| home.join(self.target));
-        let mut command = tokio::process::Command::new(path);
-        command.env_clear().env("HOME", home);
-        if let Some(path) = vars.get("PATH") {
-            command.env("PATH", path);
-        }
-        let version = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?
-            .block_on(version::probe(&mut command, self.version_prefix))
-            .ok_or_else(|| {
-                io::Error::other(format!("Could not verify {} --version", self.binary))
-            })?;
+        let version = updates::cli_version(
+            &path,
+            vars,
+            self.version_prefix,
+            self.options.path_variables,
+        )
+        .ok_or_else(|| io::Error::other(format!("Could not verify {} --version", self.binary)))?;
         if publish {
             let bin = operation.pontia_home().join("tools/bin");
             std::fs::create_dir_all(&bin)?;
@@ -337,17 +344,24 @@ mod tests {
             crate::test_executable::write_script(
                 &binary,
                 &format!(
-                    r#"case "$*" in
+                    r#"test "${{GROK_HOME-}}" = '{2}' || exit 1
+case "$*" in
 --version) if [ -e '{0}/updated' ]; then echo '{1}2.0.0'; else echo '{1}1.0.0'; fi ;;
 update) echo done > '{0}/updated' ;;
 *) exit 2 ;;
 esac"#,
                     root.path().display(),
-                    installer.version_prefix
+                    installer.version_prefix,
+                    if installer.key == "grok" {
+                        "/custom/grok"
+                    } else {
+                        ""
+                    }
                 ),
             )
             .unwrap();
             let vars = HashMap::from([
+                ("GROK_HOME".into(), "/custom/grok".into()),
                 ("HOME".into(), root.path().display().to_string()),
                 (
                     "PATH".into(),

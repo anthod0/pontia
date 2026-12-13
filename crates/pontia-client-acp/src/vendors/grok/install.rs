@@ -18,6 +18,7 @@ pub(super) fn installer() -> Installer {
         docs: "https://docs.x.ai/build/overview",
         latest: |context| Some(updates::npm_latest(context, "@xai-official/grok")),
         options: crate::install::InstallOptions {
+            path_variables: &["GROK_HOME"],
             auth_var: Some("XAI_API_KEY"),
             npm: Some("@xai-official/grok"),
             publish: true,
