@@ -80,7 +80,7 @@ async fn peer_delivery_wakes_the_target_and_replies_share_a_timeline_thread() {
             .unwrap()
             .iter()
             .any(|i| i.session_id == second_session
-                && i.input == format!("<source type=\"bot\" sender_bot_id=\"{a}\" sender_name=\"Bot\" message_id=\"{id}\" thread_id=\"{thread}\" hop=\"1/6\" reply=\"pontia bot peer send --reply-to {id}\" />\n\npeer content", id=first.id, thread=first.thread_id))
+                && i.input == format!("<source type=\"bot\" sender_bot_id=\"{a}\" sender_name=\"Bot\" message_id=\"{id}\" thread_id=\"{thread}\" hop=\"1/10\" reply=\"pontia bot peer send --reply-to {id}\" />\n\npeer content", id=first.id, thread=first.thread_id))
     );
     for bot in [&a, &b] {
         let timeline = serde_json::to_value(
@@ -137,7 +137,11 @@ async fn peer_hops_and_pair_reset_at_either_bot() {
     let (a, sa) = bot(&service).await;
     let (b, sb) = bot(&service).await;
     let mut message = service.peer_send(&sa, send(Some(&b), None)).await.unwrap();
-    for hop in 2..=6 {
+    for hop in 2..=10 {
+        if hop == 7 {
+            assert!(service.peer_send(&sa, send(Some(&b), None)).await.is_err());
+            service.send(&a, "reset at sender").await.unwrap();
+        }
         message = service
             .peer_send(
                 if hop % 2 == 0 { &sb } else { &sa },
@@ -147,15 +151,12 @@ async fn peer_hops_and_pair_reset_at_either_bot() {
             .unwrap();
         assert_eq!(message.hop, hop);
     }
-    assert!(service.peer_send(&sa, send(Some(&b), None)).await.is_err());
-    service.send(&a, "reset at sender").await.unwrap();
-    assert!(
-        service
-            .peer_send(&sa, send(None, Some(&message.id)))
-            .await
-            .is_err()
-    );
-    for _ in 0..6 {
+    assert!(matches!(
+        service.peer_send(&sa, send(None, Some(&message.id))).await,
+        Err(Error::StateConflict(reason)) if reason == "Peer thread reached 10 hops"
+    ));
+    // Four replies already count toward the six-message pair quota.
+    for _ in 0..2 {
         service.peer_send(&sb, send(Some(&a), None)).await.unwrap();
     }
     assert!(service.peer_send(&sa, send(Some(&b), None)).await.is_err());
@@ -335,7 +336,17 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
             .is_err()
     );
     let mut previous = first;
-    for hop in 2..=6 {
+    for hop in 2..=10 {
+        if hop == 7 {
+            messages
+                .append(
+                    &bot_id,
+                    MessageKind::UserInput,
+                    "new input resets the pair quota",
+                )
+                .await
+                .unwrap();
+        }
         let (caller, target) = if hop % 2 == 0 {
             (&topic_session, None)
         } else {
@@ -376,7 +387,7 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
         .filter(|entry| entry["kind"] == "peer_message")
         .map(|entry| entry["id"].clone())
         .collect();
-    assert_eq!(peer_ids.len(), 6);
+    assert_eq!(peer_ids.len(), 10);
     let latest = service
         .topic_messages_page(&bot_id, &topics[0], None, None, 2)
         .await
@@ -386,7 +397,7 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
         .await
         .unwrap();
     let older = serde_json::to_value(older).unwrap();
-    assert_eq!(older["entries"][0]["id"], peer_ids[2]);
+    assert_eq!(older["entries"][0]["id"], peer_ids[6]);
     assert_eq!(older["entries"][0]["to_topic_title"], "Design");
     assert_eq!(older["entries"][1]["from_topic_title"], "Design");
     let anchor = peer_ids[1].as_str();
@@ -441,20 +452,12 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
         cursor = page.next_before;
     }
     assert!(cursor.is_none());
-    messages
-        .append(
-            &bot_id,
-            MessageKind::UserInput,
-            "new input resets the pair quota",
-        )
-        .await
-        .unwrap();
-    assert!(
+    assert!(matches!(
         service
             .topic_send(&main, send(Some(&topics[0]), Some(&previous.id)))
-            .await
-            .is_err()
-    );
+            .await,
+        Err(Error::StateConflict(reason)) if reason == "Peer thread reached 10 hops"
+    ));
     let chat_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM bot_messages WHERE content='internal coordination'",
     )

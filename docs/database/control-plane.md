@@ -73,7 +73,7 @@ CREATE TABLE bot_peer_messages (
     from_topic_id TEXT,
     to_topic_id TEXT,
     content TEXT NOT NULL,
-    hop INTEGER NOT NULL CHECK (typeof(hop) = 'integer' AND hop BETWEEN 1 AND 6),
+    hop INTEGER NOT NULL CHECK (typeof(hop) = 'integer' AND hop BETWEEN 1 AND 10),
     delivery_status TEXT NOT NULL DEFAULT 'pending'
         CHECK (delivery_status IN ('pending', 'accepted', 'queued', 'failed', 'unknown')),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

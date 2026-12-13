@@ -90,6 +90,20 @@ async fn endpoint_upgrade_preserves_existing_threads_and_rejects_swapped_topic_o
         .execute(&db)
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0124_peer_hop_limit.sql"))
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE bot_peer_messages SET hop=10 WHERE id='r'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(
+        sqlx::query("UPDATE bot_peer_messages SET hop=11 WHERE id='r'")
+            .execute(&db)
+            .await
+            .is_err()
+    );
     let reply: (String, String, String, String) = sqlx::query_as(
         "SELECT thread_id,reply_to_id,from_topic_id,failure FROM bot_peer_messages WHERE id='r'",
     )

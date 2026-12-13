@@ -6,7 +6,7 @@ use sqlx::{Executor, FromRow, Sqlite};
 use super::{ConversationService, ConversationUpdate, WorkStatus};
 use crate::{delivery::BotInputDelivery, records::Bot};
 
-const MAX_HOPS: i64 = 6;
+const MAX_HOPS: i64 = 10;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -253,7 +253,9 @@ impl ConversationService {
             return Err(Error::NotFound(format!("Bot {target} not found")));
         }
         if hop > MAX_HOPS {
-            return Err(Error::StateConflict("Peer thread reached six hops".into()));
+            return Err(Error::StateConflict(format!(
+                "Peer thread reached {MAX_HOPS} hops"
+            )));
         }
         // The user message ID distinguishes resets even when consecutive inserts share a timestamp.
         let last_user: Option<String> = sqlx::query_scalar(

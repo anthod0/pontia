@@ -38,7 +38,7 @@ const peer = src("bot", {
   sender_topic_id: "top_01JF9MCIWATCH",
   message_id: "pmsg_01JFC2B9M1RA",
   thread_id: "thr_01JFC0ZQ4P2C",
-  hop: "1/6",
+  hop: "1/10",
   reply: "pontia bot topic send --topic-id top_01JF9MCIWATCH --reply-to pmsg_01JFC2B9M1RA",
 });
 
@@ -54,7 +54,7 @@ test.each([
   ["bot peer from a Topic", peer, "Scout Prime"],
   [
     "bot peer from Main",
-    src("bot", { sender_bot_id: "bot_01JF9P2LEDGER", sender_name: "Ledger", hop: "2/6" }),
+    src("bot", { sender_bot_id: "bot_01JF9P2LEDGER", sender_name: "Ledger", hop: "2/10" }),
     "Ledger",
   ],
   ["unknown Bot without name", src("bot", { sender_bot_id: "missing" }), "Bot"],
