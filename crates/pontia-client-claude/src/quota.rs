@@ -40,7 +40,9 @@ impl ClientQuota for crate::Adapter {
                 .output();
             Ok(match tokio::time::timeout(FETCH_TIMEOUT, command).await {
                 Ok(Ok(out)) if out.status.success() => parse(key, &out.stdout),
-                Err(_) => transient("Claude Code usage query timed out"),
+                Err(_) => QuotaFetchOutcome::Timeout {
+                    detail: "Claude Code usage query timed out".into(),
+                },
                 _ => transient("Claude Code usage host failed"),
             })
         })
@@ -59,6 +61,7 @@ fn snapshot(key: &str, state: ClientQuotaState) -> ClientQuotaSnapshot {
         client_type: crate::spec::SPEC.client_type.into(),
         client_key: key.into(),
         state,
+        error_code: state.error_code(),
         plan: None,
         usage_allowed: None,
         windows: Vec::new(),

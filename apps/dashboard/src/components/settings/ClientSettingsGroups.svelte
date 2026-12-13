@@ -47,23 +47,8 @@
     })
     return () => lifetime.abort()
   })
-  const quotaSupported = $derived(
-    (['codex', 'claude-agent'].includes(client.client_type) && client.client_key === 'default') ||
-    (client.client_type === 'acp' && ['antigravity', 'kiro', 'grok'].includes(client.client_key))
-  )
-  const editableModel = $derived(client.client_type === 'acp'
-    ? ['kiro', 'antigravity', 'grok'].includes(client.client_key)
-    : client.client_key === 'default' && ['codex', 'pi', 'claude-agent', 'opencode'].includes(client.client_type))
   const accountReady = $derived(!client.auth_supported || auth !== undefined)
   const signedOut = $derived(auth?.state === 'unauthenticated' || auth?.state === 'expired')
-  const apiKeyAccount = $derived(auth?.method_id === 'api_key' || auth?.method_id === 'env_api_key')
-  const subscriptionAccount = $derived(
-    auth?.state === 'authenticated' &&
-    (!!auth.account?.plan ||
-      auth.method_id === 'chatgpt_device_code' ||
-      auth.method_id === 'grok_device_auth' ||
-      client.client_key === 'antigravity')
-  )
   let upgradeOpen = $state(false)
 
   const upgradeMethod = $derived(preferredInstallMethod(client))
@@ -135,7 +120,7 @@
           />
         </Item.Actions>
       </Item.Root>
-      {#if detected && client.enabled && editableModel}
+      {#if detected && client.enabled && client.default_model_editable}
         <Item.Separator class={separator} />
         {#key client.id}
           <ClientDefaultModel {client} {mobile} />
@@ -312,9 +297,9 @@
     </Item.Group>
   </section>
 
-  {#if cache && detected && quotaSupported && accountReady && !signedOut && !apiKeyAccount}
+  {#if cache && detected && client.quota_supported && accountReady && !signedOut && auth?.subscription_account !== false}
     {#key `${settings.detailRevision(client)}:${accountRevision}`}
-      <AgentClientUsage {cache} {client} {mobile} showSkeleton={subscriptionAccount} />
+      <AgentClientUsage {cache} {client} {mobile} showSkeleton={auth?.state === 'authenticated' && auth.subscription_account === true} />
     {/key}
   {/if}
 

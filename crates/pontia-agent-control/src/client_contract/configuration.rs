@@ -67,6 +67,10 @@ pub trait ClientConfiguration: Send + Sync {
         Box::pin(async { Ok(Default::default()) })
     }
 
+    fn supports_default_model(&self, _key: &str) -> bool {
+        false
+    }
+
     fn set_default_model<'a>(
         &'a self,
         _: &'a str,

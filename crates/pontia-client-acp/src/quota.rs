@@ -56,8 +56,15 @@ pub(crate) async fn query_account(
     unsupported: fn(&agent_client_protocol::Error) -> bool,
     parse: fn(Value) -> QuotaFetchOutcome,
 ) -> QuotaFetchOutcome {
-    let result =
-        crate::stdio::run_command(command, timeout, timeout_message, |streams| async move {
+    let result = crate::stdio::run_command(
+        command,
+        timeout,
+        || {
+            Ok(QuotaFetchOutcome::Timeout {
+                detail: timeout_message.into(),
+            })
+        },
+        |streams| async move {
             Client
                 .v1()
                 .connect_with(streams, async |connection: ConnectionTo<Agent>| {
@@ -84,8 +91,9 @@ pub(crate) async fn query_account(
                     Ok(Ok(outcome))
                 })
                 .await
-        })
-        .await;
+        },
+    )
+    .await;
     match result {
         Ok(outcome) => outcome,
         Err(pontia_core::Error::Unavailable(detail)) => {
@@ -115,6 +123,7 @@ pub(crate) fn snapshot(
         client_type: "acp".into(),
         client_key: key.into(),
         state,
+        error_code: state.error_code(),
         plan: plan.map(|plan| QuotaPlanInfo {
             plan: Some(plan),
             account_label: None,

@@ -107,9 +107,11 @@ fn parse_status(stdout: &[u8]) -> ClientAuthStatus {
         Some(false) => status(AuthState::Unauthenticated),
         Some(true) => {
             let mut status = status(AuthState::Authenticated);
+            let plan = text(&value, &["subscriptionType", "subscription"]);
+            status.subscription_account = plan.as_ref().map(|_| true);
             status.account = Some(AuthAccountInfo {
                 label: text(&value, &["email", "orgName", "org", "authMethod"]),
-                plan: text(&value, &["subscriptionType", "subscription"]),
+                plan,
                 provider: text(&value, &["apiProvider", "provider", "authMethod"]),
                 workspace: text(&value, &["orgName", "org"]),
                 expires_at: None,

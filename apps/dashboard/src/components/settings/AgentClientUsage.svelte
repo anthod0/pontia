@@ -19,8 +19,8 @@
   let failed = $state(false)
   let manual = $state(false)
   const errorDescription = $derived.by(() => {
-    if (quota?.state === 'rate_limited') return 'clients.usage.rateLimited'
-    if (/timed?\s*out|timeout/i.test(quota?.detail ?? '')) return 'clients.usage.timeout'
+    if (quota?.error_code === 'rate_limited') return 'clients.usage.rateLimited'
+    if (quota?.error_code === 'timeout') return 'clients.usage.timeout'
     return 'clients.usage.errorDetail'
   })
   let controller: AbortController

@@ -75,6 +75,7 @@ pub(crate) fn status(output: &Output) -> ClientAuthStatus {
         let text = |field: &str| account[field].as_str().map(str::to_owned);
         let plan = text("accountType");
         status.state = AuthState::Authenticated;
+        status.subscription_account = plan.as_ref().map(|_| true);
         status.method_id = Some(
             if plan.as_deref() == Some("IamIdentityCenter") {
                 PRO

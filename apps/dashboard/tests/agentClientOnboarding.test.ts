@@ -48,6 +48,8 @@ function client(id: string, overrides: Partial<AgentClientView> = {}): AgentClie
       },
     },
     auth_supported: true,
+    quota_supported: false,
+    default_model_editable: true,
     version: "1.0.0",
     upgrade: {
       supported: false,

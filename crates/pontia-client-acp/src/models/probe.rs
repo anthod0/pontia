@@ -25,7 +25,7 @@ pub(crate) async fn list(config: &AcpLaunch, cwd: &Path) -> Result<AgentClientMo
     crate::stdio::run_command(
         command,
         Duration::from_secs(30),
-        "ACP model listing timed out",
+        || Err(Error::Unavailable("ACP model listing timed out".into())),
         |streams| async move {
             agent_client_protocol::Client
                 .v1()

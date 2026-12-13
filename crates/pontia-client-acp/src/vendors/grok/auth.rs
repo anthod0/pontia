@@ -61,6 +61,7 @@ pub(crate) fn status(vars: &HashMap<String, String>) -> ClientAuthStatus {
                         AuthState::Authenticated
                     };
                     status.method_id = Some(DEVICE_AUTH.into());
+                    status.subscription_account = Some(true);
                     status.account = Some(AuthAccountInfo {
                         label: text("email"),
                         plan: text("auth_mode"),
@@ -79,6 +80,7 @@ pub(crate) fn status(vars: &HashMap<String, String>) -> ClientAuthStatus {
     if vars.get("XAI_API_KEY").is_some_and(|key| !key.is_empty()) {
         status.state = AuthState::Authenticated;
         status.method_id = Some("env_api_key".into());
+        status.subscription_account = Some(false);
         status.account = Some(AuthAccountInfo {
             label: Some("XAI_API_KEY".into()),
             provider: Some("xai".into()),

@@ -48,7 +48,11 @@ pub(crate) async fn query(mut agy: Command, timeout: Duration) -> QuotaFetchOutc
     let output = match tokio::time::timeout(timeout, output).await {
         Ok(Ok(output)) => output,
         Ok(Err(_)) => return transient("Could not execute Antigravity usage"),
-        Err(_) => return transient("Antigravity usage timed out"),
+        Err(_) => {
+            return QuotaFetchOutcome::Timeout {
+                detail: "Antigravity usage timed out".into(),
+            };
+        }
     };
     let (state, windows) = match serde_json::from_slice::<Usage>(&output.stdout) {
         Ok(usage) if output.status.success() => {
@@ -81,6 +85,7 @@ pub(crate) async fn query(mut agy: Command, timeout: Duration) -> QuotaFetchOutc
         client_type: "acp".into(),
         client_key: "antigravity".into(),
         state,
+        error_code: state.error_code(),
         plan: None,
         usage_allowed: None,
         windows,

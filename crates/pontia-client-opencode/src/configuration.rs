@@ -36,6 +36,10 @@ macro_rules! configuration {
                 true
             }
 
+            fn supports_default_model(&self, key: &str) -> bool {
+                key == "default"
+            }
+
             fn set_default_model<'a>(
                 &'a self,
                 _: &'a str,

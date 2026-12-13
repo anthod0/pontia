@@ -149,6 +149,7 @@ async fn plain_acp_has_no_native_management_operations() {
         matches!(quota.fetch(key,&context).await.unwrap(),QuotaFetchOutcome::Resolved(snapshot) if snapshot.state==ClientQuotaState::Unsupported)
     );
     let config = entry.configuration.unwrap();
+    assert!(!config.supports_default_model(key));
     assert!(config.probe_version(key, &context).await.unwrap().is_none());
     config.trust_directory(key, root.path()).await.unwrap();
     assert!(

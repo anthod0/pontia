@@ -163,6 +163,7 @@ fn account_responses_map_to_status() {
         "type":"chatgpt","email":"user@example.com","planType":"plus","workspaceName":"Personal"
     },"requiresOpenaiAuth":true}));
     assert_eq!(chatgpt.state, AuthState::Authenticated);
+    assert_eq!(chatgpt.subscription_account, Some(true));
     assert_eq!(chatgpt.method_id.as_deref(), Some(DEVICE_CODE));
     assert_eq!(
         chatgpt.account,
@@ -175,6 +176,7 @@ fn account_responses_map_to_status() {
         })
     );
     let api_key = status_from_account(&json!({"account":{"type":"apiKey"}}));
+    assert_eq!(api_key.subscription_account, Some(false));
     assert_eq!(api_key.method_id.as_deref(), Some("api_key"));
     assert_eq!(api_key.account.unwrap().label.as_deref(), Some("API Key"));
     let bedrock = status_from_account(&json!({"account":{"type":"amazonBedrock"}}));

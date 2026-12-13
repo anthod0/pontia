@@ -409,6 +409,7 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
 async fn json_clients_update_only_their_user_settings() {
     let root = tempfile::tempdir().unwrap();
     let vars = std::collections::HashMap::from([
+        ("HOME".into(), root.path().display().to_string()),
         (
             "CLAUDE_CONFIG_DIR".into(),
             root.path().join("claude").display().to_string(),
@@ -444,6 +445,7 @@ async fn json_clients_update_only_their_user_settings() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, r#"{"keep":true,"model":"old"}"#).unwrap();
         let config = client.configuration.unwrap();
+        assert!(config.supports_default_model("default"));
         if relative.starts_with("claude") {
             config
                 .set_default_model("default", &model, Some("xhigh"), context)

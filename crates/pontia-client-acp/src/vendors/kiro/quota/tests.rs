@@ -123,9 +123,7 @@ async fn hung_peer_is_reaped_on_timeout() {
         .current_dir(root.path())
         .args(["-c", "echo $$ > pid; exec sleep 60"]);
     let result = query(command, Duration::from_millis(300)).await;
-    assert!(
-        matches!(result, QuotaFetchOutcome::TransientError{detail} if detail.contains("timed out"))
-    );
+    assert!(matches!(result, QuotaFetchOutcome::Timeout { .. }));
     let pid = std::fs::read_to_string(pid).unwrap();
     assert!(
         !std::process::Command::new("kill")

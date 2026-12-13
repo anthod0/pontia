@@ -54,6 +54,8 @@ const peer = (key: string): AgentClientView => ({
   setup: { status: "not_required" },
   setup_command: null,
   auth_supported: false,
+  quota_supported: false,
+  default_model_editable: false,
   version: null,
   upgrade: {
     supported: false,
@@ -75,7 +77,12 @@ const peer = (key: string): AgentClientView => ({
   updated_at: null,
 });
 
-const pi = { ...peer("pi"), client_type: "pi", client_key: "default" };
+const pi = {
+  ...peer("pi"),
+  default_model_editable: true,
+  client_type: "pi",
+  client_key: "default",
+};
 function trackClientDependencies() {
   const keys = [["agent-clients"], ["bot-clients"], [testDevice.id, "session-creation-options"]];
   for (const key of keys) testDevice.queryClient.setQueryData(key, []);
@@ -226,6 +233,7 @@ const kiroIamLogin = {
 const kiroClient = (): AgentClientView => ({
   ...peer("kiro"),
   name: "Kiro",
+  quota_supported: true,
   auth_supported: true,
   detection: { status: "detected", detail: "/usr/bin/kiro-cli" },
 });
@@ -966,9 +974,13 @@ const quotaClient = {
   id: "codex",
   name: "Codex",
   client_type: "codex",
+  quota_supported: true,
   auth_supported: true,
 };
-const quotaAccount = clientAuth("authenticated", { account: { plan: "Plus" } });
+const quotaAccount = clientAuth("authenticated", {
+  subscription_account: true,
+  account: { plan: "Plus" },
+});
 const weeklyQuota = {
   client_type: quotaClient.client_type,
   client_key: quotaClient.client_key,
@@ -988,10 +1000,63 @@ const weeklyQuota = {
   checked_at: "2026-12-06T12:00:00Z",
 };
 
-test("Grok device login loads subscription usage without a cached plan", async () => {
-  api.listAgentClients.mockResolvedValue([{ ...peer("grok"), auth_supported: true }]);
+test("a new client can declare quota and default model editing without a known login method", async () => {
+  api.listAgentClients.mockResolvedValue([
+    {
+      ...peer("custom"),
+      auth_supported: true,
+      quota_supported: true,
+      default_model_editable: true,
+    },
+  ]);
   api.getAgentClientAuth.mockResolvedValue(
-    clientAuth("authenticated", { method_id: "grok_device_auth" }),
+    clientAuth("authenticated", { subscription_account: true }),
+  );
+  const pending = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientQuota.mockReturnValue(pending.promise);
+  render(AgentClientsPage);
+  expect(await screen.findByRole("status", { name: "Getting plan usage…" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Default model" })).toBeVisible();
+  pending.resolve(weeklyQuota);
+  await screen.findByRole("progressbar");
+});
+
+test("disabled capabilities hide controls even for a known client", async () => {
+  api.listAgentClients.mockResolvedValue([
+    { ...quotaClient, quota_supported: false, default_model_editable: false },
+  ]);
+  api.getAgentClientAuth.mockResolvedValue(quotaAccount);
+  render(AgentClientsPage);
+  await screen.findByText(/Signed in.*Plus/i);
+  expect(api.getAgentClientQuota).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Default model" })).toBeNull();
+});
+
+test.each([
+  ["timeout", "服务没有响应", "Codex timed out"],
+  ["unavailable", "request timed out", "Codex returned an error"],
+  ["rate_limited", "timeout", "Codex received too many requests"],
+])(
+  "quota errors use the %s code independently of the diagnostic",
+  async (error_code, detail, expected) => {
+    api.listAgentClients.mockResolvedValue([quotaClient]);
+    api.getAgentClientAuth.mockResolvedValue(quotaAccount);
+    api.getAgentClientQuota.mockResolvedValue({
+      state: error_code === "rate_limited" ? "rate_limited" : "unavailable",
+      error_code,
+      detail,
+    });
+    render(AgentClientsPage);
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+  },
+);
+
+test("Grok device login loads subscription usage without a cached plan", async () => {
+  api.listAgentClients.mockResolvedValue([
+    { ...peer("grok"), quota_supported: true, auth_supported: true },
+  ]);
+  api.getAgentClientAuth.mockResolvedValue(
+    clientAuth("authenticated", { subscription_account: true, method_id: "grok_device_auth" }),
   );
   const pending = Promise.withResolvers<typeof weeklyQuota>();
   api.getAgentClientQuota.mockReturnValue(pending.promise);
@@ -1002,9 +1067,12 @@ test("Grok device login loads subscription usage without a cached plan", async (
 });
 
 test("Grok environment API key skips subscription usage", async () => {
-  api.listAgentClients.mockResolvedValue([{ ...peer("grok"), auth_supported: true }]);
+  api.listAgentClients.mockResolvedValue([
+    { ...peer("grok"), quota_supported: true, auth_supported: true },
+  ]);
   api.getAgentClientAuth.mockResolvedValue(
     clientAuth("authenticated", {
+      subscription_account: false,
       method_id: "env_api_key",
       account: { label: "XAI_API_KEY" },
     }),

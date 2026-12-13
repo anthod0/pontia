@@ -93,6 +93,12 @@ impl ClientConfiguration for AcpConfiguration {
         })
     }
 
+    fn supports_default_model(&self, key: &str) -> bool {
+        self.agents
+            .registered(key)
+            .is_some_and(|agent| agent.vendor.write_settings.is_some())
+    }
+
     fn set_default_model<'a>(
         &'a self,
         key: &'a str,
