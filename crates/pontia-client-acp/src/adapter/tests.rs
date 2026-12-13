@@ -32,6 +32,34 @@ fn previous_boot() -> ProcessFingerprint {
 }
 
 #[tokio::test]
+async fn execution_details_use_the_registered_client() -> pontia_core::Result<()> {
+    let db = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .unwrap();
+    pontia_storage_sqlite::run_migrations(&db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO sessions(session_id, client_type, state, metadata)
+         VALUES ('s', 'acp', 'idle', ?)",
+    )
+    .bind(serde_json::json!({"acp_agent_id": "removed-agent", "model": "m"}).to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let queries = pontia_agent_control::ControlQueryService::new(db);
+    let details = queries.session_execution_details("s").await?.unwrap();
+    assert_eq!(details.client_key, None);
+
+    let mut clients = ClientRegistry::default();
+    clients.register(registration());
+    let queries = queries.with_clients(clients);
+    let details = queries.session_execution_details("s").await?.unwrap();
+    assert_eq!(details.client_key.as_deref(), Some("removed-agent"));
+    assert_eq!(details.model.as_deref(), Some("m"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn idle_exit_retires_a_relay_from_a_previous_boot() {
     let root = tempfile::tempdir().unwrap();
     let app = offline_session(root.path(), Some(&previous_boot())).await;

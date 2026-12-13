@@ -112,6 +112,10 @@ pub trait ClientConfiguration: Send + Sync {
     fn keys(&self) -> Vec<String>;
     /// Display name and stable CLI selector, owned by the integration.
     fn presentation(&self, key: &str, effective: &Value) -> (String, String);
+    /// Read the key recorded on a Session without validating the current configuration.
+    fn session_client_key<'a>(&self, _metadata: &'a Value) -> Option<&'a str> {
+        None
+    }
     fn key(&self, metadata: &Value) -> Result<String>;
     fn resolve(&self, key: &str) -> Result<Value>;
 }
