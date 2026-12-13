@@ -8,8 +8,8 @@ Pontia（桥）在你的本机常驻运行一个或多个 Bot，让你从电脑�
 🌐 [主页](https://pontia.dev/zh) · 🖥️ [控制台](https://app.pontia.dev) · 📖 [文档](https://pontia.dev/zh/docs) · 🌍 [English](README.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-dark-4751a33b9b34.png">
-  <img src="https://files.pontia.dev/cloud/hero-window-light-8788f35a3a21.png" alt="Juniper 汇报野外指南的发布进展，右侧待办面板列出两个待确认的问题">
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/hero-window-zh-dark-85548a999d4f.png">
+  <img src="https://files.pontia.dev/cloud/hero-window-zh-light-04cd73138d68.png" alt="小柏汇报野外指南的发布进展，右侧待办面板列出两个待确认的问题">
 </picture>
 
 ## 复用现有订阅
@@ -67,8 +67,8 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 在共享频道里提及机器人，就能给它分配任务并查看回复。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-team-dark-6299c6dac162.png">
-  <img src="https://files.pontia.dev/cloud/readme-team-light-bb8520a7a097.png" width="100%" alt="机器人在野外指南频道中发回修订后的路线说明">
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-team-zh-dark-37f1ebc67e0c.png">
+  <img src="https://files.pontia.dev/cloud/readme-team-zh-light-5b78a8130872.png" width="100%" alt="机器人在野外指南频道中发回修订后的路线说明">
 </picture>
 
 ### 话题与工作流
@@ -76,8 +76,8 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 在独立话题中讨论任务，同时在对话旁查看工作流各阶段的进度。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-workflow-dark-687186015ec6.png">
-  <img src="https://files.pontia.dev/cloud/readme-workflow-light-999d9c01d8c7.png" width="100%" alt="离线地图的两项任务正在并行执行，路线测试将在两项任务完成后开始">
+  <source media="(prefers-color-scheme: dark)" srcset="https://files.pontia.dev/cloud/readme-workflow-zh-dark-719eb5e3df82.png">
+  <img src="https://files.pontia.dev/cloud/readme-workflow-zh-light-b697aadc02ae.png" width="100%" alt="离线地图的两项任务正在并行执行，路线测试将在两项任务完成后开始">
 </picture>
 
 ## 文档
