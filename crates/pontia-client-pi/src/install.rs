@@ -3,7 +3,7 @@ use pontia_agent_control::client_contract::install::updates::{self, UpgradeComma
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
-        AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
+        AuthGuidance, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
         PrerequisiteStatus, managed_writability,
     },
     version,
@@ -152,25 +152,6 @@ impl PiConfiguration {
                 .into_iter()
                 .collect()
         };
-        let keys = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
-        let directory = context
-            .vars
-            .get("PI_CODING_AGENT_DIR")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                context
-                    .vars
-                    .get("HOME")
-                    .map(|h| Path::new(h).join(".pi/agent"))
-            });
-        let configured = keys
-            .iter()
-            .any(|key| context.vars.get(*key).is_some_and(|s| !s.is_empty()))
-            || directory
-                .filter(|d| d.is_absolute())
-                .and_then(|d| d.join("auth.json").metadata().ok())
-                .is_some_and(|m| m.is_file() && m.len() > 0);
         let login_binary = match provenance {
             InstallProvenance::NotInstalled | InstallProvenance::PontiaManaged => {
                 let path = context.pontia_home.join("tools/bin/pi");
@@ -182,14 +163,9 @@ impl PiConfiguration {
             provenance,
             methods,
             auth: AuthGuidance {
-                status: if configured {
-                    AuthStatus::Configured
-                } else {
-                    AuthStatus::Unknown
-                },
                 login_command: Some(login_binary),
                 headless_login_command: None,
-                env_vars: keys.into_iter().map(String::from).collect(),
+                env_vars: vec!["ANTHROPIC_API_KEY".into(), "OPENAI_API_KEY".into()],
                 docs_url: Some("https://pi.dev/docs/latest/quickstart".into()),
             },
         }

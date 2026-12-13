@@ -384,7 +384,6 @@ export interface AgentClientInstallMethod {
 }
 
 export interface AgentClientAuthGuidance {
-  status: "configured" | "not_configured" | "unknown";
   login_command: string | null;
   headless_login_command: string | null;
   env_vars: string[];

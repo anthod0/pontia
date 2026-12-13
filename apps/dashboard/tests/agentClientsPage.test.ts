@@ -115,40 +115,50 @@ test("a client shows its settings without a configuration editor or internal rec
   expect(screen.queryByText("opaque-pi")).toBeNull();
 });
 
-test("status-only authentication keeps the terminal login command available", async () => {
-  api.listAgentClients.mockResolvedValue([
-    {
-      ...pi,
-      auth_supported: true,
-      detection: { status: "detected", detail: "/usr/bin/pi" },
-      install: {
-        supported: true,
-        provenance: "vendor_native",
-        available_actions: [],
-        methods: [],
-        auth: {
-          status: "not_configured",
-          login_command: "pi auth login openai",
-          headless_login_command: null,
-          env_vars: [],
-          docs_url: null,
+test.each(["authenticated", "unauthenticated"] as const)(
+  "status-only authentication shows terminal guidance according to live state (%s)",
+  async (state) => {
+    api.listAgentClients.mockResolvedValue([
+      {
+        ...pi,
+        auth_supported: true,
+        detection: { status: "detected", detail: "/usr/bin/pi" },
+        install: {
+          supported: true,
+          provenance: "vendor_native",
+          available_actions: [],
+          methods: [],
+          auth: {
+            login_command: "pi auth login openai",
+            headless_login_command: null,
+            env_vars: ["OPENAI_API_KEY"],
+            docs_url: "https://example.com/auth",
+          },
         },
       },
-    },
-  ]);
-  api.getAgentClientAuth.mockResolvedValue({
-    state: "unauthenticated",
-    checked_at: "2026-11-26T00:00:00.000Z",
-    methods: [],
-    supports_logout: false,
-  });
-  render(AgentClientsPage);
-  expect(await screen.findByText("pi auth login openai")).toBeVisible();
-  expect(api.getAgentClientAuth).toHaveBeenCalledWith(
-    expect.objectContaining({ client_type: "pi", client_key: "default" }),
-    expect.objectContaining({ signal: expect.any(AbortSignal) }),
-  );
-});
+    ]);
+    api.getAgentClientAuth.mockResolvedValue(
+      clientAuth(state, { methods: [], account: { label: "Pi account" } }),
+    );
+    render(AgentClientsPage);
+    if (state === "authenticated") {
+      expect(await screen.findByText("Signed in · Pi account")).toBeVisible();
+      expect(screen.queryByText("pi auth login openai")).toBeNull();
+      expect(screen.queryByText(/OPENAI_API_KEY/)).toBeNull();
+    } else {
+      expect(await screen.findByText("pi auth login openai")).toBeVisible();
+      expect(screen.getByText(/OPENAI_API_KEY/)).toBeVisible();
+    }
+    expect(screen.getByRole("link", { name: "Sign-in docs" })).toHaveAttribute(
+      "href",
+      "https://example.com/auth",
+    );
+    expect(api.getAgentClientAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ client_type: "pi", client_key: "default" }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  },
+);
 
 const loginMethod = {
   id: "chatgpt",
@@ -647,7 +657,6 @@ test("an available installer is confirmed and starts with automatic setup and en
       available_actions: ["install"],
       methods: [method],
       auth: {
-        status: "not_configured",
         login_command: "kiro-cli login",
         headless_login_command: null,
         env_vars: [],

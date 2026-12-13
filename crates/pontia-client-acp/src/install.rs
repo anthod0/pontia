@@ -14,7 +14,6 @@ pub(crate) struct InstallOptions {
     pub cask: Option<&'static str>,
     pub publish: bool,
     pub native: fn(&Path, &Path) -> bool,
-    pub credentials: fn(&DetectionContext<'_>) -> bool,
     pub legacy_cask: fn(&DetectionContext<'_>, &Path) -> bool,
     pub prerequisites: fn(&DetectionContext<'_>, &mut Vec<PrerequisiteStatus>),
     pub check_install: fn(InstallProvenance) -> io::Result<()>,
@@ -28,7 +27,6 @@ impl Default for InstallOptions {
             cask: None,
             publish: false,
             native: |_, _| false,
-            credentials: |_| false,
             legacy_cask: |_, _| false,
             prerequisites: |_, _| {},
             check_install: |_| Ok(()),
@@ -121,11 +119,6 @@ impl ClientInstaller for Installer {
             prerequisite(context, "curl or wget", &["curl", "wget"]),
         ];
         (self.options.prerequisites)(context, &mut prerequisites);
-        let auth_var = self.options.auth_var;
-        let configured = auth_var
-            .and_then(|key| context.vars.get(key))
-            .is_some_and(|v| !v.is_empty())
-            || (self.options.credentials)(context);
         let provenance = self.provenance(context);
         let methods = if provenance == InstallProvenance::NotInstalled {
             vec![InstallMethod {
@@ -150,14 +143,14 @@ impl ClientInstaller for Installer {
             provenance,
             methods,
             auth: AuthGuidance {
-                status: if configured {
-                    AuthStatus::Configured
-                } else {
-                    AuthStatus::Unknown
-                },
                 login_command: Some(self.login.into()),
                 headless_login_command: Some(self.headless.into()),
-                env_vars: auth_var.into_iter().map(String::from).collect(),
+                env_vars: self
+                    .options
+                    .auth_var
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
                 docs_url: Some(self.docs.into()),
             },
         }

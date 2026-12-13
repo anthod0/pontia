@@ -1,10 +1,6 @@
 use pontia_agent_control::client_contract::{DetectionContext, install::*, version};
 use pontia_runtime::client_operations::{InstallOperation, Phase, ScriptSource};
-use std::{
-    collections::HashMap,
-    io,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashMap, io, path::Path};
 
 pub struct ClaudeInstaller;
 
@@ -59,25 +55,6 @@ impl ClientInstaller for ClaudeInstaller {
             .get("PONTIA_CLAUDE_NODE_PATH")
             .map(String::as_str)
             .unwrap_or("node");
-        let config = context
-            .vars
-            .get("CLAUDE_CONFIG_DIR")
-            .map(PathBuf::from)
-            .or_else(|| {
-                context
-                    .vars
-                    .get("HOME")
-                    .map(|h| Path::new(h).join(".claude"))
-            });
-        let configured = context
-            .vars
-            .get("ANTHROPIC_API_KEY")
-            .is_some_and(|v| !v.is_empty())
-            || config.is_some_and(|p| {
-                p.join(".credentials.json")
-                    .metadata()
-                    .is_ok_and(|m| m.is_file() && m.len() > 0)
-            });
         InstallSpec {
             provenance: self.provenance(context),
             methods: vec![InstallMethod {
@@ -104,11 +81,6 @@ impl ClientInstaller for ClaudeInstaller {
                 ],
             }],
             auth: AuthGuidance {
-                status: if configured {
-                    AuthStatus::Configured
-                } else {
-                    AuthStatus::Unknown
-                },
                 login_command: Some("claude auth login".into()),
                 headless_login_command: None,
                 env_vars: vec!["ANTHROPIC_API_KEY".into()],

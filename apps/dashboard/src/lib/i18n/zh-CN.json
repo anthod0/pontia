@@ -480,7 +480,6 @@
   "clients.account.copyCommand": "复制登录命令",
   "clients.account.env": "也可以在 Pontia 服务环境中设置 {vars}。",
   "clients.account.docs": "登录文档",
-  "clients.account.configured": "已检测到登录凭据",
   "clients.account.unknown": "无法判断登录状态",
   "clients.account.signIn": "登录",
   "clients.account.signingIn": "正在登录…",

@@ -107,8 +107,6 @@
         {$t('clients.account.authenticated', { account: auth.account?.label ?? auth.account?.plan ?? client.name })}
       {:else if auth?.state === 'unauthenticated' || auth?.state === 'expired'}
         <span class="text-warning">{$t('clients.account.notSignedIn')}</span>
-      {:else if guidance?.status === 'configured'}
-        {$t('clients.account.configured')}
       {:else if command}
         {$t('clients.account.terminal')}
       {:else if auth?.detail}
@@ -120,7 +118,7 @@
     {#if error && client.auth_supported}
       <Button variant="ghost" size="sm" onclick={refresh}>{$t('common.retry')}</Button>
     {/if}
-    {#if (!client.auth_supported || auth?.methods.length === 0) && guidance?.status !== 'configured' && command}
+    {#if (!client.auth_supported || auth?.methods.length === 0) && auth?.state !== 'authenticated' && command}
       <div class="mt-1 flex min-w-0 items-center gap-1 rounded-item bg-muted px-2 py-1">
         <code class="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={command}>{command}</code>
         <Button variant="ghost" size="icon-sm" class="-my-1 -mr-1" aria-label={$t(copyFeedback.confirmed ? 'common.copied' : 'clients.account.copyCommand')} onclick={copyCommand}>{#if copyFeedback.confirmed}<CheckIcon />{:else}<CopyIcon />{/if}</Button>

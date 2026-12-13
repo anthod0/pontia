@@ -480,7 +480,6 @@
   "clients.account.copyCommand": "Copy sign-in command",
   "clients.account.env": "You can also set {vars} in the Pontia service environment.",
   "clients.account.docs": "Sign-in docs",
-  "clients.account.configured": "Sign-in credentials detected",
   "clients.account.unknown": "Unable to determine sign-in status",
   "clients.account.signIn": "Sign in",
   "clients.account.signingIn": "Signing in…",

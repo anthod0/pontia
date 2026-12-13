@@ -182,17 +182,8 @@ impl InstallMethod {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AuthStatus {
-    Configured,
-    NotConfigured,
-    Unknown,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AuthGuidance {
-    pub status: AuthStatus,
     pub login_command: Option<String>,
     pub headless_login_command: Option<String>,
     pub env_vars: Vec<String>,
