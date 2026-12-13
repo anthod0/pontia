@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { invalidateAgentClient } from "../../src/queries/agentClients";
 import { modelCatalogQuery } from "../../src/queries/modelCatalog";
 import { DeviceRuntime } from "../../src/device/runtime";
 import { testDevice } from "../deviceFixture";
@@ -69,3 +70,17 @@ test.each(["expired", "version change"])(
     expect(query.initialData()).toEqual(latest);
   },
 );
+
+test("client changes discard only that client's cached models and request fresh data", async () => {
+  const api = vi.spyOn(testDevice.api, "listAgentClientModels").mockResolvedValue(entry);
+  const query = modelCatalogQuery(testDevice, client);
+  const other = modelCatalogQuery(testDevice, { ...client, client_key: "kiro" });
+  await testDevice.queryClient.fetchQuery(query);
+  await testDevice.queryClient.fetchQuery(other);
+  invalidateAgentClient(testDevice, client);
+  expect(query.initialData()).toBeUndefined();
+  expect(other.initialData()).toEqual(entry);
+  expect(testDevice.queryClient.getQueryState(other.queryKey)?.isInvalidated).toBe(false);
+  await testDevice.queryClient.fetchQuery(query);
+  expect(api.mock.calls.at(-1)?.[4]).toBe(false);
+});

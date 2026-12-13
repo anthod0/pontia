@@ -1,7 +1,7 @@
 <script lang="ts">
   import { showErrorToast } from '$lib/errorToast'
   import ChoiceCard from '$lib/components/ChoiceCard.svelte'
-  import { onDestroy, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
   import * as Dialog from '$lib/components/ui/dialog/index.js'
@@ -13,12 +13,11 @@
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
-  import { readSseFrames } from '../../services/readSse'
+  import { createAgentClientLogin } from '../../features/agentClientLogin.svelte'
   import { useDeviceRuntime } from '../../device/context'
-  import { agentClientLoginFields, rememberKiroIamStartUrl } from '$lib/storage/kiroStartUrl'
+  import { agentClientLoginFields } from '$lib/storage/kiroStartUrl'
   import type {
     AgentClientAuthField,
-    AgentClientAuthSession,
     AgentClientAuthStatus,
     AgentClientView,
   } from '../../api/types'
@@ -39,10 +38,27 @@
   let selectedMethodId = $state('')
   let loginFields = $state<Record<string, string>>({})
   let sessionFields = $state<Record<string, string>>({})
-  let session = $state<AgentClientAuthSession | null>(null)
-
-  let streamController = $state<AbortController | null>(null)
-  let finishing = $state(false)
+  const login = createAgentClientLogin(
+    () => ({
+      startLogin: device.api.startAgentClientLogin,
+      getLogin: device.api.getAgentClientLoginSession,
+      streamLogin: device.api.streamAgentClientLoginSession,
+      cancelLogin: device.api.cancelAgentClientLogin,
+      submitLoginInput: device.api.submitAgentClientLoginInput,
+    }),
+    async target => {
+      onSignedIn(await device.api.getAgentClientAuth(target))
+      open = false
+    },
+    showErrorToast,
+  )
+  const session = $derived(login.sessions[client.id])
+  const running = $derived(login.running(client))
+  $effect(() => {
+    if (session?.step.type === 'await_input') {
+      sessionFields = Object.fromEntries(session.step.fields.map(field => [field.name, field.default_value ?? '']))
+    }
+  })
   let authorizationCode = $state('')
 
   const method = $derived(
@@ -50,10 +66,6 @@
       auth.methods.find((entry) => entry.recommended) ??
       auth.methods[0],
   )
-  const running = $derived(
-    session !== null && !['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state),
-  )
-
   $effect(() => {
     if (open) untrack(resetLogin)
   })
@@ -63,13 +75,9 @@
     selectedMethodId = preferred?.id ?? ''
     loginFields = agentClientLoginFields(client, preferred)
     sessionFields = {}
-    session = null
-
-    finishing = false
+    login.reset(client)
     authorizationCode = ''
   }
-
-  onDestroy(() => streamController?.abort())
 
   function fieldOptions(field: AgentClientAuthField): Array<{ value: string; label: string }> {
     return field.kind.type === 'select' ? field.kind.options : []
@@ -85,89 +93,16 @@
     loginFields = agentClientLoginFields(client, selected)
   }
 
-  async function finishLogin() {
-    if (finishing) return
-    finishing = true
-    try {
-      const refreshed = await device.api.getAgentClientAuth(client)
-      onSignedIn(refreshed)
-      open = false
-    } catch (cause) {
-      finishing = false
-      throw cause
-    }
+  function startLogin() {
+    if (method) void login.start(client, method, loginFields)
   }
 
-  async function startLogin() {
-    if (!method || running) return
-
-    try {
-      const fields = Object.fromEntries(
-        method.start_fields.map((field) => [field.name, loginFields[field.name] ?? '']),
-      )
-      rememberKiroIamStartUrl(client, method, fields)
-      session = await device.api.startAgentClientLogin(client, method.id, fields)
-      if (session.state === 'succeeded' && session.step.type === 'succeeded') {
-        await finishLogin()
-        return
-      }
-      if (['failed', 'cancelled', 'timed_out'].includes(session.state)) return
-
-      streamController?.abort()
-      streamController = new AbortController()
-      const response = await device.api.streamAgentClientLoginSession(
-        client,
-        session.session_id,
-        streamController.signal,
-      )
-      await readSseFrames(response.body!, (frame) => {
-        session = JSON.parse(frame.data) as AgentClientAuthSession
-        if (session.step.type === 'await_input') {
-          sessionFields = Object.fromEntries(
-            session.step.fields.map((field) => [field.name, field.default_value ?? '']),
-          )
-        }
-      })
-      if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
-        session = await device.api.getAgentClientLoginSession(client, session.session_id)
-      }
-      if (session.state === 'succeeded' && session.step.type === 'succeeded') {
-        await finishLogin()
-      }
-    } catch (cause) {
-      if (!streamController?.signal.aborted) {
-        showErrorToast(cause)
-      }
-    } finally {
-      streamController = null
-    }
-  }
-
-  async function submitInput() {
-    if (!session || (session.step.type !== 'await_input' && session.step.type !== 'browser_redirect')) return
-
-    try {
-      session = await device.api.submitAgentClientLoginInput(
-        client,
-        session.session_id,
-        session.step.type === 'browser_redirect'
-          ? { type: 'auth_code', code: authorizationCode }
-          : { type: 'fields', values: sessionFields },
-      )
-      if (session.state === 'succeeded' && session.step.type === 'succeeded') {
-        await finishLogin()
-      }
-    } catch (cause) {
-      showErrorToast(cause)
-    }
+  function submitInput() {
+    void login.submit(client, authorizationCode, sessionFields)
   }
 
   async function cancelLogin() {
-    if (session && running) {
-      session = await device.api.cancelAgentClientLogin(client, session.session_id)
-    }
-    streamController?.abort()
-    open = false
+    if (await login.cancel(client)) open = false
   }
 </script>
 

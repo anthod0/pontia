@@ -43,6 +43,25 @@ function jsonResponse(data: unknown): Response {
   });
 }
 
+test.each([
+  ["installOnly", false],
+  ["setupAndEnable", true],
+] as const)("install mode %s explicitly sets both automation flags", async (mode, enabled) => {
+  const fetchMock = vi.fn(async () => jsonResponse({ operation: {} }));
+  vi.stubGlobal("fetch", fetchMock);
+  await testDevice.api.installAgentClient(
+    { client_type: "codex", client_key: "default" },
+    "npm",
+    mode,
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/v1/agent-clients/codex/default/install",
+    expect.objectContaining({
+      body: JSON.stringify({ method_id: "npm", auto_setup: enabled, auto_enable: enabled }),
+    }),
+  );
+});
+
 test("passes AbortSignal through settings-related read requests", async () => {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
