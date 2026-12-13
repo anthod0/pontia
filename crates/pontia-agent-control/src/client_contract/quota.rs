@@ -23,6 +23,26 @@ pub enum ClientQuotaState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum QuotaErrorCode {
+    Timeout,
+    Unauthenticated,
+    RateLimited,
+    Unavailable,
+}
+
+impl ClientQuotaState {
+    pub fn error_code(self) -> Option<QuotaErrorCode> {
+        match self {
+            Self::Unauthenticated => Some(QuotaErrorCode::Unauthenticated),
+            Self::RateLimited => Some(QuotaErrorCode::RateLimited),
+            Self::Unavailable => Some(QuotaErrorCode::Unavailable),
+            Self::Available | Self::NotApplicable | Self::Unsupported => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum QuotaSource {
     ActivePoll,
     PassiveEvent,
@@ -111,6 +131,8 @@ pub struct ClientQuotaSnapshot {
     pub client_key: String,
     pub state: ClientQuotaState,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<QuotaErrorCode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<QuotaPlanInfo>,
     /// Explicit upstream decision, independent of the reported percentages.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -140,6 +162,9 @@ pub enum QuotaFetchOutcome {
         retry_after: Option<Duration>,
         detail: Option<String>,
     },
+    Timeout {
+        detail: String,
+    },
     TransientError {
         detail: String,
     },
@@ -156,16 +181,22 @@ impl QuotaFetchOutcome {
     }
 
     pub(crate) fn into_snapshot(self, client_type: &str, client_key: &str) -> ClientQuotaSnapshot {
+        let timed_out = matches!(self, Self::Timeout { .. });
         let (state, detail, retry_after) = match self {
             Self::Resolved(snapshot) => return *snapshot,
             Self::RateLimited {
                 retry_after,
                 detail,
             } => (ClientQuotaState::RateLimited, detail, retry_after),
-            Self::TransientError { detail } => (ClientQuotaState::Unavailable, Some(detail), None),
+            Self::Timeout { detail } | Self::TransientError { detail } => {
+                (ClientQuotaState::Unavailable, Some(detail), None)
+            }
         };
         let now = pontia_core::time::utc_now();
         let mut snapshot = ClientQuotaSnapshot::empty(client_type, client_key, state, now);
+        if timed_out {
+            snapshot.error_code = Some(QuotaErrorCode::Timeout);
+        }
         snapshot.detail = detail;
         snapshot.next_refresh_at = retry_after
             .and_then(|delay| now.checked_add(delay.try_into().ok()?))
@@ -185,6 +216,7 @@ impl ClientQuotaSnapshot {
             client_type: client_type.into(),
             client_key: client_key.into(),
             state,
+            error_code: state.error_code(),
             plan: None,
             usage_allowed: None,
             windows: vec![],
@@ -221,6 +253,28 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn quota_failure_codes_are_independent_of_diagnostic_text() {
+        for (outcome, code) in [
+            (
+                QuotaFetchOutcome::Timeout {
+                    detail: "no reply".into(),
+                },
+                "timeout",
+            ),
+            (
+                QuotaFetchOutcome::TransientError {
+                    detail: "timeout".into(),
+                },
+                "unavailable",
+            ),
+        ] {
+            let snapshot = outcome.into_snapshot("example", "default");
+            assert_eq!(snapshot.state, ClientQuotaState::Unavailable);
+            assert_eq!(json!(snapshot)["error_code"], code);
+        }
+    }
+
+    #[test]
     fn rate_limit_preserves_the_retry_hint_without_fetched_data() {
         let snapshot = QuotaFetchOutcome::RateLimited {
             retry_after: Some(Duration::from_secs(30)),
@@ -228,6 +282,7 @@ mod tests {
         }
         .into_snapshot("claude", "default");
         assert_eq!(snapshot.state, ClientQuotaState::RateLimited);
+        assert_eq!(json!(snapshot)["error_code"], "rate_limited");
         assert_eq!(snapshot.detail.as_deref(), Some("Wait before retrying"));
         assert!(snapshot.fetched_at.is_none());
         let parse_time = |s: &str| {

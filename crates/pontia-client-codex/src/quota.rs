@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::auth::{read_account, read_connection};
+use crate::auth::{account_request, read_connection};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -148,23 +148,26 @@ impl ClientQuota for CodexQuota {
 
 pub(crate) async fn fetch(key: &str, context: &QuotaContext<'_>) -> QuotaFetchOutcome {
     match tokio::time::timeout(FETCH_TIMEOUT, query(key, context)).await {
-        Ok(Ok(snapshot)) => QuotaFetchOutcome::Resolved(Box::new(snapshot)),
+        Ok(Ok(outcome)) => outcome,
         Ok(Err(detail)) => QuotaFetchOutcome::TransientError {
             detail: detail.into(),
         },
-        Err(_) => QuotaFetchOutcome::TransientError {
+        Err(_) => QuotaFetchOutcome::Timeout {
             detail: "Codex quota query timed out".into(),
         },
     }
 }
 
-async fn query(key: &str, context: &QuotaContext<'_>) -> Result<ClientQuotaSnapshot, &'static str> {
+async fn query(key: &str, context: &QuotaContext<'_>) -> Result<QuotaFetchOutcome, &'static str> {
     let connection = read_connection(context)
         .await
         .map_err(|_| "Codex app-server unavailable")?;
-    let response = read_account(&connection)
-        .await
-        .map_err(|_| "Codex account query failed")?;
+    let Ok(response) = account_request(&connection).await else {
+        return Ok(QuotaFetchOutcome::Timeout {
+            detail: "Codex account query timed out".into(),
+        });
+    };
+    let response = response.map_err(|_| "Codex account query failed")?;
     let state = match response.get("account") {
         Some(Value::Null) if response["requiresOpenaiAuth"] == false => {
             ClientQuotaState::NotApplicable
@@ -184,6 +187,7 @@ async fn query(key: &str, context: &QuotaContext<'_>) -> Result<ClientQuotaSnaps
         client_type: "codex".into(),
         client_key: key.into(),
         state,
+        error_code: state.error_code(),
         plan: None,
         usage_allowed: None,
         windows: Vec::new(),
@@ -232,5 +236,5 @@ async fn query(key: &str, context: &QuotaContext<'_>) -> Result<ClientQuotaSnaps
             limits.rate_limits.append(&id, &mut snapshot);
         }
     }
-    Ok(snapshot)
+    Ok(QuotaFetchOutcome::Resolved(Box::new(snapshot)))
 }

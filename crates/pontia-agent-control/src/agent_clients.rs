@@ -38,6 +38,10 @@ pub struct AgentClientDetails {
     pub has_record: bool,
     /// Pontia manages this entry's authentication. Performs no I/O.
     pub auth_supported: bool,
+    #[serde(default)]
+    pub quota_supported: bool,
+    #[serde(default)]
+    pub default_model_editable: bool,
     pub version: Option<String>,
     pub version_checked_at: Option<String>,
     pub created_at: Option<String>,
@@ -385,6 +389,7 @@ impl AgentClientService {
             install
         });
         let (version, version_checked_at) = self.repository.local_version(client, key).await?;
+        let registration = self.clients.get(client);
         Ok(AgentClientDetails {
             id: URL_SAFE_NO_PAD.encode(serde_json::to_vec(&(client, key))?),
             client_type: client.into(),
@@ -397,9 +402,11 @@ impl AgentClientService {
             install,
             enabled,
             has_record: record.is_some(),
-            auth_supported: self
-                .clients
-                .get(client)
+            quota_supported: registration
+                .and_then(|r| r.quota.as_ref())
+                .is_some_and(|quota| quota.supports_quota(key)),
+            default_model_editable: configuration.supports_default_model(key),
+            auth_supported: registration
                 .and_then(|registration| registration.auth.as_ref())
                 .is_some_and(|auth| auth.supports_auth(key)),
             detection: configuration.detect(&effective, context),

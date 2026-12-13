@@ -184,6 +184,7 @@ async fn quota_distinguishes_unsupported_clients_from_unknown_entries() {
     assert_eq!(quota["client_type"], "pi");
     assert_eq!(quota["client_key"], "default");
     assert_eq!(quota["state"], "unsupported");
+    assert!(quota.get("error_code").is_none());
     assert_eq!(quota["windows"], json!([]));
     assert_eq!(quota["balances"], json!([]));
 
@@ -254,6 +255,7 @@ async fn quota_queries_the_configured_antigravity_on_each_request() {
     let (status, response) = request(&app, "GET", path, None, true).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(response["data"]["quota"]["state"], "unavailable");
+    assert_eq!(response["data"]["quota"]["error_code"], "unavailable");
 
     let program = root.path().join("agy");
     fs::write(&program, r#"#!/bin/sh
@@ -265,8 +267,14 @@ echo '{"command":{"data":{"groups":[{"name":"Models","buckets":[{"id":"w","name"
     assert_eq!(status, StatusCode::OK);
     let quota = &response["data"]["quota"];
     assert_eq!(quota["state"], "available");
+    assert!(quota.get("error_code").is_none());
     assert_eq!(quota["windows"][0]["remaining_percent"], 42.0);
     assert_eq!(quota["fetched_at"], quota["checked_at"]);
+
+    fs::write(&program, "#!/bin/sh\necho 'not signed in' >&2\nexit 1\n").unwrap();
+    let (_, response) = request(&app, "GET", path, None, true).await;
+    assert_eq!(response["data"]["quota"]["state"], "unauthenticated");
+    assert_eq!(response["data"]["quota"]["error_code"], "unauthenticated");
 
     fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
     let (status, response) = request(&app, "GET", path, None, true).await;
@@ -308,6 +316,10 @@ async fn management_lists_builtin_entries_and_rejects_unknown_acp_clients() {
             )
         })
         .collect();
+    for entry in entries {
+        assert_eq!(entry["default_model_editable"], true);
+        assert_eq!(entry["quota_supported"], entry["client_type"] != "pi");
+    }
     for entry in entries.iter().filter(|entry| entry["client_type"] == "acp") {
         assert_eq!(entry["setup"]["status"], "not_required");
     }

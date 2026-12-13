@@ -89,7 +89,7 @@ async fn stops_waiting_when_the_deadline_expires() {
     )
     .await
     .unwrap();
-    assert!(matches!(result, QuotaFetchOutcome::TransientError { .. }));
+    assert!(matches!(result, QuotaFetchOutcome::Timeout { .. }));
 }
 
 #[tokio::test]

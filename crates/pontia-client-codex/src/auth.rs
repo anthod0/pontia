@@ -67,6 +67,7 @@ fn status_from_account(response: &Value) -> ClientAuthStatus {
         None => status.state = AuthState::Unauthenticated,
         Some("chatgpt") => {
             status.method_id = Some(DEVICE_CODE.into());
+            status.subscription_account = Some(true);
             status.account = Some(AuthAccountInfo {
                 label: text("email"),
                 plan: text("planType"),
@@ -77,6 +78,7 @@ fn status_from_account(response: &Value) -> ClientAuthStatus {
         }
         Some("apiKey") => {
             status.method_id = Some("api_key".into());
+            status.subscription_account = Some(false);
             status.account = Some(AuthAccountInfo {
                 label: Some("API Key".into()),
                 provider: Some("openai".into()),
@@ -93,13 +95,20 @@ fn status_from_account(response: &Value) -> ClientAuthStatus {
     status
 }
 
-pub(crate) async fn read_account(connection: &Connection) -> Result<Value> {
+pub(crate) async fn account_request(
+    connection: &Connection,
+) -> std::result::Result<Result<Value>, tokio::time::error::Elapsed> {
     tokio::time::timeout(
         READ_TIMEOUT,
         connection.call("account/read", json!({"refreshToken": false})),
     )
     .await
-    .map_err(|_| Error::ControlUnknown("Codex account/read timed out".into()))?
+}
+
+async fn read_account(connection: &Connection) -> Result<Value> {
+    account_request(connection)
+        .await
+        .map_err(|_| Error::ControlUnknown("Codex account/read timed out".into()))?
 }
 
 fn required(response: &Value, field: &str) -> Result<String> {

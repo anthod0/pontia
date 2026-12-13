@@ -124,6 +124,8 @@ async fn distinguishes_authentication_missing_method_and_service_failure() {
 async fn stalled_agent_reports_timeout() {
     let mut command = Command::new("sleep");
     command.arg("5");
-    assert!(matches!(query(command, Duration::from_millis(100)).await,
-        QuotaFetchOutcome::TransientError { detail } if detail.contains("timed out")));
+    assert!(matches!(
+        query(command, Duration::from_millis(100)).await,
+        QuotaFetchOutcome::Timeout { .. }
+    ));
 }

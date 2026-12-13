@@ -403,6 +403,8 @@ function agentClient(
         ? null
         : `pontia setup ${clientType === "claude-agent" ? "claude" : clientType}`,
     auth_supported: false,
+    quota_supported: false,
+    default_model_editable: true,
     enabled: true,
     version,
     upgrade: {

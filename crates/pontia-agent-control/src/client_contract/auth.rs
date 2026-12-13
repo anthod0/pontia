@@ -116,6 +116,9 @@ pub struct ClientAuthStatus {
     pub account: Option<AuthAccountInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub method_id: Option<String>,
+    /// None when the client cannot determine subscription eligibility before querying quota.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subscription_account: Option<bool>,
     /// Sanitized supplementary information.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -138,6 +141,7 @@ impl ClientAuthStatus {
             state,
             account: None,
             method_id: None,
+            subscription_account: None,
             detail: None,
             checked_at: rfc3339(pontia_core::time::utc_now()),
             methods,

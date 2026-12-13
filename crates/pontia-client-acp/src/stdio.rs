@@ -21,13 +21,19 @@ where
         .args(&launch.args)
         .envs(&launch.env)
         .current_dir(cwd);
-    run_command(command, Duration::from_secs(30), timeout_message, connect).await
+    run_command(
+        command,
+        Duration::from_secs(30),
+        || Err(Error::Unavailable(timeout_message.into())),
+        connect,
+    )
+    .await
 }
 
 pub(crate) async fn run_command<T, F>(
     mut command: Command,
     timeout: Duration,
-    timeout_message: &'static str,
+    on_timeout: impl FnOnce() -> Result<T>,
     connect: impl FnOnce(ByteStreams<Compat<ChildStdin>, Compat<ChildStdout>>) -> F,
 ) -> Result<T>
 where
@@ -51,7 +57,8 @@ where
         }
         Err(_) => child.kill().await?,
     }
-    result
-        .map_err(|_| Error::Unavailable(timeout_message.into()))?
-        .map_err(protocol_error)?
+    match result {
+        Ok(result) => result.map_err(protocol_error)?,
+        Err(_) => on_timeout(),
+    }
 }

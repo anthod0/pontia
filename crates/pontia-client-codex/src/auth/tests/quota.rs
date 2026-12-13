@@ -101,12 +101,21 @@ async fn single_weekly_window_and_unlimited_credits() {
 }
 
 #[tokio::test]
+async fn account_deadline_reports_a_quota_timeout() {
+    let f = Fixture::new().await;
+    let _blocked = f.server.account.lock().await;
+    assert!(matches!(
+        f.fetch_quota().await,
+        QuotaFetchOutcome::Timeout { .. }
+    ));
+}
+
+#[tokio::test]
 async fn signed_out_and_api_key_skip_subscription_query() {
     let f = Fixture::new().await;
-    assert_eq!(
-        f.quota_snapshot().await.state,
-        ClientQuotaState::Unauthenticated
-    );
+    let signed_out = f.quota_snapshot().await;
+    assert_eq!(signed_out.state, ClientQuotaState::Unauthenticated);
+    assert_eq!(signed_out.error_code, Some(QuotaErrorCode::Unauthenticated));
     *f.server.account.lock().await = json!({"account":{"type":"apiKey"}});
     assert_eq!(
         f.quota_snapshot().await.state,

@@ -312,6 +312,7 @@ export interface AgentClientQuota {
     | "rate_limited"
     | "unavailable"
     | "unsupported";
+  error_code?: "timeout" | "unauthenticated" | "unavailable" | "rate_limited";
   windows: AgentClientQuotaWindow[];
   balances: AgentClientQuotaBalance[];
   checked_at: string;
@@ -356,6 +357,8 @@ export interface AgentClientView {
   };
   install?: AgentClientInstallDetails;
   auth_supported: boolean;
+  quota_supported: boolean;
+  default_model_editable: boolean;
   version: string | null;
   version_checked_at: string | null;
   has_record: boolean;
@@ -431,6 +434,7 @@ export interface AgentClientOperation extends AgentClientOperationState {
 }
 
 export interface AgentClientAuthStatus {
+  subscription_account?: boolean;
   method_id?: string;
   state: "authenticated" | "unauthenticated" | "expired" | "unknown" | "unsupported";
   account?: { label?: string; plan?: string; provider?: string; workspace?: string };
