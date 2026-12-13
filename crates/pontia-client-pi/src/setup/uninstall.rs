@@ -3,6 +3,7 @@ use pontia_runtime::local_service::CommandRunner;
 use std::{collections::HashMap, fs, path::Path};
 
 struct Uninstall {
+    pi: String,
     sources: Vec<String>,
     environment: Vec<(String, String)>,
 }
@@ -35,7 +36,8 @@ pub(super) fn prepare(
         ),
         ("NO_COLOR".into(), "1".into()),
     ];
-    let output = runner.run_with_env("pi", &["list".into()], &environment)?;
+    let pi = super::program(vars, home)?;
+    let output = runner.run_with_env(&pi, &["list".into()], &environment)?;
     if output.code != 0 {
         return Err(format!("pi list failed: {}", output.stderr.trim()));
     }
@@ -74,6 +76,7 @@ pub(super) fn prepare(
     }
     Ok((!sources.is_empty()).then(|| {
         Box::new(Uninstall {
+            pi,
             sources,
             environment,
         }) as Box<dyn PreparedClientUninstall>
@@ -90,8 +93,11 @@ impl PreparedClientUninstall for Uninstall {
 
     fn uninstall(&self, runner: &dyn CommandRunner) -> Result<(), String> {
         for source in &self.sources {
-            let output =
-                runner.run_with_env("pi", &["remove".into(), source.clone()], &self.environment)?;
+            let output = runner.run_with_env(
+                &self.pi,
+                &["remove".into(), source.clone()],
+                &self.environment,
+            )?;
             if output.code != 0 {
                 return Err(format!(
                     "pi remove {source} failed: {}",

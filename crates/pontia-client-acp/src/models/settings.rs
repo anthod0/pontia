@@ -8,7 +8,6 @@ pub(crate) fn dir(launch: &AcpLaunch, name: &str) -> Option<PathBuf> {
         .env
         .get(name)
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os(name).map(PathBuf::from))
         .filter(|path| !path.as_os_str().is_empty())
 }
 

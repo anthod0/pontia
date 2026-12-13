@@ -16,12 +16,17 @@ struct NativeEffortOption {
 }
 
 impl CodexService {
-    pub(crate) async fn available_models(root: &std::path::Path) -> Result<AgentClientModels> {
-        let runtime = CodexRuntime::ensure(root, crate::runtime::CodexServerTarget::User).await?;
+    pub(crate) async fn available_models(
+        context: pontia_agent_control::client_contract::ModelContext<'_>,
+    ) -> Result<AgentClientModels> {
+        let runtime = CodexRuntime::running(&context.detection_context()).await?;
         let connection = runtime.connection().await?;
         let mut models = list_models(&connection).await?;
         let configuration = connection
-            .call("config/read", json!({"cwd":root,"includeLayers":false}))
+            .call(
+                "config/read",
+                json!({"cwd":context.cwd(),"includeLayers":false}),
+            )
             .await?;
         let configured: Option<String> =
             serde_json::from_value(configuration["config"]["model"].clone())?;

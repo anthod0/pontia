@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::{
     client_contract::{
         ClientConfiguration, ClientDetection, ClientSetup, DetectionContext, DetectionStatus,
+        ModelContext,
         install::{AuthGuidance, InstallMethod, InstallProvenance, InstallSpec},
     },
     clients::ClientRegistry,
@@ -484,7 +485,9 @@ impl AgentClientService {
             }
             if at_startup
                 && config.supports_startup_model()
-                && let Err(error) = self.model_catalog(client, key, &home, true).await
+                && let Err(error) = self
+                    .model_catalog(client, key, ModelContext::global(&home, &vars), true)
+                    .await
             {
                 tracing::warn!(%error, %client, %key, "Cannot preload client models");
             }
@@ -523,14 +526,14 @@ impl AgentClientService {
         &self,
         client: &str,
         key: &str,
-        directory: &std::path::Path,
+        context: ModelContext<'_>,
     ) -> Result<AgentClientModels> {
         let configuration = self.configuration(client)?;
         let effective = self
             .for_creation_key(client, key)
             .await?
             .expect("client has configuration");
-        configuration.list_models(&effective, directory).await
+        configuration.list_models(&effective, context).await
     }
 
     pub async fn set_default_model(
@@ -539,9 +542,9 @@ impl AgentClientService {
         key: &str,
         id: &str,
         requested: Option<Option<&str>>,
-        home: &Path,
+        context: ModelContext<'_>,
     ) -> Result<CachedModelCatalog> {
-        let catalog = self.model_catalog(client, key, home, true).await?;
+        let catalog = self.model_catalog(client, key, context, true).await?;
         let model = catalog
             .catalog
             .models
@@ -567,31 +570,38 @@ impl AgentClientService {
             }
         };
         self.configuration(client)?
-            .set_default_model(key, model, effort, home)
+            .set_default_model(key, model, effort, context)
             .await?;
         self.repository.clear_model_catalog(client, key).await?;
-        self.model_catalog(client, key, home, false).await
+        self.model_catalog(client, key, context, false).await
     }
 
     pub async fn model_catalog(
         &self,
         client: &str,
         key: &str,
-        directory: &Path,
+        context: ModelContext<'_>,
         prefer_cache: bool,
     ) -> Result<CachedModelCatalog> {
-        self.model_catalog_with_directory(client, key, prefer_cache, async {
-            Ok(directory.to_owned())
-        })
+        self.model_catalog_with_workspace(
+            client,
+            key,
+            context.pontia_home,
+            context.vars,
+            prefer_cache,
+            async { Ok(context.workspace_dir.map(Path::to_owned)) },
+        )
         .await
     }
 
-    pub async fn model_catalog_with_directory(
+    pub async fn model_catalog_with_workspace(
         &self,
         client: &str,
         key: &str,
+        pontia_home: &Path,
+        vars: &std::collections::HashMap<String, String>,
         prefer_cache: bool,
-        directory: impl Future<Output = Result<std::path::PathBuf>>,
+        workspace_dir: impl Future<Output = Result<Option<std::path::PathBuf>>>,
     ) -> Result<CachedModelCatalog> {
         let configuration = self.configuration(client)?;
         let effective = self
@@ -604,7 +614,12 @@ impl AgentClientService {
         {
             return Ok(catalog);
         }
-        let directory = directory.await?;
+        let workspace_dir = workspace_dir.await?;
+        let context = ModelContext {
+            pontia_home,
+            vars,
+            workspace_dir: workspace_dir.as_deref(),
+        };
         let version = self
             .repository
             .get(client, key)
@@ -612,9 +627,9 @@ impl AgentClientService {
             .and_then(|row| row.version);
         let fetched_at =
             (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
-        let catalog = configuration.list_models(&effective, &directory).await?;
+        let catalog = configuration.list_models(&effective, context).await?;
         let native_efforts = configuration
-            .native_efforts(key, &catalog.models, &directory)
+            .native_efforts(key, &catalog.models, context)
             .await?;
         let entry = CachedModelCatalog {
             catalog,
@@ -640,7 +655,7 @@ impl AgentClientService {
         key: &str,
         model: &str,
         reasoning_effort: Option<&str>,
-        directory: &std::path::Path,
+        pontia_home: &std::path::Path,
     ) -> Result<()> {
         let configuration = self.configuration(client)?;
         if reasoning_effort.is_some() && !configuration.supports_startup_reasoning_effort() {
@@ -649,7 +664,12 @@ impl AgentClientService {
             )));
         }
         let catalog = self
-            .model_catalog(client, key, directory, true)
+            .model_catalog(
+                client,
+                key,
+                ModelContext::global(pontia_home, &std::env::vars().collect()),
+                true,
+            )
             .await?
             .catalog;
         let entry = catalog

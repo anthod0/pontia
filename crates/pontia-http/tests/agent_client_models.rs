@@ -5,6 +5,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use common::test_app::EnvGuard;
+use pontia_agent_control::client_contract::ModelContext;
 use pontia_agent_control::{agent_clients::AgentClientService, clients::ClientRegistry};
 use pontia_application::AppState;
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
@@ -44,16 +45,9 @@ from pathlib import Path
 if sys.argv[1:] == ['--version']:
     print('1.2.3')
     sys.exit(0)
-if '--extension' in sys.argv:
-    assert '--no-session' in sys.argv and '--no-extensions' in sys.argv
-    assert 'setDefaultModelAndProvider' in Path(sys.argv[-1]).read_text()
-    Path('default.json').write_text(json.dumps(dict(provider=os.environ['PONTIA_PI_PROVIDER'], id=os.environ['PONTIA_PI_MODEL'], name='Chosen')))
-    effort = os.environ["PONTIA_PI_EFFORT"]
-    Path("settings.json").write_text(json.dumps(dict(defaultThinkingLevel=effort) if effort else dict()))
-    print("pontia-model-saved")
-    sys.exit(0)
 assert sys.argv[1:] == ['--mode', 'rpc', '--no-session']
-assert Path.cwd() == Path(__file__).parent
+home = Path(os.environ['PI_CODING_AGENT_DIR'])
+assert Path.cwd() == (home / 'project' if (home / 'project').exists() else home)
 request = json.loads(sys.stdin.readline())
 assert request['type'] == 'get_available_models'
 Path('pid').write_text(str(os.getpid()))
@@ -68,8 +62,9 @@ if response.get('success'):
     request = json.loads(sys.stdin.readline())
     assert request['type'] == 'get_state'
     state = json.loads({state:?})
-    if Path('default.json').exists():
-        state['data']['model'] = json.loads(Path('default.json').read_text())
+    if Path('settings.json').exists():
+        settings = json.loads(Path('settings.json').read_text())
+        state['data']['model'] = dict(provider=settings['defaultProvider'],id=settings['defaultModel'],name='Chosen')
     state.update(type='response', id=request['id'])
     print(json.dumps(state), flush=True)
 assert sys.stdin.read() == ''
@@ -357,7 +352,7 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
             .status()
             .is_client_error()
     );
-    assert!(!root.path().join("default.json").exists());
+    assert!(!root.path().join("settings.json").exists());
     let model = "one/group/model";
     assert!(
         put(json!({"model":model,"reasoning_effort":"max"}))
@@ -366,7 +361,8 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
             .status()
             .is_client_error()
     );
-    assert!(!root.path().join("default.json").exists());
+    assert!(!root.path().join("settings.json").exists());
+    std::fs::write(root.path().join("settings.json"), r#"{"keep":true}"#).unwrap();
     let response = put(json!({"model":model,"reasoning_effort":"high"}))
         .await
         .unwrap();
@@ -394,7 +390,13 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
         let settings: Value =
             serde_json::from_slice(&std::fs::read(root.path().join("settings.json")).unwrap())
                 .unwrap();
+        assert_eq!(settings["keep"], true);
+        assert_eq!(settings["defaultProvider"], "one");
         assert_eq!(settings["defaultThinkingLevel"], expected);
+        assert_eq!(
+            settings.get("defaultThinkingLevel").is_none(),
+            expected.is_null()
+        );
     }
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
         .fetch_one(&db)
@@ -406,9 +408,17 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
 #[tokio::test]
 async fn json_clients_update_only_their_user_settings() {
     let root = tempfile::tempdir().unwrap();
-    let mut env = EnvGuard::new();
-    env.set("CLAUDE_CONFIG_DIR", root.path().join("claude").into());
-    env.set("XDG_CONFIG_HOME", root.path().join("config").into());
+    let vars = std::collections::HashMap::from([
+        (
+            "CLAUDE_CONFIG_DIR".into(),
+            root.path().join("claude").display().to_string(),
+        ),
+        (
+            "XDG_CONFIG_HOME".into(),
+            root.path().join("config").display().to_string(),
+        ),
+    ]);
+    let context = ModelContext::global(root.path(), &vars);
     let model = pontia_agent_control::sessions::SessionModel {
         id: "chosen".into(),
         name: "Chosen".into(),
@@ -436,11 +446,11 @@ async fn json_clients_update_only_their_user_settings() {
         let config = client.configuration.unwrap();
         if relative.starts_with("claude") {
             config
-                .set_default_model("default", &model, Some("xhigh"), root.path())
+                .set_default_model("default", &model, Some("xhigh"), context)
                 .await
                 .unwrap();
             let efforts = config
-                .native_efforts("default", std::slice::from_ref(&model), root.path())
+                .native_efforts("default", std::slice::from_ref(&model), context)
                 .await
                 .unwrap();
             assert_eq!(efforts["chosen"].configured.as_deref(), Some("xhigh"));
@@ -450,7 +460,7 @@ async fn json_clients_update_only_their_user_settings() {
             );
         }
         config
-            .set_default_model("default", &model, None, root.path())
+            .set_default_model("default", &model, None, context)
             .await
             .unwrap();
         let result: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
@@ -461,9 +471,15 @@ async fn json_clients_update_only_their_user_settings() {
 #[tokio::test]
 async fn cached_models_validate_workspace_and_skip_directory_resolution() {
     let (app, db, root, _env) = fixture(json!({"success":true,"data":{"models":[]}})).await;
+    let project = root.path().join("project");
+    let managed = root.path().join("tools/bin/pi");
+    std::fs::create_dir(&project).unwrap();
+    std::fs::create_dir_all(managed.parent().unwrap()).unwrap();
+    std::fs::rename(root.path().join("pi"), &managed).unwrap();
+    std::fs::copy("/bin/false", root.path().join("pi")).unwrap();
     let (workspace, _) = pontia_agent_control::workspaces::upsert_canonical_workspace(
         &db,
-        root.path().to_str().unwrap(),
+        project.to_str().unwrap(),
         None,
     )
     .await
@@ -473,9 +489,14 @@ async fn cached_models_validate_workspace_and_skip_directory_resolution() {
     assert_eq!(status, StatusCode::OK, "{first}");
     let service = AgentClientService::new(db, clients_with_pi());
     service
-        .model_catalog_with_directory("pi", "default", true, async {
-            panic!("cache hit polled directory resolution")
-        })
+        .model_catalog_with_workspace(
+            "pi",
+            "default",
+            root.path(),
+            &std::env::vars().collect(),
+            true,
+            async { panic!("cache hit polled directory resolution") },
+        )
         .await
         .unwrap();
     let (status, cached) = models_request(&app, "pi/default", true, &query).await;
@@ -543,4 +564,66 @@ async fn disabled_and_unconfigured_clients_skip_automatic_commands_and_update_ch
     assert_eq!(checks, 0);
     service.get("pi", "default", &context).await.unwrap();
     assert_eq!(fs::read_to_string(marker).unwrap().trim(), "list");
+}
+
+#[tokio::test]
+async fn settings_queries_never_start_missing_services() {
+    use pontia_agent_control::client_contract::{
+        auth::{AuthContext, AuthState},
+        quota::QuotaFetchOutcome,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let bin = home.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let mut vars = std::collections::HashMap::from(
+        ["HOME", "CODEX_HOME", "XDG_STATE_HOME"]
+            .map(|key| (key.to_string(), home.display().to_string())),
+    );
+    vars.insert("PATH".into(), bin.display().to_string());
+    let auth = AuthContext {
+        pontia_home: home.into(),
+        vars: vars.into(),
+    };
+    let context = ModelContext::global(home, &auth.vars);
+    for (name, client) in [
+        ("codex", pontia_client_codex::registration()),
+        ("opencode", pontia_client_opencode::registration()),
+    ] {
+        let tool = bin.join(name);
+        std::fs::write(
+            &tool,
+            r#"#!/bin/sh
+echo "$*" >> "$HOME/started"
+exit 1
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let status = client.auth.unwrap().status("default", &auth).await.unwrap();
+        assert_eq!(status.state, AuthState::Unknown);
+        assert!(
+            status.detail.as_deref().unwrap().contains("not running"),
+            "{name}: {:?}",
+            status.detail
+        );
+        let error = client
+            .configuration
+            .unwrap()
+            .list_models(&json!({}), context)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("not running"));
+        if name == "codex" {
+            let outcome = client
+                .quota
+                .unwrap()
+                .fetch("default", &auth.detection_context())
+                .await
+                .unwrap();
+            assert!(matches!(outcome, QuotaFetchOutcome::TransientError { .. }));
+        }
+        assert!(!home.join("started").exists());
+        assert!(!home.join("state").exists());
+    }
 }

@@ -1,10 +1,27 @@
 use pontia_agent_control::client_contract::{
-    ClientConfiguration, ClientOperation, DetectionContext, model_settings,
+    ClientConfiguration, ClientOperation, DetectionContext, ModelContext, model_settings,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 
 pub struct PiConfiguration;
+
+fn settings_path(context: ModelContext<'_>) -> Result<std::path::PathBuf> {
+    let home = || {
+        context
+            .vars
+            .get("HOME")
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| Error::Domain("Cannot locate Pi settings".into()))
+    };
+    let dir = match context.vars.get("PI_CODING_AGENT_DIR").map(String::as_str) {
+        None | Some("") => home()?.join(".pi/agent"),
+        Some("~") => home()?,
+        Some(path) if path.starts_with("~/") => home()?.join(&path[2..]),
+        Some(path) => context.pontia_home.join(path),
+    };
+    Ok(dir.join("settings.json"))
+}
 
 impl ClientConfiguration for PiConfiguration {
     fn supports_mode(&self, _key: &str, mode: pontia_core::SessionMode) -> bool {
@@ -33,15 +50,11 @@ impl ClientConfiguration for PiConfiguration {
         &'a self,
         _: &'a str,
         models: &'a [pontia_agent_control::sessions::SessionModel],
-        _: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
-            let root = std::env::var_os("PI_CODING_AGENT_DIR")
-                .map(std::path::PathBuf::from)
-                .or_else(|| std::env::home_dir().map(|home| home.join(".pi/agent")))
-                .ok_or_else(|| Error::Domain("Cannot locate Pi settings".into()))?;
             let value =
-                model_settings::read_string(&root.join("settings.json"), "defaultThinkingLevel")?;
+                model_settings::read_string(&settings_path(context)?, "defaultThinkingLevel")?;
             Ok(model_settings::native_efforts(
                 models,
                 |_| value.clone(),
@@ -55,54 +68,33 @@ impl ClientConfiguration for PiConfiguration {
         _: &'a str,
         model: &'a pontia_agent_control::sessions::SessionModel,
         effort: Option<&'a str>,
-        home: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             let (provider, id) = model
                 .id
                 .split_once('/')
                 .ok_or_else(|| Error::Domain("Invalid Pi model".into()))?;
-            // Load the SDK inside Pi so standalone installations work without a Node package.
-            let extension = tempfile::Builder::new().suffix(".ts").tempfile()?;
-            std::fs::write(extension.path(), include_str!("default-model.ts"))?;
-            let mut command = tokio::process::Command::new("pi");
-            command
-                .current_dir(home)
-                .args([
-                    "--mode",
-                    "rpc",
-                    "--no-session",
-                    "--no-extensions",
-                    "--extension",
-                ])
-                .arg(extension.path())
-                .env("PONTIA_PI_PROVIDER", provider)
-                .env("PONTIA_PI_MODEL", id)
-                .env("PONTIA_PI_EFFORT", effort.unwrap_or_default())
-                .kill_on_drop(true);
-            let output = tokio::time::timeout(std::time::Duration::from_secs(30), command.output())
-                .await
-                .map_err(|_| Error::Unavailable("Pi settings write timed out".into()))??;
-            if !output.status.success()
-                || !String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .any(|line| line == "pontia-model-saved")
-            {
-                return Err(Error::Unavailable("Could not save Pi default model".into()));
-            }
-            Ok(())
+            model_settings::update_strings(
+                &settings_path(context)?,
+                [
+                    ("defaultProvider", Some(provider)),
+                    ("defaultModel", Some(id)),
+                    ("defaultThinkingLevel", effort),
+                ],
+            )
         })
     }
 
     fn list_models<'a>(
         &'a self,
         _effective: &'a Value,
-        directory: &'a std::path::Path,
+        context: ModelContext<'a>,
     ) -> pontia_agent_control::client_contract::ClientOperation<
         'a,
         pontia_agent_control::agent_clients::AgentClientModels,
     > {
-        Box::pin(async move { crate::models::list(directory).await })
+        Box::pin(async move { crate::models::list(context).await })
     }
 
     fn probe_version<'a>(
@@ -111,7 +103,7 @@ impl ClientConfiguration for PiConfiguration {
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, Option<String>> {
         Box::pin(async move {
-            let Ok(Some(path)) = context.executable("pi") else {
+            let Ok(Some(path)) = crate::setup::executable(context) else {
                 return Ok(None);
             };
             Ok(context.cli_version(&path, "").await)
@@ -123,7 +115,7 @@ impl ClientConfiguration for PiConfiguration {
         _effective: &Value,
         context: &pontia_agent_control::client_contract::DetectionContext<'_>,
     ) -> pontia_agent_control::client_contract::ClientDetection {
-        context.command("pi")
+        crate::setup::detect(context)
     }
     fn keys(&self) -> Vec<String> {
         vec!["default".into()]

@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::Path, process::Stdio, time::Duration};
+use std::{collections::HashSet, process::Stdio, time::Duration};
 
 use pontia_agent_control::{
     agent_clients::AgentClientModels,
@@ -50,16 +50,22 @@ impl Model {
     }
 }
 
-pub(crate) async fn list(directory: &Path) -> Result<AgentClientModels> {
+pub(crate) async fn list(
+    context: pontia_agent_control::client_contract::ModelContext<'_>,
+) -> Result<AgentClientModels> {
     let operation = async {
-        let mut child = Command::new("pi")
-            .args(["--mode", "rpc", "--no-session"])
-            .current_dir(directory)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
+        let mut child = Command::new(
+            crate::setup::require_pi(&context.detection_context()).map_err(Error::Unavailable)?,
+        )
+        .env_clear()
+        .envs(context.vars)
+        .args(["--mode", "rpc", "--no-session"])
+        .current_dir(context.cwd())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
         let response = request(&mut stdin, &mut stdout, "get_available_models").await?;

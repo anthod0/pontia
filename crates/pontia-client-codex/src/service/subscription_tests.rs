@@ -1540,37 +1540,34 @@ async fn wait_for(
 #[tokio::test]
 async fn client_catalog_reports_native_default_and_configuration_override() {
     let fixture = Fixture::new().await;
+    let vars = HashMap::new();
+    let context =
+        pontia_agent_control::client_contract::ModelContext::global(fixture.root.path(), &vars);
     let service = pontia_agent_control::agent_clients::AgentClientService::new(
         fixture.app.db(),
         fixture.app.clients(),
     );
     let catalog = service
-        .list_models("codex", "default", fixture.root.path())
+        .list_models("codex", "default", context)
         .await
         .unwrap();
     assert_eq!(catalog.default_model.as_deref(), Some("model-one"));
     *fixture.configuration.lock().await = json!({"model":"configured-model"});
     let catalog = service
-        .list_models("codex", "default", fixture.root.path())
+        .list_models("codex", "default", context)
         .await
         .unwrap();
     assert_eq!(catalog.default_model.as_deref(), Some("configured-model"));
     assert_eq!(catalog.models[0].id, "model-one");
     let saved = service
-        .set_default_model("codex", "default", "model-one", None, fixture.root.path())
+        .set_default_model("codex", "default", "model-one", None, context)
         .await
         .unwrap();
     assert_eq!(saved.catalog.default_model.as_deref(), Some("model-one"));
     assert_eq!(saved.native_efforts["model-one"].configured, None);
     for value in [Some("high"), None] {
         let saved = service
-            .set_default_model(
-                "codex",
-                "default",
-                "model-one",
-                Some(value),
-                fixture.root.path(),
-            )
+            .set_default_model("codex", "default", "model-one", Some(value), context)
             .await
             .unwrap();
         assert_eq!(
@@ -1661,5 +1658,28 @@ async fn observers_and_proxy_only_manage_sessions_on_their_own_server() {
     );
     assert!(background.has_active_sessions().await.unwrap());
     assert!(user.subscription(session).await.is_none());
+    fixture.shutdown().await;
+}
+
+#[tokio::test]
+async fn workspace_catalog_reuses_the_control_runtime() {
+    let fixture = Fixture::create(None, "bot", None).await;
+    let root = fixture.root.path().canonicalize().unwrap();
+    let workspace = root.join("bots/test");
+    let service = pontia_agent_control::agent_clients::AgentClientService::new(
+        fixture.app.db(),
+        fixture.app.clients(),
+    );
+    let context = pontia_agent_control::client_contract::ModelContext {
+        pontia_home: &root,
+        workspace_dir: Some(&workspace),
+        vars: &HashMap::new(),
+    };
+    let catalog = service
+        .model_catalog("codex", "default", context, false)
+        .await
+        .unwrap();
+    assert_eq!(catalog.catalog.models[0].id, "model-one");
+    assert!(CodexRuntime::existing(&workspace).await.is_none());
     fixture.shutdown().await;
 }

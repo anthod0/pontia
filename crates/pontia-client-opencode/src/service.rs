@@ -107,25 +107,31 @@ pub trait ServiceStarter: Send + Sync {
 struct CommandStarter {
     user_home: PathBuf,
     pontia_home: Option<PathBuf>,
+    vars: HashMap<String, String>,
 }
 
 impl ServiceStarter for CommandStarter {
     fn start<'a>(&'a self) -> ClientOperation<'a, ()> {
         Box::pin(async move {
             let executable = crate::setup::locate_executable(
-                pontia_runtime::executable::inherited_search_path(self.pontia_home.as_deref()),
+                pontia_runtime::executable::effective_search_path(
+                    self.vars.get("PATH").map(std::ffi::OsStr::new),
+                    Some(&self.user_home),
+                    self.pontia_home.as_deref(),
+                ),
                 Some(&self.user_home),
             )
             .map_err(Error::Domain)?
             .ok_or_else(|| Error::Unavailable("OpenCode executable was not found".into()))?;
-            let output = tokio::time::timeout(
-                START_TIMEOUT,
-                tokio::process::Command::new(executable)
-                    .args(["service", "start"])
-                    .output(),
-            )
-            .await
-            .map_err(|_| Error::Unavailable("OpenCode service start timed out".into()))??;
+            let mut command = tokio::process::Command::new(executable);
+            command
+                .env_clear()
+                .envs(&self.vars)
+                .args(["service", "start"]);
+            pontia_runtime::clear_session_environment(command.as_std_mut());
+            let output = tokio::time::timeout(START_TIMEOUT, command.output())
+                .await
+                .map_err(|_| Error::Unavailable("OpenCode service start timed out".into()))??;
             if !output.status.success() {
                 let detail = String::from_utf8_lossy(if output.stderr.is_empty() {
                     &output.stdout
@@ -244,9 +250,12 @@ impl ServiceManager {
         }
     }
 
-    pub(crate) fn production(pontia_home: Option<&Path>) -> Result<Self> {
-        let vars = std::env::vars().collect();
-        let user_home = std::env::var_os("HOME")
+    pub(crate) fn production(
+        pontia_home: Option<&Path>,
+        vars: HashMap<String, String>,
+    ) -> Result<Self> {
+        let user_home = vars
+            .get("HOME")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .ok_or_else(|| Error::Domain("User home unavailable".into()))?;
@@ -255,6 +264,7 @@ impl ServiceManager {
             Arc::new(CommandStarter {
                 user_home,
                 pontia_home: pontia_home.map(Path::to_path_buf),
+                vars,
             }),
         ))
     }
@@ -277,6 +287,12 @@ impl ServiceManager {
             *current = Some(identity);
         }
         Ok(discovered)
+    }
+
+    pub(crate) async fn running(&self) -> Result<DiscoveredService> {
+        self.discover()
+            .await?
+            .ok_or_else(|| Error::Unavailable("OpenCode service is not running or ready".into()))
     }
 
     pub async fn ensure(&self) -> Result<DiscoveredService> {

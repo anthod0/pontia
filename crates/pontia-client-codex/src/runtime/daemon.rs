@@ -16,9 +16,14 @@ pub(crate) struct Endpoint {
 
 impl Endpoint {
     pub fn resolve() -> Result<Self> {
-        let home = match std::env::var_os("CODEX_HOME").filter(|value| !value.is_empty()) {
+        Self::from_vars(&std::env::vars().collect())
+    }
+    pub fn from_vars(vars: &std::collections::HashMap<String, String>) -> Result<Self> {
+        let home = match vars.get("CODEX_HOME").filter(|value| !value.is_empty()) {
             Some(home) => PathBuf::from(home),
-            None => std::env::home_dir()
+            None => vars
+                .get("HOME")
+                .map(PathBuf::from)
                 .ok_or_else(|| protocol_error("cannot resolve Codex home"))?
                 .join(".codex"),
         };
@@ -184,6 +189,7 @@ impl Drop for StartingServer {
 
 pub(super) async fn connect_background(
     endpoint: &Endpoint,
+    context: &pontia_agent_control::client_contract::DetectionContext<'_>,
 ) -> Result<(UnixStream, Option<StartingServer>)> {
     use std::{
         fs::{OpenOptions, TryLockError},
@@ -260,19 +266,21 @@ pub(super) async fn connect_background(
         Err(error) => return Err(protocol_error(error)),
     }
     let executable =
-        crate::setup::resolve_executable(pontia_runtime::executable::inherited_search_path(None))
-            .map_err(protocol_error)?;
+        crate::setup::resolve_executable(context.search_path()).map_err(protocol_error)?;
     let log = pontia_core::private_fs::append_log(&directory.parent().unwrap().join("runtime.log"))
         .map_err(protocol_error)?;
     let mut command =
         pontia_runtime::detached_command(&executable, "Pontia background Codex app-server")
             .map_err(protocol_error)?;
     command
+        .env_clear()
+        .envs(context.vars)
         .args(["app-server", "--listen"])
         .arg(format!("unix://{}", socket.display()))
         .env("CODEX_HOME", &endpoint.home)
         .stdin(Stdio::null())
         .stdout(Stdio::null());
+    pontia_runtime::clear_session_environment(&mut command);
     let mut starting = StartingServer {
         child: Some(pontia_runtime::DiagnosedChild::spawn(command, log).map_err(protocol_error)?),
         _lock: lock,
@@ -389,11 +397,16 @@ mod tests {
         };
         // Leave a refused socket from a previous instance.
         drop(std::os::unix::net::UnixListener::bind(&endpoint.socket).unwrap());
+        let context = pontia_agent_control::client_contract::DetectionContext {
+            pontia_home: &home,
+            vars: &std::env::vars().collect(),
+        };
         let connect = || {
             super::super::connect_daemon(
                 &endpoint,
                 CodexServerTarget::Background,
                 Default::default(),
+                Some(&context),
             )
         };
         let (first, second) = tokio::join!(connect(), connect());
@@ -452,6 +465,7 @@ mod tests {
                     socket: endpoint.socket.clone(),
                     home: home.clone(),
                 },
+                Some(&context),
             )
         };
         let initial = connect().await.unwrap();
@@ -519,6 +533,7 @@ mod tests {
                 socket,
                 home: home.clone(),
             },
+            Some(&context),
         )
         .await
         .unwrap();

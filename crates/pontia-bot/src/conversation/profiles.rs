@@ -185,7 +185,14 @@ impl ConversationService {
             }
             ProfileCommand::Models { client } => Ok(json!(
                 clients
-                    .list_models(&client.client_type, &client.client_key, home)
+                    .list_models(
+                        &client.client_type,
+                        &client.client_key,
+                        pontia_agent_control::client_contract::ModelContext::global(
+                            home,
+                            &std::env::vars().collect()
+                        )
+                    )
                     .await?
             )),
             ProfileCommand::Show { profile_id } => {

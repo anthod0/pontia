@@ -25,14 +25,7 @@ impl OpenCodeAuth {
         Self { shared }
     }
 
-    async fn snapshot(&self, context: &AuthContext) -> Result<AuthSnapshot> {
-        let directory = directory(&context.pontia_home)?;
-        let client = self
-            .shared
-            .manager_at(Some(&context.pontia_home))?
-            .ensure()
-            .await?
-            .client;
+    async fn snapshot(client: &crate::api::Client, directory: &str) -> Result<AuthSnapshot> {
         let integrations = client.integrations(directory).await?;
         let providers = client
             .providers(directory)
@@ -64,7 +57,17 @@ impl ClientAuth for OpenCodeAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
-            Ok(match self.snapshot(context).await {
+            let result = async {
+                let directory = directory(&context.pontia_home)?;
+                let service = self
+                    .shared
+                    .settings_manager(&context.detection_context())?
+                    .running()
+                    .await?;
+                Self::snapshot(&service.client, directory).await
+            }
+            .await;
+            Ok(match result {
                 Ok(snapshot) => snapshot.status(),
                 Err(error) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), false)
                     .with_detail(error.to_string()),
@@ -84,11 +87,11 @@ impl ClientAuth for OpenCodeAuth {
             let directory = directory(&context.pontia_home)?.to_owned();
             let client = self
                 .shared
-                .manager_at(Some(&context.pontia_home))?
+                .settings_manager(&context.detection_context())?
                 .ensure()
                 .await?
                 .client;
-            let snapshot = self.snapshot(context).await?;
+            let snapshot = Self::snapshot(&client, &directory).await?;
             let method = snapshot
                 .methods
                 .iter()
@@ -204,7 +207,13 @@ impl ClientAuth for OpenCodeAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            let snapshot = self.snapshot(context).await?;
+            let client = self
+                .shared
+                .settings_manager(&context.detection_context())?
+                .ensure()
+                .await?
+                .client;
+            let snapshot = Self::snapshot(&client, directory(&context.pontia_home)?).await?;
             let credentials = snapshot
                 .integrations
                 .iter()
@@ -220,12 +229,6 @@ impl ClientAuth for OpenCodeAuth {
                     "OpenCode has no stored credential to remove".into(),
                 ));
             }
-            let client = self
-                .shared
-                .manager_at(Some(&context.pontia_home))?
-                .ensure()
-                .await?
-                .client;
             for credential in credentials {
                 client.remove_credential(credential).await?;
             }

@@ -11,17 +11,62 @@ pub fn integration() -> Arc<dyn ClientIntegration> {
     Arc::new(PiIntegration)
 }
 struct PiIntegration;
+struct PreparedPi {
+    pi: String,
+}
+
+pub(crate) fn executable(
+    context: &DetectionContext<'_>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    let managed = context.pontia_home.join("tools/bin/pi");
+    if pontia_runtime::executable::is_executable(&managed)? {
+        return Ok(Some(managed));
+    }
+    context.executable("pi")
+}
+
+pub(crate) fn require_pi(context: &DetectionContext<'_>) -> Result<std::path::PathBuf, String> {
+    executable(context)?.ok_or_else(|| "Pi executable was not found".into())
+}
+
+pub(crate) fn detect(
+    context: &DetectionContext<'_>,
+) -> pontia_agent_control::client_contract::ClientDetection {
+    use pontia_agent_control::client_contract::ClientDetection;
+    match executable(context) {
+        Ok(Some(path)) => ClientDetection::detected(path.display().to_string()),
+        Ok(None) => ClientDetection::not_detected(),
+        Err(error) => ClientDetection::unknown(error),
+    }
+}
+
+fn program(vars: &HashMap<String, String>, user_home: &Path) -> Result<String, String> {
+    let home = vars
+        .get("PONTIA_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| user_home.join(".pontia"));
+    require_pi(&DetectionContext {
+        vars,
+        pontia_home: &home,
+    })?
+    .into_os_string()
+    .into_string()
+    .map_err(|_| "Pi executable path is not UTF-8".into())
+}
 
 impl ClientIntegration for PiIntegration {
     fn maintain(
         &self,
-        _vars: &HashMap<String, String>,
-        _user_home: &Path,
+        vars: &HashMap<String, String>,
+        user_home: &Path,
         runner: &dyn CommandRunner,
         _definitions: &dyn DefinitionStore,
     ) -> Result<(), String> {
-        self.preflight(runner)?;
-        Self::install_plugin(runner, true)
+        let prepared = PreparedPi {
+            pi: program(vars, user_home)?,
+        };
+        prepared.preflight(runner)?;
+        prepared.install_plugin(runner, true)
     }
 
     fn prepare_uninstall(
@@ -39,17 +84,14 @@ impl ClientIntegration for PiIntegration {
         &self,
         context: &pontia_agent_control::client_contract::DetectionContext<'_>,
     ) -> pontia_agent_control::client_contract::ClientDetection {
-        context.command("pi")
+        detect(context)
     }
     fn detect_setup<'a>(
         &'a self,
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, ClientSetup> {
         Box::pin(async move {
-            let Some(pi) = context
-                .executable("pi")
-                .map_err(pontia_core::Error::Domain)?
-            else {
+            let Some(pi) = executable(context).map_err(pontia_core::Error::Domain)? else {
                 return Ok(ClientSetup::Unknown(
                     "Pi is unavailable to list user packages".into(),
                 ));
@@ -81,21 +123,23 @@ impl ClientIntegration for PiIntegration {
     }
     fn prepare(
         &self,
-        _vars: &HashMap<String, String>,
-        _user_home: &Path,
+        vars: &HashMap<String, String>,
+        user_home: &Path,
         _runner: &dyn CommandRunner,
     ) -> Result<Box<dyn PreparedClientIntegration>, String> {
-        Ok(Box::new(PiIntegration))
+        Ok(Box::new(PreparedPi {
+            pi: program(vars, user_home)?,
+        }))
     }
 }
 
-impl PreparedClientIntegration for PiIntegration {
+impl PreparedClientIntegration for PreparedPi {
     fn summary(&self) -> Vec<String> {
         vec!["Check and configure the pi integration".into()]
     }
     fn preflight(&self, runner: &dyn CommandRunner) -> Result<(), String> {
         let code = runner
-            .run_status("pi", &["--version".into()])
+            .run_status(&self.pi, &["--version".into()])
             .map_err(|error| format!("pi must be installed and executable: {error}"))?;
         if code == 0 {
             Ok(())
@@ -108,17 +152,20 @@ impl PreparedClientIntegration for PiIntegration {
         runner: &dyn CommandRunner,
         _definitions: &dyn DefinitionStore,
     ) -> Result<(), String> {
-        Self::install_plugin(runner, false)
+        self.install_plugin(runner, false)
     }
     fn completion(&self) -> &'static str {
         "Pi integration is ready"
     }
 }
 
-impl PiIntegration {
-    fn install_plugin(runner: &dyn CommandRunner, update: bool) -> Result<(), String> {
-        let packages =
-            runner.run_with_env("pi", &["list".into()], &[("NO_COLOR".into(), "1".into())])?;
+impl PreparedPi {
+    fn install_plugin(&self, runner: &dyn CommandRunner, update: bool) -> Result<(), String> {
+        let packages = runner.run_with_env(
+            &self.pi,
+            &["list".into()],
+            &[("NO_COLOR".into(), "1".into())],
+        )?;
         if packages.code != 0 {
             return Err(format!("pi list failed with exit code {}", packages.code));
         }
@@ -134,7 +181,7 @@ impl PiIntegration {
             PluginAction::Update(source) => vec!["update".into(), source, "--no-approve".into()],
         };
         let code = runner
-            .run_interactive("pi", &args)
+            .run_interactive(&self.pi, &args)
             .map_err(|error| format!("failed to run pi {}: {error}", args.join(" ")))?;
         if code == 0 {
             Ok(())

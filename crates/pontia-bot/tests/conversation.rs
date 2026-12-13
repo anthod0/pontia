@@ -1,5 +1,6 @@
 #[path = "conversation/peer.rs"]
 mod peer;
+use pontia_agent_control::client_contract::ModelContext;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
@@ -97,7 +98,7 @@ impl ClientConfiguration for Client {
     fn list_models<'a>(
         &'a self,
         _: &'a Value,
-        _: &'a Path,
+        _: ModelContext<'a>,
     ) -> ClientOperation<'a, pontia_agent_control::agent_clients::AgentClientModels> {
         Box::pin(async {
             Ok(pontia_agent_control::agent_clients::AgentClientModels {

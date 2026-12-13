@@ -38,15 +38,19 @@ fn methods() -> Vec<AuthMethodDescriptor> {
     }]
 }
 
+pub(crate) async fn read_connection(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
+    CodexRuntime::running(context).await?.connection().await
+}
+
 /// Prefer the user daemon so it updates its account state immediately.
-pub(crate) async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
-    let runtime = match CodexRuntime::ensure(context.pontia_home, CodexServerTarget::User).await {
+async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
+    let runtime = match CodexRuntime::ensure_in(context, CodexServerTarget::User).await {
         Ok(runtime) => runtime,
         Err(user) => {
             if crate::setup::resolve_executable(context.search_path()).is_err() {
                 return Err(user);
             }
-            CodexRuntime::ensure(context.pontia_home, CodexServerTarget::Background).await?
+            CodexRuntime::ensure_in(context, CodexServerTarget::Background).await?
         }
     };
     runtime.connection().await
@@ -117,9 +121,11 @@ impl ClientAuth for CodexAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
-            let result =
-                async { read_account(connect(&context.detection_context()).await?.as_ref()).await }
-                    .await;
+            let result = async {
+                let connection = read_connection(&context.detection_context()).await?;
+                read_account(&connection).await
+            }
+            .await;
             Ok(match result {
                 Ok(response) => status_from_account(&response),
                 Err(error) => ClientAuthStatus::new(AuthState::Unknown, methods(), true)

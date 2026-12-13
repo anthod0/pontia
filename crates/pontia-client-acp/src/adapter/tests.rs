@@ -125,7 +125,11 @@ async fn plain_acp_has_no_native_management_operations() {
     config.trust_directory(key, root.path()).await.unwrap();
     assert!(
         config
-            .native_efforts(key, &[], root.path())
+            .native_efforts(
+                key,
+                &[],
+                pontia_agent_control::client_contract::ModelContext::global(root.path(), &ctx.vars)
+            )
             .await
             .unwrap()
             .is_empty()
