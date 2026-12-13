@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.26] - 2026-12-14
+
+### Changed
+
+- Bots can now exchange up to 10 messages per thread, up from 6.
+- Bots track unrelated requests separately and send a separate reply for each.
+- Dashboard now places status actions for marked messages on the right.
+
+### Fixed
+
+- Dashboard now keeps offline pages and their cached assets on the same version and reports missing build files correctly after updates.
+
 ## [0.11.25] - 2026-12-14
 
 ### Added
@@ -1994,6 +2006,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.26]: https://github.com/anthod0/pontia/compare/v0.11.25...v0.11.26
 [0.11.25]: https://github.com/anthod0/pontia/compare/v0.11.24...v0.11.25
 [0.11.24]: https://github.com/anthod0/pontia/compare/v0.11.23...v0.11.24
 [0.11.23]: https://github.com/anthod0/pontia/compare/v0.11.22...v0.11.23
