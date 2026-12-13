@@ -1,6 +1,8 @@
 //! Agent Client installation capabilities registered by client integrations.
 
+mod uninstall;
 pub mod updates;
+pub use uninstall::{ManagedTool, link_target};
 
 use super::DetectionContext;
 use pontia_runtime::client_operations::{InstallOperation, ManagedInstall, writable_directory};

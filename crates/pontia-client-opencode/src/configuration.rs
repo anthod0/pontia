@@ -47,7 +47,13 @@ macro_rules! configuration {
                     pontia_agent_control::client_contract::model_settings::write_json(
                         &crate::models::settings_path(context)?,
                         &model.id,
-                    )
+                    )?;
+                    let shared: Arc<crate::shared::Shared> = $shared(self);
+                    let manager = shared.settings_manager(&context.detection_context())?;
+                    if let Some(service) = manager.discover().await? {
+                        service.client.reload().await?;
+                    }
+                    Ok(())
                 })
             }
 

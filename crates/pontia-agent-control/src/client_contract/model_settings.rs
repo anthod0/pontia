@@ -89,12 +89,32 @@ pub fn update_strings<'a>(
             (None, None) => {}
         }
     }
-    private_fs::atomic_write(path, root.to_string().as_bytes()).map_err(Error::Domain)
+    private_fs::write_user_settings(path, root.to_string().as_bytes()).map_err(Error::Domain)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn updates_the_linked_file_with_its_original_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("dotfile");
+        let path = dir.path().join("settings.json");
+        symlink("dotfile", &path).unwrap();
+        assert!(write_json(&path, "new").is_err());
+        fs::write(&target, "{}").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        write_json(&path, "new").unwrap();
+        assert_eq!(fs::read_link(path).unwrap(), Path::new("dotfile"));
+        assert_eq!(read_json(&target).unwrap().as_deref(), Some("new"));
+        assert_eq!(
+            target.metadata().unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+    }
+
     #[test]
     fn preserves_jsonc_and_rejects_invalid_settings() {
         let dir = tempfile::tempdir().unwrap();

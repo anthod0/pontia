@@ -227,6 +227,11 @@ impl Client {
         self.location_list("api/model", directory).await
     }
 
+    pub(crate) async fn reload(&self) -> Result<()> {
+        self.no_content(Method::POST, "api/location/reload", None)
+            .await
+    }
+
     pub async fn default_model(&self, directory: &str) -> Result<Value> {
         self.location_json("api/model/default", directory).await
     }

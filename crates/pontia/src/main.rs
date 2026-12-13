@@ -137,7 +137,7 @@ enum Command {
     AutoUpdate(AutoUpdate),
     /// Remove local integrations, shell configuration, and autostart services
     #[command(
-        after_help = "Keeps pontia and pontiad, configuration, credentials, history, and cloud registration.\nAgent Client installations and native conversations are kept. Run pontia init to set up again."
+        after_help = "Keeps pontia and pontiad, configuration, credentials, history, and cloud registration.\nRemoves Pontia-managed Pi and Codex installations. Keeps other Agent Client installations and native conversations. Run pontia init to set up again."
     )]
     Uninstall {
         /// Apply the displayed cleanup without prompting

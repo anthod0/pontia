@@ -36,6 +36,7 @@ impl CommandRunner for Runner {
         }
         let mut stdout = String::new();
         if Path::new(program) == self.pi {
+            assert!(self.pi.is_file());
             let settings_path = self.home.join(".pi/agent/settings.json");
             let mut settings: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
@@ -171,6 +172,26 @@ impl Fixture {
         }
     }
 
+    fn managed_tool(&self, name: &str) {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let root = self.pontia.join("tools").join(name);
+        let release = root.join("releases/v1");
+        write(
+            &release.join("install.json"),
+            &serde_json::json!({"client":name,"binary":name,"method_id":"npm_managed"}).to_string(),
+        );
+        let binary = release.join("node_modules/.bin").join(name);
+        write(&binary, "#!/bin/sh");
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        symlink("releases/v1", root.join("current")).unwrap();
+        symlink("current/install.json", root.join("install.json")).unwrap();
+        let link = self.pontia.join("tools/bin").join(name);
+        if name == "pi" {
+            fs::remove_file(&link).unwrap();
+        }
+        symlink(format!("../{name}/current/node_modules/.bin/{name}"), link).unwrap();
+    }
+
     fn prepare(&self) -> PreparedUninstall {
         self.prepare_result().unwrap()
     }
@@ -297,6 +318,7 @@ fn stop_failure_preserves_all_integrations_and_service_definition() {
 #[test]
 fn client_failure_keeps_installed_home_available_for_retry() {
     let mut fixture = Fixture::new();
+    fixture.managed_tool("pi");
     fixture.runner.fail_pi = true;
     assert!(
         fixture
@@ -310,11 +332,29 @@ fn client_failure_keeps_installed_home_available_for_retry() {
             .join(".config/systemd/user/pontia.service")
             .exists()
     );
+    assert!(fixture.runner.pi.is_file());
     fixture.runner.fail_pi = false;
     fixture
         .prepare()
         .uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
         .unwrap();
+    assert!(!fixture.runner.pi.is_symlink());
+    assert!(!fixture.pontia.join("tools/pi").exists());
+    let retry = PreparedUninstall::prepare(
+        &fixture.home,
+        &HashMap::from([
+            ("PONTIA_HOME".into(), fixture.pontia.display().to_string()),
+            (
+                "PATH".into(),
+                fixture.home.join("empty").display().to_string(),
+            ),
+        ]),
+        &SystemdManager::new(&fixture.runner),
+        &fixture.runner,
+        &pontia_clients::integrations(),
+    )
+    .unwrap();
+    assert!(retry.summary().is_empty());
     assert!(!fixture.pontia.join("bin/codex").exists());
     assert!(
         !fixture
@@ -451,4 +491,104 @@ fn execution_check_uses_installed_service_configuration_instead_of_shell_overrid
         config.external_api_token.as_deref(),
         Some("installed-token")
     );
+}
+
+#[test]
+fn removes_managed_tools_even_without_pi_settings_and_only_unlinks_native_files() {
+    use std::os::unix::fs::symlink;
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.home.join(".pi/agent/settings.json")).unwrap();
+    fixture.managed_tool("pi");
+    fixture.managed_tool("codex");
+    let token = fixture
+        .home
+        .join(".gemini/antigravity-cli/antigravity-oauth-token");
+    let grok = fixture.home.join(".grok/bin/grok");
+    write(&token, "credential");
+    write(&grok, "native");
+    let data = fixture.pontia.join("clients/antigravity/antigravity-cli");
+    fs::create_dir_all(&data).unwrap();
+    symlink(&token, data.join("antigravity-oauth-token")).unwrap();
+    symlink(&grok, fixture.pontia.join("tools/bin/grok")).unwrap();
+    let plan = fixture.prepare();
+    plan.uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
+        .unwrap();
+    for path in [
+        "tools/pi",
+        "tools/codex",
+        "tools/bin/pi",
+        "tools/bin/codex",
+        "tools/bin/grok",
+        "clients/antigravity",
+    ] {
+        assert!(
+            fixture.pontia.join(path).symlink_metadata().is_err(),
+            "{path}"
+        );
+    }
+    assert_eq!(fs::read_to_string(token).unwrap(), "credential");
+    assert_eq!(fs::read_to_string(grok).unwrap(), "native");
+}
+
+#[test]
+fn preserves_unmanaged_tools_and_redirected_token_directory() {
+    use std::os::unix::fs::symlink;
+    let fixture = Fixture::new();
+    let manifest = fixture.pontia.join("tools/codex/install.json");
+    write(
+        &manifest,
+        r#"{"client":"codex","binary":"other","method_id":"npm_managed"}"#,
+    );
+    let grok = fixture.pontia.join("tools/bin/grok");
+    symlink("/bin/sh", &grok).unwrap();
+    let token = fixture
+        .home
+        .join("other/antigravity-cli/antigravity-oauth-token");
+    fs::create_dir_all(token.parent().unwrap()).unwrap();
+    symlink(
+        fixture
+            .home
+            .join(".gemini/antigravity-cli/antigravity-oauth-token"),
+        &token,
+    )
+    .unwrap();
+    symlink(
+        fixture.home.join("other"),
+        fixture.pontia.join("clients/antigravity"),
+    )
+    .unwrap();
+    fixture
+        .prepare()
+        .uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
+        .unwrap();
+    assert!(manifest.exists());
+    for path in [&grok, &fixture.runner.pi, &token] {
+        assert!(path.is_symlink());
+    }
+}
+
+#[test]
+fn unreadable_manifest_stops_preparation_before_cleanup() {
+    let fixture = Fixture::new();
+    let root = fixture.pontia.join("tools/codex");
+    fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink("install.json", root.join("install.json")).unwrap();
+    assert!(fixture.prepare_result().is_err());
+    assert!(fixture.pontia.join("bin/codex").exists());
+}
+
+#[test]
+fn redirected_link_after_confirmation_is_preserved() {
+    let fixture = Fixture::new();
+    fixture.managed_tool("codex");
+    let plan = fixture.prepare();
+    let link = fixture.pontia.join("tools/bin/codex");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+    assert!(
+        plan.uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
+            .is_err()
+    );
+    assert_eq!(fs::read_link(link).unwrap(), Path::new("/bin/sh"));
+    assert!(fixture.pontia.join("tools/codex/install.json").exists());
 }

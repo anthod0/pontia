@@ -6,7 +6,9 @@ use std::path::PathBuf;
 #[cfg(target_os = "linux")]
 use super::{CodexDaemonProbe, CodexSetup, ServiceUserIdentity, require_command, require_plain};
 #[cfg(target_os = "linux")]
-use pontia_runtime::local_service::{CommandOutput, CommandRunner, DefinitionStore};
+use pontia_runtime::local_service::{
+    CommandOutput, CommandRunner, DefinitionStore, linger_enabled,
+};
 
 pub const CODEX_SYSTEMD_SERVICE_NAME: &str = "pontia-codex.service";
 
@@ -59,12 +61,15 @@ where
         return Ok(());
     }
     require_systemctl(runner, &["daemon-reload"], "Codex service reload")?;
-    require_plain(
-        runner,
-        "loginctl",
-        &["enable-linger", setup.systemd_username()?],
-        "Codex linger enablement",
-    )?;
+    let username = setup.systemd_username()?;
+    if !linger_enabled(runner, username)? {
+        require_plain(
+            runner,
+            "loginctl",
+            &["enable-linger", username],
+            "Codex linger enablement",
+        )?;
+    }
     require_systemctl(
         runner,
         &["enable", "--now", CODEX_SYSTEMD_SERVICE_NAME],
@@ -90,29 +95,8 @@ pub(super) fn verify_service<R: CommandRunner + ?Sized>(
             enabled.stdout.trim()
         ));
     }
-    let linger_args = [
-        "show-user".to_string(),
-        setup.systemd_username()?.to_string(),
-        "--property=Linger".to_string(),
-        "--value".to_string(),
-    ];
-    let linger = runner.run("loginctl", &linger_args)?;
-    require_command(
-        linger.clone(),
-        "loginctl",
-        &[
-            "show-user",
-            setup.systemd_username()?,
-            "--property=Linger",
-            "--value",
-        ],
-        "Codex linger state check",
-    )?;
-    if linger.stdout.trim() != "yes" {
-        return Err(format!(
-            "Codex linger state check returned {:?}, expected \"yes\"",
-            linger.stdout.trim()
-        ));
+    if !linger_enabled(runner, setup.systemd_username()?)? {
+        return Err("Codex user linger is not enabled".into());
     }
     Ok(())
 }

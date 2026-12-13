@@ -42,6 +42,30 @@ pub fn append_log(path: &Path) -> io::Result<File> {
 static TEMP_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
 pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
+    replace(path, contents, None)
+}
+
+pub fn write_user_settings(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let target = match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_symlink() => path
+            .canonicalize()
+            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))?,
+        Ok(_) => path.to_owned(),
+        Err(e) if e.kind() == ErrorKind::NotFound => return atomic_write(path, contents),
+        Err(e) => return Err(e.to_string()),
+    };
+    let metadata = target.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() {
+        return Err(format!("Expected a file at {}", target.display()));
+    }
+    replace(&target, contents, Some(metadata.permissions()))
+}
+
+fn replace(
+    path: &Path,
+    contents: &[u8],
+    permissions: Option<fs::Permissions>,
+) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("private file path has no parent: {}", path.display()))?;
@@ -64,6 +88,9 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
             Ok(mut file) => {
                 let result = (|| -> std::io::Result<()> {
                     file.write_all(contents)?;
+                    if let Some(permissions) = permissions {
+                        file.set_permissions(permissions)?;
+                    }
                     file.sync_all()?;
                     drop(file);
                     fs::rename(&temp_path, path)?;

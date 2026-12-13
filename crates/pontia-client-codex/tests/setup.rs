@@ -229,7 +229,7 @@ fn initialization_installs_enables_and_verifies_codex_without_restarting_it() {
     };
     let runner = FakeRunner::with_outputs(vec![
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "yes\n", ""),
         output(0, "", ""),
         output(0, r#"{"status":"running","appServerVersion":"1.0"}"#, ""),
         output(0, "enabled\n", ""),
@@ -262,7 +262,7 @@ fn initialization_installs_enables_and_verifies_codex_without_restarting_it() {
             .collect::<Vec<_>>(),
         vec![
             vec!["--user", "daemon-reload"],
-            vec!["enable-linger", "alice"],
+            vec!["show-user", "alice", "--property=Linger", "--value"],
             vec!["--user", "enable", "--now", "pontia-codex.service"],
             vec!["app-server", "daemon", "version"],
             vec!["--user", "is-enabled", "pontia-codex.service"],
@@ -301,8 +301,11 @@ fn initialization_reports_service_definition_and_linger_failures() {
     assert!(error.contains("Codex service definition installation failed"));
     assert!(error.contains("read-only filesystem"));
 
-    let runner =
-        FakeRunner::with_outputs(vec![output(0, "", ""), output(1, "", "permission denied")]);
+    let runner = FakeRunner::with_outputs(vec![
+        output(0, "", ""),
+        output(0, "no", ""),
+        output(1, "", "permission denied"),
+    ]);
     let error = initialize(
         &setup,
         &runner,
@@ -315,7 +318,7 @@ fn initialization_reports_service_definition_and_linger_failures() {
 
     let runner = FakeRunner::with_outputs(vec![
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "yes", ""),
         output(1, "", "unit could not be enabled"),
     ]);
     let error = initialize(
@@ -344,7 +347,7 @@ fn initialization_reports_an_invalid_socket_directory_before_checking_version() 
         service_path: root.path().join("codex.service"),
         executable_search_path: Vec::new(),
     };
-    let runner = FakeRunner::with_outputs(vec![output(0, "", ""); 3]);
+    let runner = FakeRunner::with_outputs(vec![output(0, "", ""); 4]);
     let error = initialize(
         &setup,
         &runner,
@@ -376,7 +379,7 @@ fn initialization_reports_the_failed_verification_step() {
     };
     let runner = FakeRunner::with_outputs(vec![
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "yes", ""),
         output(0, "", ""),
         output(0, r#"{"status":"running"}"#, ""),
         output(0, "enabled\n", ""),
@@ -547,7 +550,7 @@ fn unchanged_definition_with_an_unavailable_daemon_is_started_and_verified_again
         output(0, "enabled\n", ""),
         output(0, "yes\n", ""),
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "yes", ""),
         output(0, "", ""),
         output(0, r#"{"status":"running"}"#, ""),
         output(0, "enabled\n", ""),

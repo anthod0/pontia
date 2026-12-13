@@ -67,7 +67,7 @@ pub(super) async fn run_uninstall(yes: bool, force: bool) -> Result<bool, String
                     println!("  • {line}");
                 }
                 println!(
-                    "Binaries, configuration, credentials, history, and cloud registration will be kept."
+                    "pontia, pontiad, configuration, credentials, history, and cloud registration will be kept."
                 );
             }
         };

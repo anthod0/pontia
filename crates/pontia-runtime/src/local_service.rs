@@ -39,6 +39,29 @@ pub trait CommandRunner {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub fn linger_enabled<R: CommandRunner + ?Sized>(
+    runner: &R,
+    username: &str,
+) -> Result<bool, String> {
+    let output = runner.run(
+        "loginctl",
+        &[
+            "show-user".into(),
+            username.into(),
+            "--property=Linger".into(),
+            "--value".into(),
+        ],
+    )?;
+    if output.code != 0 {
+        return Err(format!(
+            "loginctl show-user {username} failed: {}",
+            output.stderr.trim()
+        ));
+    }
+    Ok(output.stdout.trim() == "yes")
+}
+
 #[derive(Debug, Default)]
 pub struct ProcessCommandRunner;
 

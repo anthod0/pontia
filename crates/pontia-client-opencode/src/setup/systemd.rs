@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 use pontia_runtime::local_service::{
-    CommandOutput, CommandRunner, DefinitionStore, remove_file_if_present,
+    CommandOutput, CommandRunner, DefinitionStore, linger_enabled, remove_file_if_present,
 };
 use pontia_runtime::local_service::{absolute_utf8_path, systemd_quote};
 
@@ -51,12 +51,15 @@ where
         return Ok(());
     }
     require_systemctl(runner, &["daemon-reload"], "OpenCode service reload")?;
-    require_plain(
-        runner,
-        "loginctl",
-        &["enable-linger", setup.systemd_username()?],
-        "OpenCode linger enablement",
-    )?;
+    let username = setup.systemd_username()?;
+    if !linger_enabled(runner, username)? {
+        require_plain(
+            runner,
+            "loginctl",
+            &["enable-linger", username],
+            "OpenCode linger enablement",
+        )?;
+    }
     require_systemctl(
         runner,
         &["enable", "--now", SYSTEMD_SERVICE_NAME],
@@ -95,27 +98,7 @@ pub(super) fn verify_service<R: CommandRunner + ?Sized>(
     if enabled.stdout.trim() != "enabled" {
         return Err("OpenCode service is not enabled".into());
     }
-    let linger = runner.run(
-        "loginctl",
-        &[
-            "show-user".into(),
-            setup.systemd_username()?.into(),
-            "--property=Linger".into(),
-            "--value".into(),
-        ],
-    )?;
-    require_command(
-        linger.clone(),
-        "loginctl",
-        &[
-            "show-user",
-            setup.systemd_username()?,
-            "--property=Linger",
-            "--value",
-        ],
-        "OpenCode linger state check",
-    )?;
-    if linger.stdout.trim() != "yes" {
+    if !linger_enabled(runner, setup.systemd_username()?)? {
         return Err("OpenCode user linger is not enabled".into());
     }
     Ok(())
