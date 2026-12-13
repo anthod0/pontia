@@ -50,9 +50,12 @@ impl ControlQueryService {
             return Ok(None);
         };
         let session = row_to_view(row)?;
-        let client_key = (session.client_type == "acp")
-            .then(|| session.metadata["acp_agent_id"].as_str().map(str::to_owned))
-            .flatten();
+        let client_key = self
+            .clients
+            .get(&session.client_type)
+            .and_then(|client| client.configuration.as_ref())
+            .and_then(|config| config.session_client_key(&session.metadata))
+            .map(str::to_owned);
 
         Ok(Some(SessionExecutionDetails {
             client_type: session.client_type,

@@ -183,9 +183,13 @@ impl ClientConfiguration for AcpConfiguration {
         )
     }
 
+    fn session_client_key<'a>(&self, metadata: &'a Value) -> Option<&'a str> {
+        metadata["acp_agent_id"].as_str()
+    }
+
     fn key(&self, metadata: &Value) -> Result<String> {
-        let key = metadata["acp_agent_id"]
-            .as_str()
+        let key = self
+            .session_client_key(metadata)
             .ok_or_else(|| Error::Domain("metadata.acp_agent_id must be a string".into()))?;
         self.definition(key)?;
         Ok(key.into())
