@@ -13,6 +13,7 @@ use pontia_agent_control::{
             AuthAccountInfo, AuthContext, AuthEventSink, AuthFlowHandle, AuthState,
             ClientAuthStatus, StartLoginParams,
         },
+        client_command,
     },
 };
 use pontia_core::{Error, Result};
@@ -157,7 +158,7 @@ async fn available_providers(
     directory: &Path,
     vars: &HashMap<String, String>,
 ) -> Result<Vec<String>> {
-    let mut child = tokio::process::Command::new(pi)
+    let mut child = client_command(pi, vars)
         .args([
             "--offline",
             "--no-approve",
@@ -170,8 +171,6 @@ async fn available_providers(
             "--no-session",
         ])
         .current_dir(directory)
-        .env_clear()
-        .envs(vars)
         .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -217,7 +216,7 @@ async fn run_auth_check(
     directory: &Path,
     vars: &HashMap<String, String>,
 ) -> Result<Output> {
-    tokio::process::Command::new(pi)
+    client_command(pi, vars)
         .args([
             "auth",
             "check",
@@ -227,8 +226,6 @@ async fn run_auth_check(
             "--no-refresh",
         ])
         .current_dir(directory)
-        .env_clear()
-        .envs(vars)
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .kill_on_drop(true)

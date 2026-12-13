@@ -11,6 +11,7 @@ use pontia_agent_control::{
             AuthContext, AuthEventSink, AuthFlowHandle, AuthMethodDescriptor, AuthState,
             ClientAuthStatus, StartLoginParams,
         },
+        client_command,
     },
 };
 use pontia_core::{Error, Result};
@@ -67,10 +68,8 @@ pub(crate) struct Cli {
 
 impl Cli {
     pub(crate) async fn run(&self, args: &[&str], limit: Duration) -> Result<Output> {
-        let command = tokio::process::Command::new(&self.program)
+        let command = client_command(&self.program, &self.vars)
             .args(args)
-            .env_clear()
-            .envs(&self.vars)
             .env("NO_COLOR", "1")
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true)

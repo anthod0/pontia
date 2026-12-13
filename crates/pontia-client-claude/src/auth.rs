@@ -6,6 +6,7 @@ use pontia_agent_control::client_contract::{
         AuthAccountInfo, AuthContext, AuthEventSink, AuthFlowHandle, AuthMethodDescriptor,
         AuthMethodKind, AuthState, ClientAuthStatus, StartLoginParams,
     },
+    client_command,
 };
 use pontia_core::Error;
 use serde_json::Value;
@@ -50,11 +51,9 @@ impl ClaudeAuth {
                 })?
             }
         };
-        let mut command = Command::new(path);
+        let mut command = client_command(path, context.vars.iter());
         command
             .arg("auth")
-            .env_clear()
-            .envs(context.vars.iter())
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);

@@ -1,6 +1,6 @@
 use std::{process::Stdio, time::Duration};
 
-use pontia_agent_control::client_contract::{ClientOperation, quota::*};
+use pontia_agent_control::client_contract::{ClientOperation, client_command, quota::*};
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -39,11 +39,9 @@ impl ClientQuota for crate::Adapter {
             let Ok(Some(node)) = ctx.executable(node) else {
                 return Ok(transient("Claude Code usage host requires Node.js"));
             };
-            let command = tokio::process::Command::new(node)
+            let command = client_command(node, ctx.vars)
                 .arg(host)
                 .arg("usage")
-                .env_clear()
-                .envs(ctx.vars)
                 .stdin(Stdio::null())
                 .stderr(Stdio::null())
                 .kill_on_drop(true)

@@ -78,9 +78,12 @@ fn run_process(
     args: &[String],
     environment: &[(String, String)],
 ) -> Result<CommandOutput, String> {
-    let output = crate::child_command(program)
+    let mut command = std::process::Command::new(program);
+    command
         .args(args)
-        .envs(environment.iter().map(|(key, value)| (key, value)))
+        .envs(environment.iter().map(|(key, value)| (key, value)));
+    crate::clear_session_environment(&mut command);
+    let output = command
         .output()
         .map_err(|error| format!("failed to execute {program}: {error}"))?;
     Ok(CommandOutput {
@@ -169,6 +172,25 @@ pub fn systemd_quote(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_strips_session_overrides_and_preserves_configuration() {
+        let output = ProcessCommandRunner
+            .run_with_env(
+                "/bin/sh",
+                &[
+                    "-c".into(),
+                    r#"test -z "${PONTIA_SESSION_TOKEN+x}" && test "$PONTIA_HOME" = /managed"#
+                        .into(),
+                ],
+                &[
+                    ("PONTIA_SESSION_TOKEN".into(), "parent".into()),
+                    ("PONTIA_HOME".into(), "/managed".into()),
+                ],
+            )
+            .unwrap();
+        assert_eq!(output.code, 0);
+    }
 
     #[test]
     fn service_search_path_keeps_absolute_directories_in_order() {

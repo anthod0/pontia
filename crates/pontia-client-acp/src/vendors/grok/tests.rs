@@ -48,6 +48,7 @@ async fn launch_restores_bot_files_and_requires_the_bound_hook_to_be_loaded() {
     crate::test_executable::write_script(
         &grok,
         r#"
+[ -z "${PONTIA_EXTERNAL_API_TOKEN+x}" ] || exit 1
 case "$*" in
     'inspect --json') cat "$GROK_HOME/report" ;;
     '--trust inspect --json') cp "$GROK_HOME/granted" "$GROK_HOME/report" ;;
@@ -56,6 +57,9 @@ esac"#,
     )
     .unwrap();
     let mut launch = AcpAgents::builtin().get("grok").unwrap().launch.clone();
+    launch
+        .env
+        .insert("PONTIA_EXTERNAL_API_TOKEN".into(), "parent".into());
     launch.command = grok.to_str().unwrap().into();
     launch
         .env

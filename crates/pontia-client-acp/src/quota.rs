@@ -3,7 +3,7 @@ use agent_client_protocol::{
     schema::ProtocolVersion,
     v1::{ConnectionTo, schema::InitializeRequest},
 };
-use pontia_agent_control::client_contract::{ClientOperation, quota::*};
+use pontia_agent_control::client_contract::{ClientOperation, client_command, quota::*};
 use serde_json::{Value, json};
 use std::time::Duration;
 use time::format_description::well_known::Rfc3339;
@@ -48,8 +48,7 @@ impl ClientQuota for crate::adapter::AcpAdapter {
                     detail: format!("{} executable not found", agent.name),
                 });
             };
-            let mut command = tokio::process::Command::new(program);
-            command.env_clear().envs(ctx.vars).envs(&launch.env);
+            let command = client_command(program, ctx.vars.iter().chain(&launch.env));
             Ok(query(command, &launch.args, FETCH_TIMEOUT).await)
         })
     }

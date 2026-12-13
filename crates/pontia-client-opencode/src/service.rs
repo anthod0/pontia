@@ -1,7 +1,7 @@
 use crate::api;
 use pontia_agent_control::{
     ClientServiceContext,
-    client_contract::{ClientOperation, ClientService, ClientServicePhase},
+    client_contract::{ClientOperation, ClientService, ClientServicePhase, client_command},
 };
 use pontia_core::{Error, Result};
 use pontia_runtime::ProcessFingerprint;
@@ -123,12 +123,8 @@ impl ServiceStarter for CommandStarter {
             )
             .map_err(Error::Domain)?
             .ok_or_else(|| Error::Unavailable("OpenCode executable was not found".into()))?;
-            let mut command = tokio::process::Command::new(executable);
-            command
-                .env_clear()
-                .envs(&self.vars)
-                .args(["service", "start"]);
-            pontia_runtime::clear_session_environment(command.as_std_mut());
+            let mut command = client_command(executable, &self.vars);
+            command.args(["service", "start"]);
             let output = tokio::time::timeout(START_TIMEOUT, command.output())
                 .await
                 .map_err(|_| Error::Unavailable("OpenCode service start timed out".into()))??;

@@ -17,6 +17,7 @@ impl Fixture {
         std::fs::copy("/bin/false", root.path().join("pi")).unwrap();
         let script = format!(
             r#"#!/bin/sh
+[ -z "${{PONTIA_SESSION_TOKEN+x}}" ] || exit 1
 printf '%s\n' "$*" >> "$OUT/args"
 case "$*" in
   *"--mode rpc"*)
@@ -41,6 +42,7 @@ esac
         AuthContext {
             pontia_home: self.root.path().to_path_buf(),
             vars: Arc::new(HashMap::from([
+                ("PONTIA_SESSION_TOKEN".into(), "parent".into()),
                 ("OUT".into(), self.root.path().display().to_string()),
                 (
                     "PATH".into(),

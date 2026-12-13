@@ -49,6 +49,7 @@ pub(crate) fn start(login: DeviceLogin, sink: AuthEventSink) -> Result<AuthFlowH
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    pontia_runtime::clear_session_environment(command.as_std_mut());
     let mut child = command.spawn()?;
     let group = child.id().and_then(ProcessGroup::adopt);
     let (lines, received) = mpsc::channel(64);

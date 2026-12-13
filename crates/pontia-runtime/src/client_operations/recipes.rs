@@ -481,6 +481,25 @@ mod tests {
     }
 
     #[test]
+    fn package_commands_strip_session_overrides() {
+        let root = tempfile::tempdir().unwrap();
+        let state = run(root.path(), "client", "key", "packages", |operation| {
+            operation.advance(Phase::Installing)?;
+            operation.run_package_command(
+                Command::new("/bin/sh")
+                    .env("PONTIA_EXTERNAL_API_TOKEN", "parent")
+                    .args([
+                        "-c",
+                        r#"test -z "${PONTIA_EXTERNAL_API_TOKEN+x}" && test "$CI" = 1"#,
+                    ]),
+            )?;
+            operation.advance(Phase::Verifying)
+        })
+        .unwrap();
+        assert_eq!(state.status, Status::Succeeded);
+    }
+
+    #[test]
     fn external_package_recipes_pass_literal_arguments_and_propagate_failures() {
         let root = tempfile::tempdir().unwrap();
         let npm = recorder(root.path(), "npm", 0);

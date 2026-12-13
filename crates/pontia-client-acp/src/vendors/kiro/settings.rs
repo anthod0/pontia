@@ -1,5 +1,8 @@
 use crate::AcpLaunch;
-use pontia_agent_control::{client_contract::model_settings, sessions::SessionModel};
+use pontia_agent_control::{
+    client_contract::{client_command, model_settings},
+    sessions::SessionModel,
+};
 use pontia_core::Error;
 use pontia_core::Result;
 use std::path::Path;
@@ -90,15 +93,12 @@ async fn kiro_defaults(launch: &AcpLaunch, cwd: &Path) -> Result<Object> {
 
 async fn kiro(launch: &AcpLaunch, cwd: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let resolved = crate::peer::resolve_command(launch, cwd)?;
-    let mut command = tokio::process::Command::new(resolved.command);
+    let mut command = client_command(resolved.command, &resolved.env);
     command
-        .env_clear()
-        .envs(resolved.env)
         .current_dir(cwd)
         .args(["settings", "--global"])
         .args(args)
         .kill_on_drop(true);
-    pontia_runtime::clear_session_environment(command.as_std_mut());
     let output = tokio::time::timeout(Duration::from_secs(15), command.output())
         .await
         .map_err(|_| Error::Unavailable("Kiro settings timed out".into()))??;
