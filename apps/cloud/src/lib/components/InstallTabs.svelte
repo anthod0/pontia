@@ -14,7 +14,7 @@
 		{/each}
 	</Tabs.List>
 	<Tabs.Content value="macOS">
-		<a href="/download/macos" download="Pontia.pkg">{m.download_macos_pkg()}</a>
+		<p><a href="/download/macos" download="Pontia.pkg">{m.download_macos_pkg()}</a></p>
 	</Tabs.Content>
 	{#each Object.entries(installCommands) as [method, command] (method)}
 		<Tabs.Content value={method}>
@@ -24,6 +24,7 @@
 </Tabs.Root>
 
 <style>
+	p,
 	pre {
 		margin-block: 0;
 	}
