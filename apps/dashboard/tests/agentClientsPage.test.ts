@@ -1,3 +1,4 @@
+import { readStored, scopedKey } from "$lib/storage";
 import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import "./shallowRouting";
 import { testDevice } from "./deviceFixture";
@@ -887,6 +888,9 @@ const quotaClient = {
 };
 const quotaAccount = clientAuth("authenticated", { account: { plan: "Plus" } });
 const weeklyQuota = {
+  client_type: quotaClient.client_type,
+  client_key: quotaClient.client_key,
+  stale: false,
   state: "available",
   windows: [{ id: "weekly", label: "Weekly", remaining_percent: 62 }],
   balances: [
@@ -983,6 +987,38 @@ test("mobile queries quota only inside the detail and fetches again when reopene
   );
   expect(refresh).toBeEnabled();
   expect(refresh.querySelector("svg")).not.toHaveClass("animate-spin");
+});
+
+test("reload shows persisted usage while revalidating and persists the new snapshot", async () => {
+  api.listAgentClients.mockResolvedValue([quotaClient]);
+  api.getAgentClientAuth.mockResolvedValueOnce(quotaAccount);
+  api.getAgentClientQuota.mockResolvedValueOnce(weeklyQuota);
+  const first = render(AgentClientsPage);
+  await screen.findByRole("progressbar");
+  first.unmount();
+
+  const key = scopedKey(
+    "pontia.clientQuota",
+    await testDevice.access.uploadStorageScope(),
+    quotaClient.client_type,
+    quotaClient.client_key,
+  );
+  expect(readStored(key)).toBe(JSON.stringify(weeklyQuota));
+  api.getAgentClientAuth.mockReturnValueOnce(new Promise(() => {}));
+  const pending = Promise.withResolvers<typeof weeklyQuota>();
+  api.getAgentClientQuota.mockReturnValueOnce(pending.promise);
+  render(AgentClientsPage);
+  expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  expect(api.getAgentClientQuota).toHaveBeenCalledTimes(2);
+  const latest = {
+    ...weeklyQuota,
+    windows: [{ ...weeklyQuota.windows[0], remaining_percent: 41 }],
+  };
+  pending.resolve(latest);
+  await waitFor(() =>
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "41"),
+  );
+  expect(readStored(key)).toBe(JSON.stringify(latest));
 });
 
 test("failed background checks preserve the account and quota until retried", async () => {
