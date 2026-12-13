@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAgentClient } from '../../queries/agentClients'
   import type { AgentClientDetailCache } from '../../features/settings/agentClientDetailCache'
   import { onMount } from 'svelte'
   import { t } from '$lib/i18n'
@@ -14,7 +15,7 @@
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import AgentClientLoginDialog from './AgentClientLoginDialog.svelte'
 
-  let { cache, client, mobile = false, auth = $bindable() }: { cache: AgentClientDetailCache; client: AgentClientView; mobile?: boolean; auth?: AgentClientAuthStatus | null } = $props()
+  let { cache, client, onAccountChange, mobile = false, auth = $bindable() }: { onAccountChange: () => void; cache: AgentClientDetailCache; client: AgentClientView; mobile?: boolean; auth?: AgentClientAuthStatus | null } = $props()
   const device = useDeviceRuntime()
   let loading = $state(false)
   let error = $state('')
@@ -31,7 +32,10 @@
   const lifetime = new AbortController()
   let check: AbortController
   onMount(() => {
-    if (client.auth_supported) void refresh()
+    if (client.auth_supported) {
+      auth = cache.auth
+      void refresh()
+    }
     return () => {
       lifetime.abort()
       check?.abort()
@@ -49,7 +53,10 @@
   function accountChanged(value: AgentClientAuthStatus) {
     check?.abort()
     loading = false
+    cache.saveQuota(null)
     updateAuth(value)
+    onAccountChange()
+    invalidateAgentClient(device, client)
   }
 
   async function refresh() {

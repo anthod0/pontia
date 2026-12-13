@@ -1,3 +1,4 @@
+import { invalidateClientDependencies } from "./agentClients";
 import {
   skipToken,
   type CreateQueryOptions,
@@ -24,6 +25,7 @@ export async function setDefaultModel(
     JSON.stringify(entry),
   );
   device.queryClient.setQueriesData({ queryKey }, entry);
+  invalidateClientDependencies(device);
 }
 
 export function modelCatalogQuery(
@@ -64,16 +66,17 @@ export function modelCatalogQuery(
     queryFn: async ({ signal }: QueryFunctionContext) => {
       const local = read();
       if (local && fresh(local)) return local;
+      const preferCache = !!local || !device.queryClient.getQueryState(queryKey)?.isInvalidated;
       const saved = await device.api.listAgentClientModels(
         client_type,
         client_key,
         signal,
         workspaceId,
-        true,
+        preferCache,
       );
       signal.throwIfAborted();
       remember(saved);
-      if (fresh(saved)) return saved;
+      if (!preferCache || fresh(saved)) return saved;
       if (!local || saved.fetched_at >= local.fetched_at) {
         device.queryClient.setQueryData(queryKey, saved);
       }

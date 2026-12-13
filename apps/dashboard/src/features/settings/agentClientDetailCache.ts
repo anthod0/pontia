@@ -57,8 +57,8 @@ export function agentClientDetailCache(
         }) ?? undefined
       );
     },
-    saveAuth(value: AgentClientAuthStatus) {
-      writeStored(account, JSON.stringify(value));
+    saveAuth(value: AgentClientAuthStatus | null) {
+      writeStored(account, value ? JSON.stringify(value) : null);
     },
     get quota(): AgentClientQuota | undefined {
       return (

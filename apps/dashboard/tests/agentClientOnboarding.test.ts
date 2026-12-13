@@ -210,6 +210,7 @@ describe("the onboarding dialog", () => {
       cancelLogin: vi.fn(),
       submitLoginInput: vi.fn(),
       enable: vi.fn(async (value: AgentClientView) => ({ ...value, enabled: true })),
+      onSignedIn: vi.fn(),
       onSkip: vi.fn(),
       onManage: vi.fn(),
       onComplete: vi.fn(),
@@ -372,6 +373,7 @@ describe("the onboarding dialog", () => {
     const actions = callbacks();
     const session = {
       session_id: "agy-login",
+      sequence: 1,
       method_id: method.id,
       client_type: "acp",
       client_key: "antigravity",
@@ -384,7 +386,12 @@ describe("the onboarding dialog", () => {
     };
     actions.startLogin.mockResolvedValue(session);
     actions.streamLogin.mockResolvedValue(new Response(new ReadableStream({})));
-    actions.submitLoginInput.mockResolvedValue(session);
+    actions.submitLoginInput.mockResolvedValue({
+      ...session,
+      state: "succeeded",
+      sequence: 2,
+      step: { type: "succeeded", status: auth("authenticated", [method]) },
+    });
     render(AgentClientOnboardingDialog, {
       open: true,
       deviceName: "My Device",
@@ -402,6 +409,9 @@ describe("the onboarding dialog", () => {
       type: "auth_code",
       code: callback,
     });
+    expect(await screen.findByRole("button", { name: "Enable" })).toBeEnabled();
+    expect(actions.onSignedIn).toHaveBeenCalledExactlyOnceWith(installed);
+    expect(actions.streamLogin.mock.calls[0][2].aborted).toBe(true);
   });
 
   test("Kiro IAM login restores and updates its remembered Start URL", async () => {

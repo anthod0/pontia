@@ -419,13 +419,18 @@ export function createApi(device: DeviceRuntime) {
   }
 
   async function installAgentClient(
-    target: AgentClientView,
+    target: Pick<AgentClientView, "client_type" | "client_key">,
     methodId: string,
+    mode: "installOnly" | "setupAndEnable",
   ): Promise<AgentClientOperation> {
     return (
       await request<{ operation: AgentClientOperation }>(`${agentClientPath(target)}/install`, {
         method: "POST",
-        body: { method_id: methodId, auto_setup: true, auto_enable: true },
+        body: {
+          method_id: methodId,
+          auto_setup: mode === "setupAndEnable",
+          auto_enable: mode === "setupAndEnable",
+        },
         mutating: true,
         idempotency: false,
         retryNetworkErrors: false,
