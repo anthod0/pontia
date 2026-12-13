@@ -40,6 +40,7 @@ impl Fixture {
 
     fn context(&self, extra: &[(&str, &str)]) -> AuthContext {
         let mut vars = HashMap::from([
+            ("PONTIA_BOT_ID".to_owned(), "parent".to_owned()),
             ("PATH".to_owned(), std::env::var("PATH").unwrap()),
             (
                 "OUT".to_owned(),
@@ -267,6 +268,7 @@ async fn kiro_status_runs_whoami_as_json() {
 async fn antigravity_checks_the_agent_and_relays_the_google_callback() {
     let fixture = Fixture::new(
         r#"
+[ -z "${PONTIA_SESSION_TOKEN+x}" ] || exit 1
 if [ "$*" = 'logout' ]; then
     exec rm "$OUT/signed-in"
 fi
@@ -292,6 +294,7 @@ done"#,
     let context = AuthContext {
         pontia_home: fixture.directory.path().into(),
         vars: Arc::new(HashMap::from([
+            ("PONTIA_SESSION_TOKEN".into(), "parent".into()),
             ("OUT".into(), fixture.directory.path().display().to_string()),
             ("PATH".into(), std::env::var("PATH").unwrap()),
         ])),
@@ -375,6 +378,11 @@ wait"#
     assert_eq!(expires, Some(600));
     assert_eq!(fixture.args(), "login --license free --use-device-flow");
     let environment = std::fs::read_to_string(fixture.path("env")).unwrap();
+    assert!(
+        !environment
+            .lines()
+            .any(|line| line.starts_with("PONTIA_BOT_ID="))
+    );
     for variable in ["NO_COLOR=1", "TERM=dumb", "BROWSER=/bin/false"] {
         assert!(
             environment.lines().any(|line| line == variable),

@@ -1,4 +1,4 @@
-use pontia_agent_control::client_contract::ModelContext;
+use pontia_agent_control::client_contract::{ModelContext, client_command};
 use std::{path::Path, process::Stdio, time::Duration};
 
 use pontia_agent_control::agent_clients::AgentClientModels;
@@ -21,14 +21,13 @@ pub(crate) fn settings_path(context: ModelContext<'_>) -> Result<std::path::Path
 
 pub(crate) async fn list(script: &Path, context: ModelContext<'_>) -> Result<AgentClientModels> {
     let operation = async {
-        let output = tokio::process::Command::new(
+        let output = client_command(
             context
                 .vars
                 .get("PONTIA_CLAUDE_NODE_PATH")
                 .map_or("node", String::as_str),
+            context.vars,
         )
-        .env_clear()
-        .envs(context.vars)
         .arg(script)
         .arg("models")
         .current_dir(context.cwd())
@@ -65,10 +64,12 @@ async fn workspace_query_runs_the_managed_host_from_pontia_home() {
     std::fs::create_dir_all(script.parent().unwrap()).unwrap();
     std::fs::write(
         script,
-        r#"[ "$1" = models ] && [ "$PWD" = "$WORKSPACE" ] && echo '[]'"#,
+        r#"[ -z "${PONTIA_SESSION_ID+x}" ] && [ "$PONTIA_CLAUDE_NODE_PATH" = /bin/sh ] &&
+[ "$1" = models ] && [ "$PWD" = "$WORKSPACE" ] && echo '[]'"#,
     )
     .unwrap();
     let vars = std::collections::HashMap::from([
+        ("PONTIA_SESSION_ID".into(), "parent".into()),
         ("PONTIA_CLAUDE_NODE_PATH".into(), "/bin/sh".into()),
         ("HOME".into(), root.path().display().to_string()),
         ("WORKSPACE".into(), workspace.display().to_string()),

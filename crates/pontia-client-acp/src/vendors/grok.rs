@@ -147,13 +147,14 @@ fn install_bot_files(cwd: &Path) -> Result<String> {
 }
 
 async fn inspect(launch: &AcpLaunch, directory: &Path, args: &[&str]) -> Result<Vec<u8>> {
-    let output = tokio::process::Command::new(&launch.command)
+    let mut command = tokio::process::Command::new(&launch.command);
+    command
         .args(args)
         .current_dir(directory)
         .envs(&launch.env)
-        .kill_on_drop(true)
-        .output()
-        .await?;
+        .kill_on_drop(true);
+    pontia_runtime::clear_session_environment(command.as_std_mut());
+    let output = command.output().await?;
     if !output.status.success() {
         return Err(Error::Domain(format!(
             "Grok {} failed ({}): {}",

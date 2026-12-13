@@ -11,7 +11,7 @@ use systemd::{current_service_user, install_and_start_service, service_path, ver
 
 use pontia_agent_control::client_contract::{
     ClientDetection, ClientIntegration, ClientOperation, ClientSetup, DetectionContext,
-    PreparedClientIntegration, PreparedClientUninstall,
+    PreparedClientIntegration, PreparedClientUninstall, client_command,
 };
 use pontia_runtime::local_service::{
     CommandOutput, CommandRunner, DefinitionStore, service_executable_search_path,
@@ -356,13 +356,8 @@ pub(crate) fn detect(context: &DetectionContext<'_>) -> ClientDetection {
 
 pub(crate) async fn supports_v2(executable: &Path, vars: &HashMap<String, String>) -> bool {
     for command in ["start", "status"] {
-        let mut probe = tokio::process::Command::new(executable);
-        probe
-            .current_dir("/")
-            .args(["service", command, "--help"])
-            .env_clear()
-            .envs(vars);
-        pontia_runtime::clear_session_environment(probe.as_std_mut());
+        let mut probe = client_command(executable, vars);
+        probe.current_dir("/").args(["service", command, "--help"]);
         let Ok(output) = probe.output().await else {
             return false;
         };

@@ -97,6 +97,7 @@ async fn model_windows(launch: &AcpLaunch, cwd: &Path) -> Result<BTreeMap<String
         .envs(&launch.env)
         .current_dir(cwd)
         .kill_on_drop(true);
+    pontia_runtime::clear_session_environment(command.as_std_mut());
     let output = tokio::time::timeout(Duration::from_secs(10), command.output())
         .await
         .map_err(|_| Error::Unavailable("Kiro model catalog timed out".into()))??;

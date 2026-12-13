@@ -12,11 +12,11 @@ use pontia_agent_control::client_contract::auth::{
     AuthMethodKind, AuthSessionState, AuthState, AuthStep, CallbackRelayMode, ClientAuthStatus,
     StartLoginParams,
 };
+use pontia_agent_control::client_contract::client_command;
 use pontia_core::{Error, Result};
 use std::{path::Path, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::Command,
     sync::mpsc,
 };
 
@@ -78,11 +78,9 @@ pub(super) fn start(
     if method != METHOD || !params.fields.is_empty() {
         return Err(Error::Domain("Invalid Antigravity login parameters".into()));
     }
-    let mut child = Command::new(&launch.command)
+    let mut child = client_command(&launch.command, &launch.env)
         .args(&launch.args)
         .arg("--login")
-        .env_clear()
-        .envs(&launch.env)
         .env("BROWSER", "/bin/false")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -140,3 +140,45 @@ async fn plain_acp_has_no_native_management_operations() {
         ("unknown".into(), "unknown".into())
     );
 }
+
+#[tokio::test]
+async fn antigravity_quota_strips_session_variables_from_context_and_launch() {
+    use crate::AcpAgents;
+    use pontia_agent_control::client_contract::quota::{
+        ClientQuotaState, QuotaContext, QuotaFetchOutcome,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let program = root.path().join("agy");
+    crate::test_executable::write_script(
+        &program,
+        r#"
+[ "$*" = "usage --json" ] || exit 1
+[ -z "${PONTIA_SESSION_ID+x}${PONTIA_SESSION_TOKEN+x}" ] || exit 1
+[ "$HOME" = /agent ] || exit 1
+echo 'not signed in'
+"#,
+    )
+    .unwrap();
+    let key = "antigravity";
+    let mut agent = AcpAgents::builtin().get(key).unwrap().clone();
+    agent.launch.command = program.display().to_string();
+    agent.launch.env = [
+        ("PONTIA_SESSION_TOKEN".into(), "override".into()),
+        ("HOME".into(), "/agent".into()),
+    ]
+    .into();
+    let quota = super::register(AcpAgents::new([(key.into(), agent)]), None)
+        .quota
+        .unwrap();
+    let context = QuotaContext {
+        pontia_home: root.path(),
+        vars: &[
+            ("PONTIA_SESSION_ID".into(), "parent".into()),
+            ("HOME".into(), "/user".into()),
+        ]
+        .into(),
+    };
+    assert!(matches!(quota.fetch(key, &context).await.unwrap(),
+        QuotaFetchOutcome::Resolved(snapshot) if snapshot.state == ClientQuotaState::Unauthenticated));
+}

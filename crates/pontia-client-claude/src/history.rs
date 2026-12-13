@@ -54,7 +54,7 @@ async fn sdk_output(
     config: &Path,
 ) -> Result<Vec<u8>> {
     let operation = async {
-        let mut child = Command::new(crate::setup::node())
+        let mut child = Command::from(pontia_runtime::child_command(crate::setup::node()))
             .arg(script)
             .arg(mode)
             .env("CLAUDE_CONFIG_DIR", config)

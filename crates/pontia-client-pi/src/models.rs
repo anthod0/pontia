@@ -2,6 +2,7 @@ use std::{collections::HashSet, process::Stdio, time::Duration};
 
 use pontia_agent_control::{
     agent_clients::AgentClientModels,
+    client_contract::client_command,
     sessions::{ReasoningEffortOption, SessionModel},
 };
 use pontia_core::{Error, Result};
@@ -9,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncWriteExt, BufReader},
-    process::{ChildStdin, ChildStdout, Command},
+    process::{ChildStdin, ChildStdout},
 };
 
 #[derive(Deserialize)]
@@ -54,11 +55,10 @@ pub(crate) async fn list(
     context: pontia_agent_control::client_contract::ModelContext<'_>,
 ) -> Result<AgentClientModels> {
     let operation = async {
-        let mut child = Command::new(
+        let mut child = client_command(
             crate::setup::require_pi(&context.detection_context()).map_err(Error::Unavailable)?,
+            context.vars,
         )
-        .env_clear()
-        .envs(context.vars)
         .args(["--mode", "rpc", "--no-session"])
         .current_dir(context.cwd())
         .stdin(Stdio::piped())

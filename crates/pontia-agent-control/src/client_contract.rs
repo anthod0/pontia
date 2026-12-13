@@ -62,6 +62,17 @@ pub use types::{
 
 use raw_transcripts::{AgentBindingResolver, TimelineBoundaryCapturer, TurnTimelineReader};
 
+/// Build a non-session client process from an explicit environment snapshot.
+pub fn client_command<'a>(
+    program: impl AsRef<std::ffi::OsStr>,
+    vars: impl IntoIterator<Item = (&'a String, &'a String)>,
+) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(program);
+    command.env_clear().envs(vars);
+    pontia_runtime::clear_session_environment(command.as_std_mut());
+    command
+}
+
 pub struct TimelineBoundaryBackend {
     pub resolver: Box<dyn AgentBindingResolver + Send + Sync>,
     pub capturer: Box<dyn TimelineBoundaryCapturer + Send + Sync>,
@@ -74,4 +85,27 @@ pub struct TurnTimelineBackend {
 
 pub struct TurnTopologyBackend {
     pub resolver: Box<dyn TurnTopologyResolver + Send + Sync>,
+}
+
+#[tokio::test]
+async fn client_command_removes_only_session_variables_after_overrides() {
+    let vars = pontia_runtime::SESSION_ENVIRONMENT_VARIABLES
+        .map(|name| (name.to_owned(), "parent".to_owned()));
+    let overrides = [
+        ("PONTIA_SESSION_TOKEN".to_owned(), "override".to_owned()),
+        ("PONTIA_HOME".to_owned(), "/managed".to_owned()),
+        ("HOME".to_owned(), "/user".to_owned()),
+    ];
+    let output = client_command(
+        "/usr/bin/env",
+        vars.iter().chain(&overrides).map(|(k, v)| (k, v)),
+    )
+    .output()
+    .await
+    .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let mut lines: Vec<_> = stdout.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(lines, ["HOME=/user", "PONTIA_HOME=/managed"]);
 }
