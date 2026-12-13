@@ -381,6 +381,11 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     for doc in [&main, &topic] {
         let (instructions, _) = doc.split_once("# Handoff context").unwrap();
         let (body, reference) = instructions.split_once("## Command reference").unwrap();
+        assert!(body.contains("Follow multiple matters at once"));
+        assert!(body.contains("Track and handle each matter separately"));
+        assert!(body.contains("Never mix their contexts or conclusions"));
+        assert!(body.contains("call `pontia bot send-to-user` once per unrelated matter"));
+        assert!(body.contains("Keep progress and results about the same matter in one message"));
         assert!(!body.contains("--"));
         assert!(!body.contains("`pontia bot helper transfer`"));
         assert!(reference.lines().any(|line| {
