@@ -760,7 +760,7 @@ test("quotes a collapsed todo through the overflow menu", async () => {
     within(actions)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Mark done", "Show", "Context", "Copy", "Quote", "Reply", ""]);
+  ).toEqual(["Show", "Context", "Copy", "Quote", "Reply", "", "Mark done"]);
   item.getByRole("button", { name: "More actions" }).focus();
   await userEvent.keyboard("{ArrowDown}");
   const menu = within(await screen.findByRole("menu", { hidden: true }));

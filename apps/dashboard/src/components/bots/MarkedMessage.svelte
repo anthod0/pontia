@@ -163,10 +163,7 @@
   {/if}
   <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
     <div class="flex items-center gap-0.5">
-      <Button variant="ghost" size="xs" class={actionClass} title={status} disabled={pending} onclick={change}>
-        {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
-      </Button>
-      <Button variant="ghost" size="xs" class={[primaryActionClass, 'ml-auto']} aria-label={locate} title={locate} onclick={onjump}>
+      <Button variant="ghost" size="xs" class={primaryActionClass} aria-label={locate} title={locate} onclick={onjump}>
         <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
       </Button>
       {#each secondaryActions as action}
@@ -189,6 +186,9 @@
           {/each}
         </Menu.Content>
       </Menu.Root>
+      <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={change}>
+        {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
+      </Button>
     </div>
   </div>
   {#if replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form>{@render replyBox(item)}</div>{/if}
