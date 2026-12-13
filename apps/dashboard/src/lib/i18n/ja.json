@@ -233,8 +233,6 @@
   "bots.busy": "作業を継続中",
   "bots.openTodos": "未完了のタスク {count, number} 件",
   "bots.sidebarSetupDescription": "Bot はセッションの開始と管理を代行し、あなたの設定や好みを記憶します。",
-  "bots.replySent": "返信を送信しました",
-  "bots.viewReply": "表示",
   "bots.quoteSelection": "選択範囲を引用",
   "bots.reply": "返信",
   "bots.quote": "引用",
