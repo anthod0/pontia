@@ -69,6 +69,21 @@ fn builtin() -> [Installer; 3] {
     ]
 }
 
+fn antigravity_latest_url(os: &str, arch: &str, musl: bool) -> Option<String> {
+    let platform = match (os, arch, musl) {
+        ("macos", "x86_64", _) => "darwin_amd64",
+        ("macos", "aarch64", _) => "darwin_arm64",
+        ("linux", "x86_64", false) => "linux_amd64",
+        ("linux", "aarch64", false) => "linux_arm64",
+        ("linux", "x86_64", true) => "linux_amd64_musl",
+        ("linux", "aarch64", true) => "linux_arm64_musl",
+        _ => return None,
+    };
+    Some(format!(
+        "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
+    ))
+}
+
 impl Installer {
     fn binary_path(&self, context: &DetectionContext<'_>) -> Option<PathBuf> {
         context.executable(self.binary).ok()?.or_else(|| {
@@ -216,7 +231,15 @@ impl ClientInstaller for Installer {
     }
 
     fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
-        (self.key == "grok").then(|| updates::npm_latest(context, "@xai-official/grok"))
+        match self.key {
+            "antigravity" => antigravity_latest_url(
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                cfg!(target_env = "musl"),
+            ),
+            "grok" => Some(updates::npm_latest(context, "@xai-official/grok")),
+            _ => None,
+        }
     }
 
     fn unavailable_reason(&self) -> &'static str {
@@ -361,7 +384,28 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
 
     #[test]
-    fn native_upgrades_compare_versions_even_without_a_release_feed() {
+    fn antigravity_manifest_matches_installer_platforms() {
+        for (os, arch, musl, platform) in [
+            ("macos", "x86_64", false, "darwin_amd64"),
+            ("macos", "aarch64", false, "darwin_arm64"),
+            ("linux", "x86_64", false, "linux_amd64"),
+            ("linux", "aarch64", false, "linux_arm64"),
+            ("linux", "x86_64", true, "linux_amd64_musl"),
+            ("linux", "aarch64", true, "linux_arm64_musl"),
+        ] {
+            assert_eq!(
+                antigravity_latest_url(os, arch, musl),
+                Some(format!(
+                    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
+                ))
+            );
+        }
+        assert_eq!(antigravity_latest_url("windows", "x86_64", false), None);
+        assert_eq!(antigravity_latest_url("linux", "riscv64", false), None);
+    }
+
+    #[test]
+    fn native_upgrades_compare_versions_with_and_without_release_feeds() {
         use pontia_runtime::client_operations::{Action, run_action};
         for installer in builtin() {
             let root = tempfile::tempdir().unwrap();
@@ -392,9 +436,17 @@ esac"#,
                 pontia_home: root.path(),
             };
             assert_eq!(
-                installer.latest_url(&context).as_deref(),
-                (installer.key == "grok")
-                    .then_some("https://registry.npmjs.org/@xai-official/grok/latest")
+                installer.latest_url(&context),
+                match installer.key {
+                    "antigravity" => antigravity_latest_url(
+                        std::env::consts::OS,
+                        std::env::consts::ARCH,
+                        cfg!(target_env = "musl"),
+                    ),
+                    "grok" => Some("https://registry.npmjs.org/@xai-official/grok/latest".into()),
+                    "kiro" => None,
+                    _ => unreachable!(),
+                }
             );
             let spec = installer.inspect(&context);
             let method = installer.upgrade_method(&spec).unwrap();
