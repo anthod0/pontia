@@ -216,7 +216,7 @@
         {/if}
         {#each items as item (item.key)}
           {@const current = rows[item.index]}
-          <div class="absolute top-0 left-0 w-full" style:transform={`translateY(${item.start - topInset}px)`} data-index={item.index} use:measure>
+          <div class="absolute left-0 w-full" style:top={`${item.start - topInset}px`} data-index={item.index} use:measure>
             {#if current.kind === 'message'}
               <div class="group/entry" data-bot-entry-id={current.entry.id} data-highlighted={marked === current.entry.id ? '' : undefined}>
                 {@render row(current.entry)}

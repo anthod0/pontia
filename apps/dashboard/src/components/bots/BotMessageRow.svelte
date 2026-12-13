@@ -135,11 +135,7 @@
 {/snippet}
 
 <div
-  class={[
-    'flex gap-1 transition-opacity duration-150',
-    entry.kind === 'user_input' ? 'justify-end' : 'justify-start',
-    pending || timeline.isPending(entry.id) ? 'opacity-60' : '',
-  ]}
+  class={['flex gap-1', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']}
   aria-busy={pending || timeline.isPending(entry.id)}
 >
   {#if !mobile && entry.kind === 'user_input'}{@render menuButton(

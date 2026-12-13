@@ -286,6 +286,15 @@ test("restores a failed local message and quote through Edit", async () => {
   expect(screen.getByRole("button", { name: /^Remove quote/ })).toBeInTheDocument();
 });
 
+function expectPendingMessage(entry: HTMLElement) {
+  const row = entry.closest<HTMLElement>("[data-index]")!;
+  expect(row.style.top).toMatch(/^\d+(\.\d+)?px$/);
+  expect(row.style.transform).toBe("");
+  const busy = entry.querySelector('[aria-busy="true"]');
+  expect(busy).toBeInTheDocument();
+  expect(busy?.className).not.toMatch(/opacity|duration-150/);
+}
+
 test("keeps both bubbles mounted across a serial POST and an early stream confirmation", async () => {
   serve([reply]);
   const first = Promise.withResolvers<BotMessage>();
@@ -301,7 +310,7 @@ test("keeps both bubbles mounted across a serial POST and an early stream confir
     await typeReply(body);
     await fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const bubble = (await screen.findByText(body)).closest<HTMLElement>("[data-bot-entry-id]")!;
-    expect(bubble.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expectPendingMessage(bubble);
     expect(within(bubble).queryByRole("button", { name: "Message actions" })).toBeNull();
     const meta = bubble.querySelector<HTMLElement>("[data-bot-message-meta]")!;
     expect(meta).toHaveTextContent(status);
@@ -1782,7 +1791,7 @@ test("keeps a mobile topic row mounted when the topic snapshot confirms it first
   await typeReply("topic send");
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
   const row = (await screen.findByText("topic send")).closest<HTMLElement>("[data-bot-entry-id]")!;
-  expect(row.querySelector('[aria-busy="true"]')).toBeTruthy();
+  expectPendingMessage(row);
   await waitFor(() => expect(within(row).getByRole("img", { name: "Sending" })).toBeVisible());
   expect(row.querySelector("[data-bot-message-meta] time")).toBeNull();
   expect(within(row).queryByRole("button", { name: "Message actions" })).toBeNull();

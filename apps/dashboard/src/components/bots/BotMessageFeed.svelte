@@ -185,7 +185,7 @@
         </div>
       {/if}
       {#each items as item (item.key)}
-        <div class="group/entry absolute top-0 left-0 w-full" style:transform={`translateY(${item.start - topInset}px)`}
+        <div class="group/entry absolute left-0 w-full" style:top={`${item.start - topInset}px`}
           data-index={item.index} data-bot-entry-id={entries[item.index]?.id}
           data-highlighted={highlighted !== null && entries[item.index]?.id === highlighted ? '' : undefined} use:measure>
           {#if entries[item.index]}
