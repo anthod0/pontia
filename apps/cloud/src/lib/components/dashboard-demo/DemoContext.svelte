@@ -19,7 +19,7 @@
 </script>
 
 {#if selected === null}
-	<Empty.Root class="min-h-0 p-8"><Empty.Header><Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><ChatsTeardropIcon class="size-6" /></Empty.Media><Empty.Title>No message selected</Empty.Title><Empty.Description class="text-sm/relaxed">Choose View context from a message's menu.</Empty.Description></Empty.Header></Empty.Root>
+	<Empty.Root class="min-h-0 p-8"><Empty.Header><Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><ChatsTeardropIcon class="size-6" /></Empty.Media><Empty.Title>No message selected</Empty.Title><Empty.Description class="text-sm/relaxed">Choose Context from a message's menu.</Empty.Description></Empty.Header></Empty.Root>
 {:else}
 	<div tabindex="-1" bind:this={scroller} class="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-surface pb-8">
 		<div class="sticky top-0 z-20 bg-surface px-2.5"><div class="flex items-center gap-2 px-3 pt-3 pb-2 text-[13px] text-muted-foreground"><ChatsTeardropIcon class="size-4" />{messages.length} messages · {messages[0].time} – {messages.at(-1)?.time}</div></div>

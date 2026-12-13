@@ -33,6 +33,39 @@ async function verifyConversationFlow(page, capture = async () => {}) {
     }
   }
 
+  const initialCount = await rows.count();
+  async function checkNoSend(key) {
+    await page.keyboard.press(key);
+    if ((await rows.count()) !== initialCount) throw new Error("Unexpected send on " + key);
+  }
+
+  await field.click();
+  for (const modifier of ["Control", "Meta", "Alt", "Shift"]) {
+    await checkNoSend(modifier + "+Enter");
+  }
+  await rows.first().getByRole("button", { name: "More actions" }).click();
+  await frame.getByRole("menu").waitFor();
+  await checkNoSend("Enter");
+  await page.keyboard.press("Escape");
+  for (const name of ["Search", "Git"]) {
+    await field.click();
+    await frame.getByRole("tab", { name, exact: true }).click();
+    await checkNoSend("Enter");
+  }
+
+  for (const name of ["Atlas", "Directory layout", "Keyboard navigation"]) {
+    await select(name);
+    await frame.getByRole("tab", { name: "Messages", exact: true }).click();
+    const todos = await frame.getByRole("tabpanel", { name: /Todo/ }).getByRole("article").count();
+    await frame.getByRole("tab", { name: "Workflows", exact: true }).click();
+    const workflows = await frame
+      .getByRole("tabpanel", { name: /Active/ })
+      .getByRole("button")
+      .count();
+    const total = await frame.getByRole("button", { name: "Sidebar", exact: true }).innerText();
+    if (Number(total) !== todos + workflows) throw new Error("Wrong sidebar count for " + name);
+  }
+
   for (const [name, kind] of [
     ["Atlas", "bot"],
     ["Directory layout", "topic"],

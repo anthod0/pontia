@@ -24,14 +24,20 @@
 
 	let dashboard = $state<DashboardDemo>();
 
+	// The window keeps focus for all pointer interactions, including sidebar controls.
+	let composerActive = false;
+
 	function activateDemo(event: PointerEvent) {
 		if (event.button !== 0) return;
 		event.preventDefault();
+		composerActive = event.target instanceof Element && !!event.target.closest('[data-composer]');
 		demoWindow?.focus({ preventScroll: true });
 	}
 
 	function handleDemoKey(event: KeyboardEvent) {
 		if (event.key === 'Enter') {
+			if (!composerActive || event.target !== demoWindow || demoWindow?.querySelector('[role="menu"]')) return;
+			if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
 			event.preventDefault();
 			if (!event.repeat) dashboard?.send();
 		} else if (event.key === 'Escape') {
@@ -113,6 +119,7 @@
 				role="group"
 				aria-labelledby="hero-demo-caption"
 				onpointerdowncapture={activateDemo}
+				onblur={() => (composerActive = false)}
 				onkeydown={handleDemoKey}
 			>
 				<div class="window-bar" aria-hidden="true">

@@ -62,7 +62,7 @@
 	export function send() {
 		void flow.send(thread, () => new Promise(resolve => setTimeout(resolve, 650)));
 	}
-	let badgeCount = $derived(1 + (owner ? flow.saved(owner, 'Todo').length : 0));
+	let badgeCount = $derived(1 + flow.saved(thread, 'Todo').length);
 
 	function select(next: Conversation) {
 		thread = next;
@@ -147,7 +147,7 @@
 				{#if owner === bot && bot.topics.length}
 					<div class="ml-5 border-l border-border pl-2">
 						{#each bot.topics as item}
-							<button tabindex="-1" class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}><span class="text-muted-foreground">#</span><span class="truncate">{item.title}</span></button>
+							<button tabindex="-1" class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}><span class="text-muted-foreground">#</span><span class="truncate" title={item.title}>{item.title}</span></button>
 						{/each}
 					</div>
 				{/if}
@@ -155,7 +155,7 @@
 			<div class="label mt-5"><span class="flex items-center gap-1">Sessions <CaretDownIcon /></span><span class="actions"><NotePencilIcon /><ArrowUpRightIcon /><FunnelIcon /></span></div>
 			{#each sessions as item}
 				<button tabindex="-1" class="row" aria-current={thread === item ? 'page' : undefined} onclick={() => select(item)}>
-					<img class="size-4 shrink-0" src={`/client-logos/${item.client}.svg`} alt="" /><span class="truncate">{item.title}</span><i class={["ml-auto size-2 shrink-0 rounded-full", item.status === "Working" ? "bg-busy" : item.status === "Completed" ? "bg-success" : "bg-interrupted"]}></i>
+					<img class="size-4 shrink-0" src={`/client-logos/${item.client}.svg`} alt="" /><span class="truncate" title={item.title}>{item.title}</span><i class={["ml-auto size-2 shrink-0 rounded-full", item.status === "Working" ? "bg-busy" : item.status === "Completed" ? "bg-success" : "bg-interrupted"]}></i>
 				</button>
 			{/each}
 		</nav>
@@ -166,11 +166,11 @@
 		<header class="flex h-12 shrink-0 items-center gap-2 px-4">
 			<span class="flex h-8 min-w-0 items-center gap-1.5 rounded-chip border border-border bg-popover px-4">
 				{#if owner}{@render avatar('size-5 shrink-0', owner.color)}{/if}
-				<span class={['truncate', thread.kind === 'Topic' && 'bot-name']}>{owner?.title ?? thread.title}</span>
+				<span title={owner?.title ?? thread.title} class={['truncate', thread.kind === 'Topic' && 'bot-name']}>{owner?.title ?? thread.title}</span>
 			</span>
 			{#if thread.kind === 'Topic' && owner}
 				<span class="flex h-8 min-w-0 max-w-[28rem] items-center gap-0.5 rounded-chip border border-border bg-popover px-[3px]">
-					<span class="flex h-[26px] min-w-0 items-center gap-1.5 rounded-chip px-2 text-heading"><span class="text-muted-foreground">#</span><span class="truncate">{thread.title}</span></span>
+					<span class="flex h-[26px] min-w-0 items-center gap-1.5 rounded-chip px-2 text-heading"><span class="text-muted-foreground">#</span><span class="truncate" title={thread.title}>{thread.title}</span></span>
 					<span class="h-4 w-px shrink-0 bg-border"></span>
 					<button tabindex="-1" aria-label={`Return to ${owner.title} main chat`} title={`Return to ${owner.title} main chat`} class="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-heading" onclick={() => owner && select(owner)}><ArrowLeftIcon class="size-3.5" /></button>
 				</span>
@@ -241,11 +241,11 @@
 			<div class={['border border-border bg-background p-1.5 text-muted-foreground', thread.kind === 'Topic' ? 'rounded-panel' : 'rounded-3xl']}>
 				{#if thread.kind === 'Topic' && owner}
 					<div class="flex min-w-0 items-center gap-1.5 px-2 pt-1 text-13 leading-5">
-						<span class="inline-grid w-3 shrink-0 place-items-center"><HashIcon weight="bold" class="size-3.5 text-primary" /></span><span class="truncate">{thread.title}</span>
+						<span class="inline-grid w-3 shrink-0 place-items-center"><HashIcon weight="bold" class="size-3.5 text-primary" /></span><span class="truncate" title={thread.title}>{thread.title}</span>
 						<button tabindex="-1" type="button" class="relative ml-auto -mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground/60 hover:bg-foreground/8 hover:text-foreground" aria-label="Back to chat" title="Back to chat" onclick={() => owner && select(owner)}><ArrowLeftIcon class="size-3" /></button>
 					</div>
 				{/if}
-				<div class={['flex min-h-9 items-center gap-2 pl-2', thread.kind === 'Topic' && 'flex-wrap']}><PlusIcon class="size-5 shrink-0" />
+				<div data-composer class={['flex min-h-9 items-center gap-2 pl-2', thread.kind === 'Topic' && 'flex-wrap']}><PlusIcon class="size-5 shrink-0" />
 					<output aria-label="Next message" class={['min-w-0 flex-1 text-base', view.prompt && 'text-foreground', thread.kind === 'Topic' && 'order-first basis-full py-2']}>{view.prompt || (view.pending ? 'Waiting for reply…' : 'Conversation complete')}</output>
 					<button tabindex="-1" type="button" onclick={send} disabled={!view.prompt} class="ml-auto flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-solid px-3 font-medium text-white disabled:bg-muted disabled:text-muted-foreground">Send <ArrowUpIcon /></button>
 				</div>
@@ -262,7 +262,8 @@
 </div>
 
 <style>
-	.dashboard-demo { container-type: inline-size; }
+	.dashboard-demo { container-type: inline-size; cursor: default; }
+	.dashboard-demo :global(button:is(:disabled, [aria-disabled="true"])) { cursor: default; }
 	.nav { width: min(240px, 24%); }
 	.nav nav > .row:not(.h-12) { padding-right: 14px; }
 	.panel { width: min(calc(100cqw - min(240px, 24cqw) - 480px), clamp(360px, 40cqw, 640px)); min-width: 300px; }

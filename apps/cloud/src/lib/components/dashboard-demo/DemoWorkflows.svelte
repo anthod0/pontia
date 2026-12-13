@@ -76,7 +76,7 @@
 								<button tabindex="-1" class="grid w-full grid-cols-[1.15em_minmax(0,1fr)_1em] items-start gap-[0.65em] p-[0.6em] text-left" aria-expanded={expanded === node.id} onclick={() => expanded = expanded === node.id ? null : node.id}>
 									<span class="grid h-[1.4em] place-items-center">{#if node.done}<CheckCircleIcon weight="fill" class="size-[1.15em] text-success" />{:else}<span class="size-3.5 rounded-full bg-busy ring-2 ring-busy/25"></span>{/if}</span>
 									<span class="min-w-0">
-										<span class="flex items-baseline gap-1"><span class="flex-1 truncate font-medium text-heading">{node.title}</span><span class={['text-[0.87em] font-medium', node.done ? 'text-success' : 'text-busy']}>{node.done ? 'Done' : 'Running'}</span></span>
+										<span class="flex items-baseline gap-1"><span class="flex-1 truncate font-medium text-heading" title={node.title}>{node.title}</span><span class={['text-[0.87em] font-medium', node.done ? 'text-success' : 'text-busy']}>{node.done ? 'Done' : 'Running'}</span></span>
 										<span class="mt-0.5 flex flex-wrap items-center gap-1 text-[0.82em] text-muted-foreground"><code class="text-foreground">{node.id}</code>{#if node.inputs.length} · <ArrowElbowDownRightIcon /><code>{node.inputs.join(', ')}</code>{/if}{#if thread === node.session} · <span class="text-primary">This session</span>{/if}</span>
 									</span>
 									<span class="grid h-[1.5em] place-items-center text-muted-foreground">{#if expanded === node.id}<CaretUpIcon />{:else}<CaretDownIcon />{/if}</span>

@@ -52,7 +52,7 @@
 	</button>
 	<div {id} class="text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-[15px]">
 		{#if expanded}<DemoInline text={message.text} {onlink} {onpreview} />{/if}
-		{#if topic}<button tabindex="-1" type="button" class="mt-1 flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:underline" onclick={onjump}><span>#</span><span class="truncate">{topic}</span></button>{/if}
+		{#if topic}<button tabindex="-1" type="button" class="mt-1 flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:underline" onclick={onjump}><span>#</span><span class="truncate" title={topic}>{topic}</span></button>{/if}
 	</div>
 	<div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
 		<div class="flex items-center gap-0.5">
