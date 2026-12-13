@@ -70,7 +70,7 @@ fn write_grok(path: &Path, id: &str, effort: Option<&str>) -> Result<()> {
             models.insert(key, toml_edit::Item::Value(value));
         }
     }
-    private_fs::atomic_write(path, doc.to_string().as_bytes()).map_err(Error::Domain)
+    private_fs::write_user_settings(path, doc.to_string().as_bytes()).map_err(Error::Domain)
 }
 
 #[cfg(test)]
@@ -81,7 +81,9 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("config.toml");
         let original = "model = 'other'\n[models]\n# keep\ndefault = \"old\" # tail\nfast = 'x'\n";
-        fs::write(&path, original).unwrap();
+        let target = root.path().join("dotfile");
+        fs::write(&target, original).unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
         write_grok(&path, "new", None).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
@@ -93,6 +95,7 @@ mod tests {
             Some("high")
         );
         write_grok(&path, "old", None).unwrap();
+        assert_eq!(fs::read_link(&path).unwrap(), target);
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 }

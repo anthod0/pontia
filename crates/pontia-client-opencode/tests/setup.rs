@@ -334,7 +334,7 @@ fn initialization_installs_enables_and_verifies_the_service() {
     let setup = linux_setup(root.path());
     let runner = FakeRunner::with_outputs(vec![
         output(0, "", ""),
-        output(0, "", ""),
+        output(0, "yes\n", ""),
         output(0, "", ""),
         output(0, "http://127.0.0.1:49374\n", ""),
         output(0, "enabled\n", ""),
@@ -357,12 +357,42 @@ fn initialization_installs_enables_and_verifies_the_service() {
             .collect::<Vec<_>>(),
         vec![
             vec!["--user", "daemon-reload"],
-            vec!["enable-linger", "alice"],
+            vec!["show-user", "alice", "--property=Linger", "--value"],
             vec!["--user", "enable", "--now", SYSTEMD_SERVICE_NAME],
             vec!["service", "status"],
             vec!["--user", "is-enabled", SYSTEMD_SERVICE_NAME],
             vec!["show-user", "alice", "--property=Linger", "--value"],
         ]
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn enables_linger_when_disabled() {
+    let root = tempfile::tempdir().unwrap();
+    let setup = linux_setup(root.path());
+    let runner = FakeRunner::with_outputs(vec![
+        output(0, "", ""),
+        output(0, "no\n", ""),
+        output(0, "", ""),
+        output(0, "", ""),
+        output(0, "http://127.0.0.1:49374\n", ""),
+        output(0, "enabled\n", ""),
+        output(0, "yes\n", ""),
+    ]);
+    initialize(
+        &setup,
+        &runner,
+        &FakeStore::default(),
+        &FakeProbe::default(),
+    )
+    .unwrap();
+    assert!(
+        runner
+            .calls
+            .borrow()
+            .iter()
+            .any(|call| call.program == "loginctl" && call.args == ["enable-linger", "alice"])
     );
 }
 

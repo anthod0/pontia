@@ -36,6 +36,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 #[derive(Clone)]
 struct FakeState {
+    config: PathBuf,
     inner: Arc<Mutex<FakeData>>,
     pid: Arc<AtomicU32>,
     timeout_prompts: Arc<AtomicU32>,
@@ -81,7 +82,7 @@ struct FakeData {
 }
 
 impl FakeState {
-    fn new() -> Self {
+    fn new(config: PathBuf) -> Self {
         let data = FakeData {
             models: vec![
                 json!({
@@ -111,6 +112,7 @@ impl FakeState {
             ..Default::default()
         };
         Self {
+            config,
             inner: Arc::new(Mutex::new(data)),
             pid: Arc::new(AtomicU32::new(std::process::id())),
             timeout_prompts: Default::default(),
@@ -579,6 +581,13 @@ async fn models(State(state): State<FakeState>) -> Json<Value> {
     Json(json!({"data":state.inner.lock().await.models.clone()}))
 }
 
+async fn reload(State(state): State<FakeState>) -> axum::http::StatusCode {
+    let config: Value = serde_json::from_slice(&std::fs::read(&state.config).unwrap()).unwrap();
+    let (provider, id) = config["model"].as_str().unwrap().split_once('/').unwrap();
+    state.inner.lock().await.default_model = json!({"providerID":provider,"id":id});
+    axum::http::StatusCode::NO_CONTENT
+}
+
 async fn default_model(State(state): State<FakeState>) -> Json<Value> {
     Json(json!({"data":state.inner.lock().await.default_model.clone()}))
 }
@@ -926,6 +935,7 @@ async fn start_fake(state: FakeState) -> (String, tokio::task::JoinHandle<()>) {
         .route("/api/session/{native}/model", post(set_model))
         .route("/api/session/{native}/compact", post(compact))
         .route("/api/model", get(models))
+        .route("/api/location/reload", post(reload))
         .route("/api/model/default", get(default_model))
         .route("/api/integration", get(integrations))
         .route("/api/provider", get(providers))
@@ -990,7 +1000,7 @@ impl Harness {
         let workspace = root.path().join("workspace");
         std::fs::create_dir(&workspace).unwrap();
         let workspace = workspace.canonicalize().unwrap();
-        let fake = FakeState::new();
+        let fake = FakeState::new(root.path().join(".config/opencode/opencode.json"));
         let (url, server) = start_fake(fake.clone()).await;
         let state_home = root.path().join("state");
         std::fs::create_dir_all(state_home.join("opencode")).unwrap();
@@ -3684,6 +3694,32 @@ async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_sec
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn changing_default_reloads_the_running_service() {
+    let harness = Harness::new().await;
+    let service = pontia_agent_control::agent_clients::AgentClientService::new(
+        harness.app.db(),
+        harness.app.clients(),
+    );
+    let context = pontia_agent_control::client_contract::ModelContext {
+        pontia_home: harness.root.path(),
+        workspace_dir: Some(&harness.workspace),
+        vars: &std::collections::HashMap::from([(
+            "HOME".into(),
+            harness.root.path().display().to_string(),
+        )]),
+    };
+    service
+        .set_default_model("opencode", "default", "openai/unknown-limit", None, context)
+        .await
+        .unwrap();
+    assert_eq!(
+        harness.fake.inner.lock().await.default_model["id"],
+        "unknown-limit"
+    );
+    harness.stop().await;
 }
 
 #[tokio::test]

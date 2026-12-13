@@ -1,3 +1,4 @@
+mod acp;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -48,6 +49,7 @@ impl PreparedUninstall {
                 clients.push(client);
             }
         }
+        clients.extend(acp::prepare(&root, home)?);
         Ok(Self {
             home: home.into(),
             service: definition.map(|_| path),

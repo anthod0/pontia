@@ -1,5 +1,6 @@
 use super::{codex_service_path, shim::ShimUninstall};
 use pontia_agent_control::client_contract::PreparedClientUninstall;
+use pontia_agent_control::client_contract::install::ManagedTool;
 use pontia_runtime::local_service::{CommandRunner, remove_file_if_present};
 use std::{
     collections::HashMap,
@@ -7,6 +8,7 @@ use std::{
 };
 
 struct Uninstall {
+    tool: Option<ManagedTool>,
     shim: ShimUninstall,
     service: PathBuf,
     #[cfg(target_os = "macos")]
@@ -24,7 +26,11 @@ pub(super) fn prepare(
         .unwrap_or_else(|| user_home.join(".pontia"));
     let shim = ShimUninstall::inspect(&root)?;
     let service = codex_service_path(user_home);
-    if shim.summary().is_empty() && !service.try_exists().map_err(|error| error.to_string())? {
+    let tool = ManagedTool::inspect(&root, "codex")?;
+    if tool.is_none()
+        && shim.summary().is_empty()
+        && !service.try_exists().map_err(|error| error.to_string())?
+    {
         return Ok(None);
     }
     #[cfg(target_os = "macos")]
@@ -41,6 +47,7 @@ pub(super) fn prepare(
         format!("gui/{uid}")
     };
     Ok(Some(Box::new(Uninstall {
+        tool,
         shim,
         service,
         #[cfg(target_os = "macos")]
@@ -57,6 +64,7 @@ impl PreparedClientUninstall for Uninstall {
                 self.service.display()
             ));
         }
+        summary.extend(self.tool.iter().map(ManagedTool::summary));
         summary
     }
 
@@ -95,7 +103,11 @@ impl PreparedClientUninstall for Uninstall {
             #[cfg(target_os = "linux")]
             require(runner, "systemctl", &["--user", "daemon-reload"])?;
         }
-        self.shim.uninstall()
+        self.shim.uninstall()?;
+        if let Some(tool) = &self.tool {
+            tool.uninstall()?;
+        }
+        Ok(())
     }
 }
 
