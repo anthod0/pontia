@@ -103,7 +103,6 @@
   "hero_description": "Organize o trabalho com vários Bots, tópicos separados e espaços de equipe. De onde estiver, controle as sessões e os fluxos de trabalho da sua máquina e acesse as prévias locais.",
   "hero_copied_hint": "Copiado. Cole em um terminal para instalar.",
   "hero_copy_failed": "Não foi possível copiar. Selecione o comando para copiá-lo.",
-  "hero_installed": "Já instalou?",
   "download_macos_pkg": "Baixar Pontia.pkg para macOS",
   "hero_requirements": "Linux e macOS",
   "open_dashboard": "Abrir Dashboard",

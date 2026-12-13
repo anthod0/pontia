@@ -103,7 +103,6 @@
   "hero_description": "用多个 Bot、独立话题和团队空间推进工作。随时随地指挥本机会话、工作流与本地预览。",
   "hero_copied_hint": "已复制，在终端粘贴运行即可安装。",
   "hero_copy_failed": "无法复制。请选中命令手动复制。",
-  "hero_installed": "已经装好了？",
   "download_macos_pkg": "下载 macOS 安装包 Pontia.pkg",
   "hero_requirements": "Linux 和 macOS",
   "open_dashboard": "打开 Dashboard",
