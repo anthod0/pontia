@@ -103,7 +103,7 @@ test("renders Markdown links in source-prefixed user messages and Bot replies", 
   );
 });
 
-test("shows the send time of every message and notice in the feed", async () => {
+test("shows failed message time in diagnostics and other times directly in the feed", async () => {
   const times = [
     "2026-11-20T00:00:00.000Z",
     "2026-11-20T00:00:01.000Z",
@@ -134,6 +134,10 @@ test("shows the send time of every message and notice in the feed", async () => 
   render(BotChatPage, { botId: bot.bot_id });
   const log = await screen.findByRole("log");
   await waitFor(() => expect(log.querySelectorAll("[data-bot-entry-id]")).toHaveLength(3));
+  const failed = log.querySelector<HTMLElement>('[data-bot-entry-id="u"]')!;
+  expect(failed.querySelector("time")).toBeNull();
+  await fireEvent.click(within(failed).getByRole("button", { name: "Details" }));
+  await within(failed).findByText("Diagnostic details");
   ["u", "r", "n"].forEach((id, index) => {
     const row = log.querySelector(`[data-bot-entry-id="${id}"]`)!;
     expect(row.querySelector("time")).toHaveAttribute("datetime", times[index]);
@@ -1049,8 +1053,8 @@ test("a recorded delivery failure suppresses no_reply even before the status upd
   expect(log.queryByRole("button", { name: "Retry" })).toBeNull();
   page.entries = [{ ...input, status: "failed" }];
   stream.push({ type: "changed" });
-  const resend = await log.findByRole("button", { name: "Click to resend" });
-  expect(log.getByText(failure.summary)).toBeVisible();
+  const resend = await log.findByRole("button", { name: "Resend" });
+  expect(log.getByText(/Network connection failed/)).toHaveAttribute("title", failure.summary);
   const retry = vi
     .spyOn(testDevice.api, "retryBotMessage")
     .mockResolvedValue({ ...input, status: "normal" });

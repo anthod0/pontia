@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
-  import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
+  import { recoveryClass } from '$lib/components/failureActions'
   import { Button, buttonVariants } from '$lib/components/ui/button/index.js'
   import * as Tooltip from '$lib/components/ui/tooltip/index.js'
   import { t } from '$lib/i18n'
@@ -17,16 +17,16 @@
   {$t('bots.noReplyRetry')}
 {/snippet}
 
-<div class="flex flex-wrap items-center justify-center gap-x-2 text-center text-xs text-muted-foreground">
-  <WarningCircleIcon weight="fill" class="size-4 shrink-0 text-warning" />
+<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+  <span class="size-1.5 shrink-0 rounded-full border border-current"></span>
   {$t('bots.noReply')}
   {#if mobile}
-    <Button size="xs" variant="ghost" class="-my-2.5 min-h-11 min-w-11 text-13 text-primary hover:text-primary"
+    <Button size="sm" variant="outline" class={recoveryClass}
       disabled={retrying} onclick={retry}>{@render label()}</Button>
   {:else}
     <Tooltip.Provider>
       <Tooltip.Root>
-        <Tooltip.Trigger class={buttonVariants({ size: 'xs', variant: 'ghost', class: 'text-primary hover:text-primary focus-visible:bg-muted' })}
+        <Tooltip.Trigger class={buttonVariants({ size: 'xs', variant: 'outline', class: recoveryClass })}
           disabled={retrying} onclick={retry}>{@render label()}</Tooltip.Trigger>
         <Tooltip.Content role="tooltip">{$t('bots.noReplyRetryHint')}</Tooltip.Content>
       </Tooltip.Root>

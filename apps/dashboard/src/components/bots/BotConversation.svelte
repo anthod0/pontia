@@ -44,7 +44,7 @@
   </div>
 {/snippet}
 {#snippet messageRow(entry: BotMessage)}
-  <BotMessageRow workflows={workflows.data} {entry} {chat} {mobile} {rawId} onhideraw={()=>rawId=null} {ontodos} {onworkflowopen} onmenu={(id,event)=>actions?.openMenu(id,event)}/>
+  <BotMessageRow workflows={workflows.data} {entry} {chat} {mobile} {rawId} onhideraw={()=>rawId=null} {ontodos} {onworkflowopen} onmenu={(id,event,details)=>actions?.openMenu(id,event,details)}/>
   {#if chat.unansweredId === entry.id}
     <div class="mt-3"><BotNoReplyNotice retrying={chat.reloading} {mobile} retry={chat.retryNoReply} /></div>
   {/if}
@@ -57,7 +57,7 @@
     chat.composer?.focusInput()
   }}/>
 {/if}
-    <BotMessageActions onedit={chat.editLocal} ondelete={chat.deleteLocal} onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
+    <BotMessageActions onretry={chat.retry} onedit={chat.editLocal} ondelete={chat.deleteLocal} onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.failedLocal(id) ?? (chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id))} bind:this={actions} onbookmark={chat.changeBookmark} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
       {#key chat.view.topic}<BotTopicDetail bots={bots.data} bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow} {noticeRow}/>{/key}
