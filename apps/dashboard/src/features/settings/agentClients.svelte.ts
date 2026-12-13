@@ -9,7 +9,9 @@ import type {
   AgentClientOperation,
   AgentClientView,
 } from "../../api/types";
-import { followOperation } from "./agentClientInstall";
+import { agentClientDetailCache } from "./agentClientDetailCache";
+import { invalidateAgentClient } from "../../queries/agentClients";
+import { followOperation, operationComplete } from "./agentClientInstall";
 
 export type ClientStatusTone = "busy" | "error" | "inactive" | "warning" | "off" | "success";
 
@@ -124,6 +126,17 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     error = "";
   }
 
+  const detailRevision = $state<Record<string, number>>({});
+  async function refreshClient(client: Pick<AgentClientView, "client_type" | "client_key">) {
+    invalidateAgentClient(device, client);
+    const cache = agentClientDetailCache(await device.access.uploadStorageScope(), client);
+    cache.saveAuth(null);
+    cache.saveQuota(null);
+    const key = client.client_type + ":" + client.client_key;
+    detailRevision[key] = (detailRevision[key] ?? 0) + 1;
+    await load();
+  }
+
   async function load() {
     const loaded = await listAgentClients();
     if (!clients.length) {
@@ -144,7 +157,15 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     const previous = currentOperation;
     let latest = await getLatestAgentClientOperation();
     if (latest && latest.output_offset > 0) latest = await loadFullOutput(latest);
-    if (!disposed && currentOperation === previous) trackOperation(latest);
+    if (disposed || currentOperation !== previous) return;
+    trackOperation(latest);
+    if (
+      latest &&
+      previous?.status === "running" &&
+      previous.id === latest.id &&
+      operationComplete(latest)
+    )
+      await settleOperation();
   }
 
   async function loadFullOutput(operation: AgentClientOperation): Promise<AgentClientOperation> {
@@ -178,14 +199,8 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     const completed = currentOperation;
     if (!completed || completed.status === "running") return;
     reconnecting = false;
-    await load();
-    if (completed.action === "setup") {
-      await Promise.all([
-        device.queryClient.invalidateQueries({ queryKey: [device.id, "session-creation-options"] }),
-        device.queryClient.invalidateQueries({ queryKey: ["bot-clients"] }),
-      ]);
-      return;
-    }
+    await refreshClient(completed);
+    if (completed.action === "setup") return;
     if (completed.status === "succeeded" && settledOperationId !== completed.id) {
       settledOperationId = completed.id;
       const installed = clients.find(
@@ -210,11 +225,7 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     streamController?.abort();
     currentOperation = operation;
     reconnecting = false;
-    if (
-      !operation ||
-      (operation.status !== "running" && operation.next_offset >= operation.log_size)
-    )
-      return;
+    if (!operation || operationComplete(operation)) return;
     const controller = new AbortController();
     streamController = controller;
     void followOperation(device.api, operation, controller.signal, (snapshot, disconnected) => {
@@ -253,8 +264,7 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
       const operation = await start();
       if (disposed) return;
       trackOperation(operation);
-      if (operation.status !== "running" && operation.next_offset >= operation.log_size)
-        await settleOperation();
+      if (operationComplete(operation)) await settleOperation();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) await loadLatestOperation();
       else throw cause;
@@ -278,6 +288,10 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
         error: cancelled.error,
         log_size: Math.max(currentOperation.log_size, cancelled.log_size),
       };
+      if (cancelled.status !== "running") {
+        trackOperation(currentOperation);
+        if (operationComplete(currentOperation)) await settleOperation();
+      }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -301,6 +315,7 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     return perform(client, async () => {
       const saved = await patchAgentClient(client, { enabled: !client.enabled });
       clients = clients.map((entry) => (entry.id === saved.id ? saved : entry));
+      invalidateAgentClient(device, saved);
       if (!isMobileShell())
         toast.success(
           saved.enabled ? translate("clients.enabled") : translate("clients.disabled"),
@@ -314,12 +329,14 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
   function reset(client: AgentClientView) {
     return perform(client, async () => {
       await resetAgentClient(client);
-      await load();
+      await refreshClient(client);
       toast.success(translate("clients.restored"));
     });
   }
 
   return {
+    detailRevision: (client: AgentClientView) =>
+      detailRevision[client.client_type + ":" + client.client_key] ?? 0,
     get clients() {
       return clients;
     },
@@ -361,7 +378,7 @@ export function createAgentClients(onDeepLink?: (client: AgentClientView) => voi
     setup: (client: AgentClientView) =>
       perform(client, () => startOperation(() => setupAgentClient(client))),
     install: (client: AgentClientView, method: AgentClientInstallMethod) =>
-      startOperation(() => installAgentClient(client, method.id)),
+      startOperation(() => installAgentClient(client, method.id, "setupAndEnable")),
     upgrade: (client: AgentClientView) => startOperation(() => upgradeAgentClient(client)),
     cancelOperation,
     toggle,

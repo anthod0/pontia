@@ -76,6 +76,19 @@ const peer = (key: string): AgentClientView => ({
 });
 
 const pi = { ...peer("pi"), client_type: "pi", client_key: "default" };
+function trackClientDependencies() {
+  const keys = [["agent-clients"], ["bot-clients"], [testDevice.id, "session-creation-options"]];
+  for (const key of keys) testDevice.queryClient.setQueryData(key, []);
+  const profileReads = api.listAgentProfiles.mock.calls.length;
+  return async () => {
+    await waitFor(() => {
+      for (const key of keys)
+        expect(testDevice.queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(api.listAgentProfiles.mock.calls.length).toBeGreaterThan(profileReads);
+    });
+  };
+}
+
 const nav = () => screen.getByRole("navigation", { name: "Agent clients" });
 
 beforeEach(() => {
@@ -252,8 +265,10 @@ test("a managed signed-in account can sign out and shows the refreshed status", 
   api.logoutAgentClient.mockResolvedValue(clientAuth("unauthenticated"));
 
   render(AgentClientsPage);
-  await user.click(await screen.findByRole("button", { name: "Sign out" }));
-
+  const logout = await screen.findByRole("button", { name: "Sign out" });
+  const checkLogout = trackClientDependencies();
+  await user.click(logout);
+  await checkLogout();
   expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
 });
@@ -294,7 +309,9 @@ test("an available online login starts a session and refreshes the account after
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: "Sign in" }));
   const dialog = screen.getByRole("dialog");
+  const checkLogin = trackClientDependencies();
   await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
+  await checkLogin();
 
   expect(await screen.findByRole("button", { name: "Sign out" })).toBeEnabled();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -414,7 +431,12 @@ test("interactive login input refreshes the account when the input completes the
       headers: { "Content-Type": "text/event-stream" },
     }),
   );
-  api.getAgentClientLoginSession.mockResolvedValue(inputSession);
+  api.getAgentClientLoginSession.mockResolvedValue({
+    ...inputSession,
+    sequence: 1,
+    state: "starting",
+    step: { type: "pending" },
+  });
   api.submitAgentClientLoginInput.mockResolvedValue({
     ...inputSession,
     state: "succeeded",
@@ -565,6 +587,7 @@ test("disable sends only the enabled setting and reset removes the entire select
   api.patchAgentClient.mockImplementation(async (target, patch) => ({ ...target, ...patch }));
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /pi/ }));
+  const checkToggle = trackClientDependencies();
   await user.click(screen.getByRole("switch", { name: "Enable pi" }));
   await waitFor(() =>
     expect(api.patchAgentClient).toHaveBeenCalledWith(
@@ -572,7 +595,9 @@ test("disable sends only the enabled setting and reset removes the entire select
       { enabled: false },
     ),
   );
+  await checkToggle();
   expect(screen.getByRole("switch", { name: "Enable pi" })).not.toBeChecked();
+  const checkReset = trackClientDependencies();
   await user.click(screen.getByRole("button", { name: "Restore default" }));
   const dialog = screen.getByRole("alertdialog");
   await user.click(within(dialog).getByRole("button", { name: "Restore default" }));
@@ -581,6 +606,7 @@ test("disable sends only the enabled setting and reset removes the entire select
       expect.objectContaining({ client_key: "default" }),
     ),
   );
+  await checkReset();
 });
 
 test("a failed toggle shows the error", async () => {
@@ -681,8 +707,12 @@ test("an available installer is confirmed and starts with automatic setup and en
   await user.click(await screen.findByRole("button", { name: /^Kiro/ }));
   await user.click(screen.getByRole("button", { name: "Install", exact: true }));
   const dialog = screen.getByRole("dialog");
+  const checkInstall = trackClientDependencies();
   await user.click(within(dialog).getByRole("button", { name: "Install", exact: true }));
-  await waitFor(() => expect(api.installAgentClient).toHaveBeenCalledWith(client, method.id));
+  await checkInstall();
+  await waitFor(() =>
+    expect(api.installAgentClient).toHaveBeenCalledWith(client, method.id, "setupAndEnable"),
+  );
   expect(screen.getByRole("button", { name: "View output" })).toBeEnabled();
 });
 
@@ -834,6 +864,7 @@ test("setup enables the selected client", async () => {
   );
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^Pi/ }));
+  const checkSetup = trackClientDependencies();
   await user.click(screen.getByRole("button", { name: "Initialize" }));
   expect(api.setupAgentClient).toHaveBeenCalledWith(setupClient());
   expect(api.streamAgentClientOperation).toHaveBeenCalledWith(
@@ -860,6 +891,7 @@ test("setup enables the selected client", async () => {
   await waitFor(() => expect(screen.getByRole("switch", { name: "Enable Pi" })).toBeChecked(), {
     timeout: 4000,
   });
+  await checkSetup();
   expect(screen.getByText("Initialization completed. The client is enabled.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Reinitialize" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "View output" }));
@@ -1233,8 +1265,10 @@ test("refresh marks the Codex list item and upgrade uses its detected source", a
   const dialog = screen.getByRole("dialog");
   for (const detail of ["1.0.0 → 1.1.0", "npm", "@openai/codex", /2/])
     expect(within(dialog).getByText(detail)).toBeVisible();
+  const checkUpgrade = trackClientDependencies();
   await user.click(within(dialog).getByRole("button", { name: "Upgrade" }));
   expect(api.upgradeAgentClient).toHaveBeenCalledWith(updated);
+  await checkUpgrade();
   await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
   await user.click(screen.getByRole("button", { name: "View output" }));
   expect(within(screen.getByRole("dialog")).getByText("first")).toBeVisible();
@@ -1330,7 +1364,9 @@ test("changes the native default and hides the control for custom peers", async 
     "two/b",
     undefined,
   );
+  const checkModel = trackClientDependencies();
   pending.resolve({ ...catalog, default_model: "two/b" });
+  await checkModel();
   await waitFor(() => expect(picker).toHaveTextContent("Second"));
   api.setAgentClientDefaultModel.mockRejectedValueOnce(new Error("Settings are read-only"));
   await fireEvent.click(picker);

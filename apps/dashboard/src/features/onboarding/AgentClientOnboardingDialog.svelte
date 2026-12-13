@@ -25,7 +25,6 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import ClientIcon from '../../components/chat/ClientIcon.svelte'
   import type {
-    AgentClientAuthSession,
     AgentClientAuthField,
     AgentClientAuthStatus,
     AgentClientInstallMethod,
@@ -35,11 +34,11 @@
   import { onboardingReason } from './agentClientOnboarding'
   import ClientStageTrack, { type StageState } from './ClientStageTrack.svelte'
   import OnboardingSteps, { type OnboardingStep } from './OnboardingSteps.svelte'
-  import { readSseFrames } from '../../services/readSse'
+  import { createAgentClientLogin, type LoginActions } from '../agentClientLogin.svelte'
   import { IsMobile } from '$lib/hooks/is-mobile.svelte'
-  import { agentClientLoginFields, rememberKiroIamStartUrl } from '$lib/storage/kiroStartUrl'
+  import { agentClientLoginFields } from '$lib/storage/kiroStartUrl'
 
-  interface Props {
+  interface Props extends LoginActions {
     open?: boolean
     deviceName: string
     clients: AgentClientView[]
@@ -49,12 +48,8 @@
     cancelOperation: (id: string) => Promise<AgentClientOperation>
     install: (client: AgentClientView, method: AgentClientInstallMethod) => Promise<AgentClientView>
     getAuth: (client: AgentClientView) => Promise<AgentClientAuthStatus>
-    startLogin: (client: AgentClientView, methodId: string, fields: Record<string, string>) => Promise<AgentClientAuthSession>
-    getLogin: (client: AgentClientView, sessionId: string) => Promise<AgentClientAuthSession>
-    streamLogin: (client: AgentClientView, sessionId: string, signal: AbortSignal) => Promise<Response>
-    cancelLogin: (client: AgentClientView, sessionId: string) => Promise<AgentClientAuthSession>
-    submitLoginInput: (client: AgentClientView, sessionId: string, input: unknown) => Promise<AgentClientAuthSession>
     enable: (client: AgentClientView) => Promise<AgentClientView>
+    onSignedIn: (client: AgentClientView) => void
     onSkip: () => void
     onManage: () => void
     onComplete: () => void
@@ -62,7 +57,7 @@
 
   let {
     open = $bindable(true), deviceName, clients, initialAuth, operation, reconnecting, cancelOperation, install, getAuth, startLogin,
-    getLogin, streamLogin, cancelLogin, submitLoginInput, enable, onSkip, onManage, onComplete,
+    getLogin, streamLogin, cancelLogin, submitLoginInput, enable, onSignedIn, onSkip, onManage, onComplete,
   }: Props = $props()
 
   let view = $state<'pick' | 'flow' | 'done'>('pick')
@@ -95,8 +90,15 @@
   let installing = $state(false)
   let enabling = $state(false)
   let authLoading = $state(false)
-  let loginSessions = $state<Record<string, AgentClientAuthSession>>({})
-  const loginSession = $derived(selectedId ? loginSessions[selectedId] ?? null : null)
+  const login = createAgentClientLogin(
+    () => ({ startLogin, getLogin, streamLogin, cancelLogin, submitLoginInput }),
+    (client, status) => {
+      authById[client.id] = status
+      onSignedIn(client)
+    },
+    cause => { error = cause instanceof Error ? cause.message : String(cause) },
+  )
+  const loginSession = $derived(selectedId ? login.sessions[selectedId] : undefined)
   let selectedMethodId = $state('')
   let loginFields = $state<Record<string, string>>({})
   let authorizationCode = $state('')
@@ -245,72 +247,28 @@
     }
   }
 
-  function updateSession(clientId: string, snapshot: AgentClientAuthSession) {
-    const current = loginSessions[clientId]
-    if (current?.session_id === snapshot.session_id && snapshot.sequence >= current.sequence) {
-      loginSessions[clientId] = snapshot
-    }
-  }
-
-  async function runLogin() {
-    const client = selected
-    const method = managedMethod
-    if (!client || !method || loginSession?.state === 'starting' || loginSession?.state === 'awaiting_user') return
+  function runLogin() {
+    if (!selected || !managedMethod) return
     error = ''
-    try {
-      const fields = Object.fromEntries(method.start_fields.map(field => [field.name, loginFields[field.name] ?? '']))
-      rememberKiroIamStartUrl(client, method, fields)
-      authorizationCode = ''
-      let session = await startLogin(client, method.id, fields)
-      loginSessions[client.id] = session
-      if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
-        const controller = new AbortController()
-        const response = await streamLogin(client, session.session_id, controller.signal)
-        await readSseFrames(response.body!, frame => {
-          session = JSON.parse(frame.data) as AgentClientAuthSession
-          updateSession(client.id, session)
-        })
-        if (!['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.state)) {
-          session = await getLogin(client, session.session_id)
-          updateSession(client.id, session)
-        }
-      }
-      if (session.state === 'succeeded' && session.step.type === 'succeeded') {
-        authById[client.id] = session.step.status
-      }
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
-    }
+    authorizationCode = ''
+    void login.start(selected, managedMethod, loginFields)
   }
 
   async function sendLoginInput() {
-    const session = loginSession
-    const client = localClients.find(entry => entry.client_type === session?.client_type && entry.client_key === session.client_key)
-    if (!session || !client) return
-    const input = session.step.type === 'browser_redirect' && session.step.relay_mode === 'paste_auth_code'
-      ? { type: 'auth_code', code: authorizationCode }
-      : session.step.type === 'await_input' ? { type: 'fields', values: sessionFields } : null
-    if (!input) return
-    try {
-      const updated = await submitLoginInput(client, session.session_id, input)
-      if (loginSession?.session_id !== session.session_id) return
-      updateSession(client.id, updated)
-      authorizationCode = ''
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
-    }
+    const client = selected
+    if (!client) return
+    await login.submit(client, authorizationCode, sessionFields)
+    if (selectedId === client.id) authorizationCode = ''
   }
 
-  async function stopLogin() {
-    const session = loginSession
-    const client = localClients.find(entry => entry.client_type === session?.client_type && entry.client_key === session.client_key)
-    if (!session || !client) return
-    updateSession(client.id, await cancelLogin(client, session.session_id))
+  function stopLogin() {
+    if (selected) void login.cancel(selected)
   }
 
   function confirmTerminal() {
     if (!selected || terminalConfirmed.includes(selected.id)) return
     terminalConfirmed = [...terminalConfirmed, selected.id]
+    onSignedIn(selected)
   }
 
   async function runEnable() {
@@ -484,7 +442,7 @@
         {#if operation?.status === 'running'}
           <Button variant="outline" disabled={cancelling || operation.cancel_requested} onclick={cancel}>{$t(cancelling || operation.cancel_requested ? 'clients.install.cancelling' : 'common.cancel')}</Button>
         {:else if currentStep === 0}<Button disabled={!preferredMethod || installing} onclick={runInstall}>{#if installing}<CircleNotchIcon data-icon="inline-start" class="animate-spin" />{:else}<DownloadSimpleIcon data-icon="inline-start" />{/if}{$t('onboarding.clients.action.install')}</Button>
-        {:else if currentStep === 1 && selectedAuth?.methods.length}<Button disabled={authLoading || (loginSession !== null && !['failed', 'cancelled', 'timed_out'].includes(loginSession.state))} onclick={runLogin}><KeyIcon data-icon="inline-start" />{loginSession?.state === 'failed' || loginSession?.state === 'timed_out' ? $t('onboarding.clients.login.retry') : $t('onboarding.clients.action.login')}</Button>
+        {:else if currentStep === 1 && selectedAuth?.methods.length}<Button disabled={authLoading || (selected && login.running(selected))} onclick={runLogin}><KeyIcon data-icon="inline-start" />{loginSession?.state === 'failed' || loginSession?.state === 'timed_out' ? $t('onboarding.clients.login.retry') : $t('onboarding.clients.action.login')}</Button>
         {:else if currentStep === 1}<Button disabled={authLoading} onclick={confirmTerminal}><KeyIcon data-icon="inline-start" />{$t('onboarding.clients.login.signedInTerminal')}</Button>
         {:else if currentStep === 2}<Button disabled={enabling} onclick={runEnable}>{#if enabling}<CircleNotchIcon data-icon="inline-start" class="animate-spin" />{:else}<PowerIcon data-icon="inline-start" />{/if}{selected.setup.status === 'required' ? $t('onboarding.clients.action.enableSetup') : $t('onboarding.clients.action.enable')}</Button>{/if}
       </div></Dialog.Footer>

@@ -37,6 +37,7 @@
   let auth = $state<AgentClientAuthStatus | null>()
   const device = useDeviceRuntime()
   let cache = $state.raw<AgentClientDetailCache>()
+  let accountRevision = $state(0)
   onMount(() => {
     const lifetime = new AbortController()
     void device.access.uploadStorageScope().then((scope) => {
@@ -304,13 +305,17 @@
       {/if}
       {#if detected}
         <Item.Separator class={separator} />
-        {#if cache}<AgentClientAccount {cache} {client} {mobile} bind:auth />{/if}
+        {#key settings.detailRevision(client)}
+          {#if cache}<AgentClientAccount {cache} {client} {mobile} bind:auth onAccountChange={() => accountRevision++} />{/if}
+        {/key}
       {/if}
     </Item.Group>
   </section>
 
   {#if cache && detected && quotaSupported && accountReady && !signedOut && !apiKeyAccount}
-    <AgentClientUsage {cache} {client} {mobile} showSkeleton={subscriptionAccount} />
+    {#key `${settings.detailRevision(client)}:${accountRevision}`}
+      <AgentClientUsage {cache} {client} {mobile} showSkeleton={subscriptionAccount} />
+    {/key}
   {/if}
 
   {#if client.has_record}

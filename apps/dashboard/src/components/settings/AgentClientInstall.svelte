@@ -198,7 +198,7 @@
         {#if latestLine}
           <p class={cn('truncate rounded-item bg-muted px-2 py-1 font-mono text-xs', operation.status === 'failed' && 'text-destructive')} aria-live="off" title={latestLine}>{latestLine}</p>
         {/if}
-        {#if operation && settings.reconnecting}
+        {#if settings.reconnecting}
           <p class="text-warning">{$t('clients.install.reconnecting')}</p>
         {:else if operation.status === 'running'}
           <p>{$t('clients.install.leaveHint')}</p>

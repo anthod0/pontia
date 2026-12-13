@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAgentClient } from '../../queries/agentClients'
   import { suppressStarPrompt } from '$lib/githubStar.svelte'
   import { followOperation } from '../settings/agentClientInstall'
   import { onMount } from 'svelte'
@@ -100,7 +101,8 @@
   }
 
   async function install(client: AgentClientView, method: AgentClientInstallMethod): Promise<AgentClientView> {
-    await waitForOperation(await device.api.installAgentClient(client, method.id))
+    await waitForOperation(await device.api.installAgentClient(client, method.id, 'installOnly'))
+    invalidateAgentClient(device, client)
     const listed = await device.api.listAgentClients()
     clients = listed
     const updated = listed.find(entry => entry.id === client.id)
@@ -116,10 +118,7 @@
     }
     if (!current.enabled) current = await device.api.patchAgentClient(current, { enabled: true })
     clients = clients.map(entry => entry.id === current.id ? current : entry)
-    await Promise.all([
-      device.queryClient.invalidateQueries({ queryKey: [device.id, 'session-creation-options'] }),
-      device.queryClient.invalidateQueries({ queryKey: ['bot-clients'] }),
-    ])
+    invalidateAgentClient(device, current)
     return current
   }
 
@@ -140,12 +139,6 @@
   }
 
   function complete() {
-    void device.queryClient.invalidateQueries({
-      predicate: query => {
-        const key = query.queryKey
-        return key[0] === 'bot-clients' || key[0] === 'agent-client-models' || (key[0] === device.id && key[1] === 'session-creation-options')
-      },
-    })
     if (isMobileShell()) void navigate('/bot')
     else document.querySelector<HTMLElement>('textarea, [contenteditable="true"]')?.focus()
   }
@@ -157,5 +150,5 @@
     {install} getAuth={device.api.getAgentClientAuth} startLogin={device.api.startAgentClientLogin}
     getLogin={device.api.getAgentClientLoginSession} streamLogin={device.api.streamAgentClientLoginSession}
     cancelLogin={device.api.cancelAgentClientLogin} submitLoginInput={device.api.submitAgentClientLoginInput}
-    {enable} onSkip={skip} onManage={manage} onComplete={complete} />
+    {enable} onSignedIn={client => invalidateAgentClient(device, client)} onSkip={skip} onManage={manage} onComplete={complete} />
 {/if}

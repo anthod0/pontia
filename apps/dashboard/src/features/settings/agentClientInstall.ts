@@ -48,6 +48,10 @@ export async function readOperationStream(
   });
 }
 
+export function operationComplete(operation: AgentClientOperation) {
+  return operation.status !== "running" && operation.next_offset >= operation.log_size;
+}
+
 export async function followOperation(
   api: Pick<DeviceRuntime["api"], "streamAgentClientOperation" | "getAgentClientOperation">,
   initial: AgentClientOperation,
@@ -56,7 +60,7 @@ export async function followOperation(
 ): Promise<AgentClientOperation> {
   let current = initial;
   const { id } = initial;
-  while (current.status === "running" || current.next_offset < current.log_size) {
+  while (!operationComplete(current)) {
     signal.throwIfAborted();
     try {
       const response = await api.streamAgentClientOperation(id, current.next_offset, signal);
@@ -94,7 +98,7 @@ export async function followOperation(
       }
     }
     signal.throwIfAborted();
-    if (current.status !== "running" && current.next_offset >= current.log_size) break;
+    if (operationComplete(current)) break;
     update(current, true);
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
