@@ -1,3 +1,4 @@
+import { toast } from "svelte-sonner";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
@@ -8,7 +9,7 @@ import { testDevice } from "./deviceFixture";
 
 afterEach(() => vi.restoreAllMocks());
 
-test("removing a bookmark from one Bot preserves the other Bot's bookmark", async () => {
+function renderDirectory() {
   const bots: Bot[] = ["Atlas", "Lumen"].map((name) => ({
     name,
     bot_id: name,
@@ -50,6 +51,32 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
   });
 
   render(DesktopMessagesPage);
+}
+
+test("closes the reply sheet without a success toast after sending", async () => {
+  const success = vi.spyOn(toast, "success").mockReturnValue("sent");
+  const send = vi.spyOn(testDevice.api, "sendBotMessage").mockResolvedValue({
+    id: "new",
+    kind: "user_input",
+    content: "Thanks",
+    status: "normal",
+    created_at: "2026-12-03T08:00:00Z",
+  });
+  renderDirectory();
+  await userEvent.click(await screen.findByRole("tab", { name: /Bookmarks/ }));
+  const atlas = (await screen.findByText("Atlas release notes")).closest("article")!;
+  await userEvent.click(within(atlas).getByRole("button", { name: "Reply" }));
+  const reply = within(await screen.findByRole("dialog", { name: "Reply" }));
+  const input = reply.getByRole("textbox");
+  await fireEvent.input(input, { target: { value: "Thanks" } });
+  await fireEvent.click(reply.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(input).not.toBeInTheDocument());
+  expect(send).toHaveBeenCalledOnce();
+  expect(success).not.toHaveBeenCalled();
+});
+
+test("removing a bookmark from one Bot preserves the other Bot's bookmark", async () => {
+  renderDirectory();
   await userEvent.click(await screen.findByRole("tab", { name: /Bookmarks/ }));
   const atlas = (await screen.findByText("Atlas release notes")).closest("article")!;
   atlas.scrollIntoView = vi.fn();

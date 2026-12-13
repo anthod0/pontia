@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import * as Sheet from '$lib/components/ui/sheet'
   import { entryQuote } from '$lib/botQuote'
@@ -40,12 +39,5 @@
 {#if replying && reply}<MobileBotReplySheet
     bind:open={replying}
     message={reply}
-    onsubmit={async (text, quote) => {
-      const sent = await chat.post(text, quote)
-      if (sent.status !== 'failed') toast.success($t('bots.replySent'), {
-        duration: 6000,
-        action: { label: $t('bots.viewReply'), onClick: () => onjump(sent) },
-      })
-      return sent
-    }}
+    onsubmit={chat.post}
   />{/if}

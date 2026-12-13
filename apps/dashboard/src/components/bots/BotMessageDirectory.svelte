@@ -18,7 +18,6 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { entryQuote, quotedMessage } from '$lib/botQuote'
   import { createQuoteDraft } from '$lib/botQuoteDraft'
-  import { toast } from 'svelte-sonner'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
@@ -83,15 +82,7 @@
   <MobileBotReplySheet
     bind:open={reply}
     message={active.item}
-    onsubmit={async (text, quote) => {
-      const sent = await device.api.sendBotMessage(bot.bot_id, quotedMessage(quote, text))
-      if (sent.status === 'failed') return sent
-      toast.success($t('bots.replySent'), {
-        duration: 6000,
-        action: { label: $t('bots.viewReply'), onClick: () => jump(bot, sent.id) },
-      })
-      return sent
-    }}
+    onsubmit={(text, quote) => device.api.sendBotMessage(bot.bot_id, quotedMessage(quote, text))}
   />
 {/if}
 {#snippet botHeading(bot: Bot)}
