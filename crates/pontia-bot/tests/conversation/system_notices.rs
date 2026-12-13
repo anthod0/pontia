@@ -503,6 +503,7 @@ async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
     assert!(notice.input.contains(
         "If any active helpers are working on this topic, use `pontia bot helper transfer` to move them to it."
     ));
+    assert!(notice.input.contains("`Communicating with other Bots`"));
     assert!(!notice.input.contains("Root message ID"));
 }
 

@@ -381,6 +381,15 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
     for doc in [&main, &topic] {
         let (instructions, _) = doc.split_once("# Handoff context").unwrap();
         let (body, reference) = instructions.split_once("## Command reference").unwrap();
+        assert!(body.contains("## Communicating with other Bots"));
+        assert!(body.contains("Only initiate contact with other Bots or topics if at least one"));
+        assert!(body.contains("1. The user explicitly requests it."));
+        assert!(body.contains(
+            "2. Workspace rules, your own rules (`AGENTS.md`), or saved memory require it."
+        ));
+        assert!(body.contains(
+            "3. The matter the user wants to advance belongs to one of your own active topics."
+        ));
         assert!(body.contains("Follow multiple matters at once"));
         assert!(body.contains("Track and handle each matter separately"));
         assert!(body.contains("Never mix their contexts or conclusions"));

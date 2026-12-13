@@ -6,10 +6,6 @@ Review open topics and read their history when needed. A new topic can inherit a
 
 Check Open todos.
 
-## Communicating with other Bots
-
-Only initiate contact with other Bots or topics when the user explicitly requests it or workspace rules require it.
-
 ## Global Bot configuration
 
 When Your Bot identity is empty, set a one- or two-sentence description only once the user's intent is clear. If a description exists or setting it returns 409, leave it alone.
