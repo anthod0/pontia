@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.25] - 2026-12-14
+
+### Added
+
+- When a Bot message fails to send, Dashboard shows the reason below the message and offers actions such as retrying, signing in, or switching models.
+- Dashboard shows live progress while you set up an Agent Client.
+
+### Changed
+
+- `pontia uninstall` now removes Pontia-managed Pi and Codex installations. It keeps other Agent Client installations, configuration, credentials, and history.
+- Dashboard keeps Agent Client sign-in and installation status in sync between onboarding and settings.
+- Dashboard distinguishes quota requests that time out from those that hit a rate limit.
+
+### Fixed
+
+- Replying to a todo from the Todo list or quoting it in Bot chat now leaves it open until you mark it done.
+- Bot refresh errors no longer appear in the mobile message composer.
+- Dashboard now recognizes Agent Clients that use a local browser callback for sign-in.
+- Pi saves your provider, model, and thinking level. OpenCode applies model changes while running, and editing model settings preserves symbolic links.
+- In the Cloud homepage demo, Enter sends a message only from the composer, and sidebar counts reflect the current conversation.
+
 ## [0.11.24] - 2026-12-13
 
 ### Added
@@ -1973,6 +1994,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.25]: https://github.com/anthod0/pontia/compare/v0.11.24...v0.11.25
 [0.11.24]: https://github.com/anthod0/pontia/compare/v0.11.23...v0.11.24
 [0.11.23]: https://github.com/anthod0/pontia/compare/v0.11.22...v0.11.23
 [0.11.22]: https://github.com/anthod0/pontia/compare/v0.11.21...v0.11.22
