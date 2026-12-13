@@ -1,3 +1,4 @@
+import { get } from "svelte/store";
 import { afterEach, expect, test, vi } from "vitest";
 import { waitFor } from "@testing-library/svelte";
 import { BotTimeline, compareBotEntries } from "../src/lib/botTimeline.svelte";
@@ -40,6 +41,24 @@ function page(entries: BotEntry[], before: string | null, session = "s"): BotMes
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+test("only suppresses transient refresh failures while disconnected", async () => {
+  const status = testDevice.connection.sseStatus;
+  const previous = get(status);
+  vi.spyOn(testDevice.api, "getBotMessages").mockRejectedValue(new TypeError("Failed to fetch"));
+  const timeline = new BotTimeline(testDevice, "connection");
+  try {
+    status.set("open");
+    timeline.refresh();
+    await waitFor(() => expect(timeline.refreshError).toBe("Failed to fetch"));
+    status.set("reconnecting");
+    timeline.refresh();
+    await waitFor(() => expect(timeline.refreshError).toBe(""));
+  } finally {
+    timeline.destroy();
+    status.set(previous);
+  }
+});
 
 test("updates the bookmark on an existing message received from another Dashboard", async () => {
   const entry = message(1);

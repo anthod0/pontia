@@ -1,5 +1,7 @@
 import "../shallowRouting";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { toast } from "svelte-sonner";
+import { ApiError } from "../../src/api/errors";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Bot } from "../../src/api/types";
@@ -73,12 +75,25 @@ test("a cached chat exposes the failed refresh and can retry", async () => {
     fileLinkSession: null,
     entries: [],
   });
+  const notify = vi.spyOn(toast, "error").mockReturnValue("refresh");
   const fetch = vi
     .spyOn(testDevice.api, "getBotMessages")
-    .mockRejectedValue(new Error("Device unavailable"));
+    .mockRejectedValue(new ApiError("Load failed", "request_failed", 500));
   render(MobileBotChatHarness, { botId: bot.bot_id });
   expect(await screen.findByRole("button", { name: bot.name })).toBeInTheDocument();
-  const retry = await screen.findByRole("button", { name: "Retry" });
+  await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+  expect(notify).toHaveBeenCalledWith(
+    "Load failed",
+    expect.objectContaining({
+      action: { label: "Retry", onClick: expect.any(Function) },
+    }),
+  );
+  expect(screen.queryByText("Load failed")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  await fireEvent(window, new Event("online"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(notify).toHaveBeenCalledOnce();
+  const retry = notify.mock.calls[0][1]!.action!;
   fetch.mockResolvedValue({
     bot,
     entries: [],
@@ -90,8 +105,9 @@ test("a cached chat exposes the failed refresh and can retry", async () => {
     notice_session_id: null,
     generation_notice: null,
   });
-  await userEvent.click(retry);
-  await waitFor(() => expect(retry).not.toBeInTheDocument());
+  if (typeof retry !== "object" || !("onClick" in retry)) throw new Error("Missing action");
+  retry.onClick(new MouseEvent("click"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
 });
 
 test("without saved messages the mobile Bot chat skeleton holds the header and composer places", () => {

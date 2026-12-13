@@ -675,7 +675,7 @@ body {
 .mobile-body:has(.mobile-bot-chat) {
   padding-top: 0;
 }
-.mobile-bot-chat [role="alert"]:first-child {
+.mobile-bot-chat > [role="alert"]:first-child {
   margin-top: var(--mobile-header-h);
 }
 .mobile-bot-chat :is([data-shared-file], [data-shared-files], [data-user-message-uploads]) {

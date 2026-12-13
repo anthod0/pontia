@@ -1,5 +1,7 @@
 import "../shallowRouting";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { DeviceOfflineError } from "../../src/modes/public/apiAccess";
+import { toast } from "svelte-sonner";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentClientModels, BotMessagePage } from "../../src/api/types";
@@ -59,11 +61,12 @@ function openChat(botId = "review", page = data) {
 }
 
 test("offers a refresh retry only while the mobile chat has no conversation to show", async () => {
+  const notify = vi.spyOn(toast, "error").mockReturnValue("refresh");
   const read = vi
     .spyOn(testDevice.api, "getBotMessages")
-    .mockRejectedValueOnce(new Error("Offline"))
+    .mockRejectedValueOnce(new Error("Server error"))
     .mockResolvedValueOnce(data)
-    .mockRejectedValueOnce(new Error("Offline"));
+    .mockRejectedValueOnce(new DeviceOfflineError());
   render(MobileBotChatHarness, { botId: crypto.randomUUID() });
 
   await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
@@ -71,6 +74,7 @@ test("offers a refresh retry only while the mobile chat has no conversation to s
   await fireEvent(window, new Event("online"));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(notify).toHaveBeenCalledOnce();
 });
 
 test("selecting /reload from the mobile command menu reloads the Bot and clears the draft", async () => {

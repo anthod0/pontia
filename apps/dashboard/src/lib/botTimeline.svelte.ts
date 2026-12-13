@@ -1,3 +1,4 @@
+import { get } from "svelte/store";
 import type {
   Bot,
   BotEntry,
@@ -6,6 +7,7 @@ import type {
   BotSummary,
   BotWorkStatus,
 } from "../api/types";
+import { isTransientNetworkError } from "../api/client";
 import { ApiError, isAbortError } from "../api/errors";
 import type { DeviceRuntime } from "../device/runtime";
 import {
@@ -426,7 +428,14 @@ export class BotTimeline {
           } else if (!isAbortError(error)) {
             const message = error instanceof Error ? error.message : String(error);
             if (older) this.historyError = message;
-            else this.refreshError = message;
+            else if (
+              (error instanceof Error && error.name === "DeviceOfflineError") ||
+              (!(error instanceof ApiError) &&
+                get(this.device.connection.sseStatus) !== "open" &&
+                isTransientNetworkError(error))
+            ) {
+              this.refreshError = "";
+            } else this.refreshError = message;
           }
         } finally {
           if (older) this.loadingOlder = false;
