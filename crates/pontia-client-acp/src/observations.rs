@@ -13,15 +13,15 @@ impl Peer {
         let session = &self.session;
         let runtime = &self.runtime;
         match report.observation {
-            Observation::KiroSteered {
+            Observation::SteeringInjected(crate::vendors::SteeringReport::Injected {
                 request,
                 turn,
                 text,
                 history_end,
-            } => {
+            }) => {
                 let mut state = self.state.lock().await;
                 let waiting = state
-                    .kiro_receipts
+                    .steering_receipts
                     .get(&request)
                     .is_some_and(|w| !w.is_closed());
                 if let Some(prompt) = state.active.as_mut().filter(|p| p.turn == turn) {
@@ -40,7 +40,7 @@ impl Peer {
                     state.steering_history_pending = true;
                     state.refresh_capabilities();
                     self.remember(&state, None).await?;
-                    if let Some(waiter) = state.kiro_receipts.remove(&request) {
+                    if let Some(waiter) = state.steering_receipts.remove(&request) {
                         let _ = waiter.send(Ok(()));
                     }
                 }
@@ -185,8 +185,8 @@ impl Peer {
             } => {
                 // A reader observing the committed fact must also see the finished native operation.
                 let mut state = self.state.lock().await;
-                if state.agent.compaction == Some(crate::CompactionProtocol::Grok) {
-                    // Grok delivers checkpoint identity and time only during replay.
+                if state.agent.checkpoint().is_some() {
+                    // The peer delivers checkpoint identity and time only during replay.
                     state.checkpoints_need_replay = true;
                 }
                 fact(
@@ -406,9 +406,9 @@ impl Peer {
         {
             let mut state = self.state.lock().await;
             if state.active.as_ref().is_some_and(|p| p.turn == turn) {
-                for (_, waiter) in state.kiro_receipts.drain() {
+                for (_, waiter) in state.steering_receipts.drain() {
                     let _ = waiter.send(Err(Error::StateConflict(
-                        "Kiro Turn ended before steering was injected".into(),
+                        "ACP Turn ended before steering was injected".into(),
                     )));
                 }
             }

@@ -1,16 +1,87 @@
+pub(crate) mod auth;
 #[cfg(test)]
 mod bot_tests;
-pub(crate) mod quota;
+pub(crate) mod install;
+mod quota;
+mod settings;
+mod steering;
+mod tools;
 
-use crate::AcpLaunch;
+use crate::vendor::Workspace;
+use crate::{AcpAgentDefinition, AcpLaunch, RestrictedExecution, vendor::VendorHooks};
+use agent_client_protocol::v1::schema::Meta;
 use pontia_agent_control::{
     ClientControlStore,
     client_contract::{LaunchFile, install_launch_file},
 };
 use pontia_core::SessionMode;
+use pontia_core::client_capabilities::AgentClientCapabilities;
+use serde_json::json;
+use std::collections::BTreeMap;
 use std::{fs, io, os::unix::fs::symlink, path::Path};
 
-pub(crate) const FILES: &[LaunchFile] = &[LaunchFile {
+const VERSION_PREFIX: &str = "";
+
+pub(super) fn vendor() -> super::AcpVendor {
+    super::AcpVendor {
+        id: "antigravity",
+        definition,
+        hooks: hooks(),
+    }
+}
+
+fn definition() -> AcpAgentDefinition {
+    AcpAgentDefinition {
+        name: "Antigravity".into(),
+        launch: AcpLaunch {
+            command: "agy".into(),
+            args: vec!["acp".into()],
+            env: BTreeMap::new(),
+        },
+        new_session_instructions_meta_key: None,
+        capabilities: AgentClientCapabilities {
+            manual_compaction: false,
+            compaction_events: false,
+            compaction_history: false,
+            ..crate::ACP_MAX_CAPABILITIES
+        },
+        compaction: None,
+        interjection: None,
+        restricted_execution: Some(&RestrictedExecution::Antigravity),
+    }
+}
+
+fn hooks() -> VendorHooks {
+    VendorHooks {
+        prompt_meta: Some(&PROMPT),
+        prompt_steering: Some(|peer, state, target, turn, input| {
+            Box::pin(steering::send(peer, state, target, turn, input))
+        }),
+        unpositioned_tools: true,
+        tools: tools::schema(),
+        models: crate::vendor::ModelProbe {
+            capability: "antigravity",
+            rotate: true,
+            enrich: |catalog, _| settings::resolve_label(catalog),
+            ..Default::default()
+        },
+        auth: Some(&auth::AUTH),
+        version_prefix: Some(VERSION_PREFIX),
+        installer: Some(install::installer),
+        quota: Some(|command, _, timeout| Box::pin(quota::query(command, timeout))),
+        write_settings: Some(|launch, model, effort, cwd| {
+            Box::pin(settings::write(launch, model, effort, cwd))
+        }),
+        ..Default::default()
+    }
+}
+
+pub(super) const WORKSPACE: Workspace = Workspace {
+    files: FILES,
+    configure: Some(configure_launch),
+    ..Workspace::EMPTY
+};
+const FILES: &[LaunchFile] = &[LaunchFile {
     path: ".agents/agents/pontia-restricted.md",
     contents: "---
 name: pontia-restricted
@@ -24,7 +95,7 @@ subagent: false
 ",
 }];
 
-pub(crate) fn configure_launch(
+fn configure_launch(
     store: &ClientControlStore,
     home: &Path,
     cwd: &Path,
@@ -115,6 +186,21 @@ fn link_default_token(data: &Path, user_home: &Path) -> io::Result<()> {
         result => result,
     }
 }
+
+const APPEND: &str = "antigravity.systemPrompt.append";
+pub(super) const PROMPT: crate::vendor::PromptMeta = crate::vendor::PromptMeta {
+    key: APPEND,
+    supported: |meta| {
+        meta.get("antigravity")
+            .is_some_and(|caps| caps["systemPrompt"]["append"] == true)
+    },
+    encode: |text| {
+        Meta::from_iter([(
+            "antigravity".into(),
+            json!({"systemPrompt":{"append":text}}),
+        )])
+    },
+};
 
 #[cfg(test)]
 mod tests {

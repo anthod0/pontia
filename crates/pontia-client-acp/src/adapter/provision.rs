@@ -114,20 +114,14 @@ pub(super) fn provision<'a>(
             .map(Ok)
             .unwrap_or_else(std::env::current_dir)?;
         let mut launch = definition.launch.clone();
+        let workspace = definition.workspace();
         if request.mode == pontia_core::SessionMode::Bot
-            && matches!(
-                definition.restricted_execution,
-                Some(crate::RestrictedExecution::Kiro)
-            )
+            && let Some(install) = workspace.install_bot
         {
-            crate::kiro::bot::install(&store, &cwd)?;
+            install(&store, &cwd)?;
         }
         if request.mode == pontia_core::SessionMode::Restricted {
-            let files = match definition.restricted_execution {
-                Some(crate::RestrictedExecution::Antigravity) => crate::antigravity::FILES,
-                Some(crate::RestrictedExecution::Kiro) => crate::kiro::restricted::FILES,
-                _ => &[],
-            };
+            let files = workspace.files;
             if !files.is_empty() {
                 store.require_managed_launch_directory(&cwd)?;
                 for file in files {
@@ -135,11 +129,8 @@ pub(super) fn provision<'a>(
                 }
             }
         }
-        if matches!(
-            definition.restricted_execution,
-            Some(crate::RestrictedExecution::Antigravity)
-        ) {
-            crate::antigravity::configure_launch(&store, &root, &cwd, request.mode, &mut launch)?;
+        if let Some(configure) = workspace.configure {
+            configure(&store, &root, &cwd, request.mode, &mut launch)?;
         }
         peer::runtime_event(
             &events,
@@ -171,9 +162,9 @@ pub(super) fn provision<'a>(
             profile.configure_launch(&mut config);
         }
         drop(peers);
-        if selected == "grok"
-            && request.mode == pontia_core::SessionMode::Bot
-            && let Err(error) = crate::grok::configure_bot(&store, &cwd, &mut config).await
+        if request.mode == pontia_core::SessionMode::Bot
+            && let Some(configure) = definition.vendor.configure_bot
+            && let Err(error) = configure(&store, &cwd, &mut config).await
         {
             peer::runtime_event(
                 &events,
@@ -185,11 +176,11 @@ pub(super) fn provision<'a>(
             .await?;
             return Err(error);
         }
-        let model_windows = if definition.compaction == Some(crate::CompactionProtocol::Kiro) {
-            crate::kiro::model_windows(&config, &cwd)
+        let model_windows = if let Some(windows) = definition.vendor.model_windows {
+            windows(&config, &cwd)
                 .await
                 .unwrap_or_else(|error| {
-                    tracing::warn!(target: super::LOG_TARGET, %error, "Kiro context window sizes unavailable");
+                    tracing::warn!(target: super::LOG_TARGET, %error, "ACP context window sizes unavailable");
                     Default::default()
                 })
         } else {

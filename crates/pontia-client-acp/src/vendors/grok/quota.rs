@@ -1,6 +1,11 @@
-use super::*;
+use crate::quota::{query_account, snapshot, transient};
+use pontia_agent_control::client_contract::quota::*;
 use serde::Deserialize;
+use serde_json::Value;
+use std::time::Duration;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+use tokio::process::Command;
 
 pub(super) async fn query(command: Command, timeout: Duration) -> QuotaFetchOutcome {
     query_account(
@@ -9,6 +14,7 @@ pub(super) async fn query(command: Command, timeout: Duration) -> QuotaFetchOutc
         "grok",
         "_x.ai/billing",
         "Grok billing timed out",
+        |_| false,
         billing,
     )
     .await

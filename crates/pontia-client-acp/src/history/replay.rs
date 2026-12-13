@@ -19,7 +19,7 @@ pub(crate) struct Message {
 }
 
 impl Message {
-    pub fn kiro_checkpoint() -> Self {
+    pub fn compaction_separator() -> Self {
         Self {
             role: "context_compaction",
             ..Default::default()
@@ -272,7 +272,7 @@ fn available_plan_call_id(
 pub(crate) struct Replay {
     pub messages: Vec<Message>,
     pub checkpoints: Vec<crate::compaction::Checkpoint>,
-    notes: crate::kiro::Notes,
+    notes: Option<Box<dyn crate::vendor::SteeringNotes>>,
 }
 
 impl Replay {
@@ -281,39 +281,35 @@ impl Replay {
         agent: &crate::capabilities::AgentBounds,
         update: &Value,
     ) -> Result<()> {
-        if agent.compaction == Some(crate::CompactionProtocol::Kiro)
-            && let Some(info) = crate::kiro::info(update)
-            && info["kind"] == "summarization_separator"
-            && info["replay"] == true
-        {
-            self.messages.push(Message::kiro_checkpoint());
+        if agent.separator(update, true) {
+            self.messages.push(Message::compaction_separator());
         }
-        if agent.kiro && self.notes.replay_input(&mut self.messages, update) {
+        if let Some(steering) = agent.vendor.steering
+            && self
+                .notes
+                .get_or_insert_with(steering.notes)
+                .replay_input(&mut self.messages, update)
+        {
             return Ok(());
         }
         collect(&mut self.messages, update, agent.interjection)
     }
 
-    pub fn checkpoint(&mut self, params: &Value) {
-        let update = &params["update"];
-        if params["_meta"]["isReplay"] == true
-            && update["sessionUpdate"] == "compaction_checkpoint"
-            && let (Some(id), Some(created_at)) = (
-                update["checkpoint_id"].as_str(),
-                update["created_at"].as_str(),
-            )
-        {
+    pub fn checkpoint(&mut self, c: &crate::vendor::ReplayCheckpoint, params: &Value) {
+        if let Some((id, created_at)) = (c.parse)(params) {
             self.checkpoints.push(crate::compaction::Checkpoint {
                 offset: user_bytes(&self.messages),
-                id: id.into(),
-                created_at: created_at.into(),
+                id,
+                created_at,
             });
         }
     }
 
     pub fn finish(&mut self, prefix: Option<&str>) {
-        for message in self.messages.iter_mut().filter(|m| m.role == "assistant") {
-            self.notes.strip_complete(&mut message.text);
+        if let Some(notes) = &mut self.notes {
+            for message in self.messages.iter_mut().filter(|m| m.role == "assistant") {
+                notes.strip_complete(&mut message.text);
+            }
         }
         if let Some(prefix) = prefix {
             crate::instructions::strip_replayed_prefixes(&mut self.messages, prefix);

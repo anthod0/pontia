@@ -27,12 +27,6 @@ pub(crate) enum Observation {
         anchor: Value,
         failure: agent_client_protocol::Error,
     },
-    KiroSteered {
-        turn: String,
-        request: String,
-        text: String,
-        history_end: usize,
-    },
     PromotionPending {
         native: String,
     },
@@ -89,6 +83,8 @@ pub(crate) enum Observation {
         registration: String,
         digest: String,
     },
+    #[serde(untagged)]
+    SteeringInjected(crate::vendors::SteeringReport),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -103,14 +99,6 @@ pub(super) struct PendingReport {
     confirmed: Option<oneshot::Sender<Result<()>>>,
 }
 
-struct Promotion {
-    id: String,
-    digest: String,
-    summary: String,
-    index: usize,
-    started: bool,
-}
-
 #[derive(Default)]
 pub(super) struct Reports {
     pending: VecDeque<PendingReport>,
@@ -120,13 +108,12 @@ pub(super) struct Reports {
     writing: std::collections::HashSet<String>,
     pub wake: Arc<Notify>,
     started: Option<String>,
-    promotion: Option<Promotion>,
+    promotions: crate::vendors::Promotions,
     automatic_compaction: Option<String>,
     standard_compactions: HashMap<String, StandardCompaction>,
-    next_index: usize,
-    kiro_steers: crate::kiro::Steers,
-    original_terminal: Option<(String, String)>,
-    original_native: Option<String>,
+
+    vendor_steers: Option<Box<dyn crate::vendor::SteeringReceipts>>,
+
     finished: Option<String>,
     pub(super) close_request_id: Option<Value>,
     closed: bool,
@@ -221,8 +208,12 @@ impl Reports {
         {
             return Ok(false);
         }
-        if frame["method"] == "_session/steer" {
-            self.kiro_steers.register(frame)?;
+        if let Some(steering) = crate::vendors::relay_hooks(context).steering
+            && frame["method"] == steering.method
+        {
+            self.vendor_steers
+                .get_or_insert_with(steering.receipts)
+                .register(frame)?;
             return Ok(true);
         }
         let input = frame
@@ -233,7 +224,7 @@ impl Reports {
         let end = prompt["history_end"]
             .as_u64()
             .ok_or_else(|| Error::Domain("Missing ACP prompt history boundary".into()))?;
-        // agy completes the superseded request as soon as the next prompt arrives.
+        // The peer completes the superseded request as soon as the next prompt arrives.
         prompt["request_id"] = frame["id"].clone();
         prompt["history_end"] = json!(end + input.len() as u64);
         Ok(true)
@@ -252,7 +243,7 @@ impl Reports {
             return;
         }
         self.start(prompt);
-        self.kiro_steers = Default::default();
+        self.vendor_steers = Default::default();
         self.finished = Some(turn.into());
         self.permissions
             .retain(|_, p| self.writing.contains(&p.key));
@@ -275,113 +266,6 @@ impl Reports {
                 failure,
             },
         });
-    }
-
-    fn observe_promotion(&mut self, context: &Value, frame: &Value) {
-        let params = &frame["params"];
-        let method = &frame["method"];
-        let protocol = &context["protocol"];
-        if context["interject"] != true
-            || params["sessionId"] != context["native"]
-            || params["_meta"]["isReplay"] == true
-        {
-            return;
-        }
-        if method == &protocol["queue"]
-            && params["runningKind"] == "prompt"
-            && let (Some(id), Some(text), Some(prefix)) = (
-                params["runningPromptId"].as_str(),
-                params["runningText"].as_str(),
-                protocol["promoted_prefix"].as_str(),
-            )
-        {
-            if !id.starts_with(prefix) {
-                self.original_native = Some(id.into());
-                self.original_terminal = None;
-                if let Some(index) = context["active"]["prompt_index"].as_u64() {
-                    self.next_index = index as usize + 1;
-                }
-            } else if self.promotion.as_ref().is_none_or(|p| p.id != id) {
-                let index = self.next_index;
-                self.next_index += 1;
-                self.promotion = Some(Promotion {
-                    id: id.into(),
-                    digest: crate::steering::text_digest(text),
-                    summary: text.chars().take(200).collect(),
-                    index,
-                    started: false,
-                });
-                self.push(Observation::PromotionPending { native: id.into() });
-            }
-            return;
-        }
-        let update = &params["update"];
-        let terminal =
-            method == &protocol["terminal"] && update["sessionUpdate"] == "turn_completed";
-        if terminal
-            && update["prompt_id"]
-                .as_str()
-                .is_some_and(|id| Some(id) == self.original_native.as_deref())
-            && let (Some(turn), Some(reason)) = (
-                context["active"]["turn"].as_str(),
-                update["stop_reason"].as_str(),
-            )
-        {
-            self.original_terminal = Some((turn.into(), reason.into()));
-            return;
-        }
-        let Some(Promotion {
-            id,
-            digest,
-            summary,
-            index,
-            started,
-        }) = self.promotion.as_mut()
-        else {
-            return;
-        };
-        let activity = method == "session/update"
-            && params["_meta"]["promptId"] == *id
-            && matches!(
-                update["sessionUpdate"].as_str(),
-                Some(
-                    "agent_message_chunk"
-                        | "agent_thought_chunk"
-                        | "tool_call"
-                        | "tool_call_update"
-                        | "plan"
-                )
-            );
-        let completed = terminal && update["prompt_id"] == *id;
-        if !activity && !completed {
-            return;
-        }
-        let native = id.clone();
-        let index = *index;
-        if !*started {
-            *started = true;
-            let digest = digest.clone();
-            let summary = summary.clone();
-            if let Some((turn, reason)) = self.original_terminal.take()
-                && context["active"]["turn"] == turn
-            {
-                self.finish_original(context, Ok(reason));
-            }
-            self.push(Observation::PromotionStarted {
-                native: native.clone(),
-                digest,
-                summary,
-                index,
-            });
-        }
-        if completed && let Some(reason) = update["stop_reason"].as_str() {
-            self.push(Observation::PromotionFinished {
-                native,
-                reason: reason.into(),
-                index,
-            });
-            self.promotion = None;
-        }
     }
 
     fn observe_standard_compaction(
@@ -559,14 +443,30 @@ impl Reports {
             requests.remove(&id);
             context["interject"] = json!(false);
         }
-        if context["kiro_steer"] == true
-            && let Some(injected) = self.kiro_steers.observe(context, frame)
+        if crate::vendors::relay_hooks(context)
+            .steering
+            .is_some_and(|s| context[s.enabled_key] == true)
+            && let Some(injected) = self
+                .vendor_steers
+                .as_mut()
+                .and_then(|receipts| receipts.observe(context, frame))
         {
             self.push(injected);
         }
-        self.observe_promotion(context, frame);
+        if context["interject"] == true {
+            let events = self.promotions.observe(context, frame);
+            if let Some(reason) = events.finish_original {
+                self.finish_original(context, Ok(reason));
+            }
+            for observation in events.observations {
+                self.push(observation);
+            }
+        }
         let prompt = context["active"].clone();
         let update = &frame["params"]["update"];
+        let compaction = crate::CompactionProtocol::deserialize(&context["compaction_protocol"])
+            .ok()
+            .map(|p| p.hooks());
         if context["compaction_events"] == true
             && let Some(observation) =
                 self.observe_standard_compaction(context, frame)
@@ -582,15 +482,7 @@ impl Reports {
                         {
                             return None;
                         }
-                        match context["compaction_protocol"].as_str() {
-                            Some("grok") => crate::compaction::observe(context, frame),
-                            Some("kiro") => crate::kiro::compaction(
-                                context,
-                                frame,
-                                &mut self.automatic_compaction,
-                            ),
-                            _ => None,
-                        }
+                        (compaction?.observe)(context, frame, &mut self.automatic_compaction)
                     })
         {
             self.push(observation);
@@ -598,19 +490,19 @@ impl Reports {
         let own_update = frame["method"] == "session/update"
             && frame["params"]["sessionId"] == context["native"];
         if own_update {
+            if let Some(usage) = crate::vendors::relay_hooks(context)
+                .usage
+                .and_then(|parse| parse(context, update))
+            {
+                self.push(usage);
+            }
             match update["sessionUpdate"].as_str() {
-                Some("available_commands_update") if context["compaction_protocol"] == "grok" => {
-                    if let Some(commands) = update["availableCommands"].as_array() {
-                        context["compact_command"] =
-                            json!(commands.iter().any(|cmd| cmd["name"] == "compact"));
-                    }
-                }
-                Some("session_info_update") if context["compaction_protocol"] == "kiro" => {
-                    if let Some(info) = crate::kiro::info(update)
-                        && info["replay"] != true
-                        && let Some(usage) = crate::kiro::usage(context, info)
+                Some("available_commands_update") => {
+                    if let Some(name) = compaction.and_then(|c| c.command)
+                        && let Some(commands) = update["availableCommands"].as_array()
                     {
-                        self.push(usage);
+                        context["compact_command"] =
+                            json!(commands.iter().any(|cmd| cmd["name"] == name));
                     }
                 }
                 Some("usage_update") => {
@@ -904,10 +796,31 @@ mod tests {
     }
 
     #[test]
+    fn estimated_usage_is_independent_of_compaction() {
+        let mut reports = Reports::default();
+        let mut context = json!({"ready":true,"native":"s","compaction_protocol":"kiro"});
+        let frame = json!({"method":"session/update","params":{"sessionId":"s","update":{
+          "sessionUpdate":"session_info_update","_meta":{"kiro":{"kind":"context_usage","usagePercentage":42}}
+        }}});
+        reports.observe(&mut context, &frame);
+        assert!(reports.pending.is_empty());
+        context["compaction_protocol"] = Value::Null;
+        context["vendor"] = json!("kiro");
+        reports.observe(&mut context, &frame);
+        assert!(matches!(
+            reports.pending.front().unwrap().report.observation,
+            Observation::UsageEstimate {
+                ratio: 0.42,
+                size: None
+            }
+        ));
+    }
+
+    #[test]
     fn kiro_usage_and_summarization_follow_the_native_session_and_operation() {
         let mut reports = Reports::default();
         let mut context = json!({"ready":true, "native":"kiro-session", "compaction_events":true,
-            "compaction_protocol":"kiro", "current_model":"haiku", "model_windows":{"haiku":200000}});
+            "vendor":"kiro","compaction_protocol":"kiro", "current_model":"haiku", "model_windows":{"haiku":200000}});
         let update = |session: &str, info: Value| {
             json!({"method":"session/update", "params":{
                 "sessionId":session, "update":{"sessionUpdate":"session_info_update","_meta":{"kiro":info}}

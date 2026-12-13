@@ -60,7 +60,7 @@ impl Peer {
             config_options: Vec::new(),
             model_options_available: watch::channel(false).0,
             active: None,
-            kiro_receipts: Default::default(),
+            steering_receipts: Default::default(),
             interjections: HashMap::new(),
             promoted: None,
             closing: false,
@@ -199,7 +199,7 @@ impl Peer {
                     state.ready && !state.closing && (state.current || state.reconnect_needed);
                 state.current = false;
                 state.capabilities = None;
-                state.kiro_receipts.clear();
+                state.steering_receipts.clear();
                 let prompt = state.active.take();
                 (
                     std::mem::take(&mut state.permissions),

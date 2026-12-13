@@ -1,5 +1,4 @@
-use std::{path::Path, process::Stdio};
-
+use crate::AcpLaunch;
 use agent_client_protocol::{
     Agent, ErrorCode,
     schema::ProtocolVersion,
@@ -14,13 +13,12 @@ use pontia_agent_control::client_contract::auth::{
     StartLoginParams,
 };
 use pontia_core::{Error, Result};
+use std::{path::Path, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::Command,
     sync::mpsc,
 };
-
-use crate::AcpLaunch;
 
 const METHOD: &str = "antigravity_google";
 
@@ -96,7 +94,7 @@ pub(super) fn start(
     let (input, mut receiver) = mpsc::channel(1);
     let watcher = tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
-        let url = tokio::time::timeout(super::LOGIN_PROMPT_TIMEOUT, async {
+        let url = tokio::time::timeout(crate::auth::LOGIN_PROMPT_TIMEOUT, async {
             while let Some(line) = lines.next_line().await? {
                 let url = line.trim();
                 if url.starts_with("https://accounts.google.com/") {
@@ -193,3 +191,25 @@ fn failure(code: AuthErrorCode, message: &str) -> AuthFlowUpdate {
         retryable: true,
     }
 }
+
+fn launch(cli: crate::auth::Cli) -> AcpLaunch {
+    AcpLaunch {
+        command: cli.program.to_string_lossy().into_owned(),
+        args: cli.args,
+        env: cli.vars.into_iter().collect(),
+    }
+}
+
+pub(super) const AUTH: crate::auth::Auth = crate::auth::Auth {
+    status: |cli, context| {
+        Box::pin(async move {
+            Ok(match cli {
+                Ok(cli) => status(&launch(cli), &context.pontia_home).await,
+                Err(_) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), true)
+                    .with_detail("Antigravity executable not found"),
+            })
+        })
+    },
+    login: |cli, id, params, sink| start(&launch(cli?), id, params, sink),
+    signed_out: "not currently signed in",
+};

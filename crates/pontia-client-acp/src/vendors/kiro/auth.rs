@@ -1,5 +1,4 @@
-use std::process::Output;
-
+use crate::auth::{Auth, device, unknown};
 use pontia_agent_control::{
     client_auth::sanitize_output,
     client_contract::auth::{
@@ -9,6 +8,7 @@ use pontia_agent_control::{
 };
 use pontia_core::{Error, Result};
 use serde_json::Value;
+use std::process::Output;
 
 pub(super) const DEVICE_CODE_LIFETIME_SECS: u64 = 600;
 const FREE: &str = "kiro_device_free";
@@ -58,7 +58,7 @@ pub(super) fn methods() -> Vec<AuthMethodDescriptor> {
 }
 
 /// `whoami --format json` prints a JSON object followed by plain-text profile details.
-pub(super) fn status(output: &Output) -> ClientAuthStatus {
+pub(crate) fn status(output: &Output) -> ClientAuthStatus {
     let first = serde_json::Deserializer::from_slice(&output.stdout)
         .into_iter::<Value>()
         .next()
@@ -94,7 +94,7 @@ pub(super) fn status(output: &Output) -> ClientAuthStatus {
         });
         return status;
     }
-    let text = super::combined_output(output);
+    let text = crate::auth::combined_output(output);
     let lower = text.to_ascii_lowercase();
     if signed_out
         || ["not logged in", "no active", "unauthenticated"]
@@ -113,7 +113,7 @@ pub(super) fn status(output: &Output) -> ClientAuthStatus {
     status
 }
 
-pub(super) fn login_args(method_id: &str, params: &StartLoginParams) -> Result<Vec<String>> {
+pub(crate) fn login_args(method_id: &str, params: &StartLoginParams) -> Result<Vec<String>> {
     let allowed: &[&str] = match method_id {
         FREE => &[],
         PRO => &["identity_provider", "region"],
@@ -194,3 +194,33 @@ fn valid_region(region: &str) -> bool {
                     .all(|char| char.is_ascii_lowercase() || char.is_ascii_digit())
         })
 }
+
+pub(super) const AUTH: Auth = Auth {
+    status: |cli, _| {
+        Box::pin(async move {
+            let output = match cli {
+                Ok(cli) => {
+                    cli.run(&["whoami", "--format", "json"], crate::auth::STATUS_TIMEOUT)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            Ok(match output {
+                Ok(output) => status(&output),
+                Err(error) => unknown(methods(), &error),
+            })
+        })
+    },
+    login: |cli, id, params, sink| {
+        let args = login_args(id, &params)?;
+        device::start(
+            cli?.device_login(
+                args,
+                Some(DEVICE_CODE_LIFETIME_SECS),
+                &["awsapps.com", "kiro"],
+            ),
+            sink,
+        )
+    },
+    signed_out: "not logged in",
+};

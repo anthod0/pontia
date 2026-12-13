@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::AcpAgents;
+use crate::vendors::{grok::auth as grok, kiro::auth as kiro};
 
 struct Fixture {
     directory: tempfile::TempDir,
@@ -45,7 +46,7 @@ impl Fixture {
                 self.directory.path().display().to_string(),
             ),
             (
-                "HOME".to_owned(),
+                "GROK_HOME".to_owned(),
                 self.directory.path().display().to_string(),
             ),
         ]);
@@ -468,6 +469,7 @@ async fn login_without_a_device_code_fails_to_parse() {
     let (sender, mut updates) = mpsc::channel(8);
     let _handle = device::start(
         device::DeviceLogin {
+            url_keywords: &[],
             program: fixture.path("client"),
             args: Vec::new(),
             vars: (*fixture.context(&[]).vars).clone(),

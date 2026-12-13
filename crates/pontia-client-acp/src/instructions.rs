@@ -2,7 +2,7 @@ use agent_client_protocol::v1::schema::Meta;
 use pontia_agent_control::client_contract::{ClientInstructions, InstructionsBindingInput};
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub(crate) struct InstructionsPolicy;
 
@@ -29,31 +29,28 @@ pub(crate) fn prompt_prefix(text: &str) -> String {
     format!("Session instructions:\n{text}\n\nUser request:\n")
 }
 
-pub(crate) const ANTIGRAVITY_APPEND: &str = "antigravity.systemPrompt.append";
-
 pub(crate) fn creation_meta_key<'a>(
     capabilities: Option<&Meta>,
     configured: Option<&'a str>,
 ) -> Option<&'a str> {
-    if capabilities
-        .and_then(|m| m.get("antigravity"))
-        .is_some_and(|caps| caps["systemPrompt"]["append"] == true)
-    {
-        Some(ANTIGRAVITY_APPEND)
-    } else {
-        configured
-    }
+    crate::vendors::BUILTINS
+        .iter()
+        .filter_map(|v| v.hooks.prompt_meta)
+        .find(|recipe| capabilities.is_some_and(recipe.supported))
+        .map(|r| r.key)
+        .or(configured)
 }
-
+pub(crate) fn load_prompt(key: &str) -> Option<&'static crate::vendor::PromptMeta> {
+    crate::vendors::BUILTINS
+        .iter()
+        .filter_map(|v| v.hooks.prompt_meta)
+        .find(|recipe| recipe.key == key)
+}
 pub(crate) fn prompt_meta(key: &str, text: String) -> Meta {
-    let entry = match key {
-        ANTIGRAVITY_APPEND => (
-            "antigravity".into(),
-            json!({"systemPrompt":{"append":text}}),
-        ),
-        key => (key.to_owned(), Value::String(text)),
-    };
-    Meta::from_iter([entry])
+    match load_prompt(key) {
+        Some(recipe) => (recipe.encode)(text),
+        None => Meta::from_iter([(key.into(), Value::String(text))]),
+    }
 }
 
 pub(crate) async fn bound_prompt(
@@ -76,11 +73,11 @@ pub(crate) async fn restore_load_meta(
     store: &pontia_agent_control::ClientControlStore,
     session: &str,
 ) -> Result<()> {
-    if binding["new_session_instructions_meta_key"].as_str() == Some(ANTIGRAVITY_APPEND) {
-        meta.extend(prompt_meta(
-            ANTIGRAVITY_APPEND,
-            bound_prompt(store, session).await?,
-        ));
+    if let Some(recipe) = binding["new_session_instructions_meta_key"]
+        .as_str()
+        .and_then(load_prompt)
+    {
+        meta.extend((recipe.encode)(bound_prompt(store, session).await?));
     }
     Ok(())
 }

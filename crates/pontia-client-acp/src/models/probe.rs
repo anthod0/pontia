@@ -72,10 +72,9 @@ async fn discover(
         ));
     }
     let meta = initialize.agent_capabilities.meta.as_ref();
-    let grok = meta.is_some_and(|meta| meta.contains_key("x.ai/capabilities"));
-    let deferred = super::deferred_options(&initialize.agent_capabilities);
-    let antigravity = meta.is_some_and(|meta| meta.contains_key("antigravity"));
-    let rotate = deferred || antigravity;
+    let probe = crate::vendors::model_probe(meta);
+    let deferred = probe.deferred;
+    let rotate = probe.rotate;
     let capabilities = &initialize.agent_capabilities.session_capabilities;
     if response
         .pointer("/agentCapabilities/sessionCapabilities/options")
@@ -98,12 +97,7 @@ async fn discover(
         }
         let options = Options::deserialize(&response)?;
         let mut models = super::catalog(options.config_options.as_deref().unwrap_or_default());
-        if grok {
-            super::grok::read_efforts(&mut models, &response);
-        }
-        if antigravity {
-            super::settings::resolve_label(&mut models);
-        }
+        (probe.enrich)(&mut models, &response);
         return Ok(models);
     }
     if capabilities.close.is_none() {
@@ -111,13 +105,13 @@ async fn discover(
             "ACP model discovery requires sessionCapabilities.close".into(),
         ));
     }
-    // Kiro lists even empty, closed Sessions. Only create one we can remove.
-    if deferred && capabilities.delete.is_none() {
-        return Err(Error::Unsupported(
-            "Kiro model discovery requires sessionCapabilities.delete".into(),
-        ));
+    // Some agents list even empty, closed Sessions. Only create one we can remove.
+    if let Some(reason) = probe.requires_delete
+        && capabilities.delete.is_none()
+    {
+        return Err(Error::Unsupported(reason.into()));
     }
-    // The stable SDK omits Grok's models.availableModels from NewSessionResponse.
+    // The stable SDK omits models.availableModels from NewSessionResponse.
     let raw = connection
         .send_request(
             UntypedMessage::new("session/new", NewSessionRequest::new(cwd.to_path_buf()))
@@ -145,12 +139,8 @@ async fn discover(
         }
     }
     let mut models = super::catalog(&initial);
-    if antigravity {
-        super::settings::resolve_label(&mut models);
-    }
-    if grok {
-        super::grok::read_efforts(&mut models, &raw);
-    } else if rotate
+    (probe.enrich)(&mut models, &raw);
+    if rotate
         && let Some((option, _)) = super::selector(&initial, SessionConfigOptionCategory::Model)
     {
         probe_efforts(

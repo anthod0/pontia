@@ -72,3 +72,67 @@ async fn disconnected_relay_needs_exit_evidence() {
         assert_eq!(session.runtimes[0].state, "running");
     }
 }
+
+#[tokio::test]
+async fn plain_acp_has_no_native_management_operations() {
+    use crate::{AcpAgentDefinition, AcpAgents, AcpLaunch};
+    use pontia_agent_control::client_contract::{
+        DetectionContext,
+        auth::{AuthContext, AuthState},
+        quota::{ClientQuotaState, QuotaFetchOutcome},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let agent = AcpAgentDefinition {
+        name: "Plain".into(),
+        launch: AcpLaunch {
+            command: "nonexistent".into(),
+            args: vec![],
+            env: Default::default(),
+        },
+        new_session_instructions_meta_key: None,
+        capabilities: crate::ACP_MAX_CAPABILITIES,
+        compaction: None,
+        interjection: None,
+        restricted_execution: None,
+    };
+    let key = "plain";
+    let entry = super::register(AcpAgents::new([(key.into(), agent)]), None);
+    let auth = entry.auth.unwrap();
+    let ctx = AuthContext {
+        pontia_home: root.path().into(),
+        vars: Default::default(),
+    };
+    assert!(!auth.supports_auth(key));
+    assert_eq!(
+        auth.status(key, &ctx).await.unwrap().state,
+        AuthState::Unsupported
+    );
+    assert!(matches!(
+        auth.logout(key, None, &ctx).await,
+        Err(Error::Unsupported(_))
+    ));
+    let context = DetectionContext {
+        vars: &ctx.vars,
+        pontia_home: root.path(),
+    };
+    let quota = entry.quota.unwrap();
+    assert!(!quota.supports_quota(key));
+    assert!(
+        matches!(quota.fetch(key,&context).await.unwrap(),QuotaFetchOutcome::Resolved(snapshot) if snapshot.state==ClientQuotaState::Unsupported)
+    );
+    let config = entry.configuration.unwrap();
+    assert!(config.probe_version(key, &context).await.unwrap().is_none());
+    config.trust_directory(key, root.path()).await.unwrap();
+    assert!(
+        config
+            .native_efforts(key, &[], root.path())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!crate::install::installers().any(|installer| installer.client_key() == key));
+    assert_eq!(
+        config.presentation("unknown", &serde_json::Value::Null),
+        ("unknown".into(), "unknown".into())
+    );
+}

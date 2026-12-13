@@ -65,10 +65,10 @@ impl SessionState {
     }
 
     fn preserves_history(&self, replay: &[crate::history::Message]) -> bool {
-        // Antigravity replays still-running steps before all history and rebuilds an
-        // interrupted prompt from completed steps, so its tools have no stable position.
+        // Some agents replay still-running steps before all history and rebuild an
+        // interrupted prompt from completed steps, so their tools have no stable position.
         let positioned = |message: &&crate::history::Message| {
-            !self.agent.prompt_steering || message.tool.is_none()
+            !self.agent.vendor.unpositioned_tools || message.tool.is_none()
         };
         let history: Vec<_> = self.history.iter().filter(positioned).collect();
         let replay: Vec<_> = replay.iter().filter(positioned).collect();
@@ -131,14 +131,16 @@ impl Peer {
                 "ACP peer did not negotiate protocol v1".into(),
             ));
         }
-        let kiro = {
+        let vendor = {
             let mut state = self.state.lock().await;
             state.negotiated = Negotiated::from_initialize(&initialize, &state.agent)?;
-            state.agent.kiro
+            state.agent.vendor
         };
-        if kiro {
-            let supported = crate::kiro::steering_supported(self, &initialize).await?;
-            self.state.lock().await.negotiated.kiro_steer = supported;
+        if let Some(steering) = vendor.steering {
+            let supported = (steering.supported)(self, &initialize)
+                .await
+                .unwrap_or(false);
+            self.state.lock().await.negotiated.vendor_steer = supported;
         }
         let instructions = self
             .events
@@ -163,10 +165,10 @@ impl Peer {
             ),
             None => None,
         };
-        let first_prompt = binding_metadata
-            .map_or(kiro && !supported && meta_key.is_none(), |binding| {
-                binding["first_prompt_instructions"] == true
-            });
+        let first_prompt = binding_metadata.map_or(
+            vendor.first_prompt && !supported && meta_key.is_none(),
+            |binding| binding["first_prompt_instructions"] == true,
+        );
         let inject = match binding_metadata {
             Some(binding) => binding["system_prompt_injected"] == true,
             None => {
@@ -201,9 +203,11 @@ impl Peer {
             let mut state = self.state.lock().await;
             state.system_prompt = system_prompt.clone();
             state.prompt_prefix = prompt_prefix;
-            // Antigravity rebuilds its custom agent on load, including the appended prompt.
+            // The peer rebuilds its custom agent on load, including the appended prompt.
             let mut load_meta = self.policy.meta.clone();
-            if meta_key == Some(crate::instructions::ANTIGRAVITY_APPEND)
+            if meta_key
+                .and_then(crate::instructions::load_prompt)
+                .is_some()
                 && let Some(meta) = &new_session_meta
             {
                 load_meta.extend(meta.clone());

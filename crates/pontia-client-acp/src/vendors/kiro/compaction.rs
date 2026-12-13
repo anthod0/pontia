@@ -1,76 +1,37 @@
-pub(crate) mod bot;
-pub(crate) mod quota;
-pub(crate) mod restricted;
-mod steering;
-pub(crate) use steering::{Notes, Steers, steer, steering_supported};
-
-use std::{collections::BTreeMap, path::Path, time::Duration};
-
-use pontia_core::{Error, Result};
-use serde::Deserialize;
+use super::info;
+use crate::relay::Observation;
 use serde_json::Value;
-use tokio::process::Command;
 
-use crate::{AcpLaunch, relay::Observation};
+pub(crate) const HOOKS: crate::vendor::Compaction = crate::vendor::Compaction {
+    method: "_kiro/session/compact",
+    supported: |response| {
+        response
+            .agent_capabilities
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.get("kiro")?["extensionMethods"].as_array())
+            .is_some_and(|methods| {
+                methods
+                    .iter()
+                    .any(|method| method == "_kiro/session/compact")
+            })
+    },
 
-/// The ACP selector gives the model ID. The CLI catalog gives its window in tokens.
-pub(crate) async fn model_windows(launch: &AcpLaunch, cwd: &Path) -> Result<BTreeMap<String, u64>> {
-    #[derive(Deserialize)]
-    struct Catalog {
-        models: Vec<Model>,
-    }
-    #[derive(Deserialize)]
-    struct Model {
-        model_id: String,
-        context_window_tokens: Option<u64>,
-    }
-    let mut command = Command::new(&launch.command);
-    command
-        .args(["chat", "--list-models", "--format", "json"])
-        .envs(&launch.env)
-        .current_dir(cwd)
-        .kill_on_drop(true);
-    let output = tokio::time::timeout(Duration::from_secs(10), command.output())
-        .await
-        .map_err(|_| Error::Unavailable("Kiro model catalog timed out".into()))??;
-    if !output.status.success() {
-        return Err(Error::Unavailable(format!(
-            "Kiro model catalog exited with {}",
-            output.status
-        )));
-    }
-    let catalog: Catalog = serde_json::from_slice(&output.stdout)?;
-    Ok(catalog
-        .models
-        .into_iter()
-        .filter_map(|model| {
-            Some((
-                model.model_id,
-                model.context_window_tokens.filter(|size| *size > 0)?,
-            ))
+    observe: compaction,
+    command: None,
+    replay: None,
+    separator: Some(|update, replay| {
+        info(update).is_some_and(|info| {
+            if replay {
+                info["kind"] == "summarization_separator" && info["replay"] == true
+            } else {
+                info["kind"] == "summarization_completed" && info["replay"] != true
+            }
         })
-        .collect())
-}
+    }),
+};
 
-pub(crate) fn info(update: &Value) -> Option<&Value> {
-    (update["sessionUpdate"] == "session_info_update")
-        .then(|| update.pointer("/_meta/kiro"))
-        .flatten()
-}
-
-pub(crate) fn usage(context: &Value, info: &Value) -> Option<Observation> {
-    let percent = info["usagePercentage"].as_f64()?;
-    if info["kind"] != "context_usage" || !(0.0..=100.0).contains(&percent) {
-        return None;
-    }
-    let ratio = percent / 100.0;
-    let size = context["current_model"]
-        .as_str()
-        .and_then(|model| context["model_windows"][model].as_u64());
-    Some(Observation::UsageEstimate { ratio, size })
-}
-
-pub(crate) fn compaction(
+fn compaction(
     context: &mut Value,
     frame: &Value,
     automatic: &mut Option<String>,

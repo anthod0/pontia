@@ -54,22 +54,17 @@ pub(super) async fn load(
         });
     }
     let mode = queries.session_mode(&source.session_id).await?;
+    let workspace = definition.workspace();
     if mode == pontia_core::SessionMode::Bot
-        && matches!(
-            definition.restricted_execution,
-            Some(crate::RestrictedExecution::Kiro)
-        )
+        && let Some(install) = workspace.install_bot
     {
-        crate::kiro::bot::install(store, cwd)?;
+        install(store, cwd)?;
     }
-    let policy = SessionPolicy::resolve(&agent, definition.restricted_execution, mode)?;
+    let policy = SessionPolicy::resolve(definition, mode)?;
     let mut meta = policy.meta;
     let mut launch = crate::peer::resolve_command(&definition.launch, cwd)?;
-    if matches!(
-        definition.restricted_execution,
-        Some(crate::RestrictedExecution::Antigravity)
-    ) {
-        crate::antigravity::configure_launch(
+    if let Some(configure) = workspace.configure {
+        configure(
             store,
             adapter.root.get().ok_or_else(unavailable)?,
             cwd,
@@ -80,8 +75,10 @@ pub(super) async fn load(
     launch
         .env
         .extend(queries.runtime_environment(&source.session_id).await?);
-    if agent == "grok" && mode == pontia_core::SessionMode::Bot {
-        crate::grok::configure_bot(store, cwd, &mut launch).await?;
+    if mode == pontia_core::SessionMode::Bot
+        && let Some(configure) = definition.vendor.configure_bot
+    {
+        configure(store, cwd, &mut launch).await?;
     } else if let Some(profile) = policy.profile {
         profile.configure_launch(&mut launch);
     }
@@ -137,8 +134,10 @@ async fn read(
                     if let Ok(history) = result {
                         let params = message.params();
                         match message.method() {
-                            "session/update" | "_x.ai/session/update"
-                                if params["sessionId"].as_str() != Some(native.0.as_ref()) =>
+                            method
+                                if (method == "session/update"
+                                    || bounds.checkpoint().is_some_and(|c| method == c.method))
+                                    && params["sessionId"].as_str() != Some(native.0.as_ref()) =>
                             {
                                 *result = Err(super::identity_error())
                             }
@@ -147,12 +146,13 @@ async fn read(
                                     *result = Err(error);
                                 }
                             }
-                            "_x.ai/session/update"
-                                if bounds.compaction == Some(crate::CompactionProtocol::Grok) =>
-                            {
-                                history.checkpoint(params)
+                            method => {
+                                if let Some(c) = bounds.checkpoint()
+                                    && c.method == method
+                                {
+                                    history.checkpoint(c, params)
+                                }
                             }
-                            _ => {}
                         }
                     }
                     Ok(())

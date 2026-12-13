@@ -84,10 +84,19 @@ async fn run_agent(config: Bootstrap) -> Result<std::process::ExitStatus> {
     let mut reader = tokio::spawn(async move {
         let mut reader = BufReader::new(output);
         let mut frame = Vec::new();
-        let mut notes = crate::kiro::Notes::default();
+        let mut notes: Option<Box<dyn crate::vendor::SteeringNotes>> = None;
         while reader.read_until(b'\n', &mut frame).await? != 0 {
             let mut native: Value = serde_json::from_slice(&frame)?;
-            let tail = notes.live(&reader_state.lock().await.context, &mut native);
+            let tail = {
+                let state = reader_state.lock().await;
+                crate::vendors::relay_hooks(&state.context)
+                    .steering
+                    .and_then(|s| {
+                        notes
+                            .get_or_insert_with(s.notes)
+                            .live(&state.context, &mut native)
+                    })
+            };
             for native in tail.into_iter().chain(std::iter::once(native)) {
                 let (forward, barrier) = {
                     let mut state = reader_state.lock().await;

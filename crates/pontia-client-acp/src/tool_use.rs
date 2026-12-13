@@ -3,16 +3,33 @@ use pontia_agent_control::client_contract::raw_transcripts::{
 };
 use serde_json::Value;
 
+#[derive(Default)]
+pub(crate) struct ToolSchema {
+    pub names: &'static [(&'static str, ToolKind)],
+    pub aliases: &'static [(&'static str, &'static str)],
+    pub replacement: Option<(&'static str, &'static str)>,
+    pub title_command: Option<fn(&Value) -> Option<&str>>,
+    pub read: Option<fn(&Value) -> Option<&Value>>,
+    pub write_is_edit: Option<fn(&Value) -> bool>,
+}
+
+// Tool names and argument shapes also occur behind custom ACP wrappers.
+fn schemas() -> impl Iterator<Item = &'static ToolSchema> {
+    crate::vendors::BUILTINS.iter().map(|v| &v.hooks.tools)
+}
+
+fn aliases(key: &'static str) -> impl Iterator<Item = &'static str> {
+    schemas()
+        .flat_map(|s| s.aliases)
+        .filter_map(move |&(name, alias)| (name == key).then_some(alias))
+}
+
 fn title_command(update: &Value) -> Option<&str> {
-    update["title"]
-        .as_str()?
-        .strip_prefix("Execute `")?
-        .strip_suffix('`')
-        .filter(|s| !s.trim().is_empty())
+    schemas().find_map(|s| s.title_command?(update))
 }
 
 #[derive(Clone, Copy)]
-enum ToolKind {
+pub(crate) enum ToolKind {
     WebSearch,
     Shell,
     Read,
@@ -26,26 +43,21 @@ impl ToolKind {
             .iter()
             .filter_map(|key| update[key].as_str())
         {
-            match name.to_ascii_lowercase().as_str() {
-                "bash" | "shell" | "execute" | "execute_bash" | "executebash"
-                | "run_shell_command" | "run_command" | "shell_command" | "exec_command"
-                | "run_terminal_cmd" => return Some(Self::Shell),
-                "search_web" | "web_search" | "websearch" | "web search" | "searching the web"
-                | "searching web" => {
-                    return Some(Self::WebSearch);
-                }
-                "read" | "read_file" | "view_file" | "fs_read" => return Some(Self::Read),
-                "edit"
-                | "edit_file"
-                | "strreplace"
-                | "str_replace"
-                | "search_replace"
-                | "replace_file_content"
-                | "multi_replace_file_content" => return Some(Self::Edit),
-                "write" | "fs_write" | "write_file" | "create_file" | "write_to_file" => {
-                    return Some(Self::Write);
-                }
-                _ => {}
+            let name = name.to_ascii_lowercase();
+            let kind = match name.as_str() {
+                "bash" | "shell" | "execute" | "run_shell_command" | "shell_command"
+                | "exec_command" => Some(Self::Shell),
+                "web_search" | "websearch" | "web search" | "searching the web"
+                | "searching web" => Some(Self::WebSearch),
+                "read" | "read_file" => Some(Self::Read),
+                "edit" | "edit_file" | "strreplace" | "str_replace" => Some(Self::Edit),
+                "write" | "write_file" | "create_file" => Some(Self::Write),
+                _ => schemas()
+                    .flat_map(|s| s.names)
+                    .find_map(|&(alias, kind)| (alias == name).then_some(kind)),
+            };
+            if kind.is_some() {
+                return kind;
             }
         }
         previous.or_else(|| match update["kind"].as_str() {
@@ -66,8 +78,9 @@ fn title_input(update: &Value) -> Option<ManagedToolUseInput> {
 }
 
 fn command_input(arguments: &Value) -> Option<ManagedToolUseInput> {
-    let command = ["command", "cmd", "CommandLine"]
-        .iter()
+    let command = ["command", "cmd"]
+        .into_iter()
+        .chain(aliases("command"))
         .find_map(|key| arguments[key].as_str().filter(|s| !s.trim().is_empty()))?;
     Some(ManagedToolUseInput::Bash {
         command: command.into(),
@@ -76,40 +89,27 @@ fn command_input(arguments: &Value) -> Option<ManagedToolUseInput> {
 }
 
 fn file_path(args: &Value) -> Option<String> {
-    [
-        "path",
-        "Path",
-        "file_path",
-        "target_file",
-        "AbsolutePath",
-        "TargetFile",
-    ]
-    .iter()
-    .find_map(|key| {
-        args[key]
-            .as_str()
-            .filter(|path| !path.trim().is_empty())
-            .map(str::to_owned)
-    })
+    ["path", "file_path"]
+        .into_iter()
+        .chain(aliases("path"))
+        .find_map(|key| {
+            args[key]
+                .as_str()
+                .filter(|path| !path.trim().is_empty())
+                .map(str::to_owned)
+        })
 }
 
 fn read_input(arguments: &Value) -> Option<ManagedToolUseInput> {
-    let args = if let Some(operations) = arguments.get("operations") {
-        let [operation] = operations.as_array()?.as_slice() else {
-            return None;
-        };
-        if operation["mode"] != "Line" {
-            return None;
-        }
-        operation
-    } else {
-        arguments
-    };
-    let start_line = ["start_line", "StartLine", "offset"]
-        .iter()
+    let args = schemas()
+        .filter_map(|s| s.read)
+        .try_fold(arguments, |args, read| read(args))?;
+    let start_line = std::iter::once("start_line")
+        .chain(aliases("start_line"))
+        .chain(["offset"])
         .find_map(|key| args[key].as_u64());
-    let end_line = ["end_line", "EndLine"]
-        .iter()
+    let end_line = std::iter::once("end_line")
+        .chain(aliases("end_line"))
         .find_map(|key| args[key].as_u64())
         .or_else(|| {
             start_line
@@ -126,7 +126,7 @@ fn read_input(arguments: &Value) -> Option<ManagedToolUseInput> {
 fn edit_input(arguments: &Value) -> Option<ManagedToolUseInput> {
     let edits = arguments["edits"]
         .as_array()
-        .or_else(|| arguments["ReplacementChunks"].as_array());
+        .or_else(|| aliases("edits").find_map(|key| arguments[key].as_array()));
     let replacements = edits.map_or_else(|| std::slice::from_ref(arguments), Vec::as_slice);
     Some(ManagedToolUseInput::from_replacements(
         file_path(arguments)?,
@@ -136,10 +136,9 @@ fn edit_input(arguments: &Value) -> Option<ManagedToolUseInput> {
                 ("old_string", "new_string"),
                 ("oldString", "newString"),
                 ("old_str", "new_str"),
-                ("oldStr", "newStr"),
-                ("TargetContent", "ReplacementContent"),
             ]
             .into_iter()
+            .chain(schemas().filter_map(|s| s.replacement))
             .find_map(|(old, new)| edit[old].as_str().zip(edit[new].as_str()))
         }),
     ))
@@ -184,12 +183,13 @@ impl ToolState {
                 ToolKind::WebSearch => ManagedToolUseInput::WebSearch {
                     query: arguments["query"]
                         .as_str()
-                        .or_else(|| arguments["Query"].as_str())?
+                        .or_else(|| aliases("query").find_map(|key| arguments[key].as_str()))?
                         .into(),
                 },
                 ToolKind::Read => read_input(arguments)?,
                 ToolKind::Write
-                    if !matches!(arguments["command"].as_str(), Some("strReplace" | "insert")) =>
+                    if !schemas()
+                        .any(|s| s.write_is_edit.is_some_and(|is_edit| is_edit(arguments))) =>
                 {
                     ManagedToolUseInput::Write {
                         path: file_path(arguments)?,

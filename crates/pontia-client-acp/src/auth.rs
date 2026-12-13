@@ -1,10 +1,6 @@
 //! Subscription login for built-in ACP agents.
 
-mod antigravity;
-mod device;
-mod grok;
-mod kiro;
-
+pub(crate) mod device;
 use std::{collections::HashMap, path::PathBuf, process::Output, sync::Arc, time::Duration};
 
 use pontia_agent_control::{
@@ -21,9 +17,9 @@ use pontia_core::{Error, Result};
 
 use crate::configuration::AcpConfiguration;
 
-const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(10);
-const LOGIN_PROMPT_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const LOGIN_PROMPT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) struct AcpAuth {
     config: Arc<AcpConfiguration>,
@@ -34,13 +30,8 @@ impl AcpAuth {
         Self { config }
     }
 
-    fn agy_launch(&self, context: &AuthContext) -> Result<crate::AcpLaunch> {
-        let cli = self.cli("antigravity", context)?;
-        Ok(crate::AcpLaunch {
-            command: cli.program.to_string_lossy().into_owned(),
-            args: self.config.definition("antigravity")?.launch.args.clone(),
-            env: cli.vars.into_iter().collect(),
-        })
+    fn auth(&self, key: &str) -> Option<&'static Auth> {
+        self.config.agents.registered(key)?.vendor.auth
     }
 
     fn cli(&self, key: &str, context: &AuthContext) -> Result<Cli> {
@@ -54,17 +45,28 @@ impl AcpAuth {
         .executable_with_path(&launch.command, launch.env.get("PATH").map(String::as_str))
         .map_err(Error::Unavailable)?
         .ok_or_else(|| Error::Unavailable(format!("{} executable not found", launch.command)))?;
-        Ok(Cli { program, vars })
+        Ok(Cli {
+            program,
+            vars,
+            args: launch.args.clone(),
+        })
     }
 }
 
-struct Cli {
-    program: PathBuf,
-    vars: HashMap<String, String>,
+pub(crate) struct Auth {
+    pub status: for<'a> fn(Result<Cli>, &'a AuthContext) -> ClientOperation<'a, ClientAuthStatus>,
+    pub login: fn(Result<Cli>, &str, StartLoginParams, AuthEventSink) -> Result<AuthFlowHandle>,
+    pub signed_out: &'static str,
+}
+
+pub(crate) struct Cli {
+    pub args: Vec<String>,
+    pub program: PathBuf,
+    pub vars: HashMap<String, String>,
 }
 
 impl Cli {
-    async fn run(&self, args: &[&str], limit: Duration) -> Result<Output> {
+    pub(crate) async fn run(&self, args: &[&str], limit: Duration) -> Result<Output> {
         let command = tokio::process::Command::new(&self.program)
             .args(args)
             .env_clear()
@@ -79,13 +81,19 @@ impl Cli {
             .map_err(Error::from)
     }
 
-    fn device_login(self, args: Vec<String>, expires_in_secs: Option<u64>) -> device::DeviceLogin {
+    pub(crate) fn device_login(
+        self,
+        args: Vec<String>,
+        expires_in_secs: Option<u64>,
+        url_keywords: &'static [&'static str],
+    ) -> device::DeviceLogin {
         device::DeviceLogin {
             program: self.program,
             args,
             vars: self.vars,
             expires_in_secs,
             parse_timeout: LOGIN_PROMPT_TIMEOUT,
+            url_keywords,
         }
     }
 
@@ -107,7 +115,7 @@ impl Cli {
     }
 }
 
-fn combined_output(output: &Output) -> String {
+pub(crate) fn combined_output(output: &Output) -> String {
     format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),
@@ -115,7 +123,7 @@ fn combined_output(output: &Output) -> String {
     )
 }
 
-fn unknown(methods: Vec<AuthMethodDescriptor>, error: &Error) -> ClientAuthStatus {
+pub(crate) fn unknown(methods: Vec<AuthMethodDescriptor>, error: &Error) -> ClientAuthStatus {
     let detail = match error {
         Error::Unsupported(message) | Error::Unavailable(message) | Error::Domain(message) => {
             message.clone()
@@ -133,7 +141,7 @@ fn unsupported(key: &str) -> Error {
 
 impl ClientAuth for AcpAuth {
     fn supports_auth(&self, key: &str) -> bool {
-        matches!(key, "antigravity" | "kiro" | "grok") && self.config.agents.get(key).is_some()
+        self.auth(key).is_some()
     }
 
     fn status<'a>(
@@ -141,40 +149,16 @@ impl ClientAuth for AcpAuth {
         key: &'a str,
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
-        Box::pin(async move {
-            if key == "antigravity" {
-                return Ok(match self.agy_launch(context) {
-                    Ok(launch) => antigravity::status(&launch, &context.pontia_home).await,
-                    Err(_) => ClientAuthStatus::new(AuthState::Unknown, Vec::new(), true)
-                        .with_detail("Antigravity executable not found"),
-                });
-            }
-            let methods = match key {
-                "kiro" => kiro::methods(),
-                "grok" => grok::methods(),
-                _ => {
-                    return Ok(ClientAuthStatus::new(
-                        AuthState::Unsupported,
-                        Vec::new(),
-                        false,
-                    ));
-                }
-            };
-            let cli = match self.cli(key, context) {
-                Ok(cli) => cli,
-                Err(error) => return Ok(unknown(methods, &error)),
-            };
-            Ok(match key {
-                "kiro" => match cli
-                    .run(&["whoami", "--format", "json"], STATUS_TIMEOUT)
-                    .await
-                {
-                    Ok(output) => kiro::status(&output),
-                    Err(error) => unknown(methods, &error),
-                },
-                _ => grok::status(&cli.vars),
-            })
-        })
+        let Some(auth) = self.auth(key) else {
+            return Box::pin(async {
+                Ok(ClientAuthStatus::new(
+                    AuthState::Unsupported,
+                    Vec::new(),
+                    false,
+                ))
+            });
+        };
+        (auth.status)(self.cli(key, context), context)
     }
 
     fn start_login<'a>(
@@ -186,19 +170,8 @@ impl ClientAuth for AcpAuth {
         sink: AuthEventSink,
     ) -> ClientOperation<'a, AuthFlowHandle> {
         Box::pin(async move {
-            if key == "antigravity" {
-                return antigravity::start(&self.agy_launch(context)?, method_id, params, sink);
-            }
-            let (args, expires_in_secs) = match key {
-                "kiro" => (
-                    kiro::login_args(method_id, &params)?,
-                    Some(kiro::DEVICE_CODE_LIFETIME_SECS),
-                ),
-                "grok" => (grok::login_args(method_id, &params)?, None),
-                _ => return Err(unsupported(key)),
-            };
-            let login = self.cli(key, context)?.device_login(args, expires_in_secs);
-            device::start(login, sink)
+            let auth = self.auth(key).ok_or_else(|| unsupported(key))?;
+            (auth.login)(self.cli(key, context), method_id, params, sink)
         })
     }
 
@@ -209,13 +182,8 @@ impl ClientAuth for AcpAuth {
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            let signed_out: &[&str] = match key {
-                "antigravity" => &["not currently signed in"],
-                "kiro" => &["not logged in"],
-                "grok" => &["no cached session"],
-                _ => return Err(unsupported(key)),
-            };
-            self.cli(key, context)?.logout(signed_out).await
+            let auth = self.auth(key).ok_or_else(|| unsupported(key))?;
+            self.cli(key, context)?.logout(&[auth.signed_out]).await
         })
     }
 }

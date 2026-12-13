@@ -7,18 +7,31 @@ use agent_client_protocol::{
 };
 use pontia_core::{Error, Result, client_capabilities::AgentClientCapabilities};
 
-use crate::{ACP_MAX_CAPABILITIES, AcpAgentDefinition};
+use crate::{ACP_MAX_CAPABILITIES, agents::RegisteredAgent};
 
 pub(crate) struct AgentBounds {
     pub id: String,
     pub capabilities: AgentClientCapabilities,
     pub compaction: Option<crate::CompactionProtocol>,
-    pub prompt_steering: bool,
-    pub kiro: bool,
+    pub vendor: &'static crate::vendor::VendorHooks,
     pub interjection: Option<&'static crate::InterjectionProtocol>,
 }
 
 impl AgentBounds {
+    pub fn compaction_hooks(&self) -> Option<&'static crate::vendor::Compaction> {
+        self.compaction.map(|p| p.hooks())
+    }
+
+    pub fn checkpoint(&self) -> Option<&'static crate::vendor::ReplayCheckpoint> {
+        self.compaction_hooks()?.replay.as_ref()
+    }
+
+    pub fn separator(&self, update: &serde_json::Value, replay: bool) -> bool {
+        self.compaction_hooks()
+            .and_then(|c| c.separator)
+            .is_some_and(|parse| parse(update, replay))
+    }
+
     pub fn compaction_events(&self) -> bool {
         self.capabilities.compaction_events
     }
@@ -33,7 +46,7 @@ impl AgentBounds {
         InitializeRequest::new(ProtocolVersion::V1).client_capabilities(capabilities)
     }
 
-    pub fn of(agent_id: &str, definition: &AcpAgentDefinition) -> Self {
+    pub fn of(agent_id: &str, definition: &RegisteredAgent) -> Self {
         let mut caps = definition.capabilities.intersection(&ACP_MAX_CAPABILITIES);
         let compaction = definition.compaction;
         if compaction.is_none() {
@@ -45,8 +58,7 @@ impl AgentBounds {
             id: agent_id.to_owned(),
             compaction,
             capabilities: caps,
-            kiro: agent_id == "kiro",
-            prompt_steering: agent_id == "antigravity",
+            vendor: definition.vendor,
             interjection: definition.interjection,
         }
     }
@@ -55,7 +67,7 @@ impl AgentBounds {
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Negotiated {
     pub steer: bool,
-    pub kiro_steer: bool,
+    pub vendor_steer: bool,
     pub interject: bool,
     pub compact_command: bool,
     pub deferred_models: bool,
@@ -78,25 +90,11 @@ impl Negotiated {
             )));
         }
         Ok(Self {
-            kiro_steer: false,
+            vendor_steer: false,
             deferred_models: crate::models::deferred_options(caps),
-            compact_command: match bounds.compaction {
-                Some(crate::CompactionProtocol::Kiro) => caps
-                    .meta
-                    .as_ref()
-                    .and_then(|meta| meta.get("kiro")?["extensionMethods"].as_array())
-                    .is_some_and(|methods| {
-                        methods
-                            .iter()
-                            .any(|method| method == "_kiro/session/compact")
-                    }),
-                Some(crate::CompactionProtocol::Grok) => response
-                    .meta
-                    .as_ref()
-                    .and_then(|meta| meta.get("availableCommands")?.as_array())
-                    .is_some_and(|commands| commands.iter().any(|cmd| cmd["name"] == "compact")),
-                None => false,
-            },
+            compact_command: bounds
+                .compaction
+                .is_some_and(|p| (p.hooks().supported)(response)),
             interject: bounds.interjection.is_some()
                 && response
                     .meta
@@ -131,9 +129,9 @@ pub(crate) fn live(
     (state.current && state.ready && state.has_native && !state.closing).then(|| {
         let mut caps = bounds.capabilities.clone();
         caps.steer &= negotiated.steer
-            || negotiated.kiro_steer
+            || negotiated.vendor_steer
             || negotiated.interject
-            || bounds.prompt_steering;
+            || bounds.vendor.prompt_steering.is_some();
         caps.interrupt &= state.active;
         caps.reasoning_effort_control &= state.has_reasoning_effort;
         caps.manual_compaction &=
@@ -182,10 +180,13 @@ mod tests {
         }
     }
 
-    fn fixture_definition() -> AcpAgentDefinition {
+    fn fixture_definition() -> RegisteredAgent {
         let mut definition = AcpAgents::builtin().get("antigravity").unwrap().clone();
         definition.capabilities = ACP_MAX_CAPABILITIES;
-        definition
+        RegisteredAgent {
+            definition,
+            vendor: crate::vendors::hooks("another"),
+        }
     }
 
     #[test]
@@ -213,7 +214,7 @@ mod tests {
     #[test]
     fn grok_live_capabilities_follow_the_protocol_and_session_state() {
         let agents = AcpAgents::builtin();
-        let bounds = AgentBounds::of("grok", agents.get("grok").unwrap());
+        let bounds = AgentBounds::of("grok", agents.registered("grok").unwrap());
         for state in [
             Live {
                 current: false,
@@ -251,7 +252,7 @@ mod tests {
         );
         let negotiated = Negotiated {
             steer: true,
-            kiro_steer: false,
+            vendor_steer: false,
             compact_command: true,
             interject: false,
             deferred_models: false,
@@ -303,8 +304,8 @@ mod tests {
                 }
             );
         }
-        let mut agent = agents.get("grok").unwrap().clone();
-        agent.capabilities.steer = false;
+        let mut agent = agents.registered("grok").unwrap().clone();
+        agent.definition.capabilities.steer = false;
         assert!(
             !live(&AgentBounds::of("grok", &agent), negotiated, idle())
                 .unwrap()
@@ -339,7 +340,7 @@ mod tests {
     #[test]
     fn kiro_uses_the_advertised_extension_to_enable_manual_compaction() {
         let agents = AcpAgents::builtin();
-        let bounds = AgentBounds::of("kiro", agents.get("kiro").unwrap());
+        let bounds = AgentBounds::of("kiro", agents.registered("kiro").unwrap());
         for (methods, available) in [(json!([]), false), (json!(["_kiro/session/compact"]), true)] {
             let response = serde_json::from_value(json!({"protocolVersion":1,
                 "_meta":{"availableCommands":[{"name":"compact"}]},
@@ -359,7 +360,7 @@ mod tests {
     fn initialize_requires_load_and_close_and_reads_steering() {
         let agents = AcpAgents::builtin();
         let plain = AgentBounds::of("other", &fixture_definition());
-        let grok = AgentBounds::of("grok", agents.get("grok").unwrap());
+        let grok = AgentBounds::of("grok", agents.registered("grok").unwrap());
         for (caps, missing) in [
             (json!({"sessionCapabilities":{"close":{}}}), "loadSession"),
             (json!({"loadSession":true}), "sessionCapabilities.close"),
@@ -393,7 +394,7 @@ mod tests {
     fn initialize_advertises_standard_compaction_only_for_supported_agents() {
         let agents = AcpAgents::builtin();
         for (agent, advertised) in [("grok", true), ("kiro", true), ("antigravity", false)] {
-            let bounds = AgentBounds::of(agent, agents.get(agent).unwrap());
+            let bounds = AgentBounds::of(agent, agents.registered(agent).unwrap());
             let request = serde_json::to_value(bounds.initialize_request()).unwrap();
             assert_eq!(
                 request.pointer("/clientCapabilities/session/compaction"),

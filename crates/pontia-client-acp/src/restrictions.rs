@@ -7,13 +7,7 @@ use serde_json::{Value, json};
 
 use crate::peer::{Peer, protocol_error};
 
-#[derive(Debug)]
-pub enum RestrictedExecution {
-    Antigravity,
-    Kiro,
-    AgentProfile(&'static AgentProfile),
-}
-
+use crate::RestrictedExecution;
 #[derive(Debug)]
 pub struct AgentProfile {
     pub profile_key: &'static str,
@@ -105,18 +99,14 @@ pub(crate) struct SessionPolicy {
 }
 
 impl SessionPolicy {
-    pub fn resolve(
-        key: &str,
-        recipe: Option<&'static RestrictedExecution>,
-        mode: SessionMode,
-    ) -> Result<Self> {
+    pub fn resolve(agent: &crate::agents::RegisteredAgent, mode: SessionMode) -> Result<Self> {
         let mut policy = Self::default();
-        match (recipe, mode) {
-            (Some(RestrictedExecution::AgentProfile(recipe)), mode)
-                if mode != SessionMode::Bot || key == "grok" =>
-            {
+        match (agent.restricted_execution, mode) {
+            (Some(RestrictedExecution::AgentProfile(recipe)), mode) => {
                 let recipe = if mode == SessionMode::Bot {
-                    &crate::agents::GROK_BOT
+                    agent.vendor.bot_profile.ok_or_else(|| {
+                        Error::Unsupported(format!("ACP Agent cannot start in {mode:?} mode"))
+                    })?
                 } else {
                     recipe
                 };
@@ -138,27 +128,8 @@ impl SessionPolicy {
                     );
                 }
             }
-            (Some(RestrictedExecution::Kiro), SessionMode::Bot) => {
-                policy
-                    .meta
-                    .insert("kiro".into(), json!({"modeId":"pontia-bot"}));
-            }
-            (Some(RestrictedExecution::Kiro), SessionMode::Restricted) => {
-                policy
-                    .meta
-                    .insert("kiro".into(), json!({"modeId":"pontia-restricted"}));
-            }
-            (Some(RestrictedExecution::Kiro), SessionMode::Yolo) => {
-                // Kiro keeps session presets in memory, so every new and load request carries it.
-                policy
-                    .meta
-                    .insert("kiro".into(), json!({"policyPreset":["allow-all"]}));
-            }
-            (
-                Some(RestrictedExecution::Antigravity),
-                SessionMode::Restricted | SessionMode::Yolo | SessionMode::Bot,
-            )
-            | (_, SessionMode::Default) => {}
+            (Some(recipe), _) => policy.meta = (recipe.workspace().meta)(mode),
+            (None, SessionMode::Default) => {}
             _ => {
                 return Err(Error::Unsupported(format!(
                     "ACP Agent cannot start in {mode:?} mode"

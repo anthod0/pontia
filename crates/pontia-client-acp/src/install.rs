@@ -8,80 +8,55 @@ use std::{
     sync::Arc,
 };
 
-struct Installer {
-    key: &'static str,
-    binary: &'static str,
-    target: &'static str,
-    version_prefix: &'static str,
-    source: ScriptSource,
-    login: &'static str,
-    headless: &'static str,
-    docs: &'static str,
+pub(crate) struct InstallOptions {
+    pub auth_var: Option<&'static str>,
+    pub npm: Option<&'static str>,
+    pub cask: Option<&'static str>,
+    pub publish: bool,
+    pub native: fn(&Path, &Path) -> bool,
+    pub credentials: fn(&DetectionContext<'_>) -> bool,
+    pub legacy_cask: fn(&DetectionContext<'_>, &Path) -> bool,
+    pub prerequisites: fn(&DetectionContext<'_>, &mut Vec<PrerequisiteStatus>),
+    pub check_install: fn(InstallProvenance) -> io::Result<()>,
+}
+
+impl Default for InstallOptions {
+    fn default() -> Self {
+        Self {
+            auth_var: None,
+            npm: None,
+            cask: None,
+            publish: false,
+            native: |_, _| false,
+            credentials: |_| false,
+            legacy_cask: |_, _| false,
+            prerequisites: |_, _| {},
+            check_install: |_| Ok(()),
+        }
+    }
+}
+
+pub(crate) struct Installer {
+    pub latest: fn(&DetectionContext<'_>) -> Option<String>,
+    pub options: InstallOptions,
+    pub key: &'static str,
+    pub binary: &'static str,
+    pub target: &'static str,
+    pub version_prefix: &'static str,
+    pub source: ScriptSource,
+    pub login: &'static str,
+    pub headless: &'static str,
+    pub docs: &'static str,
 }
 
 pub fn installers() -> impl Iterator<Item = Arc<dyn ClientInstaller>> {
-    builtin()
-        .into_iter()
-        .map(|installer| Arc::new(installer) as Arc<dyn ClientInstaller>)
+    builtin().map(|installer| Arc::new(installer) as Arc<dyn ClientInstaller>)
 }
 
-fn builtin() -> [Installer; 3] {
-    [
-        Installer {
-            key: "antigravity",
-            binary: "agy",
-            target: ".local/bin/agy",
-            version_prefix: "",
-            source: ScriptSource {
-                url: "https://antigravity.google/cli/install.sh",
-                allowed_hosts: &["antigravity.google"],
-            },
-            login: "agy",
-            headless: "agy",
-            docs: "https://antigravity.google/docs/cli-install",
-        },
-        Installer {
-            key: "grok",
-            binary: "grok",
-            target: ".grok/bin/grok",
-            version_prefix: "grok ",
-            source: ScriptSource {
-                url: "https://x.ai/cli/install.sh",
-                allowed_hosts: &["x.ai"],
-            },
-            login: "grok login",
-            headless: "grok login --device-auth",
-            docs: "https://docs.x.ai/build/overview",
-        },
-        Installer {
-            key: "kiro",
-            binary: "kiro-cli",
-            target: ".local/bin/kiro-cli",
-            version_prefix: "kiro-cli ",
-            source: ScriptSource {
-                url: "https://cli.kiro.dev/install",
-                allowed_hosts: &["cli.kiro.dev"],
-            },
-            login: "kiro-cli login",
-            headless: "kiro-cli login --use-device-flow",
-            docs: "https://kiro.dev/docs/getting-started/authentication/",
-        },
-    ]
-}
-
-fn antigravity_latest_url(os: &str, arch: &str, musl: bool) -> Option<String> {
-    let platform = match (os, arch, musl) {
-        ("macos", "x86_64", _) => "darwin_amd64",
-        ("macos", "aarch64", _) => "darwin_arm64",
-        ("linux", "x86_64", false) => "linux_amd64",
-        ("linux", "aarch64", false) => "linux_arm64",
-        ("linux", "x86_64", true) => "linux_amd64_musl",
-        ("linux", "aarch64", true) => "linux_arm64_musl",
-        _ => return None,
-    };
-    Some(format!(
-        "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{platform}.json"
-    ))
+fn builtin() -> impl Iterator<Item = Installer> {
+    crate::vendors::BUILTINS
+        .iter()
+        .filter_map(|v| v.hooks.installer.map(|make| make()))
 }
 
 impl Installer {
@@ -95,11 +70,11 @@ impl Installer {
     }
 
     fn upgrade_command(&self, source: InstallProvenance) -> Option<UpgradeCommand> {
-        match (self.key, source) {
-            (_, InstallProvenance::VendorNative) => Some(UpgradeCommand::Native(&["update"])),
-            ("kiro", InstallProvenance::HomebrewCask) => Some(UpgradeCommand::Cask("kiro-cli")),
-            ("grok", InstallProvenance::NpmGlobal) => Some(UpgradeCommand::Npm {
-                package: "@xai-official/grok",
+        match source {
+            InstallProvenance::VendorNative => Some(UpgradeCommand::Native(&["update"])),
+            InstallProvenance::HomebrewCask => self.options.cask.map(UpgradeCommand::Cask),
+            InstallProvenance::NpmGlobal => self.options.npm.map(|package| UpgradeCommand::Npm {
+                package,
                 ignore_scripts: false,
             }),
             _ => None,
@@ -118,32 +93,15 @@ impl Installer {
         let Some(path) = self.binary_path(context) else {
             return InstallProvenance::ExternalUnmanaged;
         };
-        // Older Kiro casks moved the app out of Caskroom into /Applications.
-        if self.key == "kiro"
-            && path
-                .canonicalize()
-                .is_ok_and(|real| real.starts_with("/Applications/Kiro CLI.app"))
-            && [
-                context.vars.get("HOMEBREW_PREFIX").map(Path::new),
-                Some(Path::new("/opt/homebrew")),
-                Some(Path::new("/usr/local")),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|prefix| prefix.join("Caskroom/kiro-cli/.metadata").is_dir())
-        {
+        if (self.options.legacy_cask)(context, &path) {
             return InstallProvenance::HomebrewCask;
         }
         InstallProvenance::detect(
             context,
             &path,
             self.binary,
-            (self.key == "grok").then_some("@xai-official/grok"),
-            |real, home| {
-                real == home.join(self.target)
-                    || (self.key == "grok" && real.starts_with(home.join(".grok/downloads")))
-                    || (self.key == "kiro" && real.starts_with("/Applications/Kiro CLI.app"))
-            },
+            self.options.npm,
+            |real, home| real == home.join(self.target) || (self.options.native)(real, home),
         )
     }
 }
@@ -152,6 +110,7 @@ impl ClientInstaller for Installer {
     fn client_type(&self) -> &'static str {
         "acp"
     }
+
     fn client_key(&self) -> &'static str {
         self.key
     }
@@ -161,34 +120,12 @@ impl ClientInstaller for Installer {
             prerequisite(context, "bash", &["/bin/bash"]),
             prerequisite(context, "curl or wget", &["curl", "wget"]),
         ];
-        if self.key == "kiro" {
-            prerequisites.push(prerequisite(context, "unzip", &["unzip"]));
-            let checksum = if cfg!(target_os = "macos") {
-                "shasum"
-            } else {
-                "sha256sum"
-            };
-            prerequisites.push(prerequisite(context, checksum, &[checksum]));
-        }
-        let auth_var = match self.key {
-            "grok" => Some("XAI_API_KEY"),
-            "kiro" => Some("KIRO_API_KEY"),
-            _ => None,
-        };
+        (self.options.prerequisites)(context, &mut prerequisites);
+        let auth_var = self.options.auth_var;
         let configured = auth_var
             .and_then(|key| context.vars.get(key))
             .is_some_and(|v| !v.is_empty())
-            || (self.key == "grok"
-                && context
-                    .vars
-                    .get("GROK_HOME")
-                    .map(PathBuf::from)
-                    .or_else(|| context.vars.get("HOME").map(|h| Path::new(h).join(".grok")))
-                    .is_some_and(|h| {
-                        h.join("auth.json")
-                            .metadata()
-                            .is_ok_and(|m| m.is_file() && m.len() > 0)
-                    }));
+            || (self.options.credentials)(context);
         let provenance = self.provenance(context);
         let methods = if provenance == InstallProvenance::NotInstalled {
             vec![InstallMethod {
@@ -231,16 +168,7 @@ impl ClientInstaller for Installer {
     }
 
     fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {
-        match self.key {
-            "antigravity" => antigravity_latest_url(
-                std::env::consts::OS,
-                std::env::consts::ARCH,
-                cfg!(target_env = "musl"),
-            ),
-            "grok" => Some(updates::npm_latest(context, "@xai-official/grok")),
-            "kiro" => Some("https://prod.download.cli.kiro.dev/stable/latest/manifest.json".into()),
-            _ => None,
-        }
+        (self.latest)(context)
     }
 
     fn unavailable_reason(&self) -> &'static str {
@@ -311,14 +239,7 @@ impl Installer {
                 "Use the original installer to update this executable",
             ));
         }
-        if self.key == "kiro"
-            && (spec.provenance == InstallProvenance::VendorNative
-                || (cfg!(target_os = "macos") && Path::new("/Applications/Kiro CLI.app").exists()))
-        {
-            return Err(io::Error::other(
-                "Use kiro-cli update to update the existing Kiro installation",
-            ));
-        }
+        (self.options.check_install)(spec.provenance)?;
         operation.advance(Phase::Installing)?;
         run_script(operation, &self.source)?;
         operation.advance(Phase::Verifying)?;
@@ -328,7 +249,7 @@ impl Installer {
         };
         let home = Path::new(&vars["HOME"]);
         let discovered = context.executable(self.binary).map_err(io::Error::other)?;
-        let publish_grok = self.key == "grok" && discovered.is_none();
+        let publish = self.options.publish && discovered.is_none();
         if self.provenance(&context) != InstallProvenance::VendorNative {
             return Err(io::Error::other(format!(
                 "Missing vendor installation of {}",
@@ -348,7 +269,7 @@ impl Installer {
             .ok_or_else(|| {
                 io::Error::other(format!("Could not verify {} --version", self.binary))
             })?;
-        if publish_grok {
+        if publish {
             let bin = operation.pontia_home().join("tools/bin");
             std::fs::create_dir_all(&bin)?;
             std::os::unix::fs::symlink(home.join(self.target), bin.join(self.binary))?;
@@ -358,7 +279,7 @@ impl Installer {
     }
 }
 
-fn prerequisite(
+pub(crate) fn prerequisite(
     context: &DetectionContext<'_>,
     label: &str,
     commands: &[&str],
@@ -381,6 +302,7 @@ fn prerequisite(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vendors::antigravity::install::antigravity_latest_url;
     use pontia_runtime::client_operations::{Status, run};
     use std::{fs, os::unix::fs::symlink};
 
@@ -473,7 +395,7 @@ esac"#,
 
     #[test]
     fn installs_and_verifies_each_vendor_binary_including_grok_outside_path() {
-        for (installer, (target, output)) in builtin().iter().zip([
+        for (installer, (target, output)) in builtin().zip([
             (".local/bin/agy", "1.5.15"),
             (".grok/bin/grok", "grok 1.0.92"),
             (".local/bin/kiro-cli", "kiro-cli 3.5.0"),

@@ -68,7 +68,7 @@ pub(crate) struct SessionState {
     pub model_windows: std::collections::BTreeMap<String, u64>,
     pub config_options: Vec<SessionConfigOption>,
     pub active: Option<Prompt>,
-    pub kiro_receipts: HashMap<String, oneshot::Sender<Result<()>>>,
+    pub steering_receipts: HashMap<String, oneshot::Sender<Result<()>>>,
     pub interjections: HashMap<String, crate::steering::Interjection>,
     pub promoted: Option<String>,
     pub compaction: Option<crate::compaction::Pending>,

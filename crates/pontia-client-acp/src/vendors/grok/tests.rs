@@ -12,8 +12,9 @@ use std::{
 #[test]
 fn bot_profile_opens_only_guarded_writes() {
     let agents = AcpAgents::builtin();
-    let recipe = agents.get("grok").unwrap().restricted_execution;
-    let policy = SessionPolicy::resolve("grok", recipe, SessionMode::Bot).unwrap();
+    let custom = AcpAgents::new([("custom".into(), agents.get("grok").unwrap().clone())]);
+    let policy =
+        SessionPolicy::resolve(agents.registered("grok").unwrap(), SessionMode::Bot).unwrap();
     assert_eq!(policy.meta["yoloMode"], true);
     let profile = &policy.meta["agentProfile"];
     assert_eq!(profile["name"], "pontia-bot");
@@ -26,7 +27,9 @@ fn bot_profile_opens_only_guarded_writes() {
         json!(["search_tool", "use_tool"])
     );
     assert_eq!(profile["discoverSkills"], false);
-    assert!(SessionPolicy::resolve("custom", recipe, SessionMode::Bot).is_err());
+    assert!(
+        SessionPolicy::resolve(custom.registered("custom").unwrap(), SessionMode::Bot).is_err()
+    );
 }
 
 #[tokio::test]

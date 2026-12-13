@@ -337,9 +337,9 @@ fn kiro_replay_keeps_checkpoints_between_chunks_and_between_turns() {
     let mut messages = Vec::new();
     append(&mut messages, "user", "one");
     append(&mut messages, "assistant", "before");
-    messages.push(Message::kiro_checkpoint());
+    messages.push(Message::compaction_separator());
     append(&mut messages, "assistant", "after");
-    messages.push(Message::kiro_checkpoint());
+    messages.push(Message::compaction_separator());
     append(&mut messages, "user", "two");
     let first = render(&messages, 0, 3, Some("a"), Some(false)).unwrap();
     let second = render(&messages, 3, 6, Some("b"), Some(true)).unwrap();

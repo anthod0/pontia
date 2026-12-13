@@ -31,11 +31,12 @@ pub(super) async fn notification(
         }
         return Ok(());
     }
-    if message.method() == "_x.ai/session/update" {
-        crate::compaction::replay(&mut *update_state.lock().await, message.params());
-        return Ok(());
-    }
     if message.method() != "session/update" {
+        crate::compaction::replay(
+            &mut *update_state.lock().await,
+            message.method(),
+            message.params(),
+        );
         if let Some(peer) = recovered_peer.get().and_then(Weak::upgrade)
             && let Err(error) = peer
                 .interjection_echo(message.method(), message.params())
@@ -86,12 +87,12 @@ async fn update(
         return Ok(());
     }
     if let SessionUpdate::AvailableCommandsUpdate(ref commands) = notification.update
-        && state.agent.compaction == Some(crate::CompactionProtocol::Grok)
+        && let Some(name) = state.agent.compaction_hooks().and_then(|c| c.command)
     {
         state.negotiated.compact_command = commands
             .available_commands
             .iter()
-            .any(|cmd| cmd.name == "compact");
+            .any(|cmd| cmd.name == name);
         state.refresh_capabilities();
         return Ok(());
     }
@@ -114,14 +115,10 @@ async fn update(
         }
         return Ok(());
     }
-    if agent.compaction == Some(crate::CompactionProtocol::Kiro)
-        && let Some(info) = crate::kiro::info(update)
-        && info["kind"] == "summarization_completed"
-        && info["replay"] != true
-    {
+    if agent.separator(update, false) {
         state
             .history
-            .push(crate::history::Message::kiro_checkpoint());
+            .push(crate::history::Message::compaction_separator());
     }
     if state.active.is_none() {
         return Ok(());

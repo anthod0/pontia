@@ -25,26 +25,19 @@ const TERMINATE_GRACE: Duration = Duration::from_secs(2);
 const OUTPUT_DRAIN: Duration = Duration::from_millis(500);
 const MAX_LINE: usize = 4096;
 const TAIL_LINES: usize = 3;
-const URL_KEYWORDS: &[&str] = &[
-    "device",
-    "verify",
-    "activate",
-    "awsapps.com",
-    "x.ai",
-    "kiro",
-    "code",
-];
+const URL_KEYWORDS: &[&str] = &["device", "verify", "activate", "code"];
 
-pub(super) struct DeviceLogin {
+pub(crate) struct DeviceLogin {
     pub program: PathBuf,
     pub args: Vec<String>,
     pub vars: HashMap<String, String>,
     pub expires_in_secs: Option<u64>,
     pub parse_timeout: Duration,
+    pub url_keywords: &'static [&'static str],
 }
 
 /// Start the command in its own process group and report its progress.
-pub(super) fn start(login: DeviceLogin, sink: AuthEventSink) -> Result<AuthFlowHandle> {
+pub(crate) fn start(login: DeviceLogin, sink: AuthEventSink) -> Result<AuthFlowHandle> {
     let mut command = tokio::process::Command::from(group_command(&login.program));
     command
         .args(&login.args)
@@ -72,6 +65,7 @@ pub(super) fn start(login: DeviceLogin, sink: AuthEventSink) -> Result<AuthFlowH
             group,
             expires_in_secs: login.expires_in_secs,
             parse_timeout: login.parse_timeout,
+            url_keywords: login.url_keywords,
         },
         received,
         cancelled,
@@ -94,6 +88,7 @@ struct Flow {
     group: Option<ProcessGroup>,
     expires_in_secs: Option<u64>,
     parse_timeout: Duration,
+    url_keywords: &'static [&'static str],
 }
 
 impl Flow {
@@ -119,7 +114,10 @@ async fn run(
     mut cancelled: oneshot::Receiver<()>,
     sink: AuthEventSink,
 ) {
-    let mut parser = DeviceCodeParser::default();
+    let mut parser = DeviceCodeParser {
+        url_keywords: flow.url_keywords,
+        ..Default::default()
+    };
     let mut tail = VecDeque::with_capacity(TAIL_LINES);
     let mut announced = false;
     let mut output_open = true;
@@ -241,7 +239,8 @@ async fn send_line(lines: &mpsc::Sender<String>, pending: &mut Vec<u8>) -> bool 
 }
 
 #[derive(Default)]
-pub(super) struct DeviceCodeParser {
+struct DeviceCodeParser {
+    url_keywords: &'static [&'static str],
     url: Option<(bool, String)>,
     code: Option<String>,
 }
@@ -250,7 +249,10 @@ impl DeviceCodeParser {
     /// The verification URL and user code once both have been printed.
     pub fn feed(&mut self, line: &str) -> Option<(String, String)> {
         for url in urls(line) {
-            let preferred = URL_KEYWORDS.iter().any(|keyword| url.contains(keyword));
+            let preferred = URL_KEYWORDS
+                .iter()
+                .chain(self.url_keywords)
+                .any(|keyword| url.contains(keyword));
             if self
                 .url
                 .as_ref()

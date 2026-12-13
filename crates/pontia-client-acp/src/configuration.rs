@@ -15,9 +15,9 @@ impl AcpConfiguration {
         Self { agents }
     }
 
-    pub(crate) fn definition(&self, key: &str) -> Result<&AcpAgentDefinition> {
+    pub(crate) fn definition(&self, key: &str) -> Result<&crate::agents::RegisteredAgent> {
         self.agents
-            .get(key)
+            .registered(key)
             .ok_or_else(|| Error::Domain(format!("Unknown ACP Agent: {key}")))
     }
 }
@@ -34,20 +34,20 @@ fn effective_config(agent: &AcpAgentDefinition) -> Value {
 impl ClientConfiguration for AcpConfiguration {
     fn trust_directory<'a>(&'a self, key: &'a str, directory: &'a Path) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            if key == "grok" {
-                let launch =
-                    crate::peer::resolve_command(&self.definition(key)?.launch, directory)?;
-                crate::grok::trust_directory(&launch, directory).await?;
+            if let Some(agent) = self.agents.registered(key)
+                && let Some(trust) = agent.vendor.trust_directory
+            {
+                let launch = crate::peer::resolve_command(&agent.launch, directory)?;
+                trust(&launch, directory).await?;
             }
             Ok(())
         })
     }
 
     fn supports_mode(&self, key: &str, mode: pontia_core::SessionMode) -> bool {
-        self.agents.get(key).is_some_and(|agent| {
-            crate::restrictions::SessionPolicy::resolve(key, agent.restricted_execution, mode)
-                .is_ok()
-        })
+        self.agents
+            .registered(key)
+            .is_some_and(|agent| crate::restrictions::SessionPolicy::resolve(agent, mode).is_ok())
     }
 
     fn supports_startup_model(&self) -> bool {
@@ -65,8 +65,8 @@ impl ClientConfiguration for AcpConfiguration {
         directory: &'a std::path::Path,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
-            crate::models::settings::read(key, &self.definition(key)?.launch, models, directory)
-                .await
+            let agent = self.definition(key)?;
+            crate::models::settings::read(agent.vendor, &agent.launch, models, directory).await
         })
     }
 
@@ -78,8 +78,8 @@ impl ClientConfiguration for AcpConfiguration {
         home: &'a std::path::Path,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            crate::models::settings::write(key, &self.definition(key)?.launch, model, effort, home)
-                .await
+            let agent = self.definition(key)?;
+            crate::models::settings::write(agent.vendor, &agent.launch, model, effort, home).await
         })
     }
 
@@ -105,13 +105,13 @@ impl ClientConfiguration for AcpConfiguration {
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, Option<String>> {
         Box::pin(async move {
-            let prefix = match key {
-                "grok" => "grok ",
-                "kiro" => "kiro-cli ",
-                "antigravity" => "",
-                _ => return Ok(None),
+            let Some(agent) = self.agents.registered(key) else {
+                return Ok(None);
             };
-            let launch = &self.definition(key)?.launch;
+            let Some(prefix) = agent.vendor.version_prefix else {
+                return Ok(None);
+            };
+            let launch = &agent.launch;
             let mut vars = context.vars.clone();
             vars.extend(launch.env.clone());
             let context = DetectionContext {
@@ -139,12 +139,20 @@ impl ClientConfiguration for AcpConfiguration {
         };
         context.command_with_path(&config.command, config.env.get("PATH").map(String::as_str))
     }
+
     fn keys(&self) -> Vec<String> {
         self.agents.ids().map(str::to_owned).collect()
     }
+
     fn presentation(&self, key: &str, _effective: &Value) -> (String, String) {
-        (self.agents.get(key).unwrap().name.clone(), key.into())
+        (
+            self.agents
+                .get(key)
+                .map_or_else(|| key.to_owned(), |agent| agent.name.clone()),
+            key.into(),
+        )
     }
+
     fn key(&self, metadata: &Value) -> Result<String> {
         let key = metadata["acp_agent_id"]
             .as_str()
@@ -154,6 +162,6 @@ impl ClientConfiguration for AcpConfiguration {
     }
 
     fn resolve(&self, key: &str) -> Result<Value> {
-        self.definition(key).map(effective_config)
+        self.definition(key).map(|agent| effective_config(agent))
     }
 }

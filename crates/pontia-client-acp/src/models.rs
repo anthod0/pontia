@@ -1,4 +1,3 @@
-mod grok;
 pub(crate) mod probe;
 pub(crate) mod settings;
 
@@ -21,10 +20,7 @@ const MODEL_OPTIONS_WAIT: std::time::Duration = std::time::Duration::from_secs(1
 pub(crate) fn deferred_options(
     capabilities: &agent_client_protocol::v1::schema::AgentCapabilities,
 ) -> bool {
-    capabilities
-        .meta
-        .as_ref()
-        .is_some_and(|meta| meta.contains_key("kiro"))
+    crate::vendors::model_probe(capabilities.meta.as_ref()).deferred
 }
 
 fn selector(
@@ -47,7 +43,7 @@ pub(crate) fn effort(options: &[SessionConfigOption]) -> Option<String> {
     selector(options, Category::ThoughtLevel).map(|(_, select)| select.current_value.to_string())
 }
 
-// Kiro can publish just the current model before its model catalog arrives.
+// A peer can publish just the current model before its model catalog arrives.
 fn pending_catalog(options: &[SessionConfigOption]) -> bool {
     let Some((_, model)) = selector(options, Category::Model) else {
         return true;

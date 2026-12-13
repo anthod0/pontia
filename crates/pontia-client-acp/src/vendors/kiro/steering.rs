@@ -65,7 +65,7 @@ pub(crate) async fn steer(
                 Ok(_) => Error::ControlUnknown("Invalid Kiro steering response".into()),
                 Err(error) if error.code == agent_client_protocol::ErrorCode::METHOD_NOT_FOUND => {
                     let mut state = result_peer.state.lock().await;
-                    state.negotiated.kiro_steer = false;
+                    state.negotiated.vendor_steer = false;
                     state.refresh_capabilities();
                     match result_peer.remember(&state, None).await {
                         Ok(()) => crate::steering::method_unavailable(),
@@ -78,7 +78,7 @@ pub(crate) async fn steer(
                 .state
                 .lock()
                 .await
-                .kiro_receipts
+                .steering_receipts
                 .remove(&callback_key)
             {
                 let _ = waiter.send(Err(error));
@@ -86,7 +86,7 @@ pub(crate) async fn steer(
             Ok(())
         })
         .map_err(crate::peer::submission_error)?;
-    state.kiro_receipts.insert(key.clone(), send);
+    state.steering_receipts.insert(key.clone(), send);
     // Native replay positions the user message at submission, before the model reads it.
     state.steering_history_pending = true;
     state.refresh_capabilities();
@@ -98,7 +98,7 @@ pub(crate) async fn steer(
             .map_err(|_| Error::ControlUnknown("Kiro steering connection closed".into()))?
     })
     .await;
-    peer.state.lock().await.kiro_receipts.remove(&key);
+    peer.state.lock().await.steering_receipts.remove(&key);
     result.map_err(|_| Error::ControlUnknown("Kiro steering injection timed out".into()))??;
     Ok(InputReceipt {
         turn_pending: false,
@@ -116,13 +116,13 @@ fn queued_id(result: &Value) -> Option<&str> {
 
 // The relay observes receipts, injections and prompt completion in native wire order.
 #[derive(Default)]
-pub(crate) struct Steers {
+struct Steers {
     requests: HashMap<String, String>,
     queued: HashMap<String, (String, String)>,
 }
 
-impl Steers {
-    pub(crate) fn register(&mut self, frame: &Value) -> Result<()> {
+impl crate::vendor::SteeringReceipts for Steers {
+    fn register(&mut self, frame: &Value) -> Result<()> {
         let text = frame
             .pointer("/params/message")
             .and_then(Value::as_str)
@@ -131,7 +131,7 @@ impl Steers {
         Ok(())
     }
 
-    pub(crate) fn observe(&mut self, context: &mut Value, frame: &Value) -> Option<Observation> {
+    fn observe(&mut self, context: &mut Value, frame: &Value) -> Option<Observation> {
         if frame.get("method").is_none() {
             let request = frame["id"].to_string();
             let text = self.requests.remove(&request)?;
@@ -152,17 +152,17 @@ impl Steers {
         let turn = prompt["turn"].as_str()?.to_owned();
         let history_end = prompt["history_end"].as_u64()? as usize + text.len();
         prompt["history_end"] = json!(history_end);
-        Some(Observation::KiroSteered {
+        Some(Observation::SteeringInjected(SteeringReport::Injected {
             turn,
             request,
             text,
             history_end,
-        })
+        }))
     }
 }
 
 #[derive(Default)]
-pub(crate) struct Notes {
+struct Notes {
     prefixes: Vec<String>,
     held: String,
     inside: bool,
@@ -213,8 +213,10 @@ impl Notes {
         }
         Some(visible)
     }
+}
 
-    pub(crate) fn replay_input(
+impl crate::vendor::SteeringNotes for Notes {
+    fn replay_input(
         &mut self,
         messages: &mut Vec<crate::history::Message>,
         update: &Value,
@@ -246,7 +248,7 @@ impl Notes {
         false
     }
 
-    pub(crate) fn strip_complete(&mut self, text: &mut String) {
+    fn strip_complete(&mut self, text: &mut String) {
         if let Some(mut visible) = self.filter(text) {
             visible.push_str(&std::mem::take(&mut self.held));
             self.inside = false;
@@ -256,8 +258,8 @@ impl Notes {
 
     /// Keep partial note delimiters in the Agent's relay while the controller reconnects.
     /// A literal suffix that never became a note precedes the native terminal frame.
-    pub(crate) fn live(&mut self, context: &Value, frame: &mut Value) -> Option<Value> {
-        if context["kiro_steer"] != true || context["active"].is_null() {
+    fn live(&mut self, context: &Value, frame: &mut Value) -> Option<Value> {
+        if context[HOOKS.enabled_key] != true || context["active"].is_null() {
             return None;
         }
         let finished =
@@ -287,4 +289,25 @@ impl Notes {
         }
         None
     }
+}
+
+pub(super) const HOOKS: crate::vendor::Steering = crate::vendor::Steering {
+    enabled_key: "kiro_steer",
+    method: METHOD,
+    supported: |peer, init| Box::pin(steering_supported(peer, init)),
+    send: |peer, state, target, turn, input| Box::pin(steer(peer, state, target, turn, input)),
+    receipts: || Box::<Steers>::default(),
+    notes: || Box::<Notes>::default(),
+};
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind")]
+pub(crate) enum SteeringReport {
+    #[serde(rename = "kiro_steered")]
+    Injected {
+        turn: String,
+        request: String,
+        text: String,
+        history_end: usize,
+    },
 }

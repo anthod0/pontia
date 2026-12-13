@@ -15,6 +15,7 @@ pub(crate) async fn query(command: Command, timeout: Duration) -> QuotaFetchOutc
         "kiro",
         METHOD,
         "Kiro usage timed out",
+        unsupported,
         usage,
     )
     .await

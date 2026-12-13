@@ -19,7 +19,7 @@ pub(super) fn render(
         let offset = position;
         if message.role == "context_compaction" {
             // A separator followed by assistant output is inside the Turn. One
-            // between Turns belongs on the following page, like a Grok checkpoint.
+            // between Turns belongs on the following page, like a replay checkpoint.
             let within_turn = messages[order + 1..]
                 .iter()
                 .find(|m| m.role != "context_compaction")

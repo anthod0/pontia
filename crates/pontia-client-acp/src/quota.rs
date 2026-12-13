@@ -9,13 +9,14 @@ use std::time::Duration;
 use time::format_description::well_known::Rfc3339;
 use tokio::process::Command;
 
-mod grok;
-
-const FETCH_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(8);
 
 impl ClientQuota for crate::adapter::AcpAdapter {
     fn supports_quota(&self, key: &str) -> bool {
-        matches!(key, "antigravity" | "kiro" | "grok") && self.config.agents.get(key).is_some()
+        self.config
+            .agents
+            .registered(key)
+            .is_some_and(|a| a.vendor.quota.is_some())
     }
 
     fn cache_policy(&self, _: &str) -> QuotaCachePolicy {
@@ -31,33 +32,25 @@ impl ClientQuota for crate::adapter::AcpAdapter {
         ctx: &'a QuotaContext<'_>,
     ) -> ClientOperation<'a, QuotaFetchOutcome> {
         Box::pin(async move {
-            Ok(match key {
-                "antigravity" | "kiro" | "grok" => {
-                    let agent = self.config.definition(key)?;
-                    let launch = &agent.launch;
-                    let Ok(Some(program)) = ctx.executable_with_path(
-                        &launch.command,
-                        launch.env.get("PATH").map(String::as_str),
-                    ) else {
-                        return Ok(QuotaFetchOutcome::TransientError {
-                            detail: format!("{} executable not found", agent.name),
-                        });
-                    };
-                    let mut command = tokio::process::Command::new(program);
-                    command.env_clear().envs(ctx.vars).envs(&launch.env);
-                    if key == "antigravity" {
-                        crate::antigravity::quota::query(command, FETCH_TIMEOUT).await
-                    } else {
-                        command.args(&launch.args);
-                        if key == "grok" {
-                            grok::query(command, FETCH_TIMEOUT).await
-                        } else {
-                            crate::kiro::quota::query(command, FETCH_TIMEOUT).await
-                        }
-                    }
-                }
-                _ => QuotaFetchOutcome::unsupported(crate::SPEC.client_type, key),
-            })
+            let Some((agent, query)) = self
+                .config
+                .agents
+                .registered(key)
+                .and_then(|a| Some((a, a.vendor.quota?)))
+            else {
+                return Ok(QuotaFetchOutcome::unsupported(crate::SPEC.client_type, key));
+            };
+            let launch = &agent.launch;
+            let Ok(Some(program)) = ctx
+                .executable_with_path(&launch.command, launch.env.get("PATH").map(String::as_str))
+            else {
+                return Ok(QuotaFetchOutcome::TransientError {
+                    detail: format!("{} executable not found", agent.name),
+                });
+            };
+            let mut command = tokio::process::Command::new(program);
+            command.env_clear().envs(ctx.vars).envs(&launch.env);
+            Ok(query(command, &launch.args, FETCH_TIMEOUT).await)
         })
     }
 }
@@ -68,6 +61,7 @@ pub(crate) async fn query_account(
     key: &'static str,
     method: &'static str,
     timeout_message: &'static str,
+    unsupported: fn(&agent_client_protocol::Error) -> bool,
     parse: fn(Value) -> QuotaFetchOutcome,
 ) -> QuotaFetchOutcome {
     let result =
@@ -86,8 +80,7 @@ pub(crate) async fn query_account(
                     let outcome = match connection.send_request(request).block_task().await {
                         Ok(value) => parse(value),
                         Err(error)
-                            if error.code == ErrorCode::METHOD_NOT_FOUND
-                                || (key == "kiro" && crate::kiro::quota::unsupported(&error)) =>
+                            if error.code == ErrorCode::METHOD_NOT_FOUND || unsupported(&error) =>
                         {
                             QuotaFetchOutcome::unsupported("acp", key)
                         }
