@@ -72,6 +72,13 @@ pub async fn dashboard_path(State(dashboard): State<ResolvedDashboard>, uri: Uri
         return StatusCode::NOT_FOUND.into_response();
     };
 
+    if relative_path == "index.html" {
+        return self::dashboard(State(dashboard)).await;
+    }
+    if relative_path.starts_with("_app/") {
+        return dashboard_dist_file(dashboard, relative_path).await;
+    }
+
     match try_dashboard_dist_file(&dashboard, relative_path).await {
         Some(response) => response,
         None => self::dashboard(State(dashboard)).await,
@@ -137,6 +144,8 @@ fn safe_asset_path(relative_path: &str) -> Option<PathBuf> {
 fn content_type(path: &str) -> &'static str {
     if path == "file-preview.htm" {
         "text/html; charset=utf-8"
+    } else if path == "_app/version.json" {
+        "application/json"
     } else if path.ends_with(".js") {
         "text/javascript; charset=utf-8"
     } else if path.ends_with(".css") {
@@ -155,11 +164,54 @@ fn content_type(path: &str) -> &'static str {
 }
 
 fn cache_control(path: &str) -> &'static str {
-    if path == "service-worker.js" || path.ends_with(".webmanifest") {
+    if matches!(path, "service-worker.js" | "_app/version.json") || path.ends_with(".webmanifest") {
         "no-cache"
     } else if path.starts_with("_app/immutable/") {
         "public, max-age=31536000, immutable"
     } else {
         "public, max-age=3600"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn missing_app_files_do_not_fall_back_to_index() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("index.html"), "dashboard").unwrap();
+        let dashboard = ResolvedDashboard::available(root.path().to_owned());
+
+        for path in [
+            "/dashboard/_app/immutable/missing.js",
+            "/dashboard/_app/version.json",
+        ] {
+            let response = dashboard_path(State(dashboard.clone()), path.parse().unwrap()).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn index_and_version_require_revalidation() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("index.html"), "dashboard").unwrap();
+        std::fs::create_dir(root.path().join("_app")).unwrap();
+        std::fs::write(root.path().join("_app/version.json"), "{}").unwrap();
+        let dashboard = ResolvedDashboard::available(root.path().to_owned());
+
+        for (path, mime) in [
+            ("/dashboard/index.html", "text/html; charset=utf-8"),
+            ("/dashboard/_app/version.json", "application/json"),
+        ] {
+            let response = dashboard_path(State(dashboard.clone()), path.parse().unwrap()).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], mime, "{path}");
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "no-cache",
+                "{path}"
+            );
+        }
     }
 }
