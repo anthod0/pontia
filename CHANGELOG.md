@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.24] - 2026-12-13
+
+### Added
+
+- Pontia checks for Antigravity and Kiro updates against their official release lists.
+- Open Dashboard directly from Cloud account settings.
+
+### Changed
+
+- Device settings now show masked secret previews in batches. Select Load more to see additional entries.
+- Pontia skips automatic checks for disabled agent clients.
+
+### Fixed
+
+- Dashboard gives connections time to recover before showing a warning when you return to the app.
+- Long task names now fit within the mobile Topic panel.
+
+### Security
+
+- Dashboard masks detected secrets in input history and prompts you to review them in inline Bot replies.
+- Topic Bots have read-only access to shared Profiles and can link messages only within their own Topic.
+- Session file access now blocks sensitive credential files and incomplete uploads.
+- File previews block form submissions, and preview servers reject cross-site writes. Mermaid diagrams can no longer load external stylesheets.
+
 ## [0.11.23] - 2026-12-12
 
 ### Changed
@@ -1949,6 +1973,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.24]: https://github.com/anthod0/pontia/compare/v0.11.23...v0.11.24
 [0.11.23]: https://github.com/anthod0/pontia/compare/v0.11.22...v0.11.23
 [0.11.22]: https://github.com/anthod0/pontia/compare/v0.11.21...v0.11.22
 [0.11.21]: https://github.com/anthod0/pontia/compare/v0.11.20...v0.11.21
