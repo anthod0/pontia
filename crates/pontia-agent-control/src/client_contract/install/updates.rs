@@ -97,8 +97,68 @@ pub fn method(spec: &InstallSpec) -> Result<&InstallMethod, String> {
         .ok_or_else(|| "Upgrade is unavailable on this platform".into())
 }
 
+fn directory_env<'a>(
+    vars: &'a HashMap<String, String>,
+    path_variables: &'a [&'a str],
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    [
+        "PNPM_HOME",
+        "BUN_INSTALL",
+        "HOMEBREW_PREFIX",
+        "XDG_STATE_HOME",
+        "XDG_DATA_HOME",
+    ]
+    .into_iter()
+    .chain(path_variables.iter().copied())
+    .filter_map(|key| vars.get(key).map(|value| (key, value.as_str())))
+}
+
+fn version_command(
+    binary: &Path,
+    vars: &HashMap<String, String>,
+    path_variables: &[&str],
+) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(binary);
+    command
+        .env_clear()
+        .envs(directory_env(vars, path_variables));
+    for key in ["HOME", "PATH"] {
+        if let Some(value) = vars.get(key) {
+            command.env(key, value);
+        }
+    }
+    command
+}
+
+pub fn cli_version(
+    binary: &Path,
+    vars: &HashMap<String, String>,
+    prefix: &str,
+    path_variables: &[&str],
+) -> Option<String> {
+    // Inspection is synchronous and may be called from an async runtime.
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .ok()?;
+                runtime.block_on(super::super::version::probe(
+                    &mut version_command(binary, vars, path_variables),
+                    prefix,
+                ))
+            })
+            .join()
+            .expect("version probe panicked")
+    })
+}
+
 pub enum UpgradeCommand {
-    Native(&'static [&'static str]),
+    Native {
+        args: &'static [&'static str],
+        env: &'static [(&'static str, &'static str)],
+    },
     Npm {
         package: &'static str,
         ignore_scripts: bool,
@@ -112,7 +172,7 @@ pub enum UpgradeCommand {
 impl UpgradeCommand {
     fn manager(&self) -> (&'static str, Option<&'static str>) {
         match self {
-            Self::Native(_) => ("vendor_native", None),
+            Self::Native { .. } => ("vendor_native", None),
             Self::Npm { .. } => ("npm_global", Some("npm")),
             Self::Bun(_) => ("bun_global", Some("bun")),
             Self::Pnpm(_) => ("pnpm_global", Some("pnpm")),
@@ -170,11 +230,11 @@ impl UpgradeCommand {
         })
     }
 
-    pub fn command(&self, binary: &Path) -> io::Result<Command> {
+    fn command(&self, binary: &Path) -> io::Result<Command> {
         let mut cmd = Command::new(self.manager().1.map(Path::new).unwrap_or(binary));
         match self {
-            Self::Native(args) => {
-                cmd.args(*args);
+            Self::Native { args, env } => {
+                cmd.args(*args).envs(env.iter().copied());
             }
             Self::Npm {
                 package,
@@ -215,6 +275,7 @@ impl UpgradeCommand {
         binary: PathBuf,
         prefix: &str,
         vars: &HashMap<String, String>,
+        path_variables: &[&str],
     ) -> io::Result<()> {
         let context = DetectionContext {
             vars,
@@ -227,26 +288,14 @@ impl UpgradeCommand {
                 io::Error::other("Installation source or upgrade prerequisites changed")
             })?;
         let mut cmd = self.command(&binary)?;
-        for key in [
-            "PNPM_HOME",
-            "BUN_INSTALL",
-            "HOMEBREW_PREFIX",
-            "PI_CODING_AGENT_DIR",
-            "XDG_STATE_HOME",
-            "XDG_DATA_HOME",
-            "GROK_HOME",
-        ] {
-            if let Some(value) = vars.get(key) {
-                cmd.env(key, value);
-            }
-        }
+        cmd.envs(directory_env(vars, path_variables));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         let version = || {
             runtime
                 .block_on(super::super::version::probe(
-                    tokio::process::Command::new(&binary).env_clear().envs(vars),
+                    &mut version_command(&binary, vars, path_variables),
                     prefix,
                 ))
                 .ok_or_else(|| {
@@ -260,5 +309,36 @@ impl UpgradeCommand {
         op.advance(Phase::Verifying)?;
         op.verified_version(version()?);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn probes_forward_declared_and_shared_paths_but_strip_session_variables() {
+        let vars = HashMap::from([
+            ("CLIENT_HOME".into(), "/custom".into()),
+            ("OTHER_HOME".into(), "/other".into()),
+            ("PNPM_HOME".into(), "/pnpm".into()),
+            ("PONTIA_SESSION_TOKEN".into(), "parent".into()),
+        ]);
+        let mut command = version_command(
+            Path::new("/bin/sh"),
+            &vars,
+            &["CLIENT_HOME", "PONTIA_SESSION_TOKEN"],
+        );
+        command.args([
+            "-c",
+            r#"test "$CLIENT_HOME:$PNPM_HOME" = /custom:/pnpm &&
+            test -z "${OTHER_HOME+x}${PONTIA_SESSION_TOKEN+x}" && echo 1.2.3"#,
+        ]);
+        assert_eq!(
+            crate::client_contract::version::probe(&mut command, "")
+                .await
+                .as_deref(),
+            Some("1.2.3")
+        );
     }
 }

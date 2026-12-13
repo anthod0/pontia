@@ -1,10 +1,10 @@
+use pontia_agent_control::client_contract::install::updates::{self, UpgradeCommand};
 use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
         AuthGuidance, AuthStatus, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
         PrerequisiteStatus, ServiceRestart, managed_writability,
     },
-    version,
 };
 use pontia_runtime::client_operations::{InstallOperation, PackageManager, Phase};
 use std::{
@@ -12,45 +12,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod updates;
-
+const PATH_VARIABLES: &[&str] = &["CODEX_HOME"];
 const PACKAGE: &str = "@openai/codex";
 const BINARY: &str = "codex";
 
 pub struct CodexInstaller;
-
-fn cli_version(binary: &Path, path: &str, prefix: &str) -> Option<String> {
-    // Inspection is synchronous and may be called from an async runtime.
-    std::thread::scope(|scope| {
-        scope
-            .spawn(|| {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .ok()?;
-                runtime.block_on(async {
-                    version::probe(
-                        tokio::process::Command::new(binary)
-                            .env_clear()
-                            .env("PATH", path),
-                        prefix,
-                    )
-                    .await
-                })
-            })
-            .join()
-            .expect("version probe panicked")
-    })
-}
-
-fn verify_staged(binary: &Path) -> io::Result<String> {
-    cli_version(
-        binary,
-        &std::env::var("PATH").unwrap_or_default(),
-        "codex-cli ",
-    )
-    .ok_or_else(|| io::Error::other("Staged executable did not report a version"))
-}
 
 fn prerequisite(context: &DetectionContext<'_>, program: &str) -> PrerequisiteStatus {
     check_prerequisite(context, program, false)
@@ -69,7 +35,7 @@ fn check_prerequisite(
     let (label, detail, satisfied) = if program == "node" && check_version {
         let version = executable
             .as_ref()
-            .and_then(|node| cli_version(node, path?, "v"));
+            .and_then(|node| updates::cli_version(node, context.vars, "v", &[]));
         let sufficient = version
             .as_deref()
             .and_then(|v| semver::Version::parse(v).ok())
@@ -102,6 +68,24 @@ fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
     InstallProvenance::detect(context, &path, BINARY, Some(PACKAGE), |real, home| {
         real == home.join(".local/bin/codex")
             || real.starts_with(home.join(".codex/packages/standalone/releases"))
+    })
+}
+
+fn external_upgrade(source: InstallProvenance) -> Option<UpgradeCommand> {
+    Some(match source {
+        InstallProvenance::NpmGlobal => UpgradeCommand::Npm {
+            package: PACKAGE,
+            ignore_scripts: false,
+        },
+        InstallProvenance::BunGlobal => UpgradeCommand::Bun(PACKAGE),
+        InstallProvenance::PnpmGlobal => UpgradeCommand::Pnpm(PACKAGE),
+        InstallProvenance::HomebrewCask => UpgradeCommand::Cask(BINARY),
+        InstallProvenance::HomebrewFormula => UpgradeCommand::Formula(BINARY),
+        InstallProvenance::VendorNative => UpgradeCommand::Native {
+            args: &["update"],
+            env: &[("CODEX_NON_INTERACTIVE", "1")],
+        },
+        _ => return None,
     })
 }
 
@@ -160,7 +144,13 @@ impl CodexInstaller {
             InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled => {
                 managed_methods(context, check_node)
             }
-            _ => updates::external_method(provenance, context)
+            _ => external_upgrade(provenance)
+                .and_then(|cmd| {
+                    cmd.inspect(
+                        context,
+                        &crate::setup::find_executable(context.search_path()).ok()??,
+                    )
+                })
                 .into_iter()
                 .collect(),
         };
@@ -217,39 +207,22 @@ impl ClientInstaller for CodexInstaller {
         Some(if source == InstallProvenance::HomebrewCask {
             "https://formulae.brew.sh/api/cask/codex.json".into()
         } else {
-            pontia_agent_control::client_contract::install::updates::npm_latest(context, PACKAGE)
+            updates::npm_latest(context, PACKAGE)
         })
     }
 
     fn upgrade_method<'a>(&self, spec: &'a InstallSpec) -> Result<&'a InstallMethod, String> {
-        match spec.provenance {
-            InstallProvenance::NotInstalled => Err("Codex is not installed".into()),
-            InstallProvenance::ExternalUnmanaged => {
-                Err("Upgrade Codex using the tool that installed this executable".into())
-            }
-            _ => spec
-                .select_method(None)
-                .filter(|m| m.ready())
-                .ok_or_else(|| {
-                    "The package manager or a writable installation directory is required".into()
-                }),
-        }
+        updates::method(spec)
     }
 
     fn install(&self, method_id: &str, operation: &mut InstallOperation) -> io::Result<()> {
-        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
-            && !matches!(method_id, "bun_managed" | "npm_managed")
-        {
-            return updates::upgrade_external(self, method_id, operation);
-        }
-        self.install_with(
-            method_id,
-            operation,
-            &std::env::vars().collect(),
-            |manager, op| {
-                op.install_package(manager, BINARY, PACKAGE, BINARY, false, verify_staged)
-            },
-        )
+        let vars = std::env::vars().collect();
+        self.install_with(method_id, operation, &vars, |manager, op| {
+            op.install_package(manager, BINARY, PACKAGE, BINARY, false, |binary| {
+                updates::cli_version(binary, &vars, "codex-cli ", PATH_VARIABLES)
+                    .ok_or_else(|| io::Error::other("Staged executable did not report a version"))
+            })
+        })
     }
 }
 
@@ -261,6 +234,26 @@ impl CodexInstaller {
         vars: &std::collections::HashMap<String, String>,
         install_package: impl FnOnce(PackageManager, &mut InstallOperation) -> io::Result<()>,
     ) -> io::Result<()> {
+        let context = DetectionContext {
+            vars,
+            pontia_home: operation.pontia_home(),
+        };
+        if operation.action() == pontia_runtime::client_operations::Action::Upgrade
+            && !matches!(method_id, "bun_managed" | "npm_managed")
+        {
+            let command = external_upgrade(provenance(&context))
+                .ok_or_else(|| io::Error::other("Codex installation source changed"))?;
+            let binary = crate::setup::resolve_executable(context.search_path())
+                .map_err(io::Error::other)?;
+            return command.run(
+                method_id,
+                operation,
+                binary,
+                "codex-cli ",
+                vars,
+                PATH_VARIABLES,
+            );
+        }
         let manager = match method_id {
             "npm_managed" => PackageManager::Npm,
             "bun_managed" => PackageManager::Bun,
@@ -271,10 +264,7 @@ impl CodexInstaller {
                 ));
             }
         };
-        let spec = self.inspect(&DetectionContext {
-            vars,
-            pontia_home: operation.pontia_home(),
-        });
+        let spec = self.inspect(&context);
         let expected = match operation.action() {
             pontia_runtime::client_operations::Action::Install => InstallProvenance::NotInstalled,
             pontia_runtime::client_operations::Action::Upgrade => InstallProvenance::PontiaManaged,
@@ -305,22 +295,19 @@ impl CodexInstaller {
             }
         }
         if operation.action() == pontia_runtime::client_operations::Action::Upgrade {
-            operation.set_from_version(cli_version(
+            operation.set_from_version(updates::cli_version(
                 &operation.pontia_home().join("tools/bin").join(BINARY),
-                vars.get("PATH").map(String::as_str).unwrap_or_default(),
+                vars,
                 "codex-cli ",
+                PATH_VARIABLES,
             ));
         }
         operation.advance(operation.action().phase())?;
         install_package(manager, operation)?;
         operation.advance(Phase::Verifying)?;
         let binary = operation.pontia_home().join("tools/bin/codex");
-        let version = cli_version(
-            &binary,
-            vars.get("PATH").map(String::as_str).unwrap_or_default(),
-            "codex-cli ",
-        )
-        .ok_or_else(|| io::Error::other("Installed Codex did not report a version"))?;
+        let version = updates::cli_version(&binary, vars, "codex-cli ", PATH_VARIABLES)
+            .ok_or_else(|| io::Error::other("Installed Codex did not report a version"))?;
         operation.verified_version(version.clone());
         operation.log(&format!("Installed Codex {version}"))
     }
@@ -335,6 +322,67 @@ mod tests {
         fs,
         os::unix::fs::{PermissionsExt, symlink},
     };
+
+    #[test]
+    fn native_upgrade_uses_codex_home_and_only_updates_non_interactively() {
+        use client_operations::{Action, run_action};
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join(".local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir(root.path().join("custom")).unwrap();
+        let binary = bin.join(BINARY);
+        fs::write(
+            &binary,
+            r#"#!/bin/sh
+set -eu
+test "$CODEX_HOME" = "${0%/.local/bin/codex}/custom"
+test -z "${PI_CODING_AGENT_DIR+x}${GROK_HOME+x}${PONTIA_SESSION_TOKEN+x}"
+case "$*" in
+    --version)
+        test -z "${CODEX_NON_INTERACTIVE+x}"
+        if [ -f "$CODEX_HOME/updated" ]; then echo codex-cli 2.0.0; else echo codex-cli 1.0.0; fi ;;
+    update)
+        test "$CODEX_NON_INTERACTIVE" = 1
+        echo done > "$CODEX_HOME/updated" ;;
+    *) exit 2 ;;
+esac"#,
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let vars = HashMap::from([
+            ("HOME".into(), root.path().display().to_string()),
+            ("PATH".into(), bin.display().to_string()),
+            (
+                "CODEX_HOME".into(),
+                root.path().join("custom").display().to_string(),
+            ),
+            ("PI_CODING_AGENT_DIR".into(), "/other/pi".into()),
+            ("GROK_HOME".into(), "/other/grok".into()),
+            ("PONTIA_SESSION_TOKEN".into(), "parent".into()),
+        ]);
+        let context = DetectionContext {
+            vars: &vars,
+            pontia_home: root.path(),
+        };
+        let spec = CodexInstaller.inspect(&context);
+        let method = CodexInstaller.upgrade_method(&spec).unwrap();
+        assert_eq!(method.id, "vendor_native");
+        let state = run_action(
+            root.path(),
+            BINARY,
+            "default",
+            &method.id,
+            Action::Upgrade,
+            |op| {
+                CodexInstaller
+                    .install_with(&method.id, op, &vars, |_, _| panic!("unexpected reinstall"))
+            },
+        )
+        .unwrap();
+        assert_eq!(state.status, Status::Succeeded, "{:?}", state.error);
+        assert_eq!(state.from_version.as_deref(), Some("1.0.0"));
+        assert_eq!(state.to_version.as_deref(), Some("2.0.0"));
+    }
 
     #[test]
     fn verifies_the_published_command_before_reporting_success() {
