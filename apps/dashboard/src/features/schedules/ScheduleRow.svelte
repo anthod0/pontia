@@ -1,4 +1,11 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity'
+  import ScheduleDetail from './ScheduleDetail.svelte'
+  import ScheduleHistory from './ScheduleHistory.svelte'
+  import { Button } from '$lib/components/ui/button'
+  import Play from 'phosphor-svelte/lib/PlayIcon'
+  import Transfer from 'phosphor-svelte/lib/ArrowsLeftRightIcon'
+  import Trash from 'phosphor-svelte/lib/TrashIcon'
   import FailureNotice from '$lib/components/FailureNotice.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -26,16 +33,24 @@
   let { task, expanded, onexpand }: { task: Schedule; expanded: boolean; onexpand: () => void } = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()
-  let limit = $state(20)
+  const desktopDetail = $derived(!isMobileShell() && expanded)
+  let pages = $state(1)
+  const count = $derived(pages * (desktopDetail ? 5 : 20))
+  const limit = $derived(desktopDetail ? count + 1 : count)
   let editing = $state(false)
   let transferring = $state(false)
   let confirming = $state(false)
   let returned = $state<ScheduleRun | null>(null)
+  const manual = new SvelteSet<string>()
   const actions = scheduleActions(
     () => task.schedule_id,
     (run) => {
+      // Run now may return an existing slot. History does not include the trigger origin.
+      if (!isMobileShell() && task.last_run?.run_id !== run.run_id && !runs.data?.some(item => item.run_id === run.run_id)) {
+        manual.add(run.run_id)
+      }
       returned = run
-      if (!expanded) onexpand()
+      if (!expanded && isMobileShell()) onexpand()
     },
   )
   const runs = createQuery(
@@ -79,6 +94,45 @@
     />{/if}
   {$t('schedule.run')}
 {/snippet}
+{#snippet menu()}
+  <Menu.Root>
+    <Menu.Trigger class={desktopDetail ? 'grid size-8 place-items-center rounded-full border' : 'p-1'} aria-label={$t('bots.moreActions') + ' · ' + title}>
+      <More class="size-5" />
+    </Menu.Trigger>
+    <Menu.Content align="end" class="w-max">
+      {#if !desktopDetail}
+        <Menu.Item disabled={actions.isPending || topicUnavailable} onSelect={() => actions.mutate('run')}>
+          {$t('schedule.run')}
+        </Menu.Item>
+      {/if}
+      {#if task.delivery_target_kind === 'bot'}
+        <Menu.Item onSelect={() => (transferring = true)}><Transfer />{$t('schedule.transfer')}…</Menu.Item>
+      {/if}
+      {#if !desktopDetail || task.delivery_target_kind === 'bot'}<Menu.Separator />{/if}
+      <Menu.Item variant="destructive" onSelect={() => (confirming = true)}>
+        <Trash />{$t('schedule.delete')}…
+      </Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+{/snippet}
+{#if desktopDetail}
+  <ScheduleDetail {task} {target} {abnormal}>
+    {#snippet controls()}
+      <Button variant="outline" size="sm" disabled={actions.isPending || topicUnavailable} onclick={() => actions.mutate('run')}>
+        <Play />{@render runLabel()}
+      </Button>
+      <span class="flex items-center gap-2 text-13">{$t('schedule.enable')}{@render toggle()}</span>
+      {@render menu()}
+    {/snippet}
+    {#snippet records()}
+      <ScheduleHistory {task} runs={history.slice(0, count)} {manual} />
+      {#if runs.error}<ErrorToast message={runs.error} retry={() => runs.refetch()} />
+      {:else if runs.isPending}<LoadingRows compact />
+      {:else if history.length > count}<Button class="-ml-2 mt-3" variant="link" size="sm" onclick={() => (pages++)}>{$t('schedule.older')}</Button>
+      {:else if !history.length}<p class="py-3 text-muted-foreground">{$t('schedule.emptyRuns')}</p>{/if}
+    {/snippet}
+  </ScheduleDetail>
+{:else}
 <article class="group border-b py-3">
   {#if isMobileShell() && expanded}
     <MobileScheduleHeading {title} />
@@ -101,10 +155,10 @@
     </button>
   {:else}
     <div class="flex min-h-10 items-center gap-3">
-      <button class="min-w-0 flex-1 text-left" aria-expanded={expanded} onclick={onexpand}>
+      <button class="min-w-0 flex-1 text-left" aria-expanded={isMobileShell() ? expanded : undefined} onclick={onexpand}>
         <span class="flex items-center gap-2">
           <strong class="truncate text-sm font-semibold">{title}</strong><Caret
-            class={expanded ? 'size-3 shrink-0 rotate-90' : 'size-3 shrink-0'}
+            class="size-3 shrink-0"
           />
           {#if !task.enabled}<small class="shrink-0 text-muted-foreground">
               {$t('schedule.disabled')}
@@ -128,24 +182,7 @@
         {@render runLabel()}
       </button>
       {@render toggle()}
-      {#if !isMobileShell()}<Menu.Root>
-          <Menu.Trigger class="p-1" aria-label={$t('schedule.title') + ' · ' + title}>
-            <More class="size-5" />
-          </Menu.Trigger>
-          <Menu.Content>
-            <Menu.Item onSelect={() => (editing = true)}>{$t('common.edit')}</Menu.Item>
-            <Menu.Item disabled={actions.isPending || topicUnavailable} onSelect={() => actions.mutate('run')}>
-              {$t('schedule.run')}
-            </Menu.Item>
-            {#if task.delivery_target_kind === 'bot'}
-              <Menu.Item onSelect={() => (transferring = true)}>{$t('schedule.transfer')}</Menu.Item>
-            {/if}
-            <Menu.Separator />
-            <Menu.Item variant="destructive" onSelect={() => (confirming = true)}>
-              {$t('schedule.delete')}
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Root>{/if}
+      {#if !isMobileShell()}{@render menu()}{/if}
     </div>
   {/if}
   {#if task.delivery_topic_id}
@@ -158,7 +195,6 @@
       {/if}
     </p>
   {/if}
-  {#if actions.error}<ErrorToast message={actions.error} />{/if}
   {#if expanded}
     <div class="mt-4 space-y-4 text-sm">
       {#if abnormal}<p class="text-warning">{target} · {$t('schedule.warning')}</p>{/if}
@@ -199,7 +235,6 @@
                   unit: 'second',
                   maximumFractionDigits: 1,
                 }).format(run.duration_ms / 1000)}
-          {#if isMobileShell()}
             <button
               class="flex min-h-[54px] w-full items-center justify-between text-left"
               disabled={!path}
@@ -217,21 +252,6 @@
               </span>
               {#if path}<Caret class="size-4" />{/if}
             </button>
-          {:else}<div
-              class="grid min-h-9 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] items-center gap-2 text-xs tabular-nums"
-            >
-              <time datetime={run.scheduled_for}>
-                {slot(run.scheduled_for, run.device_timezone, $currentLocale)}
-              </time>
-              <span class:text-destructive={run.status === 'failed'}>● {runStatus(run, $t)}</span>
-              <span class="text-muted-foreground">{duration}</span>
-              {#if path}<button
-                  class="text-primary"
-                  onclick={() => path && navigate(path)}
-                >
-                  {openLabel}
-                </button>{/if}
-            </div>{/if}
           {#if run.failure}<FailureNotice failure={run.failure} sessionId={run.session_id} time={run.created_at}/>{:else if run.skip_reason}<p class="text-xs text-muted-foreground">{run.skip_reason}</p>{/if}
         {:else}{#if runs.isPending}<LoadingRows compact />{:else if !runs.error}<p class="py-2 text-muted-foreground">
               {$t('schedule.emptyRuns')}
@@ -240,7 +260,7 @@
           {$t('schedule.historyNote')}
           {#if runs.data && runs.data.length >= limit}<button
               class="shrink-0 text-primary"
-              onclick={() => (limit += 20)}
+              onclick={() => (pages++)}
             >
               {$t('schedule.older')}
             </button>{/if}
@@ -255,6 +275,8 @@
     </div>
   {/if}
 </article>
+{/if}
+{#if actions.error}<ErrorToast message={actions.error} />{/if}
 {#snippet summary()}<blockquote class="my-3 border-l-2 pl-3 text-sm">{title}</blockquote>
   <p class="text-sm text-muted-foreground">{$t('schedule.confirm')}</p>{/snippet}
 {#if isMobileShell()}
@@ -289,7 +311,7 @@
     </Alert.Content>
   </Alert.Root>
 {/if}
-{#if editing}
+{#if editing && isMobileShell()}
   <EditSchedulePrompts {task} onclose={() => (editing = false)} />
 {/if}
 {#if transferring}

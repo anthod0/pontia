@@ -83,7 +83,8 @@ test("switching Bots clears the previous Topic and refreshes the transferred sch
   );
   render(SchedulesPage);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "Transfer schedule…" }));
+  await user.click(await screen.findByRole("button", { name: /More actions/ }));
+  await user.click(await screen.findByText("Transfer schedule…"));
   const dialog = within(await screen.findByRole("dialog"));
   const bot = dialog.getByRole("combobox", { name: "Bot" });
   await dialog.findByRole("option", { name: "Ops" });
@@ -151,23 +152,21 @@ async function openEditor(workflow = false) {
   );
   render(SchedulesPage);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "Edit" }));
-  const dialog = within(await screen.findByRole("dialog"));
+  const buttons = await screen.findAllByRole("button", { name: "Edit" });
+  expect(screen.queryByRole("button", { name: "All" })).not.toBeInTheDocument();
+  if (workflow) expect(buttons[0].closest("section")).toHaveTextContent("Draft");
+  await user.click(buttons.at(-1)!);
+  const detail = within(screen.getByRole("article"));
   return {
     user,
     patch,
-    fields: dialog.getAllByRole("textbox"),
-    save: dialog.getByRole("button", { name: "Save" }),
+    field: detail.getByRole("textbox"),
+    save: detail.getByRole("button", { name: "Save" }),
   };
 }
 
 test("editing a session preserves Markdown and refreshes the title", async () => {
-  const {
-    user,
-    patch,
-    fields: [prompt],
-    save,
-  } = await openEditor();
+  const { user, patch, field: prompt, save } = await openEditor();
   expect(prompt).toHaveValue("Original");
   expect(save).toBeDisabled();
   await user.clear(prompt);
@@ -176,18 +175,13 @@ test("editing a session preserves Markdown and refreshes the title", async () =>
   await user.type(prompt, "New title.\n**Report**");
   await user.click(save);
   expect(patch).toHaveBeenCalledWith({ prompt: "   New title.\n**Report**" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(screen.getByText("New title")).toBeInTheDocument();
 });
 
 test("workflow prompts follow dependencies and only changed nodes are submitted", async () => {
-  const {
-    user,
-    patch,
-    fields: [draft, review],
-    save,
-  } = await openEditor(true);
-  expect(draft).toHaveValue("Write");
+  const { user, patch, field: review, save } = await openEditor(true);
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
   expect(review).toHaveValue("Read");
   await user.clear(review);
   await user.type(review, " \n");
@@ -196,4 +190,77 @@ test("workflow prompts follow dependencies and only changed nodes are submitted"
   await user.type(review, "Check");
   await user.click(save);
   expect(patch).toHaveBeenCalledExactlyOnceWith({ nodes: [{ id: "end", instructions: "Check" }] });
+});
+
+test("a workflow draft is marked in the contents and Escape cancels only that node", async () => {
+  const { user, field, patch } = await openEditor(true);
+  await user.type(field, " more");
+  expect(screen.getByText("Node 2 has unsaved changes.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByText("Read")).toBeInTheDocument();
+  expect(screen.queryByText("Node 2 has unsaved changes.")).toBeNull();
+  expect(patch).not.toHaveBeenCalled();
+});
+
+test("desktop history shows five runs, failure and skip details, and loads older runs", async () => {
+  const runs = Array.from({ length: 7 }, (_, i) => ({
+    run_id: String(i),
+    created_at: "2026-12-13T01:30:00Z",
+    device_timezone: "UTC",
+    status: i === 0 ? "failed" : i === 1 ? "skipped" : "completed",
+    workflow_id: i === 0 ? "failed-workflow" : null,
+    skip_reason: i === 1 ? "overlap_active" : null,
+    duration_ms: i === 1 ? null : 4000,
+  }));
+  vi.spyOn(page, "url", "get").mockReturnValue(
+    new URL("http://localhost/dashboard/schedules?id=history"),
+  );
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/schedules"))
+      return Response.json({
+        data: [
+          {
+            schedule_id: "history",
+            enabled: true,
+            kind: "workflow",
+            workflow: { title: "Report", nodes: [] },
+            target_state: "idle",
+            delivery_target_kind: "session",
+            cron_expr: "0 9 * * *",
+            device_timezone: "UTC",
+          },
+        ],
+      });
+    if (url.endsWith("/history/run")) {
+      runs.unshift({ ...runs[2], run_id: "manual" });
+      return Response.json({ data: runs[0] });
+    }
+    if (url.includes("/runs?"))
+      return Response.json({
+        data: runs.slice(0, Number(new URL(url, "http://localhost").searchParams.get("limit"))),
+      });
+    if (url.endsWith("/workflows/failed-workflow/context"))
+      return Response.json({
+        data: {
+          context: {
+            workflow: {
+              state: "failed",
+              nodes: [{ id: "review", title: "Check draft", status: "failed" }],
+            },
+          },
+        },
+      });
+    throw new Error("Unexpected request " + url);
+  });
+  render(SchedulesPage);
+  expect(await screen.findByText("review")).toBeInTheDocument();
+  expect(screen.getByText("Previous run still active")).toBeInTheDocument();
+  expect(screen.getAllByRole("row")).toHaveLength(6);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Load earlier runs" }));
+  await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(8));
+  expect(screen.queryByText("Load earlier runs")).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Run now" }));
+  expect(await screen.findByText("Manual")).toBeInTheDocument();
 });

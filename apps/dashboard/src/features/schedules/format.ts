@@ -91,3 +91,7 @@ export function runStatus(run: ScheduleRun, t: Translator) {
       return statusLabel(run.status, t);
   }
 }
+
+export function longInstructions(text: string) {
+  return text.length > 150 || text.split("\n").length > 5;
+}

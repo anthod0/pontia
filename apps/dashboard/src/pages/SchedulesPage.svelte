@@ -12,13 +12,13 @@
   let filter = $state<(typeof filters)[number]>('all')
   const rows = $derived(schedules.data ?? [])
   const selected = $derived(page.url.searchParams.get('id'))
-  const detail = $derived(isMobileShell() && rows.some((s) => s.schedule_id === selected))
-  function expand(id: string | null) {
-    void navigate('/schedules', { id }, { replaceState: !isMobileShell() })
+  const detail = $derived(rows.some((s) => s.schedule_id === selected))
+  function select(id: string | null) {
+    void navigate('/schedules', { id }, { replaceState: !id && !isMobileShell() })
   }
 </script>
 
-<section class="mx-auto w-full max-w-4xl py-3 md:py-7">
+<section class={detail && !isMobileShell() ? 'mx-auto w-full max-w-[1136px]' : 'mx-auto w-full max-w-4xl py-3 md:py-7'}>
   {#if !detail}
     <h1 class="hidden text-2xl font-semibold md:block">{$t('schedule.title')}</h1>
     <p class="mt-1 text-sm text-muted-foreground">
@@ -34,7 +34,7 @@
             aria-pressed={filter === item}
             onclick={() => {
               filter = item
-              if (selected) expand(null)
+              if (selected) select(null)
             }}
           >
             {$t(`schedule.${item}`)}
@@ -51,7 +51,7 @@
       <ScheduleRow
         {task}
         expanded={selected === task.schedule_id}
-        onexpand={() => expand(selected === task.schedule_id ? null : task.schedule_id)}
+        onexpand={() => select(task.schedule_id)}
       />
     {:else}
       {#if !schedules.error}<p class="py-8 text-center text-sm text-muted-foreground">

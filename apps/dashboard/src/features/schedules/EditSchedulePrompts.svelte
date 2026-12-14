@@ -3,11 +3,9 @@
   import { createMutation } from '@tanstack/svelte-query'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Button } from '$lib/components/ui/button'
-  import * as Dialog from '$lib/components/ui/dialog'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { Textarea } from '$lib/components/ui/textarea'
-  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { t } from '$lib/i18n'
   import type { Schedule } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
@@ -76,7 +74,6 @@
   </div>
 {/snippet}
 
-{#if isMobileShell()}
   <Sheet.Root open onOpenChange={close}>
     <BottomSheet dismiss={close} class="data-[side=bottom]:h-[90dvh] gap-3" onOpenAutoFocus={event => event.preventDefault()}>
       <Sheet.Title class="pr-10">{$t('schedule.editPrompt')}</Sheet.Title>
@@ -84,14 +81,3 @@
       {@render editor()}
     </BottomSheet>
   </Sheet.Root>
-{:else}
-  <Dialog.Root open onOpenChange={close}>
-    <Dialog.Content class="flex h-[min(80dvh,44rem)] flex-col p-6 sm:max-w-2xl">
-      <Dialog.Header>
-        <Dialog.Title>{$t('schedule.editPrompt')}</Dialog.Title>
-        <Dialog.Description>{$t('schedule.promptHint')}</Dialog.Description>
-      </Dialog.Header>
-      {@render editor()}
-    </Dialog.Content>
-  </Dialog.Root>
-{/if}

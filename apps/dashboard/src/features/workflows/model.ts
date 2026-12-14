@@ -37,24 +37,23 @@ export function workflowGroups(items: WorkflowListItemView[]): {
   return { active, finished };
 }
 
-export interface WorkflowStage {
+export interface WorkflowStage<T> {
   number: number;
-  nodes: WorkflowNodeView[];
+  nodes: T[];
 }
 
-function dependencyNode(
-  byId: Map<string, WorkflowNodeView>,
-  dependencyId: string,
-): WorkflowNodeView {
+function dependencyNode<T>(byId: Map<string, T>, dependencyId: string): T {
   const dependency = byId.get(dependencyId);
   if (!dependency) throw new Error(`Workflow dependency not found: ${dependencyId}`);
   return dependency;
 }
 
-export function workflowStages(nodes: WorkflowNodeView[]): WorkflowStage[] {
+export function workflowStages<T extends Pick<WorkflowNodeView, "id" | "depends_on">>(
+  nodes: T[],
+): WorkflowStage<T>[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const depths = new Map<string, number>();
-  const depth = (node: WorkflowNodeView): number => {
+  const depth = (node: T): number => {
     const known = depths.get(node.id);
     if (known !== undefined) return known;
     const dependencies = node.depends_on.map((id) => dependencyNode(byId, id));
@@ -62,7 +61,7 @@ export function workflowStages(nodes: WorkflowNodeView[]): WorkflowStage[] {
     depths.set(node.id, value);
     return value;
   };
-  const groups: WorkflowNodeView[][] = [];
+  const groups: T[][] = [];
   for (const node of nodes) (groups[depth(node)] ??= []).push(node);
   return groups
     .filter(Boolean)
