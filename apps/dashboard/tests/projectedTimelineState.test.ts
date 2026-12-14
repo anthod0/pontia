@@ -468,6 +468,38 @@ test("initial history loads chronological projected Turn items in the backward d
   });
 });
 
+test("switching back to a Codex session immediately restores its full native history", async () => {
+  const items = [item("turn-1", "one", "first"), item("turn-2", "two", "second")];
+  mocks.getTurnTimeline
+    .mockResolvedValueOnce(page({ history_source: "native", items }))
+    .mockResolvedValueOnce(page({ history_source: "native" }));
+  await loadSessionTimeline("sess-a");
+  await loadSessionTimeline("sess-b");
+
+  const restoring = restoreSessionTimeline("sess-a", { topology: false });
+  expect(get(timelineState)).toMatchObject({ sessionId: "sess-a", items, status: "ready" });
+  expect(await restoring).toBe(true);
+
+  mocks.getTurnTimeline.mockResolvedValueOnce(page({ history_source: "file", items: [items[0]] }));
+  await refreshSessionTimeline("sess-a");
+  expect(get(timelineState)).toMatchObject({ historySource: "file", items: [items[0]] });
+});
+
+test("an IndexedDB read cannot replace a session selected while it was pending", async () => {
+  mocks.getTurnTimeline.mockResolvedValueOnce(page({ history_source: "native" }));
+  await loadSessionTimeline("sess-disk");
+  resetTimelineState();
+  queryClient.clear();
+  const items = [item("turn-current", "current", "current")];
+  mocks.getTurnTimeline.mockResolvedValueOnce(page({ items }));
+  await loadSessionTimeline("sess-current");
+
+  const reading = restoreSessionTimeline("sess-disk");
+  expect(await restoreSessionTimeline("sess-current")).toBe(true);
+  expect(await reading).toBe(false);
+  expect(get(timelineState)).toMatchObject({ sessionId: "sess-current", items });
+});
+
 test("a persisted timeline resumes incremental refresh and older pagination without rebuilding", async () => {
   mocks.getTurnTimeline
     .mockResolvedValueOnce(

@@ -107,6 +107,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
   let liveOutputGeneration = 0;
   let liveOutputOverlays = $state.raw<LiveOutputOverlays>({});
   let autofocusComposer = $state.raw(false);
+  let pinnedToBottom = $state(true);
   let hideScrollButton: (() => void) | undefined;
   interface PromptScrollRequest {
     sessionId: string;
@@ -130,7 +131,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
 
   const AUTO_RESUME_IDLE_TIMEOUT_MS = 30_000;
   const BRANCH_INTERRUPT_TIMEOUT_MS = 30_000;
-  const INITIAL_SCROLL_SETTLE_PASSES = 2;
 
   const chatDraftValue = fromStore(chatDraft);
   const optimisticChatQueryValue = fromStore(optimisticChatQuery);
@@ -357,7 +357,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
   );
   const messages = $derived.by((): SessionChatMessage[] => {
     const merged = chatMessagesWithOptimistic(timelineMessages, optimisticMessages);
-    if (merged.some((message) => message.role === "user")) return merged;
+    if (transcriptResolving || merged.some((message) => message.role === "user")) return merged;
 
     const turn = selectedTurns.length === 1 ? selectedTurns[0] : undefined;
     const initialTurn =
@@ -698,12 +698,15 @@ export function createSessionChat(routeSessionId: () => string | null) {
     }
   }
 
-  async function scrollChatToBottomAfterLayout(): Promise<void> {
+  async function scrollChatToBottomAfterLayout(
+    sessionId: string,
+    generation: number,
+  ): Promise<void> {
     await tick();
+    if (!sessionLoadIsCurrent(sessionId, generation)) return;
+    scrollChatToBottom();
     await nextAnimationFrame();
-    for (let pass = 0; pass < INITIAL_SCROLL_SETTLE_PASSES; pass += 1) {
-      scrollChatToBottom();
-    }
+    if (sessionLoadIsCurrent(sessionId, generation)) scrollChatToBottom();
   }
 
   function isTerminalTurnEvent(eventType: string): boolean {
@@ -914,7 +917,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
     selectedSessionId = nextSessionId;
     gitStatusSessionId = "";
     selectSession(selectedSessionId || null);
-    resetTimelineState(selectedSessionId);
     pendingPromptScrolls = [];
     actionError = null;
     branchActionError = null;
@@ -966,7 +968,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
       ...(topology ? { topology: true } : {}),
     });
     if (!sessionLoadIsCurrent(sessionId, generation)) return;
-    await scrollChatToBottomAfterLayout();
+    await scrollChatToBottomAfterLayout(sessionId, generation);
     if (!sessionLoadIsCurrent(sessionId, generation)) return;
     initialChatScrollPending = false;
     historyObserverEnabled = true;
@@ -980,11 +982,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
     const cached = get(timelineState);
     initialChatScrollPending = false;
     transcriptResolving = false;
-    // The conversation renders only once the Session detail is selected.
-    const conversationRendered = currentSelectedSession() ? Promise.resolve() : detailPromise;
-    void conversationRendered.then(() => {
-      if (sessionLoadIsCurrent(sessionId, generation)) return scrollChatToBottomAfterLayout();
-    });
+    const waitingForDetail = !currentSelectedSession();
+    void scrollChatToBottomAfterLayout(sessionId, generation);
     void refreshSessionTimeline(sessionId, cached.latestTurnId);
     await detailPromise;
     if (!sessionLoadIsCurrent(sessionId, generation)) return;
@@ -995,6 +994,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
     }
     const expectedMode = timelineMode(loadedSession.capabilities.topology === true);
     if (get(timelineState).sessionId === sessionId && get(timelineState).mode === expectedMode) {
+      if (waitingForDetail && pinnedToBottom)
+        void scrollChatToBottomAfterLayout(sessionId, generation);
       historyObserverEnabled = true;
       return;
     }
@@ -1012,8 +1013,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
       if (!hasLoadedTimeline) {
         transcriptResolving = true;
         initialChatScrollPending = false;
-        const current = get(timelineState);
-        if (current.sessionId && current.sessionId !== sessionId) resetTimelineState(sessionId);
         const restored = await restoreSessionTimeline(
           sessionId,
           knownTopology === null ? {} : { topology: knownTopology },
@@ -1046,7 +1045,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
         ...(loadedSession.capabilities.topology === true ? { topology: true } : {}),
       });
       if (!sessionLoadIsCurrent(sessionId, generation)) return;
-      await scrollChatToBottomAfterLayout();
+      await scrollChatToBottomAfterLayout(sessionId, generation);
       if (!sessionLoadIsCurrent(sessionId, generation)) return;
       initialChatScrollPending = false;
       historyObserverEnabled = true;
@@ -1543,6 +1542,12 @@ export function createSessionChat(routeSessionId: () => string | null) {
     },
     get queuedMessages() {
       return queuedMessages;
+    },
+    get pinnedToBottom() {
+      return pinnedToBottom;
+    },
+    set pinnedToBottom(pinned: boolean) {
+      pinnedToBottom = pinned;
     },
     setHideScrollButton(callback?: () => void) {
       hideScrollButton = callback;

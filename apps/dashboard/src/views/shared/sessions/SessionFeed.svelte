@@ -22,7 +22,6 @@
   import type { ComponentProps } from 'svelte'
   let bottomSentinel = $state<HTMLElement | null>(null)
   let scrollDownButton = $state<ScrollToBottomButton>()
-  let pinnedToBottom = $state(true)
   $effect(() => {
     const button = scrollDownButton
     chat.setHideScrollButton(() => button?.hide())
@@ -82,6 +81,10 @@
   const sessionDetailError = $derived(chat.sessionDetailError)
   const sessionDetailErrorKind = $derived(chat.sessionDetailErrorKind)
   const sessionDetailLoading = $derived(chat.sessionDetailLoading)
+  const previewHistory = $derived(
+    !selectedSession && $sessionDetailLoading && chat.conversationTimelineItems.length > 0 && chat.messages.length > 0
+  )
+  const missingSession = $derived(!selectedSession && !previewHistory)
   let revealedSessionId = $state<string | null>(null)
   $effect(() => {
     if (chat.hasProvisionalInput) revealedSessionId = chat.selectedSessionId
@@ -121,7 +124,7 @@
 
 <section
   class="flex flex-col gap-4 pb-[var(--chat-bottom-padding)]"
-  style={`--chat-top-offset: 4rem; --chat-bottom-padding: calc(${composerHeight + 16}px + ${pinnedToBottom ? 'var(--mobile-toast-inset, 0px)' : '0px'}); --chat-composer-height: ${composerHeight}px`}
+  style={`--chat-top-offset: 4rem; --chat-bottom-padding: calc(${composerHeight + 16}px + ${chat.pinnedToBottom ? 'var(--mobile-toast-inset, 0px)' : '0px'}); --chat-composer-height: ${composerHeight}px`}
 >
   {#if owner?.application_id === 'schedule' && owner.schedule_id && owner.scheduled_for && owner.device_timezone}
     <ScheduleSource id={owner.schedule_id} scheduledFor={owner.scheduled_for} zone={owner.device_timezone}/>
@@ -172,9 +175,9 @@
   {/if}
   <div class="mx-auto min-w-0 w-full max-w-[760px] flex-1">
     <div class="relative flex min-w-0 flex-col rounded-none bg-transparent">
-      {#if $sessionDetailLoading && !selectedSession}
+      {#if $sessionDetailLoading && missingSession}
         <SessionConversationSkeleton class="min-h-80" />
-      {:else if !selectedSession && $sessionDetailErrorKind !== 'not_found'}
+      {:else if missingSession && $sessionDetailErrorKind !== 'not_found'}
         <Empty.Root class="h-full">
           <Empty.Header>
             <Empty.Title
@@ -195,7 +198,7 @@
             ></Empty.Content
           >
         </Empty.Root>
-      {:else if !selectedSession}
+      {:else if missingSession}
         <Empty.Root class="h-full">
           <Empty.Header>
             <Empty.Title>{$t('chat.notFound')}</Empty.Title>
@@ -212,7 +215,7 @@
             <SessionConversationSkeleton class="pointer-events-none absolute inset-x-0 top-0 z-10" />
           {/if}
           <div class={concealForScroll ? 'opacity-0' : ''}>
-            {#if (!chat.sessionSupportsTimeline(selectedSession) || chat.timelineUnavailable) && !hasFailure}
+            {#if selectedSession && (!chat.sessionSupportsTimeline(selectedSession) || chat.timelineUnavailable) && !hasFailure}
               {#if selectedSession.state === 'waiting_for_interaction'}
                 <AgentStatus state={selectedSession.state} />
               {/if}
@@ -268,21 +271,21 @@
                 </Alert.Root>
               {/each}
             {/if}
-            {#if chat.showConversation || hasFailure}
+            {#if previewHistory || chat.showConversation || hasFailure}
               {#key chat.selectedSessionId}
                 <SessionConversation
                   {stepsCard}
                   {failureRow}
-                  hasSessionFailure={!!selectedSession.failure}
+                  hasSessionFailure={!!selectedSession?.failure}
                   messages={chat.messages}
                   timelineItems={chat.conversationTimelineItems}
                   compactionBusy={chat.selectedCompaction?.busy ?? false}
                   sessionId={chat.selectedSessionId}
-                  workspace={selectedSession.workspace}
+                  workspace={selectedSession?.workspace}
                   turns={visibleTurns}
                   workflows={workflows.data}
-                  sessionState={selectedSession.state}
-                  activeTurnId={selectedSession.current_turn_id}
+                  sessionState={selectedSession?.state}
+                  activeTurnId={selectedSession?.current_turn_id}
                   historyLoaded={chat.historyLoaded}
                   hasQueuedMessages={chat.queuedMessages.length > 0}
                   loading={(chat.initialChatScrollPending ||
@@ -351,7 +354,7 @@
         <ScrollToBottomButton
           bind:this={scrollDownButton}
           sentinel={bottomSentinel}
-          onpinnedchange={(pinned) => (pinnedToBottom = pinned)}
+          onpinnedchange={(pinned) => (chat.pinnedToBottom = pinned)}
           onclick={chat.scrollChatToBottom}
           class="chat-scroll-button fixed bottom-[calc(var(--chat-composer-height)+0.5rem)] left-0 right-0 lg:right-[var(--file-preview-width,0px)] z-40 px-4 transition-[left] duration-200 ease-linear md:left-[var(--sidebar-width)] md:px-8 group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
         />

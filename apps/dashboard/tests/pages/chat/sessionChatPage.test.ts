@@ -1257,6 +1257,34 @@ test("shows workspace git status in the selected chat composer summary", async (
   }
 });
 
+test("does not project a running Codex prompt alone while reading cached history", async () => {
+  const selected = session({ session_id: "session-codex", client_type: "codex", state: "busy" });
+  const active = turn({ session_id: selected.session_id, state: "running", output: null });
+  mocks.sessionDetail.set({ session: selected, turns: [active], queuedMessages: [], events: [] });
+  let restore!: () => void;
+  mocks.restoreSessionTimeline.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        restore = () => {
+          mocks.timelineState.set(
+            timelineStateValue({
+              sessionId: selected.session_id,
+              status: "ready",
+              items: timelineItemsFromTurns([turn({ session_id: selected.session_id })]),
+            }),
+          );
+          resolve(true);
+        };
+      }),
+  );
+
+  render(SessionChatPage, { routeSessionId: selected.session_id });
+  await tick();
+  expect(document.querySelector("[data-chat-message-id]")).toBeNull();
+  restore();
+  await waitFor(() => expect(document.querySelectorAll("[data-chat-message-id]")).toHaveLength(2));
+});
+
 test("does not show the empty conversation state while the selected chat is initializing", async () => {
   let resolveRestore: ((restored: boolean) => void) | null = null;
   const selected = session({
@@ -1595,60 +1623,72 @@ test.each([undefined, "native", "file"] as const)(
   },
 );
 
-test("scrolls a restored chat to the bottom after its session detail arrives", async () => {
-  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  const selected = session({ session_id: "session-cached", state: "idle" });
-  window.history.pushState({}, "", "/dashboard/chat/session-cached");
-  mocks.pathParams = { sessionId: "session-cached" };
-  mocks.loadedSessions = [selected];
-  mocks.sessions.set([selected]);
-  let conversationRendered = false;
-  Object.defineProperty(document.documentElement, "scrollHeight", {
-    configurable: true,
-    get: () => (conversationRendered ? 4096 : 900),
-  });
-  let resolveDetail: (() => void) | null = null;
-  mocks.loadSessionDetail.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        resolveDetail = () => {
-          mocks.sessionDetail.set({
-            session: selected,
-            turns: [turn({ session_id: "session-cached" })],
-            queuedMessages: [],
-            events: [],
-          });
-          conversationRendered = true;
-          resolve(null);
-        };
-      }),
-  );
-  mocks.restoreSessionTimeline.mockImplementation(async (sessionId: string) => {
-    mocks.timelineState.set(
-      timelineStateValue({
-        sessionId,
-        items: timelineItemsFromTurns([turn({ session_id: sessionId })]),
-        latestTurnId: "turn-1",
-        status: "ready",
-      }),
+test.each([true, false])(
+  "keeps cached chat scroll position on detail arrival (pinned=%s)",
+  async (pinned) => {
+    installIntersectionObserverMock();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const selected = session({ session_id: "session-cached", state: "idle" });
+    window.history.pushState({}, "", "/dashboard/chat/session-cached");
+    mocks.pathParams = { sessionId: "session-cached" };
+    mocks.loadedSessions = [selected];
+    mocks.sessions.set([selected]);
+    mocks.sessionDetailLoading.set(true);
+    let conversationRendered = false;
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      get: () => (conversationRendered ? 4096 : 900),
+    });
+    let resolveDetail: (() => void) | null = null;
+    mocks.loadSessionDetail.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDetail = () => {
+            mocks.sessionDetail.set({
+              session: selected,
+              turns: [turn({ session_id: "session-cached" })],
+              queuedMessages: [],
+              events: [],
+            });
+            conversationRendered = true;
+            resolve(null);
+          };
+        }),
     );
-    return true;
-  });
+    mocks.restoreSessionTimeline.mockImplementation(async (sessionId: string) => {
+      mocks.timelineState.set(
+        timelineStateValue({
+          sessionId,
+          items: timelineItemsFromTurns([turn({ session_id: sessionId })]),
+          latestTurnId: "turn-1",
+          status: "ready",
+        }),
+      );
+      return true;
+    });
 
-  try {
-    render(SessionChatPage);
+    try {
+      render(SessionChatPage);
 
-    await waitFor(() => expect(mocks.restoreSessionTimeline).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(scrollTo).not.toHaveBeenCalledWith({ top: 4096 });
-    resolveDetail?.();
-
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 4096 }));
-  } finally {
-    scrollTo.mockRestore();
-    delete (document.documentElement as HTMLElement & { scrollHeight?: number }).scrollHeight;
-  }
-});
+      await waitFor(() => expect(mocks.restoreSessionTimeline).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(document.querySelectorAll("[data-chat-message-id]")).toHaveLength(2),
+      );
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 900 }));
+      await new Promise(requestAnimationFrame);
+      await triggerLatestBottomIntersection(pinned);
+      scrollTo.mockClear();
+      resolveDetail?.();
+      await tick();
+      await new Promise(requestAnimationFrame);
+      if (pinned) expect(scrollTo).toHaveBeenCalledWith({ top: 4096 });
+      else expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      scrollTo.mockRestore();
+      delete (document.documentElement as HTMLElement & { scrollHeight?: number }).scrollHeight;
+    }
+  },
+);
 
 test("rebuilds a restored chat when session detail topology disagrees with the cache", async () => {
   const listed = session({

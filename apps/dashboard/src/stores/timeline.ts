@@ -204,14 +204,25 @@ export function createTimeline(device: DeviceRuntime) {
     sessionId: string,
     options: { topology?: boolean } = {},
   ): Promise<boolean> {
-    const generation = timelineGeneration;
-    const snapshot = await readCachedTimeline(device.id, sessionId);
-    if (generation !== timelineGeneration) return false;
-    const current = get(timelineState);
     const expectedMode =
       options.topology === undefined ? null : options.topology ? "tree" : "linear";
+    if (activeTimelineSessionId !== sessionId) invalidateTimelineRequests(sessionId);
+    const generation = timelineGeneration;
+    const cached = device.queryClient.getQueryData<TimelineState>(
+      device.timelineQueries.timelineKeys.snapshot(sessionId),
+    );
+    const memorySnapshot =
+      cached &&
+      hasTimelineSnapshot(cached, sessionId) &&
+      cached.mode &&
+      (expectedMode === null || cached.mode === expectedMode)
+        ? cached
+        : null;
+    if (!memorySnapshot && activeTimelineSessionId !== sessionId)
+      timelineState.set(emptyState(sessionId));
+    const snapshot = memorySnapshot ?? (await readCachedTimeline(device.id, sessionId));
     if (
-      (current.sessionId && current.sessionId !== sessionId) ||
+      generation !== timelineGeneration ||
       !snapshot ||
       (expectedMode !== null && snapshot.mode !== expectedMode)
     )
