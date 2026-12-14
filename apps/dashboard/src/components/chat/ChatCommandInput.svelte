@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { createChatMentionExtension, type ChatMentionSuggestion } from '$lib/chatMentionExtension'
+  import { canMention, type ChatMention } from '$lib/chatMention'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
@@ -16,6 +18,7 @@
 
   let {
     value = $bindable(''),
+    mentions,
     topics,
     topicCreation,
     onSelectTopic,
@@ -27,6 +30,7 @@
     ...editorProps
   }: ComponentProps<typeof FileMentionEditor> & {
     topicCreation?: ComposerTopicCreation
+    mentions?: ChatMention[]
     topics?: BotTopicRef[]
     onSelectTopic?: (id: string) => void
     commands: ChatCommand[]
@@ -45,8 +49,20 @@
   const query = $derived(suggestion?.query)
   const topicKey = new PluginKey('chatTopicSuggestion')
   let topicSuggestion = $state.raw<ChatTopicSuggestion | null>(null)
+  const mentionKey = new PluginKey('chatMentionSuggestion')
+  let mention = $state.raw<ChatMentionSuggestion | null>(null)
+  function updateMention(next: ChatMentionSuggestion) {
+    if (next.query !== mention?.query) selectedIndex = 0
+    mention = next
+  }
+  const mentionExtension = createChatMentionExtension(mentionKey, () => ({
+    onStart: updateMention,
+    onUpdate: updateMention,
+    onExit: () => { mention = null },
+    onKeyDown: ({ event }) => handleKeydown(event),
+  }))
   const createError = $derived(topicCreation?.error)
-  const title = $derived(topicSuggestion && topicCreation && value === topicSuggestion.text && !/[\r\n]/.test(value)
+  const title = $derived(!mention && topicSuggestion && topicCreation && value === topicSuggestion.text && !/[\r\n]/.test(value)
     ? topicSuggestion.query.trim() : undefined)
   const titleLength = $derived(Array.from(title ?? '').length)
   const topicExtension = createChatTopicExtension({
@@ -63,7 +79,11 @@
     if (next.query !== topicSuggestion?.query) selectedIndex = 0
     topicSuggestion = next
   }
-  const matches = $derived.by((): (ChatCommand | BotTopicRef)[] => {
+  const matches = $derived.by((): (ChatCommand | BotTopicRef | ChatMention)[] => {
+    if (mention) {
+      const keyword = mention.query.toLowerCase()
+      return (mentions ?? []).filter(item => canMention(item.name) && item.name.toLowerCase().includes(keyword))
+    }
     if (topicSuggestion) {
       const keyword = (title ?? topicSuggestion.query).toLowerCase()
       const filtered = (topics ?? []).filter(topic => topic.title.toLowerCase().includes(keyword))
@@ -94,7 +114,7 @@
     selectedIndex = matches.length
     void topicCreation?.create(title)
   }
-  const open = $derived(focused && !disabled && (topicSuggestion !== null || (suggestion !== null && matches.length > 0)))
+  const open = $derived(focused && !disabled && (mention !== null || topicSuggestion !== null || (suggestion !== null && matches.length > 0)))
   const extension = createChatCommandExtension({
     pluginKey,
     commands: () => commands,
@@ -113,6 +133,7 @@
   }
 
   function dismiss(): void {
+    if (mention) exitSuggestion(mention.editor.view, mentionKey)
     if (topicSuggestion) exitSuggestion(topicSuggestion.editor.view, topicKey)
     if (suggestion) exitSuggestion(suggestion.editor.view, pluginKey)
   }
@@ -121,8 +142,12 @@
     editor?.focusEnd()
   }
 
-  function choose(item: ChatCommand | BotTopicRef, execute = true): void {
+  function choose(item: ChatCommand | BotTopicRef | ChatMention, execute = true): void {
     if (!open || disabled) return
+    if ('kind' in item) {
+      mention?.command(item)
+      return
+    }
     if ('id' in item) {
       topicSuggestion?.command(item.id)
       return
@@ -163,7 +188,7 @@
     {disabled}
     suggestionListId={open ? listId : undefined}
     activeSuggestionId={open && selectedIndex < optionCount ? `${listId}-${selectedIndex}` : undefined}
-    extensions={topics ? [extension, topicExtension] : [extension]}
+    extensions={[extension, ...(topics ? [topicExtension] : []), ...(mentions ? [mentionExtension] : [])]}
     onfocus={(event) => { focused = true; onfocus?.(event) }}
   />
   <Popover.Root {open} onOpenChange={(next) => { if (!next) dismiss() }}>
@@ -177,8 +202,8 @@
       onCloseAutoFocus={(event) => event.preventDefault()}
       onInteractOutside={(event) => { if (anchor?.contains(event.target as Node)) event.preventDefault() }}
     >
-      <div id={listId} role="listbox" aria-label={$t(topicSuggestion ? 'botTopics.topics' : 'chat.commands')}>
-        {#each matches as item, index ('id' in item ? item.id : item.name)}
+      <div id={listId} role="listbox" aria-label={$t(mention ? 'bots.mention' : topicSuggestion ? 'botTopics.topics' : 'chat.commands')}>
+        {#each matches as item, index (item)}
           <Button
             id={`${listId}-${index}`}
             variant="ghost"
@@ -191,7 +216,10 @@
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(item)}
           >
-            {#if 'id' in item}
+            {#if 'kind' in item}
+              <span class="truncate">@{item.name}</span>
+              <span class="ml-auto text-xs text-muted-foreground">{$t(item.kind === 'bot' ? 'bots.title' : 'botTopics.topics')}</span>
+            {:else if 'id' in item}
               <span aria-hidden="true" class="text-muted-foreground">#</span>
               <span class="truncate">{item.title}</span>
             {:else}

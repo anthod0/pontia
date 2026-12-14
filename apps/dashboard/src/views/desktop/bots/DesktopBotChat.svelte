@@ -16,18 +16,11 @@
   import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
-  import { createQuery } from '@tanstack/svelte-query'
-  import { useDeviceRuntime } from '../../../device/context'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import { openBotView } from '../../../features/bots/topicRoute'
   import { navigate } from '$lib/navigation'
   let {chat}: {chat:BotChatController} = $props()
-  const device = useDeviceRuntime()
-  const bots = createQuery(() => ({
-    queryKey: ['bots'],
-    queryFn: ({ signal }) => device.api.listBots(signal),
-  }), () => device.queryClient)
   const timeline = $derived(chat.timeline)
   const topBarTopic = useTopBarTopic()
   $effect(() => {
@@ -38,7 +31,7 @@
   provideLocalhostPreview(target => panel?.openPreview(target))
   provideFilePreviewNavigator({open: file => panel?.openFile(file)})
   registerShortcut('switchBot', event => {
-    const next = adjacentValue((bots.data ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
+    const next = adjacentValue((chat.bots ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
     if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`, undefined, { preserveSidePanel: true })
   })
 </script>
@@ -73,7 +66,7 @@
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
-      {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics}
+      {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics} mentions={chat.mentions}
         topicsLoading={chat.topicsLoading} onCreateTopic={chat.createTopic}
         onSelectTopic={id => void openBotView(chat.botId, { topic: id })} placeholder={chat.composerPlaceholders($t)} fullscreen
         onWorkflowOpen={(workflowId) => panel?.viewWorkflow(workflowId)}

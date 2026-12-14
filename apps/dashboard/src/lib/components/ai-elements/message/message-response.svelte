@@ -17,6 +17,9 @@
   import { normalizeLocalFileUrl, resolveLocalFileLink } from '$lib/downloads/localFilePath'
   import { setMarkdownRenderContext } from './markdownRenderContext'
 
+  import { plainMentionParts, readMention } from '$lib/chatMention'
+  import ChatMention from './chat-mention.svelte'
+
   export interface MessageResponseProps extends WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
     content: string
     filePreview?: boolean
@@ -28,6 +31,17 @@
     linkBase?: string | null
     variant?: 'default' | 'context' | 'user'
     deferHeavyRendering?: boolean
+  }
+
+  const mentionExtension: MarkedExtension = {
+    extensions: [{
+      name: 'chatMention',
+      level: 'inline',
+      tokenizer(source) {
+        const mention = readMention(source)
+        if (mention) return { type: 'chatMention', ...mention }
+      },
+    }],
   }
 
   const anchorExtension: MarkedExtension = {
@@ -42,6 +56,7 @@
   }
 
   const renderers = {
+    chatMention: ChatMention,
     markdownAnchor: MarkdownAnchor,
     code: MarkdownCodeBlock,
     html: allowHtmlOnly([]),
@@ -133,7 +148,7 @@
         streaming={streaming || deferHeavyRendering}
         {streamId}
         options={{ breaks: variant === 'user' }}
-        extensions={[anchorExtension]}
+        extensions={filePreview ? [anchorExtension] : [anchorExtension, mentionExtension]}
         {renderers}
         {sanitizeUrl}
       >
@@ -179,7 +194,7 @@
       {/snippet}
     </svelte:boundary>
   {:else}
-    {content}
+    {#each plainMentionParts(content) as part}{#if typeof part === 'string'}{part}{:else}<ChatMention {...part} />{/if}{/each}
   {/if}
 </div>
 

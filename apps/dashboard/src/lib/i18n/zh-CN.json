@@ -212,6 +212,7 @@
   "bots.messages": "聊天记录",
   "bots.message": "输入消息",
   "bots.messagePlaceholder": "给 Bot 发一条消息…",
+  "bots.mention": "提及 Bot 或话题",
   "bots.topicHint": "输入 # 选择话题",
   "bots.commandHint": "输入 / 查看命令",
   "bots.reload": "重新加载",

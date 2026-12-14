@@ -212,6 +212,7 @@
   "bots.messages": "Messages",
   "bots.message": "Message",
   "bots.messagePlaceholder": "Message Bot…",
+  "bots.mention": "Mention a bot or topic",
   "bots.topicHint": "Type # for topics",
   "bots.commandHint": "Type / for commands",
   "bots.reload": "Reload Bot session",

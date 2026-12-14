@@ -212,6 +212,7 @@
   "bots.messages": "メッセージ",
   "bots.message": "メッセージ",
   "bots.messagePlaceholder": "Bot にメッセージ…",
+  "bots.mention": "Bot またはトピックをメンション",
   "bots.topicHint": "# でトピックを選択",
   "bots.commandHint": "/ でコマンドを表示",
   "bots.reload": "Bot のセッションを再読み込み",

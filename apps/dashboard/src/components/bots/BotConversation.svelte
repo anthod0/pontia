@@ -28,7 +28,6 @@
   let actions = $state<BotMessageActions>()
   let rawId = $state<string | null>(null)
   const device = useDeviceRuntime()
-  const bots = createQuery(() => ({ queryKey: ['bots'], queryFn: ({ signal }) => device.api.listBots(signal) }), () => device.queryClient)
   const workflows = createQuery(() => botWorkflowsQuery(device, chat.botId, chat.view.topic), () => device.queryClient)
 
 </script>
@@ -60,12 +59,12 @@
     <BotMessageActions onretry={chat.retry} onedit={chat.editLocal} ondelete={chat.deleteLocal} onraw={id => rawId = id} root={feedRoot} fileSessionId={timeline.fileLinkSession?.session_id} ontopic={chat.view.mode==='stream'?topicAction:undefined}
       entry={id => chat.failedLocal(id) ?? (chat.view.topic ? (chat.detail.root?.id===id ? chat.detail.root : chat.detail.entries.find(row=>row.id===id)) : timeline.entries.find(row => row.id === id))} bind:this={actions} onbookmark={chat.changeBookmark} ontodo={chat.changeTodo} oncontext={id => oncontext(id)} onquote={chat.detail.topic?.status==='archived' ? undefined : chat.addQuote} />
     {#if chat.view.topic}
-      {#key chat.view.topic}<BotTopicDetail bots={bots.data} bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow} {noticeRow}/>{/key}
+      {#key chat.view.topic}<BotTopicDetail bots={chat.bots} bind:this={chat.feed} {chat} {mobile} {bottomInset} bind:root={feedRoot} row={messageRow} {workflowRow} {noticeRow}/>{/key}
     {:else}
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} rowKey={chat.rowKey} entries={chat.mainEntries.filter(chat.isEntryVisible)} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
         {#if entry.kind === 'peer_exchange'}
-          <BotPeerExchange exchange={entry} botId={chat.botId} bots={bots.data} {mobile} />
+          <BotPeerExchange exchange={entry} botId={chat.botId} bots={chat.bots} {mobile} />
         {:else if 'content' in entry}
           {@render messageRow(entry)}
         {:else if entry.kind === 'workflow'}

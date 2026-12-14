@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ChatMention } from '$lib/chatMention'
   import type { Snippet } from 'svelte'
   import type { BotTopicRef, FilePickerFileView } from '../../../api/types'
   import ChatCommandInput from '../../../components/chat/ChatCommandInput.svelte'
@@ -22,6 +23,7 @@
     draftId,
     workspaceId,
     placeholder = $t(workspaceId !== undefined ? 'chat.taskPlaceholder' : 'bots.message'),
+    mentions,
     topics,
     topicsLoading = false,
     onCreateTopic,
@@ -38,6 +40,7 @@
     autofocus?: boolean
     topicsLoading?: boolean
     onCreateTopic?: (title: string) => Promise<string>
+    mentions?: ChatMention[]
     topics?: BotTopicRef[]
     onSelectTopic?: (id: string) => void
     topicTitle?: string
@@ -173,7 +176,7 @@
     {/if}
     {#if topicTitle}{@render attachments()}{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
-      <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
+      <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
         history={controller.history}
         bind:this={expandedInput}
         describedBy={topicTitle ? captionId : undefined}
@@ -211,7 +214,7 @@
   <div class={['flex items-end [&>.mobile-icon]:mb-0.5', showExpand && 'min-h-24']}>
     <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
-    <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
+    <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
       history={controller.history}
       bind:this={inlineInput}
       describedBy={topicTitle ? captionId : undefined}

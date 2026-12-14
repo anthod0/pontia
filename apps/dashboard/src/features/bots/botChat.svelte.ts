@@ -3,7 +3,7 @@ import { ApiError, isAbortError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
 import { page } from "$app/state";
 import { botTopicView, openBotView } from "./topicRoute";
-import { createInfiniteQuery } from "@tanstack/svelte-query";
+import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
 import { createBotTopicDetail, topicListOptions } from "./botTopicDetail.svelte";
 import { setBotTodo } from "./botTodos.svelte";
 import { onDestroy, onMount, tick, untrack } from "svelte";
@@ -34,12 +34,20 @@ export function createBotChat(botId: string) {
   const device = useDeviceRuntime();
   const view = $derived(botTopicView(page.url.searchParams));
   const detail = createBotTopicDetail(device, botId, () => view.topic);
-  const loadTopics = $derived(view.mode === "stream" || isMobileShell());
+  const bots = createQuery(
+    () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
+    () => device.queryClient,
+  );
+  const loadTopics = $derived(view.mode !== "list" || isMobileShell());
   const openTopics = createInfiniteQuery(
     () => ({ ...topicListOptions(device, botId, "open"), enabled: loadTopics }),
     () => device.queryClient,
   );
   const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
+  const mentions = $derived([
+    ...(bots.data ?? []).map(({ name }) => ({ kind: "bot" as const, name })),
+    ...topics.map(({ title }) => ({ kind: "topic" as const, name: title })),
+  ]);
   const pinnedTopics = $derived(topics.filter((topic) => topic.pinned));
   $effect(() => {
     if (
@@ -47,8 +55,7 @@ export function createBotChat(botId: string) {
       openTopics.isSuccess &&
       openTopics.hasNextPage &&
       !openTopics.isFetching &&
-      // Open topics are pinned first. Only the stream composer needs the rest.
-      (view.mode === "stream" || pinnedTopics.length === topics.length)
+      (view.mode !== "list" || pinnedTopics.length === topics.length)
     )
       void openTopics.fetchNextPage();
   });
@@ -584,6 +591,12 @@ export function createBotChat(botId: string) {
     },
     get pinnedTopics() {
       return pinnedTopics;
+    },
+    get bots() {
+      return bots.data;
+    },
+    get mentions() {
+      return mentions;
     },
     get composerTopics() {
       return view.mode === "stream" ? topics : undefined;

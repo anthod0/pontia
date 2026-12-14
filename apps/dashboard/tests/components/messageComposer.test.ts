@@ -1,3 +1,4 @@
+import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -591,4 +592,75 @@ test("selects the exact topic when it arrives on a later page", async () => {
   });
   await fireEvent.keyDown(editor, { key: "Enter" });
   expect(onSelectTopic).toHaveBeenCalledExactlyOnceWith("exact");
+});
+
+const mentions = [
+  { kind: "bot", name: "Reviewer" },
+  { kind: "topic", name: "Review notes" },
+  { kind: "topic", name: "发布" },
+] as const;
+
+test("filters mentions after whitespace and inserts a topic without sending", async () => {
+  const onSubmit = vi.fn();
+  render(MessageComposer, { value: "", mentions: [...mentions], onSubmit });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "a@b ");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  await userEvent.keyboard("@REV");
+  await screen.findByRole("option", { name: /@Reviewer/ });
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  await fireEvent.keyDown(editor, { key: "ArrowDown" });
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(editor.textContent).toBe("a@b [topic:Review notes] ");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test("keeps IME confirmation separate from Tab insertion and dismisses with Escape", async () => {
+  const onSubmit = vi.fn();
+  render(MessageComposer, { value: "", mentions: [...mentions], onSubmit });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "@");
+  await screen.findByRole("listbox");
+  await fireEvent.compositionStart(editor);
+  await fireEvent.keyDown(editor, { key: "Enter", isComposing: true, keyCode: 229 });
+  await fireEvent.compositionEnd(editor);
+  await userEvent.keyboard("Rev");
+  await screen.findByRole("option", { name: /@Reviewer/ });
+  expect(editor.textContent).toBe("@Rev");
+  expect(onSubmit).not.toHaveBeenCalled();
+  await fireEvent.keyDown(editor, { key: "Tab" });
+  expect(editor.textContent).toBe("[bot:Reviewer] ");
+  await userEvent.keyboard("@");
+  await screen.findByRole("listbox");
+  await fireEvent.keyDown(editor, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  expect(editor.textContent).toBe("[bot:Reviewer] @");
+});
+
+test("inserts a mobile topic mention at the caret and keeps the following text", async () => {
+  render(MobileMessageComposer, {
+    value: "请 @发 进度",
+    mentions: [...mentions],
+    commands: [],
+    busy: false,
+    submitDisabled: false,
+    onSubmit: vi.fn(),
+  });
+  const editor = screen.getByRole("textbox");
+  editor.focus();
+  const selection = window.getSelection()!;
+  selection.collapse(editor.querySelector("p")!.firstChild, 4);
+  await fireEvent(document, new Event("selectionchange"));
+  await fireEvent.click(await screen.findByRole("option", { name: /@发布/ }));
+  expect(editor.textContent).toBe("请 [topic:发布] 进度");
+});
+
+test("wraps to the last mention with ArrowUp before inserting with Tab", async () => {
+  render(MessageComposer, { value: "", mentions: [...mentions], onSubmit: vi.fn() });
+  const editor = screen.getByRole("textbox");
+  await userEvent.type(editor, "@");
+  await screen.findByRole("option", { name: /@发布/ });
+  await fireEvent.keyDown(editor, { key: "ArrowUp" });
+  await fireEvent.keyDown(editor, { key: "Tab" });
+  expect(editor.textContent).toBe("[topic:发布] ");
 });
