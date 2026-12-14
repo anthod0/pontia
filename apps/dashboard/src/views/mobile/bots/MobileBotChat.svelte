@@ -68,7 +68,7 @@
   const host = useDashboardHost()
   const online = $derived(host.activeDevice?.state === 'online')
   const stack = useMobileStack()!
-  const { title: heading, action } = useMobileHeader()
+  const { title: heading, action, chatMenu } = useMobileHeader()
   const recent = createRecentFiles(
     device.id,
     untrack(() => chat.botId),
@@ -98,6 +98,7 @@
     stack.back(() => openTopic(id))
   }
   function openMenu() {
+    if (chat.view.topic && !chat.detail.topic) return
     if (chat.view.topic) topicMenu = true
     else menu = true
   }
@@ -159,9 +160,11 @@
     }
   }
   onMount(() => {
+    chatMenu.set(openMenu)
     heading.set(title)
     action.set(headerActions)
     return () => {
+      chatMenu.set(null)
       heading.set(null)
       action.set(null)
     }

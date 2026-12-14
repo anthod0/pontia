@@ -10,7 +10,7 @@
   import { dashboardRelativePath, navigate } from '$lib/navigation'
   import { keyboardOpen } from '$lib/visualViewport'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
-  import { edgeSwipeBack } from '$lib/mobile/gestures'
+  import { chatSwipe, edgeSwipeBack } from '$lib/mobile/gestures'
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
@@ -31,7 +31,7 @@
   const stack = provideMobileStack()
   const sessionDetail = $derived(device?.sessions.sessionDetail ?? readable(null))
   const sessionTitle = $derived($sessionDetail && $sessionDetail.session.session_id === page.params.sessionId ? sessionChatTitle($sessionDetail.session,$t) : undefined)
-  const { title: heading, action } = provideMobileHeader(() => switchOpen = true)
+  const { title: heading, action, chatMenu } = provideMobileHeader(() => switchOpen = true)
   let scroller: HTMLElement
   let scrolled = $state(false)
   let switchOpen = $state(false)
@@ -45,6 +45,11 @@
   const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  $effect(() => {
+    if ($chatMenu && !newChat && !$keyboardOpen && !stack.layers.length && !switchOpen) {
+      return chatSwipe(scroller, back, $chatMenu)
+    }
+  })
   afterNavigate(() => {
     scroller?.scrollTo({top: 0})
   })
@@ -67,7 +72,7 @@
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
-  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!tab && !newChat && !stack.layers.length ? back : undefined}>
+  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!$chatMenu && !tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
         modal={newChat}

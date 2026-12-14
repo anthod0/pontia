@@ -19,7 +19,7 @@
   import MobileSessionMetaStrip from './MobileSessionMetaStrip.svelte'
   import SessionInteractions from '../../../components/chat/SessionInteractions.svelte'
   let { chat }: { chat: SessionChatController } = $props()
-  const { title: heading, action } = useMobileHeader()
+  const { title: heading, action, chatMenu } = useMobileHeader()
   const session = $derived(chat.selectedSession),
     draft = $derived(chat.chatDraft)
   let menu = $state<MobileSessionActionSheet>(),
@@ -27,10 +27,15 @@
     rename = $state(false),
     height = $state(100)
   provideFilePreviewNavigator({ open: (file) => menu?.openFile(file) })
+  function openMenu() {
+    if (session) menuOpen = true
+  }
   onMount(() => {
+    chatMenu.set(openMenu)
     heading.set(title)
     action.set(more)
     return () => {
+      chatMenu.set(null)
       heading.set(null)
       action.set(null)
     }
@@ -41,7 +46,7 @@
   {#if session}
     <button
       class="mobile-glass flex min-h-11 min-w-0 items-center rounded-chip px-4 text-left"
-      onclick={() => (menuOpen = true)}
+      onclick={openMenu}
     >
       <strong class="truncate">{sessionChatTitle(session, $t)}</strong>
     </button>
@@ -50,7 +55,7 @@
 {#snippet more()}{#if session}<button
       class="mobile-icon mobile-glass"
       aria-label={$t('chat.actions')}
-      onclick={() => (menuOpen = true)}><DotsThreeVerticalIcon weight="bold" /></button
+      onclick={openMenu}><DotsThreeVerticalIcon weight="bold" /></button
     >{/if}{/snippet}
 <SessionFeed {chat} composerHeight={height} onWorkflowOpen={(workflowId) => menu?.openWorkflow(workflowId)}>
   {#snippet stepsCard(steps, active)}{#if session}<MobileSessionStepsCard
