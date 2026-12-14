@@ -66,14 +66,12 @@ export function createSessionList(
       if (scope() === "all" && overview.nextCursor && !query.isFetchingNextPage)
         void query.fetchNextPage();
     },
-    pin(s: SessionView) {
-      return manage(s.session_id, () =>
-        (s.pinned_at ? api.unpinSession : api.pinSession)(s.session_id),
-      );
+    pin(s: SessionView, pinned = !s.pinned_at) {
+      return manage(s.session_id, () => (pinned ? api.pinSession : api.unpinSession)(s.session_id));
     },
-    archive(s: SessionView) {
+    archive(s: SessionView, archived = !s.archived_at) {
       return manage(s.session_id, () =>
-        (s.archived_at ? api.unarchiveSession : api.archiveSession)(s.session_id),
+        (archived ? api.archiveSession : api.unarchiveSession)(s.session_id),
       );
     },
     exit(s: SessionView) {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sessionClientKey } from '../../../clients'
-  import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
+  import MobileSessionSwipe from './MobileSessionSwipe.svelte'
   import type { Snippet } from 'svelte'
   import * as ContextMenu from '$lib/components/ui/context-menu'
   import { t, currentLocale } from '$lib/i18n'
@@ -30,19 +30,11 @@
   const clientKey = $derived(sessionClientKey(session))
 </script>
 
-<MobileSwipeRow width={152} onhold={() => { navigator.vibrate?.(15); menu() }}>
-  {#snippet actions()}
-    {#if !session.archived_at}<button class="flex-1 bg-selected text-primary" disabled={busy} onclick={pin}
-        >{$t(session.pinned_at ? 'sessions.unpin' : 'sessions.pin')}</button
-      >{/if}
-    <button class="flex-1 bg-muted" disabled={busy} onclick={archive}
-      >{$t(session.archived_at ? 'common.unarchive' : 'common.archive')}</button
-    >
-  {/snippet}
+<MobileSessionSwipe pinned={!!session.pinned_at} archived={!!session.archived_at} {busy} {menu} {pin} {archive}>
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
-        <!-- MobileSwipeRow handles long press instead of the context menu timer. -->
+        <!-- MobileSessionSwipe handles long press instead of the context menu timer. -->
         <button
           {...props}
           onpointerdown={undefined}
@@ -68,4 +60,4 @@
       {@render contextMenu()}
     </ContextMenu.Content>
   </ContextMenu.Root>
-</MobileSwipeRow>
+</MobileSessionSwipe>

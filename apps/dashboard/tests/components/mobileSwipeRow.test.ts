@@ -1,6 +1,11 @@
+import { toast } from "svelte-sonner";
+import Toaster from "$lib/components/ui/sonner/sonner.svelte";
+import { createSessionList } from "../../src/features/sessions/sessionList.svelte";
+import { toggleSession } from "../../src/views/mobile/sessions/sessionActions";
+import type { DeviceRuntime } from "../../src/device/runtime";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import MobileSwipeRow from "$lib/mobile/MobileSwipeRow.svelte";
 import GitChangeRow from "../../src/components/chat/git/GitChangeRow.svelte";
 import MobileSessionRow from "../../src/views/mobile/sessions/MobileSessionRow.svelte";
@@ -130,23 +135,127 @@ test("long press opens the menu once and a tap on an open row closes it", async 
   }
 });
 
-test("session swipe exposes pin and archive without committing on full swipe", async () => {
-  const pin = vi.fn(),
-    archive = vi.fn();
+function sessionGesture(view = session(), busy = false) {
+  const api = {
+    pinSession: vi.fn(),
+    unpinSession: vi.fn(),
+    archiveSession: vi.fn(),
+    unarchiveSession: vi.fn(),
+  };
+  const sessions = createSessionList({
+    sessions: api,
+    sessionOverview: { createSessionOverviewQuery: () => ({}) },
+  } as unknown as DeviceRuntime);
+  const menu = vi.fn();
   const { container } = render(MobileSessionRow, {
-    session: session(),
-    busy: false,
-    menu: vi.fn(),
-    pin,
-    archive,
+    session: view,
+    busy,
+    menu,
+    pin: () => toggleSession(sessions, view, "pin"),
+    archive: () => toggleSession(sessions, view, "archive"),
     contextMenu: actions,
   });
-  await gesture(container.querySelector("button")!).swipe(240);
-  expect(archive).not.toHaveBeenCalled();
-  expect(screen.getByText("Archive")).toBeInTheDocument();
-  await fireEvent.click(screen.getByText("Pin"));
-  expect(pin).toHaveBeenCalledOnce();
-  expect(screen.queryByText("Archive")).toBeNull();
+  const row = gesture(container.querySelector("button")!);
+  Object.defineProperty(row.surface, "clientWidth", { value: 320 });
+  return { ...row, api, menu };
+}
+
+afterEach(() => toast.dismiss());
+
+const timestamp = "2026-05-14T00:00:00Z";
+test.each([
+  [120, {}, "pinSession", "Session pinned", "unpinSession"],
+  [120, { pinned_at: timestamp }, "unpinSession", "Session unpinned", "pinSession"],
+  [-120, {}, "archiveSession", "Session archived", "unarchiveSession"],
+  [-120, { archived_at: timestamp }, "unarchiveSession", "Session unarchived", "archiveSession"],
+  [-120, { pinned_at: timestamp }, "archiveSession", "Session archived", "unarchiveSession"],
+] as const)(
+  "session swipe commits %s %j on release and Undo restores state",
+  async (dx, state, action, message, undo) => {
+    render(Toaster);
+    const { api, send, surface } = sessionGesture(session(state));
+    await send("pointerdown", 160);
+    await send("pointermove", 160 + dx);
+    expect(surface.style.transform).toBe(`translateX(${dx}px)`);
+    expect(api[action]).not.toHaveBeenCalled();
+    await send("pointerup", 160 + dx);
+    expect(surface.style.transform).toBe("translateX(0px)");
+    expect(api[action]).toHaveBeenCalledExactlyOnceWith("session-1");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(api[undo]).toHaveBeenCalledExactlyOnceWith("session-1");
+    if (action === "archiveSession" && "pinned_at" in state) {
+      expect(api.unarchiveSession).toHaveBeenCalledBefore(api.pinSession);
+      expect(api.pinSession).toHaveBeenCalledExactlyOnceWith("session-1");
+    }
+  },
+);
+
+test("session drag springs back below threshold, on reversal and on cancel", async () => {
+  const { api, send, surface } = sessionGesture();
+  await send("pointerdown", 160);
+  await send("pointermove", 168);
+  expect(surface.setPointerCapture).not.toHaveBeenCalled();
+  await send("pointermove", 280);
+  await send("pointermove", 255);
+  await send("pointerup", 255);
+  expect(surface.style.transform).toBe("translateX(0px)");
+  await send("pointerdown", 160);
+  await send("pointermove", 40);
+  await send("pointercancel", 40);
+  expect(surface.style.transform).toBe("translateX(0px)");
+  expect(api.pinSession).not.toHaveBeenCalled();
+  expect(api.archiveSession).not.toHaveBeenCalled();
+});
+
+test("session swipe vibrates once per threshold crossing", async () => {
+  const vibrate = vi.fn();
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { vibrate }));
+  try {
+    const { send } = sessionGesture();
+    await send("pointerdown", 160);
+    await send("pointermove", 250);
+    expect(vibrate).not.toHaveBeenCalled();
+    await send("pointermove", 260);
+    await send("pointermove", 285);
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith(10);
+    await send("pointermove", 200);
+    await send("pointermove", 60);
+    expect(vibrate).toHaveBeenCalledTimes(2);
+    await send("pointercancel", 60);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("session swipe leaves both screen edges and vertical scrolling alone", async () => {
+  const { send, surface } = sessionGesture();
+  for (const [x, y] of [
+    [39, 0],
+    [window.innerWidth - 39, 0],
+    [160, 14],
+  ]) {
+    await send("pointerdown", x);
+    await send("pointermove", x + 10, y);
+    await send("pointermove", x + 120);
+    await send("pointerup", x + 120);
+  }
+  expect(surface.setPointerCapture).not.toHaveBeenCalled();
+});
+
+test("session long press keeps the menu and busy rows ignore swipes", async () => {
+  vi.useFakeTimers();
+  try {
+    const { send, menu, api, swipe } = sessionGesture(session(), true);
+    await send("pointerdown", 160);
+    vi.advanceTimersByTime(500);
+    await send("pointerup", 160);
+    expect(menu).toHaveBeenCalledOnce();
+    await swipe(130);
+    expect(api.archiveSession).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("active workspace swipe exposes rename and deactivate", async () => {

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { isAbortError } from '../../../api/errors'
+  import { run, toggleSession } from './sessionActions'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
-  import { toast } from 'svelte-sonner'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import * as Tabs from '$lib/components/ui/tabs'
   import * as ContextMenu from '$lib/components/ui/context-menu'
@@ -48,13 +47,6 @@
       specialScope = null
     } else specialScope = s
   }
-  async function run(action: () => Promise<unknown>) {
-    try {
-      await action()
-    } catch (e) {
-      if (!isAbortError(e)) toast.error(e instanceof Error ? e.message : String(e), { duration: 6000 })
-    }
-  }
   async function save(title: string | null) {
     if (!rename) return
     try {
@@ -94,8 +86,8 @@
           menuOpen = true
         }}
         busy={sessions.busyId === session.session_id}
-        pin={() => run(() => sessions.pin(session))}
-        archive={() => run(() => sessions.archive(session))}
+        pin={() => toggleSession(sessions, session, 'pin')}
+        archive={() => toggleSession(sessions, session, 'archive')}
       >
         {#snippet contextMenu()}
           <MobileSessionActionItems
@@ -106,8 +98,8 @@
             openGit={() => openWorkspace(session, 'git')}
             newSession={() => void navigate('/chat', { workspace: session.workspace_id })}
             rename={() => { rename = session; renameError = ''; renameOpen = true }}
-            pin={() => void run(() => sessions.pin(session))}
-            archive={() => void run(() => sessions.archive(session))}
+            pin={() => void toggleSession(sessions, session, 'pin')}
+            archive={() => void toggleSession(sessions, session, 'archive')}
             compact={() => void run(() => device.api.compactSession(session.session_id))}
             exit={() => void run(() => sessions.exit(session))}
             busy={sessions.busyId === session.session_id}
@@ -161,7 +153,7 @@
 {#if menu}
   {@const s = menu}
   <MobileSessionActionSheet fromList session={s} bind:open={menuOpen}
-    pin={() => run(() => sessions.pin(s))} archive={() => run(() => sessions.archive(s))}
+    pin={() => toggleSession(sessions, s, 'pin')} archive={() => toggleSession(sessions, s, 'archive')}
     compact={() => run(() => device.api.compactSession(s.session_id))} exit={() => run(() => sessions.exit(s))}
     rename={() => {rename=s; renameError=''; renameOpen=true}} />
 {/if}
