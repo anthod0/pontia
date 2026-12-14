@@ -104,7 +104,7 @@
   </span>
 {/snippet}
 
-<section id={'prompt-' + number} data-location class={['flex gap-3 py-4.5 wrap-anywhere', mobile ? 'scroll-mt-[calc(var(--mobile-header-h)+52px)]' : 'scroll-mt-28', active && (mobile ? '-mx-2.5 rounded-panel bg-selected px-2.5' : '-mx-3 rounded-panel bg-primary/7 px-3')]}>
+<section id={'prompt-' + number} data-location class={['flex gap-3 py-4.5 wrap-anywhere', mobile ? 'scroll-mt-[calc(var(--mobile-header-h)+52px)]' : 'scroll-mt-28']}>
   <span class={['mt-0.5 grid size-5.5 shrink-0 place-items-center rounded-full text-xs font-semibold', active ? 'bg-primary-solid text-primary-foreground' : 'bg-muted']}>
     {#if node}{number}{:else if mobile}<ChatCircle class="size-3.5" />{:else}<Chat class="size-3.5" />{/if}
   </span>
