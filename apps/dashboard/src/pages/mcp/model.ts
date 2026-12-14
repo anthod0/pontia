@@ -1,0 +1,78 @@
+import type {
+  McpClient,
+  McpFieldInput,
+  McpFieldView,
+  McpServerInput,
+  McpServerView,
+} from "../../api/types";
+
+export const clients = [
+  { id: "claude-agent", label: "Claude Code" },
+  { id: "codex", label: "Codex" },
+  { id: "acp", label: "ACP" },
+  { id: "pi", label: "Pi" },
+] as const;
+
+export function field(name = "", field: McpFieldView = { kind: "plain", value: "" }) {
+  return {
+    name,
+    secret: field.kind === "secret",
+    value: field.kind === "plain" ? field.value : "",
+    saved: field.kind === "secret" ? field.is_set : undefined,
+    replacing: false,
+    visible: false,
+  };
+}
+export type Field = ReturnType<typeof field>;
+
+function rows(values: Record<string, McpFieldView> = {}) {
+  return Object.entries(values).map(([key, value]) => field(key, value));
+}
+
+export function draft(server?: McpServerView) {
+  return {
+    name: server?.name ?? "",
+    transport: server?.transport ?? "stdio",
+    command: server?.command ?? "",
+    args: server?.args?.map((value) => ({ value })) ?? [],
+    url: server?.url ?? "",
+    env: rows(server?.env),
+    headers: rows(server?.headers),
+    workspace_ids: server?.workspace_ids ?? null,
+    clients: server?.clients ?? null,
+  };
+}
+type Draft = ReturnType<typeof draft>;
+
+function encode(row: Field): McpFieldInput {
+  if (!row.secret) return { kind: "plain", value: row.value };
+  if (row.saved !== undefined && !row.value) return { kind: "keep" };
+  return { kind: "secret", value: row.value };
+}
+
+export function input(form: Draft): McpServerInput {
+  const { name, transport, command, args, url, workspace_ids, clients } = form;
+  const stdio = transport === "stdio";
+  const fields = Object.fromEntries(
+    (stdio ? form.env : form.headers).map((row) => [row.name, encode(row)]),
+  );
+  return {
+    name: name.trim(),
+    transport,
+    workspace_ids,
+    clients,
+    ...(stdio
+      ? { command: command.trim(), args: args.map((arg) => arg.value), env: fields }
+      : { url: url.trim(), headers: fields }),
+  };
+}
+
+export function validUrl(url: string) {
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password;
+}
+
+export function excluded(selected: McpClient[]) {
+  return clients.filter((c) => !selected.includes(c.id));
+}

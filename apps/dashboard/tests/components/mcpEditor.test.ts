@@ -1,0 +1,124 @@
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
+import type { McpServerView } from "../../src/api/types";
+import Editor from "../../src/pages/mcp/Editor.svelte";
+import { draft, input, validUrl } from "../../src/pages/mcp/model";
+
+const server: McpServerView = {
+  id: "mcp_1",
+  name: "github",
+  transport: "stdio",
+  command: "npx",
+  args: ["one argument"],
+  url: null,
+  enabled: false,
+  workspace_ids: null,
+  clients: null,
+  headers: {},
+  env: { TOKEN: { kind: "secret", is_set: true }, TOOLS: { kind: "plain", value: "repos" } },
+  created_at: "",
+  updated_at: "",
+};
+
+function editor(data = server) {
+  const save = vi.fn();
+  render(Editor, {
+    server: data,
+    save,
+    workspaces: [],
+    mobile: false,
+    error: "",
+    busy: false,
+    cancel: vi.fn(),
+    remove: vi.fn(),
+  });
+  return save;
+}
+
+test("an unbound server requires rebinding before saving", () => {
+  editor({ ...server, workspace_ids: [] });
+  expect(screen.getByRole("button", { name: "Workspaces" })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("blank replacement preserves a saved secret, undo discards changes and clear removes the field", async () => {
+  const save = editor();
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await fireEvent.click(screen.getByText("Replace"));
+  await submit();
+  expect(save.mock.lastCall?.[0].env.TOKEN).toEqual({ kind: "keep" });
+  const password = screen.getByPlaceholderText("Leave blank to keep the saved value");
+  expect(password).toHaveAttribute("type", "password");
+  await fireEvent.input(password, { target: { value: "replacement" } });
+  await submit();
+  expect(save.mock.lastCall?.[0].env.TOKEN).toEqual({ kind: "secret", value: "replacement" });
+  await fireEvent.click(screen.getByText("Undo"));
+  await fireEvent.click(screen.getByText("Clear"));
+  await submit();
+  expect(save.mock.lastCall?.[0].env).toEqual({ TOOLS: server.env.TOOLS });
+});
+
+test("all is null, selecting every individual client stays explicit, and OpenCode is disabled", async () => {
+  const save = editor();
+  await fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+  expect(screen.getByRole("checkbox", { name: "OpenCode" })).toBeDisabled();
+  const codex = screen.getByRole("checkbox", { name: "Codex" });
+  await fireEvent.click(codex);
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0].clients).toEqual(["claude-agent", "acp", "pi"]);
+  await fireEvent.click(codex);
+  const all = screen.getByRole("checkbox", { name: /All supported clients/ });
+  expect(all).toHaveAttribute("aria-checked", "mixed");
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0].clients).toEqual(
+    expect.arrayContaining(["claude-agent", "acp", "pi", "codex"]),
+  );
+  await fireEvent.click(all);
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0].clients).toBeNull();
+  await fireEvent.click(all);
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("only the active transport is sent and argument boundaries survive switching back", () => {
+  const form = draft(server);
+  form.transport = "http";
+  form.url = "https://example.org/mcp";
+  expect(input(form)).toEqual({
+    name: "github",
+    transport: "http",
+    url: form.url,
+    headers: {},
+    clients: null,
+    workspace_ids: null,
+  });
+  form.transport = "stdio";
+  expect(input(form).args).toEqual(["one argument"]);
+  expect(input(form).env?.TOKEN).toEqual({ kind: "keep" });
+  expect(validUrl("http://user:pass@example.org")).toBe(false);
+  expect(validUrl("file:///tmp/test")).toBe(false);
+  expect(validUrl(form.url)).toBe(true);
+});
+
+test("remote headers keep missing credentials and reject duplicate names", async () => {
+  const save = editor({
+    ...server,
+    transport: "http",
+    command: null,
+    args: [],
+    url: "https://example.org/mcp",
+    env: {},
+    headers: {
+      Authorization: { kind: "secret", is_set: false },
+      Team: { kind: "plain", value: "docs" },
+    },
+  });
+  expect(screen.getByText("Missing")).toBeVisible();
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0].headers.Authorization).toEqual({ kind: "keep" });
+  await fireEvent.input(screen.getByDisplayValue("Team"), { target: { value: "Authorization" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});

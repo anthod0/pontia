@@ -1,0 +1,293 @@
+<script lang="ts">
+  import { createQuery } from '@tanstack/svelte-query'
+  import { t } from '$lib/i18n'
+  import { Button } from '$lib/components/ui/button'
+  import { Badge } from '$lib/components/ui/badge'
+  import { Switch } from '$lib/components/ui/switch'
+  import * as Item from '$lib/components/ui/item'
+  import * as Empty from '$lib/components/ui/empty'
+  import * as AlertDialog from '$lib/components/ui/alert-dialog'
+  import LoadingRows from '$lib/components/LoadingRows.svelte'
+  import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import { useMobileHeader } from '../../../../shell/mobile/header'
+  import { useDeviceRuntime } from '../../../../device/context'
+  import { ApiError } from '../../../../api/errors'
+  import type { McpServerView, McpServerInput } from '../../../../api/types'
+  import Editor from '../../../../pages/mcp/Editor.svelte'
+  import { clients, excluded } from '../../../../pages/mcp/model'
+  import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
+  import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
+  import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
+  import PlugsConnectedIcon from 'phosphor-svelte/lib/PlugsConnectedIcon'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
+  import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
+  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
+
+  const device = useDeviceRuntime()
+  const stack = useMobileStack()
+  const header = stack && useMobileHeader()
+  const servers = createQuery(
+    () => ({
+      queryKey: ['mcp-servers', device.id],
+      queryFn: ({ signal }) => device.api.listMcpServers(signal)
+    }),
+    () => device.queryClient
+  )
+  const rows = $derived(servers.data?.mcp_servers ?? [])
+  const spaces = device.workspaceQueries.createWorkspacesQuery()
+  const workspaces = $derived(spaces.data?.filter((w) => w.state === 'active') ?? [])
+  let editing = $state.raw<McpServerView | 'new'>()
+  let deleting = $state.raw<McpServerView>()
+  let busy = $state(false)
+  let error = $state('')
+  let editorId = ''
+  $effect(() => {
+    header?.action.set(add)
+    return () => header?.action.set(null)
+  })
+
+  function edit(server?: McpServerView) {
+    error = ''
+    editing = server ?? 'new'
+    if (stack)
+      editorId = stack.open({
+        title: server ? $t('mcp.edit', { name: server.name }) : $t('mcp.add'),
+        content: editor,
+        dismiss: () => {
+          editing = undefined
+          error = ''
+        }
+      })
+  }
+  function close() {
+    if (stack) stack.release(editorId)
+    else editing = undefined
+    error = ''
+  }
+  function confirm(server: McpServerView) {
+    error = ''
+    deleting = server
+  }
+  async function mutate(request: () => Promise<unknown>) {
+    if (busy) return
+    busy = true
+    error = ''
+    try {
+      await request()
+      deleting = undefined
+      if (editing) close()
+      await servers.refetch()
+    } catch (e) {
+      error =
+        e instanceof ApiError && e.code === 'mcp_scope_conflict'
+          ? $t('mcp.conflict')
+          : e instanceof Error
+            ? e.message
+            : String(e)
+    } finally {
+      busy = false
+    }
+  }
+  function save(body: McpServerInput) {
+    const current = editing
+    if (current)
+      void mutate(() =>
+        current === 'new' ? device.api.createMcpServer(body) : device.api.updateMcpServer(current.id, body)
+      )
+  }
+  function workspaceName(id: string) {
+    const space = workspaces.find((w) => w.workspace_id === id)
+    return space?.name ?? space?.display_path ?? id
+  }
+</script>
+
+{#snippet add()}
+  <Button
+    class={stack ? 'mobile-glass size-11 rounded-full' : ''}
+    aria-label={$t('mcp.add')}
+    size={stack ? 'icon' : 'default'}
+    variant={stack ? 'ghost' : 'default'}
+    disabled={busy || spaces.isPending || !!spaces.error}
+    onclick={() => edit()}
+  >
+    <PlusIcon />{#if !stack}{$t('mcp.add')}{/if}
+  </Button>
+{/snippet}
+{#snippet editor()}
+  {#if editing}
+    {@const server = editing === 'new' ? undefined : editing}
+    <Editor
+      {server}
+      {workspaces}
+      mobile={!!stack}
+      {busy}
+      error={deleting ? '' : error}
+      {save}
+      cancel={close}
+      remove={() => server && confirm(server)}
+    />
+  {/if}
+{/snippet}
+
+{#snippet row(server: McpServerView)}
+  {@const secrets = [...Object.values(server.env), ...Object.values(server.headers)].filter((v) => v.kind === 'secret')}
+  {@const missing = secrets.filter((v) => !v.is_set).length}
+  {@const unbound = server.workspace_ids?.length === 0}
+  {@const omitted = server.clients && excluded(server.clients)}
+  <Item.Root class={stack ? 'flex-nowrap rounded-none bg-surface px-0 py-3' : 'flex-nowrap rounded-none px-0 py-3'}>
+    <Item.Content class="min-w-0">
+      <button class="grid gap-1 text-left" disabled={busy} onclick={() => edit(server)}>
+        <span class="flex min-w-0 items-center gap-2 font-medium" class:opacity-55={!server.enabled}>
+          <span class="truncate">{server.name}</span><Badge class="font-mono" variant="outline">
+            {server.transport}
+          </Badge>
+        </span>
+        <span class="truncate font-mono text-xs text-muted-foreground" class:opacity-55={!server.enabled}>
+          {server.url ?? [server.command, ...(server.args ?? [])].join(' ')}
+        </span>
+        <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {#if unbound}<span class="text-warning-foreground">{$t('mcp.unbound')}</span>
+          {:else}<span class="flex min-w-0 items-center gap-1">
+              <FolderIcon class="shrink-0" /><span class="truncate">
+                {server.workspace_ids?.map(workspaceName).join($t('mcp.join')) ?? $t('mcp.allWorkspaces')}
+              </span>
+            </span>{/if}
+          {#if secrets.length}<span class="flex items-center gap-1">
+              <KeyIcon />{$t('mcp.secrets', { count: secrets.length })}
+            </span>{/if}
+          {#if missing}<span class="text-warning-foreground">{$t('mcp.missing', { count: missing })}</span>{/if}
+          {#if omitted}
+            {omitted.length === 1
+              ? $t('mcp.except', { names: omitted[0].label })
+              : clients
+                  .filter((c) => server.clients?.includes(c.id))
+                  .map((c) => c.label)
+                  .join($t('mcp.join'))}
+          {/if}
+          {#if !server.enabled}{$t('mcp.disabled')}{/if}
+        </span>
+      </button>
+    </Item.Content>
+    <Item.Actions>
+      <Switch
+        aria-label={server.name}
+        disabled={busy || unbound}
+        bind:checked={
+          () => server.enabled, (enabled) => void mutate(() => device.api.setMcpServerEnabled(server.id, enabled))
+        }
+      />
+      {#if !stack}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={$t('mcp.edit', { name: server.name })}
+          disabled={busy}
+          onclick={() => edit(server)}
+        >
+          <PencilSimpleIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={$t('mcp.delete')}
+          disabled={busy}
+          onclick={() => confirm(server)}
+        >
+          <TrashIcon />
+        </Button>
+      {/if}
+    </Item.Actions>
+  </Item.Root>
+{/snippet}
+
+{#if editing && !stack}
+  {@render editor()}
+{:else}
+  <section class="mx-auto w-full max-w-4xl">
+    {#if servers.isPending || spaces.isPending}<LoadingRows />
+    {:else if servers.error || spaces.error}
+      <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message}</p>
+      <Button
+        onclick={() => {
+          void servers.refetch()
+          void spaces.refetch()
+        }}
+      >
+        {$t('common.retry')}
+      </Button>
+    {:else if !rows.length}
+      <Empty.Root class="min-h-72 border">
+        <Empty.Header>
+          <Empty.Media variant="icon"><PlugsConnectedIcon /></Empty.Media>
+          <Empty.Title>{$t('mcp.empty')}</Empty.Title>
+          <Empty.Description>{$t('mcp.intro')}</Empty.Description>
+        </Empty.Header>
+        <Empty.Content><Button onclick={() => edit()}><PlusIcon />{$t('mcp.add')}</Button></Empty.Content>
+      </Empty.Root>
+    {:else}
+      <div class="mb-5 flex items-center justify-between gap-4">
+        <p class="text-sm text-muted-foreground">{$t('mcp.intro')}</p>
+        {#if !stack}{@render add()}{/if}
+      </div>
+      {#if error && !editing && !deleting}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+      {#if !stack}<h3 class="text-xs font-medium text-muted-foreground">
+          {$t('secrets.deviceGroup', { count: rows.length })}
+        </h3>{/if}
+      <Item.Group class="gap-0">
+        {#each rows as server (server.id)}
+          {#if stack}
+            <MobileSwipeRow width={88} onhold={() => confirm(server)}>
+              {#snippet actions()}<button
+                  class="flex-1 bg-destructive text-destructive-foreground"
+                  disabled={busy}
+                  onclick={() => confirm(server)}
+                >
+                  {$t('common.delete')}
+                </button>{/snippet}
+              {@render row(server)}
+            </MobileSwipeRow>
+          {:else}{@render row(server)}{/if}
+          <Item.Separator class="my-0 bg-foreground/6 dark:bg-foreground/7" />
+        {/each}
+      </Item.Group>
+      <p class="mt-4 flex gap-1.5 text-xs text-muted-foreground">
+        <ShieldCheckIcon class="size-4 shrink-0" />{$t('mcp.privacy')}
+      </p>
+    {/if}
+  </section>
+{/if}
+
+<AlertDialog.Root
+  open={!!deleting}
+  onOpenChange={(open) => {
+    if (!open && !busy) {
+      deleting = undefined
+      error = ''
+    }
+  }}
+>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>{$t('mcp.delete')}</AlertDialog.Title>
+      <AlertDialog.Description class="wrap-anywhere">
+        {$t('mcp.confirm', { name: deleting?.name ?? '' })}
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel disabled={busy}>{$t('common.cancel')}</AlertDialog.Cancel>
+      <AlertDialog.Action
+        variant="destructive"
+        disabled={busy}
+        onclick={(event) => {
+          event.preventDefault()
+          const server = deleting
+          if (server) void mutate(() => device.api.deleteMcpServer(server.id))
+        }}
+      >
+        {$t('common.delete')}
+      </AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>
