@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state'
+  import { callbackPath } from '../../pages/mcp/oauth'
+  import { dashboardRelativePath } from '$lib/dashboardRoutes'
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import { get } from 'svelte/store';
   import AuthGate from '../../components/auth/AuthGate.svelte';
@@ -40,7 +43,11 @@
 {#key device}
   <DeviceProvider {device} onboarding={!!$token.trim()}>
     {#if $token.trim()}
-      <AppShell>{@render children()}</AppShell>
+      {#if dashboardRelativePath(page.url.pathname) === callbackPath}
+        {@render children()}
+      {:else}
+        <AppShell>{@render children()}</AppShell>
+      {/if}
     {:else}
       <AuthGate />
     {/if}

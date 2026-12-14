@@ -35,6 +35,15 @@ export function draft(server?: McpServerView) {
     transport: server?.transport ?? "stdio",
     command: server?.command ?? "",
     args: server?.args?.map((value) => ({ value })) ?? [],
+    auth: server?.auth_mode ?? "none",
+    clientId: server?.oauth?.manual_client_id ?? "",
+    secret: {
+      ...field("Client Secret"),
+      secret: true,
+      saved: server?.oauth?.manual_client_secret_is_set || undefined,
+    },
+    clearSecret: false,
+    scopes: server?.oauth?.scopes.join(" ") ?? "",
     url: server?.url ?? "",
     env: rows(server?.env),
     headers: rows(server?.headers),
@@ -59,6 +68,15 @@ export function input(form: Draft): McpServerInput {
   return {
     name: name.trim(),
     transport,
+    auth_mode: stdio ? "none" : form.auth,
+    ...(!stdio &&
+      form.auth === "oauth" && {
+        oauth: {
+          client_id: form.clientId.trim(),
+          ...(form.clearSecret || form.secret.value ? { client_secret: form.secret.value } : {}),
+          scopes: form.scopes.split(/\s+/).filter(Boolean),
+        },
+      }),
     workspace_ids,
     clients,
     ...(stdio

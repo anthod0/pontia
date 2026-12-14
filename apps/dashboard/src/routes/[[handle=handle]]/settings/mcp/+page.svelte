@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state'
+  import { replaceState } from '$app/navigation'
+  import { onMount } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -14,6 +17,9 @@
   import { useDeviceRuntime } from '../../../../device/context'
   import { ApiError } from '../../../../api/errors'
   import type { McpServerView, McpServerInput } from '../../../../api/types'
+  import { useDashboardHost } from '../../../../device/hostContext'
+  import { startLogin } from '../../../../pages/mcp/oauth'
+  import OAuthStatus from '../../../../pages/mcp/OAuthStatus.svelte'
   import Editor from '../../../../pages/mcp/Editor.svelte'
   import { clients, excluded } from '../../../../pages/mcp/model'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
@@ -24,7 +30,16 @@
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
 
+  const host = useDashboardHost()
   const device = useDeviceRuntime()
+  let signedIn = $state(false)
+  onMount(() => {
+    if (!page.state.mcpSignedIn) return
+    signedIn = true
+    replaceState('', { ...page.state, mcpSignedIn: undefined })
+    const timer = setTimeout(() => signedIn = false, 5000)
+    return () => clearTimeout(timer)
+  })
   const stack = useMobileStack()
   const header = stack && useMobileHeader()
   const servers = createQuery(
@@ -69,14 +84,14 @@
     error = ''
     deleting = server
   }
-  async function mutate(request: () => Promise<unknown>) {
+  async function mutate(request: () => Promise<unknown>, keepOpen = false) {
     if (busy) return
     busy = true
     error = ''
     try {
       await request()
       deleting = undefined
-      if (editing) close()
+      if (editing && !keepOpen) close()
       await servers.refetch()
     } catch (e) {
       error =
@@ -89,12 +104,30 @@
       busy = false
     }
   }
-  function save(body: McpServerInput) {
+  function login(id: string) {
+    return startLogin(host, device, id)
+  }
+  function save(body: McpServerInput, signIn: boolean) {
     const current = editing
-    if (current)
-      void mutate(() =>
-        current === 'new' ? device.api.createMcpServer(body) : device.api.updateMcpServer(current.id, body)
-      )
+    if (!current) return
+    void mutate(async () => {
+      const { mcp_server } = current === 'new' ? await device.api.createMcpServer(body) : await device.api.updateMcpServer(current.id, body)
+      if (signIn) {
+        close()
+        try {
+          await login(mcp_server.id)
+        } catch (error) {
+          void servers.refetch()
+          throw error
+        }
+      }
+    })
+  }
+  function logout(server: McpServerView) {
+    void mutate(async () => {
+      const { mcp_server } = await device.api.logoutMcpOAuth(server.id)
+      editing = mcp_server
+    }, true)
   }
   function workspaceName(id: string) {
     const space = workspaces.find((w) => w.workspace_id === id)
@@ -124,6 +157,8 @@
       {busy}
       error={deleting ? '' : error}
       {save}
+      login={() => server && void mutate(() => login(server.id))}
+      logout={() => server && logout(server)}
       cancel={close}
       remove={() => server && confirm(server)}
     />
@@ -167,9 +202,15 @@
           {/if}
           {#if !server.enabled}{$t('mcp.disabled')}{/if}
         </span>
+        {#if server.auth_mode === 'oauth'}<OAuthStatus oauth={server.oauth} />{/if}
       </button>
     </Item.Content>
     <Item.Actions>
+      {#if server.auth_mode === 'oauth' && server.oauth?.status !== 'connected' && server.oauth?.status !== 'expiring'}
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => void mutate(() => login(server.id))}>
+          {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
+        </Button>
+      {/if}
       <Switch
         aria-label={server.name}
         disabled={busy || unbound}
@@ -205,6 +246,7 @@
   {@render editor()}
 {:else}
   <section class="mx-auto w-full max-w-4xl">
+    {#if signedIn}<p class="mb-3 flex items-center gap-2 text-sm text-primary" role="status"><ShieldCheckIcon />{$t('mcp.success')}</p>{/if}
     {#if servers.isPending || spaces.isPending}<LoadingRows />
     {:else if servers.error || spaces.error}
       <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message}</p>

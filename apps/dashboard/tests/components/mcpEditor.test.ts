@@ -6,6 +6,8 @@ import { draft, input, validUrl } from "../../src/pages/mcp/model";
 
 const server: McpServerView = {
   id: "mcp_1",
+  auth_mode: "none",
+  oauth: null,
   name: "github",
   transport: "stdio",
   command: "npx",
@@ -30,6 +32,8 @@ function editor(data = server) {
     error: "",
     busy: false,
     cancel: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
     remove: vi.fn(),
   });
   return save;
@@ -90,6 +94,7 @@ test("only the active transport is sent and argument boundaries survive switchin
   expect(input(form)).toEqual({
     name: "github",
     transport: "http",
+    auth_mode: "none",
     url: form.url,
     headers: {},
     clients: null,
@@ -121,4 +126,74 @@ test("remote headers keep missing credentials and reject duplicate names", async
   expect(save.mock.lastCall?.[0].headers.Authorization).toEqual({ kind: "keep" });
   await fireEvent.input(screen.getByDisplayValue("Team"), { target: { value: "Authorization" } });
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("OAuth excludes manual Authorization headers and is never sent on stdio", async () => {
+  const save = editor({
+    ...server,
+    headers: { aUtHoRiZaTiOn: { kind: "plain", value: "token" } },
+    url: "https://example.org",
+  });
+  expect(screen.queryByText("OAuth 2.1 sign-in")).toBeNull();
+  await fireEvent.click(screen.getByText("SSE"));
+  await fireEvent.click(screen.getByText("OAuth 2.1 sign-in"));
+  expect(screen.getByRole("alert")).toHaveTextContent("Remove the Authorization header");
+  expect(screen.getByText("Save and sign in")).toBeDisabled();
+  await fireEvent.input(screen.getByDisplayValue("aUtHoRiZaTiOn"), { target: { value: "Team" } });
+  await fireEvent.click(screen.getByText("Save and sign in"));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      auth_mode: "oauth",
+      headers: { Team: { kind: "plain", value: "token" } },
+    }),
+    true,
+  );
+  await fireEvent.click(screen.getByText("stdio"));
+  await fireEvent.click(screen.getByText("Save"));
+  expect(save.mock.lastCall?.[0].auth_mode).toBe("none");
+  expect(save.mock.lastCall?.[0].oauth).toBeUndefined();
+});
+
+test("OAuth client secret can be preserved, replaced, or explicitly cleared", async () => {
+  const save = editor({
+    ...server,
+    transport: "http",
+    url: "https://example.org",
+    auth_mode: "oauth",
+    oauth: {
+      status: "expiring",
+      authorized_at: 123,
+      expires_at: 456,
+      has_refresh_token: true,
+      granted_scope: "read",
+      scopes: ["read"],
+      client_mode: "manual",
+      manual_client_id: "app",
+      manual_client_secret_is_set: true,
+      last_error: null,
+    },
+  });
+  expect(screen.getByText("Automatic renewal")).toBeVisible();
+  expect(screen.getByText("Custom OAuth client (optional)")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
+  expect(screen.getByLabelText("Callback URL")).toHaveAttribute("readonly");
+  const submit = () => fireEvent.click(screen.getByText("Save"));
+  await fireEvent.click(screen.getByText("Replace"));
+  await submit();
+  expect(save.mock.lastCall?.[0].oauth).toEqual({ client_id: "app", scopes: ["read"] });
+  await fireEvent.input(screen.getByLabelText("Client Secret"), { target: { value: "updated" } });
+  await fireEvent.input(screen.getByLabelText("Scopes"), { target: { value: "read   write " } });
+  await submit();
+  expect(save.mock.lastCall?.[0].oauth).toEqual({
+    client_id: "app",
+    client_secret: "updated",
+    scopes: ["read", "write"],
+  });
+  await fireEvent.click(screen.getByText("Undo"));
+  await fireEvent.click(screen.getByText("Clear"));
+  await submit();
+  expect(save.mock.lastCall?.[0].oauth.client_secret).toBe("");
 });

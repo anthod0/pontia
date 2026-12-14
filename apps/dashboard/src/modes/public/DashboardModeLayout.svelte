@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { callbackPath } from '../../pages/mcp/oauth'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -27,6 +28,7 @@
   import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
   import { deliver, deliverSelfTrigger } from './cowork/deliveryBridge';
   let { handle, routeId, children }: { routeId?: string | null; handle?: string; children: Snippet } = $props();
+  const callback = $derived(routeId === '/[[handle=handle]]' + callbackPath);
   const teamsRoute = $derived(routeId?.startsWith('/teams') ?? false);
   const inviteRoute = $derived(routeId === '/teams/join/[code]');
   let connections = $state.raw<ReturnType<typeof createDeviceConnections> | null>(null);
@@ -64,7 +66,7 @@
     : hostDevices.find(target => target.handle === previousHandle.current));
   const loadError = $derived($error ?? moduleError);
   const signInUrl = $derived($signInRequired ? remote?.dashboardSignInUrl(
-    `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    callback ? '/' : `${window.location.pathname}${window.location.search}${window.location.hash}`,
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
 
@@ -130,7 +132,7 @@
 
   // A signed-out browser goes straight to Pontia sign-in, which returns to this page.
   $effect(() => {
-    if (signInUrl && !inviteRoute && (!teamsRoute || cloudCoworkAllowed)) redirectToSignIn(signInUrl);
+    if (signInUrl && !callback && !inviteRoute && (!teamsRoute || cloudCoworkAllowed)) redirectToSignIn(signInUrl);
   });
 
   $effect(() => {
@@ -226,7 +228,9 @@
   {#key activeUpdate}<UpdateNotifications update={activeUpdate} online={$activeStream === 'open'} />{/key}
 {/if}
 
-{#if teamsRoute}
+{#if callback}
+  <DashboardContent {handle}>{@render children()}</DashboardContent>
+{:else if teamsRoute}
   {#if cloudCoworkAllowed === false}
     <English><ErrorPage status={404} /></English>
   {:else if cloudCoworkAllowed && onboarding}

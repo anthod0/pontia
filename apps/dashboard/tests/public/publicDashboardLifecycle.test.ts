@@ -1,3 +1,9 @@
+import {
+  callbackPath,
+  callbackUrl,
+  captureCallback,
+  takeCallback,
+} from "../../src/pages/mcp/oauth";
 import { cowork } from "../../src/modes/public/cowork/client";
 import { connectTeamWs } from "../../src/modes/public/cowork/ws";
 import { toast } from "svelte-sonner";
@@ -297,3 +303,61 @@ test.each(["/teams", "/teams/join/[code]"])(
     expect(fixture.connect).not.toHaveBeenCalled();
   },
 );
+
+function openMcpCallback() {
+  const routeId = "/[[handle=handle]]" + callbackPath;
+  expect(load({ params: {}, route: { id: routeId } })).toEqual({ handle: undefined });
+  sessionStorage.setItem(
+    "pontia.mcpOauth.test",
+    JSON.stringify({
+      deviceHandle: "travel-laptop",
+      deviceId: "travel-laptop",
+      serverId: "tools",
+      returnTo: "/travel-laptop/settings/mcp",
+    }),
+  );
+  history.replaceState({}, "", callbackPath + "?state=test&code=private");
+  captureCallback();
+  expect(location.search).toBe("");
+  expect(callbackUrl()).toBe(location.origin + callbackPath);
+  render(PublicDashboardHarness, { handle: "", routeId });
+}
+
+test("MCP callback waits for the original device and consumes the code once", async () => {
+  openMcpCallback();
+  await waitFor(() => expect(sessionStorage.getItem("pontia.mcpOauth.test")).toBeNull());
+  const callbacks = fixture.request.mock.calls.filter(([, path]) =>
+    path.endsWith("/mcp-servers/tools/oauth/callback"),
+  );
+  expect(callbacks).toHaveLength(1);
+  expect(callbacks[0][0]).toBe("travel-laptop");
+  expect(JSON.parse(String(callbacks[0][2].body))).toEqual({ state: "test", code: "private" });
+  expect(takeCallback()).toBeUndefined();
+});
+
+test("MCP callback does not redirect to central sign-in when signed out", async () => {
+  vi.mocked(fixture.remote.listPublicDevices).mockRejectedValueOnce(
+    new fixture.remote.CloudRequestError("expired", 401),
+  );
+  openMcpCallback();
+  expect(await screen.findByText(/Sign in to Pontia again/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Back to MCP settings" })).toHaveAttribute(
+    "href",
+    "/travel-laptop/settings/mcp",
+  );
+  expect(redirectToSignIn).not.toHaveBeenCalled();
+  expect(fixture.request).not.toHaveBeenCalled();
+  sessionStorage.removeItem("pontia.mcpOauth.test");
+});
+
+test("MCP callback refuses to send a code to a replacement device with the same handle", async () => {
+  fixture.listed[1].deviceId = "replacement";
+  openMcpCallback();
+  expect(
+    await screen.findByText(/Check the connection to the device that started sign-in/),
+  ).toBeVisible();
+  expect(fixture.request.mock.calls.some(([, path]) => path.endsWith("/oauth/callback"))).toBe(
+    false,
+  );
+  sessionStorage.removeItem("pontia.mcpOauth.test");
+});

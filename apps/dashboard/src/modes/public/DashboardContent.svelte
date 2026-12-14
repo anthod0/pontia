@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { callbackPath } from '../../pages/mcp/oauth'
   import type { Snippet } from 'svelte'
   import { t } from '$lib/i18n'
   import { dashboardRelativePath, navigate } from '$lib/navigation'
@@ -34,7 +35,9 @@
   {/if}
 {/snippet}
 
-{#if host.signInUrl}
+{#if currentPath === callbackPath}
+  {@render children()}
+{:else if host.signInUrl}
   <div class="flex min-h-96 flex-col items-center justify-center gap-3 bg-surface p-4" role="status">
     <SpinnerGapIcon class="size-6 animate-spin text-primary" aria-hidden="true" />
     <p class="text-sm text-muted-foreground">{$t('auth.redirecting')}</p>

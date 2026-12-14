@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { callbackPath } from "../../pages/mcp/oauth";
 
 const rootRouteId = "/[[handle=handle]]";
 
@@ -17,6 +18,7 @@ export function validateDashboardRoute({
     !handle &&
     routeId !== rootRouteId &&
     routeId !== `${rootRouteId}/bot` &&
+    routeId !== rootRouteId + callbackPath &&
     routeId !== `${rootRouteId}/settings/shortcuts`
   ) {
     error(404, "Not found");

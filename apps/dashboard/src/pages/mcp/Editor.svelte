@@ -1,6 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { t } from '$lib/i18n'
+  import { toast } from 'svelte-sonner'
+  import { copyText } from '$lib/copyText'
+  import * as Collapsible from '$lib/components/ui/collapsible'
+  import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
+  import { callbackUrl } from './oauth'
+  import OAuthStatus from './OAuthStatus.svelte'
+  import FieldValue from './FieldValue.svelte'
+  import { currentLocale, t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Badge } from '$lib/components/ui/badge'
@@ -27,6 +35,8 @@
     busy,
     error,
     save,
+    login,
+    logout,
     cancel,
     remove
   }: {
@@ -35,12 +45,17 @@
     mobile: boolean
     busy: boolean
     error: string
-    save: (body: McpServerInput) => void
+    save: (body: McpServerInput, login: boolean) => void
+    login: () => void
+    logout: () => void
     cancel: () => void
     remove: () => void
   } = $props()
   const form = $state(draft(untrack(() => server)))
   const stdio = $derived(form.transport === 'stdio')
+  const oauth = $derived(!stdio && form.auth === 'oauth')
+  const status = $derived(server?.oauth)
+  const changed = $derived(!server || JSON.stringify(input(form)) !== JSON.stringify(input(draft(server))))
   const options = $derived(
     workspaces.map((w) => ({
       id: w.workspace_id,
@@ -54,7 +69,9 @@
   const names = $derived((stdio ? form.env : form.headers).map((row) => row.name))
   const invalid = $derived(form.workspace_ids?.length === 0 || form.clients?.length === 0)
   const problem = $derived(
-    !stdio && form.url && !validUrl(form.url)
+    oauth && names.some(name => name.trim().toLowerCase() === 'authorization') ? $t('mcp.authorization')
+    : oauth && form.secret.value && !form.clientId.trim() ? $t('mcp.idRequired')
+    : !stdio && form.url && !validUrl(form.url)
       ? $t('mcp.invalidUrl')
       : new Set(names).size !== names.length
         ? $t('mcp.duplicate')
@@ -68,7 +85,10 @@
   class="mx-auto w-full max-w-[784px] space-y-5 text-sm [&_input]:max-md:min-h-11"
   onsubmit={(event) => {
     event.preventDefault()
-    if (!invalid && !problem && !busy) save(input(form))
+    if (invalid || problem || busy) return
+    const signIn = event.submitter?.getAttribute('name') === 'login'
+    if (signIn && !changed) login()
+    else save(input(form), signIn)
   }}
 >
   {#if !mobile}
@@ -132,6 +152,60 @@
     </div>
   {:else}
     <label class={label}>URL<Input type="url" class="font-mono" required bind:value={form.url} /></label>
+    <div class={label}>
+      {$t('mcp.auth')}
+      <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label={$t('mcp.auth')} class="max-md:w-full"
+        bind:value={() => form.auth, v => { if (v === 'none' || v === 'oauth') form.auth = v }}>
+        <ToggleGroup.Item value="none" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.none')}</ToggleGroup.Item>
+        <ToggleGroup.Item value="oauth" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.oauth')}</ToggleGroup.Item>
+      </ToggleGroup.Root>
+    </div>
+    {#if oauth}
+      <section class="space-y-3 rounded-item border p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <OAuthStatus oauth={status} />
+          <div class="flex flex-wrap gap-2">
+            {#if status && status.status !== 'unauthenticated'}
+              <Button variant="outline" disabled={busy} onclick={logout}>{$t('mcp.logout')}</Button>
+            {/if}
+            <Button type="submit" name="login" disabled={busy || invalid || !!problem}>
+              {$t(changed ? 'mcp.saveLogin' : status?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
+            </Button>
+          </div>
+        </div>
+        {#if status?.authorized_at}
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">
+            <dt class={hint}>{$t('mcp.authorized')}</dt><dd>{new Date(status.authorized_at * 1000).toLocaleString($currentLocale)}</dd>
+            {#if status.expires_at}<dt class={hint}>{$t('mcp.expires')}</dt><dd>{new Date(status.expires_at * 1000).toLocaleString($currentLocale)}</dd>{/if}
+            {#if status.granted_scope}<dt class={hint}>{$t('mcp.granted')}</dt><dd class="font-mono">{status.granted_scope}</dd>{/if}
+          </dl>
+        {/if}
+        <Collapsible.Root class="border-t pt-3">
+          <Collapsible.Trigger class="group flex w-full items-center justify-between gap-2 text-left font-medium">
+            {$t('mcp.custom')}<CaretDownIcon class="shrink-0 group-data-[state=open]:rotate-180" />
+          </Collapsible.Trigger>
+          <Collapsible.Content class="grid gap-3 pt-3">
+            <label class={label}>Client ID<Input autocomplete="off" bind:value={form.clientId} /></label>
+            <div class={label}>Client Secret
+              <FieldValue row={form.secret} label="Client Secret" clear={() => {
+                form.secret.saved = undefined
+                form.clearSecret = true
+              }} />
+            </div>
+            <label class={label}>Scopes<Input placeholder={$t('mcp.scopesHint')} bind:value={form.scopes} /></label>
+            <div class={label}>Callback URL
+              <div class="flex items-center gap-1">
+                <Input readonly aria-label="Callback URL" class="font-mono text-xs" value={callbackUrl()} />
+                <Button variant="ghost" size="icon" aria-label={$t('common.copy')} onclick={async () => {
+                  if (await copyText(callbackUrl())) toast.success($t('common.copied'))
+                  else toast.error($t('secrets.copyFailed'))
+                }}><CopyIcon /></Button>
+              </div>
+            </div>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      </section>
+    {/if}
   {/if}
   <hr />
   <Fields rows={stdio ? form.env : form.headers} {stdio} {mobile} />
@@ -192,13 +266,14 @@
     </div>
   </section>
   <hr />
+  {#if oauth}<p class={hint}>{$t('mcp.oauthEffective')}</p>{/if}
   {#if server && mobile}{@render deleteButton()}{/if}
   <div class="max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:bg-surface max-md:pt-3 max-md:pb-4">
     {#if problem || error}<p role="alert" class="mb-3 text-destructive">{problem || error}</p>{/if}
     <div class="flex items-center gap-2">
       {#if !mobile}
         {#if server}{@render deleteButton()}{/if}
-        <span class="ml-auto {hint}">{$t('mcp.effective')}</span>
+        <span class="ml-auto {hint}">{#if !oauth}{$t('mcp.effective')}{/if}</span>
         <Button variant="outline" disabled={busy} onclick={cancel}>{$t('common.cancel')}</Button>
       {/if}
       <Button type="submit" class="max-md:h-11 max-md:w-full" disabled={busy || invalid || !!problem}>

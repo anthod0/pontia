@@ -5,6 +5,7 @@ declare namespace App {
     sidePanel?: boolean;
     /** The device switcher carried the previous URL query and fragment into this entry. */
     deviceSwitch?: boolean;
+    mcpSignedIn?: boolean;
     mobileBack?: boolean;
     mobileLayer?: string;
   }
