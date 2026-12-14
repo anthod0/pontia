@@ -476,10 +476,18 @@ test("quotes one image from its menu, shows its thumbnail, and jumps back to it"
   expect(within(menu).getByRole("menuitem", { name: "Download" })).toBeInTheDocument();
   await fireEvent.click(within(menu).getByRole("menuitem", { name: /Quote image/ }));
   const pending = document.querySelector("[data-bot-pending-quote]")!;
-  expect(pending.querySelector("[data-quote-thumbnail]")).toHaveAttribute("src", "blob:chart");
-
   const jump = screen.getByRole("button", { name: /^Quote from Helper Bot: chart\.png/ });
-  expect(jump.querySelector("[data-quote-thumbnail]")).toBeInTheDocument();
+  for (const bar of [pending, jump]) {
+    const thumbnail = bar.querySelector("[data-quote-thumbnail]");
+    expect(thumbnail).toHaveAttribute("src", "blob:chart");
+    expect(thumbnail?.parentElement).toHaveClass(
+      "relative",
+      "size-5",
+      "shrink-0",
+      "overflow-hidden",
+    );
+    expect(thumbnail).toHaveClass("absolute", "size-full", "object-cover");
+  }
   await fireEvent.click(jump);
   // A mixed card is a list; the quoted row is ringed.
   await waitFor(() =>
