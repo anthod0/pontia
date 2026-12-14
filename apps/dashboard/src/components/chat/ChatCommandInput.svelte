@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createChatMentionExtension, type ChatMentionSuggestion } from '$lib/chatMentionExtension'
   import { canMention, type ChatMention } from '$lib/chatMention'
+  import ChatMentionIcon from '$lib/components/ChatMentionIcon.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
@@ -211,14 +212,17 @@
             aria-selected={index === selectedIndex}
             disabled={'disabledReason' in item && Boolean(item.disabledReason)}
             tabindex={-1}
-            class={`h-auto pointer-coarse:min-h-11 w-full justify-start gap-3 px-3 py-2 text-left ${index === selectedIndex ? 'bg-accent text-accent-foreground' : ''}`}
+            class={`h-auto pointer-coarse:min-h-11 w-full justify-start text-left ${mention
+              ? 'gap-2.5 px-2.5 py-1.5 aria-selected:bg-primary/10 aria-selected:text-primary aria-selected:hover:bg-primary/10'
+              : 'gap-3 px-3 py-2 aria-selected:bg-accent aria-selected:text-accent-foreground'}`}
             onmouseenter={() => (selectedIndex = index)}
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(item)}
           >
             {#if 'kind' in item}
+              <ChatMentionIcon mention={item} picker />
               <span class="truncate">@{item.name}</span>
-              <span class="ml-auto text-xs text-muted-foreground">{$t(item.kind === 'bot' ? 'bots.title' : 'botTopics.topics')}</span>
+              <span class="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{$t(item.kind === 'bot' ? 'bots.title' : 'botTopics.topics')}</span>
             {:else if 'id' in item}
               <span aria-hidden="true" class="text-muted-foreground">#</span>
               <span class="truncate">{item.title}</span>

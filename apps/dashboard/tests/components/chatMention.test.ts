@@ -1,6 +1,7 @@
 import { render } from "@testing-library/svelte";
 import { expect, test } from "vitest";
-import { readMention } from "../../src/lib/chatMention";
+import { avatarColors, avatarShapes } from "../../src/components/bots/avatar";
+import { chatMentionContext, readMention } from "../../src/lib/chatMention";
 import MessageResponse from "../../src/lib/components/ai-elements/message/message-response.svelte";
 
 test.each([
@@ -38,4 +39,21 @@ test("plain text keeps escaped, indented and fenced examples literal", () => {
   const { container } = render(MessageResponse, { content });
   expect(container.querySelectorAll("[data-mention]")).toHaveLength(1);
   expect(container.textContent).toBe(content.replace("[bot:real]", "@real"));
+});
+
+test.each([false, true])("matches mentions by kind and name with markdown=%s", (markdown) => {
+  const mentions = [
+    { kind: "topic", name: "Atlas", color: "orange" },
+    { kind: "bot", name: "Atlas", shape: "ghost", color: "green" },
+  ];
+  const { container } = render(MessageResponse, {
+    props: { content: "[bot:Atlas] [topic:Atlas] [bot:Missing] [topic:Missing]", markdown },
+    context: new Map([[chatMentionContext, () => mentions]]),
+  });
+  const [bot, topic, missingBot, missingTopic] = container.querySelectorAll("[data-mention]");
+  expect(bot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.ghost);
+  expect(bot.querySelector("path")?.getAttribute("fill")).toBe(avatarColors.green);
+  expect(topic.querySelector("[style]")).toHaveStyle({ backgroundColor: avatarColors.orange });
+  expect(missingBot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.classic);
+  expect(missingTopic.querySelector("svg")).toBeTruthy();
 });

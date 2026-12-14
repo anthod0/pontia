@@ -1,9 +1,14 @@
+import type { BotAvatarColor, BotAvatarShape } from "../api/types";
 import { Lexer } from "marked";
 
 export interface ChatMention {
   kind: "bot" | "topic";
   name: string;
+  shape?: BotAvatarShape;
+  color?: BotAvatarColor;
 }
+
+export const chatMentionContext = Symbol("chat-mentions");
 
 export function canMention(name: string) {
   return name.length > 0 && name === name.trim() && !/[[\]\r\n]/.test(name);

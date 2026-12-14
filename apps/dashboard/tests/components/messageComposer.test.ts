@@ -1,3 +1,4 @@
+import { avatarColors, avatarShapes } from "../../src/components/bots/avatar";
 import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -595,8 +596,8 @@ test("selects the exact topic when it arrives on a later page", async () => {
 });
 
 const mentions = [
-  { kind: "bot", name: "Reviewer" },
-  { kind: "topic", name: "Review notes" },
+  { kind: "bot", name: "Reviewer", shape: "ghost", color: "green" },
+  { kind: "topic", name: "Review notes", color: "orange" },
   { kind: "topic", name: "发布" },
 ] as const;
 
@@ -607,7 +608,10 @@ test("filters mentions after whitespace and inserts a topic without sending", as
   await userEvent.type(editor, "a@b ");
   expect(screen.queryByRole("listbox")).toBeNull();
   await userEvent.keyboard("@REV");
-  await screen.findByRole("option", { name: /@Reviewer/ });
+  const bot = await screen.findByRole("option", { name: /@Reviewer/ });
+  expect(bot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.ghost);
+  const topic = screen.getByRole("option", { name: /@Review notes/ });
+  expect(topic.querySelector("[style]")).toHaveStyle({ backgroundColor: avatarColors.orange });
   expect(screen.getAllByRole("option")).toHaveLength(2);
   await fireEvent.keyDown(editor, { key: "ArrowDown" });
   await fireEvent.keyDown(editor, { key: "Enter" });
