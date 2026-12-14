@@ -71,7 +71,7 @@
   const canReply = $derived(mobile && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
   let distance = $state(0)
   const ready = $derived(distance >= replyThreshold)
-  const offset = $derived(ready ? replyThreshold + Math.min(20, (distance - replyThreshold) * 0.2) : distance)
+  const offset = $derived(ready ? replyThreshold + Math.min(14, (distance - replyThreshold) * 0.2) : distance)
   function attachReply(node: HTMLElement) {
     return swipeReply(node, {
       move: value => distance = value,
@@ -154,8 +154,8 @@
 >
   {#if offset}
     <span aria-hidden="true"
-      class={['pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 grid size-9 place-items-center rounded-full', ready ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground']}
-      style:transform={`translateX(${offset - 8}px)`}
+      class={['pointer-events-none absolute right-0 top-1/2 motion-safe:transition-[color,scale]', ready ? 'scale-110 text-primary' : 'text-muted-foreground']}
+      style:translate={`${offset - 10}px -50%`}
       style:opacity={Math.min(1, distance / replyThreshold)}>
       <ArrowBendUpLeftIcon size={20} weight="bold" />
     </span>

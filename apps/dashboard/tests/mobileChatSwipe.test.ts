@@ -55,14 +55,15 @@ test("a message swipe vibrates at the threshold and replies only on release", ()
   vi.stubGlobal("navigator", { vibrate });
   touch("touchstart", 200);
   expect(touch("touchmove", 192)).toBe(false);
-  expect(touch("touchmove", 141)).toBe(true);
-  expect(move).toHaveBeenCalledWith(59);
+  expect(touch("touchmove", 159)).toBe(true);
+  expect(move).toHaveBeenCalledWith(41);
   expect(vibrate).not.toHaveBeenCalled();
-  touch("touchmove", 140);
+  touch("touchmove", 158);
+  expect(vibrate).toHaveBeenCalledOnce();
   touch("touchmove", 115);
   expect(vibrate).toHaveBeenCalledOnce();
   expect(reply).not.toHaveBeenCalled();
-  touch("touchend", 115);
+  touch("touchend", 158);
   expect(move).toHaveBeenLastCalledWith(0);
   expect(reply).toHaveBeenCalledOnce();
   expect(back).not.toHaveBeenCalled();
@@ -70,7 +71,7 @@ test("a message swipe vibrates at the threshold and replies only on release", ()
 
 test("short, reversed and cancelled swipes spring back without replying", () => {
   const { touch, swipe, reply, move } = setup();
-  swipe(200, 141, 20);
+  swipe(200, 159, 20);
   expect(move).toHaveBeenLastCalledWith(0);
   for (const end of ["touchend", "touchcancel"]) {
     touch("touchstart", 200);

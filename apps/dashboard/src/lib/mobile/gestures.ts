@@ -70,7 +70,7 @@ function blocked() {
   );
 }
 
-export const replyThreshold = 60;
+export const replyThreshold = 42;
 type SwipeReply = { move: (distance: number) => void; reply: () => void };
 const replies = new WeakMap<Element, SwipeReply>();
 

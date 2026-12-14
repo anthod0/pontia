@@ -68,9 +68,13 @@ test("swiping a message left quotes it and focuses the composer", async () => {
   const row = text.closest<HTMLElement>("[data-swipe-reply]")!;
   const point = (clientX: number) => ({ clientX, clientY: 100 });
   await fireEvent.touchStart(text, { touches: [point(200)] });
-  await fireEvent.touchMove(text, { touches: [point(90)] });
-  expect(row.style.translate).toBe("-70px 0");
-  await fireEvent.touchEnd(text, { changedTouches: [point(90)] });
+  await fireEvent.touchMove(text, { touches: [point(158)] });
+  expect(row.style.translate).toBe("-42px 0");
+  await fireEvent.touchMove(text, { touches: [point(108)] });
+  expect(row.style.translate).toBe("-52px 0");
+  await fireEvent.touchMove(text, { touches: [point(50)] });
+  expect(row.style.translate).toBe("-56px 0");
+  await fireEvent.touchEnd(text, { changedTouches: [point(50)] });
   expect(row.style.translate).toBe("");
   expect(await screen.findByRole("button", { name: /^Remove quote/ })).toBeVisible();
   await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
