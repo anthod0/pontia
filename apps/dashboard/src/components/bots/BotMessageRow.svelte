@@ -18,7 +18,9 @@
   import BotQuoteBlock from './BotQuoteBlock.svelte'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import MessageTime from '$lib/components/MessageTime.svelte'
-  import { parseUserInput } from '$lib/botQuote'
+  import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
+  import { replyThreshold, swipeReply } from '$lib/mobile/gestures'
+  import { entryQuote, parseUserInput } from '$lib/botQuote'
   import { splitAttachments } from '$lib/attachmentBlocks'
   import { openBotView } from '../../features/bots/topicRoute'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
@@ -66,6 +68,16 @@
   const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
+  const canReply = $derived(mobile && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
+  let distance = $state(0)
+  const ready = $derived(distance >= replyThreshold)
+  const offset = $derived(ready ? replyThreshold + Math.min(20, (distance - replyThreshold) * 0.2) : distance)
+  function attachReply(node: HTMLElement) {
+    return swipeReply(node, {
+      move: value => distance = value,
+      reply: () => void chat.addQuote(entryQuote(entry)!),
+    })
+  }
 </script>
 
 <!-- A long press on touch selects text, so touch rows always show this button.
@@ -135,9 +147,19 @@
 {/snippet}
 
 <div
-  class={['flex gap-1', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']}
+  {@attach canReply ? attachReply : undefined}
+  style:translate={offset ? `-${offset}px 0` : undefined}
+  class={['flex gap-1', canReply && 'relative', canReply && !offset && 'motion-safe:transition-transform', entry.kind === 'user_input' ? 'justify-end' : 'justify-start']}
   aria-busy={pending || timeline.isPending(entry.id)}
 >
+  {#if offset}
+    <span aria-hidden="true"
+      class={['pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 grid size-9 place-items-center rounded-full', ready ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground']}
+      style:transform={`translateX(${offset - 8}px)`}
+      style:opacity={Math.min(1, distance / replyThreshold)}>
+      <ArrowBendUpLeftIcon size={20} weight="bold" />
+    </span>
+  {/if}
   {#if !mobile && entry.kind === 'user_input'}{@render menuButton(
       entry.id,
     )}{#if entry.todo?.state === 'open'}{@render todoButton()}{/if}{/if}

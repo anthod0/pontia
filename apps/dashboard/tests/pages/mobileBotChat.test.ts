@@ -1,4 +1,5 @@
 import "../shallowRouting";
+import { chatSwipe } from "../../src/lib/mobile/gestures";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { DeviceOfflineError } from "../../src/modes/public/apiAccess";
 import { toast } from "svelte-sonner";
@@ -59,6 +60,21 @@ function openChat(botId = "review", page = data) {
   vi.spyOn(testDevice.access, "uploadStorageScope").mockResolvedValue("mobile-draft");
   return render(MobileBotChatHarness, { botId });
 }
+
+test("swiping a message left quotes it and focuses the composer", async () => {
+  const { container } = openChat();
+  onTestFinished(chatSwipe(container, vi.fn()));
+  const text = await screen.findByText(message.content);
+  const row = text.closest<HTMLElement>("[data-swipe-reply]")!;
+  const point = (clientX: number) => ({ clientX, clientY: 100 });
+  await fireEvent.touchStart(text, { touches: [point(200)] });
+  await fireEvent.touchMove(text, { touches: [point(90)] });
+  expect(row.style.translate).toBe("-70px 0");
+  await fireEvent.touchEnd(text, { changedTouches: [point(90)] });
+  expect(row.style.translate).toBe("");
+  expect(await screen.findByRole("button", { name: /^Remove quote/ })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+});
 
 test("offers a refresh retry only while the mobile chat has no conversation to show", async () => {
   const notify = vi.spyOn(toast, "error").mockReturnValue("refresh");

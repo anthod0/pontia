@@ -31,11 +31,12 @@
   const stack = provideMobileStack()
   const sessionDetail = $derived(device?.sessions.sessionDetail ?? readable(null))
   const sessionTitle = $derived($sessionDetail && $sessionDetail.session.session_id === page.params.sessionId ? sessionChatTitle($sessionDetail.session,$t) : undefined)
-  const { title: heading, action, chatMenu } = provideMobileHeader(() => switchOpen = true)
+  const { title: heading, action } = provideMobileHeader(() => switchOpen = true)
   let scroller: HTMLElement
   let scrolled = $state(false)
   let switchOpen = $state(false)
   const path = $derived(dashboardRelativePath(page.url.pathname))
+  const chat = $derived(!!page.params.botId || !!page.params.sessionId)
   const newChat = $derived(path === '/chat' || path === '/new')
   const tab = $derived(tabs.find(tab => tab.path === path))
   const hasTabs = $derived(!!tab && !$keyboardOpen && !stack.layers.length)
@@ -46,8 +47,8 @@
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
-    if ($chatMenu && !newChat && !$keyboardOpen && !stack.layers.length && !switchOpen) {
-      return chatSwipe(scroller, back, $chatMenu)
+    if (chat && !stack.layers.length && !switchOpen) {
+      return chatSwipe(scroller, $keyboardOpen ? undefined : back)
     }
   })
   afterNavigate(() => {
@@ -72,7 +73,7 @@
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
-  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!$chatMenu && !tab && !newChat && !stack.layers.length ? back : undefined}>
+  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
         modal={newChat}

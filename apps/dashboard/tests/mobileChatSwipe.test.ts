@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { chatSwipe } from "../src/lib/mobile/gestures";
+import { chatSwipe, swipeReply } from "../src/lib/mobile/gestures";
 
-function setup() {
+function setup(message = true) {
   vi.stubGlobal("innerWidth", 400);
   const page = document.createElement("main");
   const target = document.createElement("div");
@@ -9,10 +9,13 @@ function setup() {
   page.append(target);
   document.body.append(page);
   const back = vi.fn();
-  const more = vi.fn();
-  const destroy = chatSwipe(page, back, more);
+  const reply = vi.fn();
+  const move = vi.fn();
+  const detach = message ? swipeReply(target, { reply, move }) : undefined;
+  const destroy = chatSwipe(page, back);
   onTestFinished(() => {
     destroy();
+    detach?.();
     document.getSelection()?.removeAllRanges();
     page.remove();
     vi.unstubAllGlobals();
@@ -35,17 +38,55 @@ function setup() {
     touch("touchend", to, 0, duration);
     return claimed;
   }
-  return { target, touch, swipe, back, more };
+  return { target, touch, swipe, back, reply, move };
 }
 
-test("a central swipe opens More to the left and goes back to the right", () => {
-  const { swipe, back, more } = setup();
-  swipe(200, 60);
-  expect(more).toHaveBeenCalledOnce();
+test("a page swipe ignores left and goes back to the right", () => {
+  const { swipe, back } = setup(false);
+  expect(swipe(200, 60)).toBe(false);
   expect(back).not.toHaveBeenCalled();
   swipe(200, 340);
   expect(back).toHaveBeenCalledOnce();
-  expect(more).toHaveBeenCalledOnce();
+});
+
+test("a message swipe vibrates at the threshold and replies only on release", () => {
+  const { touch, reply, move, back } = setup();
+  const vibrate = vi.fn();
+  vi.stubGlobal("navigator", { vibrate });
+  touch("touchstart", 200);
+  expect(touch("touchmove", 192)).toBe(false);
+  expect(touch("touchmove", 141)).toBe(true);
+  expect(move).toHaveBeenCalledWith(59);
+  expect(vibrate).not.toHaveBeenCalled();
+  touch("touchmove", 140);
+  touch("touchmove", 115);
+  expect(vibrate).toHaveBeenCalledOnce();
+  expect(reply).not.toHaveBeenCalled();
+  touch("touchend", 115);
+  expect(move).toHaveBeenLastCalledWith(0);
+  expect(reply).toHaveBeenCalledOnce();
+  expect(back).not.toHaveBeenCalled();
+});
+
+test("short, reversed and cancelled swipes spring back without replying", () => {
+  const { touch, swipe, reply, move } = setup();
+  swipe(200, 141, 20);
+  expect(move).toHaveBeenLastCalledWith(0);
+  for (const end of ["touchend", "touchcancel"]) {
+    touch("touchstart", 200);
+    touch("touchmove", 110);
+    touch(end, end === "touchend" ? 160 : 110);
+    expect(move).toHaveBeenLastCalledWith(0);
+  }
+  expect(reply).not.toHaveBeenCalled();
+});
+
+test("a long press leaves text selection alone", () => {
+  const { touch, reply } = setup();
+  touch("touchstart", 200);
+  expect(touch("touchmove", 120, 0, 500)).toBe(false);
+  touch("touchend", 120);
+  expect(reply).not.toHaveBeenCalled();
 });
 
 test("short swipes require a fast flick and taps cannot trigger navigation", () => {
@@ -58,13 +99,13 @@ test("short swipes require a fast flick and taps cannot trigger navigation", () 
 });
 
 test("locks the horizontal direction after initial jitter and cancels a reversal", () => {
-  const { touch, more, back } = setup();
+  const { touch, reply, back } = setup();
   touch("touchstart", 200);
-  expect(touch("touchmove", 200, 9)).toBe(false);
+  expect(touch("touchmove", 200, 8)).toBe(false);
   expect(touch("touchmove", 188, 8)).toBe(true);
   touch("touchend", 350);
   expect(back).not.toHaveBeenCalled();
-  expect(more).not.toHaveBeenCalled();
+  expect(reply).not.toHaveBeenCalled();
 });
 
 test("vertical and diagonal starts stay with the scroll view", () => {
@@ -77,15 +118,15 @@ test("vertical and diagonal starts stay with the scroll view", () => {
 });
 
 test("leaves both 40px system gesture zones free", () => {
-  const { swipe, more, back } = setup();
+  const { swipe, reply, back } = setup();
   expect(swipe(39, 260)).toBe(false);
   expect(swipe(361, 120)).toBe(false);
   expect(back).not.toHaveBeenCalled();
-  expect(more).not.toHaveBeenCalled();
+  expect(reply).not.toHaveBeenCalled();
   swipe(40, 260);
   swipe(360, 120);
   expect(back).toHaveBeenCalledOnce();
-  expect(more).toHaveBeenCalledOnce();
+  expect(reply).toHaveBeenCalledOnce();
 });
 
 test.each([
@@ -95,13 +136,13 @@ test.each([
   ["div", { class: "bot-chat-dock" }],
   ["div", { "data-shared-files": "" }],
 ] as const)("leaves touches inside %s %j alone", (tag, attributes) => {
-  const { target, swipe, more } = setup();
+  const { target, swipe, reply } = setup();
   const parent = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) parent.setAttribute(name, value);
   target.replaceWith(parent);
   parent.append(target);
   expect(swipe(200, 50)).toBe(false);
-  expect(more).not.toHaveBeenCalled();
+  expect(reply).not.toHaveBeenCalled();
 });
 
 test("does not claim a horizontal scroller even at its boundary", () => {
@@ -109,6 +150,7 @@ test("does not claim a horizontal scroller even at its boundary", () => {
   target.style.overflowX = "auto";
   Object.defineProperty(target, "scrollWidth", { value: 500 });
   expect(swipe(200, 350)).toBe(false);
+  expect(swipe(200, 80)).toBe(false);
   expect(back).not.toHaveBeenCalled();
 });
 
@@ -116,11 +158,13 @@ test("a selection or dialog blocks navigation, including a dialog opened mid-swi
   const { target, swipe, touch, back } = setup();
   document.getSelection()!.selectAllChildren(target);
   expect(swipe(200, 350)).toBe(false);
+  expect(swipe(200, 80)).toBe(false);
   document.getSelection()!.removeAllRanges();
   touch("touchstart", 200);
   touch("touchmove", 350);
   target.role = "dialog";
   touch("touchend", 350);
   expect(swipe(200, 350)).toBe(false);
+  expect(swipe(200, 80)).toBe(false);
   expect(back).not.toHaveBeenCalled();
 });

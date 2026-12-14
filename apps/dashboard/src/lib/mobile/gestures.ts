@@ -1,3 +1,5 @@
+import { tapFeedback } from "./haptic";
+
 export const backEdge = 24;
 
 export function edgeSwipeBack(node: HTMLElement, back?: () => void) {
@@ -68,13 +70,33 @@ function blocked() {
   );
 }
 
-export function chatSwipe(node: HTMLElement, back: () => void, more: () => void) {
+export const replyThreshold = 60;
+type SwipeReply = { move: (distance: number) => void; reply: () => void };
+const replies = new WeakMap<Element, SwipeReply>();
+
+export function swipeReply(node: HTMLElement, actions: SwipeReply) {
+  node.dataset.swipeReply = "";
+  replies.set(node, actions);
+  return () => {
+    delete node.dataset.swipeReply;
+    replies.delete(node);
+  };
+}
+
+export function chatSwipe(node: HTMLElement, back?: () => void) {
+  let row: Element | null = null;
+  let reply: SwipeReply | undefined;
+  let ready = false;
   let start: Touch | undefined;
   let startedAt = 0;
   let direction = 0;
 
   function reset() {
     start = undefined;
+    if (direction < 0) reply?.move(0);
+    row = null;
+    reply = undefined;
+    ready = false;
     direction = 0;
     node.style.removeProperty("translate");
   }
@@ -85,6 +107,8 @@ export function chatSwipe(node: HTMLElement, back: () => void, more: () => void)
     const touch = event.touches[0];
     if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40 || blocked()) return;
     if (!(event.target instanceof Element) || reservedTarget(event.target, node)) return;
+    row = event.target.closest("[data-swipe-reply]");
+    reply = row ? replies.get(row) : undefined;
     start = touch;
     startedAt = event.timeStamp;
   }
@@ -96,22 +120,36 @@ export function chatSwipe(node: HTMLElement, back: () => void, more: () => void)
     const dx = touch.clientX - start.clientX;
     if (!direction) {
       const dy = touch.clientY - start.clientY;
-      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.hypot(dx, dy) <= 8) return;
       if (Math.abs(dx) < 1.5 * Math.abs(dy)) return reset();
+      if (dx > 0 && !back) return reset();
+      if (dx < 0 && (!reply || event.timeStamp - startedAt >= 450)) return reset();
       direction = Math.sign(dx);
     }
     event.preventDefault();
-    node.style.translate = direction * Math.max(0, direction * dx) * 0.35 + "px 0";
+    if (direction < 0) {
+      const distance = Math.max(0, -dx);
+      if (!ready && distance >= replyThreshold) tapFeedback();
+      ready = distance >= replyThreshold;
+      reply?.move(distance);
+    } else {
+      node.style.translate = Math.max(0, dx) * 0.35 + "px 0";
+    }
   }
 
   function up(event: TouchEvent) {
     if (!start) return;
     const distance = direction * (event.changedTouches[0].clientX - start.clientX);
-    const action = direction > 0 ? back : more;
-    const flick = distance >= 48 && distance >= (event.timeStamp - startedAt) * 0.6;
+
+    let action;
+    if (direction > 0) {
+      const flick = distance >= 48 && distance >= (event.timeStamp - startedAt) * 0.6;
+      if (distance >= window.innerWidth * 0.35 || flick) action = back;
+    } else if (distance >= replyThreshold && row && replies.get(row) === reply) {
+      action = reply?.reply;
+    }
     reset();
-    if (!event.touches.length && (distance >= window.innerWidth * 0.35 || flick) && !blocked())
-      action();
+    if (!event.touches.length && !blocked()) action?.();
   }
 
   node.addEventListener("touchstart", down, { passive: true });

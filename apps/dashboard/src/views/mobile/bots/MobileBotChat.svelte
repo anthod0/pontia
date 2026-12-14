@@ -68,7 +68,7 @@
   const host = useDashboardHost()
   const online = $derived(host.activeDevice?.state === 'online')
   const stack = useMobileStack()!
-  const { title: heading, action, chatMenu } = useMobileHeader()
+  const { title: heading, action } = useMobileHeader()
   const recent = createRecentFiles(
     device.id,
     untrack(() => chat.botId),
@@ -160,11 +160,9 @@
     }
   }
   onMount(() => {
-    chatMenu.set(openMenu)
     heading.set(title)
     action.set(headerActions)
     return () => {
-      chatMenu.set(null)
       heading.set(null)
       action.set(null)
     }

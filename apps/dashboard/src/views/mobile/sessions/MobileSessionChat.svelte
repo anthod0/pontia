@@ -19,7 +19,7 @@
   import MobileSessionMetaStrip from './MobileSessionMetaStrip.svelte'
   import SessionInteractions from '../../../components/chat/SessionInteractions.svelte'
   let { chat }: { chat: SessionChatController } = $props()
-  const { title: heading, action, chatMenu } = useMobileHeader()
+  const { title: heading, action } = useMobileHeader()
   const session = $derived(chat.selectedSession),
     draft = $derived(chat.chatDraft)
   let menu = $state<MobileSessionActionSheet>(),
@@ -31,11 +31,9 @@
     if (session) menuOpen = true
   }
   onMount(() => {
-    chatMenu.set(openMenu)
     heading.set(title)
     action.set(more)
     return () => {
-      chatMenu.set(null)
       heading.set(null)
       action.set(null)
     }
