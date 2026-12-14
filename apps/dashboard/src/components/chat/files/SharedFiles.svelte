@@ -23,11 +23,12 @@
    * The files of one attachments block as a single card: one file keeps the single-file bubble, files
    * that can all be previewed as images become a mosaic, and anything else a list.
    */
-  let { itemActions, paths, sessionId, highlighted = null, itemProps = () => ({}) }: {
+  let { itemActions, paths, sessionId, onquote, highlighted = null, itemProps = () => ({}) }: {
     itemActions?: Snippet<[FileActionLook]>
     /** Absolute paths, in order and without duplicates. */
     paths: string[]
     sessionId: string
+    onquote?: (path: string) => void
     /** Path to mark, such as a quote's jump target; a hidden file is revealed first. */
     highlighted?: string | null
     /** Attributes for the element that stands for each file, such as quote targets. */
@@ -118,5 +119,5 @@
   </div>
 {/if}
 {#if viewerFiles.length}
-  <SharedImageViewer {sessionId} files={viewerFiles} bind:open={viewerOpen} bind:index={viewerIndex} />
+  <SharedImageViewer {sessionId} {onquote} files={viewerFiles} bind:open={viewerOpen} bind:index={viewerIndex} />
 {/if}

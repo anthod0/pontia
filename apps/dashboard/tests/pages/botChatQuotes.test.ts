@@ -458,6 +458,72 @@ test("opens the message menu from the keyboard and quotes with R", async () => {
   );
 });
 
+async function openImageGallery(archived = false) {
+  vi.stubGlobal("IntersectionObserver", VisibleObserver);
+  mockFileInfo();
+  vi.spyOn(testDevice.previews, "imageUrl").mockImplementation(async (_, path) => `blob:${path}`);
+  const gallery = attached(2, "first.png", "second.png");
+  serve([gallery]);
+  if (archived) {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: { ...renewalTopic, status: "archived" },
+      root_message: reply,
+      entries: [gallery],
+      next_before: null,
+    });
+  }
+  render(BotChatPage, { botId: bot.bot_id });
+  const enlarge = await screen.findByRole("button", { name: "Enlarge first.png" });
+  if (!archived) await typeReply("Keep this");
+  await fireEvent.click(enlarge);
+  vi.unstubAllGlobals();
+  return within(await screen.findByRole("dialog"));
+}
+
+test("the lightbox quotes the current image and restores focus with the draft intact", async () => {
+  const send = sent();
+  const viewer = await openImageGallery();
+  await fireEvent.click(viewer.getByRole("button", { name: "Next image" }));
+  const image = viewer.getByAltText("second.png") as HTMLImageElement;
+  expect(viewer.queryByRole("button", { name: "Quote image" })).toBeNull();
+  image.decode = vi.fn().mockResolvedValue(undefined);
+  await fireEvent.load(image);
+  await fireEvent.click(await viewer.findByRole("button", { name: "Quote image" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+  expect(screen.getByRole("textbox")).toHaveTextContent("Keep this");
+  expect(screen.getByRole("button", { name: /^Remove quote/ })).toBeInTheDocument();
+  expect(send).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      bot.bot_id,
+      `<user_quote message_id="${id(2)}" speaker="Bot" path="/work/second.png">second.png</user_quote>\nKeep this`,
+    ),
+  );
+});
+
+test("an archived topic hides the lightbox quote action", async () => {
+  const viewer = await openImageGallery(true);
+  const image = viewer.getByAltText("first.png") as HTMLImageElement;
+  image.decode = vi.fn().mockResolvedValue(undefined);
+  await fireEvent.load(image);
+  await waitFor(() => expect(image).not.toHaveClass("pcl__img--pending"));
+  expect(viewer.queryByRole("button", { name: "Quote image" })).toBeNull();
+});
+
+test("the lightbox hides the quote action when the next image fails", async () => {
+  const viewer = await openImageGallery();
+  const image = viewer.getByAltText("first.png") as HTMLImageElement;
+  image.decode = vi.fn().mockResolvedValue(undefined);
+  await fireEvent.load(image);
+  await viewer.findByRole("button", { name: "Quote image" });
+  await fireEvent.click(viewer.getByRole("button", { name: "Next image" }));
+  await fireEvent.error(viewer.getByAltText("second.png"));
+  expect(viewer.queryByRole("button", { name: "Quote image" })).toBeNull();
+});
+
 test("quotes one image from its menu, shows its thumbnail, and jumps back to it", async () => {
   vi.stubGlobal("IntersectionObserver", VisibleObserver);
   mockFileInfo();

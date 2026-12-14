@@ -68,7 +68,12 @@
   const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
-  const canReply = $derived(mobile && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
+  const quotable = $derived(!local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
+  const canReply = $derived(mobile && quotable)
+  function quoteImage(path: string) {
+    const quote = entryQuote(entry, null, path)
+    if (quote) void chat.addQuote(quote)
+  }
   let distance = $state(0)
   const ready = $derived(distance >= replyThreshold)
   const offset = $derived(ready ? replyThreshold + Math.min(14, (distance - replyThreshold) * 0.2) : distance)
@@ -196,6 +201,7 @@
         {:else if fileSession}
           <SharedFiles
             paths={part.paths}
+            onquote={quotable ? quoteImage : undefined}
             sessionId={fileSession}
             highlighted={chat.highlighted === entry.id ? chat.highlightedPath : null}
             itemProps={(file) => ({ ...quotableProps, 'data-bot-file-path': file.path })}

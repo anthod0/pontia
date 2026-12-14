@@ -182,6 +182,11 @@ test("opens the viewer within the card, skipping images that are gone", async ()
   render(SharedFilesHarness, { paths: work("a.png", "gone.png", "c.png") });
   await fireEvent.click(await screen.findByRole("button", { name: "Enlarge c.png" }));
   const viewer = await screen.findByRole("dialog");
+  const image = within(viewer).getByAltText("c.png") as HTMLImageElement;
+  image.decode = vi.fn().mockResolvedValue(undefined);
+  await fireEvent.load(image);
+  await waitFor(() => expect(image).not.toHaveClass("pcl__img--pending"));
+  expect(within(viewer).queryByRole("button", { name: "Quote image" })).toBeNull();
   expect(within(viewer).getByRole("heading", { name: "c.png", hidden: true })).toBeInTheDocument();
   await fireEvent.click(within(viewer).getByRole("button", { name: "Previous image" }));
   expect(within(viewer).getByRole("heading", { name: "a.png", hidden: true })).toBeInTheDocument();

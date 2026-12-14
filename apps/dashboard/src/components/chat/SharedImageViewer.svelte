@@ -5,11 +5,14 @@
   import { useDeviceRuntime } from '../../device/context'
   import { ApiError, isAbortError } from '../../api/errors'
   import type { AttachedFile } from '../../api/types'
+  import { ToolbarButton } from 'picola/svelte'
+  import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import ImageLightbox from './ImageLightbox.svelte'
 
   /** Pages through `files`, which must all pass `canPreviewImage`, loading the active image and its neighbours. */
-  let { sessionId, files, open = $bindable(false), index = $bindable(0) }: {
+  let { sessionId, files, onquote, open = $bindable(false), index = $bindable(0) }: {
     sessionId: string
+    onquote?: (path: string) => void
     files: AttachedFile[]
     open?: boolean
     index?: number
@@ -48,6 +51,14 @@
 
 {#if active}
   <ImageLightbox bind:open bind:index {images} label={$t('files.sharedImage')}>
+    {#snippet actions(closeWith)}
+      {#if onquote}
+        {@const quote = onquote.bind(null, active.path)}
+        <ToolbarButton label={$t('bots.quoteImage')} class="pcl__button w-auto! grid-flow-col items-center gap-1.5 rounded-full! px-3! text-sm font-medium" onclick={() => closeWith(quote)}>
+          <ArrowBendUpLeftIcon class="size-4" />{$t('bots.quoteImage')}
+        </ToolbarButton>
+      {/if}
+    {/snippet}
     {#if errors[active.path]}
       {#if !errors[active.path].retryable}
         <p role="alert" class="max-w-md break-words">{errors[active.path].message}</p>
