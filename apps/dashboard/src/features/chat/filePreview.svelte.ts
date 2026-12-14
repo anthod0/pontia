@@ -1,3 +1,4 @@
+import type { DirectoryListing } from "../../api/sessionFiles";
 import { onDestroy, tick } from "svelte";
 import { fromStore } from "svelte/store";
 import { translate } from "$lib/i18n";
@@ -12,7 +13,14 @@ import {
 } from "../../components/chat/filePreviewContext";
 import { toast } from "svelte-sonner";
 /** One file in the panel's navigation history, with the reading position to restore on return. */
-type HistoryEntry = { path: string; anchor: string | null; view: string; scrollTop: number };
+type HistoryEntry = Pick<FilePreviewTarget, "path" | "anchor" | "inspection" | "parents"> & {
+  view: string;
+  scrollTop: number;
+};
+
+function historyEntry({ path, anchor, inspection, parents }: FilePreviewTarget): HistoryEntry {
+  return { path, anchor, inspection, parents, view: "preview", scrollTop: 0 };
+}
 type PreviewFailure =
   | { kind: "missing" | "tooLarge" | "notText" }
   | { kind: "failed"; message: string };
@@ -24,12 +32,16 @@ export function createFilePreview(
 ) {
   const tasks = fromStore(downloads);
   // The panel is recreated for each target opened from outside, so history starts from the initial target.
-  let history = $state<HistoryEntry[]>([
-    { path: target.path, anchor: target.anchor ?? null, view: "preview", scrollTop: 0 },
-  ]);
+  let history = $state.raw<HistoryEntry[]>([historyEntry(target)]);
   const current = $derived(history[history.length - 1]);
   const path = $derived(current.path);
-  const name = $derived(path.slice(path.lastIndexOf("/") + 1));
+  const name = $derived(path.slice(path.lastIndexOf("/") + 1) || "/");
+  // A remounted desktop panel starts a new history at the visible path.
+  const breadcrumbs = $derived.by(() => {
+    const trail = [...(current.parents ?? []), path];
+    return openFile ? trail : trail.slice(-history.length);
+  });
+  let directory = $state.raw<DirectoryListing | null>(null);
   const language = $derived(textFileLanguage(path));
   const htmlPreview = $derived(language === "html" && name.includes("."));
   const delimiter = $derived(/\.csv$/i.test(name) ? "," : /\.tsv$/i.test(name) ? "\t" : null);
@@ -65,8 +77,11 @@ export function createFilePreview(
         openFile(next);
         return;
       }
-      history[history.length - 1] = { ...current, view, scrollTop: scroller()?.scrollTop ?? 0 };
-      history.push({ path: next.path, anchor: next.anchor ?? null, view: "preview", scrollTop: 0 });
+      history = [
+        ...history.slice(0, -1),
+        { ...current, view, scrollTop: scroller()?.scrollTop ?? 0 },
+        historyEntry(next),
+      ];
       onselect?.(next);
     },
   });
@@ -75,24 +90,32 @@ export function createFilePreview(
     const { device, sessionId } = target;
     const entry = current;
     const controller = new AbortController();
+    directory = null;
     text = null;
     failure = null;
     copied = false;
     view = entry.anchor ? "preview" : entry.view;
-    void device.fileApi
-      .pathFileContent(sessionId, entry.path, controller.signal)
-      .then(readTextPreview)
-      .then(async (content) => {
+    async function load() {
+      const inspection =
+        entry.inspection ??
+        (await device.fileApi.inspectPath(sessionId, entry.path, controller.signal));
+      if (controller.signal.aborted) return;
+      if (inspection.kind === "directory") directory = inspection;
+      else {
+        const content = await device.fileApi
+          .pathFileContent(sessionId, entry.path, controller.signal)
+          .then(readTextPreview);
         if (controller.signal.aborted) return;
         text = content;
-        await tick();
-        if (controller.signal.aborted) return;
-        if (entry.anchor) await scrollToAnchor(entry.anchor);
-        else if (entry.scrollTop) scroller()?.scrollTo({ top: entry.scrollTop });
-      })
-      .catch((cause) => {
-        if (!controller.signal.aborted) failure = previewFailure(cause);
-      });
+      }
+      await tick();
+      if (controller.signal.aborted) return;
+      if (entry.anchor) await scrollToAnchor(entry.anchor);
+      else if (entry.scrollTop) scroller()?.scrollTo({ top: entry.scrollTop });
+    }
+    void load().catch((cause) => {
+      if (!controller.signal.aborted) failure = previewFailure(cause);
+    });
     return () => controller.abort();
   });
 
@@ -112,16 +135,27 @@ export function createFilePreview(
     heading?.scrollIntoView({ block: "start" });
   }
 
-  function back() {
-    history.pop();
-    onselect?.({ ...target, path, anchor: current.anchor });
+  function goBack(steps: number) {
+    if (openFile) {
+      window.history.go(-steps);
+      return;
+    }
+    history = history.slice(0, -steps);
+    onselect?.({ device: target.device, sessionId: target.sessionId, ...current });
   }
 
   function refresh() {
     const content = scroller();
-    history[history.length - 1] = content
-      ? { path, anchor: null, view, scrollTop: content.scrollTop }
-      : { ...current };
+    history = [
+      ...history.slice(0, -1),
+      {
+        ...current,
+        inspection: current.inspection?.kind === "file" ? current.inspection : undefined,
+        anchor: null,
+        view,
+        scrollTop: content?.scrollTop ?? 0,
+      },
+    ];
   }
 
   async function copy() {
@@ -148,7 +182,17 @@ export function createFilePreview(
     refresh,
     copy,
     download,
-    back,
+    back: () => goBack(1),
+    goBack,
+    get directory() {
+      return directory;
+    },
+    get breadcrumbs() {
+      return breadcrumbs;
+    },
+    get showActions() {
+      return text !== null || current.inspection?.kind === "file";
+    },
     get canGoBack() {
       return history.length > 1;
     },

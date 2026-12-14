@@ -421,6 +421,10 @@ pub fn core_router(state: AppState) -> Router {
             get(api::markdown_image),
         )
         .route(
+            "/api/v1/sessions/{session_id}/files/inspect",
+            get(api::inspect_path),
+        )
+        .route(
             "/api/v1/sessions/{session_id}/files/content",
             get(api::path_file_content),
         )

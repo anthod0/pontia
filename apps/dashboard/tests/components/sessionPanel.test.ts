@@ -128,6 +128,11 @@ const workspace: WorkspaceView = {
 let wide = true;
 
 beforeEach(() => {
+  vi.spyOn(testDevice.fileApi, "inspectPath").mockResolvedValue({
+    kind: "file",
+    media_type: "application/octet-stream",
+    binary: false,
+  });
   localStorage.clear();
   testDevice.recentPreviews.current = [];
   wide = true;

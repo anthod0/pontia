@@ -123,7 +123,7 @@
     remember(target)
     file = target
     panel.tab = 'files'
-    const id = stack.open({ title: target.path, content: preview, dismiss: () => panel.closeFile() })
+    const id = stack.open({ title: target.inspection?.kind === 'directory' ? $t('files.folderPreview') : target.path, content: preview, dismiss: () => panel.closeFile() })
     if (!stack.layers.some((l) => l.id === activeLayer)) activeLayer = id
   }
   function openPanel(tab: string, params: URLSearchParams) {
@@ -139,7 +139,7 @@
 </script>
 {#if !fromList}<MobilePanelEntry open={openPanel} botId={session.ownership?.bot_id} />{/if}
 
-{#snippet preview()}{#if file}<MobileFilePreviewScreen target={file} {remember} />{/if}{/snippet}
+{#snippet preview()}{#if file}<MobileFilePreviewScreen target={file} {remember} restore={target => panel.file.entry = target} />{/if}{/snippet}
 {#snippet files()}<MobileSessionFilesScreen
     {recent}
     sessionId={session.session_id}

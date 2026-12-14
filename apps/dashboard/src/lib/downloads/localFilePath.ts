@@ -26,11 +26,14 @@ export function resolveLocalFileLink(
   const fragment = hashIndex < 0 ? "" : href.slice(hashIndex + 1);
   if (SCHEME.test(target) || target.startsWith("//") || target.startsWith("?")) return null;
   if (!target.startsWith("/") && !base) return null;
+  if (!target && base?.endsWith("/")) return null;
   try {
     const url = new URL(target, base ? fileUrl(base) : "file:///");
-    if (url.pathname.endsWith("/")) return null;
+    const path = decodeURIComponent(url.pathname);
+    if (url.host || path.startsWith("//") || path.includes("\\") || path.includes("\0"))
+      return null;
     const anchor = fragment && !LINE_FRAGMENT.test(fragment) ? decodeURIComponent(fragment) : null;
-    return { path: decodeURIComponent(url.pathname), anchor };
+    return { path: path.replace(/\/+$/, "") || "/", anchor };
   } catch {
     return null;
   }

@@ -1,3 +1,4 @@
+import { testDevice } from "../deviceFixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import FilePreviewHarness from "./FilePreviewHarness.svelte";
@@ -9,6 +10,11 @@ let saved: { name: string; blob: Blob }[];
 let blob: Blob;
 
 beforeEach(() => {
+  vi.spyOn(testDevice.fileApi, "inspectPath").mockResolvedValue({
+    kind: "file",
+    media_type: "application/octet-stream",
+    binary: false,
+  });
   saved = [];
   token.set("preview-test-token");
   vi.spyOn(URL, "createObjectURL").mockImplementation((value) => {
@@ -324,4 +330,69 @@ test.each([
   await fireEvent.click(link);
   await within(screen.getByRole("complementary")).findByText("preview content");
   expect(requestedPath(fetch.mock.calls[0])).toBe(`/repo/${name}`);
+});
+
+test("inspects a dotted directory, navigates within its root, refreshes and opens its files", async () => {
+  vi.mocked(testDevice.fileApi.inspectPath).mockRestore();
+  const root = "/tmp/reports.png";
+  const entries = [
+    { name: "archive.zip", kind: "directory" },
+    { name: "notes.txt", kind: "file" },
+    { name: "image", kind: "file" },
+    { name: "data.bin", kind: "file" },
+  ].map((entry) => ({ ...entry, path: root + "/" + entry.name }));
+  const fetch = vi.fn(async (url: string) => {
+    const path = requestedPath([url])!;
+    if (url.includes("/inspect?")) {
+      if (path === root) return Response.json({ kind: "directory", entries, truncated: true });
+      if (path.endsWith(".zip"))
+        return Response.json({ kind: "directory", entries: [], truncated: false });
+      return Response.json({
+        kind: "file",
+        media_type: path.endsWith("image") ? "image/png" : "application/octet-stream",
+        binary: path.endsWith(".bin"),
+      });
+    }
+    if (path.endsWith("image"))
+      return new Response("png", { headers: { "Content-Type": "image/png" } });
+    return new Response("hello");
+  });
+  vi.stubGlobal("fetch", fetch);
+  message(root + "/");
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("link"));
+  await screen.findByText("Only the first 4 items are shown");
+  expect(fetch.mock.calls[0][0]).toContain("/api/v1/sessions/session-1/files/inspect?");
+  expect(screen.queryByRole("button", { name: /Copy|Download|Back|tmp/ })).toBeNull();
+  await fireEvent.click(screen.getByText("archive.zip"));
+  await screen.findByText("This folder is empty");
+  await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  await fireEvent.click(await screen.findByRole("button", { name: "reports.png" }));
+  await fireEvent.click(await screen.findByText("notes.txt"));
+  await screen.findByText("hello");
+  await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await fireEvent.click(await screen.findByText("data.bin"));
+  await waitFor(() => expect(saved[0]?.name).toBe("data.bin"));
+  await fireEvent.click(screen.getByText("image"));
+  await waitFor(() => expect(screen.getByAltText("image")).toHaveAttribute("src", "blob:download"));
+});
+
+test("a slow inspection cannot replace a more recent selection", async () => {
+  let finish!: () => void;
+  vi.mocked(testDevice.fileApi.inspectPath).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ kind: "directory", entries: [], truncated: false });
+      }),
+  );
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("second content")));
+  render(FilePreviewHarness, { content: "[one](/tmp/one/) [two](/tmp/two.txt)" });
+  await fireEvent.click(screen.getByRole("link", { name: "Preview one" }));
+  await fireEvent.click(screen.getByRole("link", { name: "Preview two.txt" }));
+  await screen.findByText("second content");
+  expect(vi.mocked(testDevice.fileApi.inspectPath).mock.calls[0][2]?.aborted).toBe(true);
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.getByText("second content")).toBeInTheDocument();
 });

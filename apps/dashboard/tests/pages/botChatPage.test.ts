@@ -32,6 +32,11 @@ const bot: Bot = {
 };
 
 beforeEach(() => {
+  vi.spyOn(testDevice.fileApi, "inspectPath").mockResolvedValue({
+    kind: "file",
+    media_type: "application/octet-stream",
+    binary: false,
+  });
   vi.spyOn(testDevice.api, "listWorkflows").mockResolvedValue([]);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (

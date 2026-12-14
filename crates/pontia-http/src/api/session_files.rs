@@ -18,6 +18,22 @@ pub struct FileContentQuery {
     path: std::path::PathBuf,
 }
 
+pub async fn inspect_path(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    Query(query): Query<FileContentQuery>,
+) -> Result<Response, ApiError> {
+    let inspection = SessionFileService::new(state.db(), state.pontia_home().to_owned())
+        .inspect(&session_id, query.path)
+        .await
+        .map_err(file_error)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        axum::Json(inspection),
+    )
+        .into_response())
+}
+
 pub async fn path_file_content(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
@@ -46,8 +62,8 @@ pub async fn markdown_image(
     file_response(content)
 }
 
-fn file_response(content: Result<FileContent, FileContentError>) -> Result<Response, ApiError> {
-    let content = content.map_err(|e| match e {
+fn file_error(e: FileContentError) -> ApiError {
+    match e {
         FileContentError::NotFound => ApiError::not_found(e.to_string()),
         FileContentError::Forbidden => {
             ApiError::custom(StatusCode::FORBIDDEN, "forbidden", e.to_string())
@@ -66,7 +82,11 @@ fn file_response(content: Result<FileContent, FileContentError>) -> Result<Respo
             e.to_string(),
         ),
         FileContentError::Internal(error) => error.into(),
-    })?;
+    }
+}
+
+fn file_response(content: Result<FileContent, FileContentError>) -> Result<Response, ApiError> {
+    let content = content.map_err(file_error)?;
     let modified = content
         .file
         .metadata()

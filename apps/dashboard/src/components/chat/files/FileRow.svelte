@@ -50,7 +50,7 @@
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>
     </div>
   {:else}
-    <button type="button" class="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-item p-1 text-left outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring" onclick={() => preview.open({ device, sessionId: state.sessionId, path: state.file.path })} aria-label={$t('files.previewNamed', { name: state.file.name })}>
+    <button type="button" class="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-item p-1 text-left outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring" onclick={() => preview.open({ device, sessionId: state.sessionId, path: state.file.path, inspection: { kind: 'file' } })} aria-label={$t('files.previewNamed', { name: state.file.name })}>
       {@render icon()}
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>
     </button>

@@ -25,6 +25,7 @@
   import { isImagePath } from '$lib/downloads/localFilePath'
   import { attachedFile } from '$lib/attachmentBlocks'
   import SharedImageViewer from '../../../components/chat/SharedImageViewer.svelte'
+  import MobileFilePreviewScreen from '../sessions/MobileFilePreviewScreen.svelte'
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
@@ -128,15 +129,23 @@
   function remember({ sessionId, path }: RecentFile) {
     recent.current = withRecentFile(recent.current, { sessionId, path })
   }
+  async function reopenFile({ sessionId, path }: RecentFile) {
+    try {
+      const inspection = await device.fileApi.inspectPath(sessionId, path)
+      openFile({ device, sessionId, path, inspection })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
+  }
   function openFile(target: FilePreviewTarget) {
     remember(target)
-    if (isImagePath(target.path)) {
+    if (target.inspection?.kind !== 'directory' && isImagePath(target.path)) {
       image = target
       imageOpen = true
       return
     }
     file = target
-    stack.open({ content: preview, title: target.path.split('/').at(-1) })
+    stack.open({ content: preview, title: target.inspection?.kind === 'directory' ? $t('files.folderPreview') : target.path.split('/').at(-1) })
   }
   provideFilePreviewNavigator({ open: openFile, allSharedFiles: true, rememberImage: remember })
   function viewTodos() {
@@ -180,7 +189,7 @@
   function openPanel(tab: string, params: URLSearchParams) {
     if (tab === 'files') {
       const path = params.get('file'), sessionId = params.get('fileSession')
-      if (path && sessionId) openFile({ device, sessionId, path })
+      if (path && sessionId) void reopenFile({ sessionId, path })
       else select('files')
     } else if (tab === 'git') {
       workspace = params.get('workspace')
@@ -238,7 +247,9 @@
   <SharedImageViewer sessionId={image.sessionId} files={[attachedFile(image.path)]} bind:open={imageOpen} />
 {/if}
 {#snippet preview()}
-  {#if file}
+  {#if file?.inspection?.kind === 'directory'}
+    <MobileFilePreviewScreen target={file} {remember} />
+  {:else if file}
     <div class="flex h-full min-w-0 flex-col">
       <FilePreviewPanel target={file} onclose={() => stack.back()} />
     </div>
@@ -249,7 +260,7 @@
     {#if recent.current.length}
       <RecentFileList
         files={recent.current}
-        onopen={(item) => openFile({ device, ...item })}
+        onopen={reopenFile}
         onclear={() => (recent.current = [])}
       />
     {:else}<p class="p-5 text-center text-muted-foreground">{$t('files.noneOpen')}</p>{/if}

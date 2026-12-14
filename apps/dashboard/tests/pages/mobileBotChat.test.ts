@@ -412,3 +412,29 @@ test("opens a linked mobile workflow once and leaves a clean history entry under
   await waitFor(() => expect(history.state?.mobileLayer).toBeUndefined());
   expect(location.search).toBe("?keep=1");
 });
+
+test("a directory named like an image uses the mobile preview stack", async () => {
+  const path = "/tmp/plots.png";
+  vi.spyOn(testDevice.fileApi, "inspectPath")
+    .mockResolvedValueOnce({
+      kind: "directory",
+      entries: [{ kind: "directory", path: path + "/draft", name: "draft" }],
+      truncated: false,
+    })
+    .mockResolvedValueOnce({ kind: "directory", entries: [], truncated: false });
+  openChat("review", {
+    ...data,
+    file_link_session: { session_id: "s", workspace: "/repo" },
+    entries: [{ ...message, content: "[plots](/tmp/plots.png/)" }],
+  });
+  await fireEvent.click(await screen.findByRole("link", { name: /plots.png/ }));
+  const draft = await screen.findByText("draft");
+  const rootLayer = history.state.mobileLayer;
+  expect(rootLayer).toBeTruthy();
+  await fireEvent.click(draft);
+  await screen.findByText("This folder is empty");
+  expect(history.state.mobileLayer).not.toBe(rootLayer);
+  await fireEvent.click(screen.getByRole("button", { name: "plots.png" }));
+  await waitFor(() => expect(history.state.mobileLayer).toBe(rootLayer));
+  await waitFor(() => expect(screen.queryByText("This folder is empty")).toBeNull());
+});

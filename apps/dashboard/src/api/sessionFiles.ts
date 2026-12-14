@@ -2,6 +2,15 @@ import { ApiError } from "./errors";
 
 import type { DeviceRuntime } from "../device/runtime";
 
+export type DirectoryListing = {
+  kind: "directory";
+  entries: { name: string; path: string; kind: "file" | "directory" }[];
+  truncated: boolean;
+};
+export type PathInspection =
+  | DirectoryListing
+  | { kind: "file"; media_type: string; binary: boolean };
+
 export interface FileInfo {
   size: number;
   media_type: string;
@@ -14,12 +23,12 @@ export function createFileApi(device: DeviceRuntime) {
     path: string,
     method: "GET" | "HEAD",
     signal?: AbortSignal,
+    endpoint: "content" | "inspect" | "markdown-image" = "content",
     document?: string,
   ): Promise<Response> {
     const headers = new Headers();
     device.access.applyApiAuthentication(headers);
     const query = new URLSearchParams({ path });
-    const endpoint = document !== undefined ? "markdown-image" : "content";
     if (document !== undefined) query.set("document", document);
     const response = await device.access.apiFetch(
       device.access.apiUrl(
@@ -64,8 +73,17 @@ export function createFileApi(device: DeviceRuntime) {
   }
 
   function markdownImage(sessionId: string, document: string, path: string, signal: AbortSignal) {
-    return fileRequest(sessionId, path, "GET", signal, document);
+    return fileRequest(sessionId, path, "GET", signal, "markdown-image", document);
   }
 
-  return { pathFileContent, pathFileInfo, markdownImage };
+  async function inspectPath(
+    sessionId: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<PathInspection> {
+    const response = await fileRequest(sessionId, path, "GET", signal, "inspect");
+    return response.json();
+  }
+
+  return { inspectPath, pathFileContent, pathFileInfo, markdownImage };
 }

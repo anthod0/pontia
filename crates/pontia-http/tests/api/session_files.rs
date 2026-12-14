@@ -321,3 +321,66 @@ async fn markdown_images_are_scoped_to_the_registered_workspace() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
 }
+
+#[tokio::test]
+async fn inspect_requires_session_access_and_returns_directory_or_file() {
+    use serde_json::{Value, json};
+    let app = fixture().await;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let child = path.join("z.zip");
+    let file = path.join("a #1");
+    std::fs::create_dir(&child).unwrap();
+    std::fs::write(&file, b"\x89PNG\r\n\x1a\n").unwrap();
+    std::fs::write(path.join(".env"), "hidden").unwrap();
+    std::os::unix::fs::symlink(path.join(".env"), path.join("alias")).unwrap();
+    let inspect = |session: &str, path: &std::path::Path, auth: bool| {
+        let mut url = reqwest::Url::parse(&format!(
+            "http://localhost/api/v1/sessions/{session}/files/inspect"
+        ))
+        .unwrap();
+        url.query_pairs_mut()
+            .append_pair("path", path.to_str().unwrap());
+        let mut request = Request::builder().uri(&url.as_str()["http://localhost".len()..]);
+        if auth {
+            request = request.header("Authorization", "Bearer test-token");
+        }
+        crate::common::http::router(app.state.clone()).oneshot(request.body(Body::empty()).unwrap())
+    };
+    for (session, target, auth, status) in [
+        ("s", path, false, StatusCode::UNAUTHORIZED),
+        ("missing", path, true, StatusCode::NOT_FOUND),
+        (
+            "s",
+            std::path::Path::new("relative"),
+            true,
+            StatusCode::BAD_REQUEST,
+        ),
+        ("s", &path.join("alias"), true, StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(
+            inspect(session, target, auth).await.unwrap().status(),
+            status
+        );
+    }
+    for (target, expected) in [
+        (
+            path,
+            json!({"kind":"directory","entries":[{"name":"z.zip","path":child,"kind":"directory"},{"name":"a #1","path":file,"kind":"file"}],"truncated":false}),
+        ),
+        (
+            &child,
+            json!({"kind":"directory","entries":[],"truncated":false}),
+        ),
+        (
+            &file,
+            json!({"kind":"file","media_type":"image/png","binary":true}),
+        ),
+    ] {
+        let response = inspect("s", target, true).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), expected);
+    }
+}

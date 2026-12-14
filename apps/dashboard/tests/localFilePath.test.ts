@@ -20,3 +20,19 @@ test.each([
 ])("rejects %s even with a workspace", (href) => {
   expect(resolveLocalFileLink(href, "/repo/")).toBeNull();
 });
+
+test.each([
+  ["/tmp/reports/", "/tmp/reports"],
+  ["file:///tmp/report.zip/", "/tmp/report.zip"],
+  ["assets/", "/repo/assets"],
+  ["/", "/"],
+])("resolves folder link %s", (href, path) => {
+  expect(resolveLocalFileLink(href, "/repo/")).toEqual({ path, anchor: null });
+});
+
+test.each(["//evil/path/", "file://evil/path/", "/%2Fevil/", "/%5Cevil/"])(
+  "rejects remote folder %s",
+  (href) => {
+    expect(resolveLocalFileLink(href, "/repo/")).toBeNull();
+  },
+);

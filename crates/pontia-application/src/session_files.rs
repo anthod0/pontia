@@ -34,6 +34,35 @@ pub struct FileContent {
     pub name: String,
 }
 
+const DIRECTORY_LIMIT: usize = 500;
+
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PathInspection {
+    File {
+        media_type: &'static str,
+        binary: bool,
+    },
+    Directory {
+        entries: Vec<DirectoryEntry>,
+        truncated: bool,
+    },
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct DirectoryEntry {
+    name: String,
+    path: PathBuf,
+    kind: EntryKind,
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum EntryKind {
+    Directory,
+    File,
+}
+
 #[derive(Clone)]
 pub struct SessionFileService {
     sessions: SqliteSessionRepository,
@@ -48,9 +77,12 @@ impl SessionFileService {
         }
     }
 
-    async fn ensure_session(&self, session_id: &str) -> Result<()> {
+    async fn validate_path(&self, session_id: &str, path: &Path) -> Result<()> {
         if !self.sessions.exists(session_id).await? {
             return Err(Error::NotFound(format!("Session {session_id} not found")));
+        }
+        if !path.is_absolute() {
+            return Err(Error::Domain("An absolute file path is required".into()));
         }
         Ok(())
     }
@@ -79,15 +111,26 @@ impl SessionFileService {
         .map_err(|e| Error::Io(std::io::Error::other(e)))?
     }
 
+    pub async fn inspect(
+        &self,
+        session_id: &str,
+        path: PathBuf,
+    ) -> std::result::Result<PathInspection, FileContentError> {
+        self.validate_path(session_id, &path).await?;
+        let pontia_home = self.pontia_home.clone();
+        tokio::task::spawn_blocking(move || {
+            inspect_path(&path, &pontia_home, std::env::home_dir().as_deref())
+        })
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?
+    }
+
     pub async fn path_content(
         &self,
         session_id: &str,
         path: PathBuf,
     ) -> std::result::Result<FileContent, FileContentError> {
-        self.ensure_session(session_id).await?;
-        if !path.is_absolute() {
-            return Err(Error::Domain("An absolute file path is required".into()).into());
-        }
+        self.validate_path(session_id, &path).await?;
         let pontia_home = self.pontia_home.clone();
         tokio::task::spawn_blocking(move || {
             read_content(&path, &pontia_home, std::env::home_dir().as_deref())
@@ -265,6 +308,80 @@ fn resolve_content(
     Ok(resolved)
 }
 
+fn private_key(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "id_rsa" | "id_ed25519" | "id_dsa" | "id_ecdsa" | "id_ecdsa_sk" | "id_ed25519_sk"
+    ) || [".pem", ".key", ".p12", ".pfx", ".ppk"]
+        .iter()
+        .any(|ext| name.ends_with(ext))
+}
+
+fn inspect_path(
+    path: &Path,
+    pontia_home: &Path,
+    home: Option<&Path>,
+) -> std::result::Result<PathInspection, FileContentError> {
+    use rustix::fs::{AtFlags, Dir, FileType, statat};
+    let resolved = resolve_content(path, pontia_home, home)?;
+    if private_key(path) || private_key(&resolved) {
+        return Err(FileContentError::Forbidden);
+    }
+    let meta = resolved.symlink_metadata().map_err(content_io_error)?;
+    if meta.is_file() {
+        let (_, media_type, binary) = open_file(&resolved).map_err(content_io_error)?;
+        return Ok(PathInspection::File { media_type, binary });
+    }
+    if !meta.is_dir() {
+        return Err(FileContentError::NotFound);
+    }
+
+    let directory = open_directory(&resolved).map_err(content_io_error)?;
+    let listing = Dir::read_from(&directory).map_err(|e| content_io_error(e.into()))?;
+    let mut entries = Vec::new();
+    let mut truncated = false;
+    for item in listing {
+        let item = item.map_err(|e| content_io_error(e.into()))?;
+        let Ok(name) = item.file_name().to_str() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        // Check each child relative to the pinned directory, without following links.
+        let Ok(stat) = statat(&directory, item.file_name(), AtFlags::SYMLINK_NOFOLLOW) else {
+            continue;
+        };
+        let kind = match FileType::from_raw_mode(stat.st_mode) {
+            FileType::Directory => EntryKind::Directory,
+            FileType::RegularFile => EntryKind::File,
+            _ => continue,
+        };
+        let child = path.join(name);
+        let Ok(canonical) = resolve_content(&child, pontia_home, home) else {
+            continue;
+        };
+        if canonical != resolved.join(name) || private_key(&child) {
+            continue;
+        }
+        if entries.len() == DIRECTORY_LIMIT {
+            truncated = true;
+            break;
+        }
+        entries.push(DirectoryEntry {
+            name: name.to_owned(),
+            path: child,
+            kind,
+        });
+    }
+    entries.sort_unstable_by(|a, b| (&a.kind, &a.name).cmp(&(&b.kind, &b.name)));
+    Ok(PathInspection::Directory { entries, truncated })
+}
+
 fn opened_content(
     path: &Path,
     resolved: &Path,
@@ -274,7 +391,7 @@ fn opened_content(
         .and_then(|name| name.to_str())
         .ok_or(FileContentError::NotFound)?
         .to_owned();
-    let (file, media_type) = open_file(resolved).map_err(content_io_error)?;
+    let (file, media_type, _) = open_file(resolved).map_err(content_io_error)?;
     let size = file.metadata().map_err(content_io_error)?.len();
     if size > MAX_FILE_SIZE {
         return Err(FileContentError::TooLarge);
@@ -300,15 +417,21 @@ fn content_io_error(error: std::io::Error) -> FileContentError {
     }
 }
 
-fn open_file(path: &Path) -> std::io::Result<(File, &'static str)> {
+fn open_directory(path: &Path) -> std::io::Result<std::os::fd::OwnedFd> {
     use rustix::fs::{Mode, OFlags, open, openat};
     let directory_flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut directory = open("/", directory_flags, Mode::empty())?;
-    for component in path.parent().unwrap_or(path).components() {
+    for component in path.components() {
         if let std::path::Component::Normal(name) = component {
             directory = openat(&directory, name, directory_flags, Mode::empty())?;
         }
     }
+    Ok(directory)
+}
+
+fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
+    use rustix::fs::{Mode, OFlags, openat};
+    let directory = open_directory(path.parent().unwrap_or(path))?;
     let mut file = File::from(openat(
         &directory,
         path.file_name().ok_or_else(|| {
@@ -345,13 +468,89 @@ fn open_file(path: &Path) -> std::io::Result<(File, &'static str)> {
     } else {
         "application/octet-stream"
     };
-    Ok((file, media_type))
+    let binary =
+        head.contains(&0) || std::str::from_utf8(head).is_err_and(|e| e.error_len().is_some());
+    Ok((file, media_type, binary))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn inspection_lists_only_visible_safe_direct_children() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let runtime = home.join("runtime");
+        for dir in ["runtime", "keys", ".hidden", "z.png", "b"] {
+            fs::create_dir(home.join(dir)).unwrap();
+        }
+        for file in [
+            "a",
+            "c",
+            "b/child",
+            ".env.local",
+            ".hidden.txt",
+            "private.key",
+            "id_rsa",
+            "cert.PEM",
+        ] {
+            fs::write(home.join(file), "text").unwrap();
+        }
+        for (from, to) in [
+            ("keys", ".ssh"),
+            ("runtime", "private"),
+            ("a", "link"),
+            (".env.local", "env"),
+            ("id_rsa", "key"),
+            ("..", "outside"),
+        ] {
+            symlink(from, home.join(to)).unwrap();
+        }
+        let _socket = std::os::unix::net::UnixListener::bind(home.join("socket")).unwrap();
+        let inspect = |path: &Path| inspect_path(path, &runtime, Some(home));
+        let PathInspection::Directory { entries, truncated } = inspect(home).unwrap() else {
+            panic!()
+        };
+        assert!(!truncated);
+        assert_eq!(
+            entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["b", "z.png", "a", "c"]
+        );
+        for name in ["keys", "private", "env", "key", "runtime", "id_rsa"] {
+            assert!(
+                matches!(inspect(&home.join(name)), Err(FileContentError::Forbidden)),
+                "{name}"
+            );
+        }
+        assert!(matches!(
+            inspect(&home.join("socket")),
+            Err(FileContentError::NotFound)
+        ));
+        assert!(
+            matches!(inspect(&home.join("z.png")), Ok(PathInspection::Directory { entries, truncated: false }) if entries.is_empty())
+        );
+    }
+
+    #[test]
+    fn inspection_truncates_only_after_an_extra_visible_item() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        for i in 0..DIRECTORY_LIMIT {
+            fs::write(path.join(i.to_string()), "").unwrap();
+        }
+        for (name, expected) in [(".hidden", false), ("extra", true)] {
+            fs::write(path.join(name), "").unwrap();
+            let PathInspection::Directory { entries, truncated } =
+                inspect_path(path, &path.join("runtime"), None).unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(entries.len(), DIRECTORY_LIMIT);
+            assert_eq!(truncated, expected);
+        }
+    }
 
     #[test]
     fn protects_credentials_and_keeps_preview_paths_readable() {

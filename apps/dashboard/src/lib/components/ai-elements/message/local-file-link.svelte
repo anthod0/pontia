@@ -1,22 +1,15 @@
 <script lang="ts">
-  import { onDestroy, type Snippet } from 'svelte'
+  import type { Snippet } from 'svelte'
+  import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import ImageIcon from 'phosphor-svelte/lib/ImageIcon'
-  import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
-  import { Button } from '$lib/components/ui/button/index.js'
   import { t } from '$lib/i18n'
   import { isImagePath } from '$lib/downloads/localFilePath'
-  import { downloads } from '$lib/downloads/manager'
-  import { ApiError } from '../../../../api/errors'
-  import { useDeviceRuntime } from '../../../../device/context'
-  import { useFilePreview } from '../../../../components/chat/filePreviewContext'
   import { canPreviewText } from '../../../../components/chat/fileKind'
-  import ImageLightbox from '../../../../components/chat/ImageLightbox.svelte'
+  import LocalPathOpener from '../../../../components/chat/LocalPathOpener.svelte'
 
-  type ImageFailure = { kind: 'missing' | 'notImage' } | { kind: 'failed'; message: string }
-
-  let { sessionId, href, path, anchor = null, title, children }: {
+  let { sessionId, href, path, anchor = null, title, children: linkContent }: {
     sessionId: string
     href: string
     path: string
@@ -25,85 +18,26 @@
     children?: Snippet
   } = $props()
 
-  const device = useDeviceRuntime()
-  const preview = useFilePreview()
-  const name = $derived(path.slice(path.lastIndexOf('/') + 1))
-  const image = $derived(isImagePath(path))
+  const name = $derived(path.slice(path.lastIndexOf('/') + 1) || '/')
+  const folder = $derived(href.split(/[?#]/, 1)[0].endsWith('/'))
+  const image = $derived(!folder && isImagePath(path))
   // Files the preview panel cannot show, such as videos and archives, are only downloaded.
-  const previewable = $derived(image || canPreviewText(name))
-  let enlarged = $state(false)
-  let imageUrl = $state<string | null>(null)
-  let failure = $state<ImageFailure | null>(null)
-  let request: AbortController | undefined
-
-  onDestroy(() => {
-    request?.abort()
-    if (imageUrl) URL.revokeObjectURL(imageUrl)
-  })
-
-  $effect(() => {
-    if (!enlarged) request?.abort()
-  })
-
-  function open() {
-    if (image) showImage()
-    else if (previewable) preview.open({ device, sessionId, path, anchor })
-    else download()
-  }
-
-  function download() {
-    downloads.start(device.id, sessionId, { path }, name)
-  }
-
-  function showImage() {
-    enlarged = true
-    if (imageUrl) URL.revokeObjectURL(imageUrl)
-    imageUrl = null
-    failure = null
-    request?.abort()
-    const controller = new AbortController()
-    request = controller
-    void device.previews.pathImagePreview(sessionId, path, controller.signal)
-      .then(blob => {
-        if (controller.signal.aborted) return
-        if (blob) imageUrl = URL.createObjectURL(blob)
-        else failure = { kind: 'notImage' }
-      })
-      .catch(cause => {
-        if (controller.signal.aborted) return
-        failure = cause instanceof ApiError && cause.status === 404
-          ? { kind: 'missing' }
-          : { kind: 'failed', message: cause instanceof Error ? cause.message : String(cause) }
-      })
-  }
+  const previewable = $derived(folder || image || canPreviewText(name))
 </script>
 
-<a
-  {href}
-  class="cursor-pointer select-text pr-[18px] align-baseline font-normal whitespace-normal underline"
-  title={title || path}
-  aria-label={$t(image ? 'files.enlargeNamed' : previewable ? 'files.previewNamed' : 'files.downloadNamed', { name })}
-  onclick={(event) => {
-    event.preventDefault()
-    open()
-  }}
->
-  {@render children?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}{#if image}<ImageIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if !previewable}<DownloadSimpleIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else}<FileTextIcon class="absolute bottom-0.5 left-1 size-3.5" />{/if}</span>
-</a>
-
-{#if image}
-  <ImageLightbox bind:open={enlarged} images={[{ name, src: imageUrl }]}>
-    {#if failure}
-      <p role="alert" class="max-w-md break-words">
-        {failure.kind === 'failed' ? failure.message : $t(failure.kind === 'missing' ? 'files.missing' : 'files.previewNotImage')}
-      </p>
-      {#if failure.kind !== 'missing'}
-        <Button size="sm" variant="secondary" onclick={download}>
-          <DownloadSimpleIcon data-icon="inline-start" />{$t('files.download')}
-        </Button>
-      {/if}
-    {:else}
-      <CircleNotchIcon class="size-6 animate-spin" role="status" aria-label={$t('files.loadingPreview')} />
-    {/if}
-  </ImageLightbox>
-{/if}
+<LocalPathOpener {sessionId}>
+  {#snippet children(openPath)}
+    <a
+      {href}
+      class="cursor-pointer select-text pr-[18px] align-baseline font-normal whitespace-normal underline"
+      title={title || path}
+      aria-label={$t(image ? 'files.enlargeNamed' : previewable ? 'files.previewNamed' : 'files.downloadNamed', { name })}
+      onclick={(event) => {
+        event.preventDefault()
+        openPath(path, anchor)
+      }}
+    >
+      {@render linkContent?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}{#if folder}<FolderIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if image}<ImageIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if !previewable}<DownloadSimpleIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else}<FileTextIcon class="absolute bottom-0.5 left-1 size-3.5" />{/if}</span>
+    </a>
+  {/snippet}
+</LocalPathOpener>

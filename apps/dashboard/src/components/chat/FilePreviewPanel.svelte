@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DirectoryPreview from "./DirectoryPreview.svelte"
   import HtmlFilePreview from './HtmlFilePreview.svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -73,8 +74,8 @@ import {untrack} from 'svelte'
           <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
         </Tabs.List>
       {/if}
-      <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>
-      {#if !openFile}{@render actions()}
+      <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>
+      {#if !openFile}{#if preview.showActions}{@render actions()}{/if}
       <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={onclose} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>{/if}
     </header>
     <span class="sr-only" role="status">{preview.copied ? $t('common.copied') : preview.receiving ? $t('files.receiving') : ''}</span>
@@ -102,6 +103,10 @@ import {untrack} from 'svelte'
           {/if}
         </Empty.Content>
       </Empty.Root>
+    {:else if preview.directory}
+      <DeviceProvider device={target.device}>
+        <DirectoryPreview sessionId={target.sessionId} listing={preview.directory} breadcrumbs={preview.breadcrumbs} goBack={preview.goBack} />
+      </DeviceProvider>
     {:else if preview.text === null}
       <div role="status" aria-label={$t('files.loadingPreview')} class="min-h-0 flex-1 space-y-2.5 overflow-hidden p-4">
         {#each skeletonLines as width, index (index)}
@@ -144,7 +149,7 @@ import {untrack} from 'svelte'
       </div>
     {/if}
   </Tabs.Root>
-  {#if openFile}<footer class="flex shrink-0 justify-around border-t p-2">{@render actions()}</footer>{/if}
+  {#if openFile && preview.showActions}<footer class="flex shrink-0 justify-around border-t p-2">{@render actions()}</footer>{/if}
 </div>
 
 <style>
