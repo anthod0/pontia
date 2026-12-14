@@ -135,7 +135,7 @@
 	.docs-title { display: block; margin-bottom: 20px; color: var(--heading); font-size: 14px; font-weight: 600; }
 	aside nav { display: grid; gap: 20px; border-left: 1px solid var(--border); padding-left: 16px; color: var(--muted-foreground); font-size: 13px; }
 	.nav-group { display: grid; gap: 9px; }
-	.nav-group span { color: var(--heading); font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
+	.nav-group span { color: var(--heading); font-weight: 600; }
 	nav a:hover, nav a[aria-current='page'] { color: var(--primary); }
 	.docs-menu { display: none; }
 	.docs-content { min-width: 0; }
@@ -155,7 +155,6 @@
 	:global(.docs-menu-content) { width: var(--bits-floating-anchor-width); max-height: min(70vh, calc(var(--bits-floating-available-height) - 16px)); overflow-y: auto; padding: 18px 16px; }
 	:global(.docs-menu-content nav) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; color: var(--muted-foreground); font-size: 14px; }
 	:global(.docs-menu-content .nav-group) { display: grid; align-content: start; gap: 10px; }
-	:global(.docs-menu-content .nav-group span) { color: var(--heading); font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
 	:global(.docs-menu-content a:hover), :global(.docs-menu-content a[aria-current='page']) { color: var(--primary); }
 
 	@media (max-width: 600px) {
