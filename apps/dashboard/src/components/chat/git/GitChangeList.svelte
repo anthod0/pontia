@@ -9,7 +9,7 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import MinusIcon from 'phosphor-svelte/lib/MinusIcon'
   import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon'
-  import { changeKey, displayChangeGroup, groupChanges, sameChange, splitChangePath } from './gitChanges'
+  import { displayChangeGroup, groupChanges, sameChange, splitChangePath } from './gitChanges'
 
   let { files, selected, onopen, groupActions, touch, busy, onstage, ondiscard }: {
     groupActions: Snippet<[GitChangedFile['group']]>
@@ -21,7 +21,6 @@
     onopen: (file: GitChangedFile) => void
   } = $props()
   const groups = $derived(groupChanges(files))
-  let expanded = $state<string | null>(null)
   let sheetFile = $state<GitChangedFile | null>(null)
 </script>
 
@@ -38,9 +37,9 @@
       <ul>
         {#each group.files as file (file.group + '\0' + file.path)}
           <GitChangeRow {file} {busy} {touch} label={`${$t(group.label)}: ${file.path}`}
-            selected={!!selected && sameChange(file, selected)} expanded={expanded === changeKey(file)}
-            expand={open => expanded = open ? changeKey(file) : null} onopen={() => onopen(file)}
-            onsheet={() => { expanded = null; sheetFile = file }}
+            selected={!!selected && sameChange(file, selected)}
+            onopen={() => onopen(file)}
+            onsheet={() => sheetFile = file}
             onstage={() => onstage(file)} ondiscard={() => ondiscard(file)} />
         {/each}
       </ul>

@@ -1,3 +1,5 @@
+export const backEdge = 24;
+
 export function edgeSwipeBack(node: HTMLElement, back?: () => void) {
   let start: PointerEvent | null = null;
   function reset() {
@@ -5,7 +7,7 @@ export function edgeSwipeBack(node: HTMLElement, back?: () => void) {
     node.style.removeProperty("translate");
   }
   function down(event: PointerEvent) {
-    if (back && event.pointerType === "touch" && event.isPrimary && event.clientX <= 24)
+    if (back && event.pointerType === "touch" && event.isPrimary && event.clientX <= backEdge)
       start = event;
   }
   function move(event: PointerEvent) {

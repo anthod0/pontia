@@ -2,7 +2,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
-  import { onDestroy } from 'svelte'
+  import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
   import { t } from '$lib/i18n'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
@@ -21,39 +21,11 @@
   const browser = createWorkspaceBrowser()
   const { action } = useMobileHeader()
   const stack = useMobileStack()!
-  let revealed = $state<string | null>(null)
   let target = $state<WorkspaceView | null>(null)
   let menuOpen = $state(false)
-  let timer: ReturnType<typeof setTimeout>
-  let start: { x: number; y: number } | null = null
-  let suppressClick = false
-  function cancelGesture() {
-    clearTimeout(timer)
-    start = null
-  }
-  onDestroy(cancelGesture)
   function menu(workspace: WorkspaceView) {
     target = workspace
     menuOpen = true
-  }
-  function down(event: PointerEvent, workspace: WorkspaceView) {
-    cancelGesture()
-    suppressClick = false
-    start = { x: event.clientX, y: event.clientY }
-    timer = setTimeout(() => {
-      suppressClick = true
-      cancelGesture()
-      menu(workspace)
-    }, 500)
-  }
-  function move(event: PointerEvent, workspace: WorkspaceView) {
-    if (!start) return
-    if (Math.abs(event.clientY - start.y) > 12) cancelGesture()
-    else if (start.x - event.clientX > 50) {
-      suppressClick = true
-      cancelGesture()
-      revealed = workspace.workspace_id
-    }
   }
   $effect(() => {
     action.set(refresh)
@@ -94,43 +66,20 @@
   {#if browser.actionError}<ErrorToast message={browser.actionError} />{/if}
   {#if browser.view === 'active'}
     {#each browser.activeWorkspaces.filter(browser.canOpenWorkspace) as workspace (workspace.workspace_id)}
-      <div class="relative overflow-hidden rounded-item">
-        <div inert={revealed !== workspace.workspace_id} class="absolute inset-y-0 right-0 flex w-40">
+      <MobileSwipeRow width={160} onhold={() => menu(workspace)}>
+        {#snippet actions()}
           <button
             class="flex-1 bg-muted"
-            onclick={() => {
-              revealed = null
-              browser.startRenamingWorkspace(workspace)
-            }}>{$t('workspaces.rename')}</button
+            onclick={() => browser.startRenamingWorkspace(workspace)}>{$t('workspaces.rename')}</button
           >
           <button
             class="flex-1 bg-destructive text-destructive-foreground"
             disabled={browser.actionsDisabled}
-            onclick={() => {
-              revealed = null
-              void browser.deleteRegisteredWorkspace(workspace.workspace_id)
-            }}>{$t('workspaces.deactivate')}</button
+            onclick={() => void browser.deleteRegisteredWorkspace(workspace.workspace_id)}>{$t('workspaces.deactivate')}</button
           >
-        </div>
-        <div
-          class="relative flex items-center bg-surface transition-transform"
-          style:transform={revealed === workspace.workspace_id ? 'translateX(-10rem)' : undefined}
-        >
-          <button
-            class="mobile-row min-w-0 flex-1 touch-pan-y select-none"
-            onpointerdown={(e) => down(e, workspace)}
-            onpointermove={(e) => move(e, workspace)}
-            onpointercancel={cancelGesture}
-            onpointerup={cancelGesture}
-            onpointerleave={cancelGesture}
-            onclick={() => {
-              if (!suppressClick) {
-                if (revealed) revealed = null
-                else void browser.openWorkspace(workspace)
-              }
-              suppressClick = false
-            }}
-          >
+        {/snippet}
+        <div class="flex items-center bg-surface">
+          <button class="mobile-row min-w-0 flex-1" onclick={() => void browser.openWorkspace(workspace)}>
             <span class="min-w-0 text-left"
               ><strong class="block truncate">{workspace.name ?? workspace.display_path}</strong><small
                 class="block truncate font-mono">{workspace.canonical_path}</small
@@ -143,7 +92,7 @@
             onclick={() => menu(workspace)}><DotsThreeVerticalIcon /></button
           >
         </div>
-      </div>
+      </MobileSwipeRow>
     {:else}<p class="py-4">{$t('workspaces.noActive')}</p>{/each}
   {:else if browser.view === 'unavailable'}
     {#each browser.unavailableWorkspaces as workspace (workspace.workspace_id)}

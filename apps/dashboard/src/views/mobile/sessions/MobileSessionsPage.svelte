@@ -25,8 +25,7 @@
   let specialScope = $state<'pinned' | 'archived' | null>(null)
   const scope = $derived(specialScope ?? $sessionScope)
   const workspace = $derived($selectedWorkspaceId)
-  let reveal = $state<string | null>(null),
-    workspaceOpen = $state(false),
+  let workspaceOpen = $state(false),
     menu = $state<SessionView | null>(null)
   let menuOpen = $state(false)
   let rename = $state<SessionView | null>(null),
@@ -48,10 +47,8 @@
       sessionScope.set(s)
       specialScope = null
     } else specialScope = s
-    reveal = null
   }
   async function run(action: () => Promise<unknown>) {
-    reveal = null
     try {
       await action()
     } catch (e) {
@@ -92,10 +89,7 @@
         </h2>{/if}
       <MobileSessionRow
         {session}
-        open={reveal === session.session_id}
-        reveal={(v) => (reveal = v ? session.session_id : null)}
         menu={() => {
-          reveal = null
           menu = session
           menuOpen = true
         }}
@@ -161,7 +155,6 @@
     allowAll
     choose={(id) => {
       selectedWorkspaceId.set(id)
-      reveal = null
     }}
     close={() => (workspaceOpen = false)}
   />{/if}
