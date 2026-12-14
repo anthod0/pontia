@@ -38,7 +38,7 @@
         <button
           {...props}
           onpointerdown={undefined}
-          class="mobile-row bg-background pr-3"
+          class="mobile-row bg-surface pr-3"
           onclick={() => void navigate('/chat/' + encodeURIComponent(session.session_id))}
         >
           <ClientIcon clientType={session.client_type} {clientKey} class="size-8 shrink-0" />
