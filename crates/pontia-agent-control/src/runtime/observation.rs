@@ -20,7 +20,7 @@ use crate::{
 const PROCESS_OBSERVATION_INTERVAL: Duration = Duration::from_secs(10);
 const PROCESS_OBSERVATION_RETRY_DELAY: Duration = Duration::from_secs(1);
 const STARTUP_GRACE_SECONDS: i64 = 3;
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
 const STARTUP_TIMEOUT_SWEEP_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Clone)]
@@ -385,7 +385,7 @@ mod tests {
 
         assert_eq!(state, "error");
         assert_eq!(reason, "startup_timeout");
-        assert_eq!(timeout_seconds, 30);
+        assert_eq!(timeout_seconds, 45);
     }
 
     #[tokio::test]
