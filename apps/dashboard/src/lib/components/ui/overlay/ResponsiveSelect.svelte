@@ -15,7 +15,7 @@
   const t = useTranslator()
 
   let { value = $bindable(), onValueChange, options, keyOf, labelOf, disabledOption, groupOf, label, id, title,
-    loading = false, disabled = false, triggerClass, contentClass, itemClass, side, align, trigger, option }: {
+    loading = false, disabled = false, triggerClass, contentClass, itemClass, side, align, trigger, option, footer }: {
     value?: string
     onValueChange?: (value: string) => void
     options: readonly T[]
@@ -34,6 +34,7 @@
     side?: 'top' | 'bottom'
     align?: 'start' | 'center' | 'end'
     trigger: Snippet
+    footer?: Snippet
     option: Snippet<[T]>
   } = $props()
   const mobile = new IsMobile()
@@ -75,6 +76,7 @@
           {#if loading}<LoadingRows compact />{:else if search}<p role="status" class="p-2 text-muted-foreground">{$t('common.noMatchingOptions')}</p>{/if}
         {/each}
       </div>
+      {@render footer?.()}
     </BottomSheet>
   </Sheet.Root>
 {:else}
@@ -91,6 +93,7 @@
       {:else}
         {@render desktopItems(options)}
       {/if}
+      {@render footer?.()}
     </Select.Content>
   </Select.Root>
 {/if}

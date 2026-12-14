@@ -12,6 +12,7 @@
     bind:prompt={$chatDraft}
     bind:workspaceId={chat.workspaceId}
     bind:reasoningEffort={chat.reasoningEffort}
+    bind:yolo={chat.yolo}
     bind:model={chat.model}
     bind:creationOptionId={chat.creationOptionId}
     creating={chat.creating}

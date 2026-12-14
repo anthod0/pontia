@@ -7,6 +7,7 @@
   import { creationOptionCatalog } from '../../../queries/modelCatalog'
   import type { NewChatController } from '../../../features/chat/newChat.svelte'
   import PontiaMascot from '../../../components/chat/PontiaMascot.svelte'
+  import SessionModePicker from '../../../components/chat/SessionModePicker.svelte'
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import MobileWorkspaceSheet from './MobileWorkspaceSheet.svelte'
@@ -49,12 +50,12 @@
     <small class="text-muted-foreground"
       >{host.activeDevice?.name}{#if modelName}
         · {modelName}{/if}{#if chat.reasoningEffort}
-        · {$t('effort.title')} {chat.reasoningEffort}{/if}</small
+        · {$t('effort.title')} {chat.reasoningEffort}{/if}{#if chat.yolo}<span class="text-warning-foreground"> · {$t('chat.mode.yolo')}</span>{/if}</small
     >
   </div>
   <div class="mb-2 flex gap-2">
     <button
-      class={chip + ' max-w-2/5'}
+      class={chip + ' max-w-2/5 shrink-0'}
       disabled={chat.creating || !chat.workspaces.length}
       onclick={() => (sheet = 'workspace')}><FolderIcon class="size-4 shrink-0" /><span class="truncate">{workspace}</span></button
     >
@@ -70,6 +71,7 @@
           · {modelName}{/if}</span
       ></button
     >
+    <SessionModePicker mobile bind:yolo={chat.yolo} client={chat.selectedCreationOption} disabled={chat.creating || !chat.workspaceId} />
   </div>
   {#if chat.error && !chat.startFailure}
     <ErrorToast message={chat.error} retry={chat.creating ? undefined : chat.retryError} />

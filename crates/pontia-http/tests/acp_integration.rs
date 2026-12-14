@@ -99,6 +99,10 @@ async fn creation_options_follow_enabled_settings_for_native_and_acp_clients() {
         assert_eq!(options["options"][0]["client_type"], client);
         assert_eq!(options["options"][0]["metadata"], metadata);
         assert_eq!(options["options"][0]["model_catalog_key"], json!(key));
+        assert_eq!(
+            options["options"][0]["supports_yolo"], true,
+            "{client}/{key}"
+        );
 
         let bots = get(&app, "/api/v1/bots/clients").await;
         assert!(
@@ -378,6 +382,7 @@ async fn fixture_agent_selection_flows_through_http_creation_input_permission_ca
     assert_eq!(options["options"].as_array().unwrap().len(), 1);
     let option = &options["options"][0];
     assert_eq!(option["client_type"], "acp");
+    assert_eq!(option["supports_yolo"], false);
     assert_eq!(option["metadata"], json!({"acp_agent_id":"fixture"}));
     assert!(!options.to_string().contains("never-expose"));
     let workspace_path = root.path().join("project");

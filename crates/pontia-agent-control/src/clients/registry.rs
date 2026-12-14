@@ -195,6 +195,9 @@ impl ClientRegistry {
                 })
                 .unwrap_or_else(|| client.into());
             options.push(crate::client_contract::SessionCreationOption {
+                supports_yolo: registration.configuration.as_ref().is_some_and(|config| {
+                    config.supports_mode(&key, pontia_core::SessionMode::Yolo)
+                }),
                 client_key: key.clone(),
                 model_catalog_key: registration
                     .configuration

@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte'
   import { useDeviceRuntime } from '../../device/context';
   import type { SessionCreationOption, WorkspaceView } from '../../api/types'
+  import SessionModePicker from './SessionModePicker.svelte'
   import ModelEffortPicker from './ModelEffortPicker.svelte'
   import MessageComposer from './MessageComposer.svelte'
   import SessionTargetSelector from './SessionTargetSelector.svelte'
@@ -15,6 +16,7 @@
     prompt: string
     workspaceId: string
     reasoningEffort?: string
+    yolo: boolean
     model: string
     creationOptionId: string
     creating?: boolean
@@ -35,6 +37,7 @@
     prompt = $bindable(''),
     workspaceId = $bindable(''),
     reasoningEffort = $bindable(''),
+    yolo = $bindable(),
     model = $bindable(''),
     creationOptionId = $bindable(''),
     creating = false,
@@ -78,6 +81,7 @@
         <ModelEffortPicker id="session-model" variant="toolbar" {workspaceId} client={{ name: selectedOption.name, client_type: selectedOption.client_type, client_key: selectedOption.model_catalog_key, version: selectedOption.version }}
           bind:model bind:effort={reasoningEffort} allowDefault disabled={creating} />
       {/if}
+      <SessionModePicker bind:yolo client={selectedOption} disabled={creating || !workspaceId} />
     </SessionTargetSelector>
     <MessageComposer
       bind:value={prompt}

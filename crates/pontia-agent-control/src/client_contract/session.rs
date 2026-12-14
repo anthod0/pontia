@@ -25,6 +25,7 @@ pub enum ClientExitOutcome {
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SessionCreationOption {
+    pub supports_yolo: bool,
     pub model_catalog_key: Option<String>,
     pub id: String,
     pub name: String,

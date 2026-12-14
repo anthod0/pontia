@@ -53,6 +53,7 @@
   --color-accent-foreground: var(--heading);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-success: var(--success);
   --color-busy: var(--warning);
   --color-idle: var(--success);
@@ -140,6 +141,7 @@
   --selected: #eef5f5;
   --destructive: #cc241d;
   --warning: #d79921;
+  --warning-foreground: #b57614;
   --success: #98971a;
   --interrupted: #b16286;
   --inactive: #7c6f64;
@@ -205,6 +207,7 @@
   --selected: #263234;
   --destructive: #fb4934;
   --warning: #fabd2f;
+  --warning-foreground: #fabd2f;
   --success: #b8bb26;
   --interrupted: #d3869b;
   --inactive: #928374;

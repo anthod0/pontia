@@ -2,7 +2,7 @@ use std::{path::Path, sync::atomic::Ordering};
 
 use pontia_agent_control::{
     EventIngestService, PontiaEventType,
-    client_contract::{ClientOperation, SessionCreationOption},
+    client_contract::{ClientConfiguration, ClientOperation, SessionCreationOption},
 };
 use pontia_core::{Error, domain::SessionState};
 use pontia_runtime::RuntimeStartRequest;
@@ -33,6 +33,9 @@ pub(super) fn creation_options(
             };
             let agent = adapter.config.agents.get(id).unwrap();
             options.push(SessionCreationOption {
+                supports_yolo: adapter
+                    .config
+                    .supports_mode(id, pontia_core::SessionMode::Yolo),
                 model_catalog_key: Some(id.into()),
                 id: serde_json::to_string(&["acp", id])?,
                 name: agent.name.clone(),

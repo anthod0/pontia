@@ -31,6 +31,7 @@ impl ClientSession for Client {
     fn creation_options(&self) -> ClientOperation<'_, Option<Vec<SessionCreationOption>>> {
         Box::pin(async {
             Ok(Some(vec![SessionCreationOption {
+                supports_yolo: true,
                 client_type: "acp".into(),
                 client_key: "kiro".into(),
                 id: "kiro".into(),

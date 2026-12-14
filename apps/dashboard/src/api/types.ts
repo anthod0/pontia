@@ -609,6 +609,7 @@ export interface SessionLineageView {
 }
 
 export interface SessionCreationOption {
+  supports_yolo: boolean;
   client_key: string;
   model_catalog_key?: string | null;
   id: string;
@@ -1079,6 +1080,7 @@ export type InteractionResponse =
   | { text: string };
 
 export interface CreateSessionInput {
+  mode?: "default" | "yolo";
   reasoning_effort?: string;
   model?: string;
   client_type: string;

@@ -24,6 +24,8 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
   const workspaces = $derived(workspaceQuery.data ?? []);
   const creationOptions = $derived(optionsQuery.data ?? []);
   let createWorkspaceId = $state("");
+  const yoloKey = $derived(scopedKey("pontia.chatYolo", device.id, createWorkspaceId));
+  let prefersYolo = $state(false);
   let creationOptionId = $state(readStored(clientKey) ?? defaultClientType);
   let reasoningEffort = $state("");
   let model = $state("");
@@ -46,6 +48,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
   function selectWorkspace(id: string, remember = true) {
     if (id === createWorkspaceId) return;
     createWorkspaceId = id;
+    prefersYolo = readStored(yoloKey) === "true";
     model = "";
     reasoningEffort = "";
     if (remember) writeStored(workspaceKey, id);
@@ -79,6 +82,10 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     if (selectedCreationOption) writeStored(clientKey, selectedCreationOption.id);
     else if (creationOptions.length) selectClient(creationOptions[0].id);
   });
+  const supportsYolo = $derived(
+    selectedCreationOption?.client_type !== "pi" && selectedCreationOption?.supports_yolo,
+  );
+  const yolo = $derived(Boolean(supportsYolo && prefersYolo));
   const canCreate = $derived(
     Boolean(createWorkspaceId && selectedCreationOption && !optionsQuery.isError && !creating),
   );
@@ -139,6 +146,7 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     try {
       const result = await createSession({
         client_type: selectedCreationOption.client_type,
+        ...(yolo ? { mode: "yolo" as const } : {}),
         ...(selectedCreationOption.model_catalog_key && model ? { model } : {}),
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         workspace_id: workspaceId,
@@ -189,6 +197,14 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
     chatDraft,
     startChat,
     selectClient,
+    get yolo() {
+      return yolo;
+    },
+    set yolo(value: boolean) {
+      if (!supportsYolo || !createWorkspaceId) return;
+      prefersYolo = value;
+      writeStored(yoloKey, value ? "true" : null);
+    },
     get workspaceId() {
       return createWorkspaceId;
     },

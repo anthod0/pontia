@@ -24,6 +24,7 @@ test.each(["desktop", "phone"])(
         name: "Pi",
         client_type: "pi",
         client_key: "default",
+        supports_yolo: true,
         version: null,
         metadata: {},
       },
@@ -32,6 +33,7 @@ test.each(["desktop", "phone"])(
         name: "Kiro",
         client_type: "acp",
         client_key: "kiro",
+        supports_yolo: true,
         version: null,
         metadata,
       },
@@ -82,6 +84,7 @@ test("Alt+C and Alt+W switch the agent client and workspace, with Shift going ba
       name: "Pi",
       client_type: "pi",
       client_key: "default",
+      supports_yolo: true,
       metadata: {},
       version: "0.70.2",
     },
@@ -90,6 +93,7 @@ test("Alt+C and Alt+W switch the agent client and workspace, with Shift going ba
       name: "Kiro",
       client_type: "acp",
       client_key: "kiro",
+      supports_yolo: true,
       metadata: {},
       version: "1.2.3",
     },
@@ -138,6 +142,7 @@ test.each([false, true])(
         name: "Kiro",
         client_type: "acp",
         client_key: "kiro",
+        supports_yolo: true,
         model_catalog_key: "kiro",
         version: null,
         metadata: { acp_agent_id: "kiro" },
@@ -169,3 +174,81 @@ test.each([false, true])(
     models.mockRestore();
   },
 );
+
+test("remembers YOLO by device and workspace and restores it only for supported clients", async () => {
+  const user = userEvent.setup();
+  const [pi, codex] = await mocks.listSessionCreationOptions();
+  mocks.listSessionCreationOptions.mockResolvedValue([
+    pi,
+    codex,
+    {
+      ...codex,
+      id: "custom",
+      name: "Custom",
+      client_type: "acp",
+      client_key: "custom",
+      supports_yolo: false,
+    },
+  ]);
+  mocks.workspaces.set([workspace({ workspace_id: "one" }), workspace({ workspace_id: "two" })]);
+  render(ShortcutManager);
+  render(NewChatPage);
+  const cycle = (key: string) =>
+    fireEvent.keyDown(window, { key, code: "Key" + key.toUpperCase(), altKey: true });
+  await waitFor(() => expect(screen.getByLabelText("Agent client")).toHaveTextContent("Pi"));
+  expect(screen.queryByLabelText("Permission mode")).toBeNull();
+  await cycle("c");
+  const mode = await screen.findByLabelText("Permission mode");
+  expect(mode).toHaveTextContent("Default permissions");
+  await user.click(mode);
+  await user.click(await screen.findByText("YOLO"));
+  document.body.style.pointerEvents = "";
+  expect(mode).toHaveTextContent("YOLO");
+  expect(localStorage.getItem('pontia.chatYolo:["local","one"]')).toBe("true");
+  await cycle("w");
+  expect(mode).toHaveTextContent("Default permissions");
+  await cycle("w");
+  expect(mode).toHaveTextContent("YOLO");
+  await cycle("c");
+  expect(mode).toHaveTextContent("Default permissions");
+  await user.click(mode);
+  const unavailable = (await screen.findByText(/Custom doesn’t support YOLO/)).closest(
+    '[role="option"]',
+  );
+  expect(unavailable).toHaveAttribute("data-disabled");
+  await user.keyboard("{Escape}");
+  document.body.style.pointerEvents = "";
+  await cycle("c");
+  expect(screen.queryByLabelText("Permission mode")).toBeNull();
+  await cycle("c");
+  expect(await screen.findByLabelText("Permission mode")).toHaveTextContent("YOLO");
+  await user.type(screen.getByRole("textbox"), "Review");
+  await user.click(screen.getByRole("button", { name: "Start session" }));
+  await waitFor(() =>
+    expect(mocks.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "yolo", client_type: "codex", workspace_id: "one" }),
+    ),
+  );
+});
+
+test.each(["pi", "custom"])("omits remembered YOLO when starting %s", async (client) => {
+  const user = userEvent.setup();
+  localStorage.setItem('pontia.chatYolo:["local","workspace-1"]', "true");
+  mocks.listSessionCreationOptions.mockResolvedValue([
+    {
+      id: client,
+      name: client,
+      client_type: client,
+      client_key: "default",
+      supports_yolo: client === "pi",
+      version: null,
+      metadata: {},
+    },
+  ]);
+  render(NewChatPage);
+  await user.type(await screen.findByRole("textbox"), "Review");
+  await user.click(screen.getByRole("button", { name: "Start session" }));
+  await waitFor(() => expect(mocks.createSession).toHaveBeenCalled());
+  expect(mocks.createSession.mock.lastCall?.[0]).not.toHaveProperty("mode");
+  expect(localStorage.getItem('pontia.chatYolo:["local","workspace-1"]')).toBe("true");
+});
