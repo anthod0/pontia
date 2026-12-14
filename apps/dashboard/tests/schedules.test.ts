@@ -1,4 +1,4 @@
-import { render, screen, within, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/svelte";
 import { page } from "$app/state";
 import userEvent from "@testing-library/user-event";
 import SchedulesPage from "../src/pages/SchedulesPage.svelte";
@@ -87,13 +87,23 @@ test("switching Bots clears the previous Topic and refreshes the transferred sch
   await user.click(await screen.findByText("Transfer schedule…"));
   const dialog = within(await screen.findByRole("dialog"));
   const bot = dialog.getByRole("combobox", { name: "Bot" });
-  await dialog.findByRole("option", { name: "Ops" });
-  await user.selectOptions(bot, "ops");
-  await dialog.findByRole("option", { name: "Other" });
   const chat = dialog.getByRole("combobox", { name: "Destination chat" });
-  await user.selectOptions(chat, "other");
-  await user.selectOptions(bot, "review");
-  expect(chat).toHaveValue("");
+  expect(bot).toHaveTextContent("Choose a Bot");
+  expect(chat).toBeDisabled();
+  async function choose(trigger: HTMLElement, name: string, key: "Home" | "End") {
+    await fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    await screen.findByRole("option", { name });
+    await fireEvent.keyDown(trigger, { key });
+    await fireEvent.keyDown(trigger, { key: "Enter" });
+  }
+  await choose(bot, "Ops", "Home");
+  await choose(chat, "Other", "End");
+  await choose(chat, "Main chat", "Home");
+  expect(chat).toHaveTextContent("Main chat");
+  await choose(chat, "Other", "End");
+  expect(chat).toHaveTextContent("Other");
+  await choose(bot, "Review", "End");
+  expect(chat).toHaveTextContent("Main chat");
   await user.click(dialog.getByRole("button", { name: "Transfer schedule" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(destination).toEqual({ bot_id: "review", topic_id: null });

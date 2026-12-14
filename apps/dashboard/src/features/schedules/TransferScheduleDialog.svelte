@@ -3,6 +3,7 @@
   import { createInfiniteQuery, createMutation } from '@tanstack/svelte-query'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
+  import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { t } from '$lib/i18n'
   import type { Schedule } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
@@ -19,6 +20,10 @@
     () => ({ ...topicListOptions(device, bot, 'open'), enabled: !!bot }),
     () => device.queryClient,
   )
+  const chats = $derived([
+    { id: '', title: $t('schedule.mainChat') },
+    ...(topics.data?.pages.flatMap(page => page.topics) ?? []),
+  ])
   const transfer = createMutation(
     () => ({
       mutationFn: () => device.api.transferSchedule(task.schedule_id, bot, topic || null),
@@ -38,26 +43,23 @@
       <Dialog.Title>{$t('schedule.transfer')}</Dialog.Title>
       <Dialog.Description>{scheduleTitle(task)}</Dialog.Description>
     </Dialog.Header>
-    <label class="grid gap-1.5 text-sm">
+    <div class="grid min-w-0 gap-1.5">
       Bot
-      <select class="w-full rounded-item border bg-background p-2" bind:value={bot} onchange={() => (topic = '')} disabled={transfer.isPending}>
-        <option value="" disabled>{$t('schedule.chooseBot')}</option>
-        {#each bots.data ?? [] as item (item.bot_id)}
-          <option value={item.bot_id}>{item.name}</option>
-        {/each}
-      </select>
-    </label>
-    <label class="grid gap-1.5 text-sm">
+      <ResponsiveSelect label="Bot" triggerClass="w-full" bind:value={bot} onValueChange={() => topic = ''}
+        options={bots.data ?? []} keyOf={item => item.bot_id} labelOf={item => item.name}
+        loading={bots.isLoading} disabled={transfer.isPending}>
+        {#snippet trigger()}<span class="truncate">{bots.data?.find(item => item.bot_id === bot)?.name ?? $t('schedule.chooseBot')}</span>{/snippet}
+        {#snippet option(item)}<span class="truncate">{item.name}</span>{/snippet}
+      </ResponsiveSelect>
+    </div>
+    <div class="grid min-w-0 gap-1.5">
       {$t('schedule.chat')}
-      <select class="w-full rounded-item border bg-background p-2" bind:value={topic} disabled={!bot || transfer.isPending}>
-        <option value="">{$t('schedule.mainChat')}</option>
-        {#each topics.data?.pages ?? [] as page}
-          {#each page.topics as item (item.id)}
-            <option value={item.id}>{item.title}</option>
-          {/each}
-        {/each}
-      </select>
-    </label>
+      <ResponsiveSelect label={$t('schedule.chat')} triggerClass="w-full" bind:value={topic}
+        options={chats} keyOf={item => item.id} labelOf={item => item.title} disabled={!bot || transfer.isPending}>
+        {#snippet trigger()}<span class="truncate">{chats.find(item => item.id === topic)?.title}</span>{/snippet}
+        {#snippet option(item)}<span class="truncate">{item.title}</span>{/snippet}
+      </ResponsiveSelect>
+    </div>
     {#if topics.hasNextPage}
       <Button variant="outline" disabled={topics.isFetchingNextPage} onclick={() => topics.fetchNextPage()}>{$t('common.loadMore')}</Button>
     {/if}
