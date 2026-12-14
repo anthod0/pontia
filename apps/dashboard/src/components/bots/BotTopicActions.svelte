@@ -43,7 +43,7 @@
 
 {#snippet mobileItems()}
   {#each items as item (item.label)}<button class="mobile-row [&>svg]:size-5" onclick={() => stack?.back(item.run)}>
-      <item.icon />{$t(item.label)}
+      <item.icon /><span class="truncate">{$t(item.label)}</span>
     </button>{/each}
 {/snippet}
 {#snippet trigger()}
@@ -70,10 +70,10 @@
         {/snippet}
       </Menu.Trigger>
     {/if}
-    <Menu.Content align={capsuleTrigger ? 'start' : 'end'} class={capsuleTrigger && 'w-max'}>
+    <Menu.Content align={capsuleTrigger ? 'start' : 'end'} class="w-max min-w-40">
       {#each items as item, i (item.label)}
         {#if capsuleTrigger && i === items.length - 1}<Menu.Separator />{/if}
-        <Menu.Item onSelect={item.run}><item.icon />{$t(item.label)}</Menu.Item>
+        <Menu.Item onSelect={item.run}><item.icon /><span class="truncate">{$t(item.label)}</span></Menu.Item>
       {/each}
     </Menu.Content>
   </Menu.Root>
@@ -85,9 +85,9 @@
     <ContextMenu.Trigger class="block min-w-0" ontouchend={event => { if (mobile && contextOpen) event.preventDefault() }}>
       {@render children(trigger)}
     </ContextMenu.Trigger>
-    <ContextMenu.Content>
+    <ContextMenu.Content class="w-max max-w-(--bits-context-menu-content-available-width)">
       {#each items as item (item.label)}
-        <ContextMenu.Item onSelect={() => mobile && item.label === 'botTopics.locate' ? stack?.back(item.run) : item.run()}><item.icon />{$t(item.label)}</ContextMenu.Item>
+        <ContextMenu.Item onSelect={() => mobile && item.label === 'botTopics.locate' ? stack?.back(item.run) : item.run()}><item.icon /><span class="truncate">{$t(item.label)}</span></ContextMenu.Item>
       {/each}
     </ContextMenu.Content>
   </ContextMenu.Root>
