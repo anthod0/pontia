@@ -4,6 +4,8 @@ import { ApiError, isAbortError } from "./errors";
 
 import type {
   DeviceSecret,
+  McpServerInput,
+  McpServerView,
   SystemSettings,
   Schedule,
   ScheduleProfile,
@@ -1424,6 +1426,36 @@ export function createApi(device: DeviceRuntime) {
         method: "PATCH",
         body: settings,
         directResponse: true,
+      }),
+    listMcpServers: (signal?: AbortSignal) =>
+      request<{ mcp_servers: McpServerView[] }>("/mcp-servers", { signal }),
+    getMcpServer: (id: string, signal?: AbortSignal) =>
+      request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, { signal }),
+    createMcpServer: (body: McpServerInput) =>
+      request<{ mcp_server: McpServerView }>("/mcp-servers", {
+        method: "POST",
+        body,
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    updateMcpServer: (id: string, body: McpServerInput) =>
+      request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body,
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    setMcpServerEnabled: (id: string, enabled: boolean) =>
+      request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { enabled },
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    deleteMcpServer: (id: string) =>
+      request<{ id: string }>(`/mcp-servers/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        retryNetworkErrors: false,
       }),
     listSecrets: (
       options: ReadRequestOptions & { limit?: number; cursor?: string; name?: string } = {},

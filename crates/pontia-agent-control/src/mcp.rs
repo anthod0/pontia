@@ -1,0 +1,315 @@
+mod resolve;
+mod vault;
+
+use pontia_core::{Error, Result};
+use serde::{Deserialize, Serialize};
+use sqlx::{SqliteConnection, SqlitePool, types::Json};
+use std::{collections::BTreeMap, path::PathBuf};
+use uuid::Uuid;
+use vault::{SecretChanges, StoredValue};
+
+pub use resolve::{ResolvedMcpServer, SessionMcpServers};
+
+type Fields<T> = BTreeMap<String, T>;
+
+#[derive(Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum Transport {
+    Stdio,
+    Http,
+    Sse,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FieldInput {
+    Plain { value: String },
+    Secret { value: String },
+    Keep,
+    Clear,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaveMcpServer {
+    pub name: String,
+    pub enabled: Option<bool>,
+    pub transport: Transport,
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub url: Option<String>,
+    #[serde(default)]
+    pub env: Fields<FieldInput>,
+    #[serde(default)]
+    pub headers: Fields<FieldInput>,
+    #[serde(default, deserialize_with = "deserialize_scope")]
+    pub workspace_ids: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "deserialize_scope")]
+    pub clients: Option<Option<Vec<String>>>,
+}
+
+// Omission keeps the current scope. Only an explicit null selects all on update.
+fn deserialize_scope<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Option<Vec<String>>>, D::Error> {
+    Deserialize::deserialize(d).map(Some)
+}
+
+#[derive(sqlx::FromRow, Serialize)]
+pub struct McpServer {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub transport: Transport,
+    pub command: Option<String>,
+    #[sqlx(rename = "args_json", json(nullable))]
+    pub args: Option<Vec<String>>,
+    pub url: Option<String>,
+    #[sqlx(rename = "env_json", json(nullable))]
+    #[serde(serialize_with = "vault::redact")]
+    env: Option<Fields<StoredValue>>,
+    #[sqlx(rename = "headers_json", json(nullable))]
+    #[serde(serialize_with = "vault::redact")]
+    headers: Option<Fields<StoredValue>>,
+    #[sqlx(rename = "workspace_ids_json", json(nullable))]
+    pub workspace_ids: Option<Vec<String>>,
+    #[sqlx(rename = "clients_json", json(nullable))]
+    pub clients: Option<Vec<String>>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+pub struct McpService {
+    db: SqlitePool,
+    dir: PathBuf,
+}
+
+impl crate::ClientServiceContext {
+    pub fn mcp_servers(&self) -> McpService {
+        McpService {
+            db: self.db(),
+            dir: self.pontia_home().join("mcp-secrets"),
+        }
+    }
+}
+
+fn supported_transports(client: &str) -> &'static [Transport] {
+    use Transport::*;
+    match client {
+        "claude-agent" | "acp" => &[Stdio, Http, Sse],
+        "codex" | "pi" => &[Stdio, Http],
+        _ => &[],
+    }
+}
+
+fn overlaps(a: Option<&[String]>, b: Option<&[String]>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.iter().any(|v| b.contains(v)),
+        _ => true,
+    }
+}
+
+async fn validate_scope(
+    conn: &mut SqliteConnection,
+    id: &str,
+    name: &str,
+    enabled: bool,
+    workspaces: Option<&[String]>,
+    clients: Option<&[String]>,
+) -> Result<()> {
+    if let Some(ids) = workspaces {
+        if ids.is_empty() {
+            return Err(Error::Domain(
+                "Select at least one workspace or all workspaces".into(),
+            ));
+        }
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM workspaces WHERE state='active' AND workspace_id IN (SELECT value FROM json_each(?))")
+            .bind(Json(ids)).fetch_one(&mut *conn).await?;
+        if count as usize != ids.len() {
+            return Err(Error::Domain(
+                "Unknown, deleted or duplicate MCP workspace".into(),
+            ));
+        }
+    }
+    if let Some(clients) = clients
+        && (clients.is_empty() || clients.iter().any(|c| supported_transports(c).is_empty()))
+    {
+        return Err(Error::Domain(
+            "Select supported MCP clients or all clients".into(),
+        ));
+    }
+    if enabled {
+        let others = sqlx::query_as::<_, McpServer>(
+            "SELECT * FROM mcp_servers WHERE enabled=1 AND name=? AND id<>?",
+        )
+        .bind(name)
+        .bind(id)
+        .fetch_all(conn)
+        .await?;
+        if others.iter().any(|other| {
+            overlaps(workspaces, other.workspace_ids.as_deref())
+                && overlaps(clients, other.clients.as_deref())
+        }) {
+            return Err(Error::Conflict {
+                code: "mcp_scope_conflict",
+                message: "Enabled MCP servers with this name overlap in both workspace and client"
+                    .into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+impl SaveMcpServer {
+    fn validate(&self) -> Result<()> {
+        if self.name.trim().is_empty() {
+            return Err(Error::Domain("MCP name is required".into()));
+        }
+        match self.transport {
+            Transport::Stdio => {
+                if self.command.as_deref().is_none_or(|c| c.trim().is_empty())
+                    || self.url.is_some()
+                    || !self.headers.is_empty()
+                {
+                    return Err(Error::Domain(
+                        "stdio requires a command and accepts only args and env".into(),
+                    ));
+                }
+            }
+            Transport::Http | Transport::Sse => {
+                if self.command.is_some()
+                    || !self.args.is_empty()
+                    || !self.env.is_empty()
+                    || !self
+                        .url
+                        .as_deref()
+                        .and_then(|s| reqwest::Url::parse(s).ok())
+                        .is_some_and(|url| {
+                            matches!(url.scheme(), "http" | "https")
+                                && url.username().is_empty()
+                                && url.password().is_none()
+                        })
+                {
+                    return Err(Error::Domain("Remote MCP requires an HTTP(S) URL without credentials and accepts only headers".into()));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn load(conn: &mut SqliteConnection, id: &str) -> Result<McpServer> {
+    sqlx::query_as("SELECT * FROM mcp_servers WHERE id=?")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| Error::NotFound("MCP server not found".into()))
+}
+
+impl McpService {
+    fn view(&self, mut server: McpServer) -> McpServer {
+        for fields in [&mut server.env, &mut server.headers].into_iter().flatten() {
+            for value in fields.values_mut() {
+                value.check_file(&self.dir);
+            }
+        }
+        server
+    }
+
+    pub async fn list(&self) -> Result<Vec<McpServer>> {
+        Ok(sqlx::query_as("SELECT * FROM mcp_servers ORDER BY name,id")
+            .fetch_all(&self.db)
+            .await?
+            .into_iter()
+            .map(|server| self.view(server))
+            .collect())
+    }
+
+    pub async fn get(&self, id: &str) -> Result<McpServer> {
+        Ok(self.view(load(&mut *self.db.acquire().await?, id).await?))
+    }
+
+    pub async fn save(&self, id: Option<&str>, input: SaveMcpServer) -> Result<McpServer> {
+        input.validate()?;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let old = match id {
+            Some(id) => Some(load(&mut tx, id).await?),
+            None => None,
+        };
+        let id = id
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("mcp_{}", Uuid::now_v7()));
+        let name = input.name.trim();
+        let enabled = input
+            .enabled
+            .unwrap_or_else(|| old.as_ref().is_none_or(|s| s.enabled));
+        let workspace_ids = input
+            .workspace_ids
+            .unwrap_or_else(|| old.as_ref().and_then(|s| s.workspace_ids.clone()));
+        let clients = input
+            .clients
+            .unwrap_or_else(|| old.as_ref().and_then(|s| s.clients.clone()));
+        validate_scope(
+            &mut tx,
+            &id,
+            name,
+            enabled,
+            workspace_ids.as_deref(),
+            clients.as_deref(),
+        )
+        .await?;
+        let mut changes = SecretChanges::new(&self.dir);
+        let env = changes.prepare(input.env, old.as_ref().and_then(|s| s.env.as_ref()))?;
+        let headers =
+            changes.prepare(input.headers, old.as_ref().and_then(|s| s.headers.as_ref()))?;
+        sqlx::query(r#"INSERT INTO mcp_servers
+            (id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,enabled=excluded.enabled,transport=excluded.transport,
+            command=excluded.command,args_json=excluded.args_json,url=excluded.url,env_json=excluded.env_json,
+            headers_json=excluded.headers_json,workspace_ids_json=excluded.workspace_ids_json,clients_json=excluded.clients_json,
+            updated_at=excluded.updated_at"#)
+            .bind(&id).bind(name).bind(enabled).bind(input.transport).bind(input.command)
+            .bind(Json(input.args)).bind(input.url).bind(Json(env)).bind(Json(headers))
+            .bind(workspace_ids.map(Json)).bind(clients.map(Json)).execute(&mut *tx).await?;
+        let saved = load(&mut tx, &id).await?;
+        changes.commit(tx).await?;
+        Ok(self.view(saved))
+    }
+
+    pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<McpServer> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let server = load(&mut tx, id).await?;
+        if enabled {
+            validate_scope(
+                &mut tx,
+                id,
+                &server.name,
+                true,
+                server.workspace_ids.as_deref(),
+                server.clients.as_deref(),
+            )
+            .await?;
+        }
+        sqlx::query("UPDATE mcp_servers SET enabled=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+            .bind(enabled).bind(id).execute(&mut *tx).await?;
+        let saved = load(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(self.view(saved))
+    }
+
+    pub async fn delete(&self, id: &str) -> Result<()> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let server = load(&mut tx, id).await?;
+        let mut changes = SecretChanges::new(&self.dir);
+        changes.prepare(Fields::new(), server.env.as_ref())?;
+        changes.prepare(Fields::new(), server.headers.as_ref())?;
+        sqlx::query("DELETE FROM mcp_servers WHERE id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        changes.commit(tx).await
+    }
+}

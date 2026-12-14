@@ -1218,6 +1218,37 @@ export interface MemoryPage {
   next_cursor: string | null;
 }
 
+type McpPlainValue = { kind: "plain"; value: string };
+export type McpFieldInput =
+  | McpPlainValue
+  | { kind: "secret"; value: string }
+  | { kind: "keep" }
+  | { kind: "clear" };
+export type McpFieldView = McpPlainValue | { kind: "secret"; is_set: boolean };
+export type McpClient = "claude-agent" | "codex" | "acp" | "pi";
+
+export type McpServerInput = {
+  name: string;
+  enabled?: boolean;
+  transport: "stdio" | "http" | "sse";
+  command?: string | null;
+  args?: string[];
+  url?: string | null;
+  env?: Record<string, McpFieldInput>;
+  headers?: Record<string, McpFieldInput>;
+  workspace_ids: string[] | null;
+  clients: McpClient[] | null;
+};
+
+export type McpServerView = Omit<Required<McpServerInput>, "env" | "headers" | "args"> & {
+  id: string;
+  args: string[] | null;
+  env: Record<string, McpFieldView>;
+  headers: Record<string, McpFieldView>;
+  created_at: string;
+  updated_at: string;
+};
+
 export type DeviceSecret = {
   name: string;
   masked_preview: string;

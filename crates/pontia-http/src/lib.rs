@@ -487,6 +487,7 @@ pub fn core_router(state: AppState) -> Router {
             state.clone(),
             api::authenticate,
         ))
+        .merge(api::mcp::router(state.clone()))
         .with_state(state)
 }
 

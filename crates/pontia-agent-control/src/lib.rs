@@ -18,6 +18,7 @@ pub mod ingestion;
 pub mod interactions;
 pub mod ipc;
 pub mod live_output;
+pub mod mcp;
 pub mod queries;
 mod raw_transcripts;
 pub mod runtime;

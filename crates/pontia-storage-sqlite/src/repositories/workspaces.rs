@@ -124,14 +124,31 @@ impl SqliteWorkspaceRepository {
     }
 
     pub async fn mark_deleted(&self, workspace_id: &str) -> Result<u64> {
-        Ok(sqlx::query(
+        let mut tx = self.pool.begin().await?;
+        let result = sqlx::query(
             r#"UPDATE workspaces
                SET state = 'deleted', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                WHERE workspace_id = ?"#,
         )
         .bind(workspace_id)
-        .execute(&self.pool)
-        .await?
-        .rows_affected())
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() > 0 {
+            sqlx::query(
+                r#"UPDATE mcp_servers
+                   SET workspace_ids_json = (SELECT json_group_array(value)
+                                             FROM json_each(workspace_ids_json) WHERE value <> ?1),
+                       enabled = enabled AND EXISTS (
+                           SELECT 1 FROM json_each(workspace_ids_json) WHERE value <> ?1
+                       ),
+                       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE EXISTS (SELECT 1 FROM json_each(workspace_ids_json) WHERE value = ?1)"#,
+            )
+            .bind(workspace_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(result.rows_affected())
     }
 }
