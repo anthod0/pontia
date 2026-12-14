@@ -27,8 +27,8 @@ test.each([false, true])("renders both mention kinds outside code with markdown=
       node.textContent,
     ]),
   ).toEqual([
-    ["bot", "@小明"],
-    ["topic", "@Release notes"],
+    ["bot", "小明"],
+    ["topic", "#Release notes"],
   ]);
   expect(container.textContent).toContain("[bot:example]");
   expect(container.textContent).toContain("[topic:hidden]");
@@ -38,13 +38,21 @@ test("plain text keeps escaped, indented and fenced examples literal", () => {
   const content = "\\[bot:x]\n\n    [topic:sample]\n\n~~~\n[bot:x]\n~~~\n[bot:real]\n```\n[bot:y]";
   const { container } = render(MessageResponse, { content });
   expect(container.querySelectorAll("[data-mention]")).toHaveLength(1);
-  expect(container.textContent).toBe(content.replace("[bot:real]", "@real"));
+  expect(container.textContent).toBe(content.replace("[bot:real]", "real"));
 });
 
 test.each([false, true])("matches mentions by kind and name with markdown=%s", (markdown) => {
   const mentions = [
-    { kind: "topic", name: "Atlas", color: "orange" },
-    { kind: "bot", name: "Atlas", shape: "ghost", color: "green" },
+    {
+      kind: "topic",
+      name: "Atlas",
+      bot: { name: "Luna", avatar_shape: "cloud", avatar_color: "purple" },
+    },
+    {
+      kind: "bot",
+      name: "Atlas",
+      bot: { name: "Atlas", avatar_shape: "ghost", avatar_color: "green" },
+    },
   ];
   const { container } = render(MessageResponse, {
     props: { content: "[bot:Atlas] [topic:Atlas] [bot:Missing] [topic:Missing]", markdown },
@@ -53,7 +61,11 @@ test.each([false, true])("matches mentions by kind and name with markdown=%s", (
   const [bot, topic, missingBot, missingTopic] = container.querySelectorAll("[data-mention]");
   expect(bot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.ghost);
   expect(bot.querySelector("path")?.getAttribute("fill")).toBe(avatarColors.green);
-  expect(topic.querySelector("[style]")).toHaveStyle({ backgroundColor: avatarColors.orange });
+  expect(bot.textContent).toBe("Atlas");
+  expect(topic.textContent).toBe("Luna #Atlas");
+  expect(topic.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.cloud);
+  expect(topic.querySelector("path")?.getAttribute("fill")).toBe(avatarColors.purple);
   expect(missingBot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.classic);
-  expect(missingTopic.querySelector("svg")).toBeTruthy();
+  expect(missingTopic.textContent).toBe("#Missing");
+  expect(missingTopic.querySelector("svg")).toBeNull();
 });

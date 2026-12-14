@@ -596,8 +596,16 @@ test("selects the exact topic when it arrives on a later page", async () => {
 });
 
 const mentions = [
-  { kind: "bot", name: "Reviewer", shape: "ghost", color: "green" },
-  { kind: "topic", name: "Review notes", color: "orange" },
+  {
+    kind: "bot",
+    name: "Reviewer",
+    bot: { name: "Reviewer", avatar_shape: "ghost", avatar_color: "green" },
+  },
+  {
+    kind: "topic",
+    name: "Review notes",
+    bot: { name: "Atlas", avatar_shape: "cloud", avatar_color: "purple" },
+  },
   { kind: "topic", name: "发布" },
 ] as const;
 
@@ -608,10 +616,11 @@ test("filters mentions after whitespace and inserts a topic without sending", as
   await userEvent.type(editor, "a@b ");
   expect(screen.queryByRole("listbox")).toBeNull();
   await userEvent.keyboard("@REV");
-  const bot = await screen.findByRole("option", { name: /@Reviewer/ });
+  const bot = await screen.findByRole("option", { name: "Reviewer" });
   expect(bot.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.ghost);
-  const topic = screen.getByRole("option", { name: /@Review notes/ });
-  expect(topic.querySelector("[style]")).toHaveStyle({ backgroundColor: avatarColors.orange });
+  const topic = screen.getByRole("option", { name: "Atlas #Review notes" });
+  expect(topic.querySelector("path")?.getAttribute("d")).toBe(avatarShapes.cloud);
+  expect(topic.querySelector("path")?.getAttribute("fill")).toBe(avatarColors.purple);
   expect(screen.getAllByRole("option")).toHaveLength(2);
   await fireEvent.keyDown(editor, { key: "ArrowDown" });
   await fireEvent.keyDown(editor, { key: "Enter" });
@@ -629,7 +638,7 @@ test("keeps IME confirmation separate from Tab insertion and dismisses with Esca
   await fireEvent.keyDown(editor, { key: "Enter", isComposing: true, keyCode: 229 });
   await fireEvent.compositionEnd(editor);
   await userEvent.keyboard("Rev");
-  await screen.findByRole("option", { name: /@Reviewer/ });
+  await screen.findByRole("option", { name: "Reviewer" });
   expect(editor.textContent).toBe("@Rev");
   expect(onSubmit).not.toHaveBeenCalled();
   await fireEvent.keyDown(editor, { key: "Tab" });
@@ -655,7 +664,7 @@ test("inserts a mobile topic mention at the caret and keeps the following text",
   const selection = window.getSelection()!;
   selection.collapse(editor.querySelector("p")!.firstChild, 4);
   await fireEvent(document, new Event("selectionchange"));
-  await fireEvent.click(await screen.findByRole("option", { name: /@发布/ }));
+  await fireEvent.click(await screen.findByRole("option", { name: "#发布" }));
   expect(editor.textContent).toBe("请 [topic:发布] 进度");
 });
 
@@ -663,7 +672,7 @@ test("wraps to the last mention with ArrowUp before inserting with Tab", async (
   render(MessageComposer, { value: "", mentions: [...mentions], onSubmit: vi.fn() });
   const editor = screen.getByRole("textbox");
   await userEvent.type(editor, "@");
-  await screen.findByRole("option", { name: /@发布/ });
+  await screen.findByRole("option", { name: "#发布" });
   await fireEvent.keyDown(editor, { key: "ArrowUp" });
   await fireEvent.keyDown(editor, { key: "Tab" });
   expect(editor.textContent).toBe("[topic:发布] ");

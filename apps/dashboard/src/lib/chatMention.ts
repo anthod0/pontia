@@ -1,11 +1,10 @@
-import type { BotAvatarColor, BotAvatarShape } from "../api/types";
+import type { Bot } from "../api/types";
 import { Lexer } from "marked";
 
 export interface ChatMention {
   kind: "bot" | "topic";
   name: string;
-  shape?: BotAvatarShape;
-  color?: BotAvatarColor;
+  bot?: Pick<Bot, "name" | "avatar_shape" | "avatar_color">;
 }
 
 export const chatMentionContext = Symbol("chat-mentions");

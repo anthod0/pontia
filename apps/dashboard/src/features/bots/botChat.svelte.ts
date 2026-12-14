@@ -44,14 +44,10 @@ export function createBotChat(botId: string) {
     () => device.queryClient,
   );
   const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
+  const topicOwner = $derived(bots.data?.find((bot) => bot.bot_id === botId));
   const mentions = $derived([
-    ...(bots.data ?? []).map(({ name, avatar_shape, avatar_color }) => ({
-      kind: "bot" as const,
-      name,
-      shape: avatar_shape,
-      color: avatar_color,
-    })),
-    ...topics.map(({ title, color }) => ({ kind: "topic" as const, name: title, color })),
+    ...(bots.data ?? []).map((bot) => ({ kind: "bot" as const, name: bot.name, bot })),
+    ...topics.map(({ title }) => ({ kind: "topic" as const, name: title, bot: topicOwner })),
   ]);
   const pinnedTopics = $derived(topics.filter((topic) => topic.pinned));
   $effect(() => {
