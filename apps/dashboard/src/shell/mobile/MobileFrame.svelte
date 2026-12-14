@@ -21,21 +21,33 @@
   import MobileHeader from './MobileHeader.svelte'
   import MobileOverlayHost from './MobileOverlayHost.svelte'
   import MobileTabBar from './MobileTabBar.svelte'
+  import MobileBotsPage from '../../views/mobile/MobileBotsPage.svelte'
   import MobileBotTitlePlaceholder from '../../views/mobile/bots/MobileBotTitlePlaceholder.svelte'
   import { tabs, parentTab } from './tabs'
 
   let { device, children }: { device?: DeviceRuntime; children: Snippet } = $props()
   const cowork = tryUseCowork()
   const host = useDashboardHost()
-  const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device, () => path === '/bots') : null))
+  const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device, () => path === '/bots' || botChat) : null))
   const stack = provideMobileStack()
   const sessionDetail = $derived(device?.sessions.sessionDetail ?? readable(null))
   const sessionTitle = $derived($sessionDetail && $sessionDetail.session.session_id === page.params.sessionId ? sessionChatTitle($sessionDetail.session,$t) : undefined)
   const { title: heading, action } = provideMobileHeader(() => switchOpen = true)
-  let scroller: HTMLElement
+  let foreground: HTMLElement
+  let list = $state<HTMLElement>()
+  let shade = $state<HTMLElement>()
+  let bots = $state<ReturnType<typeof MobileBotsPage>>()
+  let listScroller = $state<HTMLElement>()
+  let listScrolled = $state(false)
+  let listHeaderHeight = $state(64)
+  let scroller = $state<HTMLElement>()
   let scrolled = $state(false)
   let switchOpen = $state(false)
   const path = $derived(dashboardRelativePath(page.url.pathname))
+  const botChat = $derived(!!page.params.botId && path.startsWith('/bots/'))
+  const topic = $derived(path.startsWith('/bots/') && page.url.searchParams.has('topic'))
+  const showList = $derived(!!directory && path === '/bots' && page.url.searchParams.get('view') === 'list')
+  const covered = $derived(stack.layers.some(layer => layer.content))
   const chat = $derived(!!page.params.botId || !!page.params.sessionId)
   const newChat = $derived(path === '/chat' || path === '/new')
   const tab = $derived(tabs.find(tab => tab.path === path))
@@ -47,8 +59,9 @@
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
-    if (chat && !stack.layers.length && !switchOpen) {
-      return chatSwipe(scroller, $keyboardOpen ? undefined : back)
+    if (chat && scroller && !stack.layers.length && !switchOpen) {
+      const layers = botChat && !topic && list && shade ? { foreground, list, shade } : undefined
+      return chatSwipe(scroller, $keyboardOpen ? undefined : back, layers)
     }
   })
   afterNavigate(() => {
@@ -56,7 +69,7 @@
   })
   function back() {
     if (stack.layers.length) stack.back()
-    else if (path.startsWith('/bots/') && page.url.searchParams.has('topic')) {
+    else if (topic) {
       void navigate(path, undefined, {replaceState:true})
     } else if (page.state.mobileBack && !path.startsWith('/bots/')) history.back()
     else {
@@ -72,17 +85,37 @@
 
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
+{#snippet tabBar(current: string, body: HTMLElement | undefined)}
+  <MobileTabBar hasPendingTeamMessages={!!cowork?.enabled && cowork.summary.totalPendingCount > 0} path={current} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
+    scrollTop={() => body?.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
+{/snippet}
+
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
-  <div inert={stack.layers.some(layer => layer.content)} class="relative isolate flex h-full flex-col" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
+  {#if directory && (showList || botChat)}
+    <div bind:this={list} inert={!showList || covered} class="absolute inset-0 isolate flex flex-col bg-surface"
+      style:--mobile-header-h={listHeaderHeight + 'px'} style:--mobile-footer-h="var(--mobile-tab-h)">
+      <div class="mobile-chrome" data-scrolled={listScrolled} bind:clientHeight={listHeaderHeight}>
+        <MobileHeader title={$t('mobile.chats')} device={host.activeDevice} action={bots?.createAction}
+          switchDevice={host.canSwitchDevice ? () => switchOpen = true : undefined} />
+      </div>
+      <main bind:this={listScroller} onscroll={event => listScrolled = event.currentTarget.scrollTop > 0} class="mobile-body mobile-root">
+        <MobileBotsPage bind:this={bots} active={showList} />
+      </main>
+      {#if !showList || hasTabs}
+        {@render tabBar('/bots', listScroller)}
+      {/if}
+      <div bind:this={shade} class="pointer-events-none absolute inset-0 z-10 bg-black opacity-0"></div>
+    </div>
+  {/if}
+  <div bind:this={foreground} inert={showList || covered} hidden={showList} class="relative isolate flex h-full flex-col bg-surface" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
         modal={newChat}
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
     </div>
-    <main bind:this={scroller} onscroll={() => scrolled = scroller.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
-    {#if hasTabs}
-      <MobileTabBar hasPendingTeamMessages={!!cowork?.enabled && cowork.summary.totalPendingCount > 0} {path} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
-        scrollTop={() => scroller.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
+    <main bind:this={scroller} onscroll={event => scrolled = event.currentTarget.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
+    {#if hasTabs && !showList}
+      {@render tabBar(path, scroller)}
     {/if}
   </div>
   <MobileOverlayHost {stack} />

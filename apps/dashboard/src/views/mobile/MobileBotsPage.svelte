@@ -4,8 +4,7 @@
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from '../../components/layout/StarPrompt.svelte'
-  import { useMobileHeader } from '../../shell/mobile/header'
-  import { onMount, onDestroy } from 'svelte'
+  import { onDestroy } from 'svelte'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { t } from '$lib/i18n'
   import { toast } from 'svelte-sonner'
@@ -61,11 +60,8 @@
   onDestroy(cancel)
   const directory = useMobileDirectory()!
   const device = useDeviceRuntime()
-  const { action } = useMobileHeader()
-  onMount(() => {
-    action.set(createAction)
-    return () => action.set(null)
-  })
+  let { active }: { active: boolean } = $props()
+  export { createAction }
   const stack = useMobileStack()!
 </script>
 
@@ -93,7 +89,7 @@
     >
   {/if}
 {/snippet}
-{#if directory.error}<ErrorToast message={directory.error} retry={directory.retry} />{/if}
+{#if active && directory.error}<ErrorToast message={directory.error} retry={directory.retry} />{/if}
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
   {@const count = directory.summaries[i]?.main_open_todo_count ?? 0}
@@ -161,7 +157,7 @@
   </div>
 {:else}
   {#if !directory.error && !directory.bots}<LoadingRows avatar />
-  {:else if !directory.error}
+  {:else if active && !directory.error}
     <section class="mx-auto grid max-w-md gap-5 py-4">
       <div class="flex items-center gap-3">
         <PontiaMascot class="size-10 shrink-0" />
@@ -173,7 +169,7 @@
   {/if}
 {/each}
 
-{#if (githubStar.pending || githubStar.thanks) && !stack.layers.length && directory.bots}<StarPrompt />{/if}
+{#if active && (githubStar.pending || githubStar.thanks) && !stack.layers.length && directory.bots}<StarPrompt />{/if}
 
 {#if selected}<MobileBotMenuSheet bot={selected} bind:open={menu} />{/if}
 {#if deleting}<BotDeleteDialog bot={deleting} onclose={() => { deleting = undefined }} ondone={() => { deleting = undefined }} />{/if}

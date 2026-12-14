@@ -1,13 +1,12 @@
 <script lang="ts">
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
-  import { chromeMetrics } from '$lib/mobile/chromeMetrics'
   import { tapFeedback } from '$lib/mobile/haptic'
   import { tabs } from './tabs'
   let { path, scope, hasOpenTodos, hasPendingTeamMessages = false, scrollTop }: { path: string; scope?: string; hasOpenTodos: boolean; hasPendingTeamMessages?: boolean; scrollTop: () => void } = $props()
 </script>
 
-<nav data-mobile-toast-anchor use:chromeMetrics={'--mobile-footer-h'} class="mobile-tabs mobile-glass" aria-label={$t('mobile.navigation')}>
+<nav data-mobile-toast-anchor class="mobile-tabs mobile-glass" aria-label={$t('mobile.navigation')}>
   {#each tabs as tab (tab.path)}
     {@const dot = tab.path === '/messages' && hasOpenTodos}
     {@const pending = tab.path === '/settings' && hasPendingTeamMessages}

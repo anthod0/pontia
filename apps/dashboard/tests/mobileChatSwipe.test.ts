@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { chatSwipe, swipeReply } from "../src/lib/mobile/gestures";
+import { chatSwipe, edgeSwipeBack, swipeReply } from "../src/lib/mobile/gestures";
 
-function setup(message = true) {
+function setup(message = true, { layered = false, keyboard = false } = {}) {
   vi.stubGlobal("innerWidth", 400);
   const page = document.createElement("main");
   const target = document.createElement("div");
@@ -12,9 +12,20 @@ function setup(message = true) {
   const reply = vi.fn();
   const move = vi.fn();
   const detach = message ? swipeReply(target, { reply, move }) : undefined;
-  const destroy = chatSwipe(page, back);
+  const layers = {
+    foreground: document.createElement("div"),
+    list: document.createElement("div"),
+    shade: document.createElement("div"),
+  };
+  const animation = { cancel: vi.fn(), onfinish: null as (() => void) | null };
+  for (const layer of Object.values(layers)) {
+    layer.animate = vi.fn(() => animation as unknown as Animation);
+  }
+  const edge = edgeSwipeBack(layers.foreground);
+  const destroy = chatSwipe(page, keyboard ? undefined : back, layered ? layers : undefined);
   onTestFinished(() => {
     destroy();
+    edge.destroy();
     detach?.();
     document.getSelection()?.removeAllRanges();
     page.remove();
@@ -38,7 +49,7 @@ function setup(message = true) {
     touch("touchend", to, 0, duration);
     return claimed;
   }
-  return { target, touch, swipe, back, reply, move };
+  return { target, touch, swipe, back, reply, move, layers, animation };
 }
 
 test("a page swipe ignores left and goes back to the right", () => {
@@ -167,5 +178,69 @@ test("a selection or dialog blocks navigation, including a dialog opened mid-swi
   touch("touchend", 350);
   expect(swipe(200, 350)).toBe(false);
   expect(swipe(200, 80)).toBe(false);
+  expect(back).not.toHaveBeenCalled();
+});
+
+test("Bot chat tracks the finger and completes the slide before navigating", () => {
+  const { touch, back, layers, animation } = setup(true, { layered: true });
+  touch("touchstart", 60);
+  touch("touchmove", 260);
+  expect(layers.foreground.style.translate).toBe("50%");
+  expect(layers.list.style.translate).toBe("-12.5%");
+  expect(layers.shade.style.opacity).toBe("0.1");
+  // The frame also receives pointer events for its edge gesture.
+  layers.foreground.dispatchEvent(new Event("pointercancel"));
+  touch("touchend", 260, 0, 500);
+  expect(layers.foreground.style.translate).toBe("50%");
+  expect(back).not.toHaveBeenCalled();
+  expect(layers.foreground.animate).toHaveBeenCalledWith({ translate: "100%" }, expect.anything());
+  animation.onfinish?.();
+  expect(back).toHaveBeenCalledOnce();
+});
+
+test.each(["touchend", "touchcancel"])(
+  "Bot chat springs back on a short or cancelled swipe (%s)",
+  (end) => {
+    const { touch, back, layers, animation } = setup(false, { layered: true });
+    const x = end === "touchend" ? 150 : 300;
+    touch("touchstart", 60);
+    touch("touchmove", x);
+    touch(end, x, 0, 500);
+    expect(layers.foreground.animate).toHaveBeenCalledWith({ translate: "0%" }, expect.anything());
+    animation.onfinish?.();
+    expect(back).not.toHaveBeenCalled();
+    expect(layers.foreground.style.translate).toBe("");
+    expect(layers.list.style.translate).toBe("");
+    expect(layers.shade.style.opacity).toBe("");
+  },
+);
+
+test("a fast Bot flick waits for completion while a left swipe only replies", () => {
+  const { swipe, reply, back, layers, animation } = setup(true, { layered: true });
+  swipe(200, 140);
+  expect(reply).toHaveBeenCalledOnce();
+  expect(layers.foreground.animate).not.toHaveBeenCalled();
+  swipe(200, 260, 90);
+  expect(back).not.toHaveBeenCalled();
+  animation.onfinish?.();
+  expect(back).toHaveBeenCalledOnce();
+});
+
+test("the keyboard blocks Bot navigation but leaves message replies available", () => {
+  const { swipe, layers, back, reply } = setup(true, { layered: true, keyboard: true });
+  expect(swipe(60, 260)).toBe(false);
+  expect(layers.foreground.animate).not.toHaveBeenCalled();
+  expect(back).not.toHaveBeenCalled();
+  swipe(200, 140);
+  expect(reply).toHaveBeenCalledOnce();
+});
+
+test("history navigation cancels a pending Bot return", () => {
+  const { swipe, layers, animation, back } = setup(false, { layered: true });
+  swipe(60, 260);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(animation.cancel).toHaveBeenCalled();
+  expect(animation.onfinish).toBeNull();
+  expect(layers.foreground.style.translate).toBe("");
   expect(back).not.toHaveBeenCalled();
 });

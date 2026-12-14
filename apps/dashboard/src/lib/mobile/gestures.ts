@@ -5,6 +5,7 @@ export const backEdge = 24;
 export function edgeSwipeBack(node: HTMLElement, back?: () => void) {
   let start: PointerEvent | null = null;
   function reset() {
+    if (!start) return;
     start = null;
     node.style.removeProperty("translate");
   }
@@ -83,7 +84,54 @@ export function swipeReply(node: HTMLElement, actions: SwipeReply) {
   };
 }
 
-export function chatSwipe(node: HTMLElement, back?: () => void) {
+type BackLayers = { foreground: HTMLElement; list: HTMLElement; shade: HTMLElement };
+
+function botBackTransition({ foreground, list, shade }: BackLayers) {
+  let animations: Animation[] = [];
+
+  function reset() {
+    for (const animation of animations) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    animations = [];
+    foreground.style.removeProperty("translate");
+    list.style.removeProperty("translate");
+    shade.style.removeProperty("opacity");
+  }
+
+  return {
+    get settling() {
+      return animations.length > 0;
+    },
+    move(distance: number) {
+      const progress = Math.min(1, Math.max(0, distance / window.innerWidth));
+      foreground.style.translate = progress * 100 + "%";
+      list.style.translate = (progress - 1) * 25 + "%";
+      shade.style.opacity = String((1 - progress) * 0.2);
+    },
+    settle(commit?: () => void) {
+      const options = {
+        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+        fill: "forwards",
+      } as const;
+      animations = [
+        foreground.animate({ translate: commit ? "100%" : "0%" }, options),
+        list.animate({ translate: commit ? "0%" : "-25%" }, options),
+        shade.animate({ opacity: commit ? 0 : 0.2 }, options),
+      ];
+      animations[0].onfinish = () => {
+        if (commit && !blocked()) commit();
+        else reset();
+      };
+    },
+    reset,
+  };
+}
+
+export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLayers) {
+  const transition = layers && botBackTransition(layers);
   let row: Element | null = null;
   let reply: SwipeReply | undefined;
   let ready = false;
@@ -91,7 +139,7 @@ export function chatSwipe(node: HTMLElement, back?: () => void) {
   let startedAt = 0;
   let direction = 0;
 
-  function reset() {
+  function clearGesture() {
     start = undefined;
     if (direction < 0) reply?.move(0);
     row = null;
@@ -101,8 +149,19 @@ export function chatSwipe(node: HTMLElement, back?: () => void) {
     node.style.removeProperty("translate");
   }
 
+  function reset() {
+    clearGesture();
+    transition?.reset();
+  }
+
+  function cancel() {
+    if (direction > 0) transition?.settle();
+    clearGesture();
+  }
+
   function down(event: TouchEvent) {
-    reset();
+    if (transition?.settling) return;
+    cancel();
     if (event.touches.length !== 1 || event.defaultPrevented) return;
     const touch = event.touches[0];
     if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40 || blocked()) return;
@@ -116,14 +175,14 @@ export function chatSwipe(node: HTMLElement, back?: () => void) {
   function move(event: TouchEvent) {
     if (!start) return;
     const touch = event.touches[0];
-    if (event.touches.length !== 1 || !event.cancelable || blocked()) return reset();
+    if (event.touches.length !== 1 || !event.cancelable || blocked()) return cancel();
     const dx = touch.clientX - start.clientX;
     if (!direction) {
       const dy = touch.clientY - start.clientY;
       if (Math.hypot(dx, dy) <= 8) return;
-      if (Math.abs(dx) < 1.5 * Math.abs(dy)) return reset();
-      if (dx > 0 && !back) return reset();
-      if (dx < 0 && (!reply || event.timeStamp - startedAt >= 450)) return reset();
+      if (Math.abs(dx) < 1.5 * Math.abs(dy)) return cancel();
+      if (dx > 0 && !back) return cancel();
+      if (dx < 0 && (!reply || event.timeStamp - startedAt >= 450)) return cancel();
       direction = Math.sign(dx);
     }
     event.preventDefault();
@@ -132,6 +191,8 @@ export function chatSwipe(node: HTMLElement, back?: () => void) {
       if (!ready && distance >= replyThreshold) tapFeedback();
       ready = distance >= replyThreshold;
       reply?.move(distance);
+    } else if (transition) {
+      transition.move(dx);
     } else {
       node.style.translate = Math.max(0, dx) * 0.35 + "px 0";
     }
@@ -148,21 +209,24 @@ export function chatSwipe(node: HTMLElement, back?: () => void) {
     } else if (distance >= replyThreshold && row && replies.get(row) === reply) {
       action = reply?.reply;
     }
-    reset();
-    if (!event.touches.length && !blocked()) action?.();
+    const allowed = !event.touches.length && !blocked();
+    const sliding = direction > 0 && transition;
+    clearGesture();
+    if (sliding) sliding.settle(allowed ? action : undefined);
+    else if (allowed) action?.();
   }
 
   node.addEventListener("touchstart", down, { passive: true });
   node.addEventListener("touchmove", move, { passive: false });
   node.addEventListener("touchend", up);
-  node.addEventListener("touchcancel", reset);
+  node.addEventListener("touchcancel", cancel);
   window.addEventListener("popstate", reset);
   return () => {
     reset();
     node.removeEventListener("touchstart", down);
     node.removeEventListener("touchmove", move);
     node.removeEventListener("touchend", up);
-    node.removeEventListener("touchcancel", reset);
+    node.removeEventListener("touchcancel", cancel);
     window.removeEventListener("popstate", reset);
   };
 }
