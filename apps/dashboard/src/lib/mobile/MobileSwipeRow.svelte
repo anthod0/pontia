@@ -2,12 +2,11 @@
   import { onDestroy, type Snippet } from 'svelte'
   import { backEdge } from './gestures'
 
-  let { width, actions, children, onhold, onfullswipe, oncontextmenu }: {
+  let { width, actions, children, onhold, oncontextmenu }: {
     width: number
     actions: Snippet
     children: Snippet
     onhold: () => void
-    onfullswipe?: () => void
     oncontextmenu?: () => void
   } = $props()
 
@@ -81,11 +80,6 @@
     if (drag === null) return cancel()
     const dx = start.clientX - event.clientX
     const velocity = dx / Math.max(1, event.timeStamp - start.timeStamp)
-    if (onfullswipe && dx > row.clientWidth * 0.6) {
-      close()
-      onfullswipe()
-      return
-    }
     open = Math.abs(velocity) > 0.5 ? dx > 0 : drag > width / 2
     cancel()
   }

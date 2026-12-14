@@ -32,7 +32,6 @@ vi.mock("../../src/features/settings/workspaceBrowser.svelte", () => ({
 function gesture(button: HTMLElement) {
   const surface = button.closest<HTMLElement>(".touch-pan-y")!;
   Object.defineProperty(surface, "setPointerCapture", { value: vi.fn(), configurable: true });
-  Object.defineProperty(surface.parentElement!, "clientWidth", { value: 320, configurable: true });
   function send(type: string, x: number, y = 0, time = 0) {
     const event = new PointerEvent(type, {
       pointerId: 1,
@@ -296,7 +295,7 @@ test("active workspace swipe exposes rename and deactivate", async () => {
 });
 
 test.each(["staged", "unstaged"] as const)(
-  "Git %s only commits the reversible action past 60%%",
+  "Git %s stays open after a deep swipe and waits for a button tap",
   async (group) => {
     const onstage = vi.fn(),
       ondiscard = vi.fn(),
@@ -313,14 +312,27 @@ test.each(["staged", "unstaged"] as const)(
       ondiscard,
     });
     const button = screen.getByLabelText("notes");
-    const { swipe } = gesture(button);
-    await swipe(192);
-    expect(onstage).not.toHaveBeenCalled();
-    expect(screen.getByText(group === "staged" ? "Unstage" : "Stage")).toBeInTheDocument();
-    await swipe(193);
+    const { swipe, surface } = gesture(button);
+    const action = group === "staged" ? "Unstage" : "Stage";
+    await swipe(240);
     await fireEvent.click(button);
+    expect(surface.style.transform).toBe(
+      group === "staged" ? "translateX(-68px)" : "translateX(-136px)",
+    );
+    expect(onopen).not.toHaveBeenCalled();
+    expect(onstage).not.toHaveBeenCalled();
+    expect(ondiscard).not.toHaveBeenCalled();
+    expect(!!screen.queryByText("Discard")).toBe(group === "unstaged");
+    await fireEvent.click(screen.getByText(action));
     expect(onstage).toHaveBeenCalledOnce();
     expect(ondiscard).not.toHaveBeenCalled();
-    expect(onopen).not.toHaveBeenCalled();
+    expect(screen.queryByText(action)).toBeNull();
+
+    if (group === "unstaged") {
+      await swipe(240);
+      await fireEvent.click(screen.getByText("Discard"));
+      expect(ondiscard).toHaveBeenCalledOnce();
+      expect(onstage).toHaveBeenCalledOnce();
+    }
   },
 );

@@ -32,7 +32,7 @@
     <GitFileRow {file} rowKey={changeKey(file)} {label} {selected} {onopen} />
   {/snippet}
   {#if enabled && touch}
-    <MobileSwipeRow {width} onhold={onsheet} oncontextmenu={onsheet} onfullswipe={onstage}>
+    <MobileSwipeRow {width} onhold={onsheet} oncontextmenu={onsheet}>
       {#snippet actions()}
         {#if discardable}<button class="flex w-[68px] shrink-0 flex-col items-center justify-center bg-destructive text-xs font-medium text-white" onclick={ondiscard}><ArrowCounterClockwiseIcon class="size-[18px]" />{$t('git.discardShort')}</button>{/if}
         <button class="flex w-[68px] shrink-0 flex-col items-center justify-center bg-primary-solid text-xs font-medium text-primary-foreground" onclick={onstage}>
