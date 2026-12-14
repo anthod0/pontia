@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
+### Added
+
+- In Dashboard settings, you can connect external MCP servers, store their secrets on your device, and choose which Workspaces and Agent Clients can use them. Changes apply to new sessions.
+- You can mention Bots and Topics in Dashboard chats. Mentions appear as inline chips as you type, and Topic mentions show their Bot.
+- You can switch Agent Profiles for scheduled sessions and individual workflow stages.
+- Dashboard file previews let you inspect local links and browse session directories.
+- You can quote the image you're viewing when replying to a Bot.
+
+### Changed
+
+- Team is off by default on each device. To use Team, turn it on in Common settings on at least one device.
+- On desktop, Dashboard groups Workspaces and lets you browse their root directories inline.
+- On mobile, swipe left on a Bot message to reply. Swipe left on a session to pin it or right to archive it. Git actions now require a tap after swiping.
+
+### Fixed
+
+- Quoted images now stay within their thumbnail bounds.
+
 ## [0.11.27] - 2026-12-14
 
 ### Added
@@ -2027,6 +2047,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.0]: https://github.com/anthod0/pontia/compare/v0.11.27...v0.12.0
 [0.11.27]: https://github.com/anthod0/pontia/compare/v0.11.26...v0.11.27
 [0.11.26]: https://github.com/anthod0/pontia/compare/v0.11.25...v0.11.26
 [0.11.25]: https://github.com/anthod0/pontia/compare/v0.11.24...v0.11.25
