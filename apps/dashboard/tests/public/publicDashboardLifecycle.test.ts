@@ -258,7 +258,8 @@ test("disabled Cowork stays hidden across the sidebar and direct team routes", a
   expect(connectTeamWs).not.toHaveBeenCalled();
 });
 
-test("a direct Team route stays available unless every device explicitly disables Cowork", async () => {
+test("a direct Team route waits for a device to explicitly enable Cowork", async () => {
+  vi.mocked(cowork).mockClear();
   const pending = Promise.withResolvers<boolean>();
   let laptopEnabled = pending.promise;
   const original = fixture.request.getMockImplementation()!;
@@ -270,7 +271,8 @@ test("a direct Team route stays available unless every device explicitly disable
 
   render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
   await waitFor(() => expect(fixture.streams.size).toBe(2));
-  await screen.findByText("Dashboard content");
+  await screen.findByText("Team is turned off on this device.");
+  expect(cowork).not.toHaveBeenCalled();
 
   pending.resolve(false);
   expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
@@ -287,11 +289,11 @@ test("a direct Team route stays available unless every device explicitly disable
 });
 
 test.each(["/teams", "/teams/join/[code]"])(
-  "allows %s during zero-device onboarding",
+  "shows device setup at %s during zero-device onboarding",
   async (routeId) => {
     fixture.listed.length = 0;
     render(PublicDashboardHarness, { handle: "", routeId });
-    await screen.findByText("Dashboard content");
+    await screen.findByText("npx @pontia/cli init");
     expect(fixture.connect).not.toHaveBeenCalled();
   },
 );

@@ -252,7 +252,7 @@ test("drops a non-HTTPS avatar and rejects an invalid Cloud profile", async () =
 });
 
 test.each([
-  [200, {}, true],
+  [200, {}, false],
   [401, { cowork_enabled: true }, true],
   [401, { cowork_enabled: false }, false],
 ] as const)("reads Cowork availability from auth/me (%s, %o)", async (status, body, expected) => {

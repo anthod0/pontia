@@ -860,12 +860,12 @@ test("the teams route opens when a second device enables Team", async () => {
   expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
 });
 
-test("the teams route opens with only an offline device whose setting is unknown", async () => {
+test("the teams route stays closed with only an offline device whose setting is unknown", async () => {
   fixture.listed.splice(1);
   fixture.connect.mockRejectedValue(new Error("offline"));
   render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
   await waitFor(() => expect(fixture.connect).toHaveBeenCalled());
-  expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
+  expect(await screen.findByText("Team is turned off on this device.")).toBeInTheDocument();
 });
 
 test("retries a failed Team access check and opens the requested route", async () => {

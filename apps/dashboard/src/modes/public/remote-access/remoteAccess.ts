@@ -180,7 +180,7 @@ export async function getCoworkEnabled(signal?: AbortSignal): Promise<boolean> {
     throw new CloudRequestError("Cloud request failed.", response.status);
   const value: unknown = await response.json();
   if (!isRecord(value)) throw new CloudRequestError("Cloud returned an invalid response.");
-  return value.cowork_enabled !== false;
+  return value.cowork_enabled === true;
 }
 
 export async function getCloudProfile(signal?: AbortSignal): Promise<CloudProfile> {

@@ -26,7 +26,7 @@ export class DeviceSystemSettings {
     return this.saved.current !== null;
   }
   get enabled() {
-    return this.saved.current !== "disabled";
+    return this.saved.current === "enabled";
   }
   get unsupported() {
     return this.saved.current === "unsupported";

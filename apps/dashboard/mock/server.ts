@@ -33,7 +33,7 @@ export interface MockDevice {
 }
 
 export function createMockDevice(data: MockData): MockDevice {
-  return { data, streams: new Set(), timers: new Map(), authProbed: false, teamEnabled: true };
+  return { data, streams: new Set(), timers: new Map(), authProbed: false, teamEnabled: false };
 }
 
 const messageDeliveries = new WeakMap<MockSession, Map<string, MessageDelivery>>();

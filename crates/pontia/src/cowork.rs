@@ -289,9 +289,8 @@ mod tests {
     const ID: &str = "0199791c-6600-7000-8000-000000000001";
 
     #[tokio::test]
-    async fn disabled_device_rejects_reply_before_loading_credentials() {
+    async fn device_rejects_reply_by_default_before_loading_credentials() {
         let home = tempfile::tempdir().unwrap();
-        pontia_config::set_cowork_enabled(home.path(), false).unwrap();
         let vars = HashMap::from([("PONTIA_HOME".into(), home.path().display().to_string())]);
         let command = CoworkCommand {
             action: Action::Reply {
@@ -316,6 +315,7 @@ mod tests {
     #[tokio::test]
     async fn oversized_reply_with_attachment_is_rejected_locally() {
         let dir = tempfile::tempdir().unwrap();
+        pontia_config::set_cowork_enabled(dir.path(), true).unwrap();
         let path = dir.path().join("notes.txt");
         std::fs::write(&path, b"notes").unwrap();
         let vars = HashMap::from([("PONTIA_HOME".into(), dir.path().display().to_string())]);

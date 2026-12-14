@@ -6,10 +6,14 @@ fn cowork_changes_round_trip_without_reformatting_config() {
     let home = tempfile::tempdir().unwrap();
     let vars = HashMap::from([("PONTIA_HOME".into(), home.path().display().to_string())]);
     let enabled = || AppConfig::from_vars(&vars).unwrap().cowork.enabled;
+    let path = home.path().join("config.toml");
+    assert!(!enabled());
+    fs::write(&path, "[cowork]\n").unwrap();
+    assert!(!enabled());
+    set_cowork_enabled(home.path(), true).unwrap();
     assert!(enabled());
     set_cowork_enabled(home.path(), false).unwrap();
     assert!(!enabled());
-    let path = home.path().join("config.toml");
     for original in [
         "# device\n[cowork] # team\n  enabled   =   false # private\n\n[dashboard]\nsource = 'local'\n",
         "cowork = { enabled  = false } # inline\n",

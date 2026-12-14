@@ -41,7 +41,7 @@
     <Item.Actions>
       <Switch id="enable-team" aria-describedby="enable-team-description"
         disabled={device?.state !== 'online' || !settings?.ready || settings.unsupported || settings.saving}
-        bind:checked={() => pending && pending.settings === settings ? pending.enabled : settings?.enabled ?? true, change} />
+        bind:checked={() => pending && pending.settings === settings ? pending.enabled : settings?.enabled ?? false, change} />
     </Item.Actions>
   </Item.Root>
 </section>

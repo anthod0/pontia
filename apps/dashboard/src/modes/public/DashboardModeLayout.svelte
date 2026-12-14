@@ -81,10 +81,11 @@
     }).catch(() => { if (!controller.signal.aborted) permissionFailed = true; });
     return () => controller.abort();
   });
-  const devicesAllowCowork = $derived(
-    hostDevices.length ? hostDevices.some(device => device.coworkEnabled !== false) : $confirmed
+  const teamEnabled = $derived(
+    cloudCoworkAllowed === true && hostDevices.some(device => device.coworkEnabled === true)
   );
-  const teamEnabled = $derived(cloudCoworkAllowed === true && devicesAllowCowork);
+  const teamDisabled = $derived(cloudCoworkAllowed && active &&
+    (active.coworkEnabled === false || active.state === 'offline'));
   const api = new CoworkApi(cowork);
   const summary = createSummaryStore(api);
   const userId = $derived.by(() => {
@@ -107,6 +108,7 @@
     get userId() { return userId; }
   });
 
+  const onboarding = $derived(!signInUrl && $confirmed && !loadError && hostDevices.length === 0);
   provideDashboardHost({
     mode: 'public',
     get devices() { return hostDevices; },
@@ -117,7 +119,7 @@
     get listConfirmed() { return $confirmed; },
     get signInUrl() { return signInUrl; },
     get loadError() { return loadError; },
-    get onboarding() { return !signInUrl && $confirmed && !loadError && hostDevices.length === 0; },
+    get onboarding() { return onboarding; },
     get hasActiveCliSession() { return $hasActiveCliSession; },
     get checkingDevices() { return checkingDevices; },
     get loadingDevices() { return !moduleError && $loading; },
@@ -227,16 +229,18 @@
 {#if teamsRoute}
   {#if cloudCoworkAllowed === false}
     <English><ErrorPage status={404} /></English>
+  {:else if cloudCoworkAllowed && onboarding}
+    <DashboardContent {handle}>{@render children()}</DashboardContent>
   {:else if teamEnabled || (cloudCoworkAllowed && inviteRoute && signInUrl)}
     {@render children()}
   {:else}
-    <main class={permissionFailed || loadError || (cloudCoworkAllowed && active && !devicesAllowCowork) || active?.runtime?.systemSettings.failed
+    <main class={permissionFailed || loadError || teamDisabled || active?.runtime?.systemSettings.failed
       ? 'grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center'
       : 'min-h-svh'}>
       {#if permissionFailed}
         <ErrorToast message={$t('teamSettings.loadFailed')} retry={() => permissionAttempt++} />
       {:else if loadError}<ErrorToast message={loadError} retry={retry} />
-      {:else if cloudCoworkAllowed && active && !devicesAllowCowork}
+      {:else if teamDisabled && active}
         <h1 class="text-xl font-semibold text-heading">Team is turned off on this device.</h1>
         <Button variant="outline" href={'/' + active.handle + '/settings/common'}>Open Common settings</Button>
       {:else if active?.runtime?.systemSettings.failed}

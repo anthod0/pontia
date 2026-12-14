@@ -2,16 +2,10 @@ use serde::Deserialize;
 use std::{fs, io::ErrorKind, path::Path};
 use toml_edit::{DocumentMut, Item, Table, Value};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct CoworkConfig {
     pub enabled: bool,
-}
-
-impl Default for CoworkConfig {
-    fn default() -> Self {
-        Self { enabled: true }
-    }
 }
 
 pub fn set_cowork_enabled(home: &Path, enabled: bool) -> Result<(), String> {

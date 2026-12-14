@@ -30,7 +30,7 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         get_json(app.state.clone(), path).await,
-        (StatusCode::OK, json!({"cowork":{"enabled":true}}))
+        (StatusCode::OK, json!({"cowork":{"enabled":false}}))
     );
     for empty in [json!({}), json!({"cowork":{}})] {
         assert_eq!(
@@ -48,15 +48,15 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
         .await
         .unwrap();
     let mut stream = stream.into_body();
-    let disabled = json!({"cowork":{"enabled":false}});
+    let enabled = json!({"cowork":{"enabled":true}});
     let response = router
         .clone()
-        .oneshot(patch(disabled.clone()))
+        .oneshot(patch(enabled.clone()))
         .await
         .unwrap();
     assert_eq!(
         json_response(response).await,
-        (StatusCode::OK, disabled.clone())
+        (StatusCode::OK, enabled.clone())
     );
     let frame = tokio::time::timeout(std::time::Duration::from_secs(3), stream.frame())
         .await
@@ -79,7 +79,7 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
         app.pontia_home().path().display().to_string(),
     )]);
     assert!(
-        !pontia_config::AppConfig::from_vars(&vars)
+        pontia_config::AppConfig::from_vars(&vars)
             .unwrap()
             .cowork
             .enabled
@@ -88,7 +88,7 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert_eq!(
         router
             .clone()
-            .oneshot(patch(json!({"cowork":{"enabled":true}})))
+            .oneshot(patch(json!({"cowork":{"enabled":false}})))
             .await
             .unwrap()
             .status(),
@@ -96,6 +96,6 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     );
     assert_eq!(
         get_json(app.state.clone(), path).await,
-        (StatusCode::OK, disabled)
+        (StatusCode::OK, enabled)
     );
 }

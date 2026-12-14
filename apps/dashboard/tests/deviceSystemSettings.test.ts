@@ -13,11 +13,11 @@ test("a disabled device stays disabled across reloads without affecting another 
   expect(first.enabled).toBe(false);
   const second = new DeviceSystemSettings("second", api);
   expect(second.ready).toBe(false);
-  expect(second.enabled).toBe(true);
+  expect(second.enabled).toBe(false);
   api.getSystemSettings.mockRejectedValue(new ApiError("Not found", "not_found", 404));
   await first.refresh();
   expect(first.unsupported).toBe(true);
-  expect(first.enabled).toBe(true);
+  expect(first.enabled).toBe(false);
 });
 
 test("a failed toggle keeps the confirmed setting and releases the switch for retry", async () => {
