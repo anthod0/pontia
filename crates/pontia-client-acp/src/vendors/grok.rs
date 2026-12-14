@@ -59,6 +59,15 @@ fn hooks() -> VendorHooks {
         bot_profile: Some(&GROK_BOT),
         configure_bot: Some(|store, cwd, launch| Box::pin(configure_bot(store, cwd, launch))),
         trust_directory: Some(|launch, cwd| Box::pin(trust_directory(launch, cwd))),
+        // Grok saves command grants in the project's permission.toml, leaving
+        // allow_bash_execute false even when this ACP label suggests otherwise.
+        permission_label: Some(|id, label| {
+            if id == "always-allow" && label == "Yes, and don't ask again for bash commands" {
+                "Yes, and remember this command for this project".into()
+            } else {
+                label
+            }
+        }),
         tools: tools::schema(),
         models: crate::vendor::ModelProbe {
             capability: "x.ai/capabilities",

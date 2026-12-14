@@ -585,3 +585,43 @@ test("a successful patch exposes workspace-relative names and the diff without i
   await user.click(screen.getByRole("button", { name: "Copy file path" }));
   expect(await navigator.clipboard.readText()).toBe(path);
 });
+
+test.each(["read", "custom"])(
+  "bounds %s output DOM while preserving the full result for copying",
+  async (tool) => {
+    const user = userEvent.setup();
+    const payload = (size: number) => JSON.stringify(Array(size).fill("value"));
+    const call = (size: number) =>
+      step({
+        kind: "tool_call",
+        title: "Custom",
+        managedToolUse:
+          tool === "read"
+            ? { tool_name: "read_file", input: { type: "read", path: "snapshot.yml" } }
+            : undefined,
+        result: { status: null, occurredAt: null, content: payload(size) },
+      });
+    const { container, rerender } = render(ThoughtSummary, {
+      props: { steps: [call(10)], active: true },
+    });
+    // A collapsed result must not allocate a DOM node for each token.
+    const nodeCount = () => container.querySelectorAll("*").length;
+    const collapsed = nodeCount();
+    await rerender({ steps: [call(1000)] });
+    expect(nodeCount()).toBe(collapsed);
+    await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: tool === "read" ? "Show Read 1 file details" : "Show Custom parameters",
+      }),
+    );
+    // The custom tool's compact JSON crosses the highlighting limit only after formatting.
+    await rerender({ steps: [call(tool === "read" ? 5000 : 4000)] });
+    const expanded = nodeCount();
+    await rerender({ steps: [call(8000)] });
+    expect(nodeCount()).toBe(expanded);
+    await user.click(screen.getByRole("button", { name: "Copy output" }));
+    const copied = await navigator.clipboard.readText();
+    expect(JSON.parse(copied)).toEqual(JSON.parse(payload(8000)));
+  },
+);

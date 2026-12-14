@@ -123,6 +123,9 @@ def prompt(request, ordinal, cancellation):
             {"optionId": "reject-once", "name": "Reject once", "kind": "reject_once"},
             {"optionId": "reject-always", "name": "Reject always", "kind": "reject_always"},
         ]
+        if os.environ.get("ACP_GROK_BASH") == "1":
+            options[1] = {"optionId": "always-allow", "name": "Yes, and don't ask again for bash commands", "kind": "allow_always"}
+            log({"permission_options": options})
         if os.environ.get("ACP_BAD_OPTIONS") == "1":
             options.append(options[0])
         request_ids = [700 + ordinal, f"permission-{ordinal}", f"unanswered-{ordinal}"]

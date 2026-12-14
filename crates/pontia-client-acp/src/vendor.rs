@@ -41,6 +41,7 @@ pub(crate) struct VendorHooks {
     pub unpositioned_tools: bool,
     pub first_prompt: bool,
     pub one_time_permissions: bool,
+    pub permission_label: Option<fn(&str, String) -> String>,
     pub usage: Option<fn(&Value, &Value) -> Option<Observation>>,
     pub tools: crate::tool_use::ToolSchema,
     pub models: ModelProbe,

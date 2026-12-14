@@ -284,6 +284,56 @@ async fn terminal_before_flush(cancel_caller: bool) {
 }
 
 #[tokio::test]
+async fn grok_bash_grant_reports_command_scope_and_preserves_native_selection() {
+    let h = Harness::new(&[
+        ("ACP_PERMISSION", "1"),
+        ("ACP_GROK_BASH", "1"),
+        ("ACP_COMPACT", "1"),
+    ])
+    .await;
+    let session = h.create("grok").await.unwrap();
+    let turn = h
+        .app
+        .turn_commands()
+        .start_turn(&session, "end_turn".into(), json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    h.release("update-1");
+    let records = h.wait_interactions(&session, 3).await;
+    let record = &records[0];
+    let grant = record
+        .options
+        .iter()
+        .find(|o| o.key == "always-allow")
+        .unwrap();
+    let native = h
+        .wire()
+        .into_iter()
+        .find_map(|entry| entry.get("permission_options").cloned())
+        .unwrap();
+    for (option, original) in record.options.iter().zip(native.as_array().unwrap()) {
+        assert_eq!(option.key, original["optionId"]);
+        assert_eq!(option.label != original["name"], option.key == grant.key);
+    }
+    h.app
+        .interactions()
+        .respond(&h.app, &session, &record.interaction_id, &grant.key)
+        .await
+        .unwrap();
+    h.wait_session_state(&session, "waiting_for_interaction")
+        .await;
+    h.release("release-1");
+    h.wait_turn(&session, &turn.turn_id, "completed").await;
+    assert!(
+        h.wire()
+            .iter()
+            .any(|r| r["result"]["outcome"]["optionId"] == "always-allow")
+    );
+    h.stop().await;
+}
+
+#[tokio::test]
 async fn each_same_tool_permission_unblocks_on_selection_without_waiting_for_prompt_result() {
     let h = Harness::new(&[("ACP_PERMISSION", "1")]).await;
     let session = h.create("first").await.unwrap();

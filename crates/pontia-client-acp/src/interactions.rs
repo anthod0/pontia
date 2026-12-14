@@ -154,9 +154,7 @@ pub(crate) async fn register(
         return Ok(());
     }
     let turn = prompt.turn.clone();
-    let Some((options, native)) =
-        choice_options(request.options, state.agent.vendor.one_time_permissions)
-    else {
+    let Some((options, native)) = choice_options(request.options, state.agent.vendor) else {
         responder
             .respond_with_error(agent_client_protocol::Error::invalid_params())
             .map_err(crate::peer::protocol_error)?;
@@ -310,14 +308,14 @@ fn permission_description(fields: &ToolCallUpdateFields) -> Option<String> {
 
 fn choice_options(
     options: Vec<PermissionOption>,
-    one_time_only: bool,
+    vendor: &crate::vendor::VendorHooks,
 ) -> Option<(Vec<InteractionOption>, HashMap<String, PermissionOptionId>)> {
     let mut choices = Vec::new();
     let mut native = HashMap::new();
     for option in options {
         let intent = match option.kind {
             PermissionOptionKind::AllowAlways | PermissionOptionKind::RejectAlways
-                if one_time_only =>
+                if vendor.one_time_permissions =>
             {
                 continue;
             }
@@ -334,11 +332,11 @@ fn choice_options(
             return None;
         }
         native.insert(key.clone(), option.option_id);
-        choices.push(InteractionOption {
-            key,
-            label: option.name,
-            intent,
-        });
+        let label = match vendor.permission_label {
+            Some(label) => label(&key, option.name),
+            None => option.name,
+        };
+        choices.push(InteractionOption { key, label, intent });
     }
     (!choices.is_empty()).then_some((choices, native))
 }

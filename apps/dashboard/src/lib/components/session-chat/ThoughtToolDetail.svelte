@@ -18,6 +18,11 @@
   const result = $derived(step.result?.content ?? '')
   const process = $derived(step.processOutput?.text ?? '')
   const failed = $derived(step.executionStatus === 'failed' || step.result?.status === 'error')
+  // Collapsible keeps hidden children mounted. Large tool responses can produce
+  // tens of thousands of syntax tokens even for a single line.
+  function shouldHighlight(text: string) {
+    return open && !failed && text.length <= 32 * 1024
+  }
   const truncated = $derived(step.processOutput?.truncated || step.result?.truncated)
 </script>
 
@@ -85,7 +90,7 @@
     {failed}
     {truncated}
     stream={!!process}
-    body={!failed && input.type !== 'write' ? code : undefined}
+    body={shouldHighlight(result) && input.type !== 'write' ? code : undefined}
   >
     {#snippet header()}<ThoughtPath
         path={input.path}
@@ -146,7 +151,7 @@
   {/snippet}
 {:else}
   {@const formatted = fallbackResult(result)}
-  {@const html = formatted.json && !failed ? highlightCodeLines(formatted.text, 'json') : null}
+  {@const html = formatted.json && shouldHighlight(formatted.text) ? highlightCodeLines(formatted.text, 'json') : null}
   <ThoughtDetailFrame
     {step}
     {open}
