@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.27] - 2026-12-14
+
+### Added
+
+- In Dashboard, you can choose YOLO mode for new sessions with supported Agent Clients. Dashboard remembers your choice for each device and Workspace.
+- On desktop and mobile, open a schedule in its own Dashboard page to edit session or workflow prompts and navigate between workflow stages.
+
+### Changed
+
+- Pontia now waits up to 45 seconds for the runtime to start, up from 30 seconds.
+- Grok's Bash approval prompt now makes clear that it remembers the selected command for the current project.
+
+### Fixed
+
+- When you return to a Codex session, Dashboard restores cached history without briefly showing only the current prompt.
+- Dashboard limits syntax highlighting for large tool outputs to keep the chat responsive.
+
+### Security
+
+- Updated Vite and Rolldown to address CVE-2026-140097.
+
 ## [0.11.26] - 2026-12-14
 
 ### Changed
@@ -2006,6 +2027,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.11.27]: https://github.com/anthod0/pontia/compare/v0.11.26...v0.11.27
 [0.11.26]: https://github.com/anthod0/pontia/compare/v0.11.25...v0.11.26
 [0.11.25]: https://github.com/anthod0/pontia/compare/v0.11.24...v0.11.25
 [0.11.24]: https://github.com/anthod0/pontia/compare/v0.11.23...v0.11.24
