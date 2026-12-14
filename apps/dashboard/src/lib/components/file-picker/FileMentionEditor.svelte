@@ -225,6 +225,10 @@
     )
   }
 
+  function promptDocument() {
+    return promptDocumentFromText(value, mentionIdentities, extensions.some(extension => extension.name === 'chatMention'))
+  }
+
   onMount(() => {
     if (!editorElement) return
 
@@ -274,7 +278,7 @@
           onSuggestionExit: closePicker,
         }),
       ],
-      content: promptDocumentFromText(value, mentionIdentities),
+      content: promptDocument(),
       editable: !disabled,
       editorProps: {
         attributes: {
@@ -371,7 +375,7 @@
     const editor = editorState.editor
     if (!editor) return
     if (promptTextFromDocument(editor.getJSON()) === value) return
-    editor.commands.setContent(promptDocumentFromText(value, mentionIdentities), { emitUpdate: false })
+    editor.commands.setContent(promptDocument(), { emitUpdate: false })
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
   })
 </script>
@@ -450,5 +454,22 @@
   :global(.tiptap-prompt[aria-disabled='true']) {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  @media (hover: hover) {
+    :global(.tiptap-prompt [data-mention]:hover) {
+      background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+  }
+
+  :global(.tiptap-prompt .ProseMirror-selectednode:has([data-mention])) {
+    outline: none;
+  }
+
+  :global(.tiptap-prompt .ProseMirror-selectednode [data-mention]) {
+    border-color: var(--primary);
+    background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
   }
 </style>

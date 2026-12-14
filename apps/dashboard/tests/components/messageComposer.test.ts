@@ -624,7 +624,10 @@ test("filters mentions after whitespace and inserts a topic without sending", as
   expect(screen.getAllByRole("option")).toHaveLength(2);
   await fireEvent.keyDown(editor, { key: "ArrowDown" });
   await fireEvent.keyDown(editor, { key: "Enter" });
-  expect(editor.textContent).toBe("a@b [topic:Review notes] ");
+  expect(editor.textContent).toBe("a@b Atlas #Review notes ");
+  expect(editor.querySelector('[data-mention="topic"] path')?.getAttribute("d")).toBe(
+    avatarShapes.cloud,
+  );
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
@@ -642,12 +645,14 @@ test("keeps IME confirmation separate from Tab insertion and dismisses with Esca
   expect(editor.textContent).toBe("@Rev");
   expect(onSubmit).not.toHaveBeenCalled();
   await fireEvent.keyDown(editor, { key: "Tab" });
-  expect(editor.textContent).toBe("[bot:Reviewer] ");
+  expect(editor.textContent).toBe("Reviewer ");
   await userEvent.keyboard("@");
   await screen.findByRole("listbox");
   await fireEvent.keyDown(editor, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-  expect(editor.textContent).toBe("[bot:Reviewer] @");
+  expect(editor.textContent).toBe("Reviewer @");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith("[bot:Reviewer] @", "immediate");
 });
 
 test("inserts a mobile topic mention at the caret and keeps the following text", async () => {
@@ -665,7 +670,7 @@ test("inserts a mobile topic mention at the caret and keeps the following text",
   selection.collapse(editor.querySelector("p")!.firstChild, 4);
   await fireEvent(document, new Event("selectionchange"));
   await fireEvent.click(await screen.findByRole("option", { name: "#发布" }));
-  expect(editor.textContent).toBe("请 [topic:发布] 进度");
+  expect(editor.textContent).toBe("请 #发布 进度");
 });
 
 test("wraps to the last mention with ArrowUp before inserting with Tab", async () => {
@@ -675,5 +680,19 @@ test("wraps to the last mention with ArrowUp before inserting with Tab", async (
   await screen.findByRole("option", { name: "#发布" });
   await fireEvent.keyDown(editor, { key: "ArrowUp" });
   await fireEvent.keyDown(editor, { key: "Tab" });
-  expect(editor.textContent).toBe("[topic:发布] ");
+  expect(editor.textContent).toBe("#发布 ");
+});
+
+test("restores atomic bot and topic chips and submits their original tokens", async () => {
+  const onSubmit = vi.fn();
+  const value = "[bot:Reviewer] check\n[topic:Review notes] `[bot:example]`";
+  render(MessageComposer, { value, mentions: [...mentions], onSubmit });
+  const editor = screen.getByRole("textbox");
+  expect(editor.querySelectorAll('[contenteditable="false"] [data-mention]')).toHaveLength(2);
+  expect(editor.querySelector('[data-mention="bot"] path')?.getAttribute("d")).toBe(
+    avatarShapes.ghost,
+  );
+  expect(editor.textContent).toContain("Atlas #Review notes `[bot:example]`");
+  await fireEvent.keyDown(editor, { key: "Enter" });
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(value, "immediate");
 });

@@ -56,7 +56,7 @@
     if (next.query !== mention?.query) selectedIndex = 0
     mention = next
   }
-  const mentionExtension = createChatMentionExtension(mentionKey, () => ({
+  const mentionExtension = createChatMentionExtension(mentionKey, () => mentions ?? [], () => ({
     onStart: updateMention,
     onUpdate: updateMention,
     onExit: () => { mention = null },

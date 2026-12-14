@@ -1,3 +1,4 @@
+import { plainMentionParts } from "../chatMention";
 import type { JSONContent } from "@tiptap/core";
 import type { FilePickerFileView } from "../../api/types";
 
@@ -69,15 +70,21 @@ function inlineContentFromText(
 export function promptDocumentFromText(
   value: string,
   knownFiles: ReadonlyMap<string, FilePickerFileView> = NO_KNOWN_FILES,
+  chatMentions = false,
 ): JSONContent {
   const content: JSONContent[] = [];
-  const lines = value.split("\n");
   const paragraphContent: JSONContent[] = [];
 
-  lines.forEach((line, index) => {
-    paragraphContent.push(...inlineContentFromText(line, knownFiles));
-    if (index < lines.length - 1) paragraphContent.push({ type: "hardBreak" });
-  });
+  for (const part of chatMentions ? plainMentionParts(value) : [value]) {
+    if (typeof part !== "string") {
+      paragraphContent.push({ type: "chatMention", attrs: { kind: part.kind, name: part.name } });
+      continue;
+    }
+    part.split("\n").forEach((line, index) => {
+      if (index) paragraphContent.push({ type: "hardBreak" });
+      paragraphContent.push(...inlineContentFromText(line, knownFiles));
+    });
+  }
   content.push({
     type: "paragraph",
     ...(paragraphContent.length ? { content: paragraphContent } : {}),
@@ -94,6 +101,7 @@ export function promptTextFromDocument(document: JSONContent): string {
     for (const node of block.content ?? []) {
       if (node.type === "text") text += node.text ?? "";
       else if (node.type === "hardBreak") text += "\n";
+      else if (node.type === "chatMention") text += `[${node.attrs?.kind}:${node.attrs?.name}]`;
       else if (node.type === "mention") text += `@${String(node.attrs?.path ?? "")}`;
     }
     blocks.push(text);
