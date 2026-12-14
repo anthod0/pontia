@@ -462,6 +462,7 @@
   "blog_rail_title": "Your device. Your agent cloud.",
   "blog_rail_text": "Controle remoto de código aberto para Claude Code, Codex, OpenCode, Grok Build, Kiro, Antigravity e Pi executados nos seus dispositivos.",
   "blog_rail_action": "Guia de primeiros passos",
+  "blog_rail_github": "Ver no GitHub",
   "blog_toc_sections": "{count} seções",
 
   "code_copy": "Copiar",

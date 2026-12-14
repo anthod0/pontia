@@ -462,6 +462,7 @@
   "blog_rail_title": "Your device. Your agent cloud.",
   "blog_rail_text": "Claude Code、Codex、OpenCode、Grok Build、Kiro、Antigravity、Pi を自分のデバイスで動かすオープンソースのリモートコントロールです。",
   "blog_rail_action": "「はじめに」を読む",
+  "blog_rail_github": "GitHub で見る",
   "blog_toc_sections": "{count} セクション",
 
   "code_copy": "コピー",

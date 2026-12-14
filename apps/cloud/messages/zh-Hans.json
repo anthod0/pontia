@@ -462,6 +462,7 @@
   "blog_rail_title": "Pontia（桥）把你的设备变成 Agent 云。",
   "blog_rail_text": "开源的编程 Agent 远程控制工具，在你的设备上运行并管理 Claude Code、Codex、OpenCode、Grok Build、Kiro、Antigravity 与 Pi。",
   "blog_rail_action": "快速开始",
+  "blog_rail_github": "在 GitHub 上查看",
   "blog_toc_sections": "{count} 节",
 
   "code_copy": "复制",

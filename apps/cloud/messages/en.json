@@ -462,6 +462,7 @@
   "blog_rail_title": "Your device. Your agent cloud.",
   "blog_rail_text": "Open-source remote control for Claude Code, Codex, OpenCode, Grok Build, Kiro, Antigravity, and Pi running on your own devices.",
   "blog_rail_action": "Getting started guide",
+  "blog_rail_github": "View on GitHub",
   "blog_toc_sections": "{count} sections",
 
   "code_copy": "Copy",

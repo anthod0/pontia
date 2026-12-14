@@ -12,6 +12,7 @@
   import "$lib/styles/article.css";
   import ArrowLeftIcon from "phosphor-svelte/lib/ArrowLeftIcon";
   import ArrowRightIcon from "phosphor-svelte/lib/ArrowRightIcon";
+  import GithubLogoIcon from "phosphor-svelte/lib/GithubLogoIcon";
   import { onMount, type Snippet } from "svelte";
 
   let { title, description, published, updated, cta, children }: BlogPostMetadata & {
@@ -100,11 +101,18 @@
       <h2>{rail.title}</h2>
       <p>{rail.text}</p>
       <a
-        class="button button-secondary"
+        class="button"
         href={rail.href}
         data-analytics-event="get_started_clicked"
         data-analytics-placement="blog_rail"
         >{rail.action}<ArrowRightIcon size={13} /></a
+      >
+      <a
+        class="button button-secondary"
+        href="https://github.com/anthod0/pontia"
+        target="_blank"
+        rel="noopener noreferrer"
+        ><GithubLogoIcon size={16} weight="fill" aria-hidden="true" />{m.blog_rail_github()}</a
       >
     </section>
   </aside>
@@ -193,6 +201,10 @@
     margin-top: 14px;
     padding: 7px 10px;
     font-size: 13px;
+  }
+
+  .rail-card .button-secondary {
+    margin-top: 8px;
   }
 
   @media (max-width: 1119px) {
