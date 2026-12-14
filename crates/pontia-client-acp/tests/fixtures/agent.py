@@ -216,12 +216,18 @@ def prompt(request, ordinal, cancellation):
 log({"startup": {"cwd": os.getcwd(), "pid": os.getpid(), "session": os.environ.get("PONTIA_SESSION_ID"), "executable": sys.executable, "argv": sys.argv[1:], "literal": os.environ.get("ACP_LITERAL")}})
 for line in sys.stdin:
     request = json.loads(line)
-    log(request)
     method = request.get("method")
+    if method in ("session/new", "session/load") and os.environ.get("ACP_MCP"):
+        for server in request["params"]["mcpServers"]:
+            for field in server.get("env", []) + server.get("headers", []):
+                field["value"] = field["value"] == "acp-private-marker"
+    log(request)
     if method is None:
         continue
     if method == "initialize":
         caps = {"loadSession": os.environ.get("ACP_NO_LOAD") != "1" and not (root / "no-load").exists(), "sessionCapabilities": {}}
+        if os.environ.get("ACP_MCP"):
+            caps["mcpCapabilities"] = {"http": True, "sse": (root / "enable-sse").exists()}
         if os.environ.get("ACP_NO_CLOSE") != "1":
             caps["sessionCapabilities"]["close"] = {}
         if (os.environ.get("ACP_SYSTEM_PROMPT") == "1" or (root / "system-prompt").exists()) and not (root / "no-system-prompt").exists():

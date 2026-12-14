@@ -17,6 +17,18 @@ struct Harness {
 #[tokio::test]
 async fn dashboard_fork_excludes_the_edited_turn_and_continues_from_inherited_history() {
     let h = Harness::new().await;
+    h.app
+        .mcp_servers()
+        .save(
+            None,
+            serde_json::from_value(json!({
+                "name":"Case-Sensitive","transport":"sse","url":"https://example.org/sse",
+                "headers":{"Auth":{"kind":"secret","value":"claude-private-marker"}}
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
     let source = h.create("first prompt").await;
     h.gate(&source, 1, "start");
     h.gate(&source, 1, "finish");
@@ -69,6 +81,13 @@ async fn dashboard_fork_excludes_the_edited_turn_and_continues_from_inherited_hi
     .fetch_one(&h.app.db())
     .await
     .unwrap();
+    for session in [&source, &child] {
+        assert!(
+            h.wire(session)
+                .iter()
+                .any(|frame| frame["private_mcp"] == true)
+        );
+    }
     assert_eq!(lineage, (source, turns[1].0.clone()));
 
     h.submit(&child, "edited second prompt").await;

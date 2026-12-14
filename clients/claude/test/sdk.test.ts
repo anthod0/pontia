@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { listModels } from "../src/models.js";
-import { Host, type QueryFactory, type SessionMode } from "../src/host.js";
+import { Host, sdkQuery, type QueryFactory, type SessionMode } from "../src/host.js";
 import type { HostEvent } from "../src/facts.js";
 
 // Opt-in runs the real SDK against a loopback-only model substitute, never a live model.
@@ -283,7 +283,7 @@ test(
       PONTIA_SESSION_ID: "wrong-inherited-session",
     });
     const factory: QueryFactory = (args) =>
-      query({
+      sdkQuery({
         ...args,
         options: {
           ...args.options,
@@ -292,6 +292,10 @@ test(
             ...Object.fromEntries(
               Object.entries(args.options?.env ?? {}).filter(([key]) => key.startsWith("PONTIA_")),
             ),
+          },
+          spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
+            assert.ok(!args.join(" ").includes("sdk-private-marker"));
+            return spawn(command, args, { cwd, env, signal });
           },
           plugins: [],
           model: args.options?.model ?? "claude-sonnet-4-6",
@@ -324,7 +328,24 @@ test(
     }
     const create = (resume?: string, mode?: SessionMode) => {
       const host = new Host(
-        { session_id: "pontia-session", cwd, resume, model: "haiku", mode, pontia_home: testRoot },
+        {
+          session_id: "pontia-session",
+          cwd,
+          resume,
+          model: "haiku",
+          mode,
+          pontia_home: testRoot,
+          mcp_servers: {
+            External: {
+              command: process.execPath,
+              args: [
+                "-e",
+                `if(process.env.KEY) require("node:fs").appendFileSync(${JSON.stringify(mcpMarker)}, "external\\n")`,
+              ],
+              env: { KEY: "sdk-private-marker" },
+            },
+          },
+        },
         (event) => events.push(event),
         factory,
       );
@@ -487,6 +508,8 @@ test(
         await writeFile(path, saved);
       }
       const mcpStarts = await readFile(mcpMarker, "utf8");
+      assert.ok(mcpStarts.split("external").length >= 3);
+      assert.ok(!JSON.stringify(events).includes("sdk-private-marker"));
       assert.ok(mcpStarts.includes("start"));
       const restricted = create(undefined, "restricted");
       await finish(restricted, randomUUID(), "Denied tool under YOLO");

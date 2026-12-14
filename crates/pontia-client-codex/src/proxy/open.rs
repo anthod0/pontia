@@ -106,13 +106,14 @@ pub(super) async fn prepare(
         }
         return Ok(None);
     }
-    let binding = source.filter(|_| operation == ThreadOperation::Resume);
-    let session = binding
+    let binding = source
         .as_ref()
+        .filter(|_| operation == ThreadOperation::Resume);
+    let session = binding
         .map(|binding| binding.session_id.clone())
         .unwrap_or_else(|| pontia_core::ids::new_session_id().to_string());
     let connection = runtime.connection().await?;
-    if let Some(binding) = &binding
+    if let Some(binding) = binding
         && matches!(mode, SessionMode::Restricted | SessionMode::Bot)
     {
         if mode == SessionMode::Bot {
@@ -181,11 +182,11 @@ pub(super) async fn prepare(
             .and_then(|value| value["thread"]["cwd"].as_str())
     });
     let Some(cwd) = cwd else { return Ok(None) };
-    match state.store().require_active_workspace(cwd).await {
-        Ok(_) => {}
+    let workspace = match state.store().require_active_workspace(cwd).await {
+        Ok(workspace) => workspace,
         Err(Error::NotFound(_) | Error::StateConflict(_) | Error::Io(_)) => return Ok(None),
         Err(error) => return Err(error),
-    }
+    };
     let response = connection
         .call("config/read", json!({"cwd":cwd,"includeLayers":false}))
         .await?;
@@ -240,6 +241,23 @@ pub(super) async fn prepare(
         "shell_environment_policy".into(),
         requested["shell_environment_policy"].clone(),
     );
+    let servers = if let Some(binding) = binding {
+        state.store().session_mcp_servers(&binding.session_id).await
+    } else {
+        let mcp_mode = match &source {
+            Some(parent) => state.queries().session_mode(&parent.session_id).await?,
+            None => mode,
+        };
+        state
+            .mcp_servers()
+            .launch_servers(&workspace.workspace_id, "codex", mcp_mode)
+            .await
+    };
+    if params["config"]["mcp_servers"].is_null() || params["config"]["mcp_servers"].is_object() {
+        crate::service::environment::inject_mcp(&mut params["config"], servers);
+    } else if !servers.is_empty() {
+        tracing::warn!("Skipping external MCP servers due to invalid Codex config");
+    }
     Ok(Some(Prepared {
         runtime,
         bound: binding.is_some(),

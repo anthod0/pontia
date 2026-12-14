@@ -96,7 +96,8 @@ pub(crate) async fn serve_peer(
         } // All Pi reports and registration require an acknowledged response.
         if !matches!(
             request.method.as_str(),
-            "session.get"
+            "session.mcpServers"
+                | "session.get"
                 | "workspaces.list"
                 | "session.context"
                 | "runtime.register"
@@ -207,6 +208,19 @@ async fn dispatch(
     }
     if matches!(request.method.as_str(), "session.get" | "workspaces.list") {
         return queries::dispatch(state, request).await;
+    }
+    if request.method == "session.mcpServers" {
+        let identity = registered
+            .as_ref()
+            .ok_or_else(|| Error::StateConflict("Pi MCP requires registration".into()))?;
+        let servers = state
+            .store()
+            .session_mcp_servers(&identity.session_id)
+            .await;
+        return Ok(servers
+            .into_iter()
+            .map(|server| server.sdk_config())
+            .collect());
     }
     if request.method == "liveOutput.publish" {
         let identity = registered

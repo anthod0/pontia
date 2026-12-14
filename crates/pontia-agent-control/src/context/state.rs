@@ -72,11 +72,16 @@ impl AgentControl {
 
     pub(super) fn from_builder(builder: AgentControlBuilder) -> Self {
         let scheduler = crate::inbox::InboxScheduler::default();
+        let mut store = crate::ClientControlStore::with_managed_private_roots(
+            builder.db.clone(),
+            builder.managed_private_roots,
+        );
+        store.mcp = Some(Arc::new(crate::mcp::McpService::new(
+            builder.db.clone(),
+            &builder.pontia_home,
+        )));
         let mut ingest = crate::EventIngestService::new(
-            crate::ClientControlStore::with_managed_private_roots(
-                builder.db.clone(),
-                builder.managed_private_roots,
-            ),
+            store,
             builder.clients.clone(),
             crate::ingestion::PostCommitEffects::new(
                 builder.agent_events.clone(),

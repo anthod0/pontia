@@ -180,6 +180,7 @@ pub(crate) async fn adopt_locked(
     if let Some(fork) = fork {
         finalize_fork(events, client, &session, native, fork).await?;
     }
+    events.store().session_mcp_servers(&session).await;
     Ok(Some(session))
 }
 
@@ -230,6 +231,7 @@ pub(crate) async fn resume_terminal_session(
     } else {
         events.store().require_active_workspace(cwd).await?;
     }
+    events.store().session_mcp_servers(session).await;
     events
         .ingest_pontia_event(PontiaEvent::new(
             session,

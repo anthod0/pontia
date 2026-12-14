@@ -490,6 +490,11 @@ impl Connection {
                         return Err(Error::Conflict { code, message });
                     }
                 }
+                if params["config"]["mcp_servers"].is_object() {
+                    return Err(Error::StateConflict(format!(
+                        "Codex rejected {method} with MCP configuration"
+                    )));
+                }
                 Err(Error::StateConflict(format!("Codex RPC: {error}")))
             }
         }

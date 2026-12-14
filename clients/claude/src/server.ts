@@ -1,3 +1,4 @@
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { ReportQueue } from "../shared/report-queue.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -19,6 +20,7 @@ export interface Bootstrap {
   resume?: string;
   native_session_id?: string;
   system_prompt?: string;
+  mcp_servers?: Options["mcpServers"];
   mode: SessionMode;
 }
 
@@ -50,6 +52,8 @@ export function bootstrap(value: unknown): Bootstrap {
     cwd: string(launch.cwd),
     mode: launch.mode,
   };
+  if (data.mcp_servers !== undefined)
+    result.mcp_servers = object(data.mcp_servers) as Bootstrap["mcp_servers"];
   if (data.system_prompt !== undefined) result.system_prompt = string(data.system_prompt);
   if (data.model !== undefined) result.model = string(data.model);
   if (data.reasoning_effort !== undefined) result.reasoning_effort = string(data.reasoning_effort);

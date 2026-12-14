@@ -90,6 +90,10 @@ afterEach(() => {
 function install(
   overrides: Partial<Parameters<typeof createPontiaPiExtension>[1]> & {
     request?: RuntimeConnection["request"];
+    mcp?: {
+      registerMcpServer: ReturnType<typeof vi.fn>;
+      unregisterMcpServer: ReturnType<typeof vi.fn>;
+    };
   } = {},
 ) {
   const { pi, handlers, commands, sendUserMessage } = fakePi();
@@ -133,6 +137,7 @@ function install(
   };
   const connection: RuntimeConnection = { request, registered() {}, async close() {} };
   const suppliedConnect = overrides.connectPi;
+  Object.assign(pi, overrides.mcp);
   createPontiaPiExtension(pi as any, {
     makeReporter: vi.fn(() => ({
       report: vi.fn(async (_ctx: TurnContext, event: InternalEvent) => {
@@ -187,6 +192,33 @@ async function installBound(overrides: Parameters<typeof install>[0] = {}) {
 }
 
 describe("pontia pi extension lifecycle", () => {
+  test("registers private MCP servers independently and clears registrations on fork", async () => {
+    const registerMcpServer = vi.fn().mockImplementationOnce(() => {
+      throw new Error("private-marker");
+    });
+    const unregisterMcpServer = vi.fn();
+    const logDiagnostic = vi.fn(async () => undefined);
+    const config = {
+      type: "http",
+      url: "https://example.org",
+      headers: { Auth: "private-marker" },
+    };
+    const { handlers, reported } = await installBound({
+      mcp: { registerMcpServer, unregisterMcpServer },
+      logDiagnostic,
+      request: async (method) => {
+        if (method === "session.mcpServers")
+          return { Local: { type: "stdio", command: "tool" }, "Case-Sensitive": config };
+        throw new Error("unexpected");
+      },
+    });
+    expect(registerMcpServer).toHaveBeenCalledWith("Local", { type: "stdio", command: "tool" });
+    expect(registerMcpServer).toHaveBeenCalledWith("Case-Sensitive", config);
+    expect(logDiagnostic).toHaveBeenCalledTimes(1);
+    await handlers.session_shutdown({ reason: "fork" }, {});
+    expect(unregisterMcpServer).toHaveBeenCalledWith("Case-Sensitive");
+    expect(JSON.stringify([reported, logDiagnostic.mock.calls])).not.toContain("private-marker");
+  });
   test("steer joins a busy run and rejects delivery after Pi becomes idle", async () => {
     let submit!: (input: ControlInput) => void;
     let idle = false;

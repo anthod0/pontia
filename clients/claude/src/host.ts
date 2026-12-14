@@ -30,6 +30,29 @@ export type QueryFactory = (args: Parameters<typeof query>[0]) => Pick<
   // The SDK exposes get_settings on Query at runtime, outside its public typings.
   getSettings?: () => Promise<{ applied: { effort: string | null } }>;
 };
+// The SDK converts mcpServers to --mcp-config. Use its private control stream
+// instead, before allowing the first user message through.
+export const sdkQuery: QueryFactory = ({ prompt, options }) => {
+  if (!options?.mcpServers || !Object.keys(options.mcpServers).length)
+    return query({ prompt, options });
+  const { mcpServers, ...launch } = options;
+  if (typeof prompt === "string") throw new Error("Expected streaming Claude input");
+  const messages = prompt;
+  // query() starts consuming the stream synchronously, before it returns the Query.
+  async function* input() {
+    try {
+      await Promise.resolve();
+      const { errors } = await execution.setMcpServers(mcpServers!);
+      if (Object.keys(errors).length) console.warn("Claude could not connect to some MCP servers");
+    } catch {
+      console.warn("Claude MCP registration failed");
+    }
+    yield* messages;
+  }
+  const execution: Query = query({ prompt: input(), options: launch });
+  return execution;
+};
+
 export class ControlError extends Error {
   constructor(
     readonly code: "rejected" | "unknown" | "unsupported",
@@ -69,9 +92,10 @@ export class Host {
       resume?: string;
       native_session_id?: string;
       system_prompt?: string;
+      mcp_servers?: Options["mcpServers"];
     } & ({ mode: "restricted"; pontia_home: string } | { mode?: "default" | "yolo" | "bot" }),
     private readonly emit: Emit,
-    private readonly createQuery: QueryFactory = query,
+    private readonly createQuery: QueryFactory = sdkQuery,
   ) {
     this.interactions = new Interactions(emit);
     this.compaction = new Compaction(emit);
@@ -147,7 +171,9 @@ export class Host {
             return Promise.resolve({ action: "cancel" });
           return this.interactions.elicit(request, context);
         },
-        stderr: (chunk) => process.stderr.write(chunk),
+        stderr: (chunk) => {
+          if (!this.options.mcp_servers) process.stderr.write(chunk);
+        },
       };
       try {
         const launch: Options = restricted
@@ -155,6 +181,7 @@ export class Host {
           : this.options.mode === "bot"
             ? botOptions(this.options.cwd, this.options.session_id)
             : {
+                mcpServers: this.options.mcp_servers,
                 settingSources: ["user", "project", "local"],
                 settings: { env: { PONTIA_SESSION_ID: this.options.session_id } },
                 permissionMode: bypass ? "bypassPermissions" : "default",

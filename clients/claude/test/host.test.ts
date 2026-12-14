@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Host, ControlError } from "../src/host.js";
+import { bootstrap } from "../src/server.js";
 import { modelOptions } from "../src/models.js";
 import type { HostEvent } from "../src/facts.js";
 import type { TerminalReason } from "@anthropic-ai/claude-agent-sdk";
@@ -19,6 +20,35 @@ import {
   stream,
   usage,
 } from "./fixture.js";
+
+test("external MCP options coexist with user settings on start and resume", async (t) => {
+  const servers = {
+    Local: { type: "stdio", command: "tool", args: ["serve"], env: { KEY: "secret-marker" } },
+    Remote: { type: "http", url: "https://example.org", headers: { Auth: "secret-marker" } },
+    Events: { type: "sse", url: "https://example.org/events", headers: { Auth: "secret-marker" } },
+  };
+  for (const resume of [undefined, native]) {
+    const fixture = sdk();
+    const events: HostEvent[] = [];
+    const config = bootstrap({
+      session_id: "session",
+      runtime_id: "runtime",
+      pontia_home: "/unused",
+      launch: { cwd: "/unused", mode: "default" },
+      resume,
+      mcp_servers: servers,
+    });
+    const host = new Host(config, (event) => events.push(event), fixture.factory);
+    t.after(() => host.close());
+    host.submit(first, "task");
+    assert.deepEqual(fixture.options?.mcpServers, servers);
+    assert.equal(fixture.options?.strictMcpConfig, undefined);
+    assert.equal(fixture.options?.resume, resume);
+    fixture.messages.push(init());
+    await settle();
+    assert.ok(!JSON.stringify([host.status(), events]).includes("secret-marker"));
+  }
+});
 
 function setup(resume?: string) {
   const fixture = sdk();

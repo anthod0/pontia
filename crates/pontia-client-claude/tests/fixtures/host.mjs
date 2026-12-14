@@ -6,7 +6,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 }});
 const { connectRuntime, CONTROL_VERSION } = await import("../../../../clients/shared/control-socket.ts");
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, fstatSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
@@ -118,6 +118,9 @@ if (process.argv[2] === "history-info") {
   });
   record({
     method: "spawn",
+    private_mcp: input.mcp_servers?.["Case-Sensitive"]?.headers.Auth === "claude-private-marker"
+      && input.mcp_servers["Case-Sensitive"].type === "sse"
+      && fstatSync(0).isFIFO() && !process.argv.join(" ").includes("claude-private-marker"),
     host,
     system_prompt: config.system_prompt ?? null,
     mode: config.mode,

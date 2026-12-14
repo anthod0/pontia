@@ -214,8 +214,9 @@ async fn relay(
                         if let Some(operation) = operation {
                             let state = state.clone();
                             preparation.spawn(async move {
+                                let source = value["params"].clone();
                                 let prepared = open::prepare(&state, operation, &mut value["params"]).await?;
-                                let pending = PendingRequest::Open(operation, value["params"].clone(), prepared.map(Box::new));
+                                let pending = PendingRequest::Open(operation, source, prepared.map(Box::new));
                                 Ok(PreparedFrame::Request(Message::text(value.to_string()), id.to_string(), Box::new(pending)))
                             });
                             continue;

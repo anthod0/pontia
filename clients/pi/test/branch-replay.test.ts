@@ -59,6 +59,7 @@ test("RPC replay enters Pi's native command context and navigates the running se
                       session_state: "starting",
                     },
                   };
+                if (method === "session.mcpServers") return {};
                 if (method === "runtime.register")
                   return {
                     session_token: "pst_v1_sess_native",

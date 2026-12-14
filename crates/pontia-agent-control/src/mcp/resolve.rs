@@ -18,11 +18,78 @@ pub struct ResolvedMcpServer {
     pub headers: Fields<String>,
 }
 
+impl crate::ClientControlStore {
+    pub async fn session_mcp_servers(&self, session: &str) -> Vec<ResolvedMcpServer> {
+        let Some(service) = &self.mcp else {
+            return Vec::new();
+        };
+        let scope = async {
+            let (workspace, client): (Option<String>, String) =
+                sqlx::query_as("SELECT workspace_id,client_type FROM sessions WHERE session_id=?")
+                    .bind(session)
+                    .fetch_one(&self.pool)
+                    .await?;
+            let mode = self.queries().session_mode(session).await?;
+            Ok::<_, pontia_core::Error>((workspace, client, mode))
+        }
+        .await;
+        let Ok((workspace, client, mode)) = scope else {
+            tracing::warn!(
+                session,
+                "Cannot determine MCP scope, skipping external servers"
+            );
+            return Vec::new();
+        };
+        service
+            .launch_servers(workspace.as_deref().unwrap_or_default(), &client, mode)
+            .await
+    }
+}
+
+impl ResolvedMcpServer {
+    // Claude and Pi use the same named transport objects on their private channels.
+    pub fn sdk_config(self) -> (String, serde_json::Value) {
+        use serde_json::json;
+        let config = match self.transport {
+            Transport::Stdio => {
+                json!({"type":"stdio","command":self.command,"args":self.args,"env":self.env})
+            }
+            Transport::Http | Transport::Sse => {
+                json!({"type":self.transport,"url":self.url,"headers":self.headers})
+            }
+        };
+        (self.name, config)
+    }
+}
+
 fn matches_scope(scope: Option<&[String]>, value: &str) -> bool {
     scope.is_none_or(|values| values.iter().any(|v| v == value))
 }
 
 impl McpService {
+    pub async fn launch_servers(
+        &self,
+        workspace: &str,
+        client: &str,
+        mode: SessionMode,
+    ) -> Vec<ResolvedMcpServer> {
+        match self
+            .resolve_session_mcp_servers(workspace, client, mode)
+            .await
+        {
+            Ok(result) => {
+                for warning in result.warnings {
+                    tracing::warn!(client, "{warning}");
+                }
+                result.servers
+            }
+            Err(_) => {
+                tracing::warn!(client, "Cannot resolve external MCP servers, skipping");
+                Vec::new()
+            }
+        }
+    }
+
     pub async fn resolve_session_mcp_servers(
         &self,
         workspace_id: &str,

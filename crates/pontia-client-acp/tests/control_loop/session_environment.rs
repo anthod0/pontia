@@ -1,5 +1,63 @@
 use super::*;
 
+#[tokio::test]
+async fn mcp_negotiates_remote_transports_again_on_resume() {
+    let mut h = Harness::new(&[("ACP_MCP", "1")]).await;
+    let secret = json!({"kind":"secret","value":"acp-private-marker"});
+    for input in [
+        json!({"name":"Local","transport":"stdio","command":"tool","args":["serve"],"env":{"KEY":secret}}),
+        json!({"name":"Remote","transport":"http","url":"https://example.org","headers":{"Auth":secret}}),
+        json!({"name":"Stream","transport":"sse","url":"https://example.org/events","headers":{"Auth":secret}}),
+    ] {
+        h.app
+            .mcp_servers()
+            .save(None, serde_json::from_value(input).unwrap())
+            .await
+            .unwrap();
+    }
+    let session = h.create("first").await.unwrap();
+    h.app
+        .session_commands()
+        .terminate_session(&session)
+        .await
+        .unwrap();
+    h.release("enable-sse");
+    h.app
+        .session_commands()
+        .resume_session(&session, h.root.path())
+        .await
+        .unwrap();
+    h.restart().await;
+    h.wait_ready(&session, 3).await;
+    let frames = h.wire();
+    let new = frames
+        .iter()
+        .find(|f| f["method"] == "session/new")
+        .unwrap();
+    let servers = &new["params"]["mcpServers"];
+    assert_eq!(servers.as_array().unwrap().len(), 2);
+    assert_eq!(
+        servers[0],
+        json!({"name":"Local","command":"tool","args":["serve"],"env":[{"name":"KEY","value":true}]})
+    );
+    assert_eq!(
+        servers[1],
+        json!({"name":"Remote","type":"http","url":"https://example.org","headers":[{"name":"Auth","value":true}]})
+    );
+    let loaded = &frames
+        .iter()
+        .rev()
+        .find(|f| f["method"] == "session/load")
+        .unwrap()["params"]["mcpServers"];
+    assert_eq!(loaded[0], servers[0]);
+    assert_eq!(loaded[1], servers[1]);
+    assert_eq!(
+        loaded[2],
+        json!({"name":"Stream","type":"sse","url":"https://example.org/events","headers":[{"name":"Auth","value":true}]})
+    );
+    h.stop().await;
+}
+
 async fn read_environment(h: &Harness, session: &str) {
     let turn = h
         .app

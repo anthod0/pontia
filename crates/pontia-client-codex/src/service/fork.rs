@@ -5,6 +5,15 @@ use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 
 impl CodexService {
+    async fn configure_fork(&self, session: &str, params: &mut Value) -> Result<()> {
+        super::instructions::apply_thread_mode(self.queries().session_mode(session).await?, params);
+        let servers = self.store.session_mcp_servers(session).await;
+        if !servers.is_empty() {
+            super::environment::inject_mcp(&mut params["config"], servers);
+        }
+        Ok(())
+    }
+
     pub(crate) async fn fork_session(
         &self,
         session: &str,
@@ -37,11 +46,9 @@ impl CodexService {
             ));
         }
         let mut params = json!({"threadId":binding.client_session_key,"beforeTurnId":native,"excludeTurns":true});
-        super::instructions::apply_thread_mode(
-            self.queries().session_mode(session).await?,
-            &mut params,
-        );
-        let result = connection.call("thread/fork", params.clone()).await?;
+        let receipt_params = params.clone();
+        self.configure_fork(session, &mut params).await?;
+        let result = connection.call("thread/fork", params).await?;
         let native = string(&result["thread"], "id")
             .map_err(|error| Error::ControlUnknown(error.to_string()))?;
         if native == binding.client_session_key {
@@ -51,7 +58,7 @@ impl CodexService {
         }
         Ok(NativeSessionFork {
             client_session_key: native.into(),
-            receipt: json!({"result":result,"params":params}),
+            receipt: json!({"result":result,"params":receipt_params}),
         })
     }
 
@@ -71,10 +78,7 @@ impl CodexService {
         let result = if snapshot["thread"]["status"]["type"] == "notLoaded" {
             // This is an explicit retry of a recorded fork, unlike a queued CLI receipt.
             let mut params = json!({"threadId":fork.client_session_key,"excludeTurns":true});
-            super::instructions::apply_thread_mode(
-                self.queries().session_mode(session).await?,
-                &mut params,
-            );
+            self.configure_fork(session, &mut params).await?;
             connection.resume_thread(params, true).await?.0
         } else {
             fork.receipt["result"].clone()

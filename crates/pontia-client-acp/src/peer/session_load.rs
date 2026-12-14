@@ -12,6 +12,54 @@ use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 use tokio::sync::oneshot;
 
+impl Negotiated {
+    pub(crate) fn mcp_servers(
+        self,
+        servers: Vec<pontia_agent_control::mcp::ResolvedMcpServer>,
+    ) -> Vec<agent_client_protocol::v1::schema::McpServer> {
+        use agent_client_protocol::v1::schema::{
+            EnvVariable, HttpHeader, McpServer, McpServerHttp, McpServerSse, McpServerStdio,
+        };
+        use pontia_agent_control::mcp::Transport;
+        let mut result = Vec::new();
+        for server in servers {
+            let headers = || {
+                server
+                    .headers
+                    .into_iter()
+                    .map(|(name, value)| HttpHeader::new(name, value))
+                    .collect()
+            };
+            let mapped = match server.transport {
+                Transport::Stdio => {
+                    let env = server
+                        .env
+                        .into_iter()
+                        .map(|(name, value)| EnvVariable::new(name, value))
+                        .collect();
+                    McpServer::Stdio(
+                        McpServerStdio::new(server.name, server.command.unwrap())
+                            .args(server.args)
+                            .env(env),
+                    )
+                }
+                Transport::Http if self.mcp_http => McpServer::Http(
+                    McpServerHttp::new(server.name, server.url.unwrap()).headers(headers()),
+                ),
+                Transport::Sse if self.mcp_sse => McpServer::Sse(
+                    McpServerSse::new(server.name, server.url.unwrap()).headers(headers()),
+                ),
+                _ => {
+                    tracing::warn!(server=%server.name, "Skipping MCP transport not advertised by ACP Agent");
+                    continue;
+                }
+            };
+            result.push(mapped);
+        }
+        result
+    }
+}
+
 impl SessionState {
     pub fn needs_history_load(&self) -> bool {
         self.history_dirty
@@ -116,6 +164,11 @@ impl SessionState {
 }
 
 impl Peer {
+    async fn mcp_servers(&self) -> Vec<agent_client_protocol::v1::schema::McpServer> {
+        let servers = self.events.store().session_mcp_servers(&self.session).await;
+        self.state.lock().await.negotiated.mcp_servers(servers)
+    }
+
     pub async fn initialize(
         self: &Arc<Self>,
         cwd: &Path,
@@ -218,6 +271,7 @@ impl Peer {
             Some(id) => SessionId::new(id.to_owned()),
             None => {
                 let mut request = NewSessionRequest::new(cwd.to_path_buf());
+                request.mcp_servers = self.mcp_servers().await;
                 request.system_prompt = system_prompt;
                 let mut meta = self.policy.meta.clone();
                 meta.extend(new_session_meta.into_iter().flatten());
@@ -226,7 +280,16 @@ impl Peer {
                     meta.insert(profile.startup_model_key.into(), json!(selected));
                 }
                 request.meta = (!meta.is_empty()).then_some(meta);
-                let response = self.call(request).await?;
+                let has_mcp = !request.mcp_servers.is_empty();
+                let response = self.call(request).await.map_err(|error| {
+                    if has_mcp {
+                        Error::ControlUnknown(
+                            "ACP session/new with MCP configuration failed".into(),
+                        )
+                    } else {
+                        error
+                    }
+                })?;
                 if let Some(profile) = self.policy.profile {
                     profile.verify(self, &response.session_id).await?;
                 }
@@ -343,6 +406,8 @@ impl Peer {
         let mut load = LoadSessionRequest::new(native.clone(), cwd);
         load.meta = (!meta.is_empty()).then_some(meta);
         load.system_prompt = system_prompt;
+        load.mcp_servers = self.mcp_servers().await;
+        let has_mcp = !load.mcp_servers.is_empty();
         let request = self.connection.prepare_request(load);
         let key = serde_json::to_string(request.id())?;
         let shared = self.state.clone();
@@ -371,6 +436,13 @@ impl Peer {
                         return;
                     }
                     let mut state = shared.lock().await;
+                    let result = result.map_err(|error| {
+                        if has_mcp {
+                            agent_client_protocol::Error::internal_error()
+                        } else {
+                            error
+                        }
+                    });
                     let mut result = state.finish_load(result);
                     if result.is_ok() && !state.interjections.is_empty() {
                         result = peer.reconcile_interjections(&mut state).await;

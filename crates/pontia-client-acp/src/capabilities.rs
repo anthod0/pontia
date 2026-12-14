@@ -66,6 +66,8 @@ impl AgentBounds {
 
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Negotiated {
+    pub mcp_http: bool,
+    pub mcp_sse: bool,
     pub steer: bool,
     pub vendor_steer: bool,
     pub interject: bool,
@@ -90,6 +92,8 @@ impl Negotiated {
             )));
         }
         Ok(Self {
+            mcp_http: caps.mcp_capabilities.http,
+            mcp_sse: caps.mcp_capabilities.sse,
             vendor_steer: false,
             deferred_models: crate::models::deferred_options(caps),
             compact_command: bounds
@@ -255,7 +259,7 @@ mod tests {
             vendor_steer: false,
             compact_command: true,
             interject: false,
-            deferred_models: false,
+            ..Default::default()
         };
         assert!(live(&bounds, negotiated, idle()).unwrap().manual_compaction);
         let other = live(

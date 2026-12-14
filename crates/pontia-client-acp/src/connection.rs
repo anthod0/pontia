@@ -25,6 +25,10 @@ struct Context {
     ready: bool,
     blocked: bool,
     native: Option<SessionId>,
+    #[serde(default)]
+    mcp_http: bool,
+    #[serde(default)]
+    mcp_sse: bool,
     steer: bool,
     #[serde(default)]
     interject: bool,
@@ -79,6 +83,7 @@ impl RuntimeAttachment {
 
 pub(crate) fn context(state: &SessionState) -> Value {
     let mut context = json!({"ready":state.ready,"blocked":state.blocked,"native":state.native,"steer":state.negotiated.steer,"interject":state.negotiated.interject,"protocol":state.agent.interjection,"compact_command":state.negotiated.compact_command,"compaction":state.compaction,
+        "mcp_http":state.negotiated.mcp_http,"mcp_sse":state.negotiated.mcp_sse,
         "vendor":state.agent.id,"compaction_events":state.agent.compaction_events(), "compaction_protocol":state.agent.compaction,
         "model_windows":state.model_windows,
         "system_prompt":state.system_prompt,"prompt_prefix":state.prompt_prefix,"current_model":state.current_model,"reasoning_effort":crate::models::effort(&state.config_options),"config_options":state.config_options,"promoted":state.promoted,"interjections":state.interjections,"active":state.active});
@@ -149,6 +154,8 @@ pub(crate) async fn restore(
     let context: Context = serde_json::from_value(value.clone())?;
     state.ready = context.ready;
     state.native = context.native;
+    state.negotiated.mcp_http = context.mcp_http;
+    state.negotiated.mcp_sse = context.mcp_sse;
     state.negotiated.steer = context.steer;
     state.negotiated.vendor_steer = state
         .agent

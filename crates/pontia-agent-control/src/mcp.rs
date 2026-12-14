@@ -88,10 +88,7 @@ pub struct McpService {
 
 impl crate::ClientServiceContext {
     pub fn mcp_servers(&self) -> McpService {
-        McpService {
-            db: self.db(),
-            dir: self.pontia_home().join("mcp-secrets"),
-        }
+        McpService::new(self.db(), self.pontia_home())
     }
 }
 
@@ -209,6 +206,13 @@ async fn load(conn: &mut SqliteConnection, id: &str) -> Result<McpServer> {
 }
 
 impl McpService {
+    pub(crate) fn new(db: SqlitePool, home: &std::path::Path) -> Self {
+        Self {
+            db,
+            dir: home.join("mcp-secrets"),
+        }
+    }
+
     fn view(&self, mut server: McpServer) -> McpServer {
         for fields in [&mut server.env, &mut server.headers].into_iter().flatten() {
             for value in fields.values_mut() {

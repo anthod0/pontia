@@ -462,6 +462,18 @@ async fn dashboard_fork_excludes_the_target_and_preserves_running_source() {
     }
     rpc(&mut cli, "turn/start", json!({"threadId":native})).await;
     let source = f.session(native, "busy").await;
+    f.app
+        .mcp_servers()
+        .save(
+            None,
+            serde_json::from_value(json!({
+                "name":"fork-server","transport":"stdio","command":"tool",
+                "env":{"KEY":{"kind":"secret","value":"fork-private-marker"}}
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
     let target: String = sqlx::query_scalar(
         "SELECT turn_id FROM native_turn_bindings WHERE session_id=? AND client_turn_id='turn-1'",
     )
@@ -494,6 +506,19 @@ async fn dashboard_fork_excludes_the_target_and_preserves_running_source() {
         .unwrap()
         .unwrap();
     assert_ne!(child, source);
+    assert_eq!(
+        f.threads.lock().await[&binding.client_session_key].config["mcp_servers"]["fork-server"]["env"]
+            ["KEY"],
+        "fork-private-marker"
+    );
+    let metadata = f
+        .app
+        .queries()
+        .session_metadata(&source)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!metadata.to_string().contains("fork-private-marker"));
     assert_eq!(
         f.threads.lock().await[&binding.client_session_key]
             .turns

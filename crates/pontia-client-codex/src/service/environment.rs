@@ -96,7 +96,25 @@ impl CodexService {
             config["developer_instructions"] =
                 json!(super::instructions::append_instructions(existing, &prompt));
         }
+        inject_mcp(&mut config, self.store.session_mcp_servers(session).await);
         Ok(config)
+    }
+}
+
+pub(crate) fn inject_mcp(
+    config: &mut Value,
+    servers: Vec<pontia_agent_control::mcp::ResolvedMcpServer>,
+) {
+    use pontia_agent_control::mcp::Transport;
+    for server in servers {
+        let entry = match server.transport {
+            Transport::Stdio => {
+                json!({"command":server.command,"args":server.args,"env":server.env})
+            }
+            Transport::Http => json!({"url":server.url,"http_headers":server.headers}),
+            Transport::Sse => unreachable!("filtered by MCP resolver"),
+        };
+        config["mcp_servers"][server.name] = entry;
     }
 }
 

@@ -6,13 +6,7 @@ use pontia_agent_control::{
 use pontia_core::{Error, Result};
 use pontia_runtime::{ProcessExit, ProcessFingerprint};
 use serde_json::{Value, json};
-use std::{
-    io::{Seek, Write},
-    path::Path,
-    process::Stdio,
-    sync::Arc,
-    time::Duration,
-};
+use std::{io::Write, path::Path, process::Stdio, sync::Arc, time::Duration};
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) struct Connection {
@@ -77,9 +71,14 @@ pub(crate) async fn launch(
     if let Some(native) = &peer.native_session_id {
         bootstrap["native_session_id"] = json!(native);
     }
-    let mut input = tempfile::tempfile()?;
-    writeln!(input, "{bootstrap}")?;
-    input.rewind()?;
+    let servers = events.store().session_mcp_servers(&peer.session).await;
+    if !servers.is_empty() {
+        bootstrap["mcp_servers"] = servers
+            .into_iter()
+            .map(|server| server.sdk_config())
+            .collect();
+    }
+    let (input, mut writer) = std::io::pipe()?;
     std::fs::create_dir_all(root.join("state"))?;
     let log = pontia_core::private_fs::append_log(&root.join("state/claude-host.log"))?;
     let mut command =
@@ -96,6 +95,9 @@ pub(crate) async fn launch(
         .stdout(Stdio::null());
     let mut host = pontia_runtime::DiagnosedChild::spawn(command, log)?;
     let ready = tokio::time::timeout(CONTROL_TIMEOUT, async {
+        tokio::task::spawn_blocking(move || writeln!(writer, "{bootstrap}"))
+            .await
+            .map_err(|_| Error::Unavailable("Claude bootstrap writer failed".into()))??;
         loop {
             if peer.connection().is_ok() {
                 return Ok(());

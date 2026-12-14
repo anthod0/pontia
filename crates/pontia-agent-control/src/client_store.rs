@@ -9,6 +9,7 @@ use std::{
 pub struct ClientControlStore {
     pub(crate) pool: SqlitePool,
     managed_private_roots: Arc<[PathBuf]>,
+    pub(crate) mcp: Option<Arc<crate::mcp::McpService>>,
 }
 
 impl ClientControlStore {
@@ -19,6 +20,7 @@ impl ClientControlStore {
     pub(crate) fn with_managed_private_roots(pool: SqlitePool, roots: Vec<PathBuf>) -> Self {
         Self {
             pool,
+            mcp: None,
             managed_private_roots: roots.into(),
         }
     }

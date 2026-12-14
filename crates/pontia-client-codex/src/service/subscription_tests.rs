@@ -602,6 +602,40 @@ async fn restricted_session_fails_before_start_if_mcp_servers_cannot_be_enumerat
 }
 
 #[tokio::test]
+async fn mcp_is_resolved_again_on_resume() {
+    let fixture = Fixture::new().await;
+    let service = fixture.app.mcp_servers();
+    let mut id = None;
+    for value in ["initial", "rotated"] {
+        let input = serde_json::from_value(json!({"name":"remote","transport":"http","url":"https://example.org","headers":{"Auth":{"kind":"secret","value":value}}})).unwrap();
+        let saved = service.save(id.as_deref(), input).await.unwrap();
+        if id.is_none() {
+            fixture.dispatch_first_input().await;
+            fixture
+                .app
+                .session_commands()
+                .terminate_session(&fixture.session)
+                .await
+                .unwrap();
+        } else {
+            fixture
+                .app
+                .session_commands()
+                .resume_session(&fixture.session, fixture.root.path())
+                .await
+                .unwrap();
+        }
+        id = Some(saved.id);
+        let requests = fixture.thread_requests.lock().await;
+        assert_eq!(
+            requests.last().unwrap()["params"]["config"]["mcp_servers"]["remote"]["http_headers"]["Auth"],
+            value
+        );
+    }
+    fixture.shutdown().await;
+}
+
+#[tokio::test]
 async fn yolo_is_scoped_to_the_session_and_preserved_on_resume() {
     for yolo in [false, true] {
         let fixture = Fixture::create(None, if yolo { "yolo" } else { "default" }, None).await;

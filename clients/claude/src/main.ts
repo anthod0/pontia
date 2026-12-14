@@ -21,7 +21,7 @@ async function main(): Promise<void> {
   // The parent supplies the connection capability privately, never in argv or a log.
   for await (const chunk of process.stdin) {
     input = Buffer.concat([input, Buffer.from(chunk)]);
-    if (input.length > 64 * 1024) throw new Error("bootstrap_too_large");
+    if (process.argv[2] && input.length > 64 * 1024) throw new Error("bootstrap_too_large");
     const newline = input.indexOf(10);
     if (newline < 0) continue;
     let data;

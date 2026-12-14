@@ -7,6 +7,22 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
         "set":{"NATIVE":"native","PONTIA_SESSION_ID":"wrong-native"},
         "filters":{"PATH":"include","DROP":"exclude"}
     }});
+    let secret = json!({"kind":"secret","value":"codex-private-marker"});
+    for input in [
+        json!({"name":"Local-CLI","transport":"stdio","command":"tool","args":["serve"],"env":{"KEY":secret}}),
+        json!({"name":"Remote","transport":"http","url":"https://example.org","headers":{"Auth":secret}}),
+        json!({"name":"Stream","transport":"sse","url":"https://example.org/events"}),
+    ] {
+        f.app
+            .mcp_servers()
+            .save(None, serde_json::from_value(input).unwrap())
+            .await
+            .unwrap();
+    }
+    let expected_mcp = json!({
+        "Local-CLI":{"command":"tool","args":["serve"],"env":{"KEY":"codex-private-marker"}},
+        "Remote":{"url":"https://example.org","http_headers":{"Auth":"codex-private-marker"}}
+    });
     let mut cli = f.client().await;
     let started = rpc(
         &mut cli,
@@ -33,6 +49,7 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
             .await
             .unwrap();
     let config = f.threads.lock().await[native].config.clone();
+    assert_eq!(config["mcp_servers"], expected_mcp);
     assert_eq!(
         config["shell_environment_policy"]["set"],
         json!({"NATIVE":"native","KEEP":"request","PONTIA_SESSION_ID":session,"PONTIA_SESSION_TOKEN":initial_token})
@@ -58,6 +75,7 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
         session
     );
     let config = f.threads.lock().await[native].config.clone();
+    assert_eq!(config["mcp_servers"], expected_mcp);
     let token = config["shell_environment_policy"]["set"]["PONTIA_SESSION_TOKEN"]
         .as_str()
         .unwrap();
@@ -76,6 +94,12 @@ async fn first_input_resume_and_fork_have_the_bound_session_environment() {
             .fetch_one(&f.app.db())
             .await
             .unwrap();
+    assert_eq!(
+        f.threads.lock().await[child].config["mcp_servers"],
+        expected_mcp
+    );
+    let exposed: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE metadata LIKE '%codex-private-marker%' UNION ALL SELECT 1 FROM events WHERE payload LIKE '%codex-private-marker%')").fetch_one(&f.app.db()).await.unwrap();
+    assert!(!exposed);
     assert_ne!(initial_token, child_token);
     assert_eq!(
         f.threads.lock().await[child].config["shell_environment_policy"]["set"]["PONTIA_SESSION_TOKEN"],

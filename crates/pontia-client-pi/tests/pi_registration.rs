@@ -50,6 +50,50 @@ fn client(
 }
 
 #[tokio::test]
+async fn mcp_credentials_require_a_registered_connection_and_stay_out_of_session_views() {
+    let (state, root) = state().await;
+    let (pi, _requests) = client(&state);
+    let secret = json!({"kind":"secret","value":"pi-private-marker"});
+    for input in [
+        json!({"name":"local","transport":"stdio","command":"tool","args":["serve"],"env":{"KEY":secret}}),
+        json!({"name":"remote","transport":"http","url":"https://example.org","headers":{"Auth":secret}}),
+        json!({"name":"stream","transport":"sse","url":"https://example.org/events"}),
+    ] {
+        state
+            .mcp_servers()
+            .save(None, serde_json::from_value(input).unwrap())
+            .await
+            .unwrap();
+    }
+    assert!(pi.call("session.mcpServers", json!({})).await.is_err());
+    let registration = pi
+        .call(
+            "runtime.register",
+            json!({"version":PROTOCOL_VERSION,"binding":{
+                "client_type":"pi","client_session_key":"native","client_cwd":root.path()
+            }}),
+        )
+        .await
+        .unwrap();
+    assert!(!registration.to_string().contains("pi-private-marker"));
+    let session = &registration["session"]["session_id"];
+    let config = pi.call("session.mcpServers", json!({})).await.unwrap();
+    assert_eq!(
+        config,
+        json!({
+            "local":{"type":"stdio","command":"tool","args":["serve"],"env":{"KEY":"pi-private-marker"}},
+            "remote":{"type":"http","url":"https://example.org","headers":{"Auth":"pi-private-marker"}}
+        })
+    );
+    let view = pi
+        .call("session.get", json!({"session_id":session}))
+        .await
+        .unwrap();
+    assert!(!view.to_string().contains("pi-private-marker"));
+    pi.close();
+}
+
+#[tokio::test]
 async fn registration_establishes_identity_and_reconnect_never_resumes_or_replaces_a_runtime() {
     let (state, root) = state().await;
     let (pi, mut requests) = client(&state);

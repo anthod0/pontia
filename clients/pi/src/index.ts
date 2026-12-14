@@ -184,6 +184,36 @@ export function createPontiaPiExtension(
       return controlSocket.request(method, params);
     },
   };
+  const mcpNames = new Set<string>();
+  function clearMcpServers() {
+    for (const name of mcpNames) pi.unregisterMcpServer(name);
+    mcpNames.clear();
+  }
+  async function registerMcpServers() {
+    if (typeof pi.registerMcpServer !== "function") return;
+    const warn = () =>
+      logDiagnostic(currentHookLogFile(), {
+        level: "warn",
+        code: "mcp_registration_failed",
+        message: "Pi could not register external MCP server configuration",
+      });
+    try {
+      const servers = (await rpcConnection.request("session.mcpServers", {})) as Record<
+        string,
+        Parameters<ExtensionAPI["registerMcpServer"]>[1]
+      >;
+      for (const [name, server] of Object.entries(servers)) {
+        try {
+          pi.registerMcpServer(name, server);
+          mcpNames.add(name);
+        } catch {
+          await warn();
+        }
+      }
+    } catch {
+      await warn();
+    }
+  }
   const reporters = new WeakMap<RuntimeConnection, EventReporter>();
   const makeReporter =
     dependencies.makeReporter ??
@@ -634,6 +664,7 @@ export function createPontiaPiExtension(
         if (boundSessionContext && !readyReported) {
           piContext = ctx;
           controlSocket!.registered(boundSessionContext);
+          await registerMcpServers();
           reportReady(boundSessionContext, logFile);
         }
       }
@@ -690,6 +721,7 @@ export function createPontiaPiExtension(
       reason !== "fork"
     )
       return;
+    clearMcpServers();
     const proof = launchToken ?? sourceEnv.PONTIA_SESSION_TOKEN;
     launchToken = undefined;
     clearSessionEnvironment();
@@ -725,6 +757,7 @@ export function createPontiaPiExtension(
         sourceEnv.PONTIA_SESSION_TOKEN = reload.sessionToken;
         sourceEnv.PONTIA_SESSION_ID = reload.context.sessionId;
         sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = reload.context.runtimeId;
+        await registerMcpServers();
         readyReported = true;
         void reportModelAndEffort().catch(controlError);
         return;
@@ -854,6 +887,7 @@ export function createPontiaPiExtension(
       sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = context.runtimeId;
       piContext = ctx;
       controlSocket!.registered(context);
+      await registerMcpServers();
       reportReady(context, logFile);
     } catch (error) {
       await closeControlSocket();
@@ -868,6 +902,7 @@ export function createPontiaPiExtension(
   });
 
   pi.on("session_shutdown", async (event) => {
+    clearMcpServers();
     if (event.reason === "fork") {
       extensionState.forkParentSessionId = boundSessionContext?.sessionId;
     } else {

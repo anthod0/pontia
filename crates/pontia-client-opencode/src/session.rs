@@ -270,6 +270,10 @@ impl ClientSession for OpenCodeSession {
             } else {
                 events.store().require_active_workspace(workspace).await?;
             }
+            events
+                .store()
+                .session_mcp_servers(&request.session_id)
+                .await;
             let native = ids::session();
             let _operation = self.shared.lock_session(&native).await;
             let service = self.shared.manager_at(Some(root))?.ensure().await?;
@@ -494,6 +498,7 @@ impl ClientSession for OpenCodeSession {
                     native["location"]["directory"].as_str(),
                 )?;
             }
+            events.store().session_mcp_servers(&target.session_id).await;
             replay_environment(
                 &events.store(),
                 &target.session_id,
