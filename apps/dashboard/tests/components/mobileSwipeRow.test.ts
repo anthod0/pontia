@@ -135,7 +135,7 @@ test("long press opens the menu once and a tap on an open row closes it", async 
   }
 });
 
-function sessionGesture(view = session(), busy = false) {
+function sessionGesture(view = session(), busy = false, width = 320) {
   const api = {
     pinSession: vi.fn(),
     unpinSession: vi.fn(),
@@ -156,7 +156,7 @@ function sessionGesture(view = session(), busy = false) {
     contextMenu: actions,
   });
   const row = gesture(container.querySelector("button")!);
-  Object.defineProperty(row.surface, "clientWidth", { value: 320 });
+  Object.defineProperty(row.surface, "clientWidth", { value: width });
   return { ...row, api, menu };
 }
 
@@ -164,19 +164,34 @@ afterEach(() => toast.dismiss());
 
 const timestamp = "2026-05-14T00:00:00Z";
 test.each([
-  [120, {}, "pinSession", "Session pinned", "unpinSession"],
-  [120, { pinned_at: timestamp }, "unpinSession", "Session unpinned", "pinSession"],
-  [-120, {}, "archiveSession", "Session archived", "unarchiveSession"],
-  [-120, { archived_at: timestamp }, "unarchiveSession", "Session unarchived", "archiveSession"],
-  [-120, { pinned_at: timestamp }, "archiveSession", "Session archived", "unarchiveSession"],
+  [-64, {}, "Pin", "pinSession", "Session pinned", "unpinSession"],
+  [-64, { pinned_at: timestamp }, "Unpin", "unpinSession", "Session unpinned", "pinSession"],
+  [64, {}, "Archive", "archiveSession", "Session archived", "unarchiveSession"],
+  [
+    64,
+    { archived_at: timestamp },
+    "Unarchive",
+    "unarchiveSession",
+    "Session unarchived",
+    "archiveSession",
+  ],
+  [
+    64,
+    { pinned_at: timestamp },
+    "Archive",
+    "archiveSession",
+    "Session archived",
+    "unarchiveSession",
+  ],
 ] as const)(
   "session swipe commits %s %j on release and Undo restores state",
-  async (dx, state, action, message, undo) => {
+  async (dx, state, label, action, message, undo) => {
     render(Toaster);
     const { api, send, surface } = sessionGesture(session(state));
     await send("pointerdown", 160);
     await send("pointermove", 160 + dx);
     expect(surface.style.transform).toBe(`translateX(${dx}px)`);
+    expect(screen.getByText(label)).toBeInTheDocument();
     expect(api[action]).not.toHaveBeenCalled();
     await send("pointerup", 160 + dx);
     expect(surface.style.transform).toBe("translateX(0px)");
@@ -191,14 +206,27 @@ test.each([
   },
 );
 
+test("wide session rows trigger at 72px and resist further dragging", async () => {
+  const { api, send, surface } = sessionGesture(session(), false, 420);
+  await send("pointerdown", 100);
+  await send("pointermove", 172);
+  expect(surface.style.transform).toBe("translateX(72px)");
+  await send("pointermove", 212);
+  expect(surface.style.transform).toBe("translateX(82px)");
+  await send("pointermove", 340);
+  expect(surface.style.transform).toBe("translateX(96px)");
+  await send("pointerup", 172);
+  expect(api.archiveSession).toHaveBeenCalledOnce();
+});
+
 test("session drag springs back below threshold, on reversal and on cancel", async () => {
   const { api, send, surface } = sessionGesture();
   await send("pointerdown", 160);
   await send("pointermove", 168);
   expect(surface.setPointerCapture).not.toHaveBeenCalled();
   await send("pointermove", 280);
-  await send("pointermove", 255);
-  await send("pointerup", 255);
+  await send("pointermove", 223);
+  await send("pointerup", 223);
   expect(surface.style.transform).toBe("translateX(0px)");
   await send("pointerdown", 160);
   await send("pointermove", 40);
@@ -214,9 +242,9 @@ test("session swipe vibrates once per threshold crossing", async () => {
   try {
     const { send } = sessionGesture();
     await send("pointerdown", 160);
-    await send("pointermove", 250);
+    await send("pointermove", 223);
     expect(vibrate).not.toHaveBeenCalled();
-    await send("pointermove", 260);
+    await send("pointermove", 224);
     await send("pointermove", 285);
     expect(vibrate).toHaveBeenCalledExactlyOnceWith(10);
     await send("pointermove", 200);
@@ -252,6 +280,7 @@ test("session long press keeps the menu and busy rows ignore swipes", async () =
     await send("pointerup", 160);
     expect(menu).toHaveBeenCalledOnce();
     await swipe(130);
+    expect(api.pinSession).not.toHaveBeenCalled();
     expect(api.archiveSession).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();

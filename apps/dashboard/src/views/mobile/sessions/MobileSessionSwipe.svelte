@@ -22,7 +22,7 @@
   let threshold = $state(Infinity)
   let distance = $state(0)
   let dragging = $state(false)
-  const right = $derived(distance > 0)
+  const left = $derived(distance < 0)
   const progress = $derived(Math.min(1, Math.abs(distance) / threshold))
   const ready = $derived(progress === 1)
 
@@ -39,7 +39,7 @@
     suppress = false
     if (event.clientX < 40 || event.clientX > window.innerWidth - 40) return
     start = event
-    threshold = (event.currentTarget as HTMLElement).clientWidth * 0.3
+    threshold = Math.min((event.currentTarget as HTMLElement).clientWidth * 0.2, 72)
     timer = setTimeout(() => {
       suppress = true
       cancel()
@@ -62,8 +62,9 @@
       dragging = true
       distance = 0
     }
-    const alreadyReady = ready && right === (dx > 0)
-    distance = dx
+    const alreadyReady = ready && left === (dx < 0)
+    const excess = Math.abs(dx) - threshold
+    distance = excess > 0 ? Math.sign(dx) * (threshold + Math.min(excess / 4, 24)) : dx
     if (!alreadyReady && ready) navigator.vibrate?.(10)
   }
 
@@ -72,18 +73,18 @@
     const dx = event.clientX - start.clientX
     const commit = dragging && !busy && Math.abs(dx) >= threshold
     cancel()
-    if (commit) (dx > 0 ? pin : archive)()
+    if (commit) (dx < 0 ? pin : archive)()
   }
 </script>
 
 <div class="relative overflow-hidden rounded-item">
   {#if distance}
-    {@const Icon = right ? (pinned ? PushPinSlashIcon : PushPinIcon) : (archived ? BoxArrowUpIcon : ArchiveIcon)}
-    <div aria-hidden="true" class="absolute inset-0 flex items-center px-3 {right ? 'bg-primary text-primary-foreground dark:text-background' : 'justify-end bg-warning/25 text-foreground'}">
-      <span class="flex items-center gap-1.5 text-sm font-medium" style:opacity={progress}
+    {@const Icon = left ? (pinned ? PushPinSlashIcon : PushPinIcon) : (archived ? BoxArrowUpIcon : ArchiveIcon)}
+    <div aria-hidden="true" class="absolute inset-0 flex items-center {left ? 'justify-end bg-primary text-primary-foreground dark:text-background' : 'bg-warning/25 text-foreground'}">
+      <span class="flex flex-col items-center text-center text-[11px] leading-3 font-medium" style:width="{threshold}px" style:opacity={progress}
         style:scale={0.8 + progress * 0.2}>
-        <Icon class="size-6" weight={ready ? 'fill' : 'regular'} />
-        {right ? $t(pinned ? 'sessions.unpin' : 'sessions.pin') : $t(archived ? 'common.unarchive' : 'common.archive')}
+        <Icon class="size-5" weight={ready ? 'fill' : 'regular'} />
+        {left ? $t(pinned ? 'sessions.unpin' : 'sessions.pin') : $t(archived ? 'common.unarchive' : 'common.archive')}
       </span>
     </div>
   {/if}
