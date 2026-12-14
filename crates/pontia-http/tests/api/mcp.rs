@@ -312,3 +312,4 @@ async fn failed_file_edit_restores_earlier_changes_and_rolls_back_row() {
         "tools"
     );
 }
+mod oauth;

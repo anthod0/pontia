@@ -5,7 +5,7 @@ use axum::{
     http::StatusCode,
     middleware,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use pontia_agent_control::mcp::SaveMcpServer;
 use pontia_application::AppState;
@@ -19,6 +19,12 @@ pub(crate) fn router(state: AppState) -> Router<AppState> {
             "/api/v1/mcp-servers/{id}",
             get(detail).put(update).patch(set_enabled).delete(delete),
         )
+        .route("/api/v1/mcp-servers/{id}/oauth/start", post(oauth_start))
+        .route(
+            "/api/v1/mcp-servers/{id}/oauth/callback",
+            post(oauth_callback),
+        )
+        .route("/api/v1/mcp-servers/{id}/oauth/logout", post(oauth_logout))
         .route_layer(middleware::from_fn_with_state(state, super::authenticate))
         .route_layer(middleware::map_response(super::no_store))
 }
@@ -83,4 +89,52 @@ async fn set_enabled(
 async fn delete(State(app): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     app.control().mcp_servers().delete(&id).await?;
     Ok(ok(json!({"id":id})).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Start {
+    redirect_uri: String,
+}
+
+async fn oauth_start(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    body: Body<Start>,
+) -> Result<Response, ApiError> {
+    let url = app
+        .control()
+        .mcp_servers()
+        .oauth_start(&id, parse(body)?.redirect_uri)
+        .await?;
+    Ok(ok(json!({"authorization_url":url})).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Callback {
+    state: String,
+    code: String,
+}
+
+async fn oauth_callback(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    body: Body<Callback>,
+) -> Result<Response, ApiError> {
+    let input = parse(body)?;
+    let server = app
+        .control()
+        .mcp_servers()
+        .oauth_callback(&id, &input.state, &input.code)
+        .await?;
+    Ok(ok(json!({"mcp_server":server})).into_response())
+}
+
+async fn oauth_logout(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let server = app.control().mcp_servers().oauth_logout(&id).await?;
+    Ok(ok(json!({"mcp_server":server})).into_response())
 }

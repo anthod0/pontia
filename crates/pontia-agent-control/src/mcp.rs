@@ -1,3 +1,5 @@
+mod oauth;
+pub use oauth::{AuthMode, OAuthInput, OAuthView};
 mod resolve;
 mod vault;
 
@@ -33,6 +35,8 @@ pub enum FieldInput {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SaveMcpServer {
+    pub auth_mode: Option<AuthMode>,
+    pub oauth: Option<OAuthInput>,
     pub name: String,
     pub enabled: Option<bool>,
     pub transport: Transport,
@@ -59,6 +63,9 @@ fn deserialize_scope<'de, D: serde::Deserializer<'de>>(
 
 #[derive(sqlx::FromRow, Serialize)]
 pub struct McpServer {
+    pub auth_mode: AuthMode,
+    #[sqlx(skip)]
+    pub oauth: Option<OAuthView>,
     pub id: String,
     pub name: String,
     pub enabled: bool,
@@ -84,12 +91,7 @@ pub struct McpServer {
 pub struct McpService {
     db: SqlitePool,
     dir: PathBuf,
-}
-
-impl crate::ClientServiceContext {
-    pub fn mcp_servers(&self) -> McpService {
-        McpService::new(self.db(), self.pontia_home())
-    }
+    oauth: oauth::Engine,
 }
 
 fn supported_transports(client: &str) -> &'static [Transport] {
@@ -198,17 +200,20 @@ impl SaveMcpServer {
 }
 
 async fn load(conn: &mut SqliteConnection, id: &str) -> Result<McpServer> {
-    sqlx::query_as("SELECT * FROM mcp_servers WHERE id=?")
+    let mut server: McpServer = sqlx::query_as("SELECT * FROM mcp_servers WHERE id=?")
         .bind(id)
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
         .await?
-        .ok_or_else(|| Error::NotFound("MCP server not found".into()))
+        .ok_or_else(|| Error::NotFound("MCP server not found".into()))?;
+    server.read_oauth(conn).await?;
+    Ok(server)
 }
 
 impl McpService {
     pub(crate) fn new(db: SqlitePool, home: &std::path::Path) -> Self {
         Self {
             db,
+            oauth: oauth::Engine::new(),
             dir: home.join("mcp-secrets"),
         }
     }
@@ -223,12 +228,16 @@ impl McpService {
     }
 
     pub async fn list(&self) -> Result<Vec<McpServer>> {
-        Ok(sqlx::query_as("SELECT * FROM mcp_servers ORDER BY name,id")
-            .fetch_all(&self.db)
-            .await?
-            .into_iter()
-            .map(|server| self.view(server))
-            .collect())
+        let mut tx = self.db.begin().await?;
+        let mut servers =
+            sqlx::query_as::<_, McpServer>("SELECT * FROM mcp_servers ORDER BY name,id")
+                .fetch_all(&mut *tx)
+                .await?;
+        for server in &mut servers {
+            server.read_oauth(&mut tx).await?;
+        }
+        tx.commit().await?;
+        Ok(servers.into_iter().map(|s| self.view(s)).collect())
     }
 
     pub async fn get(&self, id: &str) -> Result<McpServer> {
@@ -237,6 +246,10 @@ impl McpService {
 
     pub async fn save(&self, id: Option<&str>, input: SaveMcpServer) -> Result<McpServer> {
         input.validate()?;
+        let _guard = match id {
+            Some(id) => Some(self.oauth.lock(id).await),
+            None => None,
+        };
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let old = match id {
             Some(id) => Some(load(&mut tx, id).await?),
@@ -245,6 +258,8 @@ impl McpService {
         let id = id
             .map(str::to_owned)
             .unwrap_or_else(|| format!("mcp_{}", Uuid::now_v7()));
+        let mode = input.validate_auth(old.as_ref())?;
+        let reset = old.as_ref().is_some_and(|s| s.url != input.url);
         let name = input.name.trim();
         let enabled = input
             .enabled
@@ -269,17 +284,19 @@ impl McpService {
         let headers =
             changes.prepare(input.headers, old.as_ref().and_then(|s| s.headers.as_ref()))?;
         sqlx::query(r#"INSERT INTO mcp_servers
-            (id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-            ON CONFLICT(id) DO UPDATE SET name=excluded.name,enabled=excluded.enabled,transport=excluded.transport,
+            (auth_mode,id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            ON CONFLICT(id) DO UPDATE SET auth_mode=excluded.auth_mode,name=excluded.name,enabled=excluded.enabled,transport=excluded.transport,
             command=excluded.command,args_json=excluded.args_json,url=excluded.url,env_json=excluded.env_json,
             headers_json=excluded.headers_json,workspace_ids_json=excluded.workspace_ids_json,clients_json=excluded.clients_json,
             updated_at=excluded.updated_at"#)
-            .bind(&id).bind(name).bind(enabled).bind(input.transport).bind(input.command)
+            .bind(mode).bind(&id).bind(name).bind(enabled).bind(input.transport).bind(input.command)
             .bind(Json(input.args)).bind(input.url).bind(Json(env)).bind(Json(headers))
             .bind(workspace_ids.map(Json)).bind(clients.map(Json)).execute(&mut *tx).await?;
+        oauth::configure(&mut tx, &id, mode, input.oauth, reset, &mut changes).await?;
         let saved = load(&mut tx, &id).await?;
         changes.commit(tx).await?;
+        self.oauth.cancel(&id);
         Ok(self.view(saved))
     }
 
@@ -305,15 +322,19 @@ impl McpService {
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {
+        let _guard = self.oauth.lock(id).await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let server = load(&mut tx, id).await?;
         let mut changes = SecretChanges::new(&self.dir);
         changes.prepare(Fields::new(), server.env.as_ref())?;
         changes.prepare(Fields::new(), server.headers.as_ref())?;
+        oauth::configure(&mut tx, id, AuthMode::None, None, true, &mut changes).await?;
         sqlx::query("DELETE FROM mcp_servers WHERE id=?")
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        changes.commit(tx).await
+        changes.commit(tx).await?;
+        self.oauth.cancel(id);
+        Ok(())
     }
 }

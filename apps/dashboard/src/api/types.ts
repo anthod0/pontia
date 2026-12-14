@@ -1227,7 +1227,22 @@ export type McpFieldInput =
 export type McpFieldView = McpPlainValue | { kind: "secret"; is_set: boolean };
 export type McpClient = "claude-agent" | "codex" | "acp" | "pi";
 
+export type McpOAuthView = {
+  status: "unauthenticated" | "connected" | "expiring" | "expired" | "reauth_required";
+  expires_at: number | null;
+  authorized_at: number | null;
+  has_refresh_token: boolean;
+  granted_scope: string | null;
+  client_mode: "manual" | "dcr";
+  manual_client_id: string | null;
+  manual_client_secret_is_set: boolean;
+  scopes: string[];
+  last_error: string | null;
+};
+
 export type McpServerInput = {
+  auth_mode?: "none" | "oauth";
+  oauth?: { client_id?: string; client_secret?: string; scopes?: string[] };
   name: string;
   enabled?: boolean;
   transport: "stdio" | "http" | "sse";
@@ -1240,7 +1255,8 @@ export type McpServerInput = {
   clients: McpClient[] | null;
 };
 
-export type McpServerView = Omit<Required<McpServerInput>, "env" | "headers" | "args"> & {
+export type McpServerView = Omit<Required<McpServerInput>, "env" | "headers" | "args" | "oauth"> & {
+  oauth: McpOAuthView | null;
   id: string;
   args: string[] | null;
   env: Record<string, McpFieldView>;

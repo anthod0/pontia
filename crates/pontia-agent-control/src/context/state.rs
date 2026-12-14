@@ -24,6 +24,7 @@ pub struct ClientServiceContext {
 }
 
 struct AgentControlInner {
+    mcp: Arc<crate::mcp::McpService>,
     persistence: PersistenceState,
     config: AppRuntimeState,
     events: EventState,
@@ -76,10 +77,11 @@ impl AgentControl {
             builder.db.clone(),
             builder.managed_private_roots,
         );
-        store.mcp = Some(Arc::new(crate::mcp::McpService::new(
+        let mcp = Arc::new(crate::mcp::McpService::new(
             builder.db.clone(),
             &builder.pontia_home,
-        )));
+        ));
+        store.mcp = Some(mcp.clone());
         let mut ingest = crate::EventIngestService::new(
             store,
             builder.clients.clone(),
@@ -140,6 +142,7 @@ impl AgentControl {
         );
         Self(ClientServiceContext {
             inner: Arc::new(AgentControlInner {
+                mcp,
                 commands: CommandServices {
                     branches,
                     sessions,
@@ -228,6 +231,9 @@ impl AgentControl {
 }
 
 impl ClientServiceContext {
+    pub fn mcp_servers(&self) -> Arc<crate::mcp::McpService> {
+        self.inner.mcp.clone()
+    }
     pub fn control_changes(&self) -> crate::ControlChanges {
         self.inner.events.changes.clone()
     }

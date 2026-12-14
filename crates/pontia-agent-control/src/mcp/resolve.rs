@@ -1,5 +1,6 @@
-use super::{Fields, McpServer, McpService, Transport, vault};
+use super::{AuthMode, Fields, McpServer, McpService, Transport, vault};
 use pontia_core::{Result, SessionMode};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct SessionMcpServers {
@@ -68,7 +69,7 @@ fn matches_scope(scope: Option<&[String]>, value: &str) -> bool {
 
 impl McpService {
     pub async fn launch_servers(
-        &self,
+        self: &Arc<Self>,
         workspace: &str,
         client: &str,
         mode: SessionMode,
@@ -91,7 +92,7 @@ impl McpService {
     }
 
     pub async fn resolve_session_mcp_servers(
-        &self,
+        self: &Arc<Self>,
         workspace_id: &str,
         client_type: &str,
         mode: SessionMode,
@@ -99,6 +100,29 @@ impl McpService {
         let mut result = SessionMcpServers::default();
         if matches!(mode, SessionMode::Bot | SessionMode::Restricted) {
             return Ok(result);
+        }
+        let due = sqlx::query_as::<_, (String, String, Transport)>(
+            "SELECT s.id,o.updated_at,s.transport FROM mcp_servers s JOIN mcp_server_oauth o ON s.id=o.server_id
+             WHERE s.enabled=1 AND s.auth_mode='oauth' AND o.refresh_token_secret_id IS NOT NULL
+             AND o.access_token_expires_at <= unixepoch()+120
+             AND (s.workspace_ids_json IS NULL OR ? IN (SELECT value FROM json_each(s.workspace_ids_json)))
+             AND (s.clients_json IS NULL OR ? IN (SELECT value FROM json_each(s.clients_json)))",
+        )
+        .bind(workspace_id).bind(client_type).fetch_all(&self.db).await?;
+        // A cancelled Session launch must not abort a refresh after the provider rotates its token.
+        let mut refreshes = Vec::new();
+        for (id, revision, transport) in due {
+            if super::supported_transports(client_type).contains(&transport) {
+                let service = self.clone();
+                refreshes.push(tokio::spawn(async move {
+                    service.refresh(&id, &revision).await
+                }));
+            }
+        }
+        for refresh in refreshes {
+            if !matches!(refresh.await, Ok(Ok(()))) {
+                result.warnings.push("MCP OAuth refresh unavailable".into());
+            }
         }
         // Serialize with edits so the row and its secret files describe the same revision.
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
@@ -120,7 +144,7 @@ impl McpService {
                 ));
                 continue;
             }
-            let (Ok(env), Ok(headers)) = (
+            let (Ok(env), Ok(mut headers)) = (
                 vault::resolve(&self.dir, server.env),
                 vault::resolve(&self.dir, server.headers),
             ) else {
@@ -130,6 +154,23 @@ impl McpService {
                 ));
                 continue;
             };
+            if server.auth_mode == AuthMode::OAuth {
+                let key: Option<String> = sqlx::query_scalar(
+                    "SELECT access_token_secret_id FROM mcp_server_oauth
+                     WHERE server_id=? AND (access_token_expires_at IS NULL OR access_token_expires_at>unixepoch())",
+                ).bind(&server.id).fetch_optional(&mut *tx).await?.flatten();
+                let Some(token) = key
+                    .and_then(|k| vault::secret(&self.dir, &k).ok())
+                    .filter(|v| !v.is_empty())
+                else {
+                    result.warnings.push(format!(
+                        "Skipped MCP server {}: OAuth authorization unavailable",
+                        server.name
+                    ));
+                    continue;
+                };
+                headers.insert("Authorization".into(), format!("Bearer {token}"));
+            }
             result.servers.push(ResolvedMcpServer {
                 name: server.name,
                 transport: server.transport,
@@ -153,10 +194,7 @@ mod tests {
     async fn restricted_modes_never_access_storage() {
         let root = tempfile::tempdir().unwrap();
         let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let service = McpService {
-            db,
-            dir: root.path().join("mcp-secrets"),
-        };
+        let service = Arc::new(McpService::new(db, root.path()));
         for mode in [SessionMode::Bot, SessionMode::Restricted] {
             let result = service
                 .resolve_session_mcp_servers("w", "pi", mode)

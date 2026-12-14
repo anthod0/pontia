@@ -1452,6 +1452,32 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
         idempotency: false,
       }),
+    startMcpOAuth: (id: string, body: { redirect_uri: string }) =>
+      request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
+        method: "POST",
+        body,
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    callbackMcpOAuth: (id: string, body: { state: string; code: string }) =>
+      request<{ mcp_server: McpServerView }>(
+        `/mcp-servers/${encodeURIComponent(id)}/oauth/callback`,
+        {
+          method: "POST",
+          body,
+          retryNetworkErrors: false,
+          idempotency: false,
+        },
+      ),
+    logoutMcpOAuth: (id: string) =>
+      request<{ mcp_server: McpServerView }>(
+        `/mcp-servers/${encodeURIComponent(id)}/oauth/logout`,
+        {
+          method: "POST",
+          retryNetworkErrors: false,
+          idempotency: false,
+        },
+      ),
     deleteMcpServer: (id: string) =>
       request<{ id: string }>(`/mcp-servers/${encodeURIComponent(id)}`, {
         method: "DELETE",

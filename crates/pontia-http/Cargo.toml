@@ -37,6 +37,8 @@ uuid.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+sha2 = "0.10"
+base64 = "0.22"
 pontia-client-acp = { path = "../pontia-client-acp" }
 pontia-client-pi.workspace = true
 ed25519-dalek = "2"

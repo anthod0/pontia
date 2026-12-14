@@ -2806,6 +2806,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tracing",
+ "url",
  "uuid",
  "zstd",
 ]
@@ -3092,6 +3093,7 @@ version = "0.0.0"
 dependencies = [
  "async-stream",
  "axum",
+ "base64 0.22.1",
  "bytes",
  "ed25519-dalek 2.2.0",
  "flate2",
@@ -3117,6 +3119,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "subtle",
  "tar",

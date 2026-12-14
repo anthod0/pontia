@@ -63,6 +63,16 @@ fn check_directory(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+pub(super) fn secret(dir: &Path, id: &str) -> Result<String> {
+    check_directory(dir)?;
+    read(&dir.join(secret_uuid(id)?.to_string()))
+        .map_err(|_| Error::Domain("MCP credential unavailable".into()))
+}
+
+fn secret_uuid(id: &str) -> Result<Uuid> {
+    Uuid::parse_str(id).map_err(|_| Error::Domain("Invalid MCP credential reference".into()))
+}
+
 fn read(path: &Path) -> io::Result<String> {
     if !path.symlink_metadata()?.is_file() {
         return Err(io::Error::other("Invalid MCP secret file"));
@@ -101,6 +111,22 @@ impl SecretChanges {
             dir: dir.to_owned(),
             entries: vec![],
         }
+    }
+
+    pub(super) fn replace(
+        &mut self,
+        slot: &mut Option<String>,
+        value: Option<String>,
+    ) -> Result<()> {
+        if let Some(id) = slot.take() {
+            self.entries.push((secret_uuid(&id)?, None));
+        }
+        if let Some(value) = value {
+            let id = Uuid::now_v7();
+            self.entries.push((id, Some(value)));
+            *slot = Some(id.to_string());
+        }
+        Ok(())
     }
 
     pub(super) fn prepare(
