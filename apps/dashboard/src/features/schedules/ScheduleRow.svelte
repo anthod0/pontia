@@ -85,15 +85,9 @@
     aria-label={$t(task.enabled ? 'schedule.disable' : 'schedule.enable') + ' ' + title}
   />
 {/snippet}
-{#snippet runLabel()}
-  {#if actions.isPending && actions.variables === 'run'}<CircleNotch
-      class="inline size-4 animate-spin"
-    />{/if}
-  {$t('schedule.run')}
-{/snippet}
 {#snippet menu()}
   <Menu.Root>
-    <Menu.Trigger class={expanded ? 'grid size-8 place-items-center rounded-full border' : 'p-1'} aria-label={$t('bots.moreActions') + ' · ' + title}>
+    <Menu.Trigger class={expanded ? 'grid size-8 place-items-center rounded-full border' : 'relative p-1'} aria-label={$t('bots.moreActions') + ' · ' + title}>
       <More class="size-5" />
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max">
@@ -116,7 +110,9 @@
   <ScheduleDetail {task} {target} {abnormal} ontransfer={() => transferring = true} ondelete={() => confirming = true}>
     {#snippet controls()}
       <Button variant="outline" size="sm" class={isMobileShell() ? "h-11 flex-1 text-base" : ""} disabled={actions.isPending || topicUnavailable} onclick={() => actions.mutate('run')}>
-        <Play />{@render runLabel()}
+        <Play />
+        {#if actions.isPending && actions.variables === 'run'}<CircleNotch class="inline size-4 animate-spin" />{/if}
+        {$t('schedule.run')}
       </Button>
       <span class={isMobileShell() ? "flex items-center gap-3 text-base" : "flex items-center gap-2 text-13"}>{$t('schedule.enable')}{@render toggle()}</span>
       {#if !isMobileShell()}{@render menu()}{/if}
@@ -132,38 +128,32 @@
     {/snippet}
   </ScheduleDetail>
 {:else}
-  <article class="group border-b py-3">
+  <article class="relative border-b py-3">
     <div class="flex min-h-10 items-center gap-3">
-      <button class="min-w-0 flex-1 text-left" onclick={onexpand}>
-        <span class="flex items-center gap-2">
-          <strong class="truncate text-sm font-semibold">{title}</strong><Caret
-            class="size-3 shrink-0"
-          />
-          {#if !task.enabled}<small class="shrink-0 text-muted-foreground">
-              {$t('schedule.disabled')}
-            </small>{/if}
+      <button class="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left before:absolute before:inset-y-0 before:-inset-x-2 before:rounded-item before:transition-colors hover:before:bg-muted focus-visible:before:bg-muted" onclick={onexpand}>
+        <span class="relative min-w-0 flex-1">
+          <span class="flex items-center gap-2">
+            <strong class="truncate text-sm font-semibold">{title}</strong>
+            {#if !task.enabled}<small class="shrink-0 text-muted-foreground">
+                {$t('schedule.disabled')}
+              </small>{/if}
+          </span>
+          <span class="mt-1 block break-words text-13 text-muted-foreground">
+            {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {/if}<span title={task.cron_expr}>{cadence(task.cron_expr, $currentLocale, $t)}</span> · → {task.target_name ??
+              task.delivery_target_id} <span class:text-warning={abnormal}>({target})</span> · {task.enabled
+              ? $t('schedule.next') + ' ' + slot(task.next_run_at, task.device_timezone, $currentLocale)
+              : $t('schedule.noAuto')}
+          </span>
         </span>
-        <span class="mt-1 block break-words text-13 text-muted-foreground">
-          {#if task.workflow}{task.workflow.nodes.length} {$t('workflows.nodes')} · {/if}<span title={task.cron_expr}>{cadence(task.cron_expr, $currentLocale, $t)}</span> · → {task.target_name ??
-            task.delivery_target_id} <span class:text-warning={abnormal}>({target})</span> · {task.enabled
-            ? $t('schedule.next') + ' ' + slot(task.next_run_at, task.device_timezone, $currentLocale)
-            : $t('schedule.noAuto')}
-        </span>
-      </button>
-      <button
-        class="hidden text-xs text-primary group-focus-within:opacity-100 group-hover:opacity-100 md:block md:opacity-0"
-        disabled={actions.isPending || topicUnavailable}
-        onclick={() => actions.mutate('run')}
-      >
-        {@render runLabel()}
+        <Caret weight="bold" class="relative size-4 shrink-0 text-muted-foreground/50 transition group-hover:text-primary group-focus-visible:text-primary motion-safe:group-hover:translate-x-0.5" />
       </button>
       {@render toggle()}
       {#if !isMobileShell()}{@render menu()}{/if}
     </div>
     {#if task.delivery_topic_id}
-      <p class="mt-1 wrap-anywhere text-13 text-muted-foreground">
+      <p class="pointer-events-none relative mt-1 wrap-anywhere text-13 text-muted-foreground">
         {#if topicPath}
-          <a class="text-primary hover:underline" href={dashboardPath(topicPath)}>#{task.topic_title}</a>
+          <a class="pointer-events-auto text-primary hover:underline" href={dashboardPath(topicPath)}>#{task.topic_title}</a>
           {#if task.topic_status === 'archived'} · {$t('botTopics.archived')}{/if}
         {:else}
           #{task.delivery_topic_id} · {$t('schedule.deletedTarget')}
