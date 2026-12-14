@@ -4,6 +4,9 @@
   import { createMutation } from '@tanstack/svelte-query'
   import Pencil from 'phosphor-svelte/lib/PencilSimpleIcon'
   import Chat from 'phosphor-svelte/lib/ChatTeardropTextIcon'
+  import ChatCircle from 'phosphor-svelte/lib/ChatCircleIcon'
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import { keyboardOpen } from '$lib/visualViewport'
   import Dependency from 'phosphor-svelte/lib/ArrowElbowDownRightIcon'
   import Profile from 'phosphor-svelte/lib/UserIcon'
   import { Button } from '$lib/components/ui/button'
@@ -22,6 +25,7 @@
     dirty: boolean
     expanded?: boolean
   } = $props()
+  const mobile = $derived(isMobileShell())
   const device = useDeviceRuntime()
   const number = $derived(node ? numbers.get(node.id)! : 0)
   const active = $derived(editing === number)
@@ -38,7 +42,7 @@
         node ? { nodes: [{ id: node.id, instructions: value }] } : { prompt: value }),
       onSuccess: async () => {
         await device.queryClient.invalidateQueries({ queryKey: [device.id, 'schedules'] })
-        close()
+        if (active) close()
       },
     }),
     () => device.queryClient,
@@ -49,6 +53,9 @@
     await tick()
     field?.focus()
   }
+  $effect(() => {
+    if (mobile && active && $keyboardOpen) field?.scrollIntoView({ block: 'center' })
+  })
   function close() {
     dirty = false
     editing = null
@@ -64,43 +71,48 @@
   }
 </script>
 
-<section id={'prompt-' + number} data-location class={['flex scroll-mt-28 gap-3 py-4.5 wrap-anywhere', active && '-mx-3 rounded-panel bg-primary/7 px-3']}>
+<section id={'prompt-' + number} data-location class={['flex gap-3 py-4.5 wrap-anywhere', mobile ? 'scroll-mt-[calc(var(--mobile-header-h)+52px)]' : 'scroll-mt-28', active && (mobile ? '-mx-2.5 rounded-panel bg-selected px-2.5' : '-mx-3 rounded-panel bg-primary/7 px-3')]}>
   <span class={['mt-0.5 grid size-5.5 shrink-0 place-items-center rounded-full text-xs font-semibold', active ? 'bg-primary-solid text-primary-foreground' : 'bg-muted']}>
-    {#if node}{number}{:else}<Chat class="size-3.5" />{/if}
+    {#if node}{number}{:else if mobile}<ChatCircle class="size-3.5" />{:else}<Chat class="size-3.5" />{/if}
   </span>
   <div class="min-w-0 flex-1">
     <div class="flex items-center justify-between gap-2">
-      <h3 class="font-semibold">{title} {#if node}<code class="ml-1 text-11 font-normal text-muted-foreground">{node.id}</code>{/if}</h3>
+      <h3 class="font-semibold">{title} {#if node && !mobile}<code class="ml-1 text-11 font-normal text-muted-foreground">{node.id}</code>{/if}</h3>
       {#if active}
-        <span class="shrink-0 text-xs text-primary">{#if dirty}<span class="inline-block size-1.5 rounded-full bg-warning align-middle"></span> {/if}{$t(dirty ? 'schedule.dirty' : 'schedule.editing')}</span>
+        <span class="shrink-0 text-xs text-primary">{#if dirty}<span class="inline-block mr-1 size-1.5 rounded-full bg-warning align-middle"></span> {/if}{$t(dirty ? 'schedule.dirty' : 'schedule.editing')}</span>
       {:else}
-        <Button size="xs" variant="ghost" class="text-muted-foreground" onclick={edit} disabled={editing !== null}><Pencil />{$t('common.edit')}</Button>
+        <Button size="xs" variant="ghost" class={mobile ? "-my-3 -mr-2 h-11 text-sm text-muted-foreground" : "text-muted-foreground"} onclick={edit} disabled={editing !== null}><Pencil />{$t('common.edit')}</Button>
       {/if}
     </div>
+    {#if mobile && node}<code class="mt-1 block text-11 text-muted-foreground">{node.id}</code>{/if}
     <div class="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       <Profile class="size-3.5" /> Profile <span class="text-foreground">{node?.execution_profile_name ?? node?.execution_profile_id ?? task.profile_name ?? task.profile_id}</span>
       {#if node}
-        <Dependency class="ml-3 size-3.5" />{$t('schedule.dependsOn')}
-        {#each node.depends_on as id}
-          <code class="rounded-action bg-muted px-1.5 py-0.5 text-11 text-foreground">{numbers.get(id)} {id}</code>
-        {:else}
-          {$t('common.none')}
-        {/each}
+        <span class={mobile ? "flex max-w-full flex-wrap items-center gap-1" : "contents"}>
+          <Dependency class={mobile ? "size-3.5" : "ml-3 size-3.5"} />{$t('schedule.dependsOn')}
+          {#each node.depends_on as id}
+            <code class="rounded-action bg-muted px-1.5 py-0.5 text-11 text-foreground">{numbers.get(id)} {id}</code>
+          {:else}
+            {$t('common.none')}
+          {/each}
+        </span>
       {/if}
     </div>
     {#if active}
-      <Textarea class="mt-3 max-h-[60vh] min-h-40 bg-background leading-6 focus:border-primary focus:ring-2 focus:ring-primary/30"
+      <Textarea class={['mt-3 max-h-[60vh] bg-background leading-6 focus:border-primary focus:ring-2 focus:ring-primary/30', mobile ? 'min-h-44 resize-none text-[16px] md:text-[16px]' : 'min-h-40']}
         bind:ref={field} aria-label={title} aria-invalid={blank} disabled={save.isPending}
         bind:value={() => value, (next) => { value = next; dirty = next !== original }} onkeydown={keydown} />
       {#if blank}<p class="mt-2 text-xs text-destructive">{$t('schedule.promptRequired')}</p>{/if}
       {#if save.error}<ErrorToast message={save.error} />{/if}
-      <div class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-        <div class="mr-auto flex flex-wrap items-center gap-1">
-          Markdown · {$t('schedule.promptHint')}
-          <Kbd>Ctrl</Kbd><Kbd>Enter</Kbd>{$t('common.save')} <Kbd>Esc</Kbd>{$t('common.cancel')}
-        </div>
-        <Button size="sm" variant="outline" disabled={save.isPending} onclick={close}>{$t('common.cancel')}</Button>
-        <Button size="sm" disabled={blank || !dirty || save.isPending} onclick={() => save.mutate()}>{$t(save.isPending ? 'common.saving' : 'common.save')}</Button>
+      <div class="mt-3 flex items-center gap-2 text-xs text-muted-foreground" class:flex-wrap={mobile}>
+        {#if mobile}<p class="w-full">{$t('schedule.markdownHint')}</p>{:else}
+          <div class="mr-auto flex flex-wrap items-center gap-1">
+            Markdown · {$t('schedule.promptHint')}
+            <Kbd>Ctrl</Kbd><Kbd>Enter</Kbd>{$t('common.save')} <Kbd>Esc</Kbd>{$t('common.cancel')}
+          </div>
+        {/if}
+        <Button size="sm" class={mobile ? "h-11 flex-1 rounded-chip text-base text-foreground" : ""} variant="outline" disabled={save.isPending} onclick={close}>{$t('common.cancel')}</Button>
+        <Button size="sm" class={mobile ? "h-11 flex-1 rounded-chip text-base" : ""} disabled={blank || !dirty || save.isPending} onclick={() => save.mutate()}>{$t(save.isPending ? 'common.saving' : 'common.save')}</Button>
       </div>
     {:else}
       <p class="mt-2.5 leading-6 whitespace-pre-wrap" class:line-clamp-4={long && !expanded}>{text}</p>
