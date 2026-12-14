@@ -33,6 +33,7 @@ pub fn dashboard_router(
 ) -> Router {
     Router::new()
         .route("/api/v1/schedules", get(dashboard::list))
+        .route("/api/v1/schedules/profiles", get(dashboard::profiles))
         .route(
             "/api/v1/schedules/{id}",
             get(dashboard::show)

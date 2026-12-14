@@ -101,15 +101,21 @@ pub struct BotDestination {
 #[derive(Debug, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum SchedulePromptPatch {
-    Session { prompt: String },
-    Workflow { nodes: Vec<NodePrompt> },
+    Session {
+        prompt: Option<String>,
+        profile_id: Option<String>,
+    },
+    Workflow {
+        nodes: Vec<NodePrompt>,
+    },
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NodePrompt {
     pub id: String,
-    pub instructions: String,
+    pub instructions: Option<String>,
+    pub execution_profile_id: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

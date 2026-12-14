@@ -1,7 +1,7 @@
 <script lang="ts">
   import { longInstructions } from './format'
   import { tick } from 'svelte'
-  import { createMutation } from '@tanstack/svelte-query'
+  import { createMutation, createQuery } from '@tanstack/svelte-query'
   import Pencil from 'phosphor-svelte/lib/PencilSimpleIcon'
   import Chat from 'phosphor-svelte/lib/ChatTeardropTextIcon'
   import ChatCircle from 'phosphor-svelte/lib/ChatCircleIcon'
@@ -12,9 +12,10 @@
   import { Button } from '$lib/components/ui/button'
   import { Kbd } from '$lib/components/ui/kbd'
   import { Textarea } from '$lib/components/ui/textarea'
+  import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t } from '$lib/i18n'
-  import type { Schedule } from '../../api/types'
+  import type { Schedule, ScheduleProfile } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
 
   let { task, node, numbers, editing = $bindable(), dirty = $bindable(), expanded = $bindable() }: {
@@ -32,14 +33,35 @@
   const title = $derived(node?.title ?? $t('schedule.sessionPrompt'))
   const text = $derived(node?.instructions ?? task.prompt ?? '')
   const long = $derived(node && longInstructions(text))
+  const profiles = createQuery(
+    () => ({
+      queryKey: [device.id, 'schedules', 'profiles'],
+      enabled: active,
+      queryFn: ({ signal }) => device.api.listScheduleProfiles(signal),
+    }),
+    () => device.queryClient,
+  )
+  let originalProfile = $state('')
+  let profileId = $state('')
+  const selected = $derived(profiles.data?.find(p => p.profile_id === profileId))
+  const profileName = $derived(node?.execution_profile_name ?? node?.execution_profile_id ?? task.profile_name ?? task.profile_id)
+  function summary(profile: ScheduleProfile) {
+    const client = profile.client_key === 'default' ? profile.client_type : profile.client_type + '/' + profile.client_key
+    return client + ' · ' + (profile.model ?? $t('clients.defaultModel'))
+  }
   let original = $state('')
   let value = $state('')
   let field = $state<HTMLTextAreaElement | null>(null)
   const blank = $derived(!value.trim())
   const save = createMutation(
     () => ({
-      mutationFn: () => device.api.updateSchedulePrompts(task.schedule_id,
-        node ? { nodes: [{ id: node.id, instructions: value }] } : { prompt: value }),
+      mutationFn: () => {
+        const prompt = value !== original ? value : undefined
+        const profile = profileId !== originalProfile ? profileId : undefined
+        return device.api.updateSchedulePrompts(task.schedule_id, node
+          ? { nodes: [{ id: node.id, instructions: prompt, execution_profile_id: profile }] }
+          : { prompt, profile_id: profile })
+      },
       onSuccess: async () => {
         await device.queryClient.invalidateQueries({ queryKey: [device.id, 'schedules'] })
         if (active) close()
@@ -49,10 +71,14 @@
   )
   async function edit() {
     original = value = text
+    originalProfile = profileId = node?.execution_profile_id ?? task.profile_id ?? ''
     editing = number
     await tick()
-    field?.focus()
+    if (!mobile) field?.focus()
   }
+  $effect(() => {
+    if (active) dirty = value !== original || profileId !== originalProfile
+  })
   $effect(() => {
     if (mobile && active && $keyboardOpen) field?.scrollIntoView({ block: 'center' })
   })
@@ -71,6 +97,13 @@
   }
 </script>
 
+{#snippet profileLabel(profile: ScheduleProfile)}
+  <span class="min-w-0 text-left">
+    <span class="block truncate">{profile.name}</span>
+    <span class="block truncate text-xs text-muted-foreground">{summary(profile)}</span>
+  </span>
+{/snippet}
+
 <section id={'prompt-' + number} data-location class={['flex gap-3 py-4.5 wrap-anywhere', mobile ? 'scroll-mt-[calc(var(--mobile-header-h)+52px)]' : 'scroll-mt-28', active && (mobile ? '-mx-2.5 rounded-panel bg-selected px-2.5' : '-mx-3 rounded-panel bg-primary/7 px-3')]}>
   <span class={['mt-0.5 grid size-5.5 shrink-0 place-items-center rounded-full text-xs font-semibold', active ? 'bg-primary-solid text-primary-foreground' : 'bg-muted']}>
     {#if node}{number}{:else if mobile}<ChatCircle class="size-3.5" />{:else}<Chat class="size-3.5" />{/if}
@@ -86,7 +119,8 @@
     </div>
     {#if mobile && node}<code class="mt-1 block text-11 text-muted-foreground">{node.id}</code>{/if}
     <div class="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-      <Profile class="size-3.5" /> Profile <span class="text-foreground">{node?.execution_profile_name ?? node?.execution_profile_id ?? task.profile_name ?? task.profile_id}</span>
+      <Profile class="size-3.5" /> {$t('schedule.profile')}
+      {#if !active}<span class="text-foreground">{profileName}</span>{/if}
       {#if node}
         <span class={mobile ? "flex max-w-full flex-wrap items-center gap-1" : "contents"}>
           <Dependency class={mobile ? "size-3.5" : "ml-3 size-3.5"} />{$t('schedule.dependsOn')}
@@ -99,9 +133,22 @@
       {/if}
     </div>
     {#if active}
+      <ResponsiveSelect label={$t('schedule.profile')} bind:value={profileId} options={profiles.data ?? []}
+        keyOf={p => p.profile_id} labelOf={p => p.name + ' ' + summary(p)}
+        disabled={save.isPending || !profiles.data?.length} triggerClass="mt-2 w-full bg-background data-[size=default]:h-auto">
+        {#snippet trigger()}
+          {#if selected}{@render profileLabel(selected)}{:else}{profileName}{/if}
+        {/snippet}
+        {#snippet option(profile)}{@render profileLabel(profile)}{/snippet}
+      </ResponsiveSelect>
+      {#if profiles.error}
+        <ErrorToast message={profiles.error} retry={() => profiles.refetch()} />
+      {:else if profiles.data && !selected}
+        <p class="mt-1 text-xs text-warning">{$t('schedule.profileUnavailable')}</p>
+      {/if}
       <Textarea class={['mt-3 max-h-[60vh] bg-background leading-6 focus:border-primary focus:ring-2 focus:ring-primary/30', mobile ? 'min-h-44 resize-none text-[16px] md:text-[16px]' : 'min-h-40']}
         bind:ref={field} aria-label={title} aria-invalid={blank} disabled={save.isPending}
-        bind:value={() => value, (next) => { value = next; dirty = next !== original }} onkeydown={keydown} />
+        bind:value onkeydown={keydown} />
       {#if blank}<p class="mt-2 text-xs text-destructive">{$t('schedule.promptRequired')}</p>{/if}
       {#if save.error}<ErrorToast message={save.error} />{/if}
       <div class="mt-3 flex items-center gap-2 text-xs text-muted-foreground" class:flex-wrap={mobile}>

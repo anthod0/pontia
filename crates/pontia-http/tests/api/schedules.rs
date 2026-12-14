@@ -81,25 +81,27 @@ async fn lifecycle(base: &str) {
         &["test"],
     )
     .await;
-    app.state
-        .control()
-        .agent_profiles()
-        .create(
-            UpsertAgentProfileRequest {
-                profile_id: "worker".into(),
-                name: "Scheduled worker".into(),
-                description: None,
-                client_type: Some("generic".into()),
-                client_key: Some("default".into()),
-                model: Some("test".into()),
-                reasoning_effort: None,
-                use_yolo: false,
-                system_prompt: None,
-            },
-            None,
-        )
-        .await
-        .unwrap();
+    for (id, name) in [("worker", "Scheduled worker"), ("reviewer", "Reviewer")] {
+        app.state
+            .control()
+            .agent_profiles()
+            .create(
+                UpsertAgentProfileRequest {
+                    profile_id: id.into(),
+                    name: name.into(),
+                    description: None,
+                    client_type: Some("generic".into()),
+                    client_key: Some("default".into()),
+                    model: Some("test".into()),
+                    reasoning_effort: None,
+                    use_yolo: false,
+                    system_prompt: None,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+    }
     let workspace = workspace_id(&app.state).await;
     sqlx::query("UPDATE workspaces SET name='Test workspace' WHERE workspace_id=?")
         .bind(&workspace)
@@ -161,7 +163,13 @@ async fn lifecycle(base: &str) {
     }
     call("POST", &format!("{path}/disable"), Value::Null, ok).await;
     if base == DASHBOARD {
+        let options = call("GET", "/profiles", Value::Null, ok).await;
+        assert!(options.as_array().unwrap().contains(&json!({
+            "profile_id":"reviewer","name":"Reviewer","client_type":"generic","client_key":"default","model":"test"
+        })));
         for invalid in [
+            json!({}),
+            json!({"profile_id":"reviewer","nodes":[]}),
             json!({"prompt":"  \n"}),
             json!({"prompt":"new","cron_expr":"0 0 * * *"}),
             json!({"prompt":"new","nodes":[]}),
@@ -173,6 +181,63 @@ async fn lifecycle(base: &str) {
             call("GET", &path, Value::Null, ok).await["prompt"],
             "original"
         );
+        call("PATCH", &path, json!({"profile_id":"reviewer"}), ok).await;
+        let edited = call("GET", &path, Value::Null, ok).await;
+        assert_eq!(edited["profile_id"], "reviewer");
+        assert_eq!(edited["prompt"], "original");
+        call(
+            "PATCH",
+            &path,
+            json!({"profile_id":"worker","prompt":"both"}),
+            ok,
+        )
+        .await;
+        let edited = call("GET", &path, Value::Null, ok).await;
+        assert_eq!(edited["profile_id"], "worker");
+        assert_eq!(edited["prompt"], "both");
+
+        let workflow = call(
+            "POST",
+            BASE,
+            json!({
+                "kind":"workflow","cron_expr":"* * * * *","workspace_id":workspace,"disabled":true,
+                "delivery_target_kind":"session","delivery_target_id":"parent",
+                "workflow_spec":{"title":"Report","nodes":[
+                  {"id":"a","phase":"Write","title":"Draft","instructions":"Write","execution_profile_id":"worker"},
+                  {"id":"b","phase":"Review","title":"Check","instructions":"Read","execution_profile_id":"worker","depends_on":["a"]}
+                ]}
+            }),
+            ok,
+        ).await;
+        let workflow_path = format!("/{}", workflow.as_str().unwrap());
+        call(
+            "PATCH",
+            &workflow_path,
+            json!({"nodes":[
+              {"id":"b","execution_profile_id":"reviewer"},
+              {"id":"a","instructions":"Draft"}
+            ]}),
+            ok,
+        )
+        .await;
+        let nodes = &call("GET", &workflow_path, Value::Null, ok).await["workflow"]["nodes"];
+        assert_eq!(nodes[0]["instructions"], "Draft");
+        assert_eq!(nodes[0]["execution_profile_id"], "worker");
+        assert_eq!(nodes[1]["instructions"], "Read");
+        assert_eq!(nodes[1]["execution_profile_name"], "Reviewer");
+        call(
+            "PATCH",
+            &workflow_path,
+            json!({"nodes":[
+              {"id":"b","execution_profile_id":"worker","instructions":"Publish"}
+            ]}),
+            ok,
+        )
+        .await;
+        let node = &call("GET", &workflow_path, Value::Null, ok).await["workflow"]["nodes"][1];
+        assert_eq!(node["execution_profile_id"], "worker");
+        assert_eq!(node["instructions"], "Publish");
+        call("DELETE", &workflow_path, Value::Null, ok).await;
     }
     assert_eq!(
         call("PATCH", &path, json!({"prompt":"updated"}), ok).await,

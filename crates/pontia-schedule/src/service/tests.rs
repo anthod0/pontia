@@ -217,8 +217,17 @@ async fn rejects_clients_without_yolo_on_create_and_update() {
             .await,
         Err(Error::Unsupported(_))
     ));
+    let patch = SchedulePromptPatch::Session {
+        prompt: Some("must not persist".into()),
+        profile_id: Some("plain".into()),
+    };
+    assert!(matches!(
+        service.update_prompts(&id, patch).await,
+        Err(Error::Unsupported(_))
+    ));
     let rows = service.list().await.unwrap();
     assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].prompt.as_deref(), Some("report"));
     assert_eq!(rows[0].profile_id.as_deref(), Some("kiro"));
 }
 

@@ -372,11 +372,22 @@ async fn prompt_edits_merge_by_id_and_reject_invalid_batches_atomically() {
     expected.nodes[1].instructions = "Check".into();
     for invalid in [
         json!([]),
+        json!([{"id":"end"}]),
         json!([{"id":"start","instructions":"X"},{"id":"end","instructions":" \n"}]),
         json!([{"id":"missing","instructions":"X"}]),
         json!([{"id":"end","instructions":"X"},{"id":"end","instructions":"Y"}]),
     ] {
         assert!(matches!(edit(invalid).await, Err(Error::Domain(_))));
+    }
+    for profile in ["missing", "plain"] {
+        let result = edit(
+            json!([{"id":"start","instructions":"X"},{"id":"end","execution_profile_id":profile}]),
+        )
+        .await;
+        assert!(matches!(
+            result,
+            Err(Error::NotFound(_) | Error::Unsupported(_))
+        ));
     }
     assert_eq!(
         f.service.show(&id).await.unwrap().schedule.workflow_spec,

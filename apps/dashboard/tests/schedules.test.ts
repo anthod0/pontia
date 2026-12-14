@@ -114,6 +114,8 @@ async function openEditor(workflow = false) {
   const task = {
     schedule_id: "daily",
     kind: workflow ? "workflow" : "session",
+    profile_id: workflow ? null : "writer",
+    profile_name: workflow ? null : "Writer",
     prompt: workflow ? null : "Original",
     workflow: workflow
       ? {
@@ -124,6 +126,7 @@ async function openEditor(workflow = false) {
               title: "Review",
               phase: "Publish",
               instructions: "Read",
+              execution_profile_id: "editor",
               execution_profile_name: "Editor",
               depends_on: ["start"],
             },
@@ -132,6 +135,7 @@ async function openEditor(workflow = false) {
               title: "Draft",
               phase: "Write",
               instructions: "Write",
+              execution_profile_id: "writer",
               execution_profile_name: "Writer",
               depends_on: [],
             },
@@ -147,10 +151,33 @@ async function openEditor(workflow = false) {
   };
   const patch = vi.fn();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/schedules/profiles"))
+      return Response.json({
+        data: [
+          {
+            profile_id: "writer",
+            name: "Writer",
+            client_type: "pi",
+            client_key: "default",
+            model: null,
+          },
+          {
+            profile_id: "editor",
+            name: "Editor",
+            client_type: "acp",
+            client_key: "kiro",
+            model: "test",
+          },
+        ],
+      });
     if (url.endsWith("/schedules/daily") && init?.method === "PATCH") {
       const body = JSON.parse(String(init.body));
       patch(body);
       if (body.prompt) task.prompt = body.prompt;
+      if (body.profile_id) {
+        task.profile_id = body.profile_id;
+        task.profile_name = "Editor";
+      }
       return Response.json({ data: "daily" });
     }
     if (url.endsWith("/schedules")) return Response.json({ data: [task] });
@@ -174,6 +201,44 @@ async function openEditor(workflow = false) {
     save: detail.getByRole("button", { name: "Save" }),
   };
 }
+
+async function chooseProfile(key: "Home" | "End") {
+  const trigger = screen.getByRole("combobox", { name: "Agent Profile" });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  await screen.findAllByRole("option");
+  await fireEvent.keyDown(trigger, { key });
+  await fireEvent.keyDown(trigger, { key: "Enter" });
+  await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
+  return trigger;
+}
+
+test("a session profile switch can be reverted or saved without sending the prompt", async () => {
+  const { user, patch, save } = await openEditor();
+  const trigger = await chooseProfile("End");
+  expect(trigger).toHaveTextContent("acp/kiro · test");
+  expect(save).toBeEnabled();
+  expect(screen.getByText("This session has unsaved changes.")).toBeInTheDocument();
+  await chooseProfile("Home");
+  expect(trigger).toHaveTextContent("pi · Default model");
+  expect(save).toBeDisabled();
+  await chooseProfile("End");
+  await user.click(save);
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ profile_id: "editor" });
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  expect(screen.getByRole("article")).toHaveTextContent("Editor");
+});
+
+test("workflow profile and instruction edits target the same node by ID", async () => {
+  const { user, patch, field, save } = await openEditor(true);
+  await chooseProfile("Home");
+  expect(screen.getByText("Node 2 has unsaved changes.")).toBeInTheDocument();
+  await user.type(field, " again");
+  await user.click(save);
+  expect(patch).toHaveBeenCalledExactlyOnceWith({
+    nodes: [{ id: "end", instructions: "Read again", execution_profile_id: "writer" }],
+  });
+});
 
 test("editing a session preserves Markdown and refreshes the title", async () => {
   const { user, patch, field: prompt, save } = await openEditor();

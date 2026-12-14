@@ -298,6 +298,30 @@ async fn schedule_view(
     })
 }
 
+pub(crate) async fn profiles(Extension(app): Extension<AppState>) -> Reply {
+    let profiles = app.control().agent_profiles();
+    let mut options = Vec::new();
+    for profile in profiles.list_resolved().await? {
+        let (Some(client), Some(key)) = (profile.client_type, profile.client_key) else {
+            continue;
+        };
+        if profiles
+            .launch_client_unavailable_reason(&client, &key, true)
+            .await?
+            .is_none()
+        {
+            options.push(json!({
+                "profile_id": profile.profile_id,
+                "name": profile.name,
+                "client_type": client,
+                "client_key": key,
+                "model": profile.model,
+            }));
+        }
+    }
+    Ok(ok(json!(options)))
+}
+
 pub(crate) async fn list(
     State(service): State<ScheduleService>,
     Extension(workflows): Extension<WorkflowQueryService>,

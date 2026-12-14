@@ -177,8 +177,12 @@ impl ScheduleService {
         let mut row = self.repository.get(id).await?;
         let mut patch = UpdateSchedule::default();
         match (row.kind, edits) {
-            (ScheduleKind::Session, SchedulePromptPatch::Session { prompt }) => {
-                patch.prompt = Some(prompt);
+            (ScheduleKind::Session, SchedulePromptPatch::Session { prompt, profile_id }) => {
+                if prompt.is_none() && profile_id.is_none() {
+                    return Err(Error::Domain("Expected prompt or profile_id".into()));
+                }
+                patch.prompt = prompt;
+                patch.profile_id = profile_id;
             }
             (ScheduleKind::Workflow, SchedulePromptPatch::Workflow { nodes }) => {
                 let mut spec = row
@@ -198,7 +202,17 @@ impl ScheduleService {
                     if !seen.insert(edit.id) {
                         return Err(Error::Domain("Duplicate node id".into()));
                     }
-                    node.instructions = edit.instructions;
+                    if edit.instructions.is_none() && edit.execution_profile_id.is_none() {
+                        return Err(Error::Domain(
+                            "Expected instructions or execution_profile_id".into(),
+                        ));
+                    }
+                    if let Some(instructions) = edit.instructions {
+                        node.instructions = instructions;
+                    }
+                    if let Some(profile) = edit.execution_profile_id {
+                        node.execution_profile_id = profile;
+                    }
                 }
                 if spec
                     .nodes
@@ -211,7 +225,7 @@ impl ScheduleService {
             }
             _ => {
                 return Err(Error::Domain(
-                    "Prompt fields do not match schedule kind".into(),
+                    "Update fields do not match schedule kind".into(),
                 ));
             }
         }

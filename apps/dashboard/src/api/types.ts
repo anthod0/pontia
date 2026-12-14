@@ -652,9 +652,17 @@ interface ScheduleWorkflow {
   >;
 }
 
+export type ScheduleProfile = {
+  profile_id: string;
+  name: string;
+  client_type: string;
+  client_key: string;
+  model: string | null;
+};
+
 export type SchedulePromptPatch =
-  | { prompt: string }
-  | { nodes: { id: string; instructions: string }[] };
+  | { prompt?: string; profile_id?: string }
+  | { nodes: { id: string; instructions?: string; execution_profile_id?: string }[] };
 
 export type Schedule = {
   schedule_id: string;

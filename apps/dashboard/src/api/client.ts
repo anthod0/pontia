@@ -6,6 +6,7 @@ import type {
   DeviceSecret,
   SystemSettings,
   Schedule,
+  ScheduleProfile,
   SchedulePromptPatch,
   ScheduleRun,
   Interaction,
@@ -1384,6 +1385,8 @@ export function createApi(device: DeviceRuntime) {
   }
 
   return {
+    listScheduleProfiles: (signal?: AbortSignal) =>
+      request<ScheduleProfile[]>("/schedules/profiles", { signal }),
     listSchedules: (signal?: AbortSignal) => request<Schedule[]>("/schedules", { signal }),
     getSchedule: (id: string, signal?: AbortSignal) =>
       request<Schedule>(schedulePath(id), { signal }),
