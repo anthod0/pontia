@@ -2,6 +2,7 @@
   import { page } from "$app/state";
   import { addCodeCopyButtons } from "$lib/code-copy";
   import { blogRailCta, formatDate, type BlogPostMetadata } from "$lib/blog";
+  import AuthProviderIcon from "$lib/components/AuthProviderIcon.svelte";
   import LocaleLinks from "$lib/components/LocaleLinks.svelte";
   import BlogTableOfContents from "$lib/components/BlogTableOfContents.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
@@ -12,7 +13,6 @@
   import "$lib/styles/article.css";
   import ArrowLeftIcon from "phosphor-svelte/lib/ArrowLeftIcon";
   import ArrowRightIcon from "phosphor-svelte/lib/ArrowRightIcon";
-  import GithubLogoIcon from "phosphor-svelte/lib/GithubLogoIcon";
   import { onMount, type Snippet } from "svelte";
 
   let { title, description, published, updated, cta, children }: BlogPostMetadata & {
@@ -112,7 +112,7 @@
         href="https://github.com/anthod0/pontia"
         target="_blank"
         rel="noopener noreferrer"
-        ><GithubLogoIcon size={16} weight="fill" aria-hidden="true" />{m.blog_rail_github()}</a
+        ><AuthProviderIcon provider="github" />{m.blog_rail_github()}</a
       >
     </section>
   </aside>
