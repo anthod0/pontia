@@ -1755,7 +1755,7 @@
   "mcp.noWorkspaces": "未选择工作区",
   "mcp.noClients": "未选择客户端",
   "mcp.required": "至少选择一个",
-  "mcp.acp": "Antigravity、Grok Build、Kiro 等 ACP Agent",
+  "mcp.acp": "全部 ACP",
   "mcp.unsupported": "暂不支持",
   "mcp.unsupportedHint": "暂时无法加载外部 MCP 服务器",
   "mcp.effective": "保存后对新建的会话生效",

@@ -21,15 +21,27 @@ pub struct ResolvedMcpServer {
 
 impl crate::ClientControlStore {
     pub async fn session_mcp_servers(&self, session: &str) -> Vec<ResolvedMcpServer> {
+        self.session_mcp_servers_for_agent(session, None).await
+    }
+
+    pub async fn session_mcp_servers_for_agent(
+        &self,
+        session: &str,
+        acp_agent_id: Option<&str>,
+    ) -> Vec<ResolvedMcpServer> {
         let Some(service) = &self.mcp else {
             return Vec::new();
         };
         let scope = async {
-            let (workspace, client): (Option<String>, String) =
-                sqlx::query_as("SELECT workspace_id,client_type FROM sessions WHERE session_id=?")
-                    .bind(session)
-                    .fetch_one(&self.pool)
-                    .await?;
+            let (workspace, client): (Option<String>, String) = sqlx::query_as(
+                "SELECT workspace_id,CASE WHEN client_type='acp'
+                    THEN 'acp/' || coalesce(?, json_extract(metadata,'$.acp_agent_id')) ELSE client_type END
+                    FROM sessions WHERE session_id=?",
+            )
+            .bind(acp_agent_id)
+            .bind(session)
+            .fetch_one(&self.pool)
+            .await?;
             let mode = self.queries().session_mode(session).await?;
             Ok::<_, pontia_core::Error>((workspace, client, mode))
         }
@@ -63,8 +75,21 @@ impl ResolvedMcpServer {
     }
 }
 
+fn matches_clients(scope: Option<&[String]>, client: &str) -> bool {
+    scope.is_none_or(|values| values.iter().any(|v| super::matches_client(v, client)))
+}
+
 fn matches_scope(scope: Option<&[String]>, value: &str) -> bool {
     scope.is_none_or(|values| values.iter().any(|v| v == value))
+}
+
+#[derive(sqlx::FromRow)]
+struct DueRefresh {
+    id: String,
+    updated_at: String,
+    transport: Transport,
+    #[sqlx(rename = "clients_json", json(nullable))]
+    clients: Option<Vec<String>>,
 }
 
 impl McpService {
@@ -94,28 +119,34 @@ impl McpService {
     pub async fn resolve_session_mcp_servers(
         self: &Arc<Self>,
         workspace_id: &str,
-        client_type: &str,
+        client: &str,
         mode: SessionMode,
     ) -> Result<SessionMcpServers> {
         let mut result = SessionMcpServers::default();
         if matches!(mode, SessionMode::Bot | SessionMode::Restricted) {
             return Ok(result);
         }
-        let due = sqlx::query_as::<_, (String, String, Transport)>(
-            "SELECT s.id,o.updated_at,s.transport FROM mcp_servers s JOIN mcp_server_oauth o ON s.id=o.server_id
+        let client_type = if client.starts_with("acp/") {
+            "acp"
+        } else {
+            client
+        };
+        let due = sqlx::query_as::<_, DueRefresh>(
+            "SELECT s.id,o.updated_at,s.transport,s.clients_json FROM mcp_servers s JOIN mcp_server_oauth o ON s.id=o.server_id
              WHERE s.enabled=1 AND s.auth_mode='oauth' AND o.refresh_token_secret_id IS NOT NULL
              AND o.access_token_expires_at <= unixepoch()+120
-             AND (s.workspace_ids_json IS NULL OR ? IN (SELECT value FROM json_each(s.workspace_ids_json)))
-             AND (s.clients_json IS NULL OR ? IN (SELECT value FROM json_each(s.clients_json)))",
+             AND (s.workspace_ids_json IS NULL OR ? IN (SELECT value FROM json_each(s.workspace_ids_json)))",
         )
-        .bind(workspace_id).bind(client_type).fetch_all(&self.db).await?;
+        .bind(workspace_id).fetch_all(&self.db).await?;
         // A cancelled Session launch must not abort a refresh after the provider rotates its token.
         let mut refreshes = Vec::new();
-        for (id, revision, transport) in due {
-            if super::supported_transports(client_type).contains(&transport) {
+        for server in due {
+            if matches_clients(server.clients.as_deref(), client)
+                && super::supported_transports(client_type).contains(&server.transport)
+            {
                 let service = self.clone();
                 refreshes.push(tokio::spawn(async move {
-                    service.refresh(&id, &revision).await
+                    service.refresh(&server.id, &server.updated_at).await
                 }));
             }
         }
@@ -133,7 +164,7 @@ impl McpService {
         .await?;
         for server in servers {
             if !matches_scope(server.workspace_ids.as_deref(), workspace_id)
-                || !matches_scope(server.clients.as_deref(), client_type)
+                || !matches_clients(server.clients.as_deref(), client)
             {
                 continue;
             }
@@ -191,10 +222,32 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn legacy_scope_covers_future_acp_agents_only() {
+        let root = tempfile::tempdir().unwrap();
+        let db = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+            .await
+            .unwrap();
+        pontia_storage_sqlite::run_migrations(&db).await.unwrap();
+        let service = Arc::new(McpService::new(db, root.path(), &Default::default()));
+        let input = serde_json::json!({"name":"legacy","transport":"stdio","command":"tool","clients":["acp"]});
+        service
+            .save(None, serde_json::from_value(input).unwrap())
+            .await
+            .unwrap();
+        for (client, count) in [("acp/future", 1), ("codex", 0)] {
+            let result = service
+                .resolve_session_mcp_servers("w", client, SessionMode::Default)
+                .await
+                .unwrap();
+            assert_eq!(result.servers.len(), count);
+        }
+    }
+
+    #[tokio::test]
     async fn restricted_modes_never_access_storage() {
         let root = tempfile::tempdir().unwrap();
         let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let service = Arc::new(McpService::new(db, root.path()));
+        let service = Arc::new(McpService::new(db, root.path(), &Default::default()));
         for mode in [SessionMode::Bot, SessionMode::Restricted] {
             let result = service
                 .resolve_session_mcp_servers("w", "pi", mode)

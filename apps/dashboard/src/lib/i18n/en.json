@@ -1755,7 +1755,7 @@
   "mcp.noWorkspaces": "No workspaces selected",
   "mcp.noClients": "No clients selected",
   "mcp.required": "Select at least one",
-  "mcp.acp": "ACP agents including Antigravity, Grok Build and Kiro",
+  "mcp.acp": "All ACP clients",
   "mcp.unsupported": "Unavailable",
   "mcp.unsupportedHint": "Cannot load external MCP servers yet",
   "mcp.effective": "Applies to new sessions",

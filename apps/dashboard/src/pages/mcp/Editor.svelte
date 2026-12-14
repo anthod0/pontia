@@ -25,11 +25,12 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import type { McpServerInput, McpServerView, WorkspaceView } from '../../api/types'
-  import { clients, draft, excluded, input, validUrl } from './model'
+  import { type Client, clientScope, draft, input, validUrl } from './model'
   import Fields from './Fields.svelte'
 
   let {
     server,
+    clients,
     workspaces,
     mobile,
     busy,
@@ -41,6 +42,7 @@
     remove
   }: {
     server?: McpServerView
+    clients: Client[]
     workspaces: WorkspaceView[]
     mobile: boolean
     busy: boolean
@@ -64,8 +66,7 @@
       mono: true
     }))
   )
-  const clientOptions = $derived(clients.map((c) => ({ ...c, detail: c.id === 'acp' ? $t('mcp.acp') : undefined })))
-  const omitted = $derived(excluded(form.clients ?? []))
+  const scope = $derived(clientScope(clients, form.clients, $t))
   const names = $derived((stdio ? form.env : form.headers).map((row) => row.name))
   const invalid = $derived(form.workspace_ids?.length === 0 || form.clients?.length === 0)
   const problem = $derived(
@@ -238,21 +239,17 @@
         hint={$t('mcp.clientHint')}
         all={$t('mcp.allClients')}
         future={$t('mcp.futureClients')}
-        options={clientOptions}
-        bind:value={form.clients}
+        options={scope.options}
+        bind:value={() => scope.value, (value) => form.clients = value}
       >
-        {#snippet icon(id)}<ClientIcon clientType={id} />{/snippet}
+        {#snippet icon(id)}
+          {@const client = scope.options.find(c => c.id === id)}
+          <ClientIcon clientType={client?.clientType} clientKey={client?.clientKey} />
+        {/snippet}
         {#snippet summary()}
           {#if !form.clients}{$t('mcp.allClients')}
           {:else if !form.clients.length}{$t('mcp.noClients')}
-          {:else}{clients
-              .filter((c) => form.clients?.includes(c.id))
-              .map((c) => c.label)
-              .join($t('mcp.join'))}
-            {#if omitted.length === 1}<span class="text-muted-foreground">
-                ({$t('mcp.except', { names: omitted[0].label })})
-              </span>{/if}
-          {/if}
+          {:else}{scope.summary}{/if}
         {/snippet}
         {#snippet footer()}
           <hr class="my-1" />

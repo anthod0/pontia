@@ -5,8 +5,9 @@ async fn mcp_negotiates_remote_transports_again_on_resume() {
     let mut h = Harness::new(&[("ACP_MCP", "1")]).await;
     let secret = json!({"kind":"secret","value":"acp-private-marker"});
     for input in [
-        json!({"name":"Local","transport":"stdio","command":"tool","args":["serve"],"env":{"KEY":secret}}),
-        json!({"name":"Remote","transport":"http","url":"https://example.org","headers":{"Auth":secret}}),
+        json!({"name":"Other","clients":["acp/second"],"transport":"stdio","command":"other"}),
+        json!({"name":"Local","clients":["acp/first"],"transport":"stdio","command":"tool","args":["serve"],"env":{"KEY":secret}}),
+        json!({"name":"Remote","clients":["acp"],"transport":"http","url":"https://example.org","headers":{"Auth":secret}}),
         json!({"name":"Stream","transport":"sse","url":"https://example.org/events","headers":{"Auth":secret}}),
     ] {
         h.app
@@ -21,6 +22,9 @@ async fn mcp_negotiates_remote_transports_again_on_resume() {
         .terminate_session(&session)
         .await
         .unwrap();
+    // A bound session resumes its original agent even if selection metadata changes.
+    sqlx::query("UPDATE sessions SET metadata=json_set(metadata,'$.acp_agent_id','second') WHERE session_id=?")
+        .bind(&session).execute(&h.app.db()).await.unwrap();
     h.release("enable-sse");
     h.app
         .session_commands()
@@ -49,6 +53,7 @@ async fn mcp_negotiates_remote_transports_again_on_resume() {
         .rev()
         .find(|f| f["method"] == "session/load")
         .unwrap()["params"]["mcpServers"];
+    assert_eq!(loaded.as_array().unwrap().len(), 3);
     assert_eq!(loaded[0], servers[0]);
     assert_eq!(loaded[1], servers[1]);
     assert_eq!(

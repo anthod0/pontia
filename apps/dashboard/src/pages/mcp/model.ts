@@ -1,4 +1,6 @@
+import type { Translator } from "$lib/i18n";
 import type {
+  AgentClientView,
   McpClient,
   McpFieldInput,
   McpFieldView,
@@ -6,12 +8,32 @@ import type {
   McpServerView,
 } from "../../api/types";
 
-export const clients = [
-  { id: "claude-agent", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "acp", label: "ACP" },
-  { id: "pi", label: "Pi" },
-] as const;
+export type Client = Pick<AgentClientView, "client_type" | "client_key" | "name" | "enabled">;
+
+export function clientScope(clients: Client[], selected: McpClient[] | null, t: Translator) {
+  const options = clients.flatMap(({ client_type, client_key, name, enabled }) => {
+    let id: McpClient;
+    if (client_type === "acp") id = `acp/${client_key}`;
+    else if (client_type === "claude-agent" || client_type === "codex" || client_type === "pi")
+      id = client_type;
+    else return [];
+    if (!enabled && !selected?.includes(id)) return [];
+    return [{ id, label: name, clientType: client_type, clientKey: client_key }];
+  });
+  const legacy = selected?.includes("acp");
+  const value = legacy
+    ? options.filter((c) => c.clientType === "acp" || selected?.includes(c.id)).map((c) => c.id)
+    : selected;
+  const labels = selected?.map((id) =>
+    id === "acp" ? t("mcp.acp") : (options.find((c) => c.id === id)?.label ?? id),
+  );
+  const omitted = selected && !legacy ? options.filter((c) => !selected.includes(c.id)) : [];
+  const summary =
+    omitted.length === 1
+      ? t("mcp.except", { names: omitted[0].label })
+      : labels?.join(t("mcp.join"));
+  return { options, value, summary };
+}
 
 export function field(name = "", field: McpFieldView = { kind: "plain", value: "" }) {
   return {
@@ -89,8 +111,4 @@ export function validUrl(url: string) {
   if (!URL.canParse(url)) return false;
   const parsed = new URL(url);
   return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password;
-}
-
-export function excluded(selected: McpClient[]) {
-  return clients.filter((c) => !selected.includes(c.id));
 }

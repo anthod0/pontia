@@ -105,7 +105,9 @@ pub(super) async fn load(
         cwd,
         &bounds,
         load,
-        store.session_mcp_servers(&source.session_id).await,
+        store
+            .session_mcp_servers_for_agent(&source.session_id, Some(&agent))
+            .await,
     )
     .await
     .map_err(|error| match error {

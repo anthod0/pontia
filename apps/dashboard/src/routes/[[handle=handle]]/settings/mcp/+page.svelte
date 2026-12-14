@@ -21,7 +21,7 @@
   import { startLogin } from '../../../../pages/mcp/oauth'
   import OAuthStatus from '../../../../pages/mcp/OAuthStatus.svelte'
   import Editor from '../../../../pages/mcp/Editor.svelte'
-  import { clients, excluded } from '../../../../pages/mcp/model'
+  import { clientScope } from '../../../../pages/mcp/model'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
@@ -46,6 +46,13 @@
     () => ({
       queryKey: ['mcp-servers', device.id],
       queryFn: ({ signal }) => device.api.listMcpServers(signal)
+    }),
+    () => device.queryClient
+  )
+  const clients = createQuery(
+    () => ({
+      queryKey: ['agent-clients'],
+      queryFn: () => device.api.listAgentClients()
     }),
     () => device.queryClient
   )
@@ -141,7 +148,7 @@
     aria-label={$t('mcp.add')}
     size={stack ? 'icon' : 'default'}
     variant={stack ? 'ghost' : 'default'}
-    disabled={busy || spaces.isPending || !!spaces.error}
+    disabled={busy || spaces.isPending || !!spaces.error || clients.isPending || !!clients.error}
     onclick={() => edit()}
   >
     <PlusIcon />{#if !stack}{$t('mcp.add')}{/if}
@@ -152,6 +159,7 @@
     {@const server = editing === 'new' ? undefined : editing}
     <Editor
       {server}
+      clients={clients.data ?? []}
       {workspaces}
       mobile={!!stack}
       {busy}
@@ -169,7 +177,7 @@
   {@const secrets = [...Object.values(server.env), ...Object.values(server.headers)].filter((v) => v.kind === 'secret')}
   {@const missing = secrets.filter((v) => !v.is_set).length}
   {@const unbound = server.workspace_ids?.length === 0}
-  {@const omitted = server.clients && excluded(server.clients)}
+  {@const scope = clientScope(clients.data ?? [], server.clients, $t)}
   <Item.Root class={stack ? 'flex-nowrap rounded-none bg-surface px-0 py-3' : 'flex-nowrap rounded-none px-0 py-3'}>
     <Item.Content class="min-w-0">
       <button class="grid gap-1 text-left" disabled={busy} onclick={() => edit(server)}>
@@ -192,14 +200,7 @@
               <KeyIcon />{$t('mcp.secrets', { count: secrets.length })}
             </span>{/if}
           {#if missing}<span class="text-warning-foreground">{$t('mcp.missing', { count: missing })}</span>{/if}
-          {#if omitted}
-            {omitted.length === 1
-              ? $t('mcp.except', { names: omitted[0].label })
-              : clients
-                  .filter((c) => server.clients?.includes(c.id))
-                  .map((c) => c.label)
-                  .join($t('mcp.join'))}
-          {/if}
+          {scope.summary}
           {#if !server.enabled}{$t('mcp.disabled')}{/if}
         </span>
         {#if server.auth_mode === 'oauth'}<OAuthStatus oauth={server.oauth} />{/if}
@@ -247,13 +248,14 @@
 {:else}
   <section class="mx-auto w-full max-w-4xl">
     {#if signedIn}<p class="mb-3 flex items-center gap-2 text-sm text-primary" role="status"><ShieldCheckIcon />{$t('mcp.success')}</p>{/if}
-    {#if servers.isPending || spaces.isPending}<LoadingRows />
-    {:else if servers.error || spaces.error}
-      <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message}</p>
+    {#if servers.isPending || spaces.isPending || clients.isPending}<LoadingRows />
+    {:else if servers.error || spaces.error || clients.error}
+      <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message ?? clients.error?.message}</p>
       <Button
         onclick={() => {
           void servers.refetch()
           void spaces.refetch()
+          void clients.refetch()
         }}
       >
         {$t('common.retry')}

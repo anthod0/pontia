@@ -6,7 +6,10 @@ mod vault;
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool, types::Json};
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 use uuid::Uuid;
 use vault::{SecretChanges, StoredValue};
 
@@ -89,6 +92,7 @@ pub struct McpServer {
 }
 
 pub struct McpService {
+    clients: BTreeSet<String>,
     db: SqlitePool,
     dir: PathBuf,
     oauth: oauth::Engine,
@@ -103,6 +107,20 @@ fn supported_transports(client: &str) -> &'static [Transport] {
     }
 }
 
+fn matches_client(scope: &str, client: &str) -> bool {
+    scope == client || (scope == "acp" && client.starts_with("acp/"))
+}
+
+fn clients_overlap(a: Option<&[String]>, b: Option<&[String]>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.iter().any(|x| {
+            b.iter()
+                .any(|y| matches_client(x, y) || matches_client(y, x))
+        }),
+        _ => true,
+    }
+}
+
 fn overlaps(a: Option<&[String]>, b: Option<&[String]>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => a.iter().any(|v| b.contains(v)),
@@ -110,55 +128,59 @@ fn overlaps(a: Option<&[String]>, b: Option<&[String]>) -> bool {
     }
 }
 
-async fn validate_scope(
-    conn: &mut SqliteConnection,
-    id: &str,
-    name: &str,
-    enabled: bool,
-    workspaces: Option<&[String]>,
-    clients: Option<&[String]>,
-) -> Result<()> {
-    if let Some(ids) = workspaces {
-        if ids.is_empty() {
-            return Err(Error::Domain(
-                "Select at least one workspace or all workspaces".into(),
-            ));
-        }
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM workspaces WHERE state='active' AND workspace_id IN (SELECT value FROM json_each(?))")
+impl McpService {
+    async fn validate_scope(
+        &self,
+        conn: &mut SqliteConnection,
+        id: &str,
+        name: &str,
+        enabled: bool,
+        workspaces: Option<&[String]>,
+        clients: Option<&[String]>,
+    ) -> Result<()> {
+        if let Some(ids) = workspaces {
+            if ids.is_empty() {
+                return Err(Error::Domain(
+                    "Select at least one workspace or all workspaces".into(),
+                ));
+            }
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM workspaces WHERE state='active' AND workspace_id IN (SELECT value FROM json_each(?))")
             .bind(Json(ids)).fetch_one(&mut *conn).await?;
-        if count as usize != ids.len() {
+            if count as usize != ids.len() {
+                return Err(Error::Domain(
+                    "Unknown, deleted or duplicate MCP workspace".into(),
+                ));
+            }
+        }
+        if let Some(clients) = clients
+            && (clients.is_empty() || clients.iter().any(|c| !self.clients.contains(c)))
+        {
             return Err(Error::Domain(
-                "Unknown, deleted or duplicate MCP workspace".into(),
+                "Select supported MCP clients or all clients".into(),
             ));
         }
-    }
-    if let Some(clients) = clients
-        && (clients.is_empty() || clients.iter().any(|c| supported_transports(c).is_empty()))
-    {
-        return Err(Error::Domain(
-            "Select supported MCP clients or all clients".into(),
-        ));
-    }
-    if enabled {
-        let others = sqlx::query_as::<_, McpServer>(
-            "SELECT * FROM mcp_servers WHERE enabled=1 AND name=? AND id<>?",
-        )
-        .bind(name)
-        .bind(id)
-        .fetch_all(conn)
-        .await?;
-        if others.iter().any(|other| {
-            overlaps(workspaces, other.workspace_ids.as_deref())
-                && overlaps(clients, other.clients.as_deref())
-        }) {
-            return Err(Error::Conflict {
-                code: "mcp_scope_conflict",
-                message: "Enabled MCP servers with this name overlap in both workspace and client"
-                    .into(),
-            });
+        if enabled {
+            let others = sqlx::query_as::<_, McpServer>(
+                "SELECT * FROM mcp_servers WHERE enabled=1 AND name=? AND id<>?",
+            )
+            .bind(name)
+            .bind(id)
+            .fetch_all(conn)
+            .await?;
+            if others.iter().any(|other| {
+                overlaps(workspaces, other.workspace_ids.as_deref())
+                    && clients_overlap(clients, other.clients.as_deref())
+            }) {
+                return Err(Error::Conflict {
+                    code: "mcp_scope_conflict",
+                    message:
+                        "Enabled MCP servers with this name overlap in both workspace and client"
+                            .into(),
+                });
+            }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 impl SaveMcpServer {
@@ -210,8 +232,24 @@ async fn load(conn: &mut SqliteConnection, id: &str) -> Result<McpServer> {
 }
 
 impl McpService {
-    pub(crate) fn new(db: SqlitePool, home: &std::path::Path) -> Self {
+    pub(crate) fn new(
+        db: SqlitePool,
+        home: &std::path::Path,
+        registry: &crate::clients::ClientRegistry,
+    ) -> Self {
+        let mut clients = BTreeSet::from(["acp".to_owned()]);
+        for entry in registry.registrations() {
+            let kind = entry.spec.client_type;
+            if kind == "acp" {
+                if let Some(config) = &entry.configuration {
+                    clients.extend(config.keys().into_iter().map(|key| format!("acp/{key}")));
+                }
+            } else if !supported_transports(kind).is_empty() {
+                clients.insert(kind.to_owned());
+            }
+        }
         Self {
+            clients,
             db,
             oauth: oauth::Engine::new(),
             dir: home.join("mcp-secrets"),
@@ -270,7 +308,7 @@ impl McpService {
         let clients = input
             .clients
             .unwrap_or_else(|| old.as_ref().and_then(|s| s.clients.clone()));
-        validate_scope(
+        self.validate_scope(
             &mut tx,
             &id,
             name,
@@ -304,7 +342,7 @@ impl McpService {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let server = load(&mut tx, id).await?;
         if enabled {
-            validate_scope(
+            self.validate_scope(
                 &mut tx,
                 id,
                 &server.name,

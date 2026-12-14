@@ -28,6 +28,15 @@ function editor(data = server) {
     server: data,
     save,
     workspaces: [],
+    clients: [
+      { client_type: "claude-agent", client_key: "default", name: "Claude Code", enabled: true },
+      { client_type: "codex", client_key: "default", name: "Codex", enabled: true },
+      { client_type: "acp", client_key: "kiro", name: "Kiro", enabled: true },
+      { client_type: "acp", client_key: "grok", name: "Grok", enabled: true },
+      { client_type: "acp", client_key: "custom", name: "Custom", enabled: false },
+      { client_type: "pi", client_key: "default", name: "Pi", enabled: true },
+      { client_type: "opencode", client_key: "default", name: "OpenCode", enabled: true },
+    ],
     mobile: false,
     error: "",
     busy: false,
@@ -72,13 +81,13 @@ test("all is null, selecting every individual client stays explicit, and OpenCod
   const codex = screen.getByRole("checkbox", { name: "Codex" });
   await fireEvent.click(codex);
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(save.mock.lastCall?.[0].clients).toEqual(["claude-agent", "acp", "pi"]);
+  expect(save.mock.lastCall?.[0].clients).toEqual(["claude-agent", "acp/kiro", "acp/grok", "pi"]);
   await fireEvent.click(codex);
   const all = screen.getByRole("checkbox", { name: /All supported clients/ });
   expect(all).toHaveAttribute("aria-checked", "mixed");
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save.mock.lastCall?.[0].clients).toEqual(
-    expect.arrayContaining(["claude-agent", "acp", "pi", "codex"]),
+    expect.arrayContaining(["claude-agent", "acp/kiro", "acp/grok", "pi", "codex"]),
   );
   await fireEvent.click(all);
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -196,4 +205,24 @@ test("OAuth client secret can be preserved, replaced, or explicitly cleared", as
   await fireEvent.click(screen.getByText("Clear"));
   await submit();
   expect(save.mock.lastCall?.[0].oauth.client_secret).toBe("");
+});
+
+test("legacy ACP remains open-ended until the client selection changes", async () => {
+  const save = editor({ ...server, clients: ["acp", "pi"] });
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await submit();
+  expect(save.mock.lastCall?.[0].clients).toEqual(["acp", "pi"]);
+  await fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Grok" }));
+  await submit();
+  expect(save.mock.lastCall?.[0].clients).toEqual(["acp/kiro", "pi"]);
+});
+
+test("editing another client preserves a disabled selection", async () => {
+  const save = editor({ ...server, clients: ["acp/custom"] });
+  await fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+  expect(screen.getByRole("checkbox", { name: "Custom" })).toBeChecked();
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Kiro" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0].clients).toEqual(["acp/custom", "acp/kiro"]);
 });

@@ -165,7 +165,12 @@ impl SessionState {
 
 impl Peer {
     async fn mcp_servers(&self) -> Vec<agent_client_protocol::v1::schema::McpServer> {
-        let servers = self.events.store().session_mcp_servers(&self.session).await;
+        let agent = self.state.lock().await.agent.id.clone();
+        let servers = self
+            .events
+            .store()
+            .session_mcp_servers_for_agent(&self.session, Some(&agent))
+            .await;
         self.state.lock().await.negotiated.mcp_servers(servers)
     }
 

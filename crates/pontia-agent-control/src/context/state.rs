@@ -80,6 +80,7 @@ impl AgentControl {
         let mcp = Arc::new(crate::mcp::McpService::new(
             builder.db.clone(),
             &builder.pontia_home,
+            &builder.clients,
         ));
         store.mcp = Some(mcp.clone());
         let mut ingest = crate::EventIngestService::new(

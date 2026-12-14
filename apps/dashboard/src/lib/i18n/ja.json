@@ -1755,7 +1755,7 @@
   "mcp.noWorkspaces": "ワークスペース未選択",
   "mcp.noClients": "クライアント未選択",
   "mcp.required": "最低 1 件選択してください",
-  "mcp.acp": "Antigravity、Grok Build、Kiro など",
+  "mcp.acp": "すべての ACP クライアント",
   "mcp.unsupported": "未対応",
   "mcp.unsupportedHint": "外部 MCP サーバーはまだ読み込めません",
   "mcp.effective": "新規セッションに適用",

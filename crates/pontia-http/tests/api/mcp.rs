@@ -312,4 +312,49 @@ async fn failed_file_edit_restores_earlier_changes_and_rolls_back_row() {
         "tools"
     );
 }
+
+async fn acp_app() -> TestApp {
+    let mut clients = crate::common::clients::clients();
+    clients.register(pontia_client_acp::registration());
+    TestApp::builder().clients(clients).build().await
+}
+
+#[tokio::test]
+async fn acp_sessions_only_receive_their_own_and_legacy_servers() {
+    let app = acp_app().await;
+    let server = |name: &str, client: &str| json!({"name":name,"transport":"stdio","command":client,"clients":[client]});
+    for client in ["acp/unknown", "acp/", "opencode", "pi/default"] {
+        call(&app, "POST", URL, server("invalid", client), 400).await;
+    }
+    create(&app, server("legacy", "acp")).await;
+    for agent in ["kiro", "grok"] {
+        let client = format!("acp/{agent}");
+        create(&app, server("tools", &client)).await;
+        let failure = call(&app, "POST", URL, server("legacy", &client), 409).await;
+        assert_eq!(failure["error"]["code"], "mcp_scope_conflict");
+        sqlx::query("INSERT INTO sessions(session_id,client_type,state,metadata) VALUES (?,'acp','idle',json_object('acp_agent_id',?))")
+            .bind(agent).bind(agent).execute(&app.db).await.unwrap();
+        sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at) VALUES (?,?,'agent_client','acp','session.created','2026-01-01')")
+            .bind(agent).bind(agent).execute(&app.db).await.unwrap();
+    }
+    call(&app, "POST", URL, server("tools", "acp"), 409).await;
+    call(
+        &app,
+        "POST",
+        URL,
+        json!({"name":"tools","transport":"stdio","command":"all"}),
+        409,
+    )
+    .await;
+    for agent in ["kiro", "grok"] {
+        let servers = app.state.control().store().session_mcp_servers(agent).await;
+        assert_eq!(servers.len(), 2);
+        assert_eq!(servers[0].command.as_deref(), Some("acp"));
+        assert_eq!(
+            servers[1].command.as_ref().unwrap(),
+            &format!("acp/{agent}")
+        );
+    }
+}
+
 mod oauth;

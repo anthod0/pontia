@@ -1225,7 +1225,7 @@ export type McpFieldInput =
   | { kind: "keep" }
   | { kind: "clear" };
 export type McpFieldView = McpPlainValue | { kind: "secret"; is_set: boolean };
-export type McpClient = "claude-agent" | "codex" | "acp" | "pi";
+export type McpClient = "claude-agent" | "codex" | "acp" | `acp/${string}` | "pi";
 
 export type McpOAuthView = {
   status: "unauthenticated" | "connected" | "expiring" | "expired" | "reauth_required";

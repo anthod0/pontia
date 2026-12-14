@@ -325,3 +325,30 @@ async fn switching_transport_or_auth_mode_removes_credentials() {
         );
     }
 }
+
+#[tokio::test]
+async fn refresh_respects_concrete_and_legacy_acp_scopes() {
+    for scope in ["acp/kiro", "acp"] {
+        let app = acp_app().await;
+        let p = Provider::serve().await;
+        let url = create(&app,json!({"name":"tools","transport":"http","auth_mode":"oauth","url":format!("{}/mcp",p.origin),"clients":[scope]})).await;
+        p.login(&app, &url, false).await;
+        let service = app.state.control().mcp_servers();
+        let excluded = if scope == "acp" { "pi" } else { "acp/grok" };
+        assert!(
+            service
+                .resolve_session_mcp_servers("w", excluded, SessionMode::Default)
+                .await
+                .unwrap()
+                .servers
+                .is_empty()
+        );
+        assert_eq!(p.refreshes.load(SeqCst), 0);
+        let result = service
+            .resolve_session_mcp_servers("w", "acp/kiro", SessionMode::Default)
+            .await
+            .unwrap();
+        assert!(result.servers[0].headers["Authorization"] == "Bearer private-token-new");
+        assert_eq!(p.refreshes.load(SeqCst), 1);
+    }
+}
