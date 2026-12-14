@@ -160,13 +160,24 @@ async fn lifecycle(base: &str) {
         }
     }
     call("POST", &format!("{path}/disable"), Value::Null, ok).await;
-    call(
-        "PATCH",
-        &format!("{BASE}{path}"),
-        json!({"prompt":"updated"}),
-        ok,
-    )
-    .await;
+    if base == DASHBOARD {
+        for invalid in [
+            json!({"prompt":"  \n"}),
+            json!({"prompt":"new","cron_expr":"0 0 * * *"}),
+            json!({"prompt":"new","nodes":[]}),
+            json!({"nodes":[{"id":"x","instructions":"new"}]}),
+        ] {
+            call("PATCH", &path, invalid, StatusCode::BAD_REQUEST).await;
+        }
+        assert_eq!(
+            call("GET", &path, Value::Null, ok).await["prompt"],
+            "original"
+        );
+    }
+    assert_eq!(
+        call("PATCH", &path, json!({"prompt":"updated"}), ok).await,
+        id
+    );
     call(
         "PATCH",
         &format!("{BASE}{path}"),
@@ -267,6 +278,7 @@ async fn dashboard_schedule_routes_require_authentication() {
     for (method, path) in [
         ("GET", ""),
         ("GET", "/id"),
+        ("PATCH", "/id"),
         ("GET", "/id/runs"),
         ("POST", "/id/run"),
         ("POST", "/id/enable"),

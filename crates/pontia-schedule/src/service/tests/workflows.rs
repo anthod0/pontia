@@ -350,3 +350,61 @@ async fn session_overlap_policies_apply_to_live_sessions_only() {
         .unwrap();
     assert_ne!(f.slot(&id, 3, false).await.session_id.unwrap(), next);
 }
+
+#[tokio::test]
+async fn prompt_edits_merge_by_id_and_reject_invalid_batches_atomically() {
+    use serde_json::json;
+    let f = Fixture::new().await;
+    let request = f.workflow();
+    let mut expected = request.workflow_spec.clone().unwrap();
+    let id = f.service.create(request).await.unwrap();
+    let edit = |nodes| {
+        f.service
+            .update_prompts(&id, serde_json::from_value(json!({"nodes":nodes})).unwrap())
+    };
+    let (draft, review) = tokio::join!(
+        edit(json!([{"id":"start","instructions":"  **Draft**\n"}])),
+        edit(json!([{"id":"end","instructions":"Check"}]))
+    );
+    draft.unwrap();
+    review.unwrap();
+    expected.nodes[0].instructions = "  **Draft**\n".into();
+    expected.nodes[1].instructions = "Check".into();
+    for invalid in [
+        json!([]),
+        json!([{"id":"start","instructions":"X"},{"id":"end","instructions":" \n"}]),
+        json!([{"id":"missing","instructions":"X"}]),
+        json!([{"id":"end","instructions":"X"},{"id":"end","instructions":"Y"}]),
+    ] {
+        assert!(matches!(edit(invalid).await, Err(Error::Domain(_))));
+    }
+    assert_eq!(
+        f.service.show(&id).await.unwrap().schedule.workflow_spec,
+        Some(expected)
+    );
+}
+
+#[tokio::test]
+async fn prompt_edits_only_affect_future_workflow_launches() {
+    let f = Fixture::new().await;
+    let id = f.service.create(f.workflow()).await.unwrap();
+    let previous = f.slot(&id, 0, false).await.workflow_id.unwrap();
+    let patch = serde_json::from_value(serde_json::json!({"nodes":[
+        {"id":"end","instructions":"Check"},
+        {"id":"start","instructions":"Draft"}
+    ]}))
+    .unwrap();
+    f.service.update_prompts(&id, patch).await.unwrap();
+    let next = f.slot(&id, 1, true).await.workflow_id.unwrap();
+    let queries = WorkflowQueryService::new(f.service.workflow_state().unwrap().clone());
+    for (workflow, expected) in [(previous, ["Write", "Read"]), (next, ["Draft", "Check"])] {
+        let view = queries.get_workflow(&workflow).await.unwrap().unwrap();
+        assert_eq!(
+            view.nodes
+                .iter()
+                .map(|node| node.instructions.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

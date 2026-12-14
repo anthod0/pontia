@@ -339,6 +339,16 @@ pub(crate) async fn runs(
     Ok(ok(json!(runs)))
 }
 
+pub(crate) async fn update_prompts(
+    State(service): State<ScheduleService>,
+    Path(id): Path<String>,
+    body: Result<Json<pontia_schedule::SchedulePromptPatch>, JsonRejection>,
+) -> Reply {
+    let Json(patch) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    service.update_prompts(&id, patch).await?;
+    Ok(ok(json!(id)))
+}
+
 pub(crate) async fn transfer(
     State(service): State<ScheduleService>,
     Path(id): Path<String>,

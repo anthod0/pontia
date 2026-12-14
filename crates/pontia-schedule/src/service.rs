@@ -9,7 +9,7 @@ use pontia_core::{Error, Result};
 mod execution;
 mod workflow;
 use crate::scheduler::ScheduleRuntime;
-use crate::{ScheduleKind, WorkflowSpec};
+use crate::{ScheduleKind, SchedulePromptPatch, WorkflowSpec};
 pub(crate) use execution::TriggerOrigin;
 use pontia_workflow::WorkflowState;
 use std::sync::Arc;
@@ -169,6 +169,56 @@ impl ScheduleService {
         }
         let _lock = self.runtime.lock(id).await;
         let row = self.repository.get(id).await?;
+        self.save_update(id, &row, patch).await
+    }
+
+    pub async fn update_prompts(&self, id: &str, edits: SchedulePromptPatch) -> Result<()> {
+        let _lock = self.runtime.lock(id).await;
+        let mut row = self.repository.get(id).await?;
+        let mut patch = UpdateSchedule::default();
+        match (row.kind, edits) {
+            (ScheduleKind::Session, SchedulePromptPatch::Session { prompt }) => {
+                patch.prompt = Some(prompt);
+            }
+            (ScheduleKind::Workflow, SchedulePromptPatch::Workflow { nodes }) => {
+                let mut spec = row
+                    .workflow_spec
+                    .take()
+                    .ok_or_else(|| Error::Domain("Missing workflow definition".into()))?;
+                if nodes.is_empty() {
+                    return Err(Error::Domain("At least one node is required".into()));
+                }
+                let mut seen = std::collections::HashSet::new();
+                for edit in nodes {
+                    let node = spec
+                        .nodes
+                        .iter_mut()
+                        .find(|node| node.id == edit.id)
+                        .ok_or_else(|| Error::Domain(format!("Unknown node {}", edit.id)))?;
+                    if !seen.insert(edit.id) {
+                        return Err(Error::Domain("Duplicate node id".into()));
+                    }
+                    node.instructions = edit.instructions;
+                }
+                if spec
+                    .nodes
+                    .iter()
+                    .any(|node| node.instructions.trim().is_empty())
+                {
+                    return Err(Error::Domain("Node instructions must not be blank".into()));
+                }
+                patch.workflow_spec = Some(spec);
+            }
+            _ => {
+                return Err(Error::Domain(
+                    "Prompt fields do not match schedule kind".into(),
+                ));
+            }
+        }
+        self.save_update(id, &row, patch).await
+    }
+
+    async fn save_update(&self, id: &str, row: &ScheduleRow, patch: UpdateSchedule) -> Result<()> {
         if patch.kind.is_some_and(|kind| kind != row.kind) {
             return Err(Error::Domain("Cannot change schedule kind".into()));
         }

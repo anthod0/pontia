@@ -98,6 +98,20 @@ pub struct BotDestination {
     pub topic_id: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum SchedulePromptPatch {
+    Session { prompt: String },
+    Workflow { nodes: Vec<NodePrompt> },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodePrompt {
+    pub id: String,
+    pub instructions: String,
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateSchedule {

@@ -6,6 +6,7 @@ import type {
   DeviceSecret,
   SystemSettings,
   Schedule,
+  SchedulePromptPatch,
   ScheduleRun,
   Interaction,
   InteractionResponse,
@@ -1393,6 +1394,8 @@ export function createApi(device: DeviceRuntime) {
         method: "POST",
         retryNetworkErrors: false,
       }),
+    updateSchedulePrompts: (id: string, body: SchedulePromptPatch) =>
+      request<string>(schedulePath(id), { method: "PATCH", body }),
     transferSchedule: (id: string, botId: string, topicId: string | null) =>
       request<string>(`${schedulePath(id)}/transfer`, {
         method: "POST",

@@ -35,7 +35,9 @@ pub fn dashboard_router(
         .route("/api/v1/schedules", get(dashboard::list))
         .route(
             "/api/v1/schedules/{id}",
-            get(dashboard::show).delete(delete),
+            get(dashboard::show)
+                .patch(dashboard::update_prompts)
+                .delete(delete),
         )
         .route("/api/v1/schedules/{id}/transfer", post(dashboard::transfer))
         .route("/api/v1/schedules/{id}/runs", get(dashboard::runs))

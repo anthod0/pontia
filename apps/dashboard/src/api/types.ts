@@ -651,6 +651,10 @@ interface ScheduleWorkflow {
   >;
 }
 
+export type SchedulePromptPatch =
+  | { prompt: string }
+  | { nodes: { id: string; instructions: string }[] };
+
 export type Schedule = {
   schedule_id: string;
   overlap_policy: "allow" | "skip" | "cancel_previous";

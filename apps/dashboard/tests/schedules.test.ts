@@ -98,3 +98,102 @@ test("switching Bots clears the previous Topic and refreshes the transferred sch
   expect(destination).toEqual({ bot_id: "review", topic_id: null });
   expect(screen.getByRole("article")).toHaveTextContent("review");
 });
+
+async function openEditor(workflow = false) {
+  const task = {
+    schedule_id: "daily",
+    kind: workflow ? "workflow" : "session",
+    prompt: workflow ? null : "Original",
+    workflow: workflow
+      ? {
+          title: "Daily report",
+          nodes: [
+            {
+              id: "end",
+              title: "Review",
+              phase: "Publish",
+              instructions: "Read",
+              execution_profile_name: "Editor",
+              depends_on: ["start"],
+            },
+            {
+              id: "start",
+              title: "Draft",
+              phase: "Write",
+              instructions: "Write",
+              execution_profile_name: "Writer",
+              depends_on: [],
+            },
+          ],
+        }
+      : null,
+    enabled: true,
+    cron_expr: "0 9 * * *",
+    device_timezone: "UTC",
+    delivery_target_kind: "session",
+    delivery_target_id: "parent",
+    target_state: "idle",
+  };
+  const patch = vi.fn();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/schedules/daily") && init?.method === "PATCH") {
+      const body = JSON.parse(String(init.body));
+      patch(body);
+      if (body.prompt) task.prompt = body.prompt;
+      return Response.json({ data: "daily" });
+    }
+    if (url.endsWith("/schedules")) return Response.json({ data: [task] });
+    if (url.includes("/runs?")) return Response.json({ data: [] });
+    throw new Error("Unexpected request " + url);
+  });
+  vi.spyOn(page, "url", "get").mockReturnValue(
+    new URL("http://localhost/dashboard/schedules?id=daily"),
+  );
+  render(SchedulesPage);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  return {
+    user,
+    patch,
+    fields: dialog.getAllByRole("textbox"),
+    save: dialog.getByRole("button", { name: "Save" }),
+  };
+}
+
+test("editing a session preserves Markdown and refreshes the title", async () => {
+  const {
+    user,
+    patch,
+    fields: [prompt],
+    save,
+  } = await openEditor();
+  expect(prompt).toHaveValue("Original");
+  expect(save).toBeDisabled();
+  await user.clear(prompt);
+  await user.type(prompt, "   ");
+  expect(save).toBeDisabled();
+  await user.type(prompt, "New title.\n**Report**");
+  await user.click(save);
+  expect(patch).toHaveBeenCalledWith({ prompt: "   New title.\n**Report**" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("New title")).toBeInTheDocument();
+});
+
+test("workflow prompts follow dependencies and only changed nodes are submitted", async () => {
+  const {
+    user,
+    patch,
+    fields: [draft, review],
+    save,
+  } = await openEditor(true);
+  expect(draft).toHaveValue("Write");
+  expect(review).toHaveValue("Read");
+  await user.clear(review);
+  await user.type(review, " \n");
+  expect(save).toBeDisabled();
+  await user.clear(review);
+  await user.type(review, "Check");
+  await user.click(save);
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ nodes: [{ id: "end", instructions: "Check" }] });
+});

@@ -2,6 +2,7 @@
   import FailureNotice from '$lib/components/FailureNotice.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
+  import EditSchedulePrompts from './EditSchedulePrompts.svelte'
   import TransferScheduleDialog from "./TransferScheduleDialog.svelte"
   import MobileScheduleHeading from './MobileScheduleHeading.svelte'
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
@@ -26,6 +27,7 @@
   const device = useDeviceRuntime()
   const stack = useMobileStack()
   let limit = $state(20)
+  let editing = $state(false)
   let transferring = $state(false)
   let confirming = $state(false)
   let returned = $state<ScheduleRun | null>(null)
@@ -131,6 +133,7 @@
             <More class="size-5" />
           </Menu.Trigger>
           <Menu.Content>
+            <Menu.Item onSelect={() => (editing = true)}>{$t('common.edit')}</Menu.Item>
             <Menu.Item disabled={actions.isPending || topicUnavailable} onSelect={() => actions.mutate('run')}>
               {$t('schedule.run')}
             </Menu.Item>
@@ -159,6 +162,10 @@
   {#if expanded}
     <div class="mt-4 space-y-4 text-sm">
       {#if abnormal}<p class="text-warning">{target} · {$t('schedule.warning')}</p>{/if}
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="font-medium">{$t('schedule.prompt')}</h3>
+        <button class="min-h-9 px-2 text-primary hover:underline" onclick={() => (editing = true)}>{$t('common.edit')}</button>
+      </div>
       {#if task.workflow}
         <ol class="space-y-2 border-l-2 pl-3">
           {#each task.workflow.nodes as node (node.id)}
@@ -281,6 +288,9 @@
       </Alert.Footer>
     </Alert.Content>
   </Alert.Root>
+{/if}
+{#if editing}
+  <EditSchedulePrompts {task} onclose={() => (editing = false)} />
 {/if}
 {#if transferring}
   <TransferScheduleDialog {task} onclose={() => (transferring = false)} />
