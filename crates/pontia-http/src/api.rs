@@ -36,6 +36,7 @@ mod idempotency;
 mod interactions;
 mod messages;
 pub use interactions::{get_interaction, list_interactions, respond_interaction};
+mod delivery_targets;
 mod live_output;
 mod response;
 pub(crate) mod schedules;

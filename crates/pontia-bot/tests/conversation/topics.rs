@@ -1643,3 +1643,65 @@ async fn topic_dispatch_failure_survives_reload_and_only_clears_its_own_inputs()
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn failed_target_invalidation_rolls_back_archive_and_deletion() {
+    let (_root, pool, _, _, service) = fixture().await;
+    let service = service.with_target_invalidation(|db, bot, topic| {
+        Box::pin(async move {
+            sqlx::query("UPDATE bots SET name='changed' WHERE bot_id=?")
+                .bind(bot)
+                .execute(db)
+                .await?;
+            Err(Error::Domain(topic.unwrap_or("deleted").into()))
+        })
+    });
+    let bot = service
+        .records()
+        .create(bot_configuration("Owner", MODEL))
+        .await
+        .unwrap();
+    let root = MessageService::new(pool.clone())
+        .append(&bot.bot_id, MessageKind::UserInput, "start")
+        .await
+        .unwrap();
+    let topic = TopicService::new(pool.clone())
+        .create_topic(&bot.bot_id, create(&root.id, "Topic", false))
+        .await
+        .unwrap()
+        .topic;
+    let result = service
+        .update_topic(
+            &bot.bot_id,
+            &topic.id,
+            UpdateTopicInput {
+                title: None,
+                status: Some(TopicStatus::Archived),
+                pinned: None,
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(Error::Domain(id)) if id == topic.id));
+    let status: String = sqlx::query_scalar("SELECT status FROM bot_topics WHERE id=?")
+        .bind(&topic.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "open");
+    assert_eq!(
+        service.records().get(&bot.bot_id).await.unwrap().name,
+        bot.name
+    );
+    let other = service
+        .records()
+        .create(bot_configuration("Other", MODEL))
+        .await
+        .unwrap();
+    assert!(
+        matches!(service.delete(&other.bot_id).await, Err(Error::Domain(reason)) if reason == "deleted")
+    );
+    assert_eq!(
+        service.records().get(&other.bot_id).await.unwrap().name,
+        other.name
+    );
+}

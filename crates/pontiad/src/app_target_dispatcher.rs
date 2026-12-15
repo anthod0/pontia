@@ -18,43 +18,42 @@ impl TargetDispatcher for AppTargetDispatcher {
                     .enqueue_if_live(session_id, input)
                     .await
             }
-            DeliveryTarget::Application {
-                application_id,
-                target_id,
-            } if application_id == "bot" => self
-                .bots
-                .deliver_input(target_id, input)
-                .await
-                .map(|_| true),
             _ => {
-                let Some((bot, topic)) = target.as_bot_topic() else {
+                if let Some(bot) = target.as_bot() {
+                    self.bots.deliver_input(bot, input).await.map(|_| true)
+                } else if let Some((bot, topic)) = target.as_bot_topic() {
+                    self.bots
+                        .deliver_topic_input(bot, topic, input)
+                        .await
+                        .map(|_| true)
+                } else {
                     return DeliveryOutcome::PermanentFailure;
-                };
-                self.bots
-                    .deliver_topic_input(bot, topic, input)
-                    .await
-                    .map(|_| true)
-            }
-        };
-        match result {
-            Ok(true) => DeliveryOutcome::Delivered,
-            Ok(false) => DeliveryOutcome::PermanentFailure,
-            Err(error) => {
-                tracing::warn!(?target, %error, "Target dispatch failed");
-                match error {
-                    Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
-                    Error::Conflict {
-                        code: "topic_archived",
-                        ..
-                    }
-                    | Error::NotFound(_)
-                    | Error::Domain(_)
-                    | Error::Unsupported(_)
-                    | Error::InvalidConfig { .. } => DeliveryOutcome::PermanentFailure,
-                    _ => DeliveryOutcome::RetryableFailure,
                 }
             }
+        };
+        if let Err(error) = &result {
+            tracing::warn!(?target, %error, "Target dispatch failed");
         }
+        delivery_outcome(result)
+    }
+}
+
+fn delivery_outcome(result: pontia_core::Result<bool>) -> DeliveryOutcome {
+    match result {
+        Ok(true) => DeliveryOutcome::Delivered,
+        Ok(false) => DeliveryOutcome::PermanentFailure,
+        Err(error) => match error {
+            Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
+            Error::Conflict {
+                code: "topic_archived",
+                ..
+            }
+            | Error::NotFound(_)
+            | Error::Domain(_)
+            | Error::Unsupported(_)
+            | Error::InvalidConfig { .. } => DeliveryOutcome::PermanentFailure,
+            _ => DeliveryOutcome::RetryableFailure,
+        },
     }
 }
 

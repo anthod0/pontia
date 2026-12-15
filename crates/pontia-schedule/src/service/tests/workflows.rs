@@ -155,10 +155,7 @@ async fn workflow_launch_preserves_origin_target_workspace_and_yolo_and_reports_
     assert_eq!(wf.session_mode, Some(SessionMode::Yolo));
     assert_eq!(
         queries.delivery_target(&wf.workflow_id).await.unwrap(),
-        Some(DeliveryTarget::Application {
-            application_id: "bot".into(),
-            target_id: "bot_ops".into()
-        })
+        Some(DeliveryTarget::bot("bot_ops"))
     );
     let run = f.service.list_runs(&id, 1).await.unwrap().pop().unwrap();
     let progress = run.workflow_progress.unwrap();

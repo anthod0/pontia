@@ -131,3 +131,40 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         );
     }
 }
+
+#[test]
+fn classifies_dispatch_results() {
+    use DeliveryOutcome::*;
+    for (result, expected) in [
+        (Ok(true), Delivered),
+        (Ok(false), PermanentFailure),
+        (Err(Error::ControlUnknown(String::new())), Uncertain),
+        (
+            Err(Error::Conflict {
+                code: "topic_archived",
+                message: String::new(),
+            }),
+            PermanentFailure,
+        ),
+        (Err(Error::NotFound(String::new())), PermanentFailure),
+        (Err(Error::Domain(String::new())), PermanentFailure),
+        (Err(Error::Unsupported(String::new())), PermanentFailure),
+        (
+            Err(Error::InvalidConfig {
+                key: "key",
+                message: String::new(),
+            }),
+            PermanentFailure,
+        ),
+        (
+            Err(Error::Conflict {
+                code: "busy",
+                message: String::new(),
+            }),
+            RetryableFailure,
+        ),
+        (Err(Error::Unavailable(String::new())), RetryableFailure),
+    ] {
+        assert_eq!(delivery_outcome(result), expected);
+    }
+}

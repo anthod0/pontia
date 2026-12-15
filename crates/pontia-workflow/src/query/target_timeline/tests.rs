@@ -32,10 +32,7 @@ async fn target_timeline_pages_in_both_directions_and_isolates_targets() {
     .await
     .expect("seed workflows");
     let service = WorkflowQueryService::new(state);
-    let target = DeliveryTarget::Application {
-        application_id: "bot".into(),
-        target_id: "a".into(),
-    };
+    let target = DeliveryTarget::bot("a");
 
     let latest = service
         .target_workflow_timeline_page(&target, TimePage::Latest, 2)

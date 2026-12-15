@@ -17,7 +17,7 @@ pub(crate) fn conversations(app: &AppState) -> ConversationService {
         Some(app.pontia_home().to_owned()),
         app.workspace_browser().roots,
     )
-    .with_schedule_lifecycle(|db, bot, topic| {
+    .with_target_invalidation(|db, bot, topic| {
         Box::pin(pontia_schedule::ScheduleService::disable_for_bot(
             db, bot, topic,
         ))

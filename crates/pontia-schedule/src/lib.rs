@@ -158,10 +158,7 @@ impl ScheduleRow {
             return DeliveryTarget::bot_topic(&self.delivery_target_id, topic);
         }
         match self.delivery_target_kind {
-            DeliveryTargetKind::Bot => DeliveryTarget::Application {
-                application_id: "bot".into(),
-                target_id: self.delivery_target_id.clone(),
-            },
+            DeliveryTargetKind::Bot => DeliveryTarget::bot(&self.delivery_target_id),
             DeliveryTargetKind::Session => DeliveryTarget::Session {
                 session_id: self.delivery_target_id.clone(),
             },

@@ -231,10 +231,7 @@ async fn unfinished_workflow_list_filters_by_target_and_terminal_state() {
     .await
     .expect("seed workflows");
 
-    let target = pontia_core::delivery::DeliveryTarget::Application {
-        application_id: "bot".into(),
-        target_id: "a".into(),
-    };
+    let target = pontia_core::delivery::DeliveryTarget::bot("a");
     let workflows = WorkflowQueryService::new(state)
         .list_unfinished_workflows(20, &target, &["bot-old".into()])
         .await
@@ -295,10 +292,7 @@ async fn active_workflow_nodes_include_only_running_work_for_the_target() {
     .await
     .expect("seed workflows");
 
-    let target = pontia_core::delivery::DeliveryTarget::Application {
-        application_id: "bot".into(),
-        target_id: "a".into(),
-    };
+    let target = pontia_core::delivery::DeliveryTarget::bot("a");
     let summaries = WorkflowQueryService::new(state)
         .active_workflows(&target)
         .await

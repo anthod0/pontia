@@ -397,7 +397,7 @@ impl TopicService {
         bot: &str,
         id: &str,
         input: UpdateTopicInput,
-        schedules: Option<crate::conversation::ScheduleLifecycle>,
+        on_target_invalidated: Option<crate::conversation::TargetInvalidationHook>,
     ) -> Result<(BotTopicSummary, bool, Option<String>)> {
         let title = input.title.as_deref().map(validated_title).transpose()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -434,8 +434,8 @@ impl TopicService {
                  WHERE t.bot_id=? AND t.id=? AND s.application_id='bot' AND s.state!='exited'",
             ).bind(bot).bind(id).fetch_optional(&mut *tx).await?;
             clear_session(&mut *tx, bot, id).await?;
-            if let Some(disable) = schedules {
-                disable(&mut tx, bot, Some(id)).await?;
+            if let Some(invalidate) = on_target_invalidated {
+                invalidate(&mut tx, bot, Some(id)).await?;
             }
             session
         } else {

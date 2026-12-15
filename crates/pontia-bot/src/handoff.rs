@@ -268,10 +268,7 @@ impl HandoffService {
             .workflows
             .as_ref()
             .ok_or(Error::WorkflowQueriesUnavailable)?;
-        let target = DeliveryTarget::Application {
-            application_id: "bot".into(),
-            target_id: bot_id.into(),
-        };
+        let target = DeliveryTarget::bot(bot_id);
         let mut bot_sessions = Vec::new();
         for session_id in self.queries.list_owned_sessions("bot").await? {
             let ownership = self

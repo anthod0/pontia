@@ -81,10 +81,7 @@ impl ConversationService {
             .max_by(|a, b| (&a.activity_at, &a.id).cmp(&(&b.activity_at, &b.id)));
         let workflow = match &self.workflows {
             Some(workflows) => {
-                let target = pontia_core::delivery::DeliveryTarget::Application {
-                    application_id: super::APPLICATION_ID.into(),
-                    target_id: bot.bot_id.clone(),
-                };
+                let target = pontia_core::delivery::DeliveryTarget::bot(&bot.bot_id);
                 workflows
                     .active_workflows(&target)
                     .await

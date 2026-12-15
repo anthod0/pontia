@@ -1,3 +1,4 @@
+use super::delivery_targets::TargetOwner;
 use super::response::{ApiError, ApiResponse, ok};
 use axum::{
     Json,
@@ -12,20 +13,6 @@ use serde_json::{Value, json};
 
 pub(crate) mod dashboard;
 
-#[derive(Clone)]
-pub(crate) struct ScheduleOwner(pontia_schedule::DeliveryTargetKind, String, Option<String>);
-
-impl ScheduleOwner {
-    fn owns(
-        &self,
-        kind: pontia_schedule::DeliveryTargetKind,
-        id: &str,
-        topic: Option<&str>,
-    ) -> bool {
-        kind == self.0 && id == self.1 && self.2.as_deref().is_none_or(|own| Some(own) == topic)
-    }
-}
-
 pub(crate) async fn authenticate_schedule(
     State((app, bots, schedules)): State<(
         pontia_application::AppState,
@@ -36,24 +23,7 @@ pub(crate) async fn authenticate_schedule(
     mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Result<axum::response::Response, ApiError> {
-    if let super::authentication::Principal::Session(id) =
-        super::authentication::principal(&app, request.headers()).await?
-    {
-        let owner = if app
-            .control()
-            .queries()
-            .session_ownership(&id)
-            .await?
-            .is_none()
-        {
-            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Session, id, None)
-        } else {
-            let (bot, topic) = bots
-                .require_conversation_session(&id)
-                .await
-                .map_err(super::bots::bot_tool_error)?;
-            ScheduleOwner(pontia_schedule::DeliveryTargetKind::Bot, bot, topic)
-        };
+    if let Some(owner) = TargetOwner::resolve(&app, &bots, request.headers()).await? {
         if let Some(id) = params.get("id") {
             let row = schedules.show(id).await?.schedule;
             if !owner.owns(
@@ -72,7 +42,7 @@ pub(crate) async fn authenticate_schedule(
 type Reply = Result<Json<ApiResponse<Value>>, ApiError>;
 
 pub(crate) async fn create(
-    owner: Option<axum::Extension<ScheduleOwner>>,
+    owner: Option<axum::Extension<TargetOwner>>,
     State(service): State<ScheduleService>,
     body: Result<Json<CreateSchedule>, JsonRejection>,
 ) -> Reply {
@@ -97,7 +67,7 @@ pub(crate) struct ListQuery {
 pub(crate) async fn list(
     Query(query): Query<ListQuery>,
     State(service): State<ScheduleService>,
-    owner: Option<axum::Extension<ScheduleOwner>>,
+    owner: Option<axum::Extension<TargetOwner>>,
 ) -> Reply {
     let mut rows = service.list().await?;
     if let Some(owner) = owner {
@@ -120,7 +90,7 @@ pub(crate) async fn show(State(service): State<ScheduleService>, Path(id): Path<
 }
 
 pub(crate) async fn update(
-    owner: Option<axum::Extension<ScheduleOwner>>,
+    owner: Option<axum::Extension<TargetOwner>>,
     State(service): State<ScheduleService>,
     Path(id): Path<String>,
     body: Result<Json<UpdateSchedule>, JsonRejection>,

@@ -335,7 +335,7 @@ impl ConversationService {
         let archiving = input.status == Some(TopicStatus::Archived);
         let (topic, status_changed, retired) = self
             .topics()
-            .update_topic_with_status_change(bot, id, input, self.schedules)
+            .update_topic_with_status_change(bot, id, input, self.on_target_invalidated)
             .await?;
         activity.notify(ConversationUpdate::TopicChanged {
             topic_id: topic.id.clone(),

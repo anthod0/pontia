@@ -1,4 +1,5 @@
 use super::{Reply, RunQuery, TriggerQuery, ok};
+use crate::api::delivery_targets::{TargetState, TargetSummary, target_summary};
 use crate::api::response::ApiError;
 use axum::{
     Extension, Json,
@@ -9,7 +10,7 @@ use axum::{
 };
 use jiff::Timestamp;
 use pontia_application::AppState;
-use pontia_bot::conversation::{ConversationService, WorkStatus};
+use pontia_bot::conversation::ConversationService;
 use pontia_core::Error;
 use pontia_schedule::cron::device_timezone;
 use pontia_schedule::{
@@ -61,14 +62,6 @@ struct DashboardNode {
 }
 
 #[derive(Serialize)]
-#[serde(untagged)]
-enum TargetState {
-    Bot(WorkStatus),
-    Session(String),
-    Deleted,
-}
-
-#[derive(Serialize)]
 struct DashboardRun {
     #[serde(flatten)]
     run: ScheduleRunRow,
@@ -109,23 +102,24 @@ async fn run_view(
         .as_ref()
         .and_then(|w| w.started_at.as_ref().map(|_| w.elapsed_ms as i64));
     let workflow_bot_destination = if let Some(view) = &workflow {
-        use pontia_core::delivery::DeliveryTarget;
         match workflows
             .delivery_target(&view.workflow_id)
             .await
             .map_err(crate::api::workflows::map_workflow_error)?
         {
-            Some(DeliveryTarget::Application {
-                application_id,
-                target_id,
-            }) if application_id == "bot" => Some(BotDestination {
-                bot_id: target_id,
-                topic_id: None,
-            }),
-            Some(target) => target.as_bot_topic().map(|(bot, topic)| BotDestination {
-                bot_id: bot.into(),
-                topic_id: Some(topic.into()),
-            }),
+            Some(target) => {
+                if let Some(bot) = target.as_bot() {
+                    Some(BotDestination {
+                        bot_id: bot.into(),
+                        topic_id: None,
+                    })
+                } else {
+                    target.as_bot_topic().map(|(bot, topic)| BotDestination {
+                        bot_id: bot.into(),
+                        topic_id: Some(topic.into()),
+                    })
+                }
+            }
             None => None,
         }
     } else {
@@ -197,32 +191,19 @@ async fn schedule_view(
         next_run_at,
         last_run,
     } = view;
-    let id = &schedule.delivery_target_id;
-    let topic: Option<(String, String)> = if let Some(topic) = &schedule.delivery_topic_id {
-        sqlx::query_as("SELECT title,status FROM bot_topics WHERE id=? AND bot_id=?")
-            .bind(topic)
-            .bind(id)
-            .fetch_optional(&app.control().db())
-            .await
-            .map_err(Error::from)?
-    } else {
-        None
-    };
-    let (topic_title, topic_status) = topic.unzip();
-    let (target_name, target_state) = match schedule.delivery_target_kind {
-        DeliveryTargetKind::Bot => match bots.records().get(id).await {
-            Ok(bot) => {
-                let state = bots.status(&bot).await?;
-                (Some(bot.name), TargetState::Bot(state))
-            }
-            Err(Error::NotFound(_)) => (None, TargetState::Deleted),
-            Err(err) => return Err(err.into()),
-        },
-        DeliveryTargetKind::Session => match app.control().queries().get_session(id).await? {
-            Some(session) => (session.title, TargetState::Session(session.state)),
-            None => (None, TargetState::Deleted),
-        },
-    };
+    let TargetSummary {
+        target_name,
+        target_state,
+        topic_title,
+        topic_status,
+    } = target_summary(
+        app,
+        bots,
+        schedule.delivery_target_kind,
+        &schedule.delivery_target_id,
+        schedule.delivery_topic_id.as_deref(),
+    )
+    .await?;
     let profile_name = match &schedule.profile_id {
         Some(id) => app
             .control()

@@ -11,10 +11,34 @@ pub enum DeliveryTarget {
     },
 }
 
+const BOT: &str = "bot";
+const BOT_TOPIC: &str = "bot_topic";
+
 impl DeliveryTarget {
+    pub fn bot(bot_id: &str) -> Self {
+        Self::Application {
+            application_id: BOT.into(),
+            target_id: bot_id.into(),
+        }
+    }
+
+    pub fn as_bot(&self) -> Option<&str> {
+        match self {
+            Self::Application {
+                application_id,
+                target_id,
+            } if application_id == BOT => Some(target_id),
+            _ => None,
+        }
+    }
+
+    pub fn is_bot_application(&self) -> bool {
+        matches!(self, Self::Application { application_id, .. } if matches!(application_id.as_str(), BOT | BOT_TOPIC))
+    }
+
     pub fn bot_topic(bot_id: &str, topic_id: &str) -> Self {
         Self::Application {
-            application_id: "bot_topic".into(),
+            application_id: BOT_TOPIC.into(),
             target_id: format!("{bot_id}:{topic_id}"),
         }
     }
@@ -28,7 +52,7 @@ impl DeliveryTarget {
             return None;
         };
         let (bot, topic) = target_id.split_once(':')?;
-        (application_id == "bot_topic"
+        (application_id == BOT_TOPIC
             && !bot.is_empty()
             && !topic.is_empty()
             && !topic.contains(':'))
@@ -82,6 +106,31 @@ pub fn source_message(kind: &str, attributes: &[(&str, &str)], body: &str) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_main_chat_matches_as_bot() {
+        let main = DeliveryTarget::bot("b");
+        let topic = DeliveryTarget::bot_topic("b", "t");
+        assert_eq!(main.as_bot(), Some("b"));
+        assert_eq!(main.as_bot_topic(), None);
+        assert!(main.is_bot_application());
+        assert_eq!(topic.as_bot(), None);
+        assert_eq!(topic.as_bot_topic(), Some(("b", "t")));
+        assert!(topic.is_bot_application());
+        for target in [
+            DeliveryTarget::Application {
+                application_id: "other".into(),
+                target_id: "b:t".into(),
+            },
+            DeliveryTarget::Session {
+                session_id: "b".into(),
+            },
+        ] {
+            assert_eq!(target.as_bot(), None);
+            assert_eq!(target.as_bot_topic(), None);
+            assert!(!target.is_bot_application());
+        }
+    }
 
     #[test]
     fn source_attributes_stay_on_one_line_and_body_is_verbatim() {

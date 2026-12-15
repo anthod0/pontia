@@ -101,18 +101,7 @@ impl WorkflowState {
         .fetch_optional(&self.pool)
         .await?;
         target
-            .map(
-                |(kind, application, id)| match (kind.as_str(), application) {
-                    ("session", None) => Ok(DeliveryTarget::Session { session_id: id }),
-                    ("application", Some(application_id)) => Ok(DeliveryTarget::Application {
-                        application_id,
-                        target_id: id,
-                    }),
-                    _ => Err(Error::Domain(format!(
-                        "invalid Workflow delivery target {kind}"
-                    ))),
-                },
-            )
+            .map(|(kind, application, id)| super::decode_target(&kind, application, id))
             .transpose()
     }
 

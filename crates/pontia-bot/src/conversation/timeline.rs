@@ -244,7 +244,7 @@ impl ConversationService {
         let anchor = match (anchor, &self.workflows) {
             (Some(anchor), _) => Some(anchor),
             (None, Some(workflows)) => workflows
-                .target_workflow_timeline_entry(&bot_target(&bot.bot_id), id)
+                .target_workflow_timeline_entry(&DeliveryTarget::bot(&bot.bot_id), id)
                 .await
                 .map_err(workflow_query_error)?
                 .map(TimedEntry::from),
@@ -307,7 +307,7 @@ impl ConversationService {
         if let Some(workflows) = &self.workflows {
             rows.extend(
                 workflows
-                    .target_workflow_timeline_page(&bot_target(&bot.bot_id), page, limit)
+                    .target_workflow_timeline_page(&DeliveryTarget::bot(&bot.bot_id), page, limit)
                     .await
                     .map_err(workflow_query_error)?
                     .into_iter()
@@ -320,13 +320,6 @@ impl ConversationService {
         }
         rows.truncate(limit as usize);
         Ok(rows)
-    }
-}
-
-fn bot_target(bot_id: &str) -> DeliveryTarget {
-    DeliveryTarget::Application {
-        application_id: APPLICATION_ID.into(),
-        target_id: bot_id.into(),
     }
 }
 

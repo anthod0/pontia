@@ -46,10 +46,7 @@ pub fn workflow_delivery_target(
     use pontia_core::delivery::DeliveryTarget;
     let reference = BotSessionRef::from_ownership(ownership)?;
     match reference.role {
-        BotRole::Bot => Some(DeliveryTarget::Application {
-            application_id: APPLICATION_ID.into(),
-            target_id: reference.bot_id.into(),
-        }),
+        BotRole::Bot => Some(DeliveryTarget::bot(reference.bot_id)),
         BotRole::Topic => Some(DeliveryTarget::bot_topic(
             reference.bot_id,
             reference.topic_id?,
@@ -220,7 +217,7 @@ pub struct SentReply {
     pub already_resolved: Vec<String>,
 }
 
-pub type ScheduleLifecycle =
+pub type TargetInvalidationHook =
     for<'a> fn(
         &'a mut sqlx::SqliteConnection,
         &'a str,
@@ -230,7 +227,7 @@ pub type ScheduleLifecycle =
 #[derive(Clone)]
 pub struct ConversationService {
     control: AgentControl,
-    schedules: Option<ScheduleLifecycle>,
+    on_target_invalidated: Option<TargetInvalidationHook>,
     notices: broadcast::Sender<crate::system_notices::BotNotice>,
     records: BotService,
     messages: MessageService,
@@ -264,7 +261,7 @@ impl ConversationService {
         let pool = control.db();
         let records = BotService::new(pool.clone(), control.pontia_home(), control.clients());
         Self {
-            schedules: None,
+            on_target_invalidated: None,
             notices: broadcast::channel(1024).0,
             records,
             messages: MessageService::new(pool.clone()),
@@ -278,8 +275,8 @@ impl ConversationService {
         }
     }
 
-    pub fn with_schedule_lifecycle(mut self, hook: ScheduleLifecycle) -> Self {
-        self.schedules = Some(hook);
+    pub fn with_target_invalidation(mut self, hook: TargetInvalidationHook) -> Self {
+        self.on_target_invalidated = Some(hook);
         self
     }
 

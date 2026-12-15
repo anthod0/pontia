@@ -12,7 +12,6 @@ use pontia_bot::{
 };
 use pontia_cloud_client::cowork::{BotMetadata, BotStatus};
 use pontia_cloud_client::{CloudClient, RequestError, saved_token};
-use pontia_core::delivery::DeliveryTarget;
 use pontia_workflow::WorkflowQueryService;
 use tokio::{
     sync::{broadcast::error::RecvError, watch},
@@ -194,8 +193,7 @@ impl Reporter {
                 change = workflows.recv() => {
                     if let Ok(change) = change {
                         let target = self.workflows.delivery_target(&change.workflow_id).await;
-                        if !matches!(target, Ok(Some(DeliveryTarget::Application { application_id, target_id }))
-                            if application_id == "bot" && target_id == id) {
+                        if !matches!(target, Ok(Some(target)) if target.as_bot() == Some(id.as_str())) {
                             continue;
                         }
                     }

@@ -1,6 +1,6 @@
 use crate::WorkflowState;
 use pontia_core::{
-    Error, Result,
+    Result,
     delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher, source_message},
 };
 use std::{collections::HashSet, sync::Arc, time::Duration};
@@ -23,19 +23,11 @@ pub(crate) struct PendingReport {
 
 impl PendingReport {
     fn target(&self) -> Result<DeliveryTarget> {
-        match (self.target_kind.as_str(), &self.target_application_id) {
-            ("session", None) => Ok(DeliveryTarget::Session {
-                session_id: self.target_id.clone(),
-            }),
-            ("application", Some(app)) => Ok(DeliveryTarget::Application {
-                application_id: app.clone(),
-                target_id: self.target_id.clone(),
-            }),
-            _ => Err(Error::Domain(format!(
-                "invalid Workflow delivery target {}",
-                self.target_kind
-            ))),
-        }
+        crate::repository::decode_target(
+            &self.target_kind,
+            self.target_application_id.clone(),
+            self.target_id.clone(),
+        )
     }
 
     async fn input(&self, state: &WorkflowState) -> Result<String> {
@@ -112,13 +104,10 @@ impl PendingReport {
     ) -> Result<()> {
         let target = self.target()?;
         let body = self.input(state).await?;
-        let input = match &target {
-            DeliveryTarget::Application { application_id, .. }
-                if application_id == "bot" || application_id == "bot_topic" =>
-            {
-                source_message("workflow", &[], &body)
-            }
-            _ => body,
+        let input = if target.is_bot_application() {
+            source_message("workflow", &[], &body)
+        } else {
+            body
         };
         let mut delay = Duration::from_secs(1);
         loop {

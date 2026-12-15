@@ -259,12 +259,12 @@ impl BotService {
     pub(crate) async fn delete(
         &self,
         bot_id: &str,
-        schedules: Option<crate::conversation::ScheduleLifecycle>,
+        on_target_invalidated: Option<crate::conversation::TargetInvalidationHook>,
     ) -> Result<()> {
         let _guard = self.initialization_gate.lock().await;
         let mut tx = self.pool.begin().await?;
-        if let Some(disable) = schedules {
-            disable(&mut tx, bot_id, None).await?;
+        if let Some(invalidate) = on_target_invalidated {
+            invalidate(&mut tx, bot_id, None).await?;
         }
         for table in [
             "bot_topics",

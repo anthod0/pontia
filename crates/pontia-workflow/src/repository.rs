@@ -1,6 +1,6 @@
 use pontia_agent_control::{AgentControl, DurableSubscription, EventScope, SubscriptionConfig};
 use pontia_agent_control::{AgentProfileService, ControlQueryService};
-use pontia_core::delivery::DeliveryTarget;
+use pontia_core::{Error, delivery::DeliveryTarget};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
@@ -21,6 +21,23 @@ fn target_columns(target: &DeliveryTarget) -> (&str, Option<&str>, &str) {
             application_id,
             target_id,
         } => ("application", Some(application_id), target_id),
+    }
+}
+
+pub(crate) fn decode_target(
+    kind: &str,
+    application: Option<String>,
+    id: String,
+) -> pontia_core::Result<DeliveryTarget> {
+    match (kind, application) {
+        ("session", None) => Ok(DeliveryTarget::Session { session_id: id }),
+        ("application", Some(application_id)) => Ok(DeliveryTarget::Application {
+            application_id,
+            target_id: id,
+        }),
+        _ => Err(Error::Domain(format!(
+            "invalid Workflow delivery target {kind}"
+        ))),
     }
 }
 
@@ -286,5 +303,45 @@ mod tests {
         assert_eq!(next_change(&mut changes).await.workflow_id, "blocked");
         workflows.cancel_workflow("cancel").await.unwrap();
         assert_eq!(next_change(&mut changes).await.workflow_id, "cancel");
+    }
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::*;
+
+    #[test]
+    fn target_columns_round_trip() {
+        for target in [
+            DeliveryTarget::Session {
+                session_id: "s".into(),
+            },
+            DeliveryTarget::bot("b"),
+            DeliveryTarget::bot_topic("b", "t"),
+            DeliveryTarget::Application {
+                application_id: "other".into(),
+                target_id: "id".into(),
+            },
+        ] {
+            let (kind, app, id) = target_columns(&target);
+            assert_eq!(
+                decode_target(kind, app.map(str::to_owned), id.into()).unwrap(),
+                target
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_inconsistent_target_columns() {
+        for (kind, app) in [
+            ("session", Some("other")),
+            ("application", None),
+            ("other", None),
+        ] {
+            let result = decode_target(kind, app.map(str::to_owned), "id".into());
+            assert!(
+                matches!(result, Err(Error::Domain(message)) if message == format!("invalid Workflow delivery target {kind}"))
+            );
+        }
     }
 }
