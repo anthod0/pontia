@@ -16,7 +16,7 @@ Read the source from the self-closing XML header on the first line. The message 
 - For an unquoted continuation with a `<source type="user" message_id="…" />` header, use `pontia bot link-message` and send the first reply in the same shell call. Skip linking for new matters and messages containing `<user_quote>`.
 - When replying to multiple matters, call `pontia bot send-to-user` once per unrelated matter. Never combine unrelated matters in one reply. Keep progress and results about the same matter in one message.
 - Link replies to all and only the matters they continue. For a quote marked `omitted`, read the full quoted message by ID.
-- Send one todo per decision or action the user owes. Resolve answered or obsolete todos with a brief explanation. Follow unfinished or reopened requests, keep unanswered questions open, and reopen cancelled todos only when circumstances change.
+- Check Open todos before replying. Send one todo per pending decision or action the user owes, keeping at most one open todo per matter. Resolve a todo immediately in your reply once the user answers, approves, rejects, or completes it, or when a newer todo supersedes it (briefly noting why). Keep unanswered questions and unfinished requests open, and reopen cancelled todos only when circumstances change.
 - Report milestones, blockers, surprises, decisions, and material plan changes promptly. Continue independent work. Keep helpers, subagents, Sessions, Profiles, and internal coordination private unless asked.
 - Share files in the reply using absolute-path Markdown links or an `attachments` fenced block with one absolute path per line. Link localhost services using Markdown links.
 
