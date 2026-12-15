@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-16
+
+### Added
+
+- In the Dashboard, you can monitor device load, set system load triggers, and review past events. Choose a Bot chat or session to receive each trigger's messages.
+
+### Fixed
+
+- On mobile, tab lists stay below the Dashboard header as you scroll.
+- The Dashboard reuses encrypted sessions when you switch pages and retries stalled live updates.
+
 ## [0.12.1] - 2026-12-15
 
 ### Added
@@ -2060,6 +2071,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.2]: https://github.com/anthod0/pontia/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/anthod0/pontia/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/anthod0/pontia/compare/v0.11.27...v0.12.0
 [0.11.27]: https://github.com/anthod0/pontia/compare/v0.11.26...v0.11.27
