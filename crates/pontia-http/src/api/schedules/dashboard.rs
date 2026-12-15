@@ -196,14 +196,7 @@ async fn schedule_view(
         target_state,
         topic_title,
         topic_status,
-    } = target_summary(
-        app,
-        bots,
-        schedule.delivery_target_kind,
-        &schedule.delivery_target_id,
-        schedule.delivery_topic_id.as_deref(),
-    )
-    .await?;
+    } = target_summary(app, bots, &schedule.delivery_target()).await?;
     let profile_name = match &schedule.profile_id {
         Some(id) => app
             .control()

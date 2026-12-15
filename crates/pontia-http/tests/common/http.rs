@@ -18,10 +18,25 @@ pub(crate) fn conversations(app: &AppState) -> ConversationService {
         app.workspace_browser().roots,
     )
     .with_target_invalidation(|db, bot, topic| {
-        Box::pin(pontia_schedule::ScheduleService::disable_for_bot(
-            db, bot, topic,
-        ))
+        Box::pin(async move {
+            pontia_schedule::ScheduleService::disable_for_bot(db, bot, topic).await?;
+            pontia_trigger::TriggerService::disable_for_bot(db, bot, topic).await
+        })
     })
+}
+
+#[derive(Clone)]
+struct TestDispatcher;
+
+impl pontia_core::delivery::TargetDispatcher for TestDispatcher {
+    async fn dispatch(
+        &self,
+        _: &pontia_core::delivery::DeliveryTarget,
+        input: &str,
+    ) -> pontia_core::delivery::DeliveryOutcome {
+        assert!(input.starts_with(r#"<source type="trigger""#));
+        pontia_core::delivery::DeliveryOutcome::Delivered
+    }
 }
 
 pub(crate) fn entrypoints(state: impl Into<HttpState>) -> HttpEntrypoints {
@@ -35,8 +50,21 @@ pub(crate) fn entrypoints_with_workflows(
     let app = state.app();
     let bots = conversations(app);
     let bot = BotState::new(app.clone(), bots.clone());
-    let mut local_api = bot_local_router(bot.clone());
-    let mut external_api = core_router(app.clone()).merge(bot_router(bot.clone()));
+    let triggers = pontia_trigger::TriggerService::new(app.control().clone());
+    let mut local_api = bot_local_router(bot.clone()).merge(pontia_http::trigger_local_router(
+        app.clone(),
+        triggers.clone(),
+        bots.clone(),
+        TestDispatcher,
+    ));
+    let mut external_api = core_router(app.clone())
+        .merge(bot_router(bot.clone()))
+        .merge(pontia_http::trigger_dashboard_router(
+            app.clone(),
+            triggers,
+            bots.clone(),
+            TestDispatcher,
+        ));
     let mut schedules = pontia_schedule::ScheduleService::new(app.control().clone());
     if let Some(workflows) = workflows {
         schedules = schedules.with_workflows(workflows.clone());

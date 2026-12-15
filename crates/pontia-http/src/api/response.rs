@@ -22,9 +22,13 @@ struct ApiErrorBody {
 }
 
 pub(super) fn ok(data: Value) -> Json<ApiResponse<Value>> {
+    ok_with_meta(data, json!({}))
+}
+
+pub(super) fn ok_with_meta(data: Value, meta: Value) -> Json<ApiResponse<Value>> {
     Json(ApiResponse {
         data: Some(data),
-        meta: json!({}),
+        meta,
         error: None,
     })
 }

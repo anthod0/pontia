@@ -39,6 +39,14 @@ struct ApiError {
 }
 
 pub(crate) async fn send(request: reqwest::RequestBuilder) -> Result<Value, String> {
+    send_optional(request)
+        .await?
+        .ok_or_else(|| "Service response has no data".into())
+}
+
+pub(crate) async fn send_optional(
+    request: reqwest::RequestBuilder,
+) -> Result<Option<Value>, String> {
     let response = request
         .send()
         .await
@@ -52,8 +60,7 @@ pub(crate) async fn send(request: reqwest::RequestBuilder) -> Result<Value, Stri
         let error = body.error.ok_or("Service response has no error details")?;
         return Err(format!("{status}: {}: {}", error.code, error.message));
     }
-    body.data
-        .ok_or_else(|| "Service response has no data".into())
+    Ok(body.data)
 }
 
 pub(crate) fn print_data(data: &Value, json: bool) -> Result<(), String> {

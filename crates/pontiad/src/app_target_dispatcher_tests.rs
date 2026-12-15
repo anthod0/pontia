@@ -168,3 +168,81 @@ fn classifies_dispatch_results() {
         assert_eq!(delivery_outcome(result), expected);
     }
 }
+
+#[tokio::test]
+async fn trigger_engine_delivers_to_session_and_joins_on_shutdown() {
+    use pontia_trigger::{
+        CreateTrigger, TriggerService,
+        sampler::{LoadSampler, SystemLoadSample, Task},
+    };
+    struct BusyHost;
+    impl LoadSampler for BusyHost {
+        fn sample<'a>(&'a self, _: Option<&'a str>) -> Task<'a, SystemLoadSample> {
+            Box::pin(async {
+                Ok(SystemLoadSample {
+                    cpu_percent: 95.,
+                    ..Default::default()
+                })
+            })
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    sqlx::query("INSERT INTO sessions(session_id,client_type,state) VALUES ('s','pi','busy')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let control = AgentControl::builder(pool.clone(), home.path().into())
+        .clients(pontia_clients::registration())
+        .build();
+    let dispatcher = AppTargetDispatcher {
+        bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
+        control,
+    };
+    let service = TriggerService::with_sampler(pool.clone(), std::sync::Arc::new(BusyHost));
+    let mut tasks = crate::BackgroundTasks::default();
+    let (stop, rx) = tokio::sync::watch::channel(false);
+    tasks.spawn(service.clone().run_engine(dispatcher, rx));
+    let id = service
+        .create(CreateTrigger {
+            name: "CPU".into(),
+            source_config: serde_json::json!({"cpu_percent":90,"sustain_sec":0}),
+            action_config: Default::default(),
+            target: DeliveryTarget::Session {
+                session_id: "s".into(),
+            },
+            disabled: false,
+            poll_interval_sec: None,
+            cooldown_sec: None,
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if service
+                .events(&id, 1, None)
+                .await
+                .unwrap()
+                .first()
+                .is_some_and(|e| e.delivery_status == "delivered")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        stop.send(true).unwrap();
+        tasks.join().await.unwrap();
+    })
+    .await
+    .unwrap();
+    let input: String =
+        sqlx::query_scalar("SELECT input_summary FROM inbox_messages WHERE session_id='s'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        input.starts_with(&format!(r#"<source type="trigger" trigger_id="{id}""#)),
+        "{input}"
+    );
+}

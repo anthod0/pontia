@@ -152,7 +152,7 @@ pub struct ScheduleRow {
 }
 
 impl ScheduleRow {
-    fn delivery_target(&self) -> pontia_core::delivery::DeliveryTarget {
+    pub fn delivery_target(&self) -> pontia_core::delivery::DeliveryTarget {
         use pontia_core::delivery::DeliveryTarget;
         if let Some(topic) = &self.delivery_topic_id {
             return DeliveryTarget::bot_topic(&self.delivery_target_id, topic);

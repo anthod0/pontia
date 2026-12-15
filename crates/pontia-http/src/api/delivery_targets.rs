@@ -2,11 +2,11 @@ use super::response::ApiError;
 use pontia_application::AppState;
 use pontia_bot::conversation::{ConversationService, WorkStatus};
 use pontia_core::Error;
-use pontia_schedule::DeliveryTargetKind;
+use pontia_core::delivery::DeliveryTarget;
 use serde::Serialize;
 
 #[derive(Clone)]
-pub(crate) struct TargetOwner(DeliveryTargetKind, String, Option<String>);
+pub(crate) struct TargetOwner(DeliveryTarget);
 
 impl TargetOwner {
     pub(super) async fn resolve(
@@ -26,17 +26,27 @@ impl TargetOwner {
             .await?
             .is_none()
         {
-            return Ok(Some(Self(DeliveryTargetKind::Session, id, None)));
+            return Ok(Some(Self(DeliveryTarget::Session { session_id: id })));
         }
         let (bot, topic) = bots
             .require_conversation_session(&id)
             .await
             .map_err(super::bots::bot_tool_error)?;
-        Ok(Some(Self(DeliveryTargetKind::Bot, bot, topic)))
+        Ok(Some(Self(bot_target(&bot, topic.as_deref()))))
     }
 
-    pub(super) fn owns(&self, kind: DeliveryTargetKind, id: &str, topic: Option<&str>) -> bool {
-        kind == self.0 && id == self.1 && self.2.as_deref().is_none_or(|own| Some(own) == topic)
+    pub(super) fn owns(&self, target: &DeliveryTarget) -> bool {
+        self.0 == *target
+            || target
+                .as_bot_topic()
+                .is_some_and(|(bot, _)| self.0.as_bot() == Some(bot))
+    }
+}
+
+pub(super) fn bot_target(bot: &str, topic: Option<&str>) -> DeliveryTarget {
+    match topic {
+        Some(topic) => DeliveryTarget::bot_topic(bot, topic),
+        None => DeliveryTarget::bot(bot),
     }
 }
 
@@ -58,10 +68,23 @@ pub(super) struct TargetSummary {
 pub(super) async fn target_summary(
     app: &AppState,
     bots: &ConversationService,
-    kind: DeliveryTargetKind,
-    id: &str,
-    topic_id: Option<&str>,
+    target: &DeliveryTarget,
 ) -> Result<TargetSummary, ApiError> {
+    let (id, topic_id) = match target {
+        DeliveryTarget::Session { session_id } => (session_id.as_str(), None),
+        _ => {
+            if let Some((bot, topic)) = target.as_bot_topic() {
+                (bot, Some(topic))
+            } else {
+                (
+                    target
+                        .as_bot()
+                        .ok_or_else(|| ApiError::invalid_request("unknown delivery target"))?,
+                    None,
+                )
+            }
+        }
+    };
     let topic: Option<(String, String)> = if let Some(topic) = topic_id {
         sqlx::query_as("SELECT title,status FROM bot_topics WHERE id=? AND bot_id=?")
             .bind(topic)
@@ -73,8 +96,8 @@ pub(super) async fn target_summary(
         None
     };
     let (topic_title, topic_status) = topic.unzip();
-    let (target_name, target_state) = match kind {
-        DeliveryTargetKind::Bot => match bots.records().get(id).await {
+    let (target_name, target_state) = match target {
+        DeliveryTarget::Application { .. } => match bots.records().get(id).await {
             Ok(bot) => {
                 let state = bots.status(&bot).await?;
                 (Some(bot.name), TargetState::Bot(state))
@@ -82,7 +105,7 @@ pub(super) async fn target_summary(
             Err(Error::NotFound(_)) => (None, TargetState::Deleted),
             Err(err) => return Err(err.into()),
         },
-        DeliveryTargetKind::Session => match app.control().queries().get_session(id).await? {
+        DeliveryTarget::Session { .. } => match app.control().queries().get_session(id).await? {
             Some(session) => (session.title, TargetState::Session(session.state)),
             None => (None, TargetState::Deleted),
         },
@@ -100,20 +123,22 @@ mod tests {
     use super::*;
     #[test]
     fn ownership_is_scoped_by_kind_id_and_topic() {
-        use DeliveryTargetKind::{Bot, Session};
-        let main = TargetOwner(Bot, "b".into(), None);
-        let topic = TargetOwner(Bot, "b".into(), Some("t".into()));
-        let session = TargetOwner(Session, "b".into(), None);
-        assert!(main.owns(Bot, "b", None));
-        assert!(main.owns(Bot, "b", Some("t")));
-        assert!(!main.owns(Bot, "other", None));
-        assert!(!main.owns(Session, "b", None));
-        assert!(topic.owns(Bot, "b", Some("t")));
-        assert!(!topic.owns(Bot, "b", None));
-        assert!(!topic.owns(Bot, "b", Some("other")));
-        assert!(!topic.owns(Bot, "other", Some("t")));
-        assert!(session.owns(Session, "b", None));
-        assert!(!session.owns(Bot, "b", None));
-        assert!(!session.owns(Session, "other", None));
+        let session_target = |id: &str| DeliveryTarget::Session {
+            session_id: id.into(),
+        };
+        let main = TargetOwner(DeliveryTarget::bot("b"));
+        let topic = TargetOwner(DeliveryTarget::bot_topic("b", "t"));
+        let session = TargetOwner(session_target("b"));
+        assert!(main.owns(&DeliveryTarget::bot("b")));
+        assert!(main.owns(&DeliveryTarget::bot_topic("b", "t")));
+        assert!(!main.owns(&DeliveryTarget::bot("other")));
+        assert!(!main.owns(&session_target("b")));
+        assert!(topic.owns(&DeliveryTarget::bot_topic("b", "t")));
+        assert!(!topic.owns(&DeliveryTarget::bot("b")));
+        assert!(!topic.owns(&DeliveryTarget::bot_topic("b", "other")));
+        assert!(!topic.owns(&DeliveryTarget::bot_topic("other", "t")));
+        assert!(session.owns(&session_target("b")));
+        assert!(!session.owns(&DeliveryTarget::bot("b")));
+        assert!(!session.owns(&session_target("other")));
     }
 }

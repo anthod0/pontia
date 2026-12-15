@@ -1,0 +1,457 @@
+use super::{
+    authentication::{authenticate, forbidden},
+    delivery_targets::{TargetOwner, bot_target, target_summary},
+    response::{ApiError, ApiResponse, ok, ok_with_meta},
+};
+use axum::{
+    Extension, Json, Router,
+    extract::{
+        Path, Query, Request, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    middleware::{self, Next},
+    response::Response,
+    routing::{get, post},
+};
+use pontia_application::AppState;
+use pontia_bot::conversation::ConversationService;
+use pontia_core::delivery::{DeliveryTarget, TargetDispatcher};
+use pontia_trigger::{
+    ActionConfig, CreateTrigger, TransferTrigger, TriggerEvent, TriggerService, TriggerView,
+    UpdateTrigger,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::num::NonZeroU32;
+
+#[derive(Clone)]
+struct Api {
+    app: AppState,
+    service: TriggerService,
+    bots: ConversationService,
+    dashboard: bool,
+}
+
+pub fn trigger_local_router(
+    app: AppState,
+    service: TriggerService,
+    bots: ConversationService,
+    dispatcher: impl TargetDispatcher + Clone,
+) -> Router {
+    let api = Api {
+        app,
+        service,
+        bots,
+        dashboard: false,
+    };
+    routes(dispatcher).route_layer(middleware::from_fn_with_state(api, authenticate_trigger))
+}
+
+pub fn trigger_dashboard_router(
+    app: AppState,
+    service: TriggerService,
+    bots: ConversationService,
+    dispatcher: impl TargetDispatcher + Clone,
+) -> Router {
+    Router::new().nest(
+        "/api/v1",
+        routes(dispatcher)
+            .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
+            .layer(Extension(Api {
+                app,
+                service,
+                bots,
+                dashboard: true,
+            })),
+    )
+}
+
+fn routes<D: TargetDispatcher + Clone>(dispatcher: D) -> Router {
+    Router::new()
+        .route("/triggers", get(list).post(create))
+        .route("/triggers/system-load/snapshot", get(snapshot))
+        .route("/triggers/{id}", get(show).patch(update).delete(delete))
+        .route("/triggers/{id}/transfer", post(transfer))
+        .route("/triggers/{id}/enable", post(enable))
+        .route("/triggers/{id}/disable", post(disable))
+        .route(
+            "/triggers/{id}/test",
+            post(test::<D>).layer(Extension(dispatcher)),
+        )
+        .route("/triggers/{id}/events", get(events))
+}
+
+async fn authenticate_trigger(
+    State(mut api): State<Api>,
+    Path(params): Path<std::collections::HashMap<String, String>>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    if let Some(owner) = TargetOwner::resolve(&api.app, &api.bots, req.headers()).await? {
+        if let Some(id) = params.get("id") {
+            let row = api.service.get(id).await?;
+            if !owner.owns(&row.delivery_target()) {
+                return Err(ApiError::not_found(format!("trigger {id} not found")));
+            }
+            api.service = api.service.at_target(&row);
+        }
+        req.extensions_mut().insert(owner);
+    }
+    req.extensions_mut().insert(api);
+    Ok(next.run(req).await)
+}
+
+type Reply = Result<Json<ApiResponse<Value>>, ApiError>;
+type Owner = Option<Extension<TargetOwner>>;
+type Body<T> = Result<Json<T>, JsonRejection>;
+
+fn body<T>(input: Body<T>) -> Result<T, ApiError> {
+    input
+        .map(|Json(v)| v)
+        .map_err(|e| ApiError::invalid_request(e.body_text()))
+}
+
+#[derive(Deserialize)]
+struct Destination {
+    delivery_target_kind: Option<String>,
+    delivery_target_id: Option<String>,
+    delivery_topic_id: Option<String>,
+}
+
+impl Destination {
+    fn target(self, owner: &Owner) -> Result<Option<DeliveryTarget>, ApiError> {
+        let target = match (
+            self.delivery_target_kind.as_deref(),
+            self.delivery_target_id,
+            self.delivery_topic_id,
+        ) {
+            (None, None, None) => return Ok(None),
+            (Some("bot"), Some(id), topic) if !id.contains(':') => {
+                bot_target(&id, topic.as_deref())
+            }
+            (Some("session"), Some(session_id), None) => DeliveryTarget::Session { session_id },
+            _ => return Err(ApiError::invalid_request("invalid delivery target")),
+        };
+        if owner.as_ref().is_some_and(|o| !o.owns(&target)) {
+            return Err(forbidden());
+        }
+        Ok(Some(target))
+    }
+
+    fn required(self, owner: &Owner) -> Result<DeliveryTarget, ApiError> {
+        self.target(owner)?
+            .ok_or_else(|| ApiError::invalid_request("missing delivery target"))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    SystemLoad,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Notify,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    name: String,
+    #[serde(rename = "source_kind")]
+    _source: Option<Source>,
+    source_config: Value,
+    #[serde(rename = "action_kind")]
+    _action: Option<Action>,
+    #[serde(default)]
+    action_config: ActionConfig,
+    poll_interval_sec: Option<u32>,
+    cooldown_sec: Option<u32>,
+    #[serde(default)]
+    disabled: bool,
+    #[serde(flatten)]
+    destination: Destination,
+}
+
+async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create>) -> Reply {
+    let r = body(input)?;
+    let id = api
+        .service
+        .create(CreateTrigger {
+            name: r.name,
+            source_config: r.source_config,
+            action_config: r.action_config,
+            target: r.destination.required(&owner)?,
+            disabled: r.disabled,
+            poll_interval_sec: r.poll_interval_sec,
+            cooldown_sec: r.cooldown_sec,
+        })
+        .await?;
+    api.saved(&id).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Patch {
+    name: Option<String>,
+    source_config: Option<Value>,
+    action_config: Option<ActionConfig>,
+    poll_interval_sec: Option<u32>,
+    cooldown_sec: Option<u32>,
+    #[serde(flatten)]
+    destination: Destination,
+    enable: Option<bool>,
+}
+
+async fn update(
+    Extension(api): Extension<Api>,
+    Path(id): Path<String>,
+    owner: Owner,
+    input: Body<Patch>,
+) -> Reply {
+    let p = body(input)?;
+    let target = p.destination.target(&owner)?;
+    let transfer = if let Some(target) = target {
+        let row = api.service.get(&id).await?;
+        Some(TransferTrigger {
+            target,
+            enable: p.enable.unwrap_or(row.enabled),
+        })
+    } else {
+        None
+    };
+    api.service
+        .update_rule(
+            &id,
+            UpdateTrigger {
+                name: p.name,
+                source_config: p.source_config,
+                action_config: p.action_config,
+                poll_interval_sec: p.poll_interval_sec,
+                cooldown_sec: p.cooldown_sec,
+                transfer,
+            },
+            p.enable,
+        )
+        .await?;
+    api.saved(&id).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Transfer {
+    #[serde(flatten)]
+    destination: Destination,
+    enable: bool,
+}
+
+async fn transfer(
+    Extension(api): Extension<Api>,
+    Path(id): Path<String>,
+    owner: Owner,
+    input: Body<Transfer>,
+) -> Reply {
+    let r = body(input)?;
+    api.service
+        .transfer(
+            &id,
+            TransferTrigger {
+                target: r.destination.required(&owner)?,
+                enable: r.enable,
+            },
+        )
+        .await?;
+    api.saved(&id).await
+}
+
+async fn enable(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    api.service.enable(&id).await?;
+    api.saved(&id).await
+}
+
+async fn disable(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    api.service.disable(&id).await?;
+    api.saved(&id).await
+}
+
+async fn delete(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    api.service.delete(&id).await?;
+    Ok(ok(Value::Null))
+}
+
+#[derive(Deserialize)]
+struct Filters {
+    topic_id: Option<String>,
+    source_kind: Option<String>,
+    enabled: Option<bool>,
+}
+
+async fn list(Extension(api): Extension<Api>, owner: Owner, Query(q): Query<Filters>) -> Reply {
+    let mut rows = vec![];
+    for view in api.service.list().await? {
+        let target = view.row.delivery_target();
+        if owner.as_ref().is_some_and(|o| !o.owns(&target))
+            || q.enabled.is_some_and(|e| e != view.row.enabled)
+            || q.source_kind
+                .as_ref()
+                .is_some_and(|s| s != &view.row.source_kind)
+            || q.topic_id
+                .as_deref()
+                .is_some_and(|t| target.as_bot_topic().map(|(_, topic)| topic) != Some(t))
+        {
+            continue;
+        }
+        rows.push(api.view(view).await?);
+    }
+    Ok(ok(Value::Array(rows)))
+}
+
+async fn show(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    Ok(ok(api.view(api.service.describe(&id).await?).await?))
+}
+
+#[derive(Deserialize)]
+struct SnapshotQuery {
+    disk_path: Option<String>,
+}
+
+async fn snapshot(Query(q): Query<SnapshotQuery>) -> Reply {
+    Ok(ok(json!(
+        pontia_trigger::sampler::snapshot(q.disk_path.as_deref()).await?
+    )))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Test {
+    dry_run: Option<bool>,
+}
+
+async fn test<D: TargetDispatcher + Clone>(
+    Extension(api): Extension<Api>,
+    Path(id): Path<String>,
+    Extension(dispatcher): Extension<D>,
+    input: Body<Test>,
+) -> Reply {
+    if body(input)?.dry_run.unwrap_or(true) {
+        let preview = api.service.dry_run(&id).await?;
+        Ok(ok(json!({"dry_run":true,"preview":preview})))
+    } else {
+        let event = api.service.test_fire(&id, &dispatcher).await?;
+        Ok(ok(json!({"dry_run":false,"event":event_view(event)})))
+    }
+}
+
+#[derive(Deserialize)]
+struct Events {
+    limit: Option<NonZeroU32>,
+    before: Option<String>,
+}
+
+async fn events(
+    Extension(api): Extension<Api>,
+    Path(id): Path<String>,
+    query: Result<Query<Events>, QueryRejection>,
+) -> Reply {
+    let Query(q) = query.map_err(|e| ApiError::invalid_request(e.body_text()))?;
+    api.service.get(&id).await?;
+    let limit = q.limit.map_or(20, NonZeroU32::get);
+    let mut rows = api
+        .service
+        .events(&id, limit.saturating_add(1), q.before.as_deref())
+        .await?;
+    let more = rows.len() > limit as usize;
+    rows.truncate(limit as usize);
+    let cursor = more.then(|| rows.last().unwrap().event_id.clone());
+    let data = Value::Array(rows.into_iter().map(event_view).collect());
+    Ok(ok_with_meta(
+        data,
+        json!({"has_more":more,"next_before":cursor}),
+    ))
+}
+
+fn destination<'a>(
+    application: Option<&str>,
+    id: &'a str,
+) -> (&'static str, &'a str, Option<&'a str>) {
+    match application {
+        None => ("session", id, None),
+        Some("bot_topic") => {
+            let (bot, topic) = id.split_once(':').expect("validated Bot Topic");
+            ("bot", bot, Some(topic))
+        }
+        Some(_) => ("bot", id, None),
+    }
+}
+
+fn event_view(e: TriggerEvent) -> Value {
+    let (kind, id, topic) = destination(e.target_application_id.as_deref(), &e.target_id);
+    json!({
+        "event_id": e.event_id,
+        "trigger_id": e.trigger_id,
+        "event_kind": e.event_kind,
+        "summary": e.summary,
+        "payload": e.payload,
+        "action_kind": e.action_kind,
+        "delivery_target_kind": kind,
+        "delivery_target_id": id,
+        "delivery_topic_id": topic,
+        "delivery_status": e.delivery_status,
+        "delivery_error": e.delivery_error,
+        "occurrence_count": e.occurrence_count,
+        "occurred_at": e.occurred_at,
+        "delivered_at": e.delivered_at,
+    })
+}
+
+impl Api {
+    async fn saved(&self, id: &str) -> Reply {
+        if self.dashboard {
+            Ok(ok(self.view(self.service.describe(id).await?).await?))
+        } else {
+            Ok(ok(json!(id)))
+        }
+    }
+
+    async fn view(&self, view: TriggerView) -> Result<Value, ApiError> {
+        let r = view.row;
+        let (kind, id, topic) = destination(r.target_application_id.as_deref(), &r.target_id);
+        let mut result = json!({
+            "trigger_id": r.trigger_id,
+            "name": r.name,
+            "source_kind": r.source_kind,
+            "source_config": r.source_config,
+            "action_kind": r.action_kind,
+            "action_config": r.action_config,
+            "poll_interval_sec": r.poll_interval_sec,
+            "cooldown_sec": r.cooldown_sec,
+            "enabled": r.enabled,
+            "disabled_reason": r.disabled_reason,
+            "phase": r.source_state.phase,
+            "breach_since": r.source_state.breach_since,
+            "alerted_at": r.source_state.alerted_at,
+            "cooldown_until": r.cooldown_until,
+            "last_checked_at": r.last_checked_at,
+            "last_triggered_at": r.last_triggered_at,
+            "last_sample": r.source_state.last_sample,
+            "last_error": r.last_error,
+            "consecutive_errors": r.consecutive_errors,
+            "delivery_target_kind": kind,
+            "delivery_target_id": id,
+            "delivery_topic_id": topic,
+            "last_event": view.latest_event.map(event_view),
+            "created_at": r.created_at,
+            "updated_at": r.updated_at,
+        });
+        if self.dashboard {
+            let summary = target_summary(&self.app, &self.bots, &r.delivery_target()).await?;
+            result["target_name"] = json!(summary.target_name);
+            result["target_state"] = json!(summary.target_state);
+            result["topic_title"] = json!(summary.topic_title);
+            result["topic_status"] = json!(summary.topic_status);
+        }
+        Ok(result)
+    }
+}

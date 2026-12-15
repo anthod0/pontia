@@ -119,6 +119,8 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     for (method, path, expected) in [
         (Method::GET, "/api/v1/workflows", 200),
         (Method::GET, "/api/v1/schedules", 200),
+        (Method::GET, "/api/v1/triggers", 200),
+        (Method::GET, "/api/v1/triggers/missing/events", 404),
         (Method::POST, "/api/v1/schedules", 405),
         (Method::PATCH, "/api/v1/schedules/missing", 400),
         (Method::GET, "/api/v1/schedules/missing", 404),

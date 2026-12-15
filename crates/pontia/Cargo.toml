@@ -12,6 +12,7 @@ docker-e2e = ["pontia-cloud-client/docker-e2e"]
 pontia-cloud-client.workspace = true
 pontia-core.workspace = true
 pontia-schedule.workspace = true
+pontia-trigger.workspace = true
 tokio-util = { version = "0.7", features = ["io"] }
 tokio-stream = "0.1"
 base64 = "0.22"

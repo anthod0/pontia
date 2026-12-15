@@ -428,3 +428,27 @@ async fn history_is_bounded_and_test_preserves_pending_state() {
     f.s.delete(&f.id).await.unwrap();
     assert!(f.events().await.is_empty());
 }
+
+#[tokio::test]
+async fn enabling_during_an_edit_keeps_the_target_and_cooldown() {
+    let f = Fixture::new(0, DeliveryOutcome::Delivered).await;
+    f.tick(0, 95).await;
+    let before = f.row().await;
+    assert!(before.cooldown_until.is_some());
+    f.s.disable(&f.id).await.unwrap();
+    f.s.update_rule(
+        &f.id,
+        UpdateTrigger {
+            name: Some("Renamed".into()),
+            ..Default::default()
+        },
+        Some(true),
+    )
+    .await
+    .unwrap();
+    let after = f.row().await;
+    assert!(after.enabled);
+    assert_eq!(after.name, "Renamed");
+    assert_eq!(after.cooldown_until, before.cooldown_until);
+    assert_eq!(after.target_version, before.target_version);
+}

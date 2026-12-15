@@ -1,4 +1,4 @@
-use super::delivery_targets::TargetOwner;
+use super::delivery_targets::{TargetOwner, bot_target};
 use super::response::{ApiError, ApiResponse, ok};
 use axum::{
     Json,
@@ -26,11 +26,7 @@ pub(crate) async fn authenticate_schedule(
     if let Some(owner) = TargetOwner::resolve(&app, &bots, request.headers()).await? {
         if let Some(id) = params.get("id") {
             let row = schedules.show(id).await?.schedule;
-            if !owner.owns(
-                row.delivery_target_kind,
-                &row.delivery_target_id,
-                row.delivery_topic_id.as_deref(),
-            ) {
+            if !owner.owns(&row.delivery_target()) {
                 return Err(ApiError::not_found(format!("schedule {id} not found")));
             }
         }
@@ -48,11 +44,17 @@ pub(crate) async fn create(
 ) -> Reply {
     let Json(request) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
     if owner.is_some_and(|owner| {
-        !owner.owns(
-            request.delivery_target_kind,
-            &request.delivery_target_id,
-            request.delivery_topic_id.as_deref(),
-        )
+        !owner.owns(&match request.delivery_target_kind {
+            pontia_schedule::DeliveryTargetKind::Session => {
+                pontia_core::delivery::DeliveryTarget::Session {
+                    session_id: request.delivery_target_id.clone(),
+                }
+            }
+            pontia_schedule::DeliveryTargetKind::Bot => bot_target(
+                &request.delivery_target_id,
+                request.delivery_topic_id.as_deref(),
+            ),
+        })
     }) {
         return Err(super::authentication::forbidden());
     }
@@ -71,13 +73,7 @@ pub(crate) async fn list(
 ) -> Reply {
     let mut rows = service.list().await?;
     if let Some(owner) = owner {
-        rows.retain(|row| {
-            owner.owns(
-                row.delivery_target_kind,
-                &row.delivery_target_id,
-                row.delivery_topic_id.as_deref(),
-            )
-        });
+        rows.retain(|row| owner.owns(&row.delivery_target()));
     }
     if let Some(topic) = query.topic_id {
         rows.retain(|row| row.delivery_topic_id.as_ref() == Some(&topic));
@@ -97,11 +93,10 @@ pub(crate) async fn update(
 ) -> Reply {
     let Json(patch) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
     if let (Some(owner), Some(destination)) = (owner, &patch.destination)
-        && !owner.owns(
-            pontia_schedule::DeliveryTargetKind::Bot,
+        && !owner.owns(&bot_target(
             &destination.bot_id,
             destination.topic_id.as_deref(),
-        )
+        ))
     {
         return Err(super::authentication::forbidden());
     }

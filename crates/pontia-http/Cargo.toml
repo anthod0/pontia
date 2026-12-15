@@ -9,6 +9,7 @@ subtle = "2.6"
 sqlx.workspace = true
 jiff = "0.2"
 pontia-schedule.workspace = true
+pontia-trigger.workspace = true
 pontia-runtime.workspace = true
 pontia-bot.workspace = true
 pontia-agent-control.workspace = true

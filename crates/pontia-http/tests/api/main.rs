@@ -34,6 +34,7 @@ mod shutdown;
 mod support;
 mod system_settings;
 mod test_app_support;
+mod triggers;
 mod turn_submit;
 mod workflow_authentication;
 mod workflow_block;

@@ -117,7 +117,7 @@ impl TriggerService {
         limit: u32,
         before: Option<&str>,
     ) -> Result<Vec<TriggerEvent>> {
-        Ok(sqlx::query_as(
+        let rows = sqlx::query_as(
             "SELECT * FROM trigger_events WHERE trigger_id=?1 AND
              (?2 IS NULL OR (occurred_at, event_id)<(SELECT occurred_at, event_id FROM
              trigger_events WHERE trigger_id=?1 AND event_id=?2))
@@ -127,7 +127,11 @@ impl TriggerService {
         .bind(before)
         .bind(limit)
         .fetch_all(&self.db)
-        .await?)
+        .await?;
+        if self.expected_target.is_some() {
+            self.get(id).await?;
+        }
+        Ok(rows)
     }
 }
 

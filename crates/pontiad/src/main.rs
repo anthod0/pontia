@@ -162,9 +162,10 @@ async fn serve(
         app_state.workspace_browser().roots,
     )
     .with_target_invalidation(|db, bot, topic| {
-        Box::pin(pontia_schedule::ScheduleService::disable_for_bot(
-            db, bot, topic,
-        ))
+        Box::pin(async move {
+            pontia_schedule::ScheduleService::disable_for_bot(db, bot, topic).await?;
+            pontia_trigger::TriggerService::disable_for_bot(db, bot, topic).await
+        })
     })
     .with_workflows(workflow_queries.clone())
     .with_tool_address(local_addr(bound_addr))
@@ -179,6 +180,12 @@ async fn serve(
         control: app_state.control().clone(),
         bots: bots.clone(),
     };
+    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone());
+    background.spawn(
+        triggers
+            .clone()
+            .run_engine(dispatcher.clone(), shutdown.subscribe()),
+    );
     schedules.recover().await?;
     let schedule_events = schedules.register_events(dispatcher.clone()).await?;
     let schedule_shutdown = shutdown.subscribe();
@@ -187,7 +194,7 @@ async fn serve(
     background.spawn(
         workflows
             .clone()
-            .run_delivery(dispatcher, shutdown.subscribe()),
+            .run_delivery(dispatcher.clone(), shutdown.subscribe()),
     );
     let bot = http::BotState::new(app_state.clone(), bots.clone());
 
@@ -239,6 +246,12 @@ async fn serve(
     }
     let cleanup_shutdown = shutdown.clone();
     let local_api = http::bot_local_router(bot.clone())
+        .merge(http::trigger_local_router(
+            app_state.clone(),
+            triggers.clone(),
+            bots.clone(),
+            dispatcher.clone(),
+        ))
         .merge(http::workflow_local_router(bot.clone(), workflows.clone()));
     let external_api = http::core_router(app_state.clone())
         .merge(http::dashboard_events_router(
@@ -246,6 +259,12 @@ async fn serve(
             workflows.clone(),
         ))
         .merge(http::bot_router(bot))
+        .merge(http::trigger_dashboard_router(
+            app_state.clone(),
+            triggers,
+            bots.clone(),
+            dispatcher,
+        ))
         .merge(http::schedule_dashboard_router(
             app_state.clone(),
             schedules.clone(),

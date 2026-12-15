@@ -12,6 +12,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct TriggerService {
     pub(crate) db: SqlitePool,
+    pub(crate) expected_target: Option<(String, i64)>,
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) source: Arc<dyn SourceProvider>,
 }
@@ -48,9 +49,25 @@ impl TriggerService {
     pub fn with_sampler(db: SqlitePool, sampler: Arc<dyn LoadSampler>) -> Self {
         Self {
             db,
+            expected_target: None,
             runtime: Arc::default(),
             source: Arc::new(SystemLoadProvider(sampler)),
         }
+    }
+
+    /// Bind an authorized request to the target it inspected before reading the request body.
+    pub fn at_target(mut self, row: &TriggerRow) -> Self {
+        self.expected_target = Some((row.trigger_id.clone(), row.target_version));
+        self
+    }
+
+    fn check_target(&self, row: &TriggerRow) -> Result<()> {
+        if let Some((id, version)) = &self.expected_target
+            && (id != &row.trigger_id || *version != row.target_version)
+        {
+            return Err(Error::NotFound(row.trigger_id.clone()));
+        }
+        Ok(())
     }
 
     pub async fn create(&self, r: CreateTrigger) -> Result<String> {
@@ -92,7 +109,9 @@ impl TriggerService {
     }
 
     pub async fn get(&self, id: &str) -> Result<TriggerRow> {
-        get(&mut *self.db.acquire().await?, id).await
+        let row = get(&mut *self.db.acquire().await?, id).await?;
+        self.check_target(&row)?;
+        Ok(row)
     }
 
     pub async fn describe(&self, id: &str) -> Result<TriggerView> {
@@ -128,13 +147,23 @@ impl TriggerService {
         .await
     }
 
-    pub async fn update(&self, id: &str, mut patch: UpdateTrigger) -> Result<()> {
+    pub async fn update(&self, id: &str, patch: UpdateTrigger) -> Result<()> {
+        self.update_rule(id, patch, None).await
+    }
+
+    pub async fn update_rule(
+        &self,
+        id: &str,
+        mut patch: UpdateTrigger,
+        enabled: Option<bool>,
+    ) -> Result<()> {
         if let Some(raw) = &patch.source_config {
             patch.source_config = Some(config(raw).await?)
         }
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let row = get(&mut tx, id).await?;
+        self.check_target(&row)?;
         let reset = patch.transfer.is_some() || patch.source_config.is_some();
         let name = patch.name.unwrap_or_else(|| row.name.clone());
         let action = patch
@@ -147,6 +176,12 @@ impl TriggerService {
         let (target, enabled, reason) = if let Some(t) = patch.transfer {
             require_target(&mut tx, &t.target).await?;
             (t.target, t.enable, (!t.enable).then_some("manual"))
+        } else if let Some(enable) = enabled.filter(|e| *e != row.enabled) {
+            let target = row.delivery_target();
+            if enable {
+                require_target(&mut tx, &target).await?
+            }
+            (target, enable, (!enable).then_some("manual"))
         } else {
             (
                 row.delivery_target(),
@@ -160,7 +195,7 @@ impl TriggerService {
              poll_interval_sec=?4, cooldown_sec=?5,
              target_kind=?6, target_application_id=?7, target_id=?8, target_version=?9,
              enabled=?10, disabled_reason=?11,
-             source_state=CASE WHEN ?12 THEN '{}' ELSE source_state END,
+             source_state=CASE WHEN ?12 OR enabled<>?10 THEN '{}' ELSE source_state END,
              cooldown_until=CASE WHEN ?12 THEN NULL ELSE cooldown_until END,
              last_checked_at=CASE WHEN ?12 THEN NULL ELSE last_checked_at END,
              last_error=CASE WHEN ?12 THEN NULL ELSE last_error END,
@@ -201,6 +236,7 @@ impl TriggerService {
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let row = get(&mut tx, id).await?;
+        self.check_target(&row)?;
         if enabled {
             require_target(&mut tx, &row.delivery_target()).await?
         }
@@ -224,11 +260,19 @@ impl TriggerService {
 
     pub async fn delete(&self, id: &str) -> Result<()> {
         let _guard = self.runtime.lock(id).lock_owned().await;
-        if sqlx::query("DELETE FROM triggers WHERE trigger_id=?")
-            .bind(id)
-            .execute(&self.db)
-            .await?
-            .rows_affected()
+        let version = match &self.expected_target {
+            Some((expected, version)) if expected == id => Some(*version),
+            Some(_) => return Err(Error::NotFound(id.into())),
+            None => None,
+        };
+        if sqlx::query(
+            "DELETE FROM triggers WHERE trigger_id=?1 AND (?2 IS NULL OR target_version=?2)",
+        )
+        .bind(id)
+        .bind(version)
+        .execute(&self.db)
+        .await?
+        .rows_affected()
             == 0
         {
             return Err(Error::NotFound(id.into()));

@@ -412,6 +412,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             "pontia bot memory",
             "pontia workflow",
             "pontia schedule",
+            "pontia trigger",
             "pontia profile",
             "pontia bot topic list",
             "pontia bot peer list",

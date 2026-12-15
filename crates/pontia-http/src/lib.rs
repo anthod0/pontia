@@ -23,6 +23,7 @@ pub use state::HttpState;
 mod local;
 pub use local::local_router;
 mod schedule;
+pub use api::triggers::{trigger_dashboard_router, trigger_local_router};
 pub use schedule::dashboard_router as schedule_dashboard_router;
 mod workflow;
 pub use workflow::{workflow_dashboard_router, workflow_local_router};

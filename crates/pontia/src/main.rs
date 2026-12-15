@@ -9,6 +9,7 @@ mod remote;
 mod schedule;
 mod service;
 mod shutdown;
+mod trigger;
 mod update;
 mod workflow;
 mod workspace;
@@ -35,7 +36,9 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 For documentation, see https://pontia.dev/llms.txt
 Source code: https://github.com/anthod0/pontia\n";
 
-const AGENT_TOOLS: [&str; 5] = ["workflow", "bot", "profile", "schedule", "cowork"];
+const AGENT_TOOLS: [&str; 6] = [
+    "trigger", "workflow", "bot", "profile", "schedule", "cowork",
+];
 
 const INIT_HELP: &str = "\
 Prompts on the terminal. Rerunning checks the service and defaults to enabled clients.
@@ -168,6 +171,8 @@ enum Command {
     Profile(profile::ProfileArgs),
     /// Manage local cron schedules
     Schedule(schedule::ScheduleCommand),
+    /// Manage system load alerts
+    Trigger(trigger::TriggerCommand),
     /// Run and interact with Workflows
     Workflow(workflow::WorkflowCommand),
     /// Use tools for the current Bot, retrieval or dreaming Session
@@ -322,6 +327,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::Profile(args) => {
             profile::run(args.command, args.json).await?;
+            Ok(true)
+        }
+        Command::Trigger(command) => {
+            trigger::run(command).await?;
             Ok(true)
         }
         Command::Schedule(command) => {
