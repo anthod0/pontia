@@ -559,6 +559,8 @@ body {
   padding: var(--mobile-header-h, 64px) 16px max(12px, env(safe-area-inset-bottom));
 }
 .mobile-root {
+  margin-top: var(--mobile-header-h, 64px);
+  padding-top: 0;
   padding-bottom: calc(var(--mobile-footer-h, var(--mobile-tab-h)) + var(--mobile-tab-gap) + 20px);
 }
 .mobile-tabs {
