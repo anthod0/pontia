@@ -36,10 +36,10 @@
   {#snippet sidebar()}
     {#if host.mode === 'local'}
       <ChatShortcuts />
-      <AppSidebar onNewChat={host.openNewChat} onSettings={host.openSettings} />
+      <AppSidebar runtime={active?.runtime} onNewChat={host.openNewChat} onSettings={host.openSettings} />
     {:else}
       <AppSidebar onNewChat={host.openNewChat}
-        multi={layout.multi} deviceName={layout.multi ? active?.name : undefined} settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
+        runtime={active?.runtime} multi={layout.multi} deviceName={layout.multi ? active?.name : undefined} settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
         onSettings={host.openSettings} showSchedule={Boolean(active?.runtime)} scheduleHandle={active?.handle}>
         {#snippet teamEntry()}{#if cowork?.enabled}<TeamEntry />{/if}{/snippet}
         {#snippet deviceSwitcher(settings)}

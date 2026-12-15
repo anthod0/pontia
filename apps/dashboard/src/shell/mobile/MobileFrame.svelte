@@ -57,7 +57,8 @@
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
-  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const triggerForm = $derived(path === '/triggers/new' || (path === '/triggers' && page.url.searchParams.has('edit')))
+  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
       const layers = botChat && !topic && list && shade ? { foreground, list, shade } : undefined
@@ -69,6 +70,8 @@
   })
   function back() {
     if (stack.layers.length) stack.back()
+    else if (triggerForm) void navigate('/triggers', { id: page.url.searchParams.get('id') }, {replaceState:true})
+    else if (path === '/triggers' && page.url.searchParams.has('id')) void navigate('/triggers',undefined,{replaceState:true})
     else if (topic) {
       void navigate(path, undefined, {replaceState:true})
     } else if (page.state.mobileBack && !path.startsWith('/bots/')) history.back()
@@ -110,7 +113,7 @@
   <div bind:this={foreground} inert={showList || covered} hidden={showList} class="relative isolate flex h-full flex-col bg-surface" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
-        modal={newChat}
+        modal={newChat || triggerForm}
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
     </div>
     <main bind:this={scroller} onscroll={event => scrolled = event.currentTarget.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>

@@ -41,7 +41,7 @@
       onclick={switchDevice}>{$t('devices.switch')}</button
     >{/if}
 </div>
-{#if host.activeDevice?.runtime}<ScheduleEntry mobile />{/if}
+{#if host.activeDevice?.runtime}<ScheduleEntry runtime={host.activeDevice.runtime} mobile />{/if}
 {#snippet teamScreen()}
   {#await import('../../../features/cowork/mobile/MobileTeamScreen.svelte') then module}
     <module.default />

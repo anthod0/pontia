@@ -5,6 +5,8 @@
   import { createBotList } from '../../features/bots/botDirectory.svelte'
   import ClockCountdownIcon from 'phosphor-svelte/lib/ClockCountdownIcon'
   import HandshakeIcon from 'phosphor-svelte/lib/HandshakeIcon'
+  import LightningIcon from 'phosphor-svelte/lib/LightningIcon'
+  import { dashboardPath } from '$lib/navigation'
   import InfoIcon from 'phosphor-svelte/lib/InfoIcon'
   import MoonStarsIcon from 'phosphor-svelte/lib/MoonStarsIcon'
   import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
@@ -25,6 +27,7 @@
     bot: { icon: RobotIcon, label: 'sourceHeader.bot' },
     helper: { icon: HandshakeIcon, label: 'sourceHeader.helper' },
     system_notification: { icon: BellSimpleIcon, label: 'sourceHeader.system' },
+    trigger: { icon: LightningIcon, label: 'sourceHeader.trigger' },
     schedule: { icon: ClockCountdownIcon, label: 'sourceHeader.schedule' },
     dreaming: { icon: MoonStarsIcon, label: 'sourceHeader.dreaming' },
     workflow: { icon: TreeStructureIcon, label: 'sourceHeader.workflow' },
@@ -40,5 +43,9 @@
   {:else}
     <Icon class="size-3 shrink-0" />
   {/if}
-  <span class="truncate">{label}</span>
+  {#if header.type === 'trigger' && header.triggerId}
+    <a class="truncate hover:underline" href={dashboardPath('/triggers') + '?id=' + encodeURIComponent(header.triggerId)}>{label} ↗</a>
+  {:else}
+    <span class="truncate">{label}</span>
+  {/if}
 </span>

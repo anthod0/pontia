@@ -18,7 +18,8 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
+  let { runtime, teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
+    runtime?: import('../../device/runtime').DeviceRuntime | null
     teamEntry?: Snippet
     groups?: Snippet
     multi?: boolean
@@ -130,7 +131,7 @@
   <Sidebar.Footer>
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
-      {#if showSchedule}<ScheduleEntry {deviceName} handle={scheduleHandle} />{/if}
+      {#if showSchedule}<ScheduleEntry {runtime} {deviceName} handle={scheduleHandle} />{/if}
       {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton

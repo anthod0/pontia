@@ -1,0 +1,485 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { toast } from 'svelte-sonner'
+  import { t, currentLocale } from '$lib/i18n'
+  import { statusLabel, botWorkStatusLabel } from '$lib/i18n/status'
+  import { navigate } from '$lib/navigation'
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import { Switch } from '$lib/components/ui/switch'
+  import { Button } from '$lib/components/ui/button'
+  import { Checkbox } from '$lib/components/ui/checkbox'
+  import { Badge } from '$lib/components/ui/badge'
+  import { Progress } from '$lib/components/ui/progress'
+  import * as Menu from '$lib/components/ui/dropdown-menu'
+  import * as Alert from '$lib/components/ui/alert-dialog'
+  import * as Dialog from '$lib/components/ui/dialog'
+  import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import Gauge from 'phosphor-svelte/lib/GaugeIcon'
+  import Stack from 'phosphor-svelte/lib/StackIcon'
+  import Robot from 'phosphor-svelte/lib/RobotIcon'
+  import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
+  import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import Caret from 'phosphor-svelte/lib/CaretRightIcon'
+  import Down from 'phosphor-svelte/lib/CaretDownIcon'
+  import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
+  import Eye from 'phosphor-svelte/lib/EyeIcon'
+  import Edit from 'phosphor-svelte/lib/PencilSimpleIcon'
+  import Move from 'phosphor-svelte/lib/ArrowsLeftRightIcon'
+  import Trash from 'phosphor-svelte/lib/TrashIcon'
+  import { useDeviceRuntime } from '../../device/context'
+  import type { Trigger, Sample, Preview } from '../../api/triggers'
+  import { icons } from './icons'
+  import {
+    destination,
+    selected,
+    sameTarget,
+    broken,
+    stateOf,
+    clock,
+    rule,
+    date,
+    duration,
+    targetLabel,
+  } from './model'
+  import { refresh, sendTest } from './queries'
+  import Meter from './Meter.svelte'
+  import MobileAction from './MobileAction.svelte'
+  import History from './History.svelte'
+  import Target from './Target.svelte'
+  let { row, detail = false, sample }: { row: Trigger; detail?: boolean; sample?: Sample } = $props()
+  const device = useDeviceRuntime()
+  const mobile = $derived(isMobileShell())
+  const stack = useMobileStack()
+  const id = $derived(row.trigger_id)
+  const c = $derived(row.source_config)
+  const active = $derived(selected(c))
+  const Icon = $derived(active.length > 1 ? Gauge : icons[active[0]])
+  const invalid = $derived(broken(row))
+  const TargetIcon = $derived(invalid ? Warning : row.delivery_target_kind === 'bot' ? Robot : Stack)
+  const target = $derived(targetLabel(row, $t))
+  const reason = $derived(
+    row.disabled_reason && row.disabled_reason !== 'manual' ? $t(`trigger.${row.disabled_reason}`) : '',
+  )
+  const sustain = $derived(duration(c.sustain_sec, $t))
+  const cooldown = $derived(row.cooldown_sec ? duration(row.cooldown_sec, $t) : $t('trigger.none'))
+  const poll = $derived(duration(row.poll_interval_sec, $t))
+  const last = $derived(row.last_event)
+  let now = $state(Date.now())
+  onMount(() => {
+    const timer = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(timer)
+  })
+  const status = $derived(stateOf(row, now))
+  const elapsed = $derived(Math.max(0, Math.floor((now - Date.parse(row.breach_since ?? '')) / 1000) || 0))
+  const left = $derived(Math.ceil((Date.parse(row.cooldown_until ?? '') - now) / 1000))
+  const warning = $derived(status === 'alerting' || status === 'pending')
+  const label = $derived(
+    status === 'disabled'
+      ? $t('schedule.disabled')
+      : $t(`trigger.${status}`, {
+          elapsed: clock(elapsed),
+          total: clock(c.sustain_sec),
+          time: date(status === 'alerting' ? row.alerted_at : row.cooldown_until, $currentLocale, true),
+        }),
+  )
+  const targetState = $derived(
+    typeof row.target_state === 'object' && row.target_state
+      ? row.target_state.kind === 'idle'
+        ? $t('state.idle')
+        : botWorkStatusLabel(row.target_state, $t)
+      : statusLabel(row.target_state ?? '—', $t),
+  )
+  const summary = $derived([
+    [$t('trigger.source'), $t('trigger.load')],
+    [$t('trigger.condition'), rule(c, $t)],
+    [$t('trigger.sustain'), sustain],
+    [$t('trigger.cooldown'), cooldown],
+    [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
+    [$t('trigger.poll'), poll],
+    [$t('trigger.recovery'), $t(c.notify_on_recovery ? 'schedule.enabled' : 'schedule.disabled')],
+    [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
+  ])
+  let dialog = $state<'transfer' | 'delete' | 'preview' | 'test' | 'more'>()
+  let preview = $state<Preview>()
+  let next = $state(destination())
+  let enable = $state(true)
+  let busy = $state(false)
+  let sending = $state(false)
+  let error = $state<string>()
+  let highlight = $state<string>()
+  const edit = () => navigate('/triggers', { id, edit: '' })
+  function close() {
+    dialog = undefined
+    error = undefined
+  }
+  function afterSheet(fn: () => void) {
+    if (stack && dialog) stack.back(fn)
+    else {
+      close()
+      fn()
+    }
+  }
+  function transfer() {
+    next = destination()
+    enable = true
+    dialog = 'transfer'
+  }
+  async function run(action: 'delete' | 'transfer' | 'toggle' | 'preview' | 'send') {
+    if (busy) return
+    busy = true
+    error = undefined
+    try {
+      if (action === 'preview') {
+        preview = (await device.api.previewTrigger(id)).preview
+        dialog = 'preview'
+        return
+      }
+      if (action === 'send') {
+        sending = true
+        highlight = await sendTest(device, row)
+        close()
+        return
+      }
+      if (action === 'toggle') await device.api.setTriggerEnabled(id, !row.enabled)
+      if (action === 'transfer') {
+        const moved = await device.api.transferTrigger(id, { ...next, enable })
+        toast.success(
+          $t('trigger.moved', { target: targetLabel(moved, $t) }) +
+            ' · ' +
+            $t(moved.enabled ? 'schedule.enabled' : 'schedule.disabled'),
+        )
+        close()
+      }
+      if (action === 'delete') {
+        await device.api.deleteTrigger(id)
+        afterSheet(() => {
+          if (detail) void navigate('/triggers', undefined, { replaceState: true })
+        })
+      }
+      await refresh(device)
+    } catch (e) {
+      error = String(e)
+    } finally {
+      busy = false
+      sending = false
+    }
+  }
+</script>
+
+{#snippet badge()}
+  <Badge
+    variant={invalid || warning
+      ? 'warning'
+      : status === 'error'
+        ? 'destructive'
+        : status === 'ok'
+          ? 'success'
+          : 'secondary'}
+    class={status === 'cooling' ? 'bg-selected text-primary' : ''}
+  >
+    {invalid ? 'ⓘ' : '●'}
+    {label}
+  </Badge>
+{/snippet}
+{#snippet destinationBadge()}
+  <Badge
+    variant="outline"
+    class={[
+      'h-[22px] max-w-full rounded-full',
+      invalid && 'border-warning/45 bg-warning/10 text-warning-foreground',
+    ]}
+  >
+    <TargetIcon /><span class="truncate">{target}{reason ? ' · ' + reason : ''}</span>
+  </Badge>
+{/snippet}
+{#snippet toggle()}
+  <span class="relative flex h-11 items-center gap-2 px-2" title={invalid ? $t('trigger.brokenBody') : ''}>
+    {#if detail}{$t('schedule.enable')}{/if}
+    <Switch
+      class={mobile ? 'ml-1 scale-125' : ''}
+      aria-label={$t(row.enabled ? 'schedule.disable' : 'schedule.enable') + ' ' + row.name}
+      disabled={invalid || busy}
+      bind:checked={() => row.enabled, () => void run('toggle')}
+    />
+  </span>
+{/snippet}
+{#snippet menu()}
+  <Menu.Root>
+    <Menu.Trigger
+      aria-label={$t('bots.moreActions')}
+      class="relative grid size-8 place-items-center rounded-full hover:bg-muted"
+    >
+      <More size={18} />
+    </Menu.Trigger>
+    <Menu.Content align="end" class="w-max">
+      {#if !detail}<Menu.Item onSelect={edit}><Edit />{$t('common.edit')}</Menu.Item><Menu.Item
+          disabled={invalid || busy}
+          onSelect={() => run('send')}
+        >
+          <Send />{$t('trigger.send')}
+        </Menu.Item>{/if}
+      <Menu.Item onSelect={transfer}><Move />{$t('trigger.transfer')}…</Menu.Item>
+      <Menu.Separator /><Menu.Item variant="destructive" onSelect={() => (dialog = 'delete')}>
+        <Trash />{$t('trigger.delete')}…
+      </Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+{/snippet}
+{#snippet testTitle()}{sending ? $t('trigger.sending') : $t('trigger.test')}<Down />{/snippet}
+{#snippet option(send: boolean)}
+  {#if send}<Send />{:else}<Eye />{/if}
+  <span class="grid gap-1 text-left">
+    {$t(send ? 'trigger.send' : 'trigger.preview')}<small class="text-muted-foreground">
+      {$t(send ? 'trigger.testHint' : 'trigger.previewHint', { target })}
+    </small>
+  </span>
+{/snippet}
+{#snippet condition()}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/snippet}
+{#if !detail}
+  <article
+    class="relative flex flex-wrap items-center gap-3 border-b py-3 md:flex-nowrap md:px-2 md:hover:bg-muted/60"
+  >
+    <div
+      class={[
+        'grid size-9 shrink-0 place-items-center self-start rounded-item',
+        warning ? 'bg-warning/10 text-warning' : status === 'cooling' ? 'bg-selected text-primary' : 'bg-muted',
+      ]}
+    >
+      <Icon size={20} />
+    </div>
+    <div class="min-w-0 flex-1 space-y-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          class="truncate text-left font-semibold after:absolute after:inset-0"
+          onclick={() => navigate('/triggers', { id })}
+        >
+          {row.name}
+        </button>{@render badge()}
+      </div>
+      <p class="text-13 text-muted-foreground">{@render condition()}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        {@render destinationBadge()}
+        <small class="text-muted-foreground">
+          {last
+            ? $t(`trigger.event.${last.event_kind}`) +
+              ' ' +
+              date(last.occurred_at, $currentLocale) +
+              ' · ' +
+              $t(`trigger.delivery.${last.delivery_status}`)
+            : $t('trigger.never')}
+        </small>
+      </div>
+    </div>
+    <div class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-12 md:w-[132px]">
+      {#each active as metric}<Meter
+          {metric}
+          sample={sample && (!c.disk_percent || sample.disk?.path === c.disk_path) ? sample : row.last_sample}
+          path={c.disk_path}
+          limit={c[metric]}
+          disabled={!row.enabled}
+        />{/each}
+    </div>
+    <div class="flex items-center gap-2 max-md:self-start">
+      {@render toggle()}{#if !mobile}{@render menu()}<Caret />{/if}
+    </div>
+  </article>
+{:else}
+  {#if mobile}<MobileAction detail onclick={() => (dialog = 'more')} />{:else}<button
+      class="mb-2 text-muted-foreground"
+      onclick={() => navigate('/triggers')}
+    >
+      ← {$t('trigger.title')}
+    </button>{/if}
+  <header class="flex flex-wrap items-center gap-2 bg-surface py-2 md:sticky md:top-0 md:z-10">
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:basis-full">
+      <h1 class="w-full text-[22px] font-semibold wrap-anywhere md:w-auto md:text-2xl">{row.name}</h1>
+      {@render badge()}
+    </div>
+    {#if mobile}<Button variant="outline" class="h-11 flex-1" disabled={busy} onclick={() => (dialog = 'test')}>
+        {@render testTitle()}
+      </Button>
+    {:else}
+      <Button variant="outline" size="sm" onclick={edit}><Edit />{$t('common.edit')}</Button>
+      <Menu.Root>
+        <Menu.Trigger disabled={busy} class="flex h-8 items-center gap-2 rounded-action border bg-card px-3">
+          {@render testTitle()}
+        </Menu.Trigger>
+        <Menu.Content class="max-w-xs" align="end">
+          <Menu.Item onSelect={() => run('preview')}>{@render option(false)}</Menu.Item><Menu.Item
+            disabled={invalid}
+            onSelect={() => run('send')}
+          >
+            {@render option(true)}
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
+    {/if}
+    {@render toggle()}{#if !mobile}{@render menu()}{/if}
+  </header>
+  <div class="mb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
+    <span class="inline-flex items-center gap-1"><Gauge />{$t('trigger.load')}</span><span>
+      {@render condition()}
+    </span><span class="hidden md:inline">→</span>
+    {@render destinationBadge()}
+  </div>
+  {#if invalid}<div
+      class="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-item bg-warning/10 p-3 text-warning-foreground"
+    >
+      {reason} · {$t('trigger.brokenBody')}<Button variant="outline" onclick={transfer}>
+        {$t('trigger.transfer')}
+      </Button>
+    </div>{/if}
+  <h2 class="mb-3 text-base font-semibold">{$t('trigger.status')}</h2>
+  <div class="mb-6 space-y-4 rounded-panel border bg-card p-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <Icon size={20} /><strong>{status === 'disabled' ? $t('trigger.disabled') : label}</strong>
+      {#if status === 'pending' || status === 'cooling'}
+        <Progress
+          value={Math.min(
+            100,
+            100 * (status === 'pending' ? elapsed / c.sustain_sec : 1 - left / row.cooldown_sec),
+          )}
+          class={['h-2 min-w-20 flex-1', warning && '[&>div]:bg-warning']}
+        />
+        <small>{status === 'pending' ? sustain : $t('trigger.remaining', { time: clock(left) })}</small>
+      {:else if status === 'error'}<span class="text-destructive">
+          {row.last_error} ×{row.consecutive_errors}
+        </span>
+      {:else if status === 'alerting' && c.notify_on_recovery}{$t('trigger.recoverHint')}
+      {:else if status === 'ok'}{rule(c, $t)} · {sustain}{/if}
+    </div>
+    {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
+    <div class="grid gap-5 border-t pt-4 md:grid-flow-col md:auto-cols-fr">
+      {#each active as metric}<Meter
+          large
+          {metric}
+          limit={c[metric]}
+          path={c.disk_path}
+          sample={row.last_sample}
+          disabled={!row.enabled}
+        />{/each}
+    </div>
+    <p class="text-xs text-muted-foreground">
+      {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
+        time: date(row.last_checked_at, $currentLocale),
+      })}
+    </p>
+  </div>
+  <h2 class="mb-3 text-base font-semibold">{$t('schedule.summary')}</h2>
+  <dl class="mb-6 grid grid-cols-2 gap-4 rounded-panel border bg-card p-4 md:grid-cols-4">
+    {#each summary as [key, value]}<div>
+        <dt class="mb-1 text-xs text-muted-foreground">{key}</dt>
+        <dd class="wrap-anywhere" class:text-warning={invalid && key === $t('schedule.deliver')}>{value}</dd>
+      </div>{/each}
+    {#if row.action_config.note}<div class="col-span-full border-l-2 pl-3 whitespace-pre-wrap wrap-anywhere">
+        {row.action_config.note}
+      </div>{/if}
+  </dl>
+  <History {row} {highlight} />
+{/if}
+{#if error}<ErrorToast message={error} />{/if}
+{#if dialog === 'delete' && !mobile}
+  <Alert.Root
+    open
+    onOpenChange={(open) => {
+      if (!open) close()
+    }}
+  >
+    <Alert.Content>
+      <Alert.Title>{$t('trigger.delete')}</Alert.Title>
+      <blockquote class="border-l-2 pl-3 wrap-anywhere">{row.name}</blockquote>
+      <Alert.Description>{$t('trigger.deleteConfirm')}</Alert.Description>
+      <Alert.Footer>
+        <Alert.Cancel>{$t('common.cancel')}</Alert.Cancel><Button
+          variant="destructive"
+          disabled={busy}
+          onclick={() => run('delete')}
+        >
+          {$t('common.delete')}
+        </Button>
+      </Alert.Footer>
+    </Alert.Content>
+  </Alert.Root>
+{:else if dialog}
+  <Dialog.Root
+    open
+    onOpenChange={(open) => {
+      if (!open) close()
+    }}
+  >
+    <ResponsiveDialog mode="sheet" dismiss={close} class={dialog === 'preview' ? 'sm:max-w-2xl' : 'sm:max-w-md'}>
+      <Dialog.Title>{dialog === 'more' ? row.name : $t(`trigger.${dialog}`)}</Dialog.Title>
+      <div class="grid min-w-0 gap-3 py-3 text-sm">
+        {#if dialog === 'test'}
+          {#each [false, true] as send}<button
+              class="flex min-h-12 items-center gap-3 disabled:opacity-50"
+              disabled={send && invalid}
+              onclick={() => afterSheet(() => run(send ? 'send' : 'preview'))}
+            >
+              {@render option(send)}
+            </button>{/each}
+        {:else if dialog === 'more'}
+          <Button class="h-11 justify-start" variant="ghost" onclick={() => afterSheet(edit)}>
+            <Edit />{$t('common.edit')}
+          </Button>
+          <Button class="h-11 justify-start" variant="ghost" onclick={() => afterSheet(transfer)}>
+            <Move />{$t('trigger.transfer')}
+          </Button>
+          <Button
+            class="h-11 justify-start text-destructive"
+            variant="ghost"
+            onclick={() => afterSheet(() => (dialog = 'delete'))}
+          >
+            <Trash />{$t('trigger.delete')}
+          </Button>
+        {:else if dialog === 'preview' && preview}
+          <p
+            class={[
+              'rounded-item p-3',
+              preview.evaluation.matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
+            ]}
+          >
+            {$t(preview.evaluation.matched ? 'trigger.yes' : 'trigger.no')}
+          </p>
+          <pre
+            class="max-h-[50vh] overflow-auto rounded-item border bg-surface p-3 text-xs whitespace-pre-wrap wrap-anywhere">{preview.message}</pre>
+          <Dialog.Footer>
+            <Button variant="outline" onclick={close}>{$t('common.close')}</Button><Button
+              disabled={invalid || busy || !!preview.invalid_reason}
+              onclick={() => run('send')}
+            >
+              <Send />{$t(sending ? 'trigger.sending' : 'trigger.send')}
+            </Button>
+          </Dialog.Footer>
+        {:else if dialog === 'transfer'}
+          <Dialog.Description>{$t('trigger.transferHint')}</Dialog.Description>
+          <Target bind:target={next} />
+          {#if !row.enabled}<label class="flex items-center gap-2">
+              <Checkbox bind:checked={enable} />{$t('trigger.enableAfter')}
+            </label>{/if}
+          <Button
+            class="max-md:h-11"
+            disabled={busy || !next.delivery_target_id || sameTarget(row, next)}
+            onclick={() => run('transfer')}
+          >
+            {$t('trigger.transfer')}
+          </Button>
+        {:else}
+          <blockquote class="border-l-2 pl-3 wrap-anywhere">{row.name}</blockquote>
+          <Dialog.Description>{$t('trigger.deleteConfirm')}</Dialog.Description>
+          <Dialog.Footer>
+            <Button variant="outline" onclick={close}>{$t('common.cancel')}</Button><Button
+              variant="destructive"
+              disabled={busy}
+              onclick={() => run('delete')}
+            >
+              {$t('common.delete')}
+            </Button>
+          </Dialog.Footer>
+        {/if}
+      </div>
+    </ResponsiveDialog>
+  </Dialog.Root>
+{/if}

@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { createInfiniteQuery } from '@tanstack/svelte-query'
+  import { t, currentLocale } from '$lib/i18n'
+  import { dashboardPath } from '$lib/navigation'
+  import { Badge } from '$lib/components/ui/badge'
+  import { Button } from '$lib/components/ui/button'
+  import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import FailureNotice from '$lib/components/FailureNotice.svelte'
+  import Arrow from 'phosphor-svelte/lib/ArrowUpRightIcon'
+  import { useDeviceRuntime } from '../../device/context'
+  import type { Trigger } from '../../api/triggers'
+  import { date, chatPath, metrics, reading } from './model'
+  let { row, highlight }: { row: Trigger; highlight?: string } = $props()
+  const device = useDeviceRuntime()
+  const events = createInfiniteQuery(
+    () => ({
+      queryKey: [device.id, 'triggers', row.trigger_id, 'events'],
+      initialPageParam: null as string | null,
+      queryFn: ({ pageParam, signal }) => device.api.triggerEvents(row.trigger_id, pageParam, signal),
+      getNextPageParam: (p) => p.meta.next_before,
+      refetchInterval: row.poll_interval_sec * 1000,
+    }),
+    () => device.queryClient,
+  )
+  const columns = ['time', 'event', 'reading', 'result', 'details'] as const
+</script>
+
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <h2 class="text-base font-semibold">{$t('trigger.history')}</h2>
+  <small class="text-muted-foreground">{$t('trigger.historyNote')}</small>
+</div>
+<div class="mt-3 divide-y text-13">
+  <div class="hidden py-2 text-muted-foreground md:grid md:grid-cols-[1.2fr_.8fr_1.6fr_1fr_2fr_2rem]">
+    {#each columns as k}<span>{$t(`trigger.${k}`)}</span>{/each}
+  </div>
+  {#each events.data?.pages.flatMap((p) => p.data) ?? [] as event (event.event_id)}
+    {@const sample = event.payload.sample}
+    {@const status = event.delivery_status}
+    {@const kind = event.event_kind}
+    <div
+      class={[
+        'grid grid-cols-[1fr_auto_auto] items-center gap-y-1 py-3 md:grid-cols-[1.2fr_.8fr_1.6fr_1fr_2fr_2rem]',
+        (highlight === event.event_id || (kind === 'test' && event === events.data?.pages[0].data[0])) &&
+          'bg-selected',
+      ]}
+    >
+      <time>{date(event.occurred_at, $currentLocale)}</time>
+      <Badge
+        variant={kind === 'fired' ? 'warning' : kind === 'recovered' ? 'success' : 'secondary'}
+        class={kind === 'test' ? 'bg-selected text-primary' : ''}
+      >
+        {$t(`trigger.event.${kind}`)}
+      </Badge>
+      <span class="max-md:col-span-2 max-md:row-start-2">
+        {metrics
+          .filter((m) => m !== 'disk_percent' || sample.disk)
+          .map((m) => $t(`trigger.${m}`) + ' ' + Math.round(reading(sample, m, sample.disk?.path ?? '/')!) + '%')
+          .join(' · ')}
+      </span>
+      <span
+        class={[
+          'max-md:col-span-2',
+          status === 'delivered'
+            ? 'text-success'
+            : status === 'retryable_failure'
+              ? 'text-destructive'
+              : status === 'permanent_failure'
+                ? 'text-warning'
+                : 'text-muted-foreground',
+        ]}
+      >
+        ● {$t(`trigger.delivery.${status}`)}{event.occurrence_count > 1 ? ' ×' + event.occurrence_count : ''}
+      </span>
+      <span class="wrap-anywhere text-muted-foreground max-md:col-span-3">
+        {kind === 'suppressed'
+          ? $t('trigger.cooling', { time: date(event.payload.cooldown_until, $currentLocale, true) })
+          : event.summary}
+      </span>
+      {#if status === 'delivered'}<a
+          aria-label={$t('trigger.open')}
+          class="grid size-8 place-items-center text-primary max-md:col-start-3 max-md:row-span-2 max-md:row-start-1 max-md:size-11"
+          href={dashboardPath(chatPath(event))}
+        >
+          <Arrow />
+        </a>{/if}
+      {#if event.delivery_error}<div class="col-span-full">
+          <FailureNotice failure={{ category: 'unknown', summary: event.delivery_error, retryable: false }} />
+        </div>{/if}
+    </div>
+  {:else}{#if events.data}<p class="py-4 text-muted-foreground">{$t('trigger.never')}</p>{/if}{/each}
+</div>
+{#if events.error}<ErrorToast message={events.error} retry={() => events.refetch()} />{/if}
+{#if events.hasNextPage}<Button
+    variant="outline"
+    disabled={events.isFetchingNextPage}
+    onclick={() => events.fetchNextPage()}
+  >
+    {$t('trigger.older')}
+  </Button>{/if}

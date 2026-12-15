@@ -82,10 +82,13 @@ beforeEach(() => {
 
 function mockValidateToken(status: number): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(
-    async () =>
+    async (url: string) =>
       new Response(
         status === 200
-          ? JSON.stringify({ data: { authenticated: true }, error: null })
+          ? JSON.stringify({
+              data: url.endsWith("/triggers") ? [] : { authenticated: true },
+              error: null,
+            })
           : JSON.stringify({
               data: null,
               error: {
@@ -134,9 +137,12 @@ test("uses the URL credential for initial route requests even when storage has a
     vi.fn(async (_url: string, init: RequestInit) => {
       const bearer = new Headers(init.headers).get("Authorization");
       authorization.push(bearer);
-      return new Response(JSON.stringify({ data: { options: [] }, error: null }), {
-        status: bearer === "Bearer current-token" ? 200 : 401,
-      });
+      return new Response(
+        JSON.stringify({ data: _url.endsWith("/triggers") ? [] : { options: [] }, error: null }),
+        {
+          status: bearer === "Bearer current-token" ? 200 : 401,
+        },
+      );
     }),
   );
 
@@ -212,8 +218,8 @@ test("saves the entered token and opens the requested dashboard route after vali
 test("opens dashboard immediately when a saved token exists without startup validation", async () => {
   localStorage.setItem("pontia.externalApiToken", "saved-token");
   token.set("saved-token");
-  const fetchMock = vi.fn(
-    async () => new Response(JSON.stringify({ data: { bots: [] }, error: null }), { status: 200 }),
+  const fetchMock = vi.fn(async (url: string) =>
+    Response.json({ data: url.endsWith("/triggers") ? [] : { bots: [] }, error: null }),
   );
   vi.stubGlobal("fetch", fetchMock);
 

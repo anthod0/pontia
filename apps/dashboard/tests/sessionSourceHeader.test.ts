@@ -105,3 +105,9 @@ test("keeps plain user messages literal without a source header", () => {
   expect(container.querySelector(".whitespace-pre-wrap")?.textContent).toBe(content);
   expect(container.querySelector("strong")).toBeNull();
 });
+
+test("links a trigger source to its device detail", () => {
+  renderUser(src("trigger", { trigger_id: "trig_12&amp;other" }) + "High load");
+  const link = screen.getByRole("link", { name: /Trigger/ });
+  expect(link).toHaveAttribute("href", "/dashboard/triggers?id=trig_12%26other");
+});

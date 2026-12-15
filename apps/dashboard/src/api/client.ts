@@ -1,3 +1,11 @@
+import type {
+  Trigger,
+  TriggerInput,
+  Destination,
+  Snapshot,
+  TriggerEvent,
+  Preview,
+} from "./triggers";
 import { githubStar } from "$lib/githubStar.svelte";
 import type { Locale } from "$lib/i18n";
 import { ApiError, isAbortError } from "./errors";
@@ -117,6 +125,7 @@ export type GetSessionOverviewOptions = {
 export function createApi(device: DeviceRuntime) {
   const API_BASE = "/api/v1";
 
+  const triggerPath = (id: string) => `/triggers/${encodeURIComponent(id)}`;
   const schedulePath = (id: string) => `/schedules/${encodeURIComponent(id)}`;
 
   function botPath(id: string): string {
@@ -1387,6 +1396,51 @@ export function createApi(device: DeviceRuntime) {
   }
 
   return {
+    listTriggers: (signal?: AbortSignal) => request<Trigger[]>("/triggers", { signal }),
+    getTrigger: (id: string, signal?: AbortSignal) => request<Trigger>(triggerPath(id), { signal }),
+    loadSnapshot: (path: string, signal?: AbortSignal) =>
+      request<Snapshot>("/triggers/system-load/snapshot?disk_path=" + encodeURIComponent(path), {
+        signal,
+      }),
+    createTrigger: (body: TriggerInput) =>
+      request<Trigger>("/triggers", { method: "POST", body, retryNetworkErrors: false }),
+    updateTrigger: (id: string, body: Partial<TriggerInput>) =>
+      request<Trigger>(triggerPath(id), { method: "PATCH", body, retryNetworkErrors: false }),
+    transferTrigger: (id: string, body: Destination & { enable: boolean }) =>
+      request<Trigger>(triggerPath(id) + "/transfer", {
+        method: "POST",
+        body,
+        retryNetworkErrors: false,
+      }),
+    setTriggerEnabled: (id: string, enabled: boolean) =>
+      request<Trigger>(triggerPath(id) + (enabled ? "/enable" : "/disable"), {
+        method: "POST",
+        retryNetworkErrors: false,
+      }),
+    deleteTrigger: (id: string) =>
+      request<ApiEnvelope<null>>(triggerPath(id), {
+        method: "DELETE",
+        directResponse: true,
+        retryNetworkErrors: false,
+      }),
+    previewTrigger: (id: string) =>
+      request<{ preview: Preview }>(triggerPath(id) + "/test", {
+        method: "POST",
+        body: { dry_run: true },
+      }),
+    fireTrigger: (id: string) =>
+      request<{ event: TriggerEvent }>(triggerPath(id) + "/test", {
+        method: "POST",
+        body: { dry_run: false },
+        retryNetworkErrors: false,
+      }),
+    triggerEvents: (id: string, before: string | null, signal?: AbortSignal) =>
+      request<{ data: TriggerEvent[]; meta: { next_before: string | null } }>(
+        triggerPath(id) +
+          "/events?limit=5" +
+          (before ? "&before=" + encodeURIComponent(before) : ""),
+        { signal, directResponse: true },
+      ),
     listScheduleProfiles: (signal?: AbortSignal) =>
       request<ScheduleProfile[]>("/schedules/profiles", { signal }),
     listSchedules: (signal?: AbortSignal) => request<Schedule[]>("/schedules", { signal }),

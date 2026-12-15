@@ -3,6 +3,7 @@ export interface SourceHeader {
   line: string;
   type: string;
   senderBotId: string | null;
+  triggerId?: string;
   senderName: string | null;
 }
 
@@ -15,8 +16,10 @@ export function parseSourceHeader(text: string): SourceHeader | null {
   const element = xml.documentElement;
   if (xml.childNodes.length !== 1 || element.tagName !== "source" || element.hasChildNodes())
     return null;
+  const triggerId = element.getAttribute("trigger_id");
   return {
     line,
+    ...(triggerId ? { triggerId } : {}),
     type: element.getAttribute("type") ?? "",
     senderBotId: element.getAttribute("sender_bot_id"),
     senderName: element.getAttribute("sender_name"),
