@@ -89,7 +89,7 @@ impl ConversationService {
         mode: pontia_core::SessionMode,
     ) -> Result<CreateSessionRequest> {
         self.require_task_client(client_type)?;
-        if mode == pontia_core::SessionMode::Restricted
+        if mode == pontia_core::SessionMode::Memory
             && !self
                 .control
                 .clients()
@@ -98,7 +98,7 @@ impl ConversationService {
                 .is_some_and(|config| config.supports_mode(client_key, mode))
         {
             return Err(Error::Unsupported(
-                "Client cannot start restricted Sessions".into(),
+                "Client cannot start Memory Sessions".into(),
             ));
         }
         let metadata = self.session_metadata(client_type, client_key).await?;

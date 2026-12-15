@@ -61,7 +61,7 @@ Session ヘッダーには、Grok が報告した実際のモデルと reasoning
 
 Bot の作成時に Grok Build を選択できます。Bot Session では Profile の `pontia-bot` を使い、承認なしでファイルの読み取りとシェルコマンドの実行ができます。ファイル操作ツール `search_replace` でファイルを作成・編集できるのは Bot のディレクトリ内だけです。
 
-メモリ検索と Dreaming では、ファイルの読み取りとシェルコマンドの実行のみを提供する Profile の `pontia-restricted` を使います。
+メモリ検索と Dreaming では、ファイルの読み取りとシェルコマンドの実行のみを提供する Profile の `pontia-memory` を使います。
 
 Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を引き継ぎます。専門 helper には、Grok Build、モデル、任意の reasoning effort、指示を指定した **Agent Profile** を作成します。Bot は `pontia bot helper create --profile-id ID` でその Profile を起動できます。
 
@@ -76,6 +76,6 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
 }
 ```
 
-helper または Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo`、`restricted` を選択できます。
+helper または Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
 
 実行ファイルが検出されない場合や Session が起動しない場合は、[トラブルシューティング](/docs/troubleshooting)を参照してください。

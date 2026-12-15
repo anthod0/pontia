@@ -2951,11 +2951,11 @@ async fn reconnect_uses_text_ended_to_correct_missing_ephemeral_deltas() {
 }
 
 #[tokio::test]
-async fn session_modes_send_default_yolo_and_restricted_permission_rules() {
+async fn session_modes_send_default_yolo_and_memory_permission_rules() {
     let harness = Harness::new().await;
     harness.create_mode(None, "default").await;
     harness.create_mode(None, "yolo").await;
-    harness.create_mode(None, "restricted").await;
+    harness.create_mode(None, "memory").await;
     let requests = harness.fake.inner.lock().await.session_requests.clone();
     assert!(requests[0].get("permissions").is_none());
     assert_eq!(

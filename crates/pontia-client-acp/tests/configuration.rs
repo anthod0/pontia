@@ -32,17 +32,14 @@ fn builtin_launch_and_management_settings() {
 fn acp_validates_fixture_execution_modes() {
     let agents = AcpAgents::builtin();
     let mut other = agents.get("grok").unwrap().clone();
-    other.restricted_execution = None;
+    other.internal_execution = None;
     let configuration = AcpConfiguration::new(AcpAgents::new([
-        (
-            "fixture-restricted".into(),
-            agents.get("grok").unwrap().clone(),
-        ),
+        ("fixture-memory".into(), agents.get("grok").unwrap().clone()),
         ("fixture-default".into(), other),
     ]));
-    use pontia_core::SessionMode::{Bot, Default, Restricted, Yolo};
-    for mode in [Default, Restricted, Yolo] {
-        assert!(configuration.supports_mode("fixture-restricted", mode));
+    use pontia_core::SessionMode::{Bot, Default, Memory, Yolo};
+    for mode in [Default, Memory, Yolo] {
+        assert!(configuration.supports_mode("fixture-memory", mode));
         assert_eq!(
             configuration.supports_mode("fixture-default", mode),
             mode == Default
@@ -52,7 +49,7 @@ fn acp_validates_fixture_execution_modes() {
     let builtin = AcpConfiguration::new(AcpAgents::builtin());
     assert!(builtin.supports_mode("kiro", Bot));
     for key in builtin.keys() {
-        for mode in [Default, Restricted, Yolo] {
+        for mode in [Default, Memory, Yolo] {
             assert!(builtin.supports_mode(&key, mode));
         }
     }

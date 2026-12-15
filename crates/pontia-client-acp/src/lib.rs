@@ -31,7 +31,7 @@ pub use agents::{AcpAgentDefinition, AcpAgents, AcpLaunch, InterjectionProtocol}
 pub use restrictions::AgentProfile;
 pub use spec::{ACP_MAX_CAPABILITIES, SPEC};
 pub use vendors::CompactionProtocol;
-pub use vendors::RestrictedExecution;
+pub use vendors::InternalExecution;
 
 #[cfg(test)]
 #[path = "../test-support/executable.rs"]

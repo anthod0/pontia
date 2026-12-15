@@ -193,7 +193,7 @@ async fn check_launch_context(private: bool) {
     };
     let mut request: CreateSessionRequest = serde_json::from_value(json!({
         "client_type": "generic", "workspace": directory,
-        "mode": if private { "bot" } else { "restricted" }
+        "mode": if private { "bot" } else { "memory" }
     }))
     .unwrap();
     assert_eq!(request.launch_mode, pontia_core::LaunchMode::Foreground);
@@ -374,7 +374,7 @@ async fn restart_allows_unrelated_writes_and_excludes_an_active_turn() {
 
 #[test]
 fn create_accepts_only_named_session_modes() {
-    for mode in ["default", "yolo", "restricted"] {
+    for mode in ["default", "yolo", "memory"] {
         let request: CreateSessionRequest =
             serde_json::from_value(json!({"client_type":"generic","mode":mode})).unwrap();
         assert_eq!(serde_json::to_value(request.mode).unwrap(), mode);
@@ -397,7 +397,7 @@ async fn unsupported_mode_is_rejected_before_creating_a_session() {
     let app = AgentControl::builder(pool.clone(), root.path().into())
         .clients(clients)
         .build();
-    for mode in ["yolo", "restricted"] {
+    for mode in ["yolo", "memory"] {
         let request = serde_json::from_value(
             json!({"client_type":"generic", "workspace":root.path(), "mode":mode}),
         )
@@ -420,7 +420,7 @@ async fn native_forks_inherit_the_source_mode_after_control_recovery() {
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&pool).await.unwrap();
     let app = AgentControl::builder(pool.clone(), root.path().into()).build();
-    let mode = json!("restricted");
+    let mode = json!("memory");
     for (session, payload) in [
         ("parent", json!({"mode":mode,"launch_mode":"background"})),
         ("legacy", json!({})),

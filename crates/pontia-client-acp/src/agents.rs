@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use crate::{CompactionProtocol, RestrictedExecution};
+use crate::{CompactionProtocol, InternalExecution};
 use pontia_core::client_capabilities::AgentClientCapabilities;
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +31,7 @@ pub struct AcpAgentDefinition {
     pub capabilities: AgentClientCapabilities,
     pub compaction: Option<CompactionProtocol>,
     pub interjection: Option<&'static InterjectionProtocol>,
-    pub restricted_execution: Option<&'static RestrictedExecution>,
+    pub internal_execution: Option<&'static InternalExecution>,
 }
 
 #[derive(Clone)]

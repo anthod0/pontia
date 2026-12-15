@@ -12,7 +12,7 @@ pub(crate) fn install(store: &ClientControlStore, directory: &Path) -> Result<()
     }
     store.require_managed_launch_directory(&root)?;
     let agent = render(&root)?;
-    super::restricted::SETTINGS.install(&root)?;
+    super::memory::SETTINGS.install(&root)?;
     install_launch_file(&root, ".kiro/agents/pontia-bot.json", agent.as_bytes())
 }
 

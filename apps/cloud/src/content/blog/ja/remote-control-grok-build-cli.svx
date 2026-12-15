@@ -76,7 +76,7 @@ pontia remote enable
 | プロトコル | ACP サーバー（`grok agent stdio`）、TUI、ローカル `grok dashboard` | CLI＋Claude Agent SDK（Pontia では `@pontia/claude-client`） | `codex app-server` JSON-RPC デーモン＋TUI |
 | ヘッドレス実行 | `grok -p`（[公式ドキュメント](https://docs.x.ai/build/cli/headless-scripting)） | `claude -p` | `codex exec` |
 | リポジトリ指示 | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` |
-| 権限とサンドボックス | ツール承認プロンプト（Pontia 側で `default` / `yolo` / `restricted` を切替） | ツール権限ルールと承認モード | OS レベルのサンドボックス（`workspace-write` など）＋承認ポリシー |
+| 権限とサンドボックス | ツール承認プロンプト（Pontia 側で `default` / `yolo` を切替） | ツール権限ルールと承認モード | OS レベルのサンドボックス（`workspace-write` など）＋承認ポリシー |
 | 公式リモート操作 | ローカル CLI 向けはなし | Claude Code Remote Control（Web・モバイル） | ChatGPT デスクトップ経由のモバイルリモート（Mac / Windows）＋Codex Cloud |
 | Pontia 統合方式 | `grok agent stdio` ネイティブ接続（[ガイド](/docs/agent-clients/grok)） | Claude Agent SDK ネイティブ接続（[ガイド](/docs/agent-clients/claude)） | `codex app-server` ネイティブ接続（[ガイド](/docs/agent-clients/codex)） |
 
@@ -88,7 +88,7 @@ Grok Build は公式バイナリに標準の ACP サーバーを内蔵し、Code
 
 Settings > Agent Profiles で役割ごとに Profile ID（例：`architect`、`coder`、`grok-reviewer`）、説明、Client、モデル、任意の reasoning effort、必要に応じた YOLO モード、ロールプロンプトを定義します。たとえば設計・実装を Claude Code や Codex に任せ、差分レビューやエッジケース確認を Grok Build の `grok-reviewer` に割り当てる運用ができます。
 
-次に、有効な任意の Client（Grok Build を含む）で常駐 [Bot](/docs/bots) を作成します（Bot 本体のセッション、メモリ検索、Dreaming は、読み取りとチェック用シェル実行を承認不要とする Pontia の `restricted` プロファイルで動作します）。Bot チャットで複数工程のタスクを依頼すると、Lead Bot は自身のセッション環境内部から `pontia bot helper create` を呼び出して専門の Helper を起動します（このコマンドは通常のシェルに手動で貼り付けて実行するものではありません）。
+次に、有効な任意の Client（Grok Build を含む）で常駐 [Bot](/docs/bots) を作成します（Bot には `pontia-bot`、メモリ検索と Dreaming には `pontia-memory` を使用します）。Bot チャットで複数工程のタスクを依頼すると、Lead Bot は自身のセッション環境内部から `pontia bot helper create` を呼び出して専門の Helper を起動します（このコマンドは通常のシェルに手動で貼り付けて実行するものではありません）。
 
 ```sh
 pontia bot helper create \
@@ -99,7 +99,7 @@ pontia bot helper create \
   --message "Inspect the diff against main and report any regressions."
 ```
 
-並列の Helper が同じリポジトリを編集する場合、各 Helper はアクティブな Workspace から専用の Git worktree とブランチを作成し、観測可能なネイティブセッションとして動作します。なお、External API 経由の通常セッションでも `mode` に `default`、`yolo`、`restricted` を指定できます（[Agent Clients](/docs/agent-clients#client-credentials-and-permissions)）。
+並列の Helper が同じリポジトリを編集する場合、各 Helper はアクティブな Workspace から専用の Git worktree とブランチを作成し、観測可能なネイティブセッションとして動作します。なお、External API 経由の通常セッションでも `mode` に `default`、`yolo` を指定できます（[Agent Clients](/docs/agent-clients#client-credentials-and-permissions)）。
 
 ## 一次資料・関連リンク
 

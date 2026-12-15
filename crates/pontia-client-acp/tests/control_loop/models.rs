@@ -622,11 +622,11 @@ async fn failed_probe_close_is_reported_and_the_process_is_reaped() {
     h.stop().await;
 }
 
-async fn restricted_request(h: &Harness, model: &str) -> Result<String> {
+async fn memory_request(h: &Harness, model: &str) -> Result<String> {
     let request: CreateSessionRequest = serde_json::from_value(json!({
         "client_type":"acp", "workspace":h.root.path(), "metadata":{"acp_agent_id":"second"},
         "model":model, "system_instructions":"Bound rules",
-        "mode":"restricted"
+        "mode":"memory"
     }))
     .unwrap();
     let outcome = h.app.session_commands().create_session(request).await?;
@@ -634,9 +634,9 @@ async fn restricted_request(h: &Harness, model: &str) -> Result<String> {
 }
 
 #[tokio::test]
-async fn restricted_session_merges_rules_and_retains_policy_on_resume() {
+async fn memory_session_merges_rules_and_retains_policy_on_resume() {
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
-    let session = restricted_request(&h, "deep").await.unwrap();
+    let session = memory_request(&h, "deep").await.unwrap();
     h.app
         .session_commands()
         .terminate_session(&session)
@@ -673,19 +673,19 @@ async fn restricted_session_merges_rules_and_retains_policy_on_resume() {
 }
 
 #[tokio::test]
-async fn externally_injected_models_are_allowed_in_restricted_sessions() {
+async fn externally_injected_models_are_allowed_in_memory_sessions() {
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
     std::fs::write(h.root.path().join("model.txt"), "third-party").unwrap();
-    restricted_request(&h, "third-party").await.unwrap();
+    memory_request(&h, "third-party").await.unwrap();
     assert_eq!(h.requests("session/new"), 1);
     h.stop().await;
 }
 
 #[tokio::test]
-async fn catalog_models_without_agent_types_are_allowed_in_restricted_sessions() {
+async fn catalog_models_without_agent_types_are_allowed_in_memory_sessions() {
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
     std::fs::write(h.root.path().join("model.txt"), "unclassified").unwrap();
-    restricted_request(&h, "unclassified").await.unwrap();
+    memory_request(&h, "unclassified").await.unwrap();
     assert_eq!(h.requests("session/new"), 1);
     h.stop().await;
 }
@@ -695,7 +695,7 @@ async fn catalog_models_with_incompatible_agent_types_fail_before_native_session
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
     std::fs::write(h.root.path().join("model-kind"), "grok-build-orchestrator").unwrap();
     assert!(matches!(
-        restricted_request(&h, "fast").await,
+        memory_request(&h, "fast").await,
         Err(Error::Unsupported(_))
     ));
     assert_eq!(h.requests("session/new"), 0);
@@ -706,7 +706,7 @@ async fn catalog_models_with_incompatible_agent_types_fail_before_native_session
 #[tokio::test]
 async fn changed_profile_blocks_resume_before_prompt() {
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
-    let session = restricted_request(&h, "fast").await.unwrap();
+    let session = memory_request(&h, "fast").await.unwrap();
     let wire = h.wire();
     let new = wire.iter().find(|v| v["method"] == "session/new").unwrap();
     assert_eq!(
@@ -733,7 +733,7 @@ async fn changed_profile_blocks_resume_before_prompt() {
 #[tokio::test]
 async fn model_type_is_checked_again_before_switching_on_resume() {
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
-    let session = restricted_request(&h, "deep").await.unwrap();
+    let session = memory_request(&h, "deep").await.unwrap();
     h.app
         .session_commands()
         .terminate_session(&session)
@@ -759,7 +759,7 @@ async fn effective_model_must_be_verified_even_when_requested_model_is_allowed()
     let h = Harness::new(&[("ACP_MODELS", "flat")]).await;
     std::fs::write(h.root.path().join("model.txt"), "deep").unwrap();
     h.release("strict-deep");
-    assert!(restricted_request(&h, "fast").await.is_err());
+    assert!(memory_request(&h, "fast").await.is_err());
     assert_eq!(h.requests("session/new"), 1);
     assert_eq!(h.requests("session/prompt"), 0);
     h.stop().await;

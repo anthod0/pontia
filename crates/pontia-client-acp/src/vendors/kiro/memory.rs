@@ -8,7 +8,7 @@ pub(super) const SETTINGS: LaunchFile = LaunchFile {
 pub(crate) const FILES: &[LaunchFile] = &[
     SETTINGS,
     LaunchFile {
-        path: ".kiro/agents/pontia-restricted.json",
-        contents: include_str!("restricted.json"),
+        path: ".kiro/agents/pontia-memory.json",
+        contents: include_str!("memory.json"),
     },
 ];

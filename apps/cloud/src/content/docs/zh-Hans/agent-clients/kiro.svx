@@ -64,7 +64,7 @@ Session 顶部会显示 Kiro 报告的实际模型和 reasoning effort。
 
 创建 Bot 时可以选择 Kiro。Bot Session 使用 `pontia-bot` Agent，无需审批即可读取文件和执行 shell 命令。文件工具 `fs_write` 和 `str_replace` 只能在 Bot 目录内创建和编辑文件。Kiro 会接收 Session 指令，并可按要求把文件作为 Dashboard 附件发送。
 
-记忆检索和 Dreaming 使用 `pontia-restricted` Agent，仅提供文件读取和 shell 命令执行工具。
+记忆检索和 Dreaming 使用 `pontia-memory` Agent，仅提供文件读取和 shell 命令执行工具。
 
 Bot 的通用 helper 会继承该 Bot 的 Kiro 模型和 reasoning effort。如需专用 helper，可创建一个选择 Kiro、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
 
@@ -79,6 +79,6 @@ Bot 的通用 helper 会继承该 Bot 的 Kiro 模型和 reasoning effort。如�
 }
 ```
 
-如果 helper 或 Workflow 节点需要使用 Kiro 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default`、`yolo` 或 `restricted`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
+如果 helper 或 Workflow 节点需要使用 Kiro 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
 
 如果未检测到 Kiro 或 Session 无法启动，请参阅[故障排查](/docs/troubleshooting)。

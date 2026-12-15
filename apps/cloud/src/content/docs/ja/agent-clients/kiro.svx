@@ -64,7 +64,7 @@ Session ヘッダーには、Kiro が報告した実際のモデルと reasoning
 
 Bot の作成時に Kiro を選択できます。Bot Session では Agent の `pontia-bot` を使い、承認なしでファイルの読み取りとシェルコマンドの実行ができます。ファイル操作ツール `fs_write` と `str_replace` でファイルを作成・編集できるのは Bot のディレクトリ内だけです。Kiro は Session の指示を受け取り、要求されたファイルを Dashboard の添付ファイルとして共有できます。
 
-メモリ検索と Dreaming では、ファイルの読み取りとシェルコマンドの実行のみを提供する Agent の `pontia-restricted` を使います。
+メモリ検索と Dreaming では、ファイルの読み取りとシェルコマンドの実行のみを提供する Agent の `pontia-memory` を使います。
 
 Bot の汎用 helper は、その Bot の Kiro モデルと reasoning effort を引き継ぎます。専門 helper には、Kiro、モデル、任意の reasoning effort、指示を指定した **Agent Profile** を作成します。Bot は `pontia bot helper create --profile-id ID` でその Profile を起動できます。
 
@@ -79,6 +79,6 @@ Workflow の JSON 定義で `execution_profile_id` を設定すると、同じ A
 }
 ```
 
-helper または Workflow ノードで Kiro の通常のツール、MCP サーバー、skill を承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo`、`restricted` を選択できます。
+helper または Workflow ノードで Kiro の通常のツール、MCP サーバー、skill を承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
 
 Kiro が検出されない場合や Session が起動しない場合は、[トラブルシューティング](/docs/troubleshooting)を参照してください。

@@ -120,13 +120,13 @@ impl Harness {
                         .interjection
                         .unwrap()
                 }),
-            restricted_execution: if kiro {
-                Some(&pontia_client_acp::RestrictedExecution::Kiro)
+            internal_execution: if kiro {
+                Some(&pontia_client_acp::InternalExecution::Kiro)
             } else {
                 flags
                     .iter()
                     .any(|(key, _)| *key == "ACP_ANTIGRAVITY")
-                    .then_some(&pontia_client_acp::RestrictedExecution::Antigravity)
+                    .then_some(&pontia_client_acp::InternalExecution::Antigravity)
             },
             new_session_instructions_meta_key: None,
             launch: AcpLaunch {
@@ -140,10 +140,7 @@ impl Harness {
         };
         let mut clients = ClientRegistry::default();
         let second = AcpAgentDefinition {
-            restricted_execution: AcpAgents::builtin()
-                .get("grok")
-                .unwrap()
-                .restricted_execution,
+            internal_execution: AcpAgents::builtin().get("grok").unwrap().internal_execution,
             new_session_instructions_meta_key: AcpAgents::builtin()
                 .get("grok")
                 .unwrap()

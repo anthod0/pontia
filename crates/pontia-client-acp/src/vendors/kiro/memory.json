@@ -1,6 +1,6 @@
 {
-  "name": "pontia-restricted",
-  "description": "Pontia restricted Session",
+  "name": "pontia-memory",
+  "description": "Pontia Memory Session",
   "tools": ["read_file", "execute_bash"],
   "excludedTools": ["load_resource", "@mcp-disclosure", "job_list", "job_cancel"],
   "resources": [],

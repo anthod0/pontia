@@ -2,32 +2,37 @@ use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
-#[tokio::test]
-async fn upgrade_maps_existing_launches_and_preserves_native_fork_inheritance() {
+async fn database_before(version: i64) -> sqlx::SqlitePool {
     let pool = connect_sqlite("sqlite::memory:").await.unwrap();
     let old = sqlx::migrate::Migrator {
         migrations: Cow::Owned(
             sqlx::migrate!("./migrations")
                 .iter()
-                .filter(|migration| migration.version < 68)
+                .filter(|migration| migration.version < version)
                 .cloned()
                 .collect(),
         ),
         ..sqlx::migrate::Migrator::DEFAULT
     };
     old.run(&pool).await.unwrap();
+    pool
+}
+
+#[tokio::test]
+async fn upgrade_maps_existing_launches_and_preserves_native_fork_inheritance() {
+    let pool = database_before(68).await;
     let cases = [
         (
             "old-bot",
             Some("bot"),
             json!({"execution_policy":{"disabled_tools":["spawn_agent"],"yolo":true}}),
-            Some("restricted"),
+            Some("memory"),
         ),
         (
             "reader",
             Some("bot"),
             json!({"execution_policy":{"tools":["read","shell","web"],"disable_skills":true,"yolo":true}}),
-            Some("restricted"),
+            Some("memory"),
         ),
         (
             "helper:workspace",
@@ -41,17 +46,12 @@ async fn upgrade_maps_existing_launches_and_preserves_native_fork_inheritance() 
             json!({"execution_policy":{"yolo":true}}),
             Some("yolo"),
         ),
-        (
-            "dreaming:legacy",
-            Some("bot"),
-            json!({}),
-            Some("restricted"),
-        ),
+        ("dreaming:legacy", Some("bot"), json!({}), Some("memory")),
         (
             "helper:legacy",
             Some("bot"),
             json!({"execution_policy":{"disabled_tools":["spawn_agent"],"yolo":true}}),
-            Some("restricted"),
+            Some("memory"),
         ),
         ("fork", None, json!({}), None),
     ];
@@ -71,5 +71,38 @@ async fn upgrade_maps_existing_launches_and_preserves_native_fork_inheritance() 
         let payload: Value = serde_json::from_str(&payload).unwrap();
         assert_eq!(payload.get("mode").and_then(Value::as_str), mode);
         assert!(payload.get("execution_policy").is_none());
+    }
+}
+
+#[tokio::test]
+async fn workflows_keep_only_public_modes() {
+    let pool = database_before(127).await;
+    for mode in [None, Some("default"), Some("yolo"), Some("restricted")] {
+        sqlx::query("INSERT INTO workflows(workflow_id,title,cwd,state,session_mode) VALUES (?, 'test', '/', 'idle', ?)")
+            .bind(mode.unwrap_or("unset")).bind(mode).execute(&pool).await.unwrap();
+    }
+    run_migrations(&pool).await.unwrap();
+    let modes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT session_mode FROM workflows ORDER BY workflow_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        modes,
+        [
+            Some("default".into()),
+            Some("default".into()),
+            None,
+            Some("yolo".into())
+        ]
+    );
+    for mode in ["bot", "memory"] {
+        assert!(
+            sqlx::query("UPDATE workflows SET session_mode = ?")
+                .bind(mode)
+                .execute(&pool)
+                .await
+                .is_err()
+        );
     }
 }

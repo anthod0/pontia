@@ -70,9 +70,7 @@ impl PiSession {
                     quote(root)
                 )
             }
-            pontia_core::SessionMode::Restricted => {
-                " --tools 'read,bash' --no-mcp --no-skills".into()
-            }
+            pontia_core::SessionMode::Memory => " --tools 'read,bash' --no-mcp --no-skills".into(),
             pontia_core::SessionMode::Default | pontia_core::SessionMode::Yolo => String::new(),
         };
         let mut session_args = match request.native_session_key {

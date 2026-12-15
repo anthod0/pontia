@@ -9,14 +9,14 @@ import {
   type SDKPartialAssistantMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { botOptions } from "./bot.js";
-import { restrictedOptions, restrictedTools } from "./restricted.js";
+import { memoryOptions, memoryTools } from "./memory.js";
 import { Compaction } from "./compaction.js";
 import { Input } from "./input.js";
 import { Interactions } from "./interactions.js";
 import { FactError, InputFacts, type Emit, type ResultDiagnostic } from "./facts.js";
 import { forkHistory, type HistoryForkResult } from "./fork.js";
 
-export type SessionMode = "default" | "yolo" | "restricted" | "bot";
+export type SessionMode = "default" | "yolo" | "memory" | "bot";
 
 export type QueryFactory = (args: Parameters<typeof query>[0]) => Pick<
   Query,
@@ -93,7 +93,7 @@ export class Host {
       native_session_id?: string;
       system_prompt?: string;
       mcp_servers?: Options["mcpServers"];
-    } & ({ mode: "restricted"; pontia_home: string } | { mode?: "default" | "yolo" | "bot" }),
+    } & ({ mode: "memory"; pontia_home: string } | { mode?: "default" | "yolo" | "bot" }),
     private readonly emit: Emit,
     private readonly createQuery: QueryFactory = sdkQuery,
   ) {
@@ -132,8 +132,8 @@ export class Host {
       message: { role: "user", content: text },
     });
     if (!this.execution) {
-      const restricted = this.options.mode === "restricted";
-      const bypass = restricted || this.options.mode === "yolo";
+      const memory = this.options.mode === "memory";
+      const bypass = memory || this.options.mode === "yolo";
       const options: Options = {
         cwd: this.options.cwd,
         ...(this.options.model ? { model: this.options.model } : {}),
@@ -157,10 +157,10 @@ export class Host {
         canUseTool: (tool, input, context) => {
           if (this.closed || this.closing || this.unavailable)
             return Promise.resolve({ behavior: "deny", message: "Tool approval is unavailable." });
-          if (restricted && !restrictedTools.includes(tool))
+          if (memory && !memoryTools.includes(tool))
             return Promise.resolve({
               behavior: "deny",
-              message: "Tool unavailable in restricted mode.",
+              message: "Tool unavailable in memory mode.",
             });
           if (bypass) return Promise.resolve({ behavior: "allow", updatedInput: input });
           return this.interactions.request(tool, input, context);
@@ -176,8 +176,8 @@ export class Host {
         },
       };
       try {
-        const launch: Options = restricted
-          ? restrictedOptions(this.options.pontia_home, this.options.cwd, this.options.session_id)
+        const launch: Options = memory
+          ? memoryOptions(this.options.pontia_home, this.options.cwd, this.options.session_id)
           : this.options.mode === "bot"
             ? botOptions(this.options.cwd, this.options.session_id)
             : {

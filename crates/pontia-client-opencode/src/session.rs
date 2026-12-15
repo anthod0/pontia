@@ -289,7 +289,7 @@ impl ClientSession for OpenCodeSession {
                 SessionMode::Yolo => {
                     body["permissions"] = json!([{"action":"*","resource":"*","effect":"allow"}]);
                 }
-                SessionMode::Restricted => {
+                SessionMode::Memory => {
                     body["permissions"] = json!([
                         {"action":"*","resource":"*","effect":"deny"},
                         {"action":"read","resource":"*","effect":"allow"},

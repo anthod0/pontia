@@ -193,7 +193,7 @@ async fn concurrent_first_resumes_share_one_environment_identity() {
 }
 
 #[tokio::test]
-async fn proxy_resume_keeps_the_bound_restricted_session_configuration() {
+async fn proxy_resume_keeps_the_bound_memory_session_configuration() {
     let f = Fixture::new().await;
     *f.configuration.lock().await = json!({"mcp_servers":{"workspace":{"command":"fixture"}}});
     let created = f
@@ -201,7 +201,7 @@ async fn proxy_resume_keeps_the_bound_restricted_session_configuration() {
         .session_commands()
         .create_session(
             serde_json::from_value(json!({
-                "client_type":"codex", "workspace":f.root.path(), "mode":"restricted"
+                "client_type":"codex", "workspace":f.root.path(), "mode":"memory"
             }))
             .unwrap(),
         )

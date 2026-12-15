@@ -25,7 +25,7 @@ impl Fixture {
         run_migrations(&pool).await.unwrap();
         let kiro = AcpAgents::builtin().get("kiro").unwrap().clone();
         let mut plain = kiro.clone();
-        plain.restricted_execution = None;
+        plain.internal_execution = None;
         let agents = AcpAgents::new([("kiro".into(), kiro), ("plain".into(), plain)]);
         let mut clients = ClientRegistry::default();
         let mut registration =

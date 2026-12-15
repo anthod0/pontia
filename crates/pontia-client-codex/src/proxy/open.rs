@@ -40,11 +40,11 @@ pub(super) async fn prepare(
                 .await?
             && matches!(
                 state.queries().session_mode(&binding.session_id).await?,
-                SessionMode::Restricted | SessionMode::Bot
+                SessionMode::Memory | SessionMode::Bot
             )
         {
             return Err(Error::StateConflict(
-                "Cannot resume a restricted Codex session as ephemeral".into(),
+                "Cannot resume an internal Codex session as ephemeral".into(),
             ));
         }
         return Ok(None);
@@ -99,9 +99,9 @@ pub(super) async fn prepare(
             .await?
             != runtime.target
     {
-        if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
+        if matches!(mode, SessionMode::Memory | SessionMode::Bot) {
             return Err(Error::StateConflict(
-                "Restricted Codex session belongs to another server".into(),
+                "Internal Codex session belongs to another server".into(),
             ));
         }
         return Ok(None);
@@ -114,7 +114,7 @@ pub(super) async fn prepare(
         .unwrap_or_else(|| pontia_core::ids::new_session_id().to_string());
     let connection = runtime.connection().await?;
     if let Some(binding) = binding
-        && matches!(mode, SessionMode::Restricted | SessionMode::Bot)
+        && matches!(mode, SessionMode::Memory | SessionMode::Bot)
     {
         if mode == SessionMode::Bot {
             state

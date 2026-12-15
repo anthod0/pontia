@@ -2,8 +2,8 @@ pub(crate) mod auth;
 mod bot;
 pub(super) mod compaction;
 mod install;
+mod memory;
 mod quota;
-mod restricted;
 mod settings;
 mod steering;
 mod tools;
@@ -11,7 +11,7 @@ mod tools;
 use crate::CompactionProtocol;
 use crate::relay::Observation;
 use crate::vendor::Workspace;
-use crate::{AcpAgentDefinition, AcpLaunch, RestrictedExecution, vendor::VendorHooks};
+use crate::{AcpAgentDefinition, AcpLaunch, InternalExecution, vendor::VendorHooks};
 use pontia_core::client_capabilities::AgentClientCapabilities;
 use pontia_core::{Error, Result};
 use serde::Deserialize;
@@ -46,7 +46,7 @@ fn definition() -> AcpAgentDefinition {
         },
         compaction: Some(CompactionProtocol::Kiro),
         interjection: None,
-        restricted_execution: Some(&RestrictedExecution::Kiro),
+        internal_execution: Some(&InternalExecution::Kiro),
     }
 }
 
@@ -143,14 +143,14 @@ fn usage(context: &Value, update: &Value) -> Option<Observation> {
 }
 
 pub(super) const WORKSPACE: Workspace = Workspace {
-    files: restricted::FILES,
+    files: memory::FILES,
     install_bot: Some(bot::install),
     meta: |mode| {
         use pontia_core::SessionMode;
         use serde_json::json;
         let value = match mode {
             SessionMode::Bot => json!({"modeId":"pontia-bot"}),
-            SessionMode::Restricted => json!({"modeId":"pontia-restricted"}),
+            SessionMode::Memory => json!({"modeId":"pontia-memory"}),
             SessionMode::Yolo => json!({"policyPreset":["allow-all"]}),
             SessionMode::Default => return Default::default(),
         };

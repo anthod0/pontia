@@ -60,11 +60,11 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     );
     assert_eq!(
         client.session_modes.lock().unwrap()[&reader],
-        pontia_core::SessionMode::Restricted
+        pontia_core::SessionMode::Memory
     );
     assert_eq!(
         control.queries().session_mode(&reader).await.unwrap(),
-        pontia_core::SessionMode::Restricted
+        pontia_core::SessionMode::Memory
     );
     assert!(
         !instructions(&control, &reader).await.contains(
@@ -431,7 +431,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
 }
 
 #[tokio::test]
-async fn retrieval_rejects_restricted_mode_while_a_custom_default_profile_still_runs() {
+async fn retrieval_rejects_memory_mode_while_a_custom_default_profile_still_runs() {
     let (root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
     control
@@ -440,7 +440,7 @@ async fn retrieval_rejects_restricted_mode_while_a_custom_default_profile_still_
         .await
         .unwrap();
     let helpers = HelperService::new(control.clone(), conversation);
-    *client.reject_restricted.lock().unwrap() = true;
+    *client.reject_memory.lock().unwrap() = true;
 
     let result = helpers
         .execute(HelperRequest {

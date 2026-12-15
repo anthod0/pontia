@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import time
 import tomllib
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -44,9 +45,17 @@ def main():
 
 def check_session(request):
     workspace = request("workspaces", {"root_id": "e2e"})["workspace"]
-    created = request("sessions", {
+    launch = {
         "client_type": "acp", "metadata": {"acp_agent_id": "grok"}, "workspace": workspace["canonical_path"],
-    })
+    }
+    for mode in ("bot", "memory"):
+        try:
+            request("sessions", {**launch, "mode": mode})
+        except urllib.error.HTTPError as error:
+            assert error.code == 400 and json.load(error)["error"]["code"] == "invalid_request"
+        else:
+            raise AssertionError(f"Public API accepted internal mode {mode}")
+    created = request("sessions", launch)
     session = "sessions/" + created["session"]["session_id"]
 
     def check_model():

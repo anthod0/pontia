@@ -9,7 +9,7 @@ mod settings;
 mod tests;
 mod tools;
 
-use crate::{AcpAgentDefinition, AcpLaunch, RestrictedExecution, vendor::VendorHooks};
+use crate::{AcpAgentDefinition, AcpLaunch, InternalExecution, vendor::VendorHooks};
 use crate::{AgentProfile, CompactionProtocol, InterjectionProtocol};
 use pontia_agent_control::{ClientControlStore, client_contract::install_launch_file};
 use pontia_core::{Error, Result};
@@ -50,7 +50,7 @@ fn definition() -> AcpAgentDefinition {
             display_text: "/content/_meta/displayText",
             prompt_index: "/_meta/promptIndex",
         }),
-        restricted_execution: Some(&RestrictedExecution::AgentProfile(&GROK_RESTRICTED)),
+        internal_execution: Some(&InternalExecution::AgentProfile(&GROK_MEMORY)),
     }
 }
 
@@ -195,10 +195,10 @@ async fn trust_directory(launch: &AcpLaunch, directory: &Path) -> Result<()> {
     Ok(())
 }
 
-const GROK_RESTRICTED: AgentProfile = AgentProfile {
+const GROK_MEMORY: AgentProfile = AgentProfile {
     profile_key: "agentProfile",
-    profile_name: ("name", "pontia-restricted"),
-    profile_description: ("description", "Pontia restricted Session"),
+    profile_name: ("name", "pontia-memory"),
+    profile_description: ("description", "Pontia Memory Session"),
     disabled_env_flags: &[
         "GROK_CLAUDE_MCPS_ENABLED",
         "GROK_CURSOR_MCPS_ENABLED",
@@ -226,5 +226,5 @@ const GROK_BOT: AgentProfile = AgentProfile {
     profile_name: ("name", "pontia-bot"),
     profile_description: ("description", "Pontia Bot Session"),
     allowed_tools: &["read_file", "run_terminal_cmd", "search_replace"],
-    ..GROK_RESTRICTED
+    ..GROK_MEMORY
 };

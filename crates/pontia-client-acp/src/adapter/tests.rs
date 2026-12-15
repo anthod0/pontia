@@ -121,7 +121,7 @@ async fn plain_acp_has_no_native_management_operations() {
         capabilities: crate::ACP_MAX_CAPABILITIES,
         compaction: None,
         interjection: None,
-        restricted_execution: None,
+        internal_execution: None,
     };
     let key = "plain";
     let entry = super::register(AcpAgents::new([(key.into(), agent)]), None);

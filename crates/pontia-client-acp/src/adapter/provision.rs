@@ -123,7 +123,7 @@ pub(super) fn provision<'a>(
         {
             install(&store, &cwd)?;
         }
-        if request.mode == pontia_core::SessionMode::Restricted {
+        if request.mode == pontia_core::SessionMode::Memory {
             let files = workspace.files;
             if !files.is_empty() {
                 store.require_managed_launch_directory(&cwd)?;
@@ -158,9 +158,9 @@ pub(super) fn provision<'a>(
             }
         };
         config.env.extend(request.environment);
-        if request.mode == pontia_core::SessionMode::Restricted
-            && let Some(crate::RestrictedExecution::AgentProfile(profile)) =
-                definition.restricted_execution
+        if request.mode == pontia_core::SessionMode::Memory
+            && let Some(crate::InternalExecution::AgentProfile(profile)) =
+                definition.internal_execution
         {
             profile.configure_launch(&mut config);
         }

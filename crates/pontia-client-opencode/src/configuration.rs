@@ -22,7 +22,7 @@ macro_rules! configuration {
                 matches!(
                     mode,
                     pontia_core::SessionMode::Default
-                        | pontia_core::SessionMode::Restricted
+                        | pontia_core::SessionMode::Memory
                         | pontia_core::SessionMode::Yolo
                         | pontia_core::SessionMode::Bot
                 )

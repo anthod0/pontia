@@ -8,7 +8,7 @@ mod steering;
 mod tools;
 
 use crate::vendor::Workspace;
-use crate::{AcpAgentDefinition, AcpLaunch, RestrictedExecution, vendor::VendorHooks};
+use crate::{AcpAgentDefinition, AcpLaunch, InternalExecution, vendor::VendorHooks};
 use agent_client_protocol::v1::schema::Meta;
 use pontia_agent_control::{
     ClientControlStore,
@@ -47,7 +47,7 @@ fn definition() -> AcpAgentDefinition {
         },
         compaction: None,
         interjection: None,
-        restricted_execution: Some(&RestrictedExecution::Antigravity),
+        internal_execution: Some(&InternalExecution::Antigravity),
     }
 }
 
@@ -82,10 +82,10 @@ pub(super) const WORKSPACE: Workspace = Workspace {
     ..Workspace::EMPTY
 };
 const FILES: &[LaunchFile] = &[LaunchFile {
-    path: ".agents/agents/pontia-restricted.md",
+    path: ".agents/agents/pontia-memory.md",
     contents: "---
-name: pontia-restricted
-description: Pontia restricted Session
+name: pontia-memory
+description: Pontia Memory Session
 tools: [read_file, run_command]
 inheritMcp: false
 inheritCustomizations: false
@@ -106,7 +106,7 @@ fn configure_launch(
         store.require_managed_launch_directory(cwd)?;
         install_bot_files(cwd)?;
     }
-    if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
+    if matches!(mode, SessionMode::Memory | SessionMode::Bot) {
         let data = home.join("clients/antigravity");
         fs::create_dir_all(&data)?;
         if let Some(user_home) = std::env::home_dir() {
@@ -119,11 +119,11 @@ fn configure_launch(
             if mode == SessionMode::Bot {
                 "pontia-bot"
             } else {
-                "pontia-restricted"
+                "pontia-memory"
             }
             .into(),
         ]);
-        if mode == SessionMode::Restricted {
+        if mode == SessionMode::Memory {
             launch
                 .args
                 .push("--include-default-customizations=false".into());
@@ -180,7 +180,7 @@ fn link_default_token(data: &Path, user_home: &Path) -> io::Result<()> {
 
     fs::create_dir_all(token.parent().unwrap())?;
     // agy 1.5.15 refreshes this file in place, preserving the link. Concurrent
-    // refreshes by the TUI and restricted sessions have no cross-process lock.
+    // refreshes by the TUI and internal sessions have no cross-process lock.
     match symlink(source, token) {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         result => result,
@@ -214,18 +214,18 @@ mod tests {
         let source = cli.join("antigravity-oauth-token");
         fs::write(&source, "token").unwrap();
         fs::write(cli.join("settings.json"), "{}").unwrap();
-        let data = root.path().join("restricted");
+        let data = root.path().join("memory");
 
         link_default_token(&data, root.path()).unwrap();
 
-        let restricted_cli = data.join("antigravity-cli");
+        let memory_cli = data.join("antigravity-cli");
         assert!(!data.is_symlink());
-        assert!(!restricted_cli.is_symlink());
+        assert!(!memory_cli.is_symlink());
         assert_eq!(
-            fs::read_link(restricted_cli.join("antigravity-oauth-token")).unwrap(),
+            fs::read_link(memory_cli.join("antigravity-oauth-token")).unwrap(),
             source
         );
-        assert!(!restricted_cli.join("settings.json").exists());
+        assert!(!memory_cli.join("settings.json").exists());
     }
 
     #[test]
@@ -239,9 +239,9 @@ mod tests {
 
         for (directory, linked) in [("independent", false), ("linked", true)] {
             let data = root.path().join(directory);
-            let restricted_cli = data.join("antigravity-cli");
-            fs::create_dir_all(&restricted_cli).unwrap();
-            let token = restricted_cli.join("antigravity-oauth-token");
+            let memory_cli = data.join("antigravity-cli");
+            fs::create_dir_all(&memory_cli).unwrap();
+            let token = memory_cli.join("antigravity-oauth-token");
             if linked {
                 symlink(&other, &token).unwrap();
             } else {
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn skips_a_missing_or_non_file_default_token() {
         let root = tempfile::tempdir().unwrap();
-        let data = root.path().join("restricted");
+        let data = root.path().join("memory");
         let token = data.join("antigravity-cli/antigravity-oauth-token");
 
         link_default_token(&data, root.path()).unwrap();

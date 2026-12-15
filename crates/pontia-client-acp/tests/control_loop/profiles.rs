@@ -302,12 +302,12 @@ async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
     let session = create(
         &h,
         json!({
-            "metadata":{"acp_agent_id":"antigravity"}, "mode":"restricted", "workspace":cwd
+            "metadata":{"acp_agent_id":"antigravity"}, "mode":"memory", "workspace":cwd
         }),
     )
     .await
     .unwrap();
-    let agent = cwd.join(".agents/agents/pontia-restricted.md");
+    let agent = cwd.join(".agents/agents/pontia-memory.md");
     let original = std::fs::read_to_string(&agent).unwrap();
     assert!(original.contains("tools: [read_file, run_command]"));
     std::fs::write(&agent, "old definition").unwrap();
@@ -327,7 +327,7 @@ async fn antigravity_prepares_its_workspace_agent_again_on_process_recovery() {
                 json!("--gemini-dir"),
                 json!(h.root.path().join("clients/antigravity")),
                 json!("--agent"),
-                json!("pontia-restricted"),
+                json!("pontia-memory"),
                 json!("--include-default-customizations=false"),
                 json!("--dangerously-skip-permissions")
             ]
@@ -512,12 +512,12 @@ async fn kiro_selects_its_workspace_agent_on_creation_and_recovery() {
     let session = create(
         &h,
         json!({
-            "metadata":{"acp_agent_id":"kiro"}, "mode":"restricted", "workspace":cwd
+            "metadata":{"acp_agent_id":"kiro"}, "mode":"memory", "workspace":cwd
         }),
     )
     .await
     .unwrap();
-    let agent = cwd.join(".kiro/agents/pontia-restricted.json");
+    let agent = cwd.join(".kiro/agents/pontia-memory.json");
     std::fs::write(&agent, "old agent").unwrap();
     let settings = cwd.join(".kiro/settings/cli.json");
     std::fs::write(&settings, "{}").unwrap();
@@ -536,10 +536,7 @@ async fn kiro_selects_its_workspace_agent_on_creation_and_recovery() {
             frame["method"].as_str(),
             Some("session/new" | "session/load")
         ) {
-            assert_eq!(
-                frame["params"]["_meta"]["kiro"]["modeId"],
-                "pontia-restricted"
-            );
+            assert_eq!(frame["params"]["_meta"]["kiro"]["modeId"], "pontia-memory");
         }
     }
     h.stop().await;

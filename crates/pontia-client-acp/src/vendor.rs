@@ -101,7 +101,7 @@ impl Workspace {
 
 impl crate::agents::RegisteredAgent {
     pub fn workspace(&self) -> &'static Workspace {
-        self.restricted_execution
+        self.internal_execution
             .map_or(&Workspace::EMPTY, |r| r.workspace())
     }
 }

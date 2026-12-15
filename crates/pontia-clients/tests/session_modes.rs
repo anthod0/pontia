@@ -1,7 +1,7 @@
 use pontia_agent_control::SessionMode;
 
 #[test]
-fn all_builtin_clients_support_bot_and_restricted_modes() {
+fn all_builtin_clients_support_bot_and_memory_modes() {
     let registry = pontia_clients::registration();
     for (client, key) in [
         ("pi", "default"),
@@ -23,7 +23,7 @@ fn all_builtin_clients_support_bot_and_restricted_modes() {
             "{client}/{key}"
         );
         assert!(
-            config.supports_mode(key, SessionMode::Restricted),
+            config.supports_mode(key, SessionMode::Memory),
             "{client}/{key}"
         );
     }

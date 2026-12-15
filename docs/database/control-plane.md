@@ -247,7 +247,7 @@ CREATE TABLE agent_clients (
     PRIMARY KEY (client_type, client_key)
 );
 
--- session.created payloads store the Session mode as default, yolo, restricted, or bot.
+-- session.created payloads store the Session mode as default, yolo, memory, or bot.
 CREATE TABLE events (
   event_id TEXT PRIMARY KEY NOT NULL,
   session_id TEXT NOT NULL,
@@ -486,8 +486,8 @@ CREATE TABLE workflows (
     initiator_session_id TEXT,
     origin_application_id TEXT,
     origin_ref TEXT CHECK ((origin_application_id IS NULL) = (origin_ref IS NULL)),
-    session_mode TEXT CHECK (session_mode IS NULL OR session_mode IN ('default', 'yolo', 'restricted')),
-    failure TEXT
+    failure TEXT,
+    session_mode TEXT CHECK (session_mode IS NULL OR session_mode IN ('default', 'yolo'))
 );
 
 CREATE UNIQUE INDEX workflows_origin ON workflows(origin_application_id, origin_ref)

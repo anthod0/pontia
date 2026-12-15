@@ -1340,7 +1340,7 @@ async fn legacy_bot_resumes_in_its_recorded_mode_and_reloads_in_bot_mode() {
         .await
         .unwrap();
     // Model the creation event persisted by a pre-guardrails Bot.
-    sqlx::query("UPDATE events SET payload=json_set(payload, '$.mode', 'restricted') WHERE session_id=? AND event_type='session.created'")
+    sqlx::query("UPDATE events SET payload=json_set(payload, '$.mode', 'memory') WHERE session_id=? AND event_type='session.created'")
         .bind(&old)
         .execute(&pool)
         .await
@@ -1352,7 +1352,7 @@ async fn legacy_bot_resumes_in_its_recorded_mode_and_reloads_in_bot_mode() {
         .unwrap();
     assert_eq!(
         client.session_modes.lock().unwrap()[&old],
-        pontia_core::SessionMode::Restricted
+        pontia_core::SessionMode::Memory
     );
     conversation.reload(&id).await.unwrap();
     conversation.send(&id, "continue").await.unwrap();

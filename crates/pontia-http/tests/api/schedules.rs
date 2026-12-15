@@ -130,16 +130,16 @@ async fn lifecycle(base: &str) {
         reply.get("data").cloned().unwrap_or(reply)
     };
     let ok = StatusCode::OK;
-    let id = call(
-        "POST",
-        BASE,
-        json!({
-            "cron_expr": "* * * * *", "profile_id": "worker", "workspace_id": workspace,
-            "prompt": "original", "delivery_target_kind": "session", "delivery_target_id": "parent"
-        }),
-        ok,
-    )
-    .await;
+    let create = json!({
+        "cron_expr": "* * * * *", "profile_id": "worker", "workspace_id": workspace,
+        "prompt": "original", "delivery_target_kind": "session", "delivery_target_id": "parent"
+    });
+    for mode in ["bot", "memory"] {
+        let mut invalid = create.clone();
+        invalid["mode"] = json!(mode);
+        call("POST", BASE, invalid, StatusCode::BAD_REQUEST).await;
+    }
+    let id = call("POST", BASE, create, ok).await;
     let path = format!("/{}", id.as_str().unwrap());
     assert_eq!(call("GET", "", Value::Null, ok).await[0]["schedule_id"], id);
     if base == DASHBOARD {

@@ -136,7 +136,7 @@ test("bootstrap accepts the session modes and rejects unknown modes", () => {
     pontia_home: "/unused",
     cwd: "/unused",
   };
-  for (const mode of ["default", "yolo", "restricted", "bot"]) {
+  for (const mode of ["default", "yolo", "memory", "bot"]) {
     assert.equal(bootstrap({ ...config, launch: { cwd: "/unused", mode } }).mode, mode);
   }
   assert.throws(() => bootstrap(config));

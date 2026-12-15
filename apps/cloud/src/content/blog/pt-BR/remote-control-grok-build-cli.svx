@@ -76,7 +76,7 @@ No dia a dia, as diferenças práticas estão no protocolo, na interface para sc
 | Protocolo | Servidor ACP (`grok agent stdio`), TUI, `grok dashboard` local | CLI + Claude Agent SDK (`@pontia/claude-client` no Pontia) | Daemon JSON-RPC `codex app-server` + TUI |
 | Scripts headless | `grok -p` ([docs](https://docs.x.ai/build/cli/headless-scripting)) | `claude -p` | `codex exec` |
 | Instruções do repo | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` |
-| Permissões e sandbox | Prompts de aprovação de ferramentas; Pontia expõe `default`, `yolo`, `restricted` | Regras de permissão e modos de aprovação | Sandbox no nível do SO (`workspace-write`, etc.) + política de aprovação |
+| Permissões e sandbox | Prompts de aprovação de ferramentas; Pontia expõe `default`, `yolo` | Regras de permissão e modos de aprovação | Sandbox no nível do SO (`workspace-write`, etc.) + política de aprovação |
 | Controle remoto oficial | Nenhum para sessões locais de CLI | Claude Code Remote Control (web e mobile) | Remoto móvel via app desktop do ChatGPT (Mac/Windows) + Codex Cloud |
 | Integração no Pontia | Nativa via `grok agent stdio` ([guia](/docs/agent-clients/grok)) | Nativa via Claude Agent SDK ([guia](/docs/agent-clients/claude)) | Nativa via `codex app-server` ([guia](/docs/agent-clients/codex)) |
 
@@ -88,7 +88,7 @@ Você não precisa prender um repositório a uma única CLI. Se tem cotas em mai
 
 Em Configurações > Agent Profiles, crie um Profile por especialidade com um ID (por exemplo, `architect`, `coder` ou `grok-reviewer`), uma descrição curta, o Client, o modelo, o esforço de raciocínio opcional, modo YOLO quando fizer sentido e um prompt de papel. Você pode, por exemplo, deixar planejamento e implementação com Claude Code ou Codex, e rodar o `grok-reviewer` no Grok Build para revisar diffs e checar casos de borda.
 
-Em seguida, crie um [Bot](/docs/bots) de longo prazo apoiado em qualquer Client habilitado, inclusive o Grok Build (sessões do Bot, recuperação de memória e Dreaming rodam no perfil `restricted` do Pontia, com leituras e checagens de shell sem pedir aprovação). Ao atribuir uma tarefa composta no chat do Bot, o Lead Bot chama `pontia bot helper create` internamente no próprio ambiente de sessão — esse comando não é feito para ser colado em um shell comum:
+Em seguida, crie um [Bot](/docs/bots) de longo prazo apoiado em qualquer Client habilitado, inclusive o Grok Build (sessões do Bot usam `pontia-bot`, enquanto a recuperação de memória e o Dreaming usam `pontia-memory`). Ao atribuir uma tarefa composta no chat do Bot, o Lead Bot chama `pontia bot helper create` internamente no próprio ambiente de sessão — esse comando não é feito para ser colado em um shell comum:
 
 ```sh
 pontia bot helper create \
@@ -99,7 +99,7 @@ pontia bot helper create \
   --message "Inspect the diff against main and report any regressions."
 ```
 
-Quando Helpers paralelos editam o mesmo repositório, cada um cria seu próprio worktree Git e branch a partir da Workspace ativa, mantendo-se como uma sessão nativa inspecionável. Pela External API, sessões comuns também aceitam `mode` como `default`, `yolo` ou `restricted` ([Agent Clients](/docs/agent-clients#client-credentials-and-permissions)).
+Quando Helpers paralelos editam o mesmo repositório, cada um cria seu próprio worktree Git e branch a partir da Workspace ativa, mantendo-se como uma sessão nativa inspecionável. Pela External API, sessões comuns também aceitam `mode` como `default` ou `yolo` ([Agent Clients](/docs/agent-clients#client-credentials-and-permissions)).
 
 ## Fontes primárias e leitura complementar
 

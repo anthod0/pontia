@@ -151,7 +151,7 @@ test(
                       ? [
                           {
                             type: "tool_use",
-                            id: `restricted-env-${requests.length}`,
+                            id: `memory-env-${requests.length}`,
                             name: "Bash",
                             input: {
                               command:
@@ -160,7 +160,7 @@ test(
                           },
                           {
                             type: "tool_use",
-                            id: `restricted-read-${requests.length}`,
+                            id: `memory-read-${requests.length}`,
                             name: "Read",
                             input: { file_path: join(cwd, "input.txt") },
                           },
@@ -511,14 +511,14 @@ test(
       assert.ok(mcpStarts.split("external").length >= 3);
       assert.ok(!JSON.stringify(events).includes("sdk-private-marker"));
       assert.ok(mcpStarts.includes("start"));
-      const restricted = create(undefined, "restricted");
-      await finish(restricted, randomUUID(), "Denied tool under YOLO");
-      const restrictedNative = restricted.status().native_session_id!;
-      await restricted.close();
-      const resumedRestricted = create(restrictedNative, "restricted");
-      await finish(resumedRestricted, randomUUID(), "Denied tool after resume under YOLO");
+      const memory = create(undefined, "memory");
+      await finish(memory, randomUUID(), "Denied tool under YOLO");
+      const memoryNative = memory.status().native_session_id!;
+      await memory.close();
+      const resumedMemory = create(memoryNative, "memory");
+      await finish(resumedMemory, randomUUID(), "Denied tool after resume under YOLO");
       assert.equal(await readFile(mcpMarker, "utf8"), mcpStarts);
-      for (const call of ["restricted-env-11", "restricted-env-13"]) {
+      for (const call of ["memory-env-11", "memory-env-13"]) {
         const event = events.find(
           (event) => event.kind === "tool_result" && event.call_id === call,
         );
@@ -531,7 +531,7 @@ test(
         const names = requests[index]!.tools.map((tool) => tool.name);
         assert.deepEqual(names.sort(), ["Bash", "Read"]);
         const read = events.find(
-          (e) => e.kind === "tool_result" && e.call_id === `restricted-read-${index + 1}`,
+          (e) => e.kind === "tool_result" && e.call_id === `memory-read-${index + 1}`,
         );
         assert.ok(read?.kind === "tool_result" && !read.failed);
         assert.match(JSON.stringify(read.content), /isolated tool result marker/);

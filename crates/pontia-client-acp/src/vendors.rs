@@ -54,13 +54,13 @@ pub(crate) fn model_probe(
 }
 
 #[derive(Debug)]
-pub enum RestrictedExecution {
+pub enum InternalExecution {
     Antigravity,
     Kiro,
     AgentProfile(&'static AgentProfile),
 }
 
-impl RestrictedExecution {
+impl InternalExecution {
     pub(crate) fn workspace(&self) -> &'static crate::vendor::Workspace {
         match self {
             Self::Antigravity => &antigravity::WORKSPACE,

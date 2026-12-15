@@ -58,7 +58,7 @@ struct Client {
     >,
     environments: Mutex<HashMap<String, BTreeMap<String, String>>>,
     reject_bot_mode: Mutex<bool>,
-    reject_restricted: Mutex<bool>,
+    reject_memory: Mutex<bool>,
     launch_directories: Mutex<std::collections::HashMap<String, String>>,
     fail_next_launch: Mutex<bool>,
     launch_modes: Mutex<std::collections::HashMap<String, LaunchMode>>,
@@ -84,8 +84,7 @@ impl ClientConfiguration for Client {
                 !*self.reject_bot_mode.lock().unwrap()
             }
             "default" => {
-                mode == pontia_core::SessionMode::Default
-                    || !*self.reject_restricted.lock().unwrap()
+                mode == pontia_core::SessionMode::Default || !*self.reject_memory.lock().unwrap()
             }
             "default-only" => mode == pontia_core::SessionMode::Default,
             _ => false,
@@ -747,10 +746,10 @@ async fn unsupported_input_keeps_the_current_bot_session() {
 }
 
 #[tokio::test]
-async fn restricted_support_alone_cannot_start_a_bot_session() {
+async fn memory_support_alone_cannot_start_a_bot_session() {
     let (_root, _pool, client, _control, service) = fixture().await;
     *client.reject_bot_mode.lock().unwrap() = true;
-    assert!(client.supports_mode("default", pontia_core::SessionMode::Restricted));
+    assert!(client.supports_mode("default", pontia_core::SessionMode::Memory));
     assert!(!service.supports_bot_client("generic", "default"));
     let bot = service
         .records()

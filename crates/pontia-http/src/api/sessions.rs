@@ -31,9 +31,12 @@ pub async fn create_session(
     headers: HeaderMap,
     Json(request): Json<CreateSessionRequest>,
 ) -> Result<Response, ApiError> {
-    if request.mode == pontia_core::SessionMode::Bot {
+    if !matches!(
+        request.mode,
+        pontia_core::SessionMode::Default | pontia_core::SessionMode::Yolo
+    ) {
         return Err(ApiError::invalid_request(
-            "Session mode 'bot' is reserved for Bot-managed Sessions",
+            "Session mode must be 'default' or 'yolo'",
         ));
     }
     let service = state.control().session_commands();

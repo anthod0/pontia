@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 pub(crate) fn approval_policy(mode: SessionMode) -> Option<&'static str> {
     Some(match mode {
         SessionMode::Bot => "untrusted",
-        SessionMode::Restricted | SessionMode::Yolo => "never",
+        SessionMode::Memory | SessionMode::Yolo => "never",
         SessionMode::Default => return None,
     })
 }

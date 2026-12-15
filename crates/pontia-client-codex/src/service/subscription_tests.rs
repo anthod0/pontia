@@ -536,8 +536,8 @@ async fn running_sessions_apply_only_native_confirmed_reasoning_effort() {
 }
 
 #[tokio::test]
-async fn restricted_session_disables_native_agents_and_all_configured_mcp_servers() {
-    let fixture = Fixture::create(None, "restricted", None).await;
+async fn memory_session_disables_native_agents_and_all_configured_mcp_servers() {
+    let fixture = Fixture::create(None, "memory", None).await;
     *fixture.configuration.lock().await = json!({"mcp_servers":{
         "alpha":{"command":"alpha"},
         "team.beta":{"url":"https://example.test/mcp"}
@@ -578,9 +578,9 @@ async fn restricted_session_disables_native_agents_and_all_configured_mcp_server
 }
 
 #[tokio::test]
-async fn restricted_session_fails_before_start_if_mcp_servers_cannot_be_enumerated() {
+async fn memory_session_fails_before_start_if_mcp_servers_cannot_be_enumerated() {
     for configuration in [None, Some(json!({})), Some(json!({"mcp_servers":[]}))] {
-        let fixture = Fixture::create(None, "restricted", None).await;
+        let fixture = Fixture::create(None, "memory", None).await;
         if let Some(configuration) = configuration {
             *fixture.configuration.lock().await = configuration;
         } else {
@@ -686,15 +686,11 @@ async fn yolo_is_scoped_to_the_session_and_preserved_on_resume() {
 }
 
 #[tokio::test]
-async fn discovered_skills_are_disabled_only_for_the_restricted_session_across_resume() {
+async fn discovered_skills_are_disabled_only_for_the_memory_session_across_resume() {
     for disable_skills in [false, true] {
         let fixture = Fixture::create(
             None,
-            if disable_skills {
-                "restricted"
-            } else {
-                "default"
-            },
+            if disable_skills { "memory" } else { "default" },
             None,
         )
         .await;

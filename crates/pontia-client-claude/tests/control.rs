@@ -1980,7 +1980,7 @@ async fn unsupported_result_persists_turn_failure() {
 async fn standalone_session_instructions_are_fixed_before_input_and_survive_resume() {
     let h = Harness::new().await;
     let request =
-        serde_json::from_value(json!({"client_type":"claude-agent","workspace":h.root.path(),"system_instructions":"caller-marker","include_standalone_session_instructions":true,"mode":"restricted"}))
+        serde_json::from_value(json!({"client_type":"claude-agent","workspace":h.root.path(),"system_instructions":"caller-marker","include_standalone_session_instructions":true,"mode":"memory"}))
             .unwrap();
     let created = h
         .app
@@ -2023,7 +2023,7 @@ async fn standalone_session_instructions_are_fixed_before_input_and_survive_resu
         .filter(|frame| frame["method"] == "spawn")
         .map(|frame| frame["mode"].clone())
         .collect();
-    assert_eq!(modes, vec![json!("restricted"); 2]);
+    assert_eq!(modes, vec![json!("memory"); 2]);
     h.stop().await;
 }
 

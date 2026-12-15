@@ -41,7 +41,7 @@ export function bootstrap(value: unknown): Bootstrap {
   if (
     launch.mode !== "default" &&
     launch.mode !== "yolo" &&
-    launch.mode !== "restricted" &&
+    launch.mode !== "memory" &&
     launch.mode !== "bot"
   )
     throw new ControlError("rejected", "invalid_session_mode");

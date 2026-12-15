@@ -3,9 +3,9 @@ import { realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 
-export const restrictedTools = ["Read", "Bash"];
+export const memoryTools = ["Read", "Bash"];
 
-export function restrictedOptions(home: string, cwd: string, sessionId: string): Options {
+export function memoryOptions(home: string, cwd: string, sessionId: string): Options {
   const settings = {
     disableAllHooks: true,
     permissions: {
@@ -19,7 +19,6 @@ export function restrictedOptions(home: string, cwd: string, sessionId: string):
 
   const root = realpathSync(home);
   const workspace = realpathSync(cwd);
-  // Explicitly restricted standalone Sessions can run in a user Workspace.
   const directory = dirname(workspace) === join(root, "bot") ? workspace : join(root, "state");
   // Retrieval and Dreaming share a directory, but their tool environments are per Session.
   const path = join(directory, `.pontia-claude-${encodeURIComponent(sessionId)}.json`);
@@ -33,7 +32,7 @@ export function restrictedOptions(home: string, cwd: string, sessionId: string):
 
   return {
     settings: path,
-    tools: restrictedTools,
+    tools: memoryTools,
     settingSources: [],
     // Managed settings can ignore file-based deny rules or override defaultMode.
     disallowedTools: settings.permissions.deny,

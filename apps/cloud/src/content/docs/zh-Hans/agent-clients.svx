@@ -74,9 +74,8 @@ Pi 使用设备上配置的凭据。Claude Code 和 Antigravity 也可从 Dashbo
 | --- | --- |
 | `default` | 使用 Client 的常规设置，与从 Dashboard 新建 Session 时一致 |
 | `yolo` | 让 Pi、Claude Code、Codex、OpenCode、Grok Build、Antigravity 或 Kiro 无需审批即可使用工具 |
-| `restricted` | 使用 Client 内置的无人值守工具策略，记忆检索和 Dreaming 也使用此模式 |
 
-Pontia 会自动为 Bot Session 启用独立的 Bot 模式。
+Pontia 会自动为 Bot Session 使用内部模式 `bot`，为记忆检索和 Dreaming 使用内部模式 `memory`。
 
 Dashboard 会显示所选 Client 当前提供的控制功能，包括中断、历史分支和排队投递。Pontia Session 会保留其客户端原生对话身份，因此重新打开该原生对话会继续同一 Session。
 

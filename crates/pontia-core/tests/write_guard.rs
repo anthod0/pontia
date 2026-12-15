@@ -65,12 +65,7 @@ fn shared_write_guard_cases() {
 #[test]
 fn bot_mode_requires_approval_policy() {
     use pontia_core::SessionMode::*;
-    for (mode, bypasses) in [
-        (Default, false),
-        (Bot, false),
-        (Yolo, true),
-        (Restricted, true),
-    ] {
+    for (mode, bypasses) in [(Default, false), (Bot, false), (Yolo, true), (Memory, true)] {
         assert_eq!(mode.bypasses_approvals(), bypasses);
     }
 }

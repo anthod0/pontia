@@ -213,7 +213,7 @@ async fn acp_tools_use_existing_http_snapshot_updates_reconnect_and_closed_event
             capabilities: ACP_MAX_CAPABILITIES,
             compaction: None,
             interjection: None,
-            restricted_execution: None,
+            internal_execution: None,
             new_session_instructions_meta_key: None,
             launch: AcpLaunch {
                 command: "python3".into(),
@@ -333,7 +333,7 @@ async fn fixture_agent_selection_flows_through_http_creation_input_permission_ca
         capabilities: ACP_MAX_CAPABILITIES,
         compaction: None,
         interjection: None,
-        restricted_execution: None,
+        internal_execution: None,
         new_session_instructions_meta_key: None,
         launch: AcpLaunch {
             command: "python3".into(),

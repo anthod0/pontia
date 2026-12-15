@@ -34,7 +34,7 @@ impl CodexService {
         cwd: &str,
         mode: SessionMode,
     ) -> Result<Value> {
-        let restrict_tools = matches!(mode, SessionMode::Restricted | SessionMode::Bot);
+        let restrict_tools = matches!(mode, SessionMode::Memory | SessionMode::Bot);
         let response = match connection
             .call(
                 "config/read",
@@ -44,7 +44,7 @@ impl CodexService {
         {
             Err(error) if restrict_tools => {
                 return Err(Error::StateConflict(format!(
-                    "Cannot enumerate Codex MCP servers for the restricted session: {error}"
+                    "Cannot enumerate Codex MCP servers for the internal session: {error}"
                 )));
             }
             result => result?,

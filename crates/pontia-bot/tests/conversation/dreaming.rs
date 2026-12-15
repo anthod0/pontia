@@ -359,12 +359,12 @@ async fn bot_helper_and_dreaming_use_their_respective_session_modes() {
     let dreaming = DreamingService::new(control.clone(), conversation.clone());
     let dreaming_session = dreaming.start().await.unwrap().unwrap();
 
-    let restricted = pontia_core::SessionMode::Restricted;
+    let memory = pontia_core::SessionMode::Memory;
     let yolo = pontia_core::SessionMode::Yolo;
     for (session, expected) in [
         (&bot_session, &pontia_core::SessionMode::Bot),
         (&helper_session, &yolo),
-        (&dreaming_session, &restricted),
+        (&dreaming_session, &memory),
     ] {
         assert_eq!(
             client.session_modes.lock().unwrap().get(session),
@@ -378,7 +378,7 @@ async fn bot_helper_and_dreaming_use_their_respective_session_modes() {
 }
 
 #[tokio::test]
-async fn dreaming_rejects_clients_without_approval_free_restricted_mode_before_creating_state() {
+async fn dreaming_rejects_clients_without_approval_free_memory_mode_before_creating_state() {
     let (root, pool, client, control, conversation) = fixture().await;
     let (_, bot_session) = bot(&conversation).await;
     seed_pending_memory(pool, &conversation, &bot_session).await;
@@ -386,7 +386,7 @@ async fn dreaming_rejects_clients_without_approval_free_restricted_mode_before_c
     assert!(conversation.supports_bot_client("generic", "default"));
     assert!(!conversation.supports_bot_client("generic", "other"));
 
-    *client.reject_restricted.lock().unwrap() = true;
+    *client.reject_memory.lock().unwrap() = true;
     assert!(conversation.supports_bot_client("generic", "default"));
     assert!(matches!(dreaming.start().await, Err(Error::Unsupported(_))));
     assert!(latest_dreaming_session_id(&control).await.is_none());
@@ -429,7 +429,7 @@ async fn dreaming_uses_the_oldest_bots_current_model_and_built_in_instructions()
         instructions(&control, &round).await.trim(),
         include_str!("../../src/dreaming/instructions.md").trim()
     );
-    let expected = pontia_core::SessionMode::Restricted;
+    let expected = pontia_core::SessionMode::Memory;
     assert_eq!(
         client.session_modes.lock().unwrap().get(&round),
         Some(&expected)

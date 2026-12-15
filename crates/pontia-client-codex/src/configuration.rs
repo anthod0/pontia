@@ -37,7 +37,7 @@ impl ClientConfiguration for CodexConfiguration {
 
     fn supports_mode(&self, _key: &str, mode: pontia_core::SessionMode) -> bool {
         use pontia_core::SessionMode::*;
-        matches!(mode, Default | Yolo | Restricted | Bot)
+        matches!(mode, Default | Yolo | Memory | Bot)
     }
 
     fn supports_startup_model(&self) -> bool {

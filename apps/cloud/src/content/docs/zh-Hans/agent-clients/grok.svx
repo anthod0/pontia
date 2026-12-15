@@ -61,7 +61,7 @@ Session 顶部会显示 Grok 报告的实际模型和 reasoning effort。
 
 创建 Bot 时可以选择 Grok Build。Bot Session 使用 `pontia-bot` Profile，无需审批即可读取文件和执行 shell 命令。文件工具 `search_replace` 只能在 Bot 目录内创建和编辑文件。
 
-记忆检索和 Dreaming 使用 `pontia-restricted` Profile，仅提供文件读取和 shell 命令执行工具。
+记忆检索和 Dreaming 使用 `pontia-memory` Profile，仅提供文件读取和 shell 命令执行工具。
 
 Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如需专用 helper，可创建一个选择 Grok Build、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
 
@@ -76,6 +76,6 @@ Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如�
 }
 ```
 
-如果 helper 或 Workflow 节点需要使用 Grok 的常规工具并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default`、`yolo` 或 `restricted`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
+如果 helper 或 Workflow 节点需要使用 Grok 的常规工具并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
 
 如果未检测到可执行文件或 Session 无法启动，请参阅[故障排查](/docs/troubleshooting)。

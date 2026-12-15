@@ -87,7 +87,7 @@ impl DreamingService {
                     reference: BotRole::Dreaming.new_session_reference(&bot.bot_id),
                 },
                 include_str!("dreaming/instructions.md"),
-                pontia_core::SessionMode::Restricted,
+                pontia_core::SessionMode::Memory,
             )
             .await?;
         let directory = self.conversation.records().read_only_directory().await?;

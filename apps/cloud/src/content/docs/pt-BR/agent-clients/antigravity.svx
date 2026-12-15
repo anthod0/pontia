@@ -37,7 +37,7 @@ agy
 
 Depois de alterar o `PATH` do usuário do serviço, execute `pontia up` para passar o novo valor ao serviço gerenciado.
 
-As Sessions nos modos Bot e Restricted usam configurações do Antigravity gerenciadas pelo Pontia e reutilizam o token OAuth padrão em `~/.gemini/antigravity-cli/antigravity-oauth-token`. Ao entrar com `agy` como usuário do serviço Pontia, você autoriza tanto as Sessions comuns quanto as desses dois modos.
+As Sessions nos modos Bot e Memory usam configurações do Antigravity gerenciadas pelo Pontia e reutilizam o token OAuth padrão em `~/.gemini/antigravity-cli/antigravity-oauth-token`. Ao entrar com `agy` como usuário do serviço Pontia, você autoriza tanto as Sessions comuns quanto as desses dois modos.
 
 ## Controlar o Antigravity remotamente
 
@@ -55,7 +55,7 @@ O cabeçalho da Session mostra o modelo e o reasoning effort efetivos informados
 
 Você pode selecionar o Antigravity ao criar um Bot. As Sessions de Bot usam o Agent `pontia-bot` para ler arquivos e executar comandos de shell sem pedir aprovação. As ferramentas `write_file` e `edit_file` só podem criar e editar arquivos dentro do diretório do Bot.
 
-A recuperação de memória e o Dreaming usam o Agent `pontia-restricted`, que oferece apenas leitura de arquivos e execução de comandos de shell.
+A recuperação de memória e o Dreaming usam o Agent `pontia-memory`, que oferece apenas leitura de arquivos e execução de comandos de shell.
 
 O helper geral de um Bot herda o modelo e o reasoning effort do Antigravity configurados no Bot. Para um helper especializado, crie um **Agent Profile** que selecione Antigravity, um modelo, um reasoning effort opcional e suas instruções. O Bot pode iniciar esse Profile com `pontia bot helper create --profile-id ID`.
 
@@ -70,6 +70,6 @@ O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no 
 }
 ```
 
-Ative **YOLO** no Agent Profile quando o helper ou nó de Workflow deve usar as ferramentas, servidores MCP e skills habituais do Antigravity sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default`, `yolo` ou `restricted` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
+Ative **YOLO** no Agent Profile quando o helper ou nó de Workflow deve usar as ferramentas, servidores MCP e skills habituais do Antigravity sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default` ou `yolo` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
 
 Consulte [Solução de problemas](/docs/troubleshooting) se o `agy` não for detectado ou a Session não iniciar.

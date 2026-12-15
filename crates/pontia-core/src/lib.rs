@@ -20,13 +20,13 @@ pub enum SessionMode {
     #[default]
     Default,
     Yolo,
-    Restricted,
+    Memory,
     Bot,
 }
 
 impl SessionMode {
     pub fn bypasses_approvals(self) -> bool {
-        matches!(self, Self::Yolo | Self::Restricted)
+        matches!(self, Self::Yolo | Self::Memory)
     }
 }
 

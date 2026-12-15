@@ -255,7 +255,7 @@ for line in sys.stdin:
             {"modelId": "unclassified"},
         ]}})
     elif method == "_x.ai/session/info":
-        profile = "other" if (root / "wrong-profile").exists() else "pontia-restricted"
+        profile = "other" if (root / "wrong-profile").exists() else "pontia-memory"
         model = (root / "model.txt").read_text() if (root / "model.txt").exists() else "fast"
         response(request, {"result": {"agentName": profile, "model": model}})
     elif method == "session/options":

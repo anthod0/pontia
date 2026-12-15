@@ -384,7 +384,7 @@ impl HelperService {
                     Some(bot.model.as_str()),
                     &bot.reasoning_effort,
                     include_str!("helpers/retrieval.md").into(),
-                    pontia_core::SessionMode::Restricted,
+                    pontia_core::SessionMode::Memory,
                 )
             };
         self.conversation.require_helper_client(client_type)?;

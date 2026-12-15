@@ -123,7 +123,7 @@ impl McpService {
         mode: SessionMode,
     ) -> Result<SessionMcpServers> {
         let mut result = SessionMcpServers::default();
-        if matches!(mode, SessionMode::Bot | SessionMode::Restricted) {
+        if matches!(mode, SessionMode::Bot | SessionMode::Memory) {
             return Ok(result);
         }
         let client_type = if client.starts_with("acp/") {
@@ -244,11 +244,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn restricted_modes_never_access_storage() {
+    async fn internal_modes_never_access_storage() {
         let root = tempfile::tempdir().unwrap();
         let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
         let service = Arc::new(McpService::new(db, root.path(), &Default::default()));
-        for mode in [SessionMode::Bot, SessionMode::Restricted] {
+        for mode in [SessionMode::Bot, SessionMode::Memory] {
             let result = service
                 .resolve_session_mcp_servers("w", "pi", mode)
                 .await

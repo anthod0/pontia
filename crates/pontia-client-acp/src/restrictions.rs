@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::peer::{Peer, protocol_error};
 
-use crate::RestrictedExecution;
+use crate::InternalExecution;
 #[derive(Debug)]
 pub struct AgentProfile {
     pub profile_key: &'static str,
@@ -62,7 +62,7 @@ impl AgentProfile {
             .is_some_and(|kind| !self.allowed_types.contains(&kind));
         if incompatible {
             return Err(Error::Unsupported(format!(
-                "ACP model {id} has an incompatible type for restricted Sessions"
+                "ACP model {id} has an incompatible type for internal Sessions"
             )));
         }
         Ok(id.to_owned())
@@ -77,7 +77,7 @@ impl AgentProfile {
             .await?;
         if result.pointer(self.profile_path).and_then(Value::as_str) != Some(self.profile_name.1) {
             return Err(Error::Unavailable(
-                "ACP Session did not confirm its restricted profile".into(),
+                "ACP Session did not confirm its requested profile".into(),
             ));
         }
         let model = result
@@ -101,8 +101,8 @@ pub(crate) struct SessionPolicy {
 impl SessionPolicy {
     pub fn resolve(agent: &crate::agents::RegisteredAgent, mode: SessionMode) -> Result<Self> {
         let mut policy = Self::default();
-        match (agent.restricted_execution, mode) {
-            (Some(RestrictedExecution::AgentProfile(recipe)), mode) => {
+        match (agent.internal_execution, mode) {
+            (Some(InternalExecution::AgentProfile(recipe)), mode) => {
                 let recipe = if mode == SessionMode::Bot {
                     agent.vendor.bot_profile.ok_or_else(|| {
                         Error::Unsupported(format!("ACP Agent cannot start in {mode:?} mode"))
@@ -114,7 +114,7 @@ impl SessionPolicy {
                     recipe.yolo_key.into(),
                     json!(mode == SessionMode::Bot || mode.bypasses_approvals()),
                 );
-                if matches!(mode, SessionMode::Restricted | SessionMode::Bot) {
+                if matches!(mode, SessionMode::Memory | SessionMode::Bot) {
                     policy.profile = Some(recipe);
                     policy.meta.insert(
                         recipe.profile_key.into(),

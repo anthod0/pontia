@@ -150,7 +150,7 @@ test("does not report an effort when the SDK cannot confirm the change", async (
   assert.equal(events.filter((event) => event.kind === "reasoning_effort").length, reported);
 });
 
-for (const mode of ["default", "yolo", "restricted"] as const) {
+for (const mode of ["default", "yolo", "memory"] as const) {
   for (const resume of [undefined, native]) {
     test(`SDK options for ${mode} mode on ${resume ? "resume" : "start"}`, async (t) => {
       const fixture = sdk();
@@ -165,24 +165,21 @@ for (const mode of ["default", "yolo", "restricted"] as const) {
       t.after(() => host.close());
       host.submit(first, "task");
       const options = fixture.options!;
-      const restricted = mode === "restricted";
+      const memory = mode === "memory";
       assert.equal(options.resume, resume);
       assert.equal(options.permissionMode, mode === "default" ? "default" : "bypassPermissions");
       assert.equal(options.allowDangerouslySkipPermissions, mode === "default" ? undefined : true);
       assert.equal(options.sandbox?.enabled, mode === "yolo" ? false : undefined);
-      assert.deepEqual(options.tools, restricted ? ["Read", "Bash"] : undefined);
-      assert.deepEqual(options.mcpServers, restricted ? {} : undefined);
-      assert.equal(options.strictMcpConfig, restricted ? true : undefined);
-      assert.deepEqual(
-        options.extraArgs,
-        restricted ? { "disable-slash-commands": null } : undefined,
-      );
-      assert.deepEqual(options.settingSources, restricted ? [] : ["user", "project", "local"]);
+      assert.deepEqual(options.tools, memory ? ["Read", "Bash"] : undefined);
+      assert.deepEqual(options.mcpServers, memory ? {} : undefined);
+      assert.equal(options.strictMcpConfig, memory ? true : undefined);
+      assert.deepEqual(options.extraArgs, memory ? { "disable-slash-commands": null } : undefined);
+      assert.deepEqual(options.settingSources, memory ? [] : ["user", "project", "local"]);
       assert.deepEqual(
         options.disallowedTools,
-        restricted ? ["Skill", "mcp__*"] : mode === "yolo" ? ["AskUserQuestion"] : [],
+        memory ? ["Skill", "mcp__*"] : mode === "yolo" ? ["AskUserQuestion"] : [],
       );
-      if (restricted) {
+      if (memory) {
         const path = options.settings;
         assert.ok(typeof path === "string");
         assert.equal(dirname(path), cwd);
@@ -209,7 +206,7 @@ for (const mode of ["default", "yolo", "restricted"] as const) {
             {},
             { signal, toolUseID: "call", requestId: "permission" },
           );
-          assert.equal(decision?.behavior, restricted && tool !== "Read" ? "deny" : "allow");
+          assert.equal(decision?.behavior, memory && tool !== "Read" ? "deny" : "allow");
         }
         const answer = await options.onElicitation!(
           { serverName: "server", message: "confirm" },
@@ -221,14 +218,14 @@ for (const mode of ["default", "yolo", "restricted"] as const) {
   }
 }
 
-test("shared restricted directory preserves concurrent Session settings and repairs them on resume", async () => {
+test("shared memory directory preserves concurrent Session settings and repairs them on resume", async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), "pontia-claude-shared-"));
   const cwd = join(home.path, "bot", "readonly");
   await mkdir(cwd, { recursive: true });
   async function launch(session_id: string, resume?: string) {
     const fixture = sdk();
     const host = new Host(
-      { session_id, cwd, mode: "restricted", pontia_home: home.path, resume },
+      { session_id, cwd, mode: "memory", pontia_home: home.path, resume },
       () => {},
       fixture.factory,
     );
