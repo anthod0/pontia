@@ -10,14 +10,11 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Textarea } from '$lib/components/ui/textarea'
-  import { Badge } from '$lib/components/ui/badge'
   import * as Alert from '$lib/components/ui/alert-dialog'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
-  import Github from 'phosphor-svelte/lib/GithubLogoIcon'
-  import Webhook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
@@ -143,28 +140,13 @@
     <div class="grid min-w-0 gap-4">
       <section class="grid gap-3 rounded-panel border bg-card p-4">
         {@render heading(1, $t('trigger.source'))}
-        {#if row}<p class="flex items-center gap-2"><Gauge />{$t('trigger.load')}</p>
-        {:else}
-          <div class="grid grid-cols-2 gap-2 @lg:grid-cols-3">
-            <div class="col-span-2 rounded-item border border-primary bg-selected p-3 @lg:col-span-1">
-              <div class="flex items-center gap-2 font-medium text-primary">
-                <Gauge size={19} />{$t('trigger.load')}<Check class="ml-auto" />
-              </div>
-              <small>{$t('trigger.loadHint')}</small>
-            </div>
-            {#each ['webhook', 'github'] as k}
-              {@const Icon = k === 'webhook' ? Webhook : Github}
-              <div class="rounded-item border border-dashed p-3 text-muted-foreground">
-                <div class="mb-1 flex flex-wrap items-center gap-1">
-                  <Icon size={16} />{k === 'webhook' ? 'Webhook' : 'GitHub'}<Badge variant="secondary">
-                    {$t('trigger.planned')}
-                  </Badge>
-                </div>
-                <small>{$t(k === 'webhook' ? 'trigger.webhook' : 'trigger.github')}</small>
-              </div>
-            {/each}
+        <div class="flex items-center gap-3">
+          <Gauge class="shrink-0 text-primary" size={22} />
+          <div>
+            <p class="font-medium">{$t('trigger.load')}</p>
+            <p class="text-sm text-muted-foreground">{$t('trigger.loadHint')}</p>
           </div>
-        {/if}
+        </div>
       </section>
       <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
         {@render heading(2, $t('trigger.condition'), valid)}<Conditions bind:draft {sample} />
