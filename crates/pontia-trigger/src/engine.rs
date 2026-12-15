@@ -1,0 +1,236 @@
+use crate::{
+    sampler::SystemLoadSample,
+    source::{Phase, PollContext, age},
+    *,
+};
+use pontia_core::delivery::TargetDispatcher;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    sync::{Notify, watch},
+    task::JoinSet,
+};
+
+struct Probe {
+    checked: String,
+    next: String,
+    sample: SystemLoadSample,
+    version: i64,
+}
+
+#[derive(Default)]
+pub(crate) struct Runtime {
+    pub wake: Notify,
+    probes: Mutex<HashMap<String, Probe>>,
+    locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl Runtime {
+    pub fn invalidate(&self, id: &str) {
+        self.probes.lock().unwrap().remove(id);
+        self.wake.notify_one()
+    }
+
+    pub fn overlay(&self, row: &mut TriggerRow) {
+        if let Some(p) = self.probes.lock().unwrap().get(&row.trigger_id)
+            && row.enabled
+            && p.version == row.target_version
+            && row.last_error.is_none()
+            && row
+                .last_checked_at
+                .as_ref()
+                .is_none_or(|at| at <= &p.checked)
+        {
+            row.last_checked_at = Some(p.checked.clone());
+            row.next_check_at = Some(p.next.clone());
+            row.source_state.last_sample = Some(p.sample.clone());
+        }
+    }
+
+    pub fn lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self.locks.lock().unwrap();
+        locks.retain(|_, v| Arc::strong_count(v) > 1);
+        locks.entry(id.into()).or_default().clone()
+    }
+}
+
+impl TriggerService {
+    pub async fn run_engine(
+        self,
+        dispatcher: impl TargetDispatcher,
+        mut shutdown: watch::Receiver<bool>,
+    ) {
+        let dispatcher = Arc::new(dispatcher);
+        let mut workers = JoinSet::new();
+        while !*shutdown.borrow() {
+            let now = Timestamp::now();
+            let ids = sqlx::query_scalar::<_, String>(
+                "SELECT trigger_id FROM triggers WHERE enabled=1 AND poll_interval_sec IS
+                 NOT NULL AND (next_check_at IS NULL OR next_check_at<=?)",
+            )
+            .bind(stamp(now))
+            .fetch_all(&self.db)
+            .await;
+            match ids {
+                Err(e) => tracing::error!(%e,"trigger scan failed"),
+                Ok(ids) => {
+                    for id in ids {
+                        if self
+                            .runtime
+                            .probes
+                            .lock()
+                            .unwrap()
+                            .get(&id)
+                            .is_some_and(|p| p.next > stamp(now))
+                        {
+                            continue;
+                        }
+                        let service = self.clone();
+                        let dispatcher = dispatcher.clone();
+                        let rx = shutdown.clone();
+                        workers.spawn(async move {
+                            if let Err(e) = service.poll(&id, now, &*dispatcher, rx).await {
+                                tracing::warn!(%e,%id,"trigger poll failed")
+                            }
+                        });
+                    }
+                }
+            }
+            while let Some(result) = workers.try_join_next() {
+                if let Err(e) = result {
+                    tracing::error!(%e,"trigger worker failed")
+                }
+            }
+            tokio::select! {
+                _ = shutdown.changed() => break,
+                _ = self.runtime.wake.notified() => {},
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+        }
+        workers.join_all().await;
+    }
+
+    pub async fn poll(
+        &self,
+        id: &str,
+        now: Timestamp,
+        dispatcher: &impl TargetDispatcher,
+        shutdown: watch::Receiver<bool>,
+    ) -> Result<()> {
+        let lock = self.runtime.lock(id);
+        let mut row = self.get(id).await?;
+        let persisted = row.last_checked_at.clone();
+        self.runtime.overlay(&mut row);
+        let checked = stamp(now);
+        if !row.enabled || row.next_check_at.as_ref().is_some_and(|t| t > &checked) {
+            return Ok(());
+        }
+        let next = stamp(now + Duration::from_secs(row.poll_interval_sec.into()));
+        let decision = self
+            .source
+            .evaluate_poll(PollContext { row: &row, now })
+            .await;
+        // Sampling can block on the filesystem. Recheck the row after taking
+        // the lock so edits made during sampling win.
+        let guard = lock.lock_owned().await;
+        let mut current = self.get(id).await?;
+        self.runtime.overlay(&mut current);
+        if current != row {
+            return Ok(());
+        }
+        let probe = |sample| Probe {
+            checked: checked.clone(),
+            next: next.clone(),
+            sample,
+            version: row.target_version,
+        };
+        if let Ok(d) = &decision
+            && d.state.phase == Phase::Ok
+            && row.source_state.phase == Phase::Ok
+            && row.last_error.is_none()
+            && age(now, persisted.as_deref())? < 60000
+        {
+            self.runtime
+                .probes
+                .lock()
+                .unwrap()
+                .insert(id.into(), probe(d.evaluation.sample.clone()));
+            return Ok(());
+        }
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        // Bot deletion and Topic archival run in an external transaction.
+        if !repository::get(&mut tx, id).await?.enabled {
+            return Ok(());
+        }
+        let d = match decision {
+            Ok(d) => d,
+            Err(e) => {
+                sqlx::query(
+                    "UPDATE triggers SET next_check_at=?, last_error=?,
+                     consecutive_errors=consecutive_errors+1 WHERE trigger_id=?",
+                )
+                .bind(next)
+                .bind(e.to_string())
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                self.runtime.probes.lock().unwrap().remove(id);
+                return Ok(());
+            }
+        };
+        let mut delivery = None;
+        let mut cooldown = row.cooldown_until.clone();
+        let mut fired = row.last_triggered_at.clone();
+        if let Some(event) = d.event {
+            if event.kind == "fired" {
+                fired = Some(checked.clone());
+                cooldown = Some(stamp(now + Duration::from_secs(row.cooldown_sec.into())));
+            }
+            if let Some(event_id) = repository::record(
+                &mut tx,
+                &row,
+                now,
+                event.kind,
+                Some(&event.key),
+                &d.evaluation,
+            )
+            .await?
+            {
+                delivery = Some((
+                    event_id,
+                    self.source
+                        .format_event(&row, event.kind, &d.evaluation, event.sustained),
+                ));
+            }
+        }
+        sqlx::query(
+            "UPDATE triggers SET source_state=?, last_checked_at=?, next_check_at=?,
+             last_triggered_at=?, cooldown_until=?, last_error=NULL, consecutive_errors=0
+             WHERE trigger_id=?",
+        )
+        .bind(Json(d.state))
+        .bind(&checked)
+        .bind(&next)
+        .bind(fired)
+        .bind(cooldown)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.runtime
+            .probes
+            .lock()
+            .unwrap()
+            .insert(id.into(), probe(d.evaluation.sample));
+        drop(guard);
+        if let Some((event, message)) = delivery {
+            self.deliver(&row, &event, &message, dispatcher, Some(shutdown))
+                .await?;
+        }
+        Ok(())
+    }
+}

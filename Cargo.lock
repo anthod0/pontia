@@ -3185,6 +3185,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "pontia-trigger"
+version = "0.0.0"
+dependencies = [
+ "hostname",
+ "jiff",
+ "libc",
+ "pontia-agent-control",
+ "pontia-core",
+ "pontia-storage-sqlite",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "sysinfo",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "pontia-tunnel"
 version = "0.0.0"
 dependencies = [

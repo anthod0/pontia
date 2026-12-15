@@ -1,0 +1,255 @@
+use crate::{
+    engine::Runtime,
+    repository::*,
+    sampler::{HostLoadSampler, LoadSampler},
+    source::{SourceProvider, SystemLoadConfig, SystemLoadProvider},
+    *,
+};
+use sqlx::SqlitePool;
+use std::sync::Arc;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct TriggerService {
+    pub(crate) db: SqlitePool,
+    pub(crate) runtime: Arc<Runtime>,
+    pub(crate) source: Arc<dyn SourceProvider>,
+}
+
+fn validate(name: &str, note: &ActionConfig, poll: u32, cooldown: u32) -> Result<()> {
+    if name.trim().is_empty()
+        || name.chars().count() > 120
+        || note.note.as_ref().is_some_and(|n| n.chars().count() > 1000)
+        || !(5..=3600).contains(&poll)
+        || cooldown > 86400
+    {
+        return Err(Error::Domain(
+            "invalid trigger name, note, interval or cooldown".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn config(raw: &Value) -> Result<Value> {
+    let c = SystemLoadConfig::decode(raw)?;
+    if c.disk_percent.is_some() {
+        sampler::read_disk(&c.disk_path)
+            .await
+            .map_err(|e| Error::Domain(e.to_string()))?;
+    }
+    Ok(serde_json::to_value(c)?)
+}
+
+impl TriggerService {
+    pub fn new(control: pontia_agent_control::AgentControl) -> Self {
+        Self::with_sampler(control.db(), Arc::new(HostLoadSampler))
+    }
+
+    pub fn with_sampler(db: SqlitePool, sampler: Arc<dyn LoadSampler>) -> Self {
+        Self {
+            db,
+            runtime: Arc::default(),
+            source: Arc::new(SystemLoadProvider(sampler)),
+        }
+    }
+
+    pub async fn create(&self, r: CreateTrigger) -> Result<String> {
+        let poll = r
+            .poll_interval_sec
+            .or_else(|| self.source.default_poll_interval_sec())
+            .unwrap();
+        let cooldown = r.cooldown_sec.unwrap_or(300);
+        validate(&r.name, &r.action_config, poll, cooldown)?;
+        let cfg = config(&r.source_config).await?;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        require_target(&mut tx, &r.target).await?;
+        let id = format!("trg_{}", Uuid::now_v7());
+        let (kind, app, target) = columns(&r.target);
+        sqlx::query(
+            "INSERT INTO triggers (trigger_id, name, source_kind, source_config,
+             action_config, target_kind, target_application_id, target_id,
+             enabled, disabled_reason, poll_interval_sec, cooldown_sec, next_check_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(r.name)
+        .bind(self.source.kind())
+        .bind(Json(cfg))
+        .bind(Json(r.action_config))
+        .bind(kind)
+        .bind(app)
+        .bind(target)
+        .bind(!r.disabled)
+        .bind(r.disabled.then_some("manual"))
+        .bind(poll)
+        .bind(cooldown)
+        .bind((!r.disabled).then(|| stamp(Timestamp::now())))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.runtime.wake.notify_one();
+        Ok(id)
+    }
+
+    pub async fn get(&self, id: &str) -> Result<TriggerRow> {
+        get(&mut *self.db.acquire().await?, id).await
+    }
+
+    pub async fn describe(&self, id: &str) -> Result<TriggerView> {
+        let mut row = self.get(id).await?;
+        self.runtime.overlay(&mut row);
+        Ok(TriggerView {
+            row,
+            latest_event: self.events(id, 1, None).await?.pop(),
+        })
+    }
+
+    pub async fn list(&self) -> Result<Vec<TriggerView>> {
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT trigger_id FROM triggers ORDER BY created_at DESC, trigger_id DESC",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        let mut views = Vec::new();
+        for id in ids {
+            views.push(self.describe(&id).await?)
+        }
+        Ok(views)
+    }
+
+    pub async fn transfer(&self, id: &str, r: TransferTrigger) -> Result<()> {
+        self.update(
+            id,
+            UpdateTrigger {
+                transfer: Some(r),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    pub async fn update(&self, id: &str, mut patch: UpdateTrigger) -> Result<()> {
+        if let Some(raw) = &patch.source_config {
+            patch.source_config = Some(config(raw).await?)
+        }
+        let _guard = self.runtime.lock(id).lock_owned().await;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let row = get(&mut tx, id).await?;
+        let reset = patch.transfer.is_some() || patch.source_config.is_some();
+        let name = patch.name.unwrap_or_else(|| row.name.clone());
+        let action = patch
+            .action_config
+            .unwrap_or_else(|| row.action_config.0.clone());
+        let poll = patch.poll_interval_sec.unwrap_or(row.poll_interval_sec);
+        let cooldown = patch.cooldown_sec.unwrap_or(row.cooldown_sec);
+        validate(&name, &action, poll, cooldown)?;
+        let version = row.target_version + i64::from(patch.transfer.is_some());
+        let (target, enabled, reason) = if let Some(t) = patch.transfer {
+            require_target(&mut tx, &t.target).await?;
+            (t.target, t.enable, (!t.enable).then_some("manual"))
+        } else {
+            (
+                row.delivery_target(),
+                row.enabled,
+                row.disabled_reason.as_deref(),
+            )
+        };
+        let (kind, app, target_id) = columns(&target);
+        sqlx::query(
+            "UPDATE triggers SET name=?1, source_config=?2, action_config=?3,
+             poll_interval_sec=?4, cooldown_sec=?5,
+             target_kind=?6, target_application_id=?7, target_id=?8, target_version=?9,
+             enabled=?10, disabled_reason=?11,
+             source_state=CASE WHEN ?12 THEN '{}' ELSE source_state END,
+             cooldown_until=CASE WHEN ?12 THEN NULL ELSE cooldown_until END,
+             last_checked_at=CASE WHEN ?12 THEN NULL ELSE last_checked_at END,
+             last_error=CASE WHEN ?12 THEN NULL ELSE last_error END,
+             consecutive_errors=CASE WHEN ?12 THEN 0 ELSE consecutive_errors END,
+             next_check_at=?13, updated_at=?14 WHERE trigger_id=?15",
+        )
+        .bind(name)
+        .bind(Json(patch.source_config.unwrap_or(row.source_config.0)))
+        .bind(Json(action))
+        .bind(poll)
+        .bind(cooldown)
+        .bind(kind)
+        .bind(app)
+        .bind(target_id)
+        .bind(version)
+        .bind(enabled)
+        .bind(reason)
+        .bind(reset)
+        .bind(enabled.then(|| stamp(Timestamp::now())))
+        .bind(stamp(Timestamp::now()))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.runtime.invalidate(id);
+        Ok(())
+    }
+
+    pub async fn enable(&self, id: &str) -> Result<()> {
+        self.set_enabled(id, true).await
+    }
+
+    pub async fn disable(&self, id: &str) -> Result<()> {
+        self.set_enabled(id, false).await
+    }
+
+    async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
+        let _guard = self.runtime.lock(id).lock_owned().await;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let row = get(&mut tx, id).await?;
+        if enabled {
+            require_target(&mut tx, &row.delivery_target()).await?
+        }
+        if enabled != row.enabled {
+            sqlx::query(
+                "UPDATE triggers SET enabled=?, disabled_reason=?, source_state='{}',
+                 next_check_at=?, updated_at=? WHERE trigger_id=?",
+            )
+            .bind(enabled)
+            .bind((!enabled).then_some("manual"))
+            .bind(enabled.then(|| stamp(Timestamp::now())))
+            .bind(stamp(Timestamp::now()))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        self.runtime.invalidate(id);
+        Ok(())
+    }
+
+    pub async fn delete(&self, id: &str) -> Result<()> {
+        let _guard = self.runtime.lock(id).lock_owned().await;
+        if sqlx::query("DELETE FROM triggers WHERE trigger_id=?")
+            .bind(id)
+            .execute(&self.db)
+            .await?
+            .rows_affected()
+            == 0
+        {
+            return Err(Error::NotFound(id.into()));
+        }
+        self.runtime.invalidate(id);
+        Ok(())
+    }
+
+    pub async fn dry_run(&self, id: &str) -> Result<Preview> {
+        let row = self.get(id).await?;
+        let evaluation = self
+            .source
+            .dry_run(Timestamp::now(), &row.source_config)
+            .await?;
+        let invalid_reason =
+            inspect_target_invalidation(&mut *self.db.acquire().await?, &row.delivery_target())
+                .await?;
+        Ok(Preview {
+            message: self.source.format_event(&row, "fired", &evaluation, 0),
+            evaluation,
+            invalid_reason,
+        })
+    }
+}

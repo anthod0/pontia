@@ -24,6 +24,7 @@ members = [
     "crates/pontia",
     "crates/pontia-workflow",
     "crates/pontia-schedule",
+    "crates/pontia-trigger",
 ]
 default-members = ["crates/pontiad"]
 resolver = "2"
@@ -53,6 +54,7 @@ pontia-tunnel = { path = "crates/pontia-tunnel" }
 pontia-version = { path = "crates/pontia-version" }
 pontia-workflow = { path = "crates/pontia-workflow" }
 pontia-schedule = { path = "crates/pontia-schedule" }
+pontia-trigger = { path = "crates/pontia-trigger" }
 
 serde = "1"
 serde_json = "1"
