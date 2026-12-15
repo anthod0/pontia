@@ -62,7 +62,9 @@ O cabeçalho da Session mostra o modelo e o reasoning effort efetivos informados
 
 ## Usar o Kiro em Bots, helpers e Workflows
 
-Você pode selecionar o Kiro ao criar um Bot. Sessions de Bot, recuperação de memória e Dreaming usam um Agent `pontia-restricted` dedicado, com leitura de arquivos e comandos de shell. O Kiro recebe as instruções da Session e pode compartilhar os arquivos solicitados como anexos do Dashboard.
+Você pode selecionar o Kiro ao criar um Bot. As Sessions de Bot usam o Agent `pontia-bot` para ler arquivos e executar comandos de shell sem pedir aprovação. As ferramentas `fs_write` e `str_replace` só podem criar e editar arquivos dentro do diretório do Bot. O Kiro recebe as instruções da Session e pode compartilhar os arquivos solicitados como anexos do Dashboard.
+
+A recuperação de memória e o Dreaming usam o Agent `pontia-restricted`, que oferece apenas leitura de arquivos e execução de comandos de shell.
 
 O helper geral de um Bot herda o modelo e o reasoning effort do Kiro configurados no Bot. Para um helper especializado, crie um **Agent Profile** que selecione Kiro, um modelo, um reasoning effort opcional e suas instruções. O Bot pode iniciar esse Profile com `pontia bot helper create --profile-id ID`.
 

@@ -37,7 +37,7 @@ agy
 
 After changing the service user's `PATH`, run `pontia up` so the managed service receives the new value.
 
-Restricted Bot and background Sessions use Pontia-managed Antigravity settings and reuse the default OAuth token at `~/.gemini/antigravity-cli/antigravity-oauth-token`. Signing in with `agy` as the Pontia service user therefore authorizes both ordinary and restricted Sessions.
+Bot and Restricted Sessions use Pontia-managed Antigravity settings and reuse the default OAuth token at `~/.gemini/antigravity-cli/antigravity-oauth-token`. Signing in with `agy` as the Pontia service user authorizes ordinary, Bot, and Restricted Sessions.
 
 ## Control Antigravity remotely
 
@@ -53,7 +53,9 @@ The Session header shows the effective model and reasoning effort reported by An
 
 ## Use Antigravity for Bots, helpers, and Workflows
 
-You can select Antigravity when creating a Bot. Bot Sessions, memory retrieval, and Dreaming use a dedicated `pontia-restricted` agent with file reading and shell commands. The restricted Session receives the Bot or task instructions and uses the service user's default OAuth login.
+You can select Antigravity when creating a Bot. Bot Sessions use the `pontia-bot` Agent to read files and run shell commands without approval prompts. The file tools `write_file` and `edit_file` can create and edit files only within the Bot's directory.
+
+Memory retrieval and Dreaming use the `pontia-restricted` Agent, which provides only file reading and shell commands.
 
 Every Bot helper uses an **Agent Profile**. Use the built-in Antigravity Profile for its default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
 

@@ -60,7 +60,9 @@ Pi と Claude Code はデバイスに設定された認証情報を使い、Anti
 | --- | --- |
 | `default` | Dashboard から Session を開始するときと同じ、Client の通常設定を使う |
 | `yolo` | Pi、Claude Code、Codex、OpenCode、Grok Build、Antigravity、Kiro で承認なしのツール利用を行う |
-| `restricted` | Client 組み込みの無人実行用ツールポリシーを使う。Bot、メモリ検索、Dreaming はこのモードを使う |
+| `restricted` | Client 組み込みの無人実行用ツールポリシーを使う。メモリ検索と Dreaming もこのモードを使う |
+
+Bot Session には専用の Bot モードが自動的に適用されます。
 
 Dashboard には、中断、履歴の分岐、キュー配信など、選択した Client が現在提供する操作が表示されます。Pontia Session はクライアントネイティブの会話 ID を保持するため、そのネイティブ会話を開き直すと同じ Session が続きます。
 

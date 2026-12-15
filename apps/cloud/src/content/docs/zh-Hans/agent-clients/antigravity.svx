@@ -37,7 +37,7 @@ agy
 
 修改服务用户的 `PATH` 后，运行 `pontia up`，让托管服务接收新值。
 
-受限 Bot 和后台 Session 使用 Pontia 管理的 Antigravity 设置，并复用 `~/.gemini/antigravity-cli/antigravity-oauth-token` 中的默认 OAuth token。因此，以 Pontia 服务用户运行 `agy` 登录后，普通和受限 Session 都可以使用该认证。
+Bot 模式和 Restricted 模式下的 Session 使用 Pontia 管理的 Antigravity 设置，并复用 `~/.gemini/antigravity-cli/antigravity-oauth-token` 中的默认 OAuth 令牌。以 Pontia 服务用户运行 `agy` 登录后，普通 Session 和这两种模式下的 Session 都可以使用该凭据。
 
 ## 远程控制 Antigravity
 
@@ -53,7 +53,9 @@ Session 顶部会显示 Antigravity 报告的实际模型和 reasoning effort。
 
 ## 在 Bot、helper 和 Workflow 中使用 Antigravity
 
-创建 Bot 时可以选择 Antigravity。Bot Session、记忆检索和 Dreaming 使用专用的 `pontia-restricted` Agent，并提供文件读取和 shell 命令。受限 Session 会接收 Bot 或任务指令，并使用服务用户的默认 OAuth 登录。
+创建 Bot 时可以选择 Antigravity。Bot Session 使用 `pontia-bot` Agent，无需审批即可读取文件和执行 shell 命令。文件工具 `write_file` 和 `edit_file` 只能在 Bot 目录内创建和编辑文件。
+
+记忆检索和 Dreaming 使用 `pontia-restricted` Agent，仅提供文件读取和 shell 命令执行工具。
 
 Bot 的通用 helper 会继承该 Bot 的 Antigravity 模型和 reasoning effort。如需专用 helper，可创建一个选择 Antigravity、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
 

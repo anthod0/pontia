@@ -59,7 +59,9 @@ O cabeçalho da Session mostra o modelo e o reasoning effort efetivos informados
 
 ## Usar o Grok em Bots, helpers e Workflows
 
-Você pode selecionar o Grok Build ao criar um Bot. Sessions de Bot, recuperação de memória e Dreaming usam o Profile restrito do Grok fornecido pelo Pontia, com leitura de arquivos e comandos de terminal sem pedidos de aprovação.
+Você pode selecionar o Grok Build ao criar um Bot. As Sessions de Bot usam o Profile `pontia-bot` para ler arquivos e executar comandos de shell sem pedir aprovação. A ferramenta `search_replace` só pode criar e editar arquivos dentro do diretório do Bot.
+
+A recuperação de memória e o Dreaming usam o Profile `pontia-restricted`, que oferece apenas leitura de arquivos e execução de comandos de shell.
 
 O helper geral de um Bot herda o modelo e o reasoning effort do Grok configurados no Bot. Para um helper especializado, crie um **Agent Profile** que selecione Grok Build, um modelo, um reasoning effort opcional e suas instruções. O Bot pode iniciar esse Profile com `pontia bot helper create --profile-id ID`.
 

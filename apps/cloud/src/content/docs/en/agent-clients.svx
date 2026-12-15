@@ -74,7 +74,9 @@ Each Client uses its own credentials, sandbox, and local permissions. The option
 | --- | --- |
 | `default` | Use the Client's usual settings, as when starting a Session from the Dashboard |
 | `yolo` | Run Pi, Claude Code, Codex, OpenCode, Grok Build, Antigravity, or Kiro with approval-free tool use |
-| `restricted` | Use the Client's built-in unattended tool policy; Bots, memory retrieval, and Dreaming use this mode |
+| `restricted` | Use the Client's built-in unattended tool policy for tasks such as memory retrieval and Dreaming |
+
+Pontia automatically uses a separate Bot mode for Bot Sessions.
 
 The Dashboard presents the live controls offered by the selected Client, including interruption, history branching, and queued delivery. A Pontia Session keeps its client-native conversation identity, so reopening that native conversation continues the same Session.
 

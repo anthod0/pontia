@@ -60,7 +60,9 @@ Cada Client usa suas próprias credenciais, sandbox e permissões locais. O camp
 | --- | --- |
 | `default` | Usa as configurações habituais do Client, como ao iniciar uma Session pelo Dashboard |
 | `yolo` | Executa Pi, Claude Code, Codex, OpenCode, Grok Build, Antigravity ou Kiro com uso de ferramentas sem aprovação |
-| `restricted` | Usa a política nativa de ferramentas para execução automatizada; Bots, recuperação de memória e Dreaming usam este modo |
+| `restricted` | Usa a política nativa de ferramentas do Client para execução automatizada, como na recuperação de memória e no Dreaming |
+
+O Pontia aplica automaticamente um modo específico, o modo Bot, às Sessions de Bot.
 
 O Dashboard apresenta os controles disponíveis no Client selecionado, como interrupção, ramificação do histórico e entrega em fila. Uma Session do Pontia mantém a identidade da conversa nativa; reabrir essa conversa continua a mesma Session.
 

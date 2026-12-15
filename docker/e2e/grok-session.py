@@ -95,10 +95,12 @@ def check_bot_policy(session):
     directory = Path("/home/e2e/.grok/sessions") / urllib.parse.quote(session["workspace"], safe="")
     summary, = directory.glob("*/summary.json")
     profile = json.loads(summary.read_text())["agent_profile"]
-    assert profile["name"] == "pontia-restricted"
+    assert profile["name"] == "pontia-bot"
     assert profile["discoverSkills"] is False
     definitions = json.loads(summary.with_name("tool_definitions.json").read_text())
-    assert {tool["function"]["name"] for tool in definitions} == {"read_file", "run_terminal_command"}
+    assert {tool["function"]["name"] for tool in definitions} == {
+        "read_file", "run_terminal_command", "search_replace",
+    }
     events = [json.loads(line) for line in summary.with_name("events.jsonl").read_text().splitlines()]
     turns = [event for event in events if event["type"] == "turn_started"]
     assert turns and all(event["yolo_mode"] is True for event in turns)
@@ -140,7 +142,7 @@ def check_bot_and_helper(request):
     })
     bot_session = wait_for_reply(marker)
     updates = check_bot_policy(request("sessions/" + bot_session)["session"])
-    print(f"{bot_session} sent its reply with the restricted Grok profile", flush=True)
+    print(f"{bot_session} sent its reply with the pontia-bot Grok profile", flush=True)
 
     answer = "ANSWER-" + uuid.uuid4().hex[:12]
     report = f"pontia bot helper reply --message {answer}"
