@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+
+### Added
+
+- You can sign in to external MCP servers with OAuth from the local or public Dashboard. Pontia refreshes tokens as needed when you start a session.
+- You can choose which individual ACP Agents can use each MCP server.
+
+### Changed
+
+- On mobile, swiping back from a Bot chat reveals the live chat list as you drag. The new chat sheet gives the Agent Client and model controls more space.
+- Schedule rows now point to the details page. To run a schedule from the list, use the row's actions menu.
+- Memory retrieval and Dreaming now use a dedicated Memory mode with file reading and shell commands.
+
 ## [0.12.0] - 2026-12-15
 
 ### Added
@@ -2047,6 +2060,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.1]: https://github.com/anthod0/pontia/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/anthod0/pontia/compare/v0.11.27...v0.12.0
 [0.11.27]: https://github.com/anthod0/pontia/compare/v0.11.26...v0.11.27
 [0.11.26]: https://github.com/anthod0/pontia/compare/v0.11.25...v0.11.26
