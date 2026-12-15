@@ -59,7 +59,7 @@ export const deviceListCache = {
 };
 
 function key(userId: string, device: Device): string {
-  return PREFIX + JSON.stringify([userId, device.deviceId, device.edgeId, device.handle]);
+  return PREFIX + JSON.stringify([userId, device.deviceId, device.handle]);
 }
 
 export function retainSavedConnections(userId: string | null, devices: Device[]): void {
@@ -89,7 +89,9 @@ export function connectionCache(userId: string, device: Device) {
       const value = JSON.parse(serialized);
       if (
         !value ||
-        value.version !== 2 ||
+        value.version !== 3 ||
+        typeof value.devicePublicKey !== "string" ||
+        !value.devicePublicKey ||
         typeof value.token !== "string" ||
         !value.token ||
         !Number.isSafeInteger(value.refreshAt) ||
@@ -102,6 +104,8 @@ export function connectionCache(userId: string, device: Device) {
         throw new Error("Saved device does not match");
       return {
         serialized,
+        devicePublicKey: value.devicePublicKey as string,
+        rediscover: value.edgeId !== device.edgeId,
         target,
         token: value.token as string,
         refreshAt: value.refreshAt as number,
@@ -118,8 +122,17 @@ export function connectionCache(userId: string, device: Device) {
     token: string,
     session: string,
     refreshAt: number,
+    devicePublicKey: string,
   ): string {
-    const serialized = JSON.stringify({ version: 2, target, token, session, refreshAt });
+    const serialized = JSON.stringify({
+      version: 3,
+      edgeId: device.edgeId,
+      devicePublicKey,
+      target,
+      token,
+      session,
+      refreshAt,
+    });
     accessStorage((storage) => {
       storage.setItem(name, serialized);
     }, undefined);
@@ -130,16 +143,23 @@ export function connectionCache(userId: string, device: Device) {
     read,
     save,
     remove,
+    invalidateRoute(expected: string) {
+      accessStorage((storage) => {
+        if (storage.getItem(name) === expected)
+          storage.setItem(name, JSON.stringify({ ...JSON.parse(expected), edgeId: null }));
+      }, undefined);
+    },
     refresh(target: PublicDeviceTarget, token: string, session: string, refreshAt: number) {
       const current = read();
       if (
         !current ||
+        current.rediscover ||
         current.session !== session ||
         current.target.edgeApiOrigin !== target.edgeApiOrigin
       )
         return null;
       if (current.refreshAt > refreshAt) return current.serialized;
-      return save(target, token, session, refreshAt);
+      return save(target, token, session, refreshAt, current.devicePublicKey);
     },
   };
 }

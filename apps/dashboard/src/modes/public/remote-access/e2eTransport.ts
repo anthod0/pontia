@@ -14,7 +14,7 @@ import {
 import { connectionCache } from "./sessionCache";
 const CONTENT_TYPE = "application/pontia-e2e";
 // Rate limits, gateway failures and dropped networks pass: the next request retries over the same or a new session.
-const TRANSIENT_STATUSES = [429, 502, 504];
+const TRANSIENT_STATUSES = [429, 502, 503, 504];
 
 function transientFailure(error: unknown): boolean {
   return (
@@ -86,6 +86,12 @@ export function createRemoteConnection(
     return access;
   }
 
+  function invalidateRoute() {
+    if (saved !== null) cache.invalidateRoute(saved);
+    clearE2eSession();
+    onRouteInvalidated?.();
+  }
+
   function refreshAccess(): Promise<void> {
     if (refreshing) return refreshing;
     if (!session || !sessionTarget) throw new Error("Device connection is unavailable");
@@ -105,8 +111,11 @@ export function createRemoteConnection(
           error instanceof CloudRequestError &&
           [401, 403, 404, 409].includes(error.status ?? 0)
         ) {
-          invalidateE2eSession();
-          onConnectionFailure?.(error);
+          if (error.status === 404 || error.status === 409) invalidateRoute();
+          else {
+            invalidateE2eSession();
+            onConnectionFailure?.(error);
+          }
         }
         throw error;
       })
@@ -178,12 +187,17 @@ export function createRemoteConnection(
       await initialized;
       checkActive();
       const cached = cache.read();
-      if (cached) {
+      function restore() {
+        if (!cached) return null;
         try {
-          session = Session.restore(decode(cached.session));
+          return Session.restore(decode(cached.session));
         } catch {
           cache.remove(cached.serialized);
+          return null;
         }
+      }
+      if (cached && !cached.rediscover) {
+        session = restore();
         if (session) {
           routeCheck = Symbol();
           saved = cached.serialized;
@@ -206,7 +220,30 @@ export function createRemoteConnection(
         }
         const { target } = connection;
         if (target.deviceId !== device.deviceId) {
+          if (cached) cache.remove(cached.serialized);
           throw new CloudRequestError("Device changed during connection", 409);
+        }
+        function install(active: Session, access: { admissionToken: string; refreshAt: number }) {
+          session = active;
+          sessionTarget = target;
+          admissionToken = access.admissionToken;
+          saved = cache.save(
+            target,
+            admissionToken,
+            encode(active.export()),
+            access.refreshAt,
+            connection.devicePublicKey,
+          );
+          scheduleRefresh(access.refreshAt);
+          return target;
+        }
+        if (cached?.rediscover) {
+          if (cached.devicePublicKey !== connection.devicePublicKey)
+            cache.remove(cached.serialized);
+          else {
+            const restored = restore();
+            if (restored) return install(restored, connection);
+          }
         }
         let access = { admissionToken: connection.admissionToken, refreshAt: connection.refreshAt };
         const handshake = identity.start(
@@ -230,12 +267,7 @@ export function createRemoteConnection(
           if (!confirmation.ok) throw new Error(`E2E handshake failed (${confirmation.status})`);
           const bytes = new Uint8Array(await confirmation.arrayBuffer());
           checkActive();
-          session = handshake.confirm(bytes);
-          sessionTarget = target;
-          admissionToken = access.admissionToken;
-          saved = cache.save(target, admissionToken, encode(session.export()), access.refreshAt);
-          scheduleRefresh(access.refreshAt);
-          return target;
+          return install(handshake.confirm(bytes), access);
         } finally {
           handshake.free();
         }
@@ -384,8 +416,7 @@ export function createRemoteConnection(
         routeCheck ??= Symbol();
         return;
       }
-      invalidateE2eSession();
-      onRouteInvalidated?.();
+      invalidateRoute();
     }
     const headers = new Headers(init.headers);
     headers.delete("authorization");
@@ -447,7 +478,7 @@ export function createRemoteConnection(
       request.free();
       const error = new Error(`E2E transport failed (${response.status})`);
       if ([404, 502, 503, 504].includes(response.status)) {
-        routeFailed(TRANSIENT_STATUSES.includes(response.status));
+        routeFailed(response.status === 502 || response.status === 504);
       } else if (session === active) {
         // The device's per-session request budget is exhausted with a 429.
         if ([401, 409, 429].includes(response.status)) invalidateE2eSession();

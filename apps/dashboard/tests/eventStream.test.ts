@@ -328,3 +328,55 @@ test("reconnects after transport cancellation without publishing a connection er
   expect(get(testDevice.connection.sseStatus)).toBe("open");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+test("retries stalled recovery headers once and resets backoff on open", async () => {
+  vi.useFakeTimers();
+  const signals: AbortSignal[] = [];
+  const fetchMock = createAbortableStreamFetch(signals);
+  vi.stubGlobal("fetch", fetchMock);
+  token.set("secret-token");
+  startEventStream();
+  await vi.advanceTimersByTimeAsync(0);
+  fetchMock.mockImplementationOnce(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init!.signal!;
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+      }),
+  );
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(300);
+  window.dispatchEvent(new Event("pageshow"));
+  await vi.advanceTimersByTimeAsync(3699);
+  expect(signals).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(signals[1].aborted).toBe(true);
+  expect(signals).toHaveLength(3);
+  expect(get(testDevice.connection.reconnectCount)).toBe(0);
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(signals[2].aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(signals[2].aborted).toBe(true);
+});
+
+test("limits a stalled recovery to one immediate retry", async () => {
+  vi.useFakeTimers();
+  const fetchMock = vi.fn(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => reject(init.signal.reason));
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  token.set("secret-token");
+  const disconnected = vi.fn();
+  startEventStream(disconnected, true);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(disconnected).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(disconnected).toHaveBeenCalledOnce();
+});

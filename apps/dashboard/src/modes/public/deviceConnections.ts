@@ -214,7 +214,7 @@ export function createDeviceConnections(remote: RemoteAccess) {
       if (connection.signal.aborted) return;
       entry.edgeApiOrigin = target.edgeApiOrigin;
       if (entry.update.pendingTarget) entry.update.connected(fetchDevice);
-      runtime.lifecycle.startDashboardRuntime(() => offline(entry));
+      runtime.lifecycle.startDashboardRuntime(() => offline(entry), reason !== "automatic");
     } catch (failure) {
       if (connection.signal.aborted) return;
       if (failure instanceof remote.CloudRequestError && failure.status === 401) requireSignIn();
@@ -301,7 +301,10 @@ export function createDeviceConnections(remote: RemoteAccess) {
     if (entry && !get(signInRequired)) void connect(entry, "manual");
   }
 
+  let lastResume = -Infinity;
   function resume(): void {
+    if (Date.now() - lastResume < RESUME_GRACE_MS) return;
+    lastResume = Date.now();
     for (const entry of entries.values()) {
       if (entry.state === "online") entry.retryOnFailure = true;
       else if (entry.state === "connecting" && entry.recoveringSince === undefined) {

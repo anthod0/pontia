@@ -555,19 +555,18 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
       fetchMock
         .mockClear()
         .mockResolvedValueOnce(Response.json(replacement))
-        .mockResolvedValueOnce(new Response("confirmation"))
         .mockResolvedValueOnce(new Response("ciphertext"));
       remote = createRemoteConnection(device, deviceId);
       expect(await (await remote.e2eFetch("/api/v1/workspaces")).text()).toBe("ok");
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
         `https://pontia.dev/api/dashboard/devices/${handle}/connect`,
-        `${newEdge}/e2e/v1/sessions`,
         `${newEdge}/e2e/v1/requests`,
       ]);
       remote.dispose();
       remote = createRemoteConnection(device, deviceId);
       await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mocks.start).toHaveBeenCalledOnce();
     },
   );
 });
@@ -801,7 +800,7 @@ test("a transient Cloud failure while reconnecting keeps the device connected", 
   expect(failed).not.toHaveBeenCalled();
 });
 
-test("failed rediscovery reports an unavailable device", async () => {
+test("failed rediscovery keeps the session for a later attempt", async () => {
   const failed = vi.fn();
   remote.dispose();
   remote = createRemoteConnection({ handle, deviceId, edgeId: deviceId }, deviceId, failed);
@@ -814,7 +813,10 @@ test("failed rediscovery reports an unavailable device", async () => {
   await expect(remote.e2eFetch("/api/v1/workspaces")).rejects.toThrow();
   expect(failed).not.toHaveBeenCalled();
   await expect(remote.connect()).rejects.toThrow();
-  expect(failed).toHaveBeenCalledOnce();
+  expect(failed).not.toHaveBeenCalled();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(cloudResponse()));
+  await remote.connect();
+  expect(mocks.start).toHaveBeenCalledOnce();
 });
 
 test("storage policy denial leaves live connections usable", async () => {
@@ -888,26 +890,30 @@ test("a late rejection of an already retried request leaves a newer session onli
   expect(fetchMock.mock.calls[9][1].headers.Authorization).toBe("Bearer third");
 });
 
-test("changing edge binding discards credentials routed to the previous edge", async () => {
-  vi.stubGlobal("fetch", successfulConnectionFetch());
-  await remote.connect();
-  remote.dispose();
-  const device = { handle, deviceId, edgeId: "12345678-9abc-def0-1234-56789abcdef0" };
-  retainSavedConnections(deviceId, [device]);
-  expect(localStorage.length).toBe(0);
-  const body = await cloudResponse().json();
-  const newEdge = "https://other.edge.pontia.dev";
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValueOnce(Response.json({ ...body, edge_api_origin: newEdge }))
-
-    .mockResolvedValueOnce(new Response("confirmation"));
-  vi.stubGlobal("fetch", fetchMock);
-  remote = createRemoteConnection(device, deviceId);
-  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
-  expect(mocks.restore).not.toHaveBeenCalled();
-  expect(fetchMock.mock.calls[1][0]).toBe(`${newEdge}/e2e/v1/sessions`);
-});
+test.each([true, false])(
+  "a new edge reuses the session only for the same device key (same key: %s)",
+  async (sameKey) => {
+    vi.stubGlobal("fetch", successfulConnectionFetch());
+    await remote.connect();
+    remote.dispose();
+    const device = { handle, deviceId, edgeId: "12345678-9abc-def0-1234-56789abcdef0" };
+    retainSavedConnections(deviceId, [device]);
+    expect(localStorage.length).toBe(1);
+    const body = await cloudResponse().json();
+    if (!sameKey) body.device_public_key = "A".repeat(43);
+    const newEdge = "https://other.edge.pontia.dev";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ...body, edge_api_origin: newEdge }))
+      .mockResolvedValueOnce(new Response("confirmation"));
+    vi.stubGlobal("fetch", fetchMock);
+    remote = createRemoteConnection(device, deviceId);
+    await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: newEdge });
+    expect(mocks.restore).toHaveBeenCalledTimes(sameKey ? 1 : 0);
+    expect(fetchMock).toHaveBeenCalledTimes(sameKey ? 1 : 2);
+    if (!sameKey) expect(fetchMock.mock.calls[1][0]).toBe(`${newEdge}/e2e/v1/sessions`);
+  },
+);
 
 test("a saved device list restores its E2E credentials without another handshake", async () => {
   const device = { handle, deviceId, edgeId: deviceId, name: "Office Mac" };

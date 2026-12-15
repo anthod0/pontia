@@ -1,9 +1,9 @@
 import type { DeviceRuntime } from "../device/runtime";
 
 export function createLifecycle(device: DeviceRuntime) {
-  function startDashboardRuntime(onDisconnected?: () => void): void {
+  function startDashboardRuntime(onDisconnected?: () => void, recovering = false): void {
     void Promise.allSettled([device.workspaceQueries.fetchWorkspaces()]);
-    device.events.startEventStream(onDisconnected);
+    device.events.startEventStream(onDisconnected, recovering);
   }
 
   function stopDashboardRuntime(): void {

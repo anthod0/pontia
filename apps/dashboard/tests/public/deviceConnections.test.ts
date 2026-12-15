@@ -227,8 +227,8 @@ test("recovers when the foreground event stream never receives response headers"
   window.dispatchEvent(new Event("pageshow"));
   await settle();
   expect(get(runtime.connection.sseStatus)).toBe("reconnecting");
-  await vi.advanceTimersByTimeAsync(45_000);
-  expect(oldTransport.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(oldTransport.aborted).toBe(false);
   expect(device().runtime).toBe(runtime);
   expect(get(runtime.connection.sseStatus)).toBe("open");
 });
@@ -806,3 +806,16 @@ test.each(["stream", "transport"])(
     expect(device().update.pendingTarget).toBeNull();
   },
 );
+
+test("a burst of foreground events refreshes the device list once", async () => {
+  await manager.refreshDevices();
+  await settle();
+  vi.mocked(fixture.remote.listPublicDevices).mockClear();
+  window.dispatchEvent(new Event("pageshow"));
+  await vi.advanceTimersByTimeAsync(150);
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(150);
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(fixture.remote.listPublicDevices).toHaveBeenCalledOnce();
+});
