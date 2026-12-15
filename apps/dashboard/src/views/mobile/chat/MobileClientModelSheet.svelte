@@ -46,7 +46,7 @@
 >
   <BottomSheet dismiss={close} class="data-[side=bottom]:h-[min(80dvh,42rem)]" aria-describedby={undefined}>
     <Sheet.Title class="mb-3 pr-12 text-lg font-semibold">{$t('chat.clientModel')}</Sheet.Title>
-    <div role="radiogroup" aria-label={$t('clients.agentClient')} class="flex shrink-0 gap-2 overflow-x-auto pb-3">
+    <div role="radiogroup" aria-label={$t('clients.agentClient')} class="flex shrink-0 gap-2 overflow-x-auto pb-4">
       {#each chat.creationOptions as o (o.id)}
         <button
           role="radio"
@@ -61,7 +61,7 @@
     {#if option?.model_catalog_key}
       <input
         type="search"
-        class="rounded-item border px-3 py-2 text-base"
+        class="mb-3 min-h-11 rounded-item border px-3 py-2 text-base"
         bind:value={search}
         placeholder={$t('model.searchPlaceholder')}
         aria-label={$t('model.search')}
@@ -75,7 +75,7 @@
             <button
               aria-pressed={selection.model === row.key}
               aria-label={row.clientDefault ? $t('model.default') : row.model.name}
-              class="mobile-row flex-col items-start! gap-0! aria-pressed:bg-selected"
+              class="flex min-h-13 w-full flex-col justify-center gap-1 rounded-item px-3 py-2 text-start wrap-anywhere aria-pressed:bg-selected"
               onclick={() => {
                 if (selection.model !== row.key) drafts[client] = { model: row.key, effort: '' }
               }}
@@ -94,16 +94,16 @@
         {/if}
       </div>
       {#if efforts.length}
-        <div class="border-t py-2 text-sm">{$t('effort.title')}</div>
+        <div class="mt-3 border-t pt-3 pb-2 text-sm">{$t('effort.title')}</div>
         <div
           role="radiogroup"
           aria-label={$t('effort.title')}
-          class="grid gap-1"
+          class="grid gap-2"
           style:grid-template-columns={effortChipColumns(efforts.length)}
         >
           {#each efforts as effort (effort)}
             <button
-              class="min-h-11 rounded-item bg-muted aria-checked:bg-primary aria-checked:text-primary-foreground"
+              class="min-h-11 rounded-item bg-muted first:px-3 aria-checked:bg-primary aria-checked:text-primary-foreground"
               role="radio"
               aria-checked={selection.effort === effort}
               onclick={() => (selection.effort = effort)}
@@ -114,7 +114,7 @@
       {/if}
     {:else}<div class="flex-1"></div>{/if}
     <button
-      class="mt-3 min-h-11 rounded-item bg-primary text-primary-foreground"
+      class="mt-4 min-h-11 rounded-item bg-primary text-primary-foreground"
       onclick={() => {
         chat.selectClient(client, selection.model, selection.effort)
         close()
