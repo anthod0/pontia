@@ -144,30 +144,8 @@ impl ConversationService {
         Ok(())
     }
 
-    pub(super) async fn close_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
-        let reference: Option<String> =
-            sqlx::query_scalar("SELECT session_ref FROM bot_topics WHERE bot_id=? AND id=?")
-                .bind(bot)
-                .bind(topic)
-                .fetch_optional(&self.control.db())
-                .await?
-                .flatten();
-        if let Some(reference) = reference
-            && let Some(id) = self.topic_session_id(&reference).await?
-            && let Some(snapshot) = self.control.queries().session_snapshot(&id).await?
-            && snapshot.state != "exited"
-        {
-            self.control
-                .session_commands()
-                .terminate_session(&id)
-                .await?;
-        }
-        self.clear_topic_session(bot, topic).await
-    }
-
     pub(super) async fn clear_topic_session(&self, bot: &str, topic: &str) -> Result<()> {
-        sqlx::query("UPDATE bot_topics SET session_ref=NULL, idle_since=NULL,idle_turn_id=NULL,config_changed=0, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
-            .bind(bot).bind(topic).execute(&self.control.db()).await?;
+        crate::messages::topics::clear_session(&self.control.db(), bot, topic).await?;
         self.target_activity(bot, Some(topic))
             .handoff_messages
             .lock()

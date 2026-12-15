@@ -398,7 +398,7 @@ impl TopicService {
         id: &str,
         input: UpdateTopicInput,
         schedules: Option<crate::conversation::ScheduleLifecycle>,
-    ) -> Result<(BotTopicSummary, bool)> {
+    ) -> Result<(BotTopicSummary, bool, Option<String>)> {
         let title = input.title.as_deref().map(validated_title).transpose()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let status_changed = if let Some(status) = input.status {
@@ -428,14 +428,22 @@ impl TopicService {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        let retired = if input.status == Some(TopicStatus::Archived) {
+            let session = sqlx::query_scalar(
+                "SELECT s.session_id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref
+                 WHERE t.bot_id=? AND t.id=? AND s.application_id='bot' AND s.state!='exited'",
+            ).bind(bot).bind(id).fetch_optional(&mut *tx).await?;
+            clear_session(&mut *tx, bot, id).await?;
+            if let Some(disable) = schedules {
+                disable(&mut tx, bot, Some(id)).await?;
+            }
+            session
+        } else {
+            None
+        };
         let topic = topic_summary(&mut tx, bot, id).await?;
-        if input.status == Some(TopicStatus::Archived)
-            && let Some(disable) = schedules
-        {
-            disable(&mut tx, bot, Some(id)).await?;
-        }
         tx.commit().await?;
-        Ok((topic, status_changed))
+        Ok((topic, status_changed, retired))
     }
 
     pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
@@ -465,6 +473,16 @@ impl TopicService {
         .fetch_optional(&self.pool)
         .await?)
     }
+}
+
+pub(crate) async fn clear_session<'a>(
+    db: impl sqlx::SqliteExecutor<'a>,
+    bot: &str,
+    topic: &str,
+) -> Result<()> {
+    sqlx::query("UPDATE bot_topics SET session_ref=NULL, idle_since=NULL,idle_turn_id=NULL,config_changed=0, awaiting_reply=0, awaiting_reply_after=NULL WHERE bot_id=? AND id=?")
+            .bind(bot).bind(topic).execute(db).await?;
+    Ok(())
 }
 
 pub(crate) async fn is_active_session<'a>(

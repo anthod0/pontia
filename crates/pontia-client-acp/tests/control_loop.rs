@@ -1508,7 +1508,57 @@ async fn conditional_exit_reports_unknown_when_the_close_receipt_is_lost() {
         h.app.session_commands().exit_if_idle(&session).await,
         Err(Error::ControlUnknown(_))
     ));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while h.events(&session, "session.exited").await == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn abandoned_close_with_lost_receipt_retires_the_active_turn() {
+    abandoned_close("1").await;
+}
+
+#[tokio::test]
+async fn abandoned_close_with_successful_receipt_retires_the_active_turn() {
+    abandoned_close("0").await;
+}
+
+async fn abandoned_close(drop_receipt: &str) {
+    let h = Harness::new(&[("ACP_HOLD_CLOSE", "1"), ("ACP_DROP_CLOSE", drop_receipt)]).await;
+    let session = h.create("first").await.unwrap();
+    let turn = h
+        .app
+        .turn_commands()
+        .start_turn(&session, "end_turn".into(), json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    h.release("update-1");
+    h.wait_turn(&session, &turn.turn_id, "running").await;
+    let commands = h.app.session_commands();
+    let target = session.clone();
+    let close = tokio::spawn(async move { commands.terminate_session(&target).await });
+    h.wait_requests("session/close", 1).await;
+    close.abort();
+    assert!(close.await.unwrap_err().is_cancelled());
     assert_eq!(h.events(&session, "session.exited").await, 0);
+    h.release("release-close");
+    h.wait_turn(&session, &turn.turn_id, "interrupted").await;
+    let view = h
+        .app
+        .queries()
+        .get_session(&session)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.state, "exited");
+    assert_eq!(view.runtimes[0].state, "exited");
+    assert_eq!(h.events(&session, "session.exited").await, 1);
     h.stop().await;
 }
 
@@ -1899,7 +1949,9 @@ async fn disconnect_and_close_expire_pending_permissions_without_replaying_on_an
             h.release("release-1");
         }
         h.wait_runtime_exited(&session).await;
-        if !close {
+        if close {
+            h.wait_turn(&session, &turn.turn_id, "interrupted").await;
+        } else {
             h.wait_ready(&session, 2).await;
         }
         let other = h.create("second").await.unwrap();

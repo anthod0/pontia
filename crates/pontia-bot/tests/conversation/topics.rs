@@ -919,6 +919,83 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn self_archive_returns_before_exit_and_reopening_starts_a_separate_session() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let root = service.chat(&bot).await.unwrap().messages.remove(0);
+    let topic = TopicService::new(pool.clone())
+        .create_topic(&bot, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    service
+        .send_in_topic(&bot, "first", Some(&topic.id))
+        .await
+        .unwrap();
+    let current = || {
+        client
+            .inputs
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .session_id
+            .clone()
+    };
+    let old = current();
+    assert!(control.queries().active_turn(&old).await.unwrap().is_some());
+    let _reporter = report_exits(&control);
+    let (entered, waiting) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel();
+    *client.exit_gate.lock().unwrap() = Some((entered, released));
+    let patch = |status| UpdateTopicInput {
+        status: Some(status),
+        ..Default::default()
+    };
+    let archived = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        service.update_topic_for_session(&bot, &topic.id, patch(TopicStatus::Archived), Some(&old)),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(archived.status, TopicStatus::Archived);
+    assert!(archived.archived_at.is_some());
+    assert!(service.resolve(&old).await.is_err());
+    tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    service
+        .update_topic(&bot, &topic.id, patch(TopicStatus::Open))
+        .await
+        .unwrap();
+    service
+        .send_in_topic(&bot, "second", Some(&topic.id))
+        .await
+        .unwrap();
+    let new = current();
+    assert_ne!(old, new);
+    release.send(()).unwrap();
+    wait_for_exit(&control, &old).await;
+    assert!(control.queries().active_turn(&old).await.unwrap().is_none());
+    assert!(service.resolve(&new).await.is_ok());
+    assert!(control.queries().active_turn(&new).await.unwrap().is_some());
+
+    // Drop the request while the archive is still waiting for the SQLite writer.
+    let tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    tokio::select! {
+        biased;
+        _ = service.update_topic_for_session(&bot,&topic.id,patch(TopicStatus::Archived),Some(&new)) => panic!("archive completed while writer locked"),
+        _ = tokio::task::yield_now() => {}
+    }
+    tx.rollback().await.unwrap();
+    wait_for_exit(&control, &new).await;
+    let detached: bool = sqlx::query_scalar("SELECT status='archived' AND session_ref IS NULL AND archived_at IS NOT NULL FROM bot_topics WHERE id=?").bind(&topic.id).fetch_one(&pool).await.unwrap();
+    assert!(detached);
+}
+
 #[tokio::test]
 async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     let (_root, pool, client, control, service) = fixture().await;

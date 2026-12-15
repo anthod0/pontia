@@ -990,10 +990,20 @@ async fn topic_bot_can_only_update_its_own_open_topic() {
     let (status, body) = call("topic/update", json!({"topic_id":"live","pinned":false})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["data"]["topic"]["pinned"], false);
-    sqlx::query("UPDATE bot_topics SET status='archived' WHERE id='live'")
-        .execute(&app.db)
-        .await
-        .unwrap();
+    let (status, body) = call(
+        "topic/update",
+        json!({"topic_id":"live","status":"archived"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["topic"]["status"], "archived");
+    assert!(body["data"]["topic"]["archived_at"].is_string());
+    let detached: bool =
+        sqlx::query_scalar("SELECT session_ref IS NULL FROM bot_topics WHERE id='live'")
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert!(detached);
     let (status, body) = call("topic/update", json!({"topic_id":"live","status":"open"})).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }

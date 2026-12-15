@@ -269,6 +269,58 @@ impl ConversationService {
         input: UpdateTopicInput,
         topic_session: Option<&str>,
     ) -> Result<BotTopicSummary> {
+        if input.status != Some(TopicStatus::Archived) {
+            return self
+                .apply_topic_update(bot, id, input, topic_session)
+                .await
+                .map(|(topic, _)| topic);
+        }
+        // Own the commit and its follow-up even if the HTTP request goes away.
+        let service = self.clone();
+        let (bot, id, caller) = (
+            bot.to_owned(),
+            id.to_owned(),
+            topic_session.map(str::to_owned),
+        );
+        let (send, response) = oneshot::channel();
+        tokio::spawn(async move {
+            let (topic, retired) = match service
+                .apply_topic_update(&bot, &id, input, caller.as_deref())
+                .await
+            {
+                Ok(update) => update,
+                Err(error) => {
+                    let _ = send.send(Err(error));
+                    return;
+                }
+            };
+            let replied = send.send(Ok(topic)).is_ok();
+            let Some(session) = retired else { return };
+            // Give the local CLI time to read its response before stopping its parent.
+            if replied && caller.as_ref() == Some(&session) {
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+            if let Err(error) = service
+                .control
+                .session_commands()
+                .terminate_session(&session)
+                .await
+            {
+                tracing::warn!(%bot, topic=%id, %session, %error, "Archived Topic session termination failed");
+            }
+        });
+        response
+            .await
+            .map_err(|_| pontia_core::Error::Domain("Topic archive task failed".into()))?
+    }
+
+    async fn apply_topic_update(
+        &self,
+        bot: &str,
+        id: &str,
+        input: UpdateTopicInput,
+        topic_session: Option<&str>,
+    ) -> Result<(BotTopicSummary, Option<String>)> {
         let main = self.activity(bot);
         let _lifecycle = main.topic_lifecycle.read().await;
         let activity = self.target_activity(bot, Some(id));
@@ -281,15 +333,7 @@ impl ConversationService {
             return Err(crate::messages::topics::topic_session_required());
         }
         let archiving = input.status == Some(TopicStatus::Archived);
-        if archiving {
-            input
-                .title
-                .as_deref()
-                .map(crate::messages::topics::validated_title)
-                .transpose()?;
-            self.close_topic_session(bot, id).await?;
-        }
-        let (topic, status_changed) = self
+        let (topic, status_changed, retired) = self
             .topics()
             .update_topic_with_status_change(bot, id, input, self.schedules)
             .await?;
@@ -297,6 +341,7 @@ impl ConversationService {
             topic_id: topic.id.clone(),
         });
         if archiving {
+            activity.handoff_messages.lock().unwrap().take();
             activity.notify(ConversationUpdate::TopicActivity {
                 topic_id: topic.id.clone(),
                 work_status: topic.work_status.clone(),
@@ -317,7 +362,7 @@ impl ConversationService {
                 notice,
             );
         }
-        Ok(topic)
+        Ok((topic, retired))
     }
 
     pub async fn topic_work_status(

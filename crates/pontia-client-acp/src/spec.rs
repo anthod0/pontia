@@ -23,10 +23,7 @@ pub const SPEC: AgentClientSpec = AgentClientSpec {
     client_type: "acp",
     capabilities: ACP_MAX_CAPABILITIES,
     adapter: AgentClientAdapter {
-        lifecycle: SessionLifecycleBehavior {
-            execution_lifetime: pontia_core::domain::SessionExecutionLifetime::Subscription,
-            ..SessionLifecycleBehavior::DEFAULT
-        },
+        lifecycle: SessionLifecycleBehavior::DEFAULT,
         native_turn_identity: false,
         runtime: RuntimeBehavior::External,
         control_runtime_role: Some("acp"),

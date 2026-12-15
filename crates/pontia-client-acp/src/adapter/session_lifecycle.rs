@@ -73,7 +73,7 @@ pub(super) fn exit<'a>(
             state.native.clone().ok_or_else(unavailable)?
         };
         let session = target.session_id.clone();
-        let close = async move {
+        let close = tokio::spawn(async move {
             peer.close_session(native).await?;
             let exit_key = format!("acp:close:{}", pontia_core::ids::new_event_id());
             peer.terminate().await?;
@@ -88,17 +88,18 @@ pub(super) fn exit<'a>(
             )
             .await?;
             Ok(ClientExitOutcome::Requested)
+        });
+        // Dropping the caller must not cancel a close after we fenced the peer.
+        let result = if mode == ClientExitMode::Unconditional {
+            close.await
+        } else {
+            tokio::time::timeout(std::time::Duration::from_secs(30), close)
+                .await
+                .map_err(|_| Error::ControlUnknown("ACP Session close receipt timed out".into()))?
         };
-        if mode == ClientExitMode::Unconditional {
-            return close.await;
-        }
-        // The peer owns the in-flight close even after the caller's deadline.
-        tokio::time::timeout(std::time::Duration::from_secs(30), tokio::spawn(close))
-            .await
-            .map_err(|_| Error::ControlUnknown("ACP Session close receipt timed out".into()))?
-            .map_err(|error| {
-                Error::ControlUnknown(format!("ACP Session close unconfirmed: {error}"))
-            })?
+        result.map_err(|error| {
+            Error::ControlUnknown(format!("ACP Session close unconfirmed: {error}"))
+        })?
     })
 }
 

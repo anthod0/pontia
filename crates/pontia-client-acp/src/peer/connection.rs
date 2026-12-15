@@ -193,7 +193,7 @@ impl Peer {
             if flush && let Some(writer) = events.timeline_cache_writer() {
                 writer.flush(&session, None).await;
             }
-            let (permissions, recover, connection_error, prompt) = {
+            let (permissions, recover, closing, connection_error, prompt) = {
                 let mut state = task_state.lock().await;
                 let recover =
                     state.ready && !state.closing && (state.current || state.reconnect_needed);
@@ -204,6 +204,7 @@ impl Peer {
                 (
                     std::mem::take(&mut state.permissions),
                     recover,
+                    state.closing,
                     state.connection_error.clone(),
                     prompt,
                 )
@@ -266,6 +267,21 @@ impl Peer {
             {
                 tracing::warn!(target: LOG_TARGET, %session, %error, "ACP runtime exit failed");
             }
+            // A peer may exit before replying to session/close. Only a confirmed
+            // process exit during that request can stand in for the lost receipt.
+            if closing
+                && exited
+                && let Err(error) = runtime_event(
+                    &events,
+                    &session,
+                    &task_runtime,
+                    PontiaEventType::SessionExited,
+                    json!({"reason":"acp_runtime_exited"}),
+                )
+                .await
+            {
+                tracing::warn!(target: LOG_TARGET, %session, %error, "ACP session exit failed");
+            }
             if let Some(peers) = owner.peers.upgrade() {
                 let mut peers = peers.lock().await;
                 if peers
@@ -325,6 +341,11 @@ impl Peer {
         request
             .on_receiving_result(async move |result| {
                 let mut state = shared.lock().await;
+                // SDK transport errors are not a rejection from the Agent.
+                state.closing = result.as_ref().is_err_and(|error| {
+                    agent_client_protocol::is_incoming_transport_closed(error)
+                        || agent_client_protocol::is_connection_terminated(error)
+                });
                 let result = result.map_err(protocol_error).and_then(|_| {
                     if state.current {
                         Ok(())
@@ -334,7 +355,6 @@ impl Peer {
                         ))
                     }
                 });
-                state.closing = false;
                 if result.is_ok() {
                     state.current = false;
                 }
