@@ -52,6 +52,8 @@ test("design apps use OAuth, including Canva with guided client credentials", as
     "runway",
     "spline",
     "vimeo",
+    "suno",
+    "elevenlabs",
     "canva",
   ]);
   for (const card of design) {
