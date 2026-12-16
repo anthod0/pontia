@@ -77,6 +77,17 @@ async fn saturated_preview_pools_leave_all_control_streams_available() {
     .await;
     let conn = &tunnel.connection;
     let mut held = Vec::new();
+    for _ in 0..16 {
+        held.push(
+            conn.request_webhook(request(WEBHOOK, Body::empty()))
+                .await
+                .unwrap(),
+        );
+    }
+    assert!(matches!(
+        conn.request_webhook(request(WEBHOOK, Body::empty())).await,
+        Err(TunnelError::Overloaded)
+    ));
     for _ in 0..128 {
         held.push(
             conn.request_preview_http(request(HTTP, Body::empty()))
@@ -274,4 +285,34 @@ async fn dispatch_checks_route_method_and_directional_metadata() {
         conn.request(request(HTTP, Body::empty())).await,
         Err(TunnelError::InvalidRequest)
     ));
+}
+
+const WEBHOOK: &str = "/webhook/v1/0195e7c1-1b22-7c33-9d44-123456789abc";
+
+#[tokio::test]
+async fn webhook_stream_limit_applies_across_frames_without_content_length() {
+    let tunnel = connect(DeviceRequestHandler::new(|req| async move {
+        let result = to_bytes(req.into_body(), usize::MAX).await;
+        Response::new(Body::from(result.unwrap_or_default()))
+    }))
+    .await;
+    let chunk = Bytes::from(vec![0; pontia_tunnel::protocol::MAX_WEBHOOK_BYTES / 2]);
+    let body = Body::from_stream(stream::iter([
+        Ok::<_, Infallible>(chunk.clone()),
+        Ok(chunk),
+        Ok(Bytes::from_static(b"!")),
+    ]));
+    assert!(matches!(
+        tunnel
+            .connection
+            .request_webhook(request(WEBHOOK, body))
+            .await,
+        Err(TunnelError::InvalidRequest)
+    ));
+    let response = tunnel
+        .connection
+        .request_webhook(request(WEBHOOK, Body::from("ok")))
+        .await
+        .unwrap();
+    assert_eq!(to_bytes(response.into_body(), 2).await.unwrap(), "ok");
 }

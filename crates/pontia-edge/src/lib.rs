@@ -20,6 +20,7 @@ mod preview;
 pub mod systemd;
 mod tickets;
 pub mod tls;
+mod webhook;
 
 use std::{sync::Arc, time::Duration};
 
@@ -157,6 +158,8 @@ impl Edge {
                 ),
             )
             .route("/tunnel", get(connection::upgrade))
+            .route("/hooks", post(webhook::relay))
+            .route("/hooks/{token}", post(webhook::relay))
             .merge(
                 Router::new()
                     .route(

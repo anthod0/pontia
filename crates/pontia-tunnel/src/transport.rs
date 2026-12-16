@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -85,9 +85,30 @@ impl DeviceRequestHandler {
 pub struct TunnelConnection {
     sender: Arc<Mutex<SendRequest<Body>>>,
     e2e_streams: Arc<Semaphore>,
+    webhook_streams: Arc<Semaphore>,
+    webhook_window: Arc<std::sync::Mutex<WebhookWindow>>,
     preview_http_streams: Arc<Semaphore>,
     preview_ws_streams: Arc<Semaphore>,
     unavailable: Arc<AtomicBool>,
+}
+
+struct WebhookWindow {
+    start: Instant,
+    requests: u32,
+}
+
+impl WebhookWindow {
+    fn admit(&mut self, now: Instant) -> Result<(), TunnelError> {
+        if now.duration_since(self.start) >= Duration::from_secs(1) {
+            self.start = now;
+            self.requests = 0;
+        }
+        if self.requests >= 32 {
+            return Err(TunnelError::Overloaded);
+        }
+        self.requests += 1;
+        Ok(())
+    }
 }
 
 impl TunnelConnection {
@@ -97,6 +118,23 @@ impl TunnelConnection {
 
     pub async fn request_e2e(&self, request: Request<Body>) -> Result<Response<Body>, TunnelError> {
         self.send(request, TunnelRoute::E2e).await
+    }
+
+    pub async fn request_webhook(
+        &self,
+        request: Request<Body>,
+    ) -> Result<Response<Body>, TunnelError> {
+        let Some(route @ TunnelRoute::Webhook { .. }) = TunnelRoute::parse(request.uri()) else {
+            return Err(TunnelError::InvalidRequest);
+        };
+        if !route.allows(request.method()) {
+            return Err(TunnelError::InvalidRequest);
+        }
+        self.webhook_window
+            .lock()
+            .expect("webhook rate window")
+            .admit(Instant::now())?;
+        self.send(request, route).await
     }
 
     pub async fn request_preview_http(
@@ -135,6 +173,7 @@ impl TunnelConnection {
                 }
                 (&self.e2e_streams, RESPONSE_HEAD_TIMEOUT)
             }
+            TunnelRoute::Webhook { .. } => (&self.webhook_streams, RESPONSE_HEAD_TIMEOUT),
             TunnelRoute::PreviewHttp { .. } => {
                 (&self.preview_http_streams, Duration::from_secs(60))
             }
@@ -159,6 +198,7 @@ impl TunnelConnection {
         let request = Request::from_parts(
             parts,
             Body::new(TunnelRequestBody {
+                remaining: body_budget(route),
                 inner: body,
                 _permit: permit.clone(),
                 finished: if body_is_empty {
@@ -202,6 +242,7 @@ impl TunnelConnection {
     pub fn mark_unavailable(&self) {
         self.unavailable.store(true, Ordering::Release);
         self.e2e_streams.close();
+        self.webhook_streams.close();
         self.preview_http_streams.close();
         self.preview_ws_streams.close();
     }
@@ -219,7 +260,24 @@ impl TunnelConnection {
 
 type BoxError = Box<dyn StdError + Send + Sync>;
 
+fn body_budget(route: TunnelRoute) -> usize {
+    if matches!(route, TunnelRoute::Webhook { .. }) {
+        protocol::MAX_WEBHOOK_BYTES
+    } else {
+        usize::MAX
+    }
+}
+
+fn fits_budget(remaining: &mut usize, frame: &Frame<Bytes>) -> bool {
+    let Some(left) = remaining.checked_sub(frame.data_ref().map_or(0, Bytes::len)) else {
+        return false;
+    };
+    *remaining = left;
+    true
+}
+
 struct TunnelRequestBody {
+    remaining: usize,
     _permit: Arc<OwnedSemaphorePermit>,
     inner: Body,
     finished: Option<oneshot::Sender<()>>,
@@ -243,7 +301,13 @@ impl HttpBody for TunnelRequestBody {
                 )
                 .into())))
             }
-            Poll::Ready(Some(Ok(frame))) => Poll::Ready(Some(Ok(frame))),
+            Poll::Ready(Some(Ok(frame))) => {
+                if !fits_budget(&mut self.remaining, &frame) {
+                    self.invalid.store(true, Ordering::Release);
+                    return Poll::Ready(Some(Err("webhook payload too large".into())));
+                }
+                Poll::Ready(Some(Ok(frame)))
+            }
             Poll::Ready(Some(Err(error))) => Poll::Ready(Some(Err(error.into()))),
             Poll::Ready(None) => {
                 if let Some(finished) = self.finished.take() {
@@ -358,6 +422,11 @@ pub async fn connect_edge(
         TunnelConnection {
             sender: Arc::new(Mutex::new(sender)),
             e2e_streams: Arc::new(Semaphore::new(64)),
+            webhook_streams: Arc::new(Semaphore::new(16)),
+            webhook_window: Arc::new(std::sync::Mutex::new(WebhookWindow {
+                start: Instant::now(),
+                requests: 0,
+            })),
             preview_http_streams: Arc::new(Semaphore::new(128)),
             preview_ws_streams: Arc::new(Semaphore::new(32)),
             unavailable: Arc::new(AtomicBool::new(false)),
@@ -443,6 +512,7 @@ async fn handle_device_request(
         .handle(Request::from_parts(
             parts,
             Body::new(DeviceRequestBody {
+                remaining: body_budget(route),
                 inner: body,
                 idle: (!matches!(route, TunnelRoute::PreviewWs { .. }))
                     .then(|| Box::pin(tokio::time::sleep(REQUEST_BODY_IDLE_TIMEOUT))),
@@ -458,6 +528,7 @@ async fn handle_device_request(
 }
 
 struct DeviceRequestBody {
+    remaining: usize,
     inner: Incoming,
     idle: Option<Pin<Box<tokio::time::Sleep>>>,
 }
@@ -479,6 +550,9 @@ impl HttpBody for DeviceRequestBody {
                 .into())))
             }
             Poll::Ready(Some(Ok(frame))) => {
+                if !fits_budget(&mut self.remaining, &frame) {
+                    return Poll::Ready(Some(Err("webhook payload too large".into())));
+                }
                 if let Some(idle) = &mut self.idle {
                     idle.as_mut()
                         .reset(tokio::time::Instant::now() + REQUEST_BODY_IDLE_TIMEOUT);
@@ -785,7 +859,21 @@ pub(super) fn log_websocket_error(operation: &str, error: &WebSocketError) {
 
 #[cfg(test)]
 mod tests {
-    use super::close_reason;
+    use super::{Duration, Instant, TunnelError, WebhookWindow, close_reason};
+
+    #[test]
+    fn webhook_burst_resets_after_one_second() {
+        let start = Instant::now();
+        let mut window = WebhookWindow { start, requests: 0 };
+        for _ in 0..32 {
+            window.admit(start).unwrap();
+        }
+        assert!(matches!(
+            window.admit(start + Duration::from_millis(999)),
+            Err(TunnelError::Overloaded)
+        ));
+        window.admit(start + Duration::from_secs(1)).unwrap();
+    }
 
     #[test]
     fn only_known_websocket_close_reasons_reach_logs() {

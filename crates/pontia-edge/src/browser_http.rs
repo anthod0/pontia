@@ -126,7 +126,7 @@ fn add_cors(headers: &mut HeaderMap, origin: &str) {
     headers.insert(header::VARY, HeaderValue::from_static("Origin"));
 }
 
-fn tunnel_error(error: TunnelError) -> Response {
+pub(crate) fn tunnel_error(error: TunnelError) -> Response {
     let status = match error {
         TunnelError::Unavailable | TunnelError::Overloaded => StatusCode::SERVICE_UNAVAILABLE,
         TunnelError::Timeout => StatusCode::GATEWAY_TIMEOUT,

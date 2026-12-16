@@ -50,6 +50,9 @@ impl LocalPreviewProxy {
     ) -> Response {
         let route = TunnelRoute::parse(request.uri());
         let (route, port) = match route {
+            Some(TunnelRoute::Webhook { hook_id }) => {
+                return dispatch_webhook(hook_id, request).await;
+            }
             Some(TunnelRoute::E2e) => return e2e(request).await,
             Some(route @ (TunnelRoute::PreviewHttp { port } | TunnelRoute::PreviewWs { port })) => {
                 (route, port)
@@ -132,5 +135,25 @@ impl LocalPreviewProxy {
             headers::rewrite_location(&mut parts.headers, port, &host);
         }
         Response::from_parts(parts, Body::new(body))
+    }
+}
+
+// Registration and platform signature verification belong to the device trigger source.
+async fn dispatch_webhook(_hook_id: Uuid, _request: Request<Body>) -> Response {
+    StatusCode::NOT_FOUND.into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn unknown_webhook_does_not_read_the_body() {
+        let body = Body::from_stream(futures_util::stream::poll_fn::<
+            Result<bytes::Bytes, std::io::Error>,
+            _,
+        >(|_| panic!("unexpected body read")));
+        let response = dispatch_webhook(Uuid::now_v7(), Request::new(body)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 }

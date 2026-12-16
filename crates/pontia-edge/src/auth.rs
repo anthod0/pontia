@@ -104,6 +104,27 @@ impl AccessTokenVerifier {
             .then_some(claims.jti)
     }
 
+    pub(crate) fn webhook(&self, headers: &HeaderMap, path: &str) -> Option<(Uuid, Uuid)> {
+        #[derive(Deserialize)]
+        struct Webhook {
+            #[serde(rename = "aud")]
+            _audience: Uuid,
+            device_id: Uuid,
+            hook_id: Uuid,
+            iat: u64,
+            exp: u64,
+        }
+        let token = match path {
+            "/hooks" => bearer_token(headers)?,
+            _ if !headers.contains_key(header::AUTHORIZATION) => path.strip_prefix("/hooks/")?,
+            _ => return None,
+        };
+        let claims: Webhook = self.verify_jwt(token, "pontia-webhook+jwt")?;
+        fresh_lifetime(claims.iat, claims.exp, u64::MAX)?;
+        (claims.device_id.get_version_num() == 7 && !claims.hook_id.is_nil())
+            .then_some((claims.device_id, claims.hook_id))
+    }
+
     pub(crate) fn authenticate(&self, token: &str) -> Option<Uuid> {
         let claims: AdmissionClaims = self.verify_jwt(token, "JWT")?;
         fresh_lifetime(claims.iat, claims.exp, 4 * 3600)?;
@@ -132,6 +153,15 @@ fn fresh_lifetime(iat: u64, exp: u64, maximum: u64) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_bearer_headers_are_ambiguous_even_when_identical() {
+        let mut headers = HeaderMap::new();
+        headers.append(header::AUTHORIZATION, "Bearer token".parse().unwrap());
+        assert_eq!(bearer_token(&headers), Some("token"));
+        headers.append(header::AUTHORIZATION, "Bearer token".parse().unwrap());
+        assert!(bearer_token(&headers).is_none());
+    }
 
     #[test]
     fn embedded_verifier_requires_a_build_time_key() {

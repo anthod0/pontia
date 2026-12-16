@@ -624,3 +624,22 @@ async fn oversized_tunnel_message_closes_both_sides_with_1009() {
         Some(1009)
     );
 }
+
+#[tokio::test]
+async fn unregistered_webhooks_bypass_preview_and_e2e() {
+    let tunnel = Tunnel::start(0).await;
+    let uri = format!("https://pontia-device/webhook/v1/{}", Uuid::now_v7());
+    let response = tunnel
+        .connection
+        .request_webhook(Request::post(&uri).body(Body::from("unknown")).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert!(matches!(
+        tunnel
+            .connection
+            .request_webhook(Request::get(uri).body(Body::empty()).unwrap())
+            .await,
+        Err(pontia_tunnel::TunnelError::InvalidRequest)
+    ));
+}

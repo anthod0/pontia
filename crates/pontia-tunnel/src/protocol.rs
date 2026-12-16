@@ -11,6 +11,23 @@ pub const CONNECTION_WINDOW_BYTES: u32 = 16 * 1024 * 1024;
 pub const MAX_FRAME_BYTES: u32 = 16 * 1024;
 pub const MAX_HEADER_LIST_BYTES: u32 = 32 * 1024;
 
+pub const MAX_WEBHOOK_BYTES: usize = 2 * 1024 * 1024;
+const WEBHOOK_HEADERS: &[&str] = &[
+    "content-type",
+    "content-encoding",
+    "x-hub-signature-256",
+    "x-github-event",
+    "x-github-delivery",
+    "x-gitlab-event",
+    "x-gitlab-event-uuid",
+    "stripe-signature",
+    "x-slack-signature",
+    "x-slack-request-timestamp",
+    "webhook-id",
+    "webhook-signature",
+    "webhook-timestamp",
+];
+
 const REQUEST_HEADERS: &[&str] = &["accept", "content-type", "idempotency-key", "last-event-id"];
 pub const CORS_REQUEST_HEADERS: &str = "Accept, Content-Type, Idempotency-Key, Last-Event-ID";
 const RESPONSE_HEADERS: &[&str] = &[
@@ -37,6 +54,7 @@ pub fn canonical_tunnel_uri(uri: &Uri) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TunnelRoute {
     E2e,
+    Webhook { hook_id: uuid::Uuid },
     PreviewHttp { port: u16 },
     PreviewWs { port: u16 },
 }
@@ -45,6 +63,11 @@ impl TunnelRoute {
     pub fn parse(uri: &Uri) -> Option<Self> {
         if canonical_tunnel_uri(uri) {
             return Some(Self::E2e);
+        }
+        if let Some(id) = uri.path().strip_prefix("/webhook/v1/") {
+            let hook_id = uuid::Uuid::parse_str(id).ok()?;
+            return (uri.query().is_none() && !hook_id.is_nil() && id == hook_id.to_string())
+                .then_some(Self::Webhook { hook_id });
         }
         let (kind, target) = uri.path().strip_prefix("/preview/v1/")?.split_once('/')?;
         let (port, path) = target.split_once('/')?;
@@ -68,7 +91,7 @@ impl TunnelRoute {
     pub(crate) fn allows(self, method: &Method) -> bool {
         match self {
             Self::PreviewHttp { .. } => method_allowed(method) || method == Method::OPTIONS,
-            Self::E2e | Self::PreviewWs { .. } => method == Method::POST,
+            Self::E2e | Self::Webhook { .. } | Self::PreviewWs { .. } => method == Method::POST,
         }
     }
 }
@@ -117,6 +140,12 @@ fn filter_headers(
     direction: HeaderDirection,
     trusted: bool,
 ) -> HeaderMap {
+    if matches!(route, TunnelRoute::Webhook { .. }) {
+        return match direction {
+            HeaderDirection::Request => allowlisted_headers(headers, WEBHOOK_HEADERS),
+            HeaderDirection::Response => response_headers(headers),
+        };
+    }
     if route == TunnelRoute::E2e {
         return match direction {
             HeaderDirection::Request => request_headers(headers),
@@ -197,6 +226,24 @@ fn allowlisted_headers(headers: &HeaderMap, allowed: &[&'static str]) -> HeaderM
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webhook_requires_post_and_one_canonical_hook_id() {
+        let hook_id = uuid::Uuid::new_v4();
+        let path = format!("/webhook/v1/{hook_id}");
+        let route = TunnelRoute::parse(&path.parse().unwrap()).unwrap();
+        assert_eq!(route, TunnelRoute::Webhook { hook_id });
+        assert!(route.allows(&Method::POST));
+        assert!(!route.allows(&Method::GET));
+        for invalid in [
+            format!("{path}?a"),
+            format!("{path}/"),
+            format!("/webhook/v1/{}", hook_id.simple()),
+            "/webhook/v1/%2f".into(),
+        ] {
+            assert_eq!(TunnelRoute::parse(&invalid.parse().unwrap()), None);
+        }
+    }
 
     #[test]
     fn accepts_only_fixed_e2e_transport_paths() {

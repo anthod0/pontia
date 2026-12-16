@@ -42,3 +42,19 @@ export async function signEdgeControlToken(key: CryptoKey, token: EdgeControlTok
   if (token.purpose !== "version") jwt = jwt.setJti(token.nonce);
   return jwt.sign(key);
 }
+
+export async function signWebhookToken(
+  key: CryptoKey,
+  target: { edgeId: string; deviceId: string; hookId: string; expiresAt: number },
+) {
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(target.expiresAt) || target.expiresAt <= now) {
+    throw new RangeError("Webhook expiry must be a future Unix timestamp in seconds");
+  }
+  return new SignJWT({ device_id: target.deviceId, hook_id: target.hookId })
+    .setProtectedHeader({ alg: "EdDSA", typ: "pontia-webhook+jwt" })
+    .setAudience(target.edgeId)
+    .setIssuedAt(now)
+    .setExpirationTime(target.expiresAt)
+    .sign(key);
+}
