@@ -44,8 +44,15 @@ fn write_field(out: &mut String, path: &str, value: &Value) {
 }
 
 impl Config {
-    pub(super) fn render(&self, h: &HeaderMap, body: &[u8], json: &Value, event: &str) -> String {
-        let mut out = format!("Event: {event}\n");
+    pub(super) fn render(
+        &self,
+        h: &HeaderMap,
+        body: &[u8],
+        json: &Value,
+        event: &str,
+    ) -> (usize, String) {
+        let mut out = format!("Event: {event:.256}\n");
+        let mut metadata_len = out.len();
         if self.github()
             && matches!(
                 event,
@@ -91,11 +98,12 @@ impl Config {
             }
         } else {
             if let Some((_, id)) = self.delivery(h) {
-                writeln!(out, "Delivery: {id}").unwrap();
+                writeln!(out, "Delivery: {id:.256}").unwrap();
             }
             if let Some(t) = header(h, "content-type") {
-                writeln!(out, "Content-Type: {t}").unwrap();
+                writeln!(out, "Content-Type: {t:.256}").unwrap();
             }
+            metadata_len = out.len();
             let Ok(utf8) = std::str::from_utf8(body) else {
                 write!(
                     out,
@@ -104,7 +112,7 @@ impl Config {
                     Sha256::digest(body)
                 )
                 .unwrap();
-                return bounded(out);
+                return (metadata_len, bounded(out));
             };
             for path in self
                 .format
@@ -127,6 +135,6 @@ impl Config {
                 }
             }
         }
-        bounded(out)
+        (metadata_len, bounded(out))
     }
 }

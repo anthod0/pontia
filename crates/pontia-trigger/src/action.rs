@@ -49,7 +49,8 @@ impl TriggerService {
             .await?
             .unwrap();
         tx.commit().await?;
-        let message = self.format_message(&current, emitted.kind, &emitted.raw_body);
+        let message =
+            self.format_message(&current, emitted.kind, &emitted.raw_body, &emitted.payload);
         self.deliver(&current, &event, &message, dispatcher, None)
             .await?;
         Ok(

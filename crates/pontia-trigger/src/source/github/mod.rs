@@ -87,9 +87,9 @@ impl SourceProvider for GithubProvider {
                 .ok_or_else(|| Error::Domain("missing GitHub event".into()))?
                 .to_ascii_lowercase();
             let body = &sample["body"];
-            let raw_body = render::render(&event, body, ctx.row.action_config.note.as_deref());
+            let (metadata_len, raw_body) = render::render(&event, body);
             Ok(DryRunResult {
-                evaluation: json!({"matched":cfg.matches(&event,body),"text":raw_body}),
+                evaluation: json!({"matched":cfg.matches(&event,body),"metadata_len":metadata_len,"text":raw_body}),
                 raw_body,
             })
         })

@@ -362,7 +362,7 @@ impl TriggerService {
             inspect_target_invalidation(&mut *self.db.acquire().await?, &row.delivery_target())
                 .await?;
         Ok(Preview {
-            message: self.format_message(&row, "fired", &preview.raw_body),
+            message: self.format_message(&row, "fired", &preview.raw_body, &preview.evaluation),
             evaluation: preview.evaluation,
             invalid_reason,
         })

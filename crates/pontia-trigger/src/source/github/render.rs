@@ -1,9 +1,15 @@
 use super::*;
-pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
+pub(super) fn render(event: &str, j: &Value) -> (usize, String) {
     let text = |p: &str| match filters::field(j, p) {
         Some(Value::String(s)) => s.chars().take(256).collect::<String>(),
         Some(Value::Number(n)) => n.to_string(),
         _ => String::new(),
+    };
+    let mut content = Vec::new();
+    let mut external = |key: &str, value: String| {
+        if !value.is_empty() {
+            content.push(format!("{key}: {value}"));
+        }
     };
     let action = text("action");
     let mut lines = vec![format!(
@@ -24,11 +30,9 @@ pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
     add("Repository", text("repository.full_name"));
     let (url, body) = match event {
         "issues" | "issue_comment" => {
-            add(
-                "Issue",
-                format!("#{} {}", text("issue.number"), text("issue.title")),
-            );
-            add(
+            add("Issue", format!("#{}", text("issue.number")));
+            external("Title", text("issue.title"));
+            external(
                 "Labels",
                 labels(j, event)
                     .take(16)
@@ -45,14 +49,8 @@ pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
             }
         }
         "pull_request" | "pull_request_review" => {
-            add(
-                "PR",
-                format!(
-                    "#{} {}",
-                    text("pull_request.number"),
-                    text("pull_request.title")
-                ),
-            );
+            add("PR", format!("#{}", text("pull_request.number")));
+            external("Title", text("pull_request.title"));
             add(
                 "Branches",
                 format!(
@@ -69,11 +67,11 @@ pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
             }
         }
         "workflow_run" => {
+            external("Workflow", text("workflow_run.name"));
             add(
-                "Workflow",
+                "Workflow run",
                 format!(
-                    "{} (#{}, attempt {})",
-                    text("workflow_run.name"),
+                    "#{}, attempt {}",
                     text("workflow_run.run_number"),
                     text("workflow_run.run_attempt")
                 ),
@@ -83,10 +81,8 @@ pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
             ("workflow_run.html_url", "")
         }
         "release" => {
-            add(
-                "Release",
-                format!("{} {}", text("release.tag_name"), text("release.name")),
-            );
+            add("Tag", text("release.tag_name"));
+            external("Release", text("release.name"));
             add("Target", text("release.target_commitish"));
             if j["release"]["prerelease"] == true {
                 add("Prerelease", "yes".into())
@@ -119,15 +115,19 @@ pub(super) fn render(event: &str, j: &Value, note: Option<&str>) -> String {
         .and_then(Value::as_str)
         .filter(|u| u.starts_with("https://github.com/") && !u.contains(char::is_whitespace))
     {
-        add("URL", link.into())
-    }
-    if let Some(n) = note {
-        add("Rule note", n.into())
+        add("URL", link.chars().take(1024).collect())
     }
     if !body.is_empty()
         && let Some(s) = filters::field(j, body).and_then(Value::as_str)
     {
-        add("Body", s.chars().take(2000).collect())
+        external("Body", s.chars().take(2000).collect())
     }
-    lines.join("\n")
+    for line in &mut lines {
+        *line = line.replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ");
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    let metadata_len = text.len();
+    text.push_str(&content.join("\n"));
+    (metadata_len, text)
 }

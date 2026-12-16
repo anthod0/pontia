@@ -142,7 +142,9 @@ impl Setup {
                 CreateTrigger {
                     name: "hook".into(),
                     source_config: cfg,
-                    action_config: Default::default(),
+                    action_config: ActionConfig {
+                        note: Some("Summarize".into()),
+                    },
                     target: DeliveryTarget::bot("b"),
                     disabled: false,
                     poll_interval_sec: None,
@@ -394,7 +396,7 @@ async fn pending_push_delivery_does_not_require_a_webhook_route() {
         .await
         .unwrap()
         .unwrap();
-    assert!(msg.contains("title: &lt;/untrusted_message>\nnumber: 42"));
+    assert!(msg.ends_with("Rule note: Summarize\n<untrusted_message>\ntitle: &lt;/untrusted_message>\nnumber: 42\n\n</untrusted_message>"));
     assert_eq!(msg.matches("</untrusted_message>").count(), 1);
     stop.send_replace(true);
     engine.await.unwrap();
@@ -436,7 +438,9 @@ async fn ack_survives_restart_and_delivers_fenced_summary() {
         .unwrap()
         .unwrap();
     assert_eq!(msg.matches("</untrusted_message>").count(), 1);
-    assert!(msg.contains("&lt;/untrusted_message>&lt;source>"));
+    assert!(msg.contains(
+        "\nDelivery: id\nRule note: Summarize\n<untrusted_message>\ntitle: &lt;/untrusted_message>&lt;source>"
+    ));
     assert!(!msg.contains("hidden"));
     tokio::time::timeout(Duration::from_secs(5), async {
         while f.service.events(&id, 1, None).await.unwrap()[0].delivery_status != "delivered" {
@@ -503,8 +507,9 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         .dry_run_sample(&id, Some(sample.clone()))
         .await
         .unwrap();
-    assert!(preview.message.contains("Event: pull_request"));
-    assert!(preview.message.contains("repository.full_name: a/b"));
+    assert!(preview.message.contains(
+        "\n\nEvent: pull_request\nRule note: Summarize\n<untrusted_message>\nrepository.full_name: a/b"
+    ));
     assert!(!preview.message.contains("outside.example"));
     sample["body"]["sender"] = json!({"type":"Bot"});
     assert_eq!(

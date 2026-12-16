@@ -173,7 +173,7 @@ pub(crate) async fn record_push(
     now: Timestamp,
     key: Option<String>,
     summary: String,
-    render: impl FnOnce() -> String,
+    render: impl FnOnce() -> (usize, String),
 ) -> Result<PushStatus> {
     let id = &row.trigger_id;
     let at = stamp(now);
@@ -210,7 +210,7 @@ pub(crate) async fn record_push(
         .execute(&mut *tx)
         .await?;
     }
-    let text = render();
+    let (metadata_len, text) = render();
     let emitted = EmittedEvent {
         kind: if cooling.is_some() {
             "suppressed"
@@ -219,7 +219,7 @@ pub(crate) async fn record_push(
         },
         dedup_key: cooling.map(|t| format!("suppressed:{t}")).or(key),
         summary,
-        payload: json!({"text":text,"version":row.target_version}),
+        payload: json!({"metadata_len":metadata_len,"text":text,"version":row.target_version}),
         raw_body: text,
         starts_cooldown: cooling.is_none(),
     };

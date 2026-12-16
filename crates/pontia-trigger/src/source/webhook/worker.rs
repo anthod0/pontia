@@ -91,6 +91,7 @@ impl TriggerService {
                 &row,
                 "fired",
                 event.payload["text"].as_str().unwrap_or(&event.summary),
+                &event.payload,
             );
             self.deliver(&row, &event.event_id, &message, dispatcher, Some(rx))
                 .await?;

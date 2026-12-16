@@ -241,6 +241,9 @@ async fn trigger_engine_delivers_to_session_and_joins_on_shutdown() {
             .fetch_one(&pool)
             .await
             .unwrap();
+    assert!(input.contains("\n\nTrigger fired: CPU"));
+    assert!(input.contains("Current snapshot:\n- CPU: 95.0%"));
+    assert!(!input.contains("untrusted_message"));
     assert!(
         input.starts_with(&format!(r#"<source type="trigger" trigger_id="{id}""#)),
         "{input}"

@@ -35,8 +35,13 @@ impl pontia_core::delivery::TargetDispatcher for TestDispatcher {
         input: &str,
     ) -> pontia_core::delivery::DeliveryOutcome {
         assert!(input.starts_with(r#"<source type="trigger""#));
-        assert!(input.contains("\n\n<untrusted_message>\n"));
-        assert!(input.ends_with("\n</untrusted_message>"));
+        if input.contains(r#"source="system_load""#) {
+            assert!(input.contains("\n\n[TEST FIRE"));
+            assert!(!input.contains("untrusted_message"));
+        } else {
+            assert!(input.contains("\n\nEvent: issues\n<untrusted_message>\n"));
+            assert!(input.ends_with("\n</untrusted_message>"));
+        }
         pontia_core::delivery::DeliveryOutcome::Delivered
     }
 }

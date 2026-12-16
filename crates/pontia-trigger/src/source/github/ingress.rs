@@ -155,7 +155,7 @@ impl TriggerService {
                 now,
                 Some(format!("gh:{delivery}")),
                 format!("GitHub {event}"),
-                || render::render(&event, &j, row.action_config.note.as_deref()),
+                || render::render(&event, &j),
             )
             .await?;
             tx.commit().await?;

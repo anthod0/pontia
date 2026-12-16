@@ -42,15 +42,38 @@ pub(super) fn system_load_body(
             gib(d.total_bytes)
         ))
     }
-    if let Some(note) = &row.action_config.note {
-        body.push_str(&format!("Rule note: {note}\n"))
-    }
     body.push_str(&format!("Inspect: pontia trigger show {}", row.trigger_id));
     body
 }
 
 impl TriggerService {
-    pub(crate) fn format_message(&self, row: &TriggerRow, kind: &str, body: &str) -> String {
+    pub(crate) fn format_message(
+        &self,
+        row: &TriggerRow,
+        kind: &str,
+        raw: &str,
+        payload: &serde_json::Value,
+    ) -> String {
+        let (metadata, external) = if row.source_kind == "system_load" {
+            (raw, "")
+        } else {
+            // Only the renderer can mark a metadata prefix. Unmarked text stays fenced.
+            let len = payload["metadata_len"].as_u64().unwrap_or_default() as usize;
+            raw.split_at_checked(len).unwrap_or(("", raw))
+        };
+        let mut body = clean(metadata.trim_end()).replace('<', "&lt;");
+        if !body.is_empty()
+            && let Some(note) = &row.action_config.note
+        {
+            body.push_str("\nRule note: ");
+            body.push_str(&clean(note).replace('<', "&lt;"));
+        }
+        if !external.is_empty() {
+            if !body.is_empty() {
+                body.push('\n');
+            }
+            body.push_str(&fence(external));
+        }
         source_message(
             "trigger",
             &[
@@ -59,7 +82,7 @@ impl TriggerService {
                 ("source", &row.source_kind),
                 ("event", kind),
             ],
-            &fence(body),
+            &body,
         )
     }
 }

@@ -207,7 +207,7 @@ impl TriggerService {
             if let Some(event_id) = repository::record(&mut tx, &row, now, &event).await? {
                 delivery = Some((
                     event_id,
-                    self.format_message(&row, event.kind, &event.raw_body),
+                    self.format_message(&row, event.kind, &event.raw_body, &event.payload),
                 ));
             }
         }

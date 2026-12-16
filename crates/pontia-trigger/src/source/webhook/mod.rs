@@ -108,9 +108,9 @@ impl Config {
         }
         let body = &sample["body"];
         let event = self.event(&h);
-        let raw_body = self.render(&h, &[], body, event);
+        let (metadata_len, raw_body) = self.render(&h, &[], body, event);
         Ok(DryRunResult {
-            evaluation: json!({"text":raw_body}),
+            evaluation: json!({"metadata_len":metadata_len,"text":raw_body}),
             raw_body,
         })
     }
