@@ -24,9 +24,19 @@ test("the desktop schedule entry opens Schedules without loading the schedule li
 
   await new Promise((resolve) => window.setTimeout(resolve, 0));
   expect(listSchedules).not.toHaveBeenCalled();
+  const schedules = screen.getByRole("button", { name: "Schedules" });
+  const triggers = screen.getByRole("button", { name: "Triggers" });
+  expect(schedules).toHaveTextContent(/^$/);
+  expect(triggers).toHaveTextContent(/^$/);
+  expect(triggers.closest("ul")).toBe(schedules.closest("ul"));
+  expect(screen.getByRole("button", { name: "Settings" }).closest("ul")).not.toBe(
+    schedules.closest("ul"),
+  );
 
-  await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
+  await fireEvent.click(schedules);
   expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
+  await fireEvent.click(triggers);
+  expect(mocks.navigate).toHaveBeenCalledWith("/triggers", undefined, { scope: undefined });
 });
 
 test("the desktop schedule entry keeps the selected device scope", async () => {

@@ -18,6 +18,7 @@
     mobile?: boolean
     handle?: string
   } = $props()
+  const sidebar = Sidebar.useSidebar()
   const open = (path: string) => navigate(path, undefined, { scope: handle ? '/' + handle : undefined })
 </script>
 
@@ -35,15 +36,16 @@
     {:else}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
-          class="h-9 px-3 text-13"
+          class="size-8"
+          aria-label={title}
+          tooltipContentProps={{ hidden: false, side: sidebar.open ? 'top' : 'right' }}
           tooltipContent={deviceName
             ? $t(schedule ? 'devices.schedulesOf' : 'trigger.of', { name: deviceName })
             : title}
           isActive={dashboardRelativePath(page.url.pathname).split('/')[1] === item}
           onclick={() => open('/' + item)}
         >
-          <Icon /><span>{title}</span>
-          {#if runtime && !schedule}{#key runtime}<AutomationCounts device={runtime} {mobile} />{/key}{/if}
+          <Icon />
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
     {/if}

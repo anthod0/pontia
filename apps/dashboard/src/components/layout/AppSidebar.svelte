@@ -18,8 +18,7 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { runtime, teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
-    runtime?: import('../../device/runtime').DeviceRuntime | null
+  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
     teamEntry?: Snippet
     groups?: Snippet
     multi?: boolean
@@ -128,14 +127,17 @@
       <DeviceSessionList {onNewChat} />
     {/if}
   </Sidebar.Content>
-  <Sidebar.Footer>
+  <Sidebar.Footer class="gap-1">
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
-    <Sidebar.Menu>
-      {#if showSchedule}<ScheduleEntry {runtime} {deviceName} handle={scheduleHandle} />{/if}
+    <Sidebar.Menu class="flex-row gap-1 empty:hidden group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-0.5">
+      {#if showSchedule}<ScheduleEntry {deviceName} handle={scheduleHandle} />{/if}
       {@render teamEntry?.()}
+    </Sidebar.Menu>
+    <Sidebar.Menu>
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
-          class="h-9 px-3 text-13"
+          class="h-9 text-13"
+          isActive={settingsPath}
           tooltipContent={deviceName ? $t('devices.settingsOf', {name:deviceName}) : $t('settings.title')}
           disabled={settingsDisabled}
           onclick={onSettings}

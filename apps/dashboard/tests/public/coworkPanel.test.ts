@@ -269,7 +269,7 @@ test("starts the requested channel feed while its team snapshot is pending", asy
   page.resolve({ messages: [], sync_seq: 1 });
 });
 
-test("the team link shows unread attention and clears when it is read", async () => {
+test("the team link stays icon-only with unread attention", async () => {
   languagePreference.set("zh-CN");
   onTestFinished(() => languagePreference.set("system"));
   const { data, summary } = setup();
@@ -280,12 +280,8 @@ test("the team link shows unread attention and clears when it is read", async ()
   render(TeamEntry, {}, { wrapper: SidebarProvider });
   expect(screen.getByRole("link", { name: "Team", exact: true })).toHaveAttribute("href", "/teams");
   await summary.refresh();
-  expect(await screen.findByRole("link", { name: "Team · Unread mentions" })).not.toHaveTextContent(
-    "2",
-  );
-  expect(screen.getByRole("img", { name: "Unread" })).toBeInTheDocument();
-  data.total_unread_attention_count = 0;
-  await summary.refresh();
+  expect(screen.queryByRole("img", { name: "Unread" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Team" })).toHaveTextContent(/^$/);
   expect(await screen.findByRole("link", { name: "Team", exact: true })).toHaveAttribute(
     "href",
     "/teams/first-team",
