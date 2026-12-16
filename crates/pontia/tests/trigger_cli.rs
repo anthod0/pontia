@@ -24,7 +24,8 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
  ('topic','pi','busy','bot','topic:b:t:00000000-0000-0000-0000-000000000002','pst_v1_topic');
  INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('b','Bot','pi','default','test');
  INSERT INTO bot_topics(id,bot_id,title,session_ref) VALUES ('t','b','Topic','topic:b:t:00000000-0000-0000-0000-000000000002');").execute(&db).await.unwrap();
-    let control = pontia_agent_control::AgentControl::builder(db, root.path().into()).build();
+    let control =
+        pontia_agent_control::AgentControl::builder(db.clone(), root.path().into()).build();
     let app = pontia_application::AppState::builder(control.clone())
         .external_api_token(Some("admin".into()))
         .build();
@@ -42,7 +43,13 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     );
     let router = pontia_http::HttpEntrypoints::new(
         app.clone().into(),
-        axum::Router::new(),
+        pontia_http::trigger_dashboard_router(
+            1234,
+            app.clone(),
+            service.clone(),
+            bots.clone(),
+            Dispatcher,
+        ),
         pontia_http::trigger_local_router(app, service, bots.clone(), Dispatcher),
         pontia_schedule::ScheduleService::new(control),
         bots,
@@ -216,6 +223,111 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     .await;
     let gh = cli(true, &["show", gh.as_str().unwrap()]).await;
     assert_eq!(gh["source_config"]["auth"]["mode"], "github_hmac_sha256");
+    assert_eq!(cli(true, &["github", "apps"]).await, json!([]));
+    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
+        VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,?,'https://edge.test','route-secret','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z')")
+        .bind(uuid::Uuid::now_v7().to_string()).bind(uuid::Uuid::nil().to_string()).execute(&db).await.unwrap();
+    let apps = cli(true, &["github", "apps"]).await;
+    assert_eq!(apps[0]["app_record_id"], "demo");
+    assert!(!apps.to_string().contains("route-secret"));
+    let created = cli(
+        true,
+        &[
+            "create",
+            "--source",
+            "github",
+            "--name",
+            "CI",
+            "--event",
+            "workflow_run",
+            "--repo",
+            "org/project",
+            "--branch",
+            "main",
+            "--conclusion",
+            "failure",
+        ],
+    )
+    .await;
+    let id = created.as_str().unwrap();
+    assert_eq!(
+        cli(true, &["list", "--source", "github"]).await[0]["trigger_id"],
+        id
+    );
+    cli(
+        true,
+        &[
+            "update",
+            id,
+            "--branch",
+            "dev",
+            "--match",
+            "any",
+            "--ignore-bots",
+            "false",
+        ],
+    )
+    .await;
+    let rule = cli(true, &["show", id]).await;
+    assert_eq!(
+        rule["source_config"],
+        json!({"app_id":"demo","events":["workflow_run"],"filters":{"repos":["org/project"],"branches":["dev"],"conclusions":["failure"],"match_mode":"any","ignore_bots":false}})
+    );
+    let preview = cli(
+        true,
+        &[
+            "test",
+            id,
+            "--event",
+            "workflow_run",
+            "--payload-file",
+            sample.to_str().unwrap(),
+        ],
+    )
+    .await;
+    assert_eq!(preview["preview"]["evaluation"]["matched"], false);
+    for action in ["renew", "rotate"] {
+        assert!(cli(false, &["github", action, "demo"]).await["webhook"]["hook_url"].is_string());
+    }
+    for (args, reason) in [
+        (vec!["github", "unlink", "demo"], "app_in_use"),
+        (vec!["github", "rotate", "demo"], "administrator"),
+        (
+            vec![
+                "create", "--name", "bad", "--source", "github", "--cpu", "70", "--bot-id", "b",
+            ],
+            "Load options",
+        ),
+        (
+            vec![
+                "create", "--name", "bad", "--source", "github", "--bot-id", "b",
+            ],
+            "--event",
+        ),
+        (
+            vec!["create", "--name", "bad", "--event", "push"],
+            "--source github",
+        ),
+    ] {
+        let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
+        cmd.arg("trigger")
+            .args(args)
+            .env("PONTIA_HOME", root.path())
+            .env_remove("PONTIA_SESSION_TOKEN")
+            .env_remove("PONTIA_EXTERNAL_API_TOKEN");
+        if reason == "administrator" {
+            cmd.env("PONTIA_SESSION_TOKEN", "pst_v1_topic")
+                .env("PONTIA_BOT_API_ADDR", addr.to_string());
+        }
+        let result = cmd.output().await.unwrap();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+    }
+    cli(false, &["github", "unlink", "demo", "--force"]).await;
+    assert_eq!(cli(true, &["show", id]).await["enabled"], false);
     server.abort();
 }
 

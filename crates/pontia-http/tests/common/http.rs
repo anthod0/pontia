@@ -26,7 +26,7 @@ pub(crate) fn conversations(app: &AppState) -> ConversationService {
 }
 
 #[derive(Clone)]
-struct TestDispatcher;
+pub(crate) struct TestDispatcher;
 
 impl pontia_core::delivery::TargetDispatcher for TestDispatcher {
     async fn dispatch(
@@ -68,6 +68,7 @@ pub(crate) fn entrypoints_with_workflows(
     let mut external_api = core_router(app.clone())
         .merge(bot_router(bot.clone()))
         .merge(pontia_http::trigger_dashboard_router(
+            1234,
             app.clone(),
             triggers,
             bots.clone(),
@@ -115,7 +116,7 @@ pub(crate) fn with_peer(mut request: Request, peer: SocketAddr) -> Request {
     request
 }
 
-struct TestSigner;
+pub(crate) struct TestSigner;
 impl pontia_trigger::WebhookTokenSigner for TestSigner {
     fn sign_webhook_token(
         &self,

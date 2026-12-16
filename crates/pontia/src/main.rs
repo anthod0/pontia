@@ -171,8 +171,8 @@ enum Command {
     Profile(profile::ProfileArgs),
     /// Manage local cron schedules
     Schedule(schedule::ScheduleCommand),
-    /// Manage system load alerts
-    Trigger(trigger::TriggerCommand),
+    /// Manage system load, GitHub and webhook triggers
+    Trigger(Box<trigger::TriggerCommand>),
     /// Run and interact with Workflows
     Workflow(workflow::WorkflowCommand),
     /// Use tools for the current Bot, retrieval or dreaming Session
@@ -329,7 +329,7 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             Ok(true)
         }
         Command::Trigger(command) => {
-            trigger::run(command).await?;
+            trigger::run(*command).await?;
             Ok(true)
         }
         Command::Schedule(command) => {

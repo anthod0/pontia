@@ -1,5 +1,7 @@
+mod github;
 use crate::command_output::{local_credentials, print_data, send, send_optional};
 use clap::{Args, Subcommand};
+use github::{GithubCommand, GithubFields};
 use pontia_config::AppConfig;
 use pontia_trigger::ActionConfig;
 use reqwest::{Client, Method, Url};
@@ -16,14 +18,16 @@ pub(crate) struct TriggerCommand {
 
 #[derive(Debug, Subcommand)]
 enum Action {
-    /// Create a system load or webhook trigger
+    /// Create a system load, GitHub or webhook trigger
     Create {
         #[arg(long)]
         name: String,
-        #[arg(long, value_parser = ["system-load", "webhook"], default_value = "system-load")]
+        #[arg(long, value_parser = ["system-load", "webhook", "github"], default_value = "system-load")]
         source: String,
         #[command(flatten)]
         webhook: WebhookFields,
+        #[command(flatten)]
+        github: GithubFields,
         #[command(flatten)]
         fields: Fields,
         #[arg(long)]
@@ -35,7 +39,7 @@ enum Action {
     List {
         #[arg(long)]
         topic_id: Option<String>,
-        #[arg(long, value_parser = ["system-load", "webhook"])]
+        #[arg(long, value_parser = ["system-load", "webhook", "github"])]
         source: Option<String>,
     },
     /// Show the rule and latest sample
@@ -48,6 +52,8 @@ enum Action {
         #[arg(long)]
         name: Option<String>,
         #[command(flatten)]
+        github: GithubFields,
+        #[command(flatten)]
         fields: Fields,
         #[arg(long, action = clap::ArgAction::Set)]
         notify_on_recovery: Option<bool>,
@@ -59,6 +65,11 @@ enum Action {
     },
     Disable {
         id: String,
+    },
+    /// Manage connected GitHub Apps
+    Github {
+        #[command(subcommand)]
+        command: GithubCommand,
     },
     /// Manage webhook URLs
     Webhook {
@@ -239,13 +250,33 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             name,
             source,
             webhook,
-            fields,
+            mut github,
+            mut fields,
             notify_on_recovery,
             disabled,
         } => {
             let mut data =
                 json!({"name":name,"source_kind":source.replace('-',"_"),"disabled":disabled});
-            if source == "webhook" {
+            if source != "github" && github != GithubFields::default() {
+                return Err("GitHub options require --source github".into());
+            }
+            if source != "webhook" && webhook != WebhookFields::default() {
+                return Err("Webhook options require --source webhook".into());
+            }
+            if source == "github" {
+                let mode = fields.match_mode.take();
+                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
+                    return Err("Load options cannot be used with GitHub triggers".into());
+                }
+                if github.event.is_empty() {
+                    return Err("Specify at least one --event".into());
+                }
+                if github.app_id.is_none() {
+                    github.select(&send(request(Method::GET, &["github", "apps"])).await?)?;
+                }
+                github.apply(&mut data["source_config"], mode);
+            } else if source == "webhook" {
                 fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
                 if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
                     return Err("Load options cannot be used with webhook triggers".into());
@@ -269,9 +300,6 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     );
                 }
             } else {
-                if webhook != WebhookFields::default() {
-                    return Err("Webhook options require --source webhook".into());
-                }
                 fields.apply(&mut data, true, Some(notify_on_recovery))?;
             }
             request(Method::POST, &[]).json(&data)
@@ -293,6 +321,36 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             return Ok(());
         }
+        Action::Github { command } => {
+            if !matches!(command, GithubCommand::Apps)
+                && env::var_os("PONTIA_SESSION_TOKEN").is_some()
+            {
+                return Err("Managing GitHub Apps requires a local administrator".into());
+            }
+            let admin = |method, segments: &[&str]| {
+                let mut url = base.clone();
+                url.set_path("/api/v1/triggers/github/apps");
+                url.path_segments_mut().expect("HTTP URL").extend(segments);
+                client.request(method, url).bearer_auth(&token)
+            };
+            match command {
+                GithubCommand::Apps => {
+                    let apps = send(request(Method::GET, &["github", "apps"])).await?;
+                    if !cmd.json && apps == json!([]) {
+                        println!("{}", github::CONNECT);
+                        return Ok(());
+                    }
+                    return print_data(&apps, cmd.json);
+                }
+                GithubCommand::Renew { app_id } => admin(Method::POST, &[&app_id, "renew"]),
+                GithubCommand::Rotate { app_id } => admin(Method::POST, &[&app_id, "rotate"]),
+                GithubCommand::Unlink { app_id, force } => {
+                    send_optional(admin(Method::DELETE, &[&app_id]).query(&[("force", force)]))
+                        .await?;
+                    return print_data(&json!(app_id), cmd.json);
+                }
+            }
+        }
         Action::Webhook { command } => match command {
             WebhookCommand::Renew { id } => request(Method::POST, &[&id, "webhook", "renew"]),
             WebhookCommand::Rotate { id } => request(Method::POST, &[&id, "webhook", "rotate"]),
@@ -300,7 +358,8 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
         Action::Update {
             id,
             name,
-            fields,
+            github,
+            mut fields,
             notify_on_recovery,
             enable,
         } => {
@@ -311,17 +370,38 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             if enable {
                 data["enable"] = json!(true)
             }
+            let mode = fields.match_mode.take();
             fields.apply(&mut data, false, notify_on_recovery)?;
+            if github != GithubFields::default()
+                || mode.is_some()
+                || data.get("source_config").is_some()
+            {
+                let mut current = send(request(Method::GET, &[&id])).await?;
+                if current["source_kind"] == "github" {
+                    if data.get("source_config").is_some()
+                        || data.get("poll_interval_sec").is_some()
+                    {
+                        return Err("Load options cannot be used with GitHub triggers".into());
+                    }
+                    github.apply(&mut current["source_config"], mode);
+                } else {
+                    if github != GithubFields::default() {
+                        return Err("GitHub options require a GitHub trigger".into());
+                    }
+                    if let Some(mode) = mode {
+                        data["source_config"]["match_mode"] = json!(mode);
+                    }
+                    if let Some(Value::Object(changes)) = data.get_mut("source_config") {
+                        current["source_config"]
+                            .as_object_mut()
+                            .ok_or("Missing source configuration")?
+                            .append(changes);
+                    }
+                }
+                data["source_config"] = current["source_config"].take();
+            }
             if data == json!({}) {
                 return Err("Specify a change to the trigger".into());
-            }
-            if let Some(Value::Object(changes)) = data.get_mut("source_config") {
-                let mut current = send(request(Method::GET, &[&id])).await?;
-                let config = current["source_config"]
-                    .as_object_mut()
-                    .ok_or("Missing source configuration")?;
-                config.append(changes);
-                data["source_config"] = current["source_config"].take();
             }
             request(Method::PATCH, &[&id]).json(&data)
         }
@@ -339,12 +419,14 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             let mut data = json!({"dry_run":!deliver});
             if event.is_some() || payload_file.is_some() {
                 let row = send(request(Method::GET, &[&id])).await?;
-                if row["source_kind"] != "webhook" {
-                    return Err("Samples require a webhook trigger".into());
+                if row["source_kind"] != "webhook" && row["source_kind"] != "github" {
+                    return Err("Samples require a webhook or GitHub trigger".into());
                 }
                 let mut sample = json!({});
                 if let Some(event) = event {
-                    let header = if row["source_config"]["preset"] == "github" {
+                    let header = if row["source_kind"] == "github"
+                        || row["source_config"]["preset"] == "github"
+                    {
                         "x-github-event"
                     } else {
                         "x-webhook-event"

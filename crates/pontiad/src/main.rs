@@ -273,6 +273,7 @@ async fn serve(
         ))
         .merge(http::bot_router(bot))
         .merge(http::trigger_dashboard_router(
+            bound_addr.port(),
             app_state.clone(),
             triggers.clone(),
             bots.clone(),

@@ -1,3 +1,4 @@
+mod github;
 use super::{
     authentication::{authenticate, authenticate_admin, forbidden},
     delivery_targets::{TargetOwner, bot_target, target_summary},
@@ -50,6 +51,7 @@ pub fn trigger_local_router(
 }
 
 pub fn trigger_dashboard_router(
+    bound_port: u16,
     app: AppState,
     service: TriggerService,
     bots: ConversationService,
@@ -58,6 +60,7 @@ pub fn trigger_dashboard_router(
     Router::new().nest(
         "/api/v1",
         routes(dispatcher)
+            .merge(github::management(bound_port))
             .route("/triggers/webhook/readiness", get(webhook_readiness))
             .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
             .layer(Extension(Api {
@@ -116,6 +119,7 @@ async fn create_secret(
 
 fn routes<D: TargetDispatcher + Clone>(dispatcher: D) -> Router {
     Router::new()
+        .route("/triggers/github/apps", get(github::apps))
         .route("/triggers", get(list).post(create))
         .route("/triggers/system-load/snapshot", get(snapshot))
         .route("/triggers/{id}", get(show).patch(update).delete(delete))
@@ -198,6 +202,7 @@ impl Destination {
 #[serde(rename_all = "snake_case")]
 enum Source {
     SystemLoad,
+    Github,
     Webhook,
 }
 
@@ -232,6 +237,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
         .service
         .create_source(
             match r.source {
+                Some(Source::Github) => "github",
                 Some(Source::Webhook) => "webhook",
                 _ => "system_load",
             },
@@ -525,7 +531,7 @@ impl Api {
         } else {
             Value::Null
         };
-        let load = webhook.is_null().then_some(&r.source_state);
+        let load = (r.source_kind == "system_load").then_some(&r.source_state);
         let mut result = json!({
             "webhook":webhook,
             "trigger_id": r.trigger_id,

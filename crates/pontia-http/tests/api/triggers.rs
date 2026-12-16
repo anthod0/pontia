@@ -475,3 +475,285 @@ async fn webhook_credentials_and_routes_are_scoped() {
         assert_ne!(rotated["data"]["webhook"]["hook_id"], hook["hook_id"]);
     }
 }
+
+#[tokio::test]
+async fn github_manifest_requires_remote_access() {
+    use crate::common::http::{TestDispatcher, conversations};
+    let app = TestApp::new().await;
+    let router = pontia_http::trigger_dashboard_router(
+        1234,
+        app.state.clone(),
+        pontia_trigger::TriggerService::new(app.state.control().clone()),
+        conversations(&app.state),
+        TestDispatcher,
+    );
+    let url = "http://localhost:1234/dashboard/triggers/new";
+    let req = Request::post(format!("{DASH}/github/manifest-sessions"))
+        .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"redirect_url":url,"setup_url":url}).to_string(),
+        ))
+        .unwrap();
+    let (status, reply) = json_response(router.oneshot(req).await.unwrap()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(reply["error"]["code"], "remote_access_required");
+}
+
+#[tokio::test]
+async fn github_apps_fan_out_and_unlink_without_losing_history() {
+    use pontia_trigger::source::webhook::FileSecrets;
+    use std::sync::Arc;
+    let app = TestApp::new().await;
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('solo','pi','idle'),('other','pi','idle')").execute(&app.db).await.unwrap();
+    let apps = format!("{DASH}/github/apps");
+    let sessions = format!("{DASH}/github/manifest-sessions");
+    let complete = format!("{sessions}/complete");
+    let path = format!("{apps}/demo");
+    let ok = StatusCode::OK;
+    for (method, url) in [
+        ("GET", apps.clone()),
+        ("POST", sessions.clone()),
+        ("POST", complete.clone()),
+        ("POST", format!("{path}/secret")),
+        ("POST", format!("{path}/renew")),
+        ("POST", format!("{path}/rotate")),
+        ("DELETE", format!("{path}?force=true")),
+    ] {
+        call(
+            &app,
+            "solo",
+            method,
+            &url,
+            Value::Null,
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+    }
+    let url = "http://localhost:1234/dashboard/triggers/new";
+    call(
+        &app,
+        "admin",
+        "POST",
+        &sessions,
+        json!({"redirect_url":"https://evil.test/triggers/new","setup_url":url}),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    let reply = call(
+        &app,
+        "admin",
+        "POST",
+        &sessions,
+        json!({"redirect_url":url,"setup_url":url,"org":"org"}),
+        ok,
+    )
+    .await;
+    let session = &reply["data"];
+    assert!(
+        session["action_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://github.com/organizations/org/settings/apps/new?state=")
+    );
+    assert_eq!(session["manifest"]["public"], false);
+    let state = &session["state"];
+    call(
+        &app,
+        "admin",
+        "POST",
+        &complete,
+        json!({"state":state,"code":"../bad"}),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    // Replay an already converted session. The provider tests exercise the initial exchange against a loopback GitHub stub.
+    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
+        SELECT 'demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',hook_id,edge_id,edge_origin,routing_token,created_at,token_expires_at FROM github_manifest_sessions WHERE state=?")
+        .bind(state.as_str().unwrap()).execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE github_manifest_sessions SET completed_app_record_id='demo'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let replay = call(
+        &app,
+        "admin",
+        "POST",
+        &complete,
+        json!({"state":state,"code":"code"}),
+        ok,
+    )
+    .await;
+    assert_eq!(
+        replay["data"]["settings_url"],
+        "https://github.com/organizations/org/settings/apps/demo"
+    );
+    assert!(!replay.to_string().contains("route-"));
+    let list = call(&app, "admin", "GET", &apps, Value::Null, ok).await;
+    assert_eq!(list["data"], json!([replay["data"]]));
+    let local = call(
+        &app,
+        "solo",
+        "GET",
+        &format!("{LOCAL}/github/apps"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert_eq!(
+        local["data"],
+        json!([{"app_record_id":"demo","name":"Demo","slug":"demo","installed_repos":[],"token_status":"active"}])
+    );
+    let saved = call(
+        &app,
+        "admin",
+        "POST",
+        &format!("{path}/secret"),
+        json!({"value":"newkey"}),
+        ok,
+    )
+    .await;
+    assert!(!saved.to_string().contains("newkey"));
+    let mut rule = rule("session", "solo");
+    rule["source_kind"] = json!("github");
+    rule["source_config"] = json!({"app_id":"demo","events":["push"]});
+    call(
+        &app,
+        "other",
+        "POST",
+        LOCAL,
+        rule.clone(),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    let first = call(&app, "solo", "POST", LOCAL, rule.clone(), ok).await;
+    rule["name"] = json!("another");
+    let second = call(&app, "admin", "POST", DASH, rule, ok).await;
+    assert_eq!(second["data"]["source_kind"], "github");
+    assert_eq!(second["data"]["phase"], Value::Null);
+    let ids = [
+        first["data"].as_str().unwrap(),
+        second["data"]["trigger_id"].as_str().unwrap(),
+    ];
+    let hidden = call(
+        &app,
+        "other",
+        "GET",
+        &format!("{LOCAL}?source_kind=github"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert_eq!(hidden["data"], json!([]));
+    call(
+        &app,
+        "other",
+        "GET",
+        &format!("{LOCAL}/{}", ids[0]),
+        Value::Null,
+        StatusCode::NOT_FOUND,
+    )
+    .await;
+    let service = pontia_trigger::TriggerService::new(app.state.control().clone()).with_webhooks(
+        Arc::new(FileSecrets::new(app.state.pontia_home())),
+        Arc::new(crate::common::http::TestSigner),
+        tokio::sync::watch::channel(None).1,
+    );
+    let hook = service
+        .github_app("demo")
+        .await
+        .unwrap()
+        .webhook
+        .hook_id
+        .parse()
+        .unwrap();
+    let renewed = call(
+        &app,
+        "admin",
+        "POST",
+        &format!("{path}/renew"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert_eq!(renewed["data"]["webhook"]["trigger_count"], 2);
+    assert!(
+        renewed["data"]["webhook"]["hook_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://edge.test/hooks/")
+    );
+    let request = Request::post("/")
+        .header("x-github-event", "push")
+        .header("x-github-delivery", "delivery")
+        .header(
+            "x-hub-signature-256",
+            "sha256=2272d01f2f36eab09bcb5c01d0b54256bfc543f73f705578fa213ac134339e01",
+        )
+        .body(Body::from("{}"))
+        .unwrap();
+    assert_eq!(
+        service.handle_webhook(hook, request).await.status(),
+        StatusCode::ACCEPTED
+    );
+    let rotated = call(
+        &app,
+        "admin",
+        "POST",
+        &format!("{path}/rotate"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert_ne!(
+        renewed["data"]["webhook"]["hook_url"],
+        rotated["data"]["webhook"]["hook_url"]
+    );
+    assert_eq!(
+        service
+            .handle_webhook(hook, Request::new(Body::empty()))
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let conflict = call(
+        &app,
+        "admin",
+        "DELETE",
+        &path,
+        Value::Null,
+        StatusCode::CONFLICT,
+    )
+    .await;
+    assert_eq!(conflict["error"]["code"], "app_in_use");
+    assert_eq!(conflict["meta"]["trigger_count"], 2);
+    call(
+        &app,
+        "admin",
+        "DELETE",
+        &format!("{path}?force=true"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert!(
+        !app.state
+            .pontia_home()
+            .join("trigger-secrets/github-apps/demo")
+            .exists()
+    );
+    for id in ids {
+        let row = call(
+            &app,
+            "solo",
+            "GET",
+            &format!("{LOCAL}/{id}"),
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_eq!(row["data"]["enabled"], false);
+        assert_eq!(row["data"]["disabled_reason"], "target_unavailable");
+        assert_eq!(service.events(id, 10, None).await.unwrap().len(), 1);
+    }
+}
