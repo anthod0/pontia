@@ -470,6 +470,18 @@ test("checks remote access, posts only the manifest and restores the draft on co
   expect(screen.getByRole("button", { name: /Deliver to.*writer/ })).toBeTruthy();
   expect(screen.getByText("Create trigger")).toBeDisabled();
 });
+async function githubOption(field: string, name: string) {
+  await fireEvent.click(screen.getByRole("combobox", { name: field }));
+  return screen.findByRole("option", { name });
+}
+
+async function chooseGithubOption(field: string, name: string) {
+  const option = await githubOption(field, name);
+  await fireEvent.pointerUp(option, { pointerType: "mouse" });
+  expect(option).toHaveAttribute("aria-selected", "true");
+  await fireEvent.keyDown(document, { key: "Escape" });
+}
+
 test("restores the installed app, limits filters by event and combines typed and selected repos", async () => {
   githubMocks();
   const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
@@ -482,15 +494,20 @@ test("restores the installed app, limits filters by event and combines typed and
   await screen.findByText(app.name, { selector: "strong" });
   expect(location.search).toBe("");
   await fireEvent.click(screen.getByText("CI failure"));
-  expect(screen.getByText("failure")).toHaveAttribute("aria-pressed", "true");
-  expect(screen.queryByText("merged")).toBeNull();
+  expect(screen.getByLabelText("Run conclusions")).toHaveTextContent("failure, timed_out");
+  await githubOption("Actions (optional)", "completed");
+  expect(screen.queryByRole("option", { name: "merged" })).toBeNull();
+  await fireEvent.keyDown(document, { key: "Escape" });
   await fireEvent.click(screen.getByText("More settings"));
   await fireEvent.click(screen.getByLabelText("Ignore bots"));
   await fireEvent.click(screen.getByText("New PR"));
-  expect(screen.queryByText("failure")).toBeNull();
-  await fireEvent.click(screen.getByText("merged"));
-  await fireEvent.change(screen.getByLabelText(/Repositories/), { target: { value: "acme/ops" } });
-  await fireEvent.click(screen.getByText("acme/ui"));
+  expect(screen.queryByLabelText("Run conclusions")).toBeNull();
+  await chooseGithubOption("Actions (optional)", "merged");
+  await fireEvent.click(screen.getByText("Enter repositories manually"));
+  await fireEvent.change(screen.getByRole("textbox", { name: /Repositories/ }), {
+    target: { value: "acme/ops" },
+  });
+  await chooseGithubOption("Repositories (optional)", "acme/ui");
   await openPicker();
   await fireEvent.click(screen.getByRole("option", { name: "writer" }));
   await fireEvent.click(screen.getByText("Create trigger"));
@@ -587,18 +604,17 @@ test("refreshes GitHub permissions on selection and keeps cached repos after fai
     subscribed_events: ["push", "star"],
   });
   await githubForm();
-  await screen.findByText("org/live");
+  await screen.findByText("App subscriptions · push, star");
   expect(refresh).toHaveBeenCalledWith(app.app_record_id, expect.any(AbortSignal));
-  expect(screen.getByText("App subscriptions · push, star")).toBeTruthy();
-  await screen.findByText("star");
-  expect(screen.queryByText("New PR")).toBeNull();
-  await fireEvent.click(screen.getByText("star"));
+  await vi.waitFor(() => expect(screen.queryByText("New PR")).toBeNull());
+  await chooseGithubOption("Events", "star");
   refresh.mockRejectedValueOnce(new Error("offline"));
   await fireEvent.click(screen.getByText("Refresh"));
   await screen.findByText(/Could not refresh GitHub/);
-  expect(screen.getByText("org/live")).toBeTruthy();
-  expect(screen.getByText("star")).toHaveAttribute("aria-pressed", "true");
-  await fireEvent.change(screen.getByLabelText(/Repositories/), {
+  await chooseGithubOption("Repositories (optional)", "org/live");
+  expect(screen.getByLabelText("Events")).toHaveTextContent("star");
+  await fireEvent.click(screen.getByText("Enter repositories manually"));
+  await fireEvent.change(screen.getByRole("textbox", { name: /Repositories/ }), {
     target: { value: "acme/manual" },
   });
   expect(screen.getByDisplayValue("acme/manual")).toBeTruthy();
@@ -628,9 +644,9 @@ test("refreshes the edited app and ignores late results after switching", async 
   expect(refresh).toHaveBeenCalledWith(other.app_record_id, expect.any(AbortSignal));
   await fireEvent.click(screen.getByText("Switch or connect another app"));
   await fireEvent.click(screen.getByRole("button", { name: app.name }));
-  await screen.findByText("org/current");
-  pending.resolve({ ...other, installed_repos: ["org/old"] });
   await screen.findByText("App subscriptions · push");
-  expect(screen.getByText("issues")).toHaveAttribute("aria-pressed", "true");
+  pending.resolve({ ...other, installed_repos: ["org/old"] });
+  await githubOption("Repositories (optional)", "org/current");
+  expect(screen.getByLabelText("Events")).toHaveTextContent("issues");
   expect(screen.queryByText("org/old")).toBeNull();
 });

@@ -3,6 +3,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
+  import * as Select from '$lib/components/ui/select'
   import { Input } from '$lib/components/ui/input'
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { t } from '$lib/i18n'
@@ -12,7 +13,7 @@
   import { githubApps } from './queries'
   import { triggerError } from './model'
   import GithubAppCard from './GithubAppCard.svelte'
-  import { postManifest, eventActions, conclusions, scenarios, toggle, type githubReturn } from './github'
+  import { postManifest, eventActions, conclusions, scenarios, type githubReturn } from './github'
   let {
     config = $bindable(),
     cooldown = $bindable(),
@@ -136,13 +137,11 @@
       branches: branching ? filters.branches : undefined,
     })
   }
-  function chooseAction(action: string) {
-    const selected = toggle(filters.actions, action)
+  function chooseAction(selected: string[]) {
     const incomplete = selected.some((a) => a === 'requested' || a === 'in_progress')
     update({ actions: selected, conclusions: incomplete ? undefined : filters.conclusions })
   }
-  function chooseConclusion(result: string) {
-    const selected = toggle(filters.conclusions, result)
+  function chooseConclusion(selected: string[]) {
     const other = filters.actions?.filter((a) => !eventActions.workflow_run.includes(a)) ?? []
     update({ conclusions: selected, actions: selected.length ? [...other, 'completed'] : filters.actions })
   }
@@ -266,29 +265,27 @@
     title: string,
     items: string[],
     values: string[] | undefined,
-    choose: (item: string) => void,
+    choose: (selected: string[]) => void,
+    placeholder = $t('github.any'),
   )}
-    <fieldset class="min-w-0">
-      <legend class="mb-2 font-medium">{title}</legend>
-      <div class="flex flex-wrap gap-1.5">
-        {#each items as item}
-          {@const active = values?.includes(item) ?? false}
-          <Button
-            size="sm"
-            class="font-mono text-xs"
-            aria-pressed={active}
-            variant={active ? 'default' : 'outline'}
-            onclick={() => choose(item)}
-          >
-            {item}
-          </Button>
-        {/each}
-      </div>
-    </fieldset>
+    <div class="grid min-w-0 gap-1.5">
+      <span class="font-medium">{title}</span>
+      <Select.Root type="multiple" bind:value={() => values ?? [], choose}>
+        <Select.Trigger class="w-full min-w-0 pointer-coarse:data-[size=default]:h-11" aria-label={title}>
+          <span class="truncate">{values?.join(', ') || placeholder}</span>
+          {#if values && values.length > 1}
+            <span class="ml-auto text-muted-foreground tabular-nums">{values.length}</span>
+          {/if}
+        </Select.Trigger>
+        <Select.Content class="w-(--bits-select-anchor-width)">
+          {#each items as item (item)}
+            <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
+          {/each}
+        </Select.Content>
+      </Select.Root>
+    </div>
   {/snippet}
-  {@render options($t('github.events'), choices, config.events, (e) =>
-    select(toggle(config.events, e)),
-  )}
+  {@render options($t('github.events'), choices, config.events, select, $t('github.selectEvents'))}
   {#snippet list(key: 'repos' | 'branches' | 'labels')}
     <label class="grid min-w-0 gap-1.5">
       {$t(`github.${key}`)}
@@ -299,18 +296,15 @@
       />
     </label>
   {/snippet}
-  {@render list('repos')}
   {#if app?.installed_repos.length}
-    <div class="flex max-h-32 flex-wrap gap-3 overflow-auto">
-      {#each app.installed_repos as repo}
-        <label class="flex min-w-0 items-center gap-2 wrap-anywhere">
-          <Checkbox
-            checked={filters.repos?.includes(repo) ?? false}
-            onCheckedChange={() => update({ repos: toggle(filters.repos, repo) })}
-          />{repo}
-        </label>
-      {/each}
-    </div>
+    {@const repoChoices = [...new Set([...app.installed_repos, ...(filters.repos ?? [])])]}
+    {@render options($t('github.repos'), repoChoices, filters.repos, (repos) => update({ repos }))}
+    <details>
+      <summary class="cursor-pointer text-primary">{$t('github.enterRepos')}</summary>
+      {@render list('repos')}
+    </details>
+  {:else}
+    {@render list('repos')}
   {/if}
   {#if workflow}
     {@render options($t('github.results'), conclusions, filters.conclusions, chooseConclusion)}

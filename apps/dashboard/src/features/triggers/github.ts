@@ -101,6 +101,3 @@ export const scenarios = {
   pull_request: "opened",
   release: "published",
 };
-export function toggle(values: string[] = [], item: string) {
-  return values.includes(item) ? values.filter((v) => v !== item) : [...values, item];
-}
