@@ -529,12 +529,13 @@ const HELPER_MESSAGE_COMMANDS: &[&[&str]] = &[
         "Review",
     ],
     &["helper", "send", "--session-id", "helper"],
+    &["helper", "reply"],
 ];
 
 #[tokio::test]
 async fn helper_message_comes_from_stdin_unless_supplied_inline() {
     let mut f = Fixture::new("helper", json!({})).await;
-    let piped = "  First line\n`code` and $(literal)\n";
+    let piped = "  First line\n'single' \"double\" `code` $var and $(literal)\n";
     for &command in HELPER_MESSAGE_COMMANDS {
         for inline in [None, Some("--literal")] {
             let mut args = command.to_vec();
@@ -562,6 +563,10 @@ async fn helper_commands_reject_empty_stdin() {
         for input in ["", " \n\t"] {
             let output = f.cli_with_stdin(command, input).await;
             assert!(!output.status.success());
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("Message from stdin must not be empty")
+            );
             assert!(f.requests.try_recv().is_err());
         }
     }
@@ -574,6 +579,10 @@ async fn helper_commands_reject_terminal_stdin_without_reading() {
     for &command in HELPER_MESSAGE_COMMANDS {
         let output = f.cli_with_terminal_stdin(command).await;
         assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("Provide --message or pipe a message through stdin")
+        );
         assert!(f.requests.try_recv().is_err());
     }
 }

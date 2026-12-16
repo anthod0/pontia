@@ -70,7 +70,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot helper create` | Start a general or Profile-based helper in an active or temporary Workspace |
 | `pontia bot helper list` | List the current Bot's open helper Sessions |
 | `pontia bot helper send` | Send additional instructions to a helper |
-| `pontia bot helper reply` | Report a helper result to its Bot |
+| `pontia bot helper reply` | Report to the Bot with `--message` for a short reply or stdin with a single-quoted heredoc (`<<'EOF'`) for multiple lines |
 | `pontia bot helper check` | Read helper status, capabilities, and paginated messages |
 | `pontia bot helper compact` | Request context compaction for an idle or interrupted helper |
 | `pontia bot helper close` | Exit a helper Session while retaining its history |

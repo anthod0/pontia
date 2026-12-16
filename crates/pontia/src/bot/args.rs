@@ -689,9 +689,13 @@ pub(super) enum HelperCommand {
         note: Option<String>,
     },
     /// Report to your Bot's current Session (helper only)
+    #[command(
+        after_help = "For multiline replies, use a single-quoted heredoc:\n  pontia bot helper reply <<'EOF'\nFirst line\nSecond line\nEOF"
+    )]
     Reply {
+        /// Short one-line reply. Read from stdin when omitted
         #[arg(long, allow_hyphen_values = true)]
-        message: String,
+        message: Option<String>,
     },
     /// Read status and paginated messages without affecting execution
     Check(MessagePageArgs),
@@ -712,7 +716,8 @@ pub(super) enum HelperCommand {
 
 impl HelperCommand {
     pub(super) fn into_request(mut self) -> Result<serde_json::Value, String> {
-        if let Self::Create { message, .. } | Self::Send { message, .. } = &mut self
+        if let Self::Create { message, .. } | Self::Send { message, .. } | Self::Reply { message } =
+            &mut self
             && message.is_none()
         {
             *message = Some(read_message_from_stdin(
@@ -798,7 +803,7 @@ mod tests {
     }
 
     #[test]
-    fn helper_create_and_send_accept_an_optional_message() {
+    fn helper_create_send_and_reply_accept_an_optional_message() {
         for command in [
             &[
                 "create",
@@ -812,6 +817,7 @@ mod tests {
                 "Review",
             ][..],
             &["send", "--session-id", "helper"],
+            &["reply"],
         ] {
             for expected in [None, Some("--literal")] {
                 let cli = crate::Cli::try_parse_from(
@@ -825,7 +831,8 @@ mod tests {
                     command:
                         BotTool::Helper(
                             HelperCommand::Create { message, .. }
-                            | HelperCommand::Send { message, .. },
+                            | HelperCommand::Send { message, .. }
+                            | HelperCommand::Reply { message },
                         ),
                     ..
                 }) = cli.command
