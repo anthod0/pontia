@@ -1,3 +1,7 @@
+import CloudIcon from "phosphor-svelte/lib/CloudIcon";
+import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
+import MapPinIcon from "phosphor-svelte/lib/MapPinIcon";
+import SparkleIcon from "phosphor-svelte/lib/SparkleIcon";
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
@@ -24,7 +28,7 @@ type Preset = {
   region: "cn" | "global";
   title: string;
   category: (typeof categories)[number];
-  icon: "mono" | "color" | "badge";
+  icon: "mono" | "color" | "badge" | typeof CloudIcon;
   url: string;
   setup: SetupStrategy;
 };
@@ -83,7 +87,7 @@ const presets = [
     region: "cn",
     title: "Tencent Location Service",
     category: "maps",
-    icon: "color",
+    icon: MapPinIcon,
     url: "https://mcp.map.qq.com/mcp?format=0",
     setup: {
       kind: "guided_secret",
@@ -95,7 +99,7 @@ const presets = [
     name: "aliyun",
     region: "cn",
     category: "cloud",
-    icon: "color",
+    icon: CloudIcon,
     setup: { kind: "oauth_auto" },
     title: "Alibaba Cloud OpenAPI",
     url: "https://api.aliyun.com/mcp",
@@ -104,7 +108,7 @@ const presets = [
     name: "edgeone",
     region: "cn",
     category: "cloud",
-    icon: "color",
+    icon: GlobeIcon,
     setup: { kind: "oauth_auto" },
     title: "Tencent Cloud EdgeOne Makers (CN)",
     url: "https://makers-mcp.edgeone.link",
@@ -114,7 +118,7 @@ const presets = [
     region: "cn",
     title: "Volcengine Ark",
     category: "cloud",
-    icon: "color",
+    icon: SparkleIcon,
     url: "https://mcp.ark-doc-resources.cn/mcp/",
     setup: { kind: "none" },
   },

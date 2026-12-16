@@ -72,7 +72,9 @@
         {@const connected = server?.auth_mode === 'none' || isConnected(status)}
         {@const icon = `${base}/mcp-icons/${preset.name}.svg`}
         <div class="flex flex-wrap items-center gap-2 rounded-panel border bg-card p-3">
-          {#if preset.icon === 'mono'}
+          {#if typeof preset.icon !== 'string'}
+            <preset.icon aria-hidden="true" class="size-8" />
+          {:else if preset.icon === 'mono'}
             <span aria-hidden="true" class="size-8 bg-current mask-contain mask-center mask-no-repeat" style:mask-image={`url("${icon}")`}></span>
           {:else}
             <img src={icon} alt="" loading="lazy" class={['size-8 object-contain', preset.icon === 'badge' && 'rounded-action dark:bg-white dark:p-0.5']} />

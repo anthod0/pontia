@@ -70,12 +70,12 @@ test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s
   );
 });
 
-test("catalog entries have unique IDs and endpoints, static icons and localized copy", async () => {
+test("catalog entries have unique IDs and endpoints, matching icon assets and localized copy", async () => {
   expect(new Set(cards.map((card) => card.name)).size).toBe(cards.length);
   expect(new Set(cards.map((card) => card.url)).size).toBe(cards.length);
   for (const card of cards) {
     expect(new URL(card.url).protocol).toBe("https:");
-    expect(existsSync(`public/mcp-icons/${card.name}.svg`)).toBe(true);
+    expect(existsSync(`public/mcp-icons/${card.name}.svg`)).toBe(typeof card.icon === "string");
   }
   for (const { value } of languages) {
     const copy = await loadCatalog(value);

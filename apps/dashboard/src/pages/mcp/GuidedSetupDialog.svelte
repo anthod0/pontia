@@ -50,7 +50,11 @@
   <ResponsiveDialog mode="sheet" {dismiss} class="sm:max-w-md">
     <Dialog.Header>
       <Dialog.Title class="flex items-center gap-2">
-        <img class="size-6" src={`${base}/mcp-icons/${preset.name}.svg`} alt="" />
+        {#if typeof preset.icon === 'string'}
+          <img class="size-6" src={`${base}/mcp-icons/${preset.name}.svg`} alt="" />
+        {:else}
+          <preset.icon aria-hidden="true" class="size-6" />
+        {/if}
         {copy.title.replace('{name}', preset.title)}
       </Dialog.Title>
       <Dialog.Description>
