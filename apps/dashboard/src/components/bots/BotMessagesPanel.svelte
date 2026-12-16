@@ -2,7 +2,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import TodoReply from './TodoReply.svelte'
-  import type { ComponentProps, Snippet } from 'svelte'
+  import type { ComponentProps } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
@@ -19,7 +19,7 @@
   import MarkedMessage, { type Mark, type FileLinkSession } from './MarkedMessage.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
 
-  let { delivery, bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, fileLinkSession, replyBox, replyTriggerId, onreply, onquote, onjump, oncontext, ontodochange, bookmarkOrderTime, onbookmarkchange }: {
+  let { delivery, bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, fileLinkSession, onquote, onjump, oncontext, ontodochange, bookmarkOrderTime, onbookmarkchange }: {
     delivery: ComponentProps<typeof TodoReply>['delivery']
     bot: Bot
     topicId: string | null
@@ -27,10 +27,7 @@
     active?: boolean
     expanded?: boolean
     mobile?: boolean
-    replyBox?: Snippet<[BotMessage]>
     fileLinkSession?: FileLinkSession
-    replyTriggerId?: string
-    onreply: (item: BotMessage, triggerId: string) => void
     onquote: (item: BotMessage) => void
     onjump: (message: BotMessage, bookmark?: boolean) => void
     oncontext: (id: string) => void
@@ -52,9 +49,9 @@
 
 {#snippet messageRow(item: BotMessage, mark: Mark)}
   <MarkedMessage {fileLinkSession} {bot} {item} {mark} showTopics={mark === 'bookmark' ? !bookmarkTopic : !topicId}
-    onstate={() => mark === 'bookmark' ? onbookmarkchange(item.id, false, true) : ontodochange(item.id, mark === 'resolved')}
+    onstate={() => ontodochange(item.id, mark === 'resolved' || (mark === 'bookmark' && item.todo?.state !== 'open'))}
     onjump={() => onjump(item, mark === 'bookmark')} oncontext={() => oncontext(item.id)}
-    onreply={triggerId => onreply(item, triggerId)} onquote={() => onquote(item)} {replyBox} {replyTriggerId}>
+    onremovebookmark={mark === 'bookmark' ? () => onbookmarkchange(item.id, false, true) : undefined} onquote={() => onquote(item)}>
     {#snippet inlineReply()}<TodoReply message={item} {delivery} />{/snippet}
   </MarkedMessage>
 {/snippet}

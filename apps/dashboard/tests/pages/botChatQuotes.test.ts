@@ -803,6 +803,50 @@ async function openTodos(expand = false) {
   return within(item);
 }
 
+async function openBookmark() {
+  const saved = { ...reply, bookmarked_at: reply.created_at };
+  serve([saved]);
+  vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({ open: [], recently_resolved: [] });
+  vi.spyOn(testDevice.api, "getBotBookmarks").mockResolvedValue([saved]);
+  history.replaceState({}, "", `/bots/${bot.bot_id}?panel=todo&list=bookmarks`);
+  render(BotChatPage, { botId: bot.bot_id });
+  return within(await within(await screen.findByRole("complementary")).findByRole("article"));
+}
+
+test("keeps an inline bookmark reply across collapse and sends it as a quote", async () => {
+  const item = await openBookmark();
+  const send = sent();
+  await fireEvent.click(item.getByRole("button", { name: "Show more" }));
+  await userEvent.type(item.getByRole("textbox"), "Approved");
+  await fireEvent.click(item.getAllByRole("button", { name: "Show less" })[1]);
+  await fireEvent.click(item.getByRole("button", { name: "Show more" }));
+  await userEvent.type(item.getByRole("textbox"), "{Enter}");
+  await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
+});
+
+test("marks a bookmark as a todo and completes it independently of the bookmark", async () => {
+  const item = await openBookmark();
+  const change = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(todo);
+  const unbookmark = vi.spyOn(testDevice.api, "setBotBookmark").mockResolvedValue(reply);
+  vi.mocked(testDevice.api.getBotBookmarks).mockResolvedValue([
+    { ...todo, bookmarked_at: todo.created_at },
+  ]);
+  await fireEvent.click(item.getByRole("button", { name: "Show more" }));
+  await userEvent.click(item.getByRole("button", { name: "More actions" }));
+  await fireEvent.click(
+    within(await screen.findByRole("menu", { hidden: true })).getByText("Mark as todo"),
+  );
+  expect(change).toHaveBeenCalledWith(bot.bot_id, reply.id, true);
+  await fireEvent.click(await item.findByRole("button", { name: "Mark done" }));
+  expect(change).toHaveBeenLastCalledWith(bot.bot_id, reply.id, false);
+  expect(unbookmark).not.toHaveBeenCalled();
+  await userEvent.click(item.getByRole("button", { name: "More actions" }));
+  await fireEvent.click(
+    within(await screen.findByRole("menu", { hidden: true })).getByText("Remove bookmark"),
+  );
+  expect(unbookmark).toHaveBeenCalledWith(bot.bot_id, reply.id, false);
+});
+
 test("expands a todo from its summary and collapses it from the same header", async () => {
   serve([todo]);
   const item = await openTodos();

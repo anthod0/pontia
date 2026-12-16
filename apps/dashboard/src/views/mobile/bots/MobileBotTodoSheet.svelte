@@ -7,7 +7,6 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
-  import MobileBotReplySheet from './MobileBotReplySheet.svelte'
   let {
     chat,
     list = $bindable(),
@@ -24,20 +23,12 @@
   const stack = useMobileStack()!
   const bot = $derived(chat.timeline.bot)
   const topicId = $derived(chat.view.topic)
-  let reply = $state<BotMessage>()
-  let replying = $state(false)
 </script>
 
 <MobileBotSheet bind:open class="px-2.5 [&>[data-slot=sheet-close]]:top-[30px]">
   <Sheet.Title class="sr-only">{$t('bots.messagesPanel')}</Sheet.Title>
   {#if bot}
     <BotMessagesPanel delivery={{ post: chat.post }} fileLinkSession={chat.timeline.fileLinkSession} {bot} {topicId} mobile active={open} bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} ontodochange={chat.changeTodo} onbookmarkchange={chat.changeBookmark}
-      onreply={item => { reply = item; replying = true }}
       onquote={item => stack.back(() => chat.addQuote(entryQuote(item)!))} />
   {/if}
 </MobileBotSheet>
-{#if replying && reply}<MobileBotReplySheet
-    bind:open={replying}
-    message={reply}
-    onsubmit={chat.post}
-  />{/if}

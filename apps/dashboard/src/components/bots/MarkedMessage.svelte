@@ -36,7 +36,7 @@
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
 
-  let { bot, item, mark, showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, inlineReply, replyBox, replyTriggerId }: {
+  let { bot, item, mark, showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, inlineReply, onremovebookmark }: {
     bot: Bot
     item: BotMessage
     mark: Mark
@@ -45,12 +45,11 @@
     fileLinkSession?: FileLinkSession
     onstate: () => void | Promise<void>
     onjump: () => void
-    onreply: (triggerId: string) => void
+    onreply?: () => void
     onquote: () => void
     oncontext: () => void
     inlineReply?: Snippet
-    replyBox?: Snippet<[BotMessage]>
-    replyTriggerId?: string
+    onremovebookmark?: () => void | Promise<void>
   } = $props()
   const id = $props.id()
   let expanded = $state(false)
@@ -65,8 +64,9 @@
   const summaryFiles = $derived(showUploads ? [] : files)
   const linkBase = $derived(fileLinkSession?.workspace ? fileLinkSession.workspace.replace(/\/+$/, '') + '/' : null)
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
-  const todoCard = $derived(!overview && mark !== 'bookmark')
-  const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? (todoCard ? 'bots.undoDone' : 'bots.reopen') : 'bots.cancelTodo'))
+  const bookmark = $derived(mark === 'bookmark')
+  const openTodo = $derived(item.todo?.state === 'open')
+  const status = $derived($t(overview && bookmark ? 'bots.removeBookmark' : done ? (overview ? 'bots.reopen' : 'bots.undoDone') : 'bots.cancelTodo'))
   const locate = $derived($t('bots.locateInChat', {name: author, time: new Date(item.created_at).toLocaleString($currentLocale)}))
   const expandedButtonClass = 'aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground'
   const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13 touch-target:@max-[21rem]/actions:px-0.5 touch-target:@max-[21rem]/actions:gap-0.5 touch-target:@max-[21rem]/actions:text-xs'
@@ -80,11 +80,11 @@
     { label: $t('bots.quote'), icon: QuotesIcon, run: onquote },
   ])
 
-  async function change() {
+  async function change(action: () => void | Promise<void>) {
     if (pending) return
     pending = true
     try {
-      await onstate()
+      await action()
     } finally {
       pending = false
     }
@@ -93,7 +93,7 @@
   async function toggle() {
     if (!expanded && document.getSelection()?.toString()) return
     expanded = !expanded
-    if (todoCard && expanded) footerMounted = true
+    if (!overview && expanded) footerMounted = true
     if (!expanded) {
       await tick()
       header.focus({ preventScroll: true })
@@ -109,13 +109,15 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article bind:this={row} out:fade={{duration:180}} class="marked-row relative mt-0.5 rounded-item py-2.5 pr-2 pl-2.5 touch-target:pr-1.5 touch-target:pb-3 touch-target:pl-3"
-  class:expanded class:overview class:todo={todoCard}
-  onclick={event => { if (!expanded && event.target instanceof Element && !event.target.closest('button,a,[data-reply-form]')) void toggle() }}>
-  {#if todoCard}
+  class:expanded class:overview class:panel={!overview}
+  onclick={event => { if (!expanded && event.target instanceof Element && !event.target.closest('button,a')) void toggle() }}>
+  {#if !overview && bookmark && !openTodo}
+    <BookmarkSimpleIcon class="absolute top-3 left-2.5 size-5 text-muted-foreground touch-target:left-3" weight="fill" aria-label={$t('bots.bookmarks')} />
+  {:else if !overview}
     <Tooltip.Provider delayDuration={120}>
       <Tooltip.Root>
         <Tooltip.Trigger type="button" class="group/completion active:scale-95 absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
-          aria-label={status} disabled={pending} onclick={change}>
+          aria-label={status} disabled={pending} onclick={() => change(onstate)}>
           {#if done}
             <span class="size-4 rounded-full bg-primary"></span>
           {:else}
@@ -131,17 +133,17 @@
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
       aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
       class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text">
-      <span class={["flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13", todoCard && "pr-16 touch-target:pr-18"]}>
+      <span class={["flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13", !overview && "pr-16 touch-target:pr-18"]}>
         {#if !user}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4"/>{/if}
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
-        {#if mark === 'bookmark' && item.todo?.state === 'open'}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
-        {:else if mark !== 'bookmark' && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
+        {#if overview && bookmark && openTodo}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
+        {:else if (!bookmark || (!overview && openTodo)) && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
         {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>{/if}
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
-    {#if todoCard}
+    {#if !overview}
       <Button variant="ghost" size="xs" class={[actionClass, 'absolute top-1.5 right-1 h-8 touch-target:top-0 touch-target:right-0']} aria-label={locate} title={locate} onclick={onjump}>
         <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
       </Button>
@@ -186,10 +188,8 @@
     {/if}
   </div>
   {#snippet replyButton()}
-    <Button id="{id}-reply"
-      aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined}
-      variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']}
-      onclick={() => onreply(id + '-reply')}>
+    <Button variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']}
+      onclick={onreply}>
       <ArrowBendUpLeftIcon class={iconClass}/><span class="truncate">{$t('bots.reply')}</span>
     </Button>
   {/snippet}
@@ -197,8 +197,8 @@
     <Menu.Root>
       <Menu.Trigger>
         {#snippet child({props})}
-          <Button {...props} variant="ghost" size="xs" class={todoCard ? toolbarIcon : [iconButtonClass, '@min-[32rem]/actions:hidden']} aria-label={$t('bots.moreActions')}>
-            {#if todoCard}<DotsThreeIcon class="size-5" weight="bold"/>{:else}<DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>{/if}
+          <Button {...props} variant="ghost" size="xs" class={!overview ? toolbarIcon : [iconButtonClass, '@min-[32rem]/actions:hidden']} aria-label={$t('bots.moreActions')}>
+            {#if !overview}<DotsThreeIcon class="size-5" weight="bold"/>{:else}<DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>{/if}
           </Button>
         {/snippet}
       </Menu.Trigger>
@@ -206,10 +206,17 @@
         {#each secondaryActions as action}
           <Menu.Item onSelect={action.run}><action.icon/>{action.label}</Menu.Item>
         {/each}
+        {#if onremovebookmark}
+          {@const remove = onremovebookmark}
+          {#if !openTodo}
+            <Menu.Item disabled={pending} onSelect={() => change(onstate)}><CircleIcon/>{$t('bots.markTodo')}</Menu.Item>
+          {/if}
+          <Menu.Item disabled={pending} onSelect={() => change(remove)}><BookmarkSimpleIcon weight="fill"/>{$t('bots.removeBookmark')}</Menu.Item>
+        {/if}
       </Menu.Content>
     </Menu.Root>
   {/snippet}
-  {#if todoCard}
+  {#if !overview}
     {#if !expanded}
       <Button variant="ghost" size="xs" class={[actionClass, 'mt-1 ml-auto flex']} aria-controls={id} aria-expanded={false} onclick={toggle}>
         {$t('bots.showMore')}<CaretDownIcon class={iconClass} aria-hidden="true"/>
@@ -243,19 +250,18 @@
         {/each}
         {@render replyButton()}
         {@render moreActions()}
-        <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={change}>
+        <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={() => change(onstate)}>
           {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
         </Button>
       </div>
     </div>
   {/if}
-  {#if !todoCard && replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form>{@render replyBox(item)}</div>{/if}
 </article>
 
 <style>
   .marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); --open: color-mix(in srgb, var(--muted) 80%, transparent); }
-  .todo { padding-left: 44px; }
-  .todo.expanded { background: var(--muted); }
+  .panel { padding-left: 44px; }
+  .panel.expanded { background: var(--muted); }
   .overview { --hover: color-mix(in srgb, var(--muted) 75%, transparent); --open: var(--muted); }
   .marked-row + :global(.marked-row)::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
   .expanded, .marked-row:active { background: var(--open); }

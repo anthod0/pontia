@@ -7,8 +7,6 @@
   import { tryUseCowork } from '../../../features/cowork/context'
   import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
-  import { ReplyDraft } from '../../../features/chat/replyDraft.svelte'
-  import ReplySecrets from '../../../components/chat/ReplySecrets.svelte'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
@@ -50,7 +48,6 @@
   import { withRecentPreview } from '$lib/recentPreviews'
   import { botPanelTabs, type PanelTab } from '$lib/botPanelTab'
   import { SidePanelRoute } from '$lib/sidePanelRoute.svelte'
-  import * as PromptInput from '$lib/components/ai-elements/prompt-input/index.js'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
@@ -188,37 +185,6 @@
     await onworkflowquote(workflow)
   }
 
-  // One message at a time has its reply box open; it stays open while sending so a failure keeps the text.
-  type Reply = { triggerId: string; message: BotMessage; draft: ReplyDraft }
-  let reply = $state<Reply | null>(null)
-
-  function toggleReply(message: BotMessage, triggerId: string) {
-    if (reply?.draft.sending) return
-    reply = reply?.triggerId === triggerId ? null : { triggerId, message, draft: new ReplyDraft(device.id, message.id) }
-  }
-
-  function closeReply() {
-    if (!reply || reply.draft.sending) return
-    document.getElementById(reply.triggerId)?.focus()
-    reply = null
-  }
-
-  // Retrying from the error toast resends the reply that failed, and only while its box is still open.
-  function submitReply(current: Reply): boolean {
-    if (reply !== current) return false
-    const text = current.draft.prepareSend()
-    if (!text) return false
-    void onreply(entryQuote(current.message)!, text, () => submitReply(current)).then(sent => {
-      current.draft.sending = false
-      if (sent) {
-        current.draft.history.sent(current.draft.value)
-        current.draft.value = ''
-        closeReply()
-      }
-    })
-    return true
-  }
-
   panel.sync((tab, params) => {
     if (tab === 'todo') list = params.get('list') === 'bookmarks' ? 'bookmarks' : 'todo'
     else if (tab === 'files') {
@@ -256,21 +222,6 @@
       {#if !files}<Empty.Description>{$t('bots.noSelectionHint')}</Empty.Description>{/if}
     </Empty.Header>
   </Empty.Root>
-{/snippet}
-
-{#snippet replyBox(message: BotMessage)}
-    {#if reply?.message.id === message.id}
-      {@const current = reply}
-      {@const draft = current.draft}
-      <PromptInput.Root class="mt-2 border-0 bg-background p-3 shadow-[0_1px_3px_rgb(0_0_0/0.04)]" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
-        <ReplySecrets {draft} />
-        <PromptInput.Textarea {@attach node => node.focus()} bind:ref={draft.input} bind:value={draft.value} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={draft.sending} oninput={draft.oninput} onblur={draft.onblur} onkeydown={(event: KeyboardEvent) => draft.keydown(event, closeReply, () => submitReply(current))} class="p-0 text-13" />
-        <PromptInput.Toolbar class="justify-end gap-1 px-0 pt-2 pb-0">
-          <Button variant="ghost" size="xs" disabled={draft.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
-          <PromptInput.Submit class="h-6 touch-target:min-h-11 gap-1 px-2.5 text-xs" busy={draft.sending} disabled={!draft.value.trim()} />
-        </PromptInput.Toolbar>
-      </PromptInput.Root>
-    {/if}
 {/snippet}
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
@@ -337,7 +288,7 @@
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain px-2 py-3">
-      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} replyTriggerId={reply?.triggerId} onreply={toggleReply} onquote={quoteTodo} {replyBox} />
+      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />
     </Tabs.Content>
     {#if showTeam}
       <Tabs.Content value="team" class="flex min-h-0 flex-col">
