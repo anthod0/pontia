@@ -21,6 +21,7 @@ test("catalog keeps the configured order across regions", () => {
 
 test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s", (locale) => {
   const cn = [
+    "pixso",
     "aliyun",
     "edgeone",
     "feishu",
@@ -63,6 +64,9 @@ test("design apps use OAuth, including Canva with guided client credentials", as
     "vimeo",
     "suno",
     "elevenlabs",
+    "pixso",
+    "heygen",
+    "icons8",
     "canva",
   ]);
   for (const card of design) {

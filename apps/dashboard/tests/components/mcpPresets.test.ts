@@ -121,11 +121,12 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(screen.getByText("Supabase")).toBeTruthy();
   await fireEvent.click(button("Next"));
   expect(button("4")).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Buffer")).toBeTruthy();
+  expect(screen.getByText("Consensus")).toBeTruthy();
   expect(apps()).toHaveLength(12);
   await fireEvent.click(button("Next"));
   expect(button("5")).toHaveAttribute("aria-current", "page");
-  expect(apps()).toHaveLength(6);
+  expect(screen.getByText("Buffer")).toBeTruthy();
+  expect(apps()).toHaveLength(9);
   expect(button("Next")).toBeDisabled();
 });
 
