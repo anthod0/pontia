@@ -277,8 +277,20 @@
 	@media (max-width: 600px) {
 		.approval {
 			align-self: start;
-			padding: 28px 16px 40px;
+			padding: 28px 0 40px;
 			gap: 20px;
+		}
+		.approval::before,
+		.approval::after {
+			content: none;
+		}
+		.card,
+		:global(.dark) .card {
+			width: 100%;
+			border: none;
+			border-radius: 0;
+			background: transparent;
+			box-shadow: none;
 		}
 		.hero {
 			padding: 36px 24px 26px;
@@ -296,7 +308,11 @@
 			font-size: 26px;
 		}
 		.next {
-			padding: 20px 24px 24px;
+			padding: 24px;
+			background: transparent;
+		}
+		.help {
+			padding-inline: 24px;
 		}
 	}
 </style>
