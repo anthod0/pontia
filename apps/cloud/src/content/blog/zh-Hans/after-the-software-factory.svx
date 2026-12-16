@@ -96,7 +96,7 @@ Stanislav Zmiev 在 [《The bitter lesson ate your AI factory》](https://zmievs
 
 在 Pontia 里，一个长期在线的 Lead [Bot](/docs/bots) 负责统揽上下文，既可以在主聊天流里收发任务，也能把并行议题拆进拥有独立 Session 的 Topic，同时通过设备级共享 [Memory](/docs/memory) 与 `USER.md` 留住长期约定。落到具体代码实现时，Lead Bot 会派发多个并行 [Helper](/docs/bots/helpers)，每个 Helper 在各自独立的 `git worktree` 和分支里把单个模块做完、测通并回报，避免在磁盘上互相踩脚。一旦 Helper 或被阻塞的 Workflow 遇到需要产品或架构拍板的问题，Lead Bot 会在 [Bot 聊天](/docs/bots/chat) 里生成 Todo，让人按自己的节奏异步确认，而不拖慢其他分支。
 
-团队协作同样坚持这条边界。在 Pontia Cowork 中，同事在共享频道里 @ 你的本机 Bot 时，请求会先进入设备所有者的收件箱，展示发起人、消息原文以及编辑差异；必须由本人确认后，指令才会作为外部输入投递到本机 Bot 执行（详见 [《同事在群里 @ 你的本地 Agent，为什么得先经过“收件箱”审阅？》](/blog/team-messaging-ai-agent-inbox)）。
+团队协作同样坚持这条边界。在 Pontia Cowork 中，同事在共享频道里 @ 你的本机 Bot 时，请求会先进入设备所有者的收件箱，展示发起人、消息原文以及编辑差异；必须由本人确认后，指令才会作为外部输入投递到本机 Bot 执行（详见 [告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex](/blog/beyond-slack-bots-local-coding-agents)）。
 
 这道确认关卡不是多余的手续，而是有意和「无人黑盒工厂」划清界限：机器里的代码、凭证和算力配额属于开发者本人，什么任务能进本机、什么改动可以合进 `main`，决定权始终在人手里。
 
@@ -112,4 +112,4 @@ Stanislav Zmiev 在 [《The bitter lesson ate your AI factory》](https://zmievs
 - Addy Osmani，[《Software Factories, Light and Dark》](https://addyosmani.com/blog/software-factories/)（2026-07-20）与 Dan Shapiro，[《The Five Levels: from Spicy Autocomplete to the Software Factory》](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
 - Dexter Horthy（HumanLayer）做客 [Tessl 播客第 124 期](https://tessl.io/podcast/124) 与 Tejas Kumar，[《AI Software Factories Were a Mistake》](https://tej.as/blog/ai-software-factories-were-a-mistake)（2026-12-04）
 - Stanislav Zmiev，[《The bitter lesson ate your AI factory》](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（[HN 讨论](https://news.ycombinator.com/item?id=50727922)）、Dan Luu，[《Agentic testing》](https://danluu.com/agentic-testing/) 与 [`@poteto` 关于 software factory 与代码库的帖子](https://x.com/poteto/status/2130046873268334977)（2026-12-07）
-- Pontia 文档与延伸阅读：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[多 Agent 并发写代码怎么编排？四种主流架构对比](/blog/coding-agent-orchestrator-lead-bot-helpers) 与 [同事在群里 @ 你的本地 Agent，为什么得先经过“收件箱”审阅？](/blog/team-messaging-ai-agent-inbox)
+- Pontia 文档与延伸阅读：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop) 与 [告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex](/blog/beyond-slack-bots-local-coding-agents)

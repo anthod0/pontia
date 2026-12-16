@@ -93,7 +93,7 @@ Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/do
 
 ### 4. 多任务编排与多客户端统一工作台
 
-除了远程单会话操作，Pontia 在同一套界面里把多任务也接上了：你可以用常驻领域 [Bot](/docs/bots) 调度多个并行 [Helper](/docs/bots/helpers)（各自运行在独立 Git worktree 与分支里，且始终保持可观察、可接管的原生 Session）；遇到需要人工拍板的问题，[Bot 对话](/docs/bots/chat)会把它收进异步 **Todo** 卡片，在手机 **Todos** 标签页里逐条引用回复即自动关闭（更多架构拆解见[从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers)）。
+除了远程单会话操作，Pontia 在同一套界面里把多任务也接上了：你可以用常驻领域 [Bot](/docs/bots) 调度多个并行 [Helper](/docs/bots/helpers)（各自运行在独立 Git worktree 与分支里，且始终保持可观察、可接管的原生 Session）；遇到需要人工拍板的问题，[Bot 对话](/docs/bots/chat)会把它收进异步 **Todo** 卡片，在手机 **Todos** 标签页里逐条引用回复即自动关闭。
 
 如果你的日常工作不止用 Claude Code，Pontia 也在同一个工作台里原生集成了 7 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity），可以通过 [Agent Profiles](/docs/agent-profiles) 按角色自由搭配模型和权限。
 
@@ -173,4 +173,4 @@ pontia remote enable
 - [在 VPS 上运行编码 Agent](/blog/run-coding-agents-on-a-vps)
 - [面向编码 Agent 的 Tailscale 与 Cloudflare Tunnel 对比](/blog/tailscale-vs-cloudflare-tunnel-for-coding-agents)
 - [端到端加密与自托管中继威胁模型](/blog/self-hosted-relay-for-coding-agents)
-- [从 Agent Harness 到 Coding Agent Orchestrator](/blog/coding-agent-orchestrator-lead-bot-helpers)
+- [多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop)

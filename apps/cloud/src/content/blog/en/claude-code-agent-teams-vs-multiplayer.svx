@@ -69,5 +69,5 @@ Parallel coding agents inside one session solve the first half of delivery: gath
 - [Workflows](/docs/workflows): run repeatable multi-node DAGs with dependency edges and upstream output passing
 - [Agent Profiles](/docs/agent-profiles): configure per-task Client, model, permissions mode, and instructions
 - [Security](/docs/security): review Pontia's local execution model, device permissions, and trust boundaries
-- [Team Messaging for AI Agents: The Owner's Inbox](/blog/team-messaging-ai-agent-inbox): owner-reviewed mention delivery in Cowork
+- [Beyond Slack Bots: @Mention Local Claude Code and Codex](/blog/beyond-slack-bots-local-coding-agents): owner-reviewed mention delivery in Cowork
 - [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop): task DAGs versus exploratory loops

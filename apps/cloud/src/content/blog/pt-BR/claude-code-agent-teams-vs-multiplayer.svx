@@ -69,5 +69,5 @@ Agentes paralelos dentro de uma sessão resolvem a primeira metade da entrega: r
 - [Workflows](/docs/workflows): rode DAGs repetíveis de múltiplos nós com dependências e passagem direta de saídas
 - [Agent Profiles](/docs/agent-profiles): configure Client, modelo, modo de permissões e instruções por tarefa
 - [Segurança](/docs/security): entenda o modelo de execução local, permissões de dispositivo e fronteiras de confiança do Pontia
-- [Mensagens em equipe para agentes: a caixa de entrada](/blog/team-messaging-ai-agent-inbox): aprovação de menções pelo dono no Cowork
+- [Além de bots do Slack: mencione Claude Code e Codex locais](/blog/beyond-slack-bots-local-coding-agents): aprovação de menções pelo dono no Cowork
 - [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop): quando usar DAG de tarefas ou loops exploratórios

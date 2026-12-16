@@ -201,4 +201,3 @@ pontia workflow block --reason "staging database credentials are missing"
 - [Helper を並列実行する](/docs/bots/helpers) — 独立したタスクを、隔離された Git worktree で委任する
 - [Agent Profiles](/docs/agent-profiles) — ノードごとに Client、モデル、reasoning effort、指示を選ぶ
 - [Workspaces](/docs/workspaces) — Workflow を実行するプロジェクトディレクトリを登録する
-- [並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)

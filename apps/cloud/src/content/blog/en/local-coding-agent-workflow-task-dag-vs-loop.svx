@@ -201,4 +201,3 @@ Each of these tools solves a real orchestration problem. They sit at different l
 - [Run Helpers in parallel](/docs/bots/helpers): delegate independent tasks with isolated Git worktrees
 - [Agent Profiles](/docs/agent-profiles): pick the Client, model, reasoning effort, and instructions per node
 - [Workspaces](/docs/workspaces): register the project directory a Workflow runs in
-- [From Agent Harness to Coding Agent Orchestrator: Lead Bot + Helpers vs. Role-Split Pipelines](/blog/coding-agent-orchestrator-lead-bot-helpers)

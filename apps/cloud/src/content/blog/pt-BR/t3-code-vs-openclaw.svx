@@ -94,4 +94,4 @@ Escolha o Pontia se você roda agentes de código em paralelo localmente com sua
 - [OpenClaw no GitHub](https://github.com/openclaw/openclaw) e [documentação do OpenClaw](https://docs.openclaw.ai)
 - [Conductor](https://conductor.build), [Orca no GitHub](https://github.com/stablyai/orca) e [documentação do xAI Grok Bot](https://docs.x.ai/grok-bot/get-started)
 - Documentação do Pontia: [Primeiros passos](/docs/getting-started), [Bots](/docs/bots), [Chat do Bot](/docs/bots/chat), [Helpers](/docs/bots/helpers), [Agent Clients](/docs/agent-clients) e [Memória](/docs/memory)
-- Artigos relacionados: [Orquestração de agentes de código: Lead Bot e Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers) e [Alternativas open source ao Grok Bot: nuvem ou local?](/blog/open-source-local-grok-bot-alternative)
+- Artigos relacionados: [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop) e [Alternativas open source ao Grok Bot: nuvem ou local?](/blog/open-source-local-grok-bot-alternative)

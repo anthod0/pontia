@@ -201,4 +201,3 @@ Cada uma dessas ferramentas resolve um problema real de orquestração. Elas fic
 - [Execute Helpers em paralelo](/docs/bots/helpers): delegue tarefas independentes com Git worktrees isolados
 - [Agent Profiles](/docs/agent-profiles): escolha o Client, o modelo, o esforço de raciocínio e as instruções de cada nó
 - [Workspaces](/docs/workspaces): registre o diretório do projeto em que um Workflow roda
-- [Orquestração de agentes de código: Lead Bot e Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers)

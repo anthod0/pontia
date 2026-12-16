@@ -100,4 +100,4 @@ Pontia 的 Bot 聊天原本就维护了消息之间的因果关联，也就是 `
 - [OpenClaw GitHub 仓库](https://github.com/openclaw/openclaw) 与 [OpenClaw 官方文档](https://docs.openclaw.ai)
 - [Conductor](https://conductor.build)、[Orca GitHub 仓库](https://github.com/stablyai/orca) 与 [xAI Grok Bot 文档](https://docs.x.ai/grok-bot/get-started)
 - Pontia 文档：[快速开始](/docs/getting-started)、[Bots](/docs/bots)、[Bot 聊天](/docs/bots/chat)、[Helpers](/docs/bots/helpers)、[Agent Clients](/docs/agent-clients) 与 [共享记忆](/docs/memory)
-- 延伸阅读：[多 Agent 并发写代码怎么编排？四种主流架构对比](/blog/coding-agent-orchestrator-lead-bot-helpers) 与 [Grok Bot 开源替代方案怎么选：云端沙箱、自建容器还是本地 CLI？](/blog/open-source-local-grok-bot-alternative)
+- 延伸阅读：[多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop](/blog/local-coding-agent-workflow-task-dag-vs-loop) 与 [Grok Bot 开源替代方案怎么选：云端沙箱、自建容器还是本地 CLI？](/blog/open-source-local-grok-bot-alternative)

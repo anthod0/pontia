@@ -71,5 +71,5 @@ API 開発者は、持ち運び可能な根拠を添えて `#release` でリリ�
 - [Workflows](/docs/workflows)：依存エッジと上流出力連携による再現可能なマルチノード DAG
 - [Agent Profiles](/docs/agent-profiles)：タスク別の Client・モデル・権限モード・指示設定
 - [セキュリティ](/docs/security)：Pontia のローカル実行モデル、デバイス権限、信頼境界
-- [チームチャットからローカル Bot を呼ぶための承認受信箱](/blog/team-messaging-ai-agent-inbox)：Cowork におけるオーナー承認付きメンション配信
+- [Slack Bot の先へ：ローカルエージェントをチームから呼ぶ](/blog/beyond-slack-bots-local-coding-agents)：Cowork におけるオーナー承認付きメンション配信
 - [ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)：タスク DAG と探索ループの使い分け

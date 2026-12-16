@@ -94,4 +94,4 @@ Choose Pontia when you run parallel coding agents locally across your existing C
 - [OpenClaw on GitHub](https://github.com/openclaw/openclaw) and [OpenClaw docs](https://docs.openclaw.ai)
 - [Conductor](https://conductor.build), [Orca on GitHub](https://github.com/stablyai/orca), and [xAI Grok Bot docs](https://docs.x.ai/grok-bot/get-started)
 - Pontia docs: [Getting started](/docs/getting-started), [Bots](/docs/bots), [Bot chat](/docs/bots/chat), [Helpers](/docs/bots/helpers), [Agent Clients](/docs/agent-clients), and [Memory](/docs/memory)
-- Related: [Agent Harness to Coding Agent Orchestrator: Lead and Helpers](/blog/coding-agent-orchestrator-lead-bot-helpers) and [Open-Source Grok Bot Alternatives: Cloud or Local?](/blog/open-source-local-grok-bot-alternative)
+- Related: [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop) and [Open-Source Grok Bot Alternatives: Cloud or Local?](/blog/open-source-local-grok-bot-alternative)

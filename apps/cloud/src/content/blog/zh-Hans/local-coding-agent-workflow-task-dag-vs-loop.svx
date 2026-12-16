@@ -176,8 +176,6 @@ pontia workflow run --steps - < search-workflow.json
 | 单个模块内的写代码、跑测试、修 Bug | 节点自己的 Agent Loop（指令里写明验证命令） |
 | 对已完成成果做独立验收或评审 | 下游独立评审节点，或单独派一个 Helper |
 
-关于「主控 Bot + Helpers」和「按角色拆流水线」之间的取舍，可以延伸阅读 [Lead Bot + Helpers 编排模式探讨](/blog/coding-agent-orchestrator-lead-bot-helpers)。
-
 ## 八、和 LangGraph、Temporal、Airflow 的定位有什么不同
 
 说到 DAG 和工作流，很多人会自然联想到另外三个耳熟能详的工具。它们各自解决的是不同层级的问题：
@@ -209,4 +207,3 @@ pontia workflow run --steps - < search-workflow.json
 - [用并行 Helpers 搭配独立 Git worktree](/docs/bots/helpers)
 - [运行与监控 Pontia Workflows](/docs/workflows)
 - [配置 Agent Profiles](/docs/agent-profiles)
-- [Lead Bot + Helpers 编排模式探讨](/blog/coding-agent-orchestrator-lead-bot-helpers)

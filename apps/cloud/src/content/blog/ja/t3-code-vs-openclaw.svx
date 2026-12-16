@@ -94,4 +94,4 @@ Session をしっかり分離したうえで、タスクをまたいで活かし
 - [OpenClaw GitHub](https://github.com/openclaw/openclaw)／[OpenClaw ドキュメント](https://docs.openclaw.ai)
 - [Conductor](https://conductor.build)、[Orca GitHub](https://github.com/stablyai/orca)、[xAI Grok Bot ドキュメント](https://docs.x.ai/grok-bot/get-started)
 - Pontia ドキュメント：[クイックスタート](/docs/getting-started)、[Bots](/docs/bots)、[Bot チャット](/docs/bots/chat)、[Helpers](/docs/bots/helpers)、[Agent Clients](/docs/agent-clients)、[Memory](/docs/memory)
-- 関連記事：[並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)、[Grok Bot のオープンソース代替：クラウド VM かローカルか](/blog/open-source-local-grok-bot-alternative)
+- 関連記事：[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[Grok Bot のオープンソース代替：クラウド VM かローカルか](/blog/open-source-local-grok-bot-alternative)

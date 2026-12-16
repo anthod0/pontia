@@ -94,7 +94,7 @@ Pontia では、反復可能な複数ステップの仕事を DAG 型の [Workfl
 
 Pontia では、1 つの常駐 Lead [Bot](/docs/bots) が全体の流れを追い、メインチャットと独立 Session を持つ Topic、さらにデバイス共通の [Memory](/docs/memory) と `USER.md` を使って文脈を維持します。実装をモジュール単位に分けられるときは、Lead Bot が並列の [Helper](/docs/bots/helpers) を起動し、各 Helper が専用の `git worktree` とブランチで 1 つのモジュールを実装・検証して完了報告を返します。Helper や停止した Workflow が設計判断を必要とする場面では、[Bot チャット](/docs/bots/chat)に Todo を立てて人間の確認を非同期で待ちます。
 
-チーム連携でも同じ原則を貫いています。Pontia Cowork では、共有チャンネルで同僚があなたのローカル Bot をメンションすると、その依頼はまず端末所有者の受信箱に入ります。所有者は編集差分つきの正確な文面を確認し、承認したあとにだけ手元のマシンへ配信されます（詳細は [チームチャットからローカル Bot を呼ぶための承認受信箱](/blog/team-messaging-ai-agent-inbox) を参照してください）。
+チーム連携でも同じ原則を貫いています。Pontia Cowork では、共有チャンネルで同僚があなたのローカル Bot をメンションすると、その依頼はまず端末所有者の受信箱に入ります。所有者は編集差分つきの正確な文面を確認し、承認したあとにだけ手元のマシンへ配信されます（詳細は [Slack Bot の先へ：ローカルエージェントをチームから呼ぶ](/blog/beyond-slack-bots-local-coding-agents) を参照してください）。
 
 この承認ゲートを実行の手前に置くことで、無人の黒箱工場とはっきり一線を引いています。手元の作業ツリー、認証情報、モデルの利用枠を動かす前に人間が確認し、`main` に入る変更の責任も人間が持ち続けます。
 
@@ -110,4 +110,4 @@ dark factory をめぐる熱狂は、人間を実装とレビューから外す�
 - Addy Osmani、[Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/)（2026-07-20）／Dan Shapiro、[The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
 - Dexter Horthy（HumanLayer）、[Tessl Podcast #124](https://tessl.io/podcast/124)／Tejas Kumar、[AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake)（2026-12-04）
 - Stanislav Zmiev、[The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/)（[HN の議論](https://news.ycombinator.com/item?id=50727922)）、Dan Luu、[Agentic testing](https://danluu.com/agentic-testing/)、[`@poteto` の投稿](https://x.com/poteto/status/2130046873268334977)（2026-12-07）
-- Pontia ドキュメント・関連記事：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[並列コーディングエージェントのオーケストレーション設計](/blog/coding-agent-orchestrator-lead-bot-helpers)、[チームチャットからローカル Bot を呼ぶための承認受信箱](/blog/team-messaging-ai-agent-inbox)
+- Pontia ドキュメント・関連記事：[Workflows](/docs/workflows)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop)、[Slack Bot の先へ：ローカルエージェントをチームから呼ぶ](/blog/beyond-slack-bots-local-coding-agents)

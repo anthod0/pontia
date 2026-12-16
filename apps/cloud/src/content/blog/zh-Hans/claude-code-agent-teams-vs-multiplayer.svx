@@ -123,7 +123,7 @@ cta:
 
 当 `handoff-note` 输出完可跨人核对的精简证据后，事情就走到了单个人的权限尽头。下一步需要确认 `prod-2026-12-04.2` 到底锁了哪个版本，这属于发布负责人的权限范围。
 
-Pontia 在架构上刻意没有做“隐式的跨人跨机 Workflow 连线”，而是把跨越人和设备边界的交接，显式放进 Cowork 的频道 `@` 提及与主人审阅机制里（详见 [Team Messages 收件箱审阅机制](/blog/team-messaging-ai-agent-inbox)）。
+Pontia 在架构上刻意没有做“隐式的跨人跨机 Workflow 连线”，而是把跨越人和设备边界的交接，显式放进 Cowork 的频道 `@` 提及与主人审阅机制里（详见 [告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex](/blog/beyond-slack-bots-local-coding-agents)）。
 
 整个跨人核验只分三步：
 
@@ -165,5 +165,5 @@ Pontia 在架构上刻意没有做“隐式的跨人跨机 Workflow 连线”，
 - [Workflows：使用 `depends_on` 编排可复用的多节点任务图](/docs/workflows)
 - [Agent Profiles：按任务配置 Client、模型、权限模式与指令](/docs/agent-profiles)
 - [安全架构：本机执行模型、设备权限与信任边界](/docs/security)
-- [团队消息与收件箱审阅投递机制（Team Messages）](/blog/team-messaging-ai-agent-inbox)
+- [告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex](/blog/beyond-slack-bots-local-coding-agents)
 - [外层任务 DAG 与内层探索循环：本地编程 Agent 工作流拆解](/blog/local-coding-agent-workflow-task-dag-vs-loop)
