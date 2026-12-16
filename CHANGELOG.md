@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-16
+
+### Added
+
+- You can create webhook triggers in the Dashboard and manage their URLs and authentication settings.
+- Connect a GitHub App to send events to a Bot chat or Topic. You can filter events by repository, event type, and action.
+- `pontia client list` shows which Agent Clients are installed. You can enable registered ACP clients with `pontia setup` without starting the daemon.
+- Getting Started now includes a prompt you can copy to ask an Agent to install Pontia.
+
+### Changed
+
+- When creating or editing a trigger in the Dashboard, you now choose a Bot chat or Topic as the destination. Session destinations are no longer available in that form.
+- On mobile, the chat list groups Bots by device.
+- You can complete Todos from the list and collapse expanded Todos and bookmarks from the message header.
+- MCP sign-in opens in a new tab.
+
+### Fixed
+
+- Pontia now tries to recover disconnected ACP sessions before handing off a Bot conversation. Brief retries no longer show a notice in chat.
+- The Dashboard now waits until you expand a tool call to render its details, reducing the time spent displaying long chats.
+
 ## [0.12.2] - 2026-12-16
 
 ### Added
@@ -2071,6 +2092,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.3]: https://github.com/anthod0/pontia/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/anthod0/pontia/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/anthod0/pontia/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/anthod0/pontia/compare/v0.11.27...v0.12.0
