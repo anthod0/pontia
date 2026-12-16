@@ -131,20 +131,19 @@
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
       aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
       class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text">
-      <span class={["flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13", todoCard && "pr-8 touch-target:pr-10"]}>
+      <span class={["flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13", todoCard && "pr-16 touch-target:pr-18"]}>
         {#if !user}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4"/>{/if}
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
         {#if mark === 'bookmark' && item.todo?.state === 'open'}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
         {:else if mark !== 'bookmark' && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
-        {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>
-        {:else if todoCard}<CaretDownIcon class="hint ml-auto size-4 shrink-0" aria-hidden="true"/>{/if}
+        {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>{/if}
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
     {#if todoCard}
-      <Button variant="ghost" size="xs" class={[toolbarIcon, 'absolute top-1.5 right-1 touch-target:top-0 touch-target:right-0']} aria-label={locate} title={locate} onclick={onjump}>
-        <CrosshairSimpleIcon class="size-4"/>
+      <Button variant="ghost" size="xs" class={[actionClass, 'absolute top-1.5 right-1 h-8 touch-target:top-0 touch-target:right-0']} aria-label={locate} title={locate} onclick={onjump}>
+        <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
       </Button>
     {:else if !expanded}
       <Button variant="ghost" size="xs" class={iconButtonClass} aria-label={$t('bots.showMore')} title={$t('bots.showMore')}
@@ -211,6 +210,11 @@
     </Menu.Root>
   {/snippet}
   {#if todoCard}
+    {#if !expanded}
+      <Button variant="ghost" size="xs" class={[actionClass, 'mt-1 ml-auto flex']} aria-controls={id} aria-expanded={false} onclick={toggle}>
+        {$t('bots.showMore')}<CaretDownIcon class={iconClass} aria-hidden="true"/>
+      </Button>
+    {/if}
     {#if footerMounted}
       <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-start gap-0.5 border-t bg-muted py-1.5">
         {@render inlineReply?.()}
@@ -252,8 +256,6 @@
   .marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); --open: color-mix(in srgb, var(--muted) 80%, transparent); }
   .todo { padding-left: 44px; }
   .todo.expanded { background: var(--muted); }
-  .todo :global(.hint) { opacity: 0; }
-  .todo:is(:hover, :focus-within) :global(.hint) { opacity: 1; }
   .overview { --hover: color-mix(in srgb, var(--muted) 75%, transparent); --open: var(--muted); }
   .marked-row + :global(.marked-row)::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
   .expanded, .marked-row:active { background: var(--open); }

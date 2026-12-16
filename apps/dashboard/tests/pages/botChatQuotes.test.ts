@@ -809,7 +809,9 @@ test("expands a todo from its summary and collapses it from the same header", as
   const summary = item.getByRole("button", { name: /Renew/, expanded: false });
   const done = item.getByRole("button", { name: "Mark done" });
   const locate = item.getByRole("button", { name: /Show Helper Bot's message .* in chat/ });
-  expect(item.getAllByRole("button")).toEqual([done, summary, locate]);
+  const expand = item.getByRole("button", { name: "Show more", expanded: false });
+  expect(item.getAllByRole("button")).toEqual([done, summary, locate, expand]);
+  expect(locate).toHaveTextContent("Show");
   await fireEvent.click(summary);
   expect(item.queryByRole("button", { name: "Show more" })).toBeNull();
   const [collapse, footer] = item.getAllByRole("button", { name: "Show less", expanded: true });
@@ -831,6 +833,9 @@ test("expands a todo from its summary and collapses it from the same header", as
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   expect(summary).toHaveAttribute("aria-expanded", "false");
   expect(footer).not.toBeVisible();
+  await fireEvent.click(item.getByRole("button", { name: "Show more" }));
+  expect(summary).toHaveAttribute("aria-expanded", "true");
+  expect(locate).toHaveTextContent("Show");
 });
 
 test("quotes an expanded todo through the overflow menu", async () => {
