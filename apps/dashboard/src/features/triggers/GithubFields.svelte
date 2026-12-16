@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
+  import SearchableMultiSelect from '$lib/components/ui/overlay/SearchableMultiSelect.svelte'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import * as Select from '$lib/components/ui/select'
@@ -277,7 +278,10 @@
             <span class="ml-auto text-muted-foreground tabular-nums">{values.length}</span>
           {/if}
         </Select.Trigger>
-        <Select.Content class="w-(--bits-select-anchor-width)">
+        <Select.Content
+          side="bottom"
+          class="w-(--bits-select-anchor-width) max-h-[min(12rem,var(--bits-select-content-available-height))]"
+        >
           {#each items as item (item)}
             <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
           {/each}
@@ -297,8 +301,12 @@
     </label>
   {/snippet}
   {#if app?.installed_repos.length}
-    {@const repoChoices = [...new Set([...app.installed_repos, ...(filters.repos ?? [])])]}
-    {@render options($t('github.repos'), repoChoices, filters.repos, (repos) => update({ repos }))}
+    <SearchableMultiSelect
+      label={$t('github.repos')}
+      placeholder={$t('github.any')}
+      items={[...new Set([...app.installed_repos, ...(filters.repos ?? [])])]}
+      bind:value={() => filters.repos ?? [], (repos) => update({ repos })}
+    />
     <details>
       <summary class="cursor-pointer text-primary">{$t('github.enterRepos')}</summary>
       {@render list('repos')}

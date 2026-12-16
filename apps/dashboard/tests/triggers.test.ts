@@ -482,6 +482,26 @@ async function chooseGithubOption(field: string, name: string) {
   await fireEvent.keyDown(document, { key: "Escape" });
 }
 
+test("filters GitHub repositories without losing selections and clears the query on close", async () => {
+  githubMocks();
+  await githubForm();
+  const input = await screen.findByRole("combobox", { name: /Repositories/ });
+  await fireEvent.click(input);
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "acme/api" }), {
+    pointerType: "mouse",
+  });
+  await fireEvent.input(input, { target: { value: "UI" } });
+  expect(screen.queryByRole("option", { name: "acme/api" })).toBeNull();
+  const ui = screen.getByRole("option", { name: "acme/ui" });
+  await fireEvent.keyDown(input, { key: "ArrowDown" });
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(ui).toHaveAttribute("aria-selected", "true");
+  await fireEvent.keyDown(input, { key: "Escape" });
+  expect(input).toHaveValue("");
+  await fireEvent.click(input);
+  expect(await screen.findAllByRole("option", { name: /acme/, selected: true })).toHaveLength(2);
+});
+
 test("restores the installed app, limits filters by event and combines typed and selected repos", async () => {
   githubMocks();
   const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
