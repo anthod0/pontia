@@ -506,10 +506,19 @@ test("filters GitHub repositories without losing selections and clears the query
   await fireEvent.keyDown(input, { key: "ArrowDown" });
   await fireEvent.keyDown(input, { key: "Enter" });
   expect(ui).toHaveAttribute("aria-selected", "true");
+  await fireEvent.keyDown(input, { key: "Backspace" });
+  expect(screen.getByRole("button", { name: "Remove acme/api" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Remove acme/ui" })).toBeVisible();
   await fireEvent.keyDown(input, { key: "Escape" });
   expect(input).toHaveValue("");
   await fireEvent.click(input);
   expect(await screen.findAllByRole("option", { name: /acme/, selected: true })).toHaveLength(2);
+  await fireEvent.keyDown(input, { key: "Escape" });
+  await fireEvent.keyDown(input, { key: "Backspace" });
+  expect(screen.queryByRole("button", { name: "Remove acme/ui" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "Remove acme/api" }));
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute("placeholder", "Any");
 });
 
 test("restores the installed app, limits filters by event and combines typed and selected repos", async () => {

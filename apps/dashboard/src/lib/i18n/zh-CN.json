@@ -142,6 +142,7 @@
   "preview.open": "打开预览",
   "preview.unavailable": "此 Edge 暂时无法提供预览。",
   "preview.failed": "无法打开预览，请重试。",
+  "common.removeOption": "移除 {item}",
   "common.searchOptions": "搜索选项",
   "common.noMatchingOptions": "没有匹配的选项",
   "bots.avatar": "头像",

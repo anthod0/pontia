@@ -142,6 +142,7 @@
   "preview.open": "プレビューを開く",
   "preview.unavailable": "この Edge ではプレビューを利用できません。",
   "preview.failed": "プレビューを開けませんでした。もう一度お試しください。",
+  "common.removeOption": "{item} を削除",
   "common.searchOptions": "選択肢を検索",
   "common.noMatchingOptions": "一致する選択肢がありません",
   "bots.avatar": "アバター",

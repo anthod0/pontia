@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Combobox } from 'bits-ui'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import XIcon from 'phosphor-svelte/lib/XIcon'
+  import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import * as Select from '$lib/components/ui/select'
   import { useTranslator } from '$lib/i18n/context'
@@ -12,6 +14,7 @@
     value: string[]
   } = $props()
   const t = useTranslator()
+  let input = $state<HTMLInputElement | null>(null)
   let open = $state(false)
   let search = $state('')
   const query = $derived(search.trim().toLowerCase())
@@ -20,6 +23,26 @@
 
 <div class="grid min-w-0 gap-1.5">
   <span class="font-medium">{label}</span>
+  {#if value.length}
+    <div class="flex min-w-0 flex-wrap gap-1.5">
+      {#each value as item (item)}
+        <Button
+          variant="secondary"
+          size="xs"
+          class="max-w-full rounded-full pointer-coarse:h-8"
+          aria-label={$t('common.removeOption', { item })}
+          title={item}
+          onclick={() => {
+            value = value.filter((selected) => selected !== item)
+            input?.focus()
+          }}
+        >
+          <span class="truncate">{item}</span>
+          <XIcon class="text-muted-foreground" />
+        </Button>
+      {/each}
+    </div>
+  {/if}
   <Combobox.Root
     type="multiple"
     bind:value
@@ -30,10 +53,17 @@
   >
     <div class="relative">
       <Combobox.Input
+        bind:ref={input}
         aria-label={label}
         autocomplete="off"
-        placeholder={open ? $t('common.searchOptions') : value.join(', ') || placeholder}
+        placeholder={open || value.length ? $t('common.searchOptions') : placeholder}
         onclick={() => (open = true)}
+        onkeydown={(event) => {
+          if (event.key === 'Backspace' && !event.isComposing && !search && value.length) {
+            event.preventDefault()
+            value = value.slice(0, -1)
+          }
+        }}
         oninput={(event) => {
           open = true
           search = event.currentTarget.value
