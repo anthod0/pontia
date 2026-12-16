@@ -170,7 +170,7 @@ async fn sustained_edges_recovery_and_merged_suppression() {
         assert_eq!(messages.len(), 2);
         for message in messages.iter() {
             assert!(message.contains("\n\nTrigger "));
-            assert!(!message.contains("untrusted_message"));
+            assert!(!message.contains("UNTRUSTED MESSAGE"));
             assert!(message.ends_with("\nRule note: Check CPU"));
         }
     }
@@ -253,7 +253,7 @@ async fn test_isolation_and_invalid_target() {
     let preview = f.s.dry_run(&f.id).await.unwrap().message;
     assert!(preview.contains(r#"event="fired""#));
     assert!(preview.contains("\n\nTrigger fired: cpu &lt;&"));
-    assert!(!preview.contains("untrusted_message"));
+    assert!(!preview.contains("UNTRUSTED MESSAGE"));
     assert!(f.events().await.is_empty());
     let e = f.s.test_fire(&f.id, &f.dispatch).await.unwrap();
     assert_eq!(e.delivery_status, "retryable_failure");
