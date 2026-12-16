@@ -39,7 +39,7 @@
   }
 </script>
 
-<section class="grid gap-2 rounded-item border bg-muted/30 p-4">
+<section class="grid gap-2 border-b pb-5">
   <label class="grid gap-2">
     <span class="flex items-center gap-2 font-semibold">
       <ClipboardTextIcon class="size-4" />{$t('mcp.import')}
