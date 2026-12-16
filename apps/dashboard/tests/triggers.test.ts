@@ -272,27 +272,33 @@ const webhook: Trigger = {
     last_auth_error_at: null,
   },
 };
-test("searches supported sources by group, description, keyword and name", async () => {
+test("lists GitHub first, defaults to device load and searches types", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
   render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
-  const input = await screen.findByRole("combobox", { name: "Search sources" });
-  expect(screen.getAllByRole("option")).toHaveLength(3);
+  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
+  const input = await screen.findByRole("combobox", { name: "Search types" });
+  const options = within(screen.getByRole("listbox", { name: "Type" })).getAllByRole("option");
+  expect(options).toHaveLength(3);
+  expect(options[0]).toHaveTextContent("GitHub");
+  expect(options[1]).toHaveTextContent("Device load");
+  expect(options[1]).toHaveAttribute("aria-selected", "true");
+  expect(options[2]).toHaveTextContent("Webhook");
   for (const value of ["interfaces", "external services", " HMAC ", "webhook"]) {
     await fireEvent.input(input, { target: { value } });
     expect(screen.getByRole("option")).toHaveTextContent("Webhook");
   }
   await fireEvent.input(input, { target: { value: "unknown" } });
+  expect(screen.getByText("No matching types")).toBeTruthy();
   await fireEvent.click(screen.getByRole("option", { name: "Use Webhook instead" }));
-  expect(await screen.findByRole("button", { name: /Webhook.*Change source/ })).toBeTruthy();
-  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
-  const reopened = await screen.findByRole("combobox", { name: "Search sources" });
+  expect(await screen.findByRole("button", { name: /Webhook.*Change type/ })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
+  const reopened = await screen.findByRole("combobox", { name: "Search types" });
   expect(screen.getAllByRole("option")).toHaveLength(3);
   await fireEvent.keyDown(reopened, { key: "ArrowUp" });
   await fireEvent.keyDown(reopened, { key: "Enter" });
-  expect(screen.getByRole("button", { name: /Device load.*Change source/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Device load.*Change type/ })).toBeTruthy();
 });
 
 test("switches sources inline and creates a webhook with a separate secret", async () => {
@@ -304,7 +310,7 @@ test("switches sources inline and creates a webhook with a separate secret", asy
     .spyOn(testDevice.api, "createTrigger")
     .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
   render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
+  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
   await fireEvent.click(await screen.findByRole("option", { name: /Webhook/ }));
   expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
@@ -383,7 +389,8 @@ test("preserves the GitHub preset when changing the secret", async () => {
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
-  expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
+  expect(screen.getByText("Can't be changed after creation")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Change type/ })).toBeNull();
   expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
   await fireEvent.pointerUp(await screen.findByRole("option", { name: "rotated" }), {
@@ -465,8 +472,8 @@ function githubMocks() {
 }
 async function githubForm() {
   const form = render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
-  await fireEvent.input(await screen.findByRole("combobox", { name: "Search sources" }), {
+  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
+  await fireEvent.input(await screen.findByRole("combobox", { name: "Search types" }), {
     target: { value: "workflow" },
   });
   await fireEvent.click(screen.getByRole("option", { name: /GitHub/ }));

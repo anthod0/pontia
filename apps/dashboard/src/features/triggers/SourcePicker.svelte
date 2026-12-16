@@ -9,7 +9,8 @@
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
-  import CaretDown from 'phosphor-svelte/lib/CaretDownIcon'
+  import CaretUpDown from 'phosphor-svelte/lib/CaretUpDownIcon'
+  import Lock from 'phosphor-svelte/lib/LockIcon'
   import Search from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import type { Trigger } from '../../api/triggers'
 
@@ -27,6 +28,13 @@
   } = $props()
   const uid = $props.id()
   const sources = $derived({
+    github: {
+      group: $t('trigger.codeGroup'),
+      icon: Github,
+      name: $t('github.name'),
+      hint: $t('github.hint'),
+      keywords: 'github git issue pr pull request release actions ci workflow push',
+    },
     system_load: {
       group: $t('trigger.deviceGroup'),
       icon: Gauge,
@@ -40,13 +48,6 @@
       name: 'Webhook',
       hint: $t('hook.hint'),
       keywords: 'http hmac ' + $t('trigger.webhookKeywords'),
-    },
-    github: {
-      group: $t('trigger.codeGroup'),
-      icon: Github,
-      name: $t('github.name'),
-      hint: $t('github.hint'),
-      keywords: 'github git issue pr pull request release actions ci workflow push',
     },
   })
   let open = $state(false)
@@ -80,7 +81,7 @@
   const trigger = $derived({
     disabled,
     class:
-      'group flex w-full items-center gap-3 text-left rounded-item focus-visible:ring-2 focus-visible:ring-ring',
+      'group flex w-full items-center gap-3 rounded-field border border-foreground/16 bg-background p-2.5 pl-3 text-left shadow-xs outline-none transition-colors data-[state=closed]:enabled:hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-primary data-[state=open]:ring-3 data-[state=open]:ring-ring/22',
     onclick: () => {
       query = ''
       active = value
@@ -100,10 +101,11 @@
 {/snippet}
 {#snippet summary()}
   {@render details(value)}
+  <span class="sr-only">{$t('trigger.changeSource')}</span>
   <span
-    class="flex shrink-0 items-center gap-1 text-sm text-muted-foreground group-hover:text-foreground group-data-[state=open]:text-foreground"
+    class="grid size-8 shrink-0 place-items-center rounded-item group-hover:bg-muted group-data-[state=open]:bg-primary/16 group-data-[state=open]:text-primary"
   >
-    {$t('trigger.changeSource')}<CaretDown class="group-data-[state=open]:rotate-180" />
+    <CaretUpDown size={18} weight="bold" />
   </span>
 {/snippet}
 {#snippet menu()}
@@ -165,7 +167,12 @@
 {/snippet}
 
 {#if readonly}
-  <div class="flex items-center gap-3">{@render details(value)}</div>
+  <div class="flex flex-wrap items-center gap-3 rounded-field bg-muted/60 p-3">
+    {@render details(value)}
+    <span class="flex items-center gap-1 text-sm text-muted-foreground max-md:w-full max-md:pl-13">
+      <Lock />{$t('trigger.typeLocked')}
+    </span>
+  </div>
 {:else if isMobileShell()}
   <Sheet.Root bind:open>
     <Sheet.Trigger {...trigger}>{@render summary()}</Sheet.Trigger>
