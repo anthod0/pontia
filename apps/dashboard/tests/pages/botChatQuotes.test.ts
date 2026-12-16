@@ -2070,17 +2070,18 @@ test("topic events preserve main typing", async () => {
   await goto("/dashboard/bots/quotes");
   serve([reply]);
   render(BotChatPage, { botId: bot.bot_id });
-  await screen.findByRole("log");
+  const log = await screen.findByRole("log");
   const update = vi.mocked(openBotChatStream).mock.lastCall![2];
   update({ type: "typing" });
-  const typing = await screen.findByText("•••");
+  const dots = () => log.querySelectorAll(".typing-dot");
+  await waitFor(() => expect(dots()).toHaveLength(3));
   update({
     type: "topic_activity",
     topic_id: renewalTopic.id,
     work_status: { kind: "processing" },
   });
   await fireEvent.click(screen.getByRole("textbox"));
-  expect(typing).toBeInTheDocument();
+  expect(dots()).toHaveLength(3);
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 

@@ -191,7 +191,11 @@
           {#if entries[item.index]}
             {@render row(entries[item.index])}
           {:else if typing}
-            <div aria-hidden="true" class="w-fit rounded-panel bg-muted px-4 py-3 text-sm text-muted-foreground"><span class="animate-pulse">•••</span></div>
+            <div aria-hidden="true" class="flex h-11 w-fit items-center gap-1 rounded-panel bg-muted px-4 text-muted-foreground">
+              {#each [0, 150, 300] as delay}
+                <span class="typing-dot size-1 rounded-full bg-current" style:animation-delay={`${delay}ms`}></span>
+              {/each}
+            </div>
           {/if}
         </div>
       {/each}
@@ -201,3 +205,23 @@
   </div>
   <ScrollToBottomButton sentinel={bottom} root={feed} onclick={followSend} class="absolute inset-x-0 bottom-2 z-10 px-1 [.mobile-bot-chat_&]:bottom-[calc(var(--mobile-footer-h)+var(--mobile-scroll-button-gap))]" />
 </div>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .typing-dot {
+      opacity: 0.5;
+      animation: typing 1.4s ease-in-out infinite;
+    }
+  }
+
+  @keyframes typing {
+    25% {
+      opacity: 1;
+      transform: translateY(-2px);
+    }
+    50%, 100% {
+      opacity: 0.5;
+      transform: translateY(0);
+    }
+  }
+</style>
