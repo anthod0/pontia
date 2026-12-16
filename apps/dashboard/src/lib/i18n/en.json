@@ -1859,7 +1859,7 @@
   "mcp.reconnect": "Reconnect",
   "mcp.presetConnected": "Connected",
   "mcp.manage": "Manage",
-  "mcp.privacy": "MCP secrets are stored on this device separately from device secrets.",
+  "mcp.privacy": "MCP secrets are stored locally on this device.",
   "mcp.disabled": "Disabled",
   "mcp.unbound": "Edit to assign a workspace before enabling",
   "mcp.secrets": "{count, plural, one {# secret} other {# secrets}}",

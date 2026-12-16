@@ -1859,7 +1859,7 @@
   "mcp.reconnect": "重新连接",
   "mcp.presetConnected": "已连接",
   "mcp.manage": "管理",
-  "mcp.privacy": "MCP 密钥只保存在本机，与「密钥」页的通用设备密钥分开管理。",
+  "mcp.privacy": "MCP 密钥只保存在本机。",
   "mcp.disabled": "已停用",
   "mcp.unbound": "未绑定工作区，请编辑后再启用",
   "mcp.secrets": "{count} 个密钥",

@@ -1859,7 +1859,7 @@
   "mcp.reconnect": "再接続",
   "mcp.presetConnected": "接続済み",
   "mcp.manage": "管理",
-  "mcp.privacy": "MCP のシークレットはデバイスのシークレットと別にこの端末にのみ保存されます。",
+  "mcp.privacy": "MCP シークレットはこのデバイスにローカル保存されます。",
   "mcp.disabled": "無効",
   "mcp.unbound": "有効にする前にワークスペースを指定してください",
   "mcp.secrets": "シークレット {count} 件",
