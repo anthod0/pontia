@@ -8,6 +8,8 @@ import {
   matches,
   stateOf,
 } from "../src/features/triggers/model";
+import TriggerForm from "../src/features/triggers/TriggerForm.svelte";
+import type { Bot, BotTopicSummary } from "../src/api/types";
 import Target from "../src/features/triggers/Target.svelte";
 import TriggersPage from "../src/pages/TriggersPage.svelte";
 import { testDevice } from "./deviceFixture";
@@ -101,12 +103,116 @@ test("requires a Bot selection for new triggers and existing session triggers", 
   }
   expect(chatPath(session)).toBe("/chat/active");
 });
-test("shows only Bot delivery controls in the trigger form", () => {
-  vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
-  render(Target, { props: { target: initialInput() } });
-  expect(screen.getByText("Choose a Bot")).toBeInTheDocument();
-  expect(screen.queryByText("Session")).not.toBeInTheDocument();
+function bot(bot_id: string): Bot {
+  return {
+    bot_id,
+    name: bot_id,
+    avatar_shape: "classic",
+    avatar_color: "blue",
+    description: null,
+    client_type: "pi",
+    client_key: "default",
+    model: "test",
+    reasoning_effort: null,
+  };
+}
+
+function pinnedTopic(): BotTopicSummary {
+  return {
+    id: "release",
+    title: "Release notes",
+    bot_id: "ops",
+    color: "blue",
+    status: "open",
+    work_status: { kind: "idle" },
+    pinned: true,
+    archived_at: null,
+    created_at: "2026-12-08",
+    last_activity_at: "2026-12-08",
+    message_count: 0,
+    reply_count: 0,
+    open_todo_count: 2,
+    root_message_id: null,
+    summary: null,
+    summary_updated_at: null,
+    root_summary: null,
+    latest_reply: null,
+  };
+}
+
+function mockTargets(count = 2) {
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(
+    ["ops", "writer", ...Array.from({ length: count - 2 }, (_, i) => "bot" + i)].map(bot),
+  );
+  vi.spyOn(testDevice.api, "listBotTopics").mockImplementation(async (id) => ({
+    topics: id === "ops" ? [pinnedTopic()] : [],
+    next_before: null,
+  }));
+}
+async function openPicker() {
+  await fireEvent.click(screen.getByRole("button", { name: /Deliver to/ }));
+  return screen.findByRole("option", { name: /ops.*1/i });
+}
+test("navigates active topics and selects one by keyboard", async () => {
+  mockTargets();
+  const target = initialInput();
+  render(Target, { props: { target } });
+  await openPicker();
+  const list = screen.getByRole("listbox");
+  for (const key of ["ArrowRight", "ArrowDown", "Enter"]) await fireEvent.keyDown(list, { key });
+  expect(target).toMatchObject({ delivery_target_id: "ops", delivery_topic_id: "release" });
 });
+test("keeps keyboard navigation in the topic list after loading the last page", async () => {
+  mockTargets();
+  vi.mocked(testDevice.api.listBotTopics).mockImplementation(async (id, _, before) => ({
+    topics:
+      id !== "ops"
+        ? []
+        : before
+          ? [{ ...pinnedTopic(), id: "later", title: "Later" }]
+          : [pinnedTopic()],
+    next_before: id === "ops" && !before ? "next" : null,
+  }));
+  const target = initialInput();
+  render(Target, { props: { target } });
+  await openPicker();
+  const list = screen.getByRole("listbox");
+  for (const key of ["ArrowRight", "ArrowUp", "Enter"]) await fireEvent.keyDown(list, { key });
+  await screen.findByRole("option", { name: /Later/ });
+  await fireEvent.keyDown(list, { key: "Enter" });
+  expect(target).toMatchObject({ delivery_target_id: "ops", delivery_topic_id: "later" });
+});
+test("finds a topic across Bots without opening a submenu", async () => {
+  mockTargets(9);
+  const target = initialInput();
+  render(Target, { props: { target } });
+  await openPicker();
+  const input = screen.getByRole("combobox");
+  await fireEvent.input(input, { target: { value: "notes" } });
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(target).toMatchObject({ delivery_target_id: "ops", delivery_topic_id: "release" });
+});
+test.each([
+  { ...row, delivery_target_kind: "session" as const },
+  {
+    ...row,
+    delivery_topic_id: "old",
+    disabled_reason: "topic_archived" as const,
+    topic_title: "Archived",
+  },
+])(
+  "requires a replacement for $delivery_target_kind / $disabled_reason before saving",
+  async (original) => {
+    mockTargets();
+    vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+    render(TriggerForm, { props: { row: original } });
+    const save = screen.getByRole("button", { name: "Save" });
+    await openPicker();
+    expect(save).toBeDisabled();
+    await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+    expect(save).toBeEnabled();
+  },
+);
 test("separates preview and delivery and uses the server event cursor", async () => {
   const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
     Response.json({ data: init?.method === "POST" ? {} : [], meta: { next_before: "next" } }),

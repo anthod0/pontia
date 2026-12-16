@@ -152,7 +152,8 @@
         {@render heading(2, $t('trigger.condition'), valid)}<Conditions bind:draft {sample} />
       </section>
       <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
-        {@render heading(3, $t('schedule.deliver'), !!draft.delivery_target_id)}<Target
+        {@render heading(3, $t('schedule.deliver'), !!target)}<Target
+          {row}
           bind:target={draft}
           bind:label={target}
         />

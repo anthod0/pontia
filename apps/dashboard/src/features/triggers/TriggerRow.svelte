@@ -47,7 +47,7 @@
   import Meter from './Meter.svelte'
   import MobileAction from './MobileAction.svelte'
   import History from './History.svelte'
-  import Target from './Target.svelte'
+  import TransferTarget from './TransferTarget.svelte'
   let { row, detail = false, sample }: { row: Trigger; detail?: boolean; sample?: Sample } = $props()
   const device = useDeviceRuntime()
   const mobile = $derived(isMobileShell())
@@ -455,7 +455,7 @@
           </Dialog.Footer>
         {:else if dialog === 'transfer'}
           <Dialog.Description>{$t('trigger.transferHint')}</Dialog.Description>
-          <Target allowSession bind:target={next} />
+          <TransferTarget bind:target={next} />
           {#if !row.enabled}<label class="flex items-center gap-2">
               <Checkbox bind:checked={enable} />{$t('trigger.enableAfter')}
             </label>{/if}
