@@ -12,6 +12,7 @@ pub(super) fn management(bound_port: u16) -> Router {
             "/triggers/github/manifest-sessions/complete",
             post(complete),
         )
+        .route("/triggers/github/apps/{app_id}/refresh", post(refresh))
         .route("/triggers/github/apps/{app_id}/renew", post(renew))
         .route("/triggers/github/apps/{app_id}/rotate", post(rotate))
         .route("/triggers/github/apps/{app_id}/secret", post(secret))
@@ -23,15 +24,16 @@ fn view(api: &Api, app: GithubApp) -> Result<Value, ApiError> {
     let status = api.service.token_status(route)?;
     let mut data = json!({
         "app_record_id":app.app_record_id, "slug":app.slug, "name":app.name,
-        "installed_repos":app.installed_repos.0,
+        "installed_repos":app.installed_repos(),
     });
     if api.dashboard {
+        data["subscribed_events"] = json!(app.subscribed_events.as_deref());
         data["owner_login"] = json!(app.owner_login);
         data["owner_type"] = json!(app.owner_type);
         data["html_url"] = json!(app.html_url);
         data["install_url"] = json!(app.install_url());
         data["settings_url"] = json!(app.settings_url());
-        data["installation_count"] = json!(app.installation_count);
+        data["installation_count"] = json!(app.installation_count());
         data["webhook"] = json!({
             "token_status":status, "token_expires_at":route.token_expires_at,
             "last_received_at":route.last_received_at, "last_ping_at":route.last_ping_at,
@@ -80,6 +82,11 @@ async fn complete(Extension(api): Extension<Api>, input: Body<Callback>) -> Repl
         .service
         .complete_github_manifest(&callback.state, &callback.code)
         .await?;
+    Ok(ok(view(&api, app)?))
+}
+
+async fn refresh(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    let app = api.service.refresh_github_app(&id).await?;
     Ok(ok(view(&api, app)?))
 }
 

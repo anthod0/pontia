@@ -16,6 +16,7 @@ rustix = { version = "1", features = ["fs","process"] }
 getrandom = "0.3"
 hostname = "0.4"
 jiff = "0.2"
+jsonwebtoken = "9"
 libc = "0.2.189"
 pontia-agent-control.workspace = true
 pontia-core.workspace = true
@@ -29,6 +30,7 @@ tracing = "0.1"
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
+rsa = "0.9"
 pontia-storage-sqlite.workspace = true
 tempfile = "3"
 futures-util = "0.3"

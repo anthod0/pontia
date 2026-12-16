@@ -2,12 +2,16 @@ mod apps;
 mod filters;
 mod ingress;
 mod manifest;
+mod refresh;
 mod render;
 use super::*;
 pub use apps::{GithubApp, UnlinkError};
 pub use manifest::{ManifestRequest, ManifestSession};
 use serde_json::json;
 use sqlx::SqliteConnection;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Installations = BTreeMap<u64, BTreeSet<String>>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

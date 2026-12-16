@@ -72,8 +72,8 @@ async fn github_schema_accepts_new_sources_and_enforces_app_constraints() {
     for assignment in [
         "secret_name='../key'",
         r"secret_name='a\b'",
-        "installed_repos='{}'",
-        "installation_count=-1",
+        "installations='[]'",
+        "subscribed_events='{}'",
         "owner_type='Bot'",
     ] {
         assert!(

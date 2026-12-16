@@ -8,7 +8,7 @@
   import { t } from '$lib/i18n'
   import { dashboardPath } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
-  import type { GithubConfig } from '../../api/triggers'
+  import type { GithubApp, GithubConfig } from '../../api/triggers'
   import { githubApps } from './queries'
   import { triggerError } from './model'
   import GithubAppCard from './GithubAppCard.svelte'
@@ -39,13 +39,38 @@
     () => device.queryClient,
   )
   const app = $derived(apps.data?.find((a) => a.app_record_id === config.app_id))
+  const live = createQuery(
+    () => {
+      const id = app?.app_record_id ?? ''
+      return {
+        queryKey: [device.id, 'githubPermissions', id],
+        enabled: !!id && !busy,
+        retry: false,
+        staleTime: 0,
+        refetchOnWindowFocus: false,
+        queryFn: async ({ signal }) => {
+          const updated = await device.api.refreshGithub(id, signal)
+          device.queryClient.setQueryData<GithubApp[]>([device.id, 'triggers', 'githubApps'], (items) =>
+            items?.map((item) => (item.app_record_id === id ? updated : item)),
+          )
+          return updated
+        },
+      }
+    },
+    () => device.queryClient,
+  )
+  const subscribed = $derived(app?.subscribed_events)
+  const available = $derived(live.isSuccess ? subscribed : null)
+  const choices = $derived([
+    ...new Set([...(available ?? Object.keys(eventActions)), ...(subscribed ?? []), ...config.events]),
+  ])
   let org = $state('')
   let error = $state('')
   let focus = $state(untrack(() => !!returned?.app))
   let eventsPanel = $state<HTMLFieldSetElement>()
   $effect(() => {
     if (!busy && !config.app_id && apps.data?.length) config.app_id = apps.data[0].app_record_id
-    ready = !busy && !!app?.installation_count
+    ready = !busy && !!app && (!!app.installation_count || live.isError)
     if (ready && focus && eventsPanel) {
       focus = false
       eventsPanel.focus()
@@ -188,6 +213,18 @@
           removed={() => (config.app_id = '')}
           install={() => depart(() => location.assign(app.install_url))}
         />{/key}
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" disabled={live.isFetching} onclick={() => void live.refetch()}>
+          {$t('common.refresh')}
+        </Button>
+        {#if live.isFetching}<span role="status">{$t('github.refreshing')}</span>{/if}
+      </div>
+      {#if live.isError}<p class="text-warning-foreground" role="status">{$t('github.refreshFailed')}</p>{/if}
+      {#if subscribed}
+        <p class="text-muted-foreground wrap-anywhere">
+          {$t('github.subscribed', { events: subscribed.join(', ') || '—' })}
+        </p>
+      {/if}
     {:else if config.app_id}<p>{$t('github.missing')}</p>{/if}
     {#if apps.data?.length}
       <details open={!app}>
@@ -211,7 +248,7 @@
 <fieldset class="grid min-w-0 gap-3" bind:this={eventsPanel} tabindex="-1">
   <legend class="mb-2 font-medium">{$t('github.scenarios')}</legend>
   <div class="flex flex-wrap gap-2">
-    {#each Object.keys(scenarios) as key}
+    {#each Object.keys(scenarios).filter((key) => !available || available.includes(key)) as key}
       {@const event = key as keyof typeof scenarios}
       <Button
         size="sm"
@@ -249,7 +286,7 @@
       </div>
     </fieldset>
   {/snippet}
-  {@render options($t('github.events'), Object.keys(eventActions), config.events, (e) =>
+  {@render options($t('github.events'), choices, config.events, (e) =>
     select(toggle(config.events, e)),
   )}
   {#snippet list(key: 'repos' | 'branches' | 'labels')}

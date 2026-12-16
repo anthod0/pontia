@@ -81,6 +81,7 @@ export interface GithubApp {
   settings_url: string;
   installation_count: number;
   installed_repos: string[];
+  subscribed_events: string[] | null;
   webhook: Omit<WebhookInfo, "last_auth_error_at"> & {
     last_ping_at: string | null;
     trigger_count: number;

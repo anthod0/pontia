@@ -227,6 +227,9 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
         VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,?,'https://edge.test','route-secret','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z')")
         .bind(uuid::Uuid::now_v7().to_string()).bind(uuid::Uuid::nil().to_string()).execute(&db).await.unwrap();
+    let store = pontia_trigger::source::webhook::FileSecrets::github_apps(root.path());
+    store.import("demo", b"hook").unwrap();
+    store.import("demo.pem", b"test-key").unwrap();
     let apps = cli(true, &["github", "apps"]).await;
     assert_eq!(apps[0]["app_record_id"], "demo");
     assert!(!apps.to_string().contains("route-secret"));
@@ -292,6 +295,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     for (args, reason) in [
         (vec!["github", "unlink", "demo"], "app_in_use"),
         (vec!["github", "rotate", "demo"], "administrator"),
+        (vec!["github", "refresh", "demo"], "administrator"),
         (
             vec![
                 "create", "--name", "bad", "--source", "github", "--cpu", "70", "--bot-id", "b",

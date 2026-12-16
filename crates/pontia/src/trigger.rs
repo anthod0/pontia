@@ -342,6 +342,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     }
                     return print_data(&apps, cmd.json);
                 }
+                GithubCommand::Refresh { app_id } => admin(Method::POST, &[&app_id, "refresh"]),
                 GithubCommand::Renew { app_id } => admin(Method::POST, &[&app_id, "renew"]),
                 GithubCommand::Rotate { app_id } => admin(Method::POST, &[&app_id, "rotate"]),
                 GithubCommand::Unlink { app_id, force } => {

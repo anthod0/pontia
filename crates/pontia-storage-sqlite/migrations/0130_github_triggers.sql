@@ -87,9 +87,11 @@ CREATE TABLE github_apps (
     token_issued_at TEXT NOT NULL,
     token_expires_at TEXT NOT NULL,
     rotated_at TEXT,
-    installation_count INTEGER NOT NULL DEFAULT 0 CHECK (installation_count >= 0),
-    installed_repos TEXT NOT NULL DEFAULT '[]' CHECK (
-        json_valid(installed_repos) AND json_type(installed_repos) = 'array'
+    installations TEXT NOT NULL DEFAULT '{}' CHECK (
+        json_valid(installations) AND json_type(installations) = 'object'
+    ),
+    subscribed_events TEXT CHECK (
+        subscribed_events IS NULL OR (json_valid(subscribed_events) AND json_type(subscribed_events) = 'array')
     ),
     last_received_at TEXT,
     last_ping_at TEXT,

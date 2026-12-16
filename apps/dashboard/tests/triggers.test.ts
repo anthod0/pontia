@@ -395,6 +395,7 @@ const app = {
   app_record_id: "ghapp_1",
   name: "pontia-example",
   installation_count: 1,
+  subscribed_events: null,
   installed_repos: ["acme/api", "acme/ui"],
   install_url: "https://github.com/apps/example/installations/new",
   settings_url: "https://github.com/settings/apps/example",
@@ -415,7 +416,8 @@ function githubMocks() {
   const probe = vi
     .spyOn(testDevice.api, "webhookReadiness")
     .mockResolvedValue({ remote_ready: true, edge_online: true });
-  return { apps, probe };
+  const refresh = vi.spyOn(testDevice.api, "refreshGithub").mockResolvedValue(app);
+  return { apps, probe, refresh };
 }
 async function githubForm() {
   const form = render(TriggerForm);
@@ -427,7 +429,7 @@ async function githubForm() {
   return form;
 }
 test("checks remote access, posts only the manifest and restores the draft on completion", async () => {
-  const { apps, probe } = githubMocks();
+  const { apps, probe, refresh } = githubMocks();
   apps.mockResolvedValue([]);
   probe.mockResolvedValueOnce({ remote_ready: false, edge_online: false });
   const session = {
@@ -455,6 +457,7 @@ test("checks remote access, posts only the manifest and restores the draft on co
   form.unmount();
   const pending = { ...app, installation_count: 0, installed_repos: [] };
   apps.mockResolvedValue([pending]);
+  refresh.mockResolvedValue(pending);
   const complete = vi.spyOn(testDevice.api, "completeGithub").mockImplementation(async () => {
     expect(location.search).toBe("");
     return pending;
@@ -574,4 +577,60 @@ test("joins GitHub trigger summaries with the app token status", async () => {
   render(TriggersPage);
   await screen.findByText(/Endpoint changed/);
   expect(screen.getByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/)).toBeTruthy();
+});
+
+test("refreshes GitHub permissions on selection and keeps cached repos after failure", async () => {
+  const { refresh } = githubMocks();
+  refresh.mockResolvedValueOnce({
+    ...app,
+    installed_repos: ["org/live"],
+    subscribed_events: ["push", "star"],
+  });
+  await githubForm();
+  await screen.findByText("org/live");
+  expect(refresh).toHaveBeenCalledWith(app.app_record_id, expect.any(AbortSignal));
+  expect(screen.getByText("App subscriptions · push, star")).toBeTruthy();
+  await screen.findByText("star");
+  expect(screen.queryByText("New PR")).toBeNull();
+  await fireEvent.click(screen.getByText("star"));
+  refresh.mockRejectedValueOnce(new Error("offline"));
+  await fireEvent.click(screen.getByText("Refresh"));
+  await screen.findByText(/Could not refresh GitHub/);
+  expect(screen.getByText("org/live")).toBeTruthy();
+  expect(screen.getByText("star")).toHaveAttribute("aria-pressed", "true");
+  await fireEvent.change(screen.getByLabelText(/Repositories/), {
+    target: { value: "acme/manual" },
+  });
+  expect(screen.getByDisplayValue("acme/manual")).toBeTruthy();
+});
+
+test("refreshes the edited app and ignores late results after switching", async () => {
+  const { apps, refresh } = githubMocks();
+  const other = { ...app, app_record_id: "ghapp_2", name: "other app" };
+  apps.mockResolvedValue([app, other]);
+  const pending = Promise.withResolvers<typeof app>();
+  refresh.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({
+    ...app,
+    installed_repos: ["org/current"],
+    subscribed_events: ["push"],
+  });
+  render(TriggerForm, {
+    props: {
+      row: {
+        ...row,
+        source_kind: "github",
+        poll_interval_sec: null,
+        source_config: { app_id: other.app_record_id, events: ["issues"] },
+      },
+    },
+  });
+  await screen.findByText("Refreshing repositories and events…");
+  expect(refresh).toHaveBeenCalledWith(other.app_record_id, expect.any(AbortSignal));
+  await fireEvent.click(screen.getByText("Switch or connect another app"));
+  await fireEvent.click(screen.getByRole("button", { name: app.name }));
+  await screen.findByText("org/current");
+  pending.resolve({ ...other, installed_repos: ["org/old"] });
+  await screen.findByText("App subscriptions · push");
+  expect(screen.getByText("issues")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("org/old")).toBeNull();
 });

@@ -8,12 +8,10 @@ use webhook::{
     ingress::{PushStatus, ack, record_push},
 };
 
-fn update_repos(
-    event: &str,
-    j: &Value,
-    mut repos: Vec<String>,
-    mut count: i64,
-) -> (Vec<String>, i64) {
+fn update_repos(event: &str, j: &Value, installations: &mut Installations) {
+    let Some(id) = j["installation"]["id"].as_u64() else {
+        return;
+    };
     let names = |key: &str| {
         j[key]
             .as_array()
@@ -24,35 +22,23 @@ fn update_repos(
     if event == "installation" {
         match j["action"].as_str() {
             Some("created") => {
-                repos = names("repositories").map(str::to_owned).collect();
-                count = repos.len() as i64;
+                installations
+                    .entry(id)
+                    .or_default()
+                    .extend(names("repositories").map(str::to_owned));
             }
             Some("deleted") => {
-                repos.clear();
-                count = 0
+                installations.remove(&id);
             }
             _ => {}
         }
     } else {
+        let repos = installations.entry(id).or_default();
         for name in names("repositories_removed") {
-            if let Some(i) = repos.iter().position(|r| r.eq_ignore_ascii_case(name)) {
-                repos.remove(i);
-                count -= 1
-            } else if count > repos.len() as i64 {
-                count -= 1
-            }
+            repos.retain(|repo| !repo.eq_ignore_ascii_case(name));
         }
-        for name in names("repositories_added") {
-            if !repos.iter().any(|r| r.eq_ignore_ascii_case(name)) {
-                if repos.len() < 200 {
-                    repos.push(name.into())
-                }
-                count += 1;
-            }
-        }
+        repos.extend(names("repositories_added").map(str::to_owned));
     }
-    repos.truncate(200);
-    (repos, count)
 }
 
 impl TriggerService {
@@ -64,9 +50,9 @@ impl TriggerService {
         body: &[u8],
     ) -> Result<Response> {
         let _app_guard = self.runtime.lock(app).lock_owned().await;
-        let Some((secret_name, Json(repos), count)) =
-            sqlx::query_as::<_, (String, Json<Vec<String>>, i64)>(
-                "SELECT secret_name,installed_repos,installation_count FROM github_apps
+        let Some((secret_name, Json(mut installations))) =
+            sqlx::query_as::<_, (String, Json<Installations>)>(
+                "SELECT secret_name,installations FROM github_apps
              WHERE app_record_id=? AND hook_id=?",
             )
             .bind(app)
@@ -119,8 +105,13 @@ impl TriggerService {
         };
         let lifecycle = matches!(event.as_str(), "installation" | "installation_repositories");
         if lifecycle {
-            let (repos, count) = update_repos(&event, &j, repos, count);
-            sqlx::query("UPDATE github_apps SET installed_repos=?,installation_count=?,updated_at=? WHERE hook_id=?").bind(Json(repos)).bind(count).bind(stamp(now)).bind(hook).execute(&self.db).await?;
+            update_repos(&event, &j, &mut installations);
+            sqlx::query("UPDATE github_apps SET installations=?,updated_at=? WHERE hook_id=?")
+                .bind(Json(installations))
+                .bind(stamp(now))
+                .bind(hook)
+                .execute(&self.db)
+                .await?;
         }
         let ids = sqlx::query_scalar::<_, String>(
             "SELECT trigger_id

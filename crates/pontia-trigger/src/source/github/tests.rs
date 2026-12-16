@@ -1,6 +1,7 @@
 use super::*;
 use axum::{body::Body, http::Request};
 use hmac::{Hmac, Mac};
+use rsa::pkcs1::{EncodeRsaPrivateKey, EncodeRsaPublicKey, LineEnding};
 use std::{
     io::{Read, Write},
     net::TcpListener,
@@ -8,6 +9,9 @@ use std::{
     time::Duration,
 };
 use webhook::FileSecrets;
+
+static KEY: std::sync::LazyLock<rsa::RsaPrivateKey> =
+    std::sync::LazyLock::new(|| rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap());
 
 struct Signer;
 impl WebhookTokenSigner for Signer {
@@ -85,7 +89,7 @@ async fn connect(s: &TriggerService) -> GithubApp {
         ] {
             assert!(headers.to_ascii_lowercase().contains(h))
         }
-        let body=json!({"id":42,"slug":"demo","name":"Demo","owner":{"login":"org-1","type":"Organization"},"html_url":"https://github.com/apps/demo","webhook_secret":"key","pem":"never-save","client_secret":"discard"}).to_string();
+        let body=json!({"id":42,"slug":"demo","name":"Demo","owner":{"login":"org-1","type":"Organization"},"html_url":"https://github.com/apps/demo","webhook_secret":"key","pem":KEY.to_pkcs1_pem(LineEnding::LF).unwrap().as_str(),"client_secret":"discard"}).to_string();
         write!(
             stream,
             "HTTP/1.1 201 Created\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -229,16 +233,16 @@ async fn lifecycle_before_rules_and_rotation() {
             hook,
             "installation",
             "i",
-            json!({"action":"created","repositories":[{"full_name":"x/a"}]})
+            json!({"installation":{"id":7},"action":"created","repositories":[{"full_name":"x/a"}]})
         )
         .await,
         200
     );
-    assert_eq!(post(&s,hook,"installation_repositories","a",json!({"repositories_added":[{"full_name":"x/b"}],"repositories_removed":[{"full_name":"x/a"}]})).await,200);
+    assert_eq!(post(&s,hook,"installation_repositories","a",json!({"installation":{"id":7},"repositories_added":[{"full_name":"x/b"}],"repositories_removed":[{"full_name":"x/a"}]})).await,200);
     let current = s.github_app(id).await.unwrap();
     assert!(current.webhook.last_ping_at.is_some());
-    assert_eq!(current.installed_repos.0, ["x/b"]);
-    assert_eq!(current.installation_count, 1);
+    assert_eq!(current.installed_repos(), ["x/b"]);
+    assert_eq!(current.installation_count(), 1);
     s.replace_github_secret(id, b"changed").await.unwrap();
     assert_eq!(post(&s, hook, "ping", "p", json!({})).await, 401);
     assert_eq!(
@@ -307,6 +311,12 @@ async fn fanout_dedup_cooldown_and_confirmed_unlink() {
     );
     assert!(s.enable(&fast).await.is_err());
     assert!(!s.github_store().unwrap().exists(id).unwrap());
+    assert!(
+        !s.github_store()
+            .unwrap()
+            .exists(&format!("{id}.pem"))
+            .unwrap()
+    );
     assert!(s.github_apps().await.unwrap().is_empty());
 }
 
@@ -503,6 +513,12 @@ async fn unlink_failure_keeps_the_app_and_rules_for_retry() {
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     s.unlink_github_app(id, true).await.unwrap();
     assert!(!s.github_store().unwrap().exists(id).unwrap());
+    assert!(
+        !s.github_store()
+            .unwrap()
+            .exists(&format!("{id}.pem"))
+            .unwrap()
+    );
 }
 #[tokio::test]
 async fn pending_github_events_survive_history_pruning() {
@@ -532,4 +548,138 @@ async fn pending_github_events_survive_history_pruning() {
         202
     );
     assert_eq!(s.events(&id, 501, None).await.unwrap().len(), 501);
+}
+
+#[tokio::test]
+async fn refresh_uses_app_and_installation_credentials_and_commits_only_complete_pages() {
+    use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
+    let (root, s) = setup().await;
+    let app = connect(&s).await;
+    let id = &app.app_record_id;
+    let path = root
+        .path()
+        .join(format!("trigger-secrets/github-apps/{id}.pem"));
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    s.replace_github_secret(id, b"new-hook").await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("http://{}", listener.local_addr().unwrap());
+    let mock = std::thread::spawn(move || {
+        let public = KEY.to_public_key().to_pkcs1_pem(LineEnding::LF).unwrap();
+        let key = DecodingKey::from_rsa_pem(public.as_bytes()).unwrap();
+        let installs = "GET /app/installations?per_page=100&page=1";
+        let token = "POST /app/installations/7/access_tokens";
+        let repos = "GET /installation/repositories?per_page=100&page=1";
+        let next = "GET /installation/repositories?per_page=100&page=2";
+        for (path, auth, more, body) in [
+            ("GET /app", None, false, json!({"events":["push","issues"]})),
+            (installs, None, true, json!([{"id":7}])),
+            (token, None, false, json!({"token":"first"})),
+            (
+                repos,
+                Some("first"),
+                true,
+                json!({"repositories":[{"full_name":"org/a"}]}),
+            ),
+            (
+                next,
+                Some("first"),
+                false,
+                json!({"repositories":[{"full_name":"org/b"}]}),
+            ),
+            (
+                "GET /app/installations?per_page=100&page=2",
+                None,
+                false,
+                json!([{"id":8}]),
+            ),
+            (
+                "POST /app/installations/8/access_tokens",
+                None,
+                false,
+                json!({"token":"second"}),
+            ),
+            (
+                repos,
+                Some("second"),
+                false,
+                json!({"repositories":[{"full_name":"other/c"}]}),
+            ),
+            ("GET /app", None, false, json!({"events":[]})),
+            (installs, None, false, json!([{"id":7}])),
+            (token, None, false, json!({"token":"first"})),
+            (repos, Some("first"), true, json!({"repositories":[]})),
+            (next, Some("first"), false, Value::Null),
+        ] {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut headers = String::new();
+            while !headers.contains("\r\n\r\n") {
+                let mut buf = [0; 2048];
+                let n = stream.read(&mut buf).unwrap();
+                assert!(n > 0);
+                headers.push_str(std::str::from_utf8(&buf[..n]).unwrap());
+            }
+            assert!(headers.starts_with(&format!("{path} HTTP/1.1")));
+            let bearer = headers
+                .lines()
+                .find_map(|h| h.strip_prefix("authorization: Bearer "))
+                .unwrap();
+            if let Some(expected) = auth {
+                assert_eq!(bearer, expected);
+            } else {
+                let claims = decode::<Value>(bearer, &key, &Validation::new(Algorithm::RS256))
+                    .unwrap()
+                    .claims;
+                assert_eq!(claims["iss"], "42");
+                let now = Timestamp::now().as_second();
+                assert!(claims["iat"].as_i64().unwrap() <= now);
+                assert!((now..=now + 600).contains(&claims["exp"].as_i64().unwrap()));
+            }
+            let status = if body.is_null() {
+                "503 Unavailable"
+            } else {
+                "200 OK"
+            };
+            let link = if more {
+                "Link: <https://example.invalid/>; rel=\"next\"\r\n"
+            } else {
+                ""
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\n{link}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.to_string().len()
+            )
+            .unwrap();
+        }
+    });
+    let live = s.refresh_from(id, &api).await.unwrap();
+    assert_eq!(live.installation_count(), 2);
+    assert_eq!(live.installed_repos(), ["org/a", "org/b", "other/c"]);
+    assert_eq!(
+        live.subscribed_events.as_ref().unwrap().0,
+        ["push", "issues"]
+    );
+    assert!(s.refresh_from(id, &api).await.is_err());
+    mock.join().unwrap();
+    let cached = s.github_app(id).await.unwrap();
+    assert_eq!(cached.installed_repos(), live.installed_repos());
+    assert_eq!(cached.subscribed_events.unwrap().0, ["push", "issues"]);
+    s.replace_github_secret(id, b"key").await.unwrap();
+    let hook = app.webhook.hook_id.parse().unwrap();
+    for action in ["created", "deleted"] {
+        assert_eq!(
+            post(
+                &s,
+                hook,
+                "installation",
+                action,
+                json!({"action":action,"installation":{"id":7}})
+            )
+            .await,
+            200
+        );
+    }
+    let remaining = s.github_app(id).await.unwrap();
+    assert_eq!(remaining.installation_count(), 1);
+    assert_eq!(remaining.installed_repos(), ["other/c"]);
 }

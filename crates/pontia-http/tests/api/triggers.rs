@@ -515,6 +515,7 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         ("GET", apps.clone()),
         ("POST", sessions.clone()),
         ("POST", complete.clone()),
+        ("POST", format!("{path}/refresh")),
         ("POST", format!("{path}/secret")),
         ("POST", format!("{path}/renew")),
         ("POST", format!("{path}/rotate")),
@@ -604,6 +605,20 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         local["data"],
         json!([{"app_record_id":"demo","name":"Demo","slug":"demo","installed_repos":[],"token_status":"active"}])
     );
+    FileSecrets::github_apps(app.state.pontia_home())
+        .import("demo.pem", b"test-key")
+        .unwrap();
+    assert_eq!(replay["data"]["subscribed_events"], Value::Null);
+    let failure = call(
+        &app,
+        "admin",
+        "POST",
+        &format!("{path}/refresh"),
+        Value::Null,
+        StatusCode::SERVICE_UNAVAILABLE,
+    )
+    .await;
+    assert!(!failure.to_string().contains("test-key"));
     let saved = call(
         &app,
         "admin",

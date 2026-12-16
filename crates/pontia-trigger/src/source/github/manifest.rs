@@ -24,6 +24,7 @@ struct Conversion {
     owner: Owner,
     html_url: String,
     webhook_secret: String,
+    pem: String,
 }
 #[derive(Deserialize)]
 struct Owner {
@@ -242,7 +243,13 @@ impl TriggerService {
             .execute(&mut *tx)
             .await?;
         store.import(&id, app.webhook_secret.as_bytes())?;
+        let key = format!("{id}.pem");
+        if let Err(e) = store.import(&key, app.pem.as_bytes()) {
+            store.remove(&id)?;
+            return Err(e);
+        }
         if let Err(e) = tx.commit().await {
+            store.remove(&key)?;
             store.remove(&id)?;
             return Err(e.into());
         }

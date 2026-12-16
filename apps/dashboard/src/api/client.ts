@@ -1409,6 +1409,12 @@ export function createApi(device: DeviceRuntime) {
         signal,
       }),
     githubApps: (signal?: AbortSignal) => request<GithubApp[]>("/triggers/github/apps", { signal }),
+    refreshGithub: (id: string, signal?: AbortSignal) =>
+      request<GithubApp>(githubPath(id) + "/refresh", {
+        method: "POST",
+        signal,
+        retryNetworkErrors: false,
+      }),
     prepareGithub: (body: { redirect_url: string; setup_url: string; org?: string }) =>
       request<GithubManifest>(manifestPath, { method: "POST", body, retryNetworkErrors: false }),
     completeGithub: (body: { code: string; state: string }) =>

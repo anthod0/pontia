@@ -27,13 +27,23 @@ pub struct GithubApp {
     pub owner_login: String,
     pub owner_type: String,
     pub html_url: String,
-    pub installation_count: i64,
-    pub installed_repos: Json<Vec<String>>,
+    installations: Json<Installations>,
+    pub subscribed_events: Option<Json<Vec<String>>>,
     pub trigger_count: i64,
     #[sqlx(flatten)]
     pub webhook: WebhookRoute,
 }
 impl GithubApp {
+    pub fn installation_count(&self) -> usize {
+        self.installations.len()
+    }
+    pub fn installed_repos(&self) -> Vec<&str> {
+        self.installations
+            .values()
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
     pub fn install_url(&self) -> String {
         format!("https://github.com/apps/{}/installations/new", self.slug)
     }
@@ -152,16 +162,17 @@ impl TriggerService {
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        let secret = match store.read_secret(&name) {
-            Ok(value) => Some(value),
-            Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
+        let key = format!("{name}.pem");
+        let pem = store.read_secret(&key)?;
+        let secret = store.read_secret(&name)?;
         store.remove(&name)?;
+        if let Err(e) = store.remove(&key) {
+            store.import(&name, &secret)?;
+            return Err(e.into());
+        }
         if let Err(e) = tx.commit().await {
-            if let Some(value) = secret {
-                store.import(&name, &value)?;
-            }
+            store.import(&name, &secret)?;
+            store.import(&key, &pem)?;
             return Err(e.into());
         }
         Ok(())
