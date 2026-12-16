@@ -24,7 +24,6 @@
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { Button } from '$lib/components/ui/button'
   import * as Tooltip from '$lib/components/ui/tooltip'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import { attachedPaths, attachedFile, splitAttachments } from '$lib/attachmentBlocks'
   import { messageText, parseUserInput, todoSummary, quoteText } from '$lib/botQuote'
@@ -218,7 +217,7 @@
       <Menu.Trigger>
         {#snippet child({props})}
           <Button {...props} variant="ghost" size="xs" class={!overview ? toolbarIcon : [iconButtonClass, '@min-[32rem]/actions:hidden']} aria-label={$t('bots.moreActions')}>
-            {#if !overview}<DotsThreeIcon class="size-5" weight="bold"/>{:else}<DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>{/if}
+            {#if !overview}<DotsThreeVerticalIcon class="size-5" weight="bold"/>{:else}<DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>{/if}
           </Button>
         {/snippet}
       </Menu.Trigger>
