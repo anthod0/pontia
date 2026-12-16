@@ -40,3 +40,24 @@ test("design apps use OAuth, including Canva with guided client credentials", as
     expect(copy.guided.canva).toBeTruthy();
   }
 });
+
+test("cloud and development presets use automatic OAuth or guided bearer tokens", async () => {
+  const ids = ["lovable", "huggingface", "supabase", "fly", "mongodb"] as const;
+  for (const id of ids) {
+    const card = cards.find((entry) => entry.name === id)!;
+    const token = id === "huggingface" || id === "supabase";
+    expect(presetInput(card, []).auth_mode).toBe(token ? "none" : "oauth");
+    if (token) {
+      expect(card.setup).toMatchObject({
+        kind: "guided_secret",
+        header: "Authorization",
+        prefix: "Bearer ",
+      });
+    } else expect(card.setup.kind).toBe("oauth_auto");
+    for (const { value } of languages) {
+      const copy = await loadCatalog(value);
+      expect(copy.keywords[id]).toBeTruthy();
+      if (token) expect(copy.guided.tokens.instructions[id]).toBeTruthy();
+    }
+  }
+});

@@ -26,7 +26,12 @@
     "vimeo": "動画ライブラリを閲覧・管理",
     "canva": "プレゼン資料やSNS用の画像を作成",
     "aliyun": "Alibaba Cloud の API を検索して実行",
-    "edgeone": "中国版のワークスペースにサイトをデプロイ"
+    "edgeone": "中国版のワークスペースにサイトをデプロイ",
+    "lovable": "自然言語でウェブアプリを作成",
+    "huggingface": "モデル、データセット、Spaces を検索",
+    "supabase": "プロジェクトと Postgres データベースを管理",
+    "fly": "アプリをデプロイしてインフラを管理",
+    "mongodb": "クラウドのデータベースクラスターを管理"
   },
   "guided": {
     "title": "{name} に接続",
@@ -35,7 +40,15 @@
     "privacy": "キーはこのデバイスにローカル保存されます。",
     "canva": "Canva 開発者ポータルでアプリを作成し、「Outside Canva」で Canva MCP を有効にします。クライアントシークレットを生成し、下のコールバック URL を「Redirect URLs」に登録してください。",
     "clientId": "クライアント ID",
-    "clientSecret": "クライアントシークレット"
+    "clientSecret": "クライアントシークレット",
+    "tokens": {
+      "label": "アクセストークン",
+      "privacy": "トークンはこのデバイスにローカル保存されます。",
+      "instructions": {
+        "huggingface": "必要な権限だけを付与したトークンを作成",
+        "supabase": "プロジェクトの API キーではなく個人アクセストークンを作成"
+      }
+    }
   },
   "design": "デザイン・メディア",
   "keywords": {
@@ -48,11 +61,21 @@
     "vimeo": "ホスティング 共有",
     "canva": "テンプレート ポスター スライド",
     "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI アリババクラウド",
-    "edgeone": "tencent 腾讯云 EdgeOne Makers テンセントクラウド 中国版 デプロイ"
+    "edgeone": "tencent 腾讯云 EdgeOne Makers テンセントクラウド 中国版 デプロイ",
+    "lovable": "AI サイト作成 プロンプト",
+    "huggingface": "HF AI 機械学習 ハブ",
+    "supabase": "PostgreSQL SQL バックエンド ストレージ",
+    "fly": "flyio ホスティング リージョン マシン",
+    "mongodb": "NoSQL ドキュメントデータベース Mongo"
   },
   "cloud": "クラウドサービス",
   "titles": {
     "aliyun": "Alibaba Cloud OpenAPI",
-    "edgeone": "Tencent Cloud EdgeOne Makers（中国版）"
+    "edgeone": "Tencent Cloud EdgeOne Makers（中国版）",
+    "lovable": "Lovable",
+    "huggingface": "Hugging Face",
+    "supabase": "Supabase",
+    "fly": "Fly.io",
+    "mongodb": "MongoDB Atlas"
   }
 }

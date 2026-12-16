@@ -26,7 +26,12 @@
     "vimeo": "浏览和管理视频库",
     "canva": "制作演示文稿和社交媒体配图",
     "aliyun": "查询并调用阿里云 API",
-    "edgeone": "将网站部署到中国站工作空间"
+    "edgeone": "将网站部署到中国站工作空间",
+    "lovable": "用自然语言构建网页应用",
+    "huggingface": "查找模型、数据集和 Spaces",
+    "supabase": "管理项目和 Postgres 数据库",
+    "fly": "部署应用并管理基础设施",
+    "mongodb": "管理云数据库集群"
   },
   "guided": {
     "title": "连接 {name}",
@@ -35,7 +40,15 @@
     "privacy": "Pontia 将密钥保存在此设备上。",
     "canva": "在 Canva 开发者门户创建应用，在「Outside Canva」中启用 Canva MCP，生成客户端密钥，并将下方的回调地址添加到「Redirect URLs」。",
     "clientId": "客户端 ID",
-    "clientSecret": "客户端密钥"
+    "clientSecret": "客户端密钥",
+    "tokens": {
+      "label": "访问令牌",
+      "privacy": "Pontia 将令牌保存在此设备上。",
+      "instructions": {
+        "huggingface": "创建细粒度访问令牌，仅授予所需权限",
+        "supabase": "创建个人访问令牌，请勿使用项目 API 密钥"
+      }
+    }
   },
   "design": "设计与媒体",
   "keywords": {
@@ -48,11 +61,21 @@
     "vimeo": "托管 分享",
     "canva": "模板 海报 幻灯片",
     "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI 云资源",
-    "edgeone": "tencent 腾讯云 EdgeOne Makers 网站 部署 中国站"
+    "edgeone": "tencent 腾讯云 EdgeOne Makers 网站 部署 中国站",
+    "lovable": "AI 建站 提示词",
+    "huggingface": "HF AI 机器学习 模型库",
+    "supabase": "PostgreSQL SQL 后端 存储",
+    "fly": "flyio 托管 区域 虚拟机",
+    "mongodb": "NoSQL 文档数据库 Mongo"
   },
   "cloud": "云服务",
   "titles": {
     "aliyun": "阿里云 OpenAPI",
-    "edgeone": "腾讯云 EdgeOne Makers（中国站）"
+    "edgeone": "腾讯云 EdgeOne Makers（中国站）",
+    "lovable": "Lovable",
+    "huggingface": "Hugging Face",
+    "supabase": "Supabase",
+    "fly": "Fly.io",
+    "mongodb": "MongoDB Atlas"
   }
 }

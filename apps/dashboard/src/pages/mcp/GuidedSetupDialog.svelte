@@ -19,6 +19,10 @@
     dismiss: () => void
   } = $props()
 
+  const instructions: Record<string, string | undefined> = $derived(copy.tokens.instructions)
+  const instruction = $derived(instructions[preset.name])
+  const fields = $derived(instruction ? copy.tokens : copy)
+
   let error = $state('')
   let clientId = $state('')
   let secret = $state('')
@@ -50,7 +54,7 @@
         {/if}
         <a class="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
           href={preset.setup.keyUrl} target="_blank" rel="noopener noreferrer">
-          {'instructions' in preset.setup ? preset.title : copy.getKey.replace('{name}', preset.title)} <ArrowSquareOutIcon class="size-4" />
+          {'instructions' in preset.setup ? preset.title : instruction ?? copy.getKey.replace('{name}', preset.title)} <ArrowSquareOutIcon class="size-4" />
         </a>
       </Dialog.Description>
     </Dialog.Header>
@@ -63,9 +67,9 @@
         </div>
       {/if}
       <div class="grid gap-2">
-        <label for="mcp-key" class="text-sm font-medium">{'instructions' in preset.setup ? copy.clientSecret : copy.label}</label>
+        <label for="mcp-key" class="text-sm font-medium">{'instructions' in preset.setup ? copy.clientSecret : fields.label}</label>
         <Input id="mcp-key" type="password" autocomplete="off" required disabled={busy} bind:value={secret} />
-        <p class="text-xs text-muted-foreground">{copy.privacy}</p>
+        <p class="text-xs text-muted-foreground">{fields.privacy}</p>
       </div>
       {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
       <Dialog.Footer>

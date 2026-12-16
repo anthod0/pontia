@@ -196,6 +196,56 @@ const presets = [
     title: "Tencent Cloud EdgeOne Makers (CN)",
     url: "https://makers-mcp.edgeone.link",
   },
+  {
+    name: "lovable",
+    title: "Lovable",
+    category: "development",
+    icon: "color",
+    url: "https://mcp.lovable.dev",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "huggingface",
+    title: "Hugging Face",
+    category: "development",
+    icon: "color",
+    url: "https://huggingface.co/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://huggingface.co/settings/tokens",
+      header: "Authorization",
+      prefix: "Bearer ",
+    },
+  },
+  {
+    name: "supabase",
+    title: "Supabase",
+    category: "cloud",
+    icon: "color",
+    url: "https://mcp.supabase.com/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://supabase.com/dashboard/account/tokens",
+      header: "Authorization",
+      prefix: "Bearer ",
+    },
+  },
+  {
+    name: "fly",
+    title: "Fly.io",
+    category: "cloud",
+    icon: "mono",
+    url: "https://mcp.fly.io",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "mongodb",
+    title: "MongoDB Atlas",
+    category: "cloud",
+    icon: "color",
+    url: "https://mcp.mongodb.com",
+    setup: { kind: "oauth_auto" },
+  },
 ] as const satisfies readonly Preset[];
 
 const locales = {

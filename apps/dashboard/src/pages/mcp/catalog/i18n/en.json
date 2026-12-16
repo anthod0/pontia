@@ -26,7 +26,12 @@
     "vimeo": "Browse and manage your video library",
     "canva": "Create presentations and social graphics",
     "aliyun": "Find and call Alibaba Cloud APIs",
-    "edgeone": "Deploy sites to a China workspace"
+    "edgeone": "Deploy sites to a China workspace",
+    "lovable": "Build web apps with natural language",
+    "huggingface": "Find models, datasets, and Spaces",
+    "supabase": "Manage projects and Postgres databases",
+    "fly": "Deploy apps and manage infrastructure",
+    "mongodb": "Manage cloud database clusters"
   },
   "guided": {
     "title": "Connect {name}",
@@ -35,7 +40,15 @@
     "privacy": "Pontia stores your key locally on this device.",
     "canva": "Create an app in the Canva Developer Portal. Under Outside Canva, enable Canva MCP, generate a client secret, and add the callback URL below to Redirect URLs.",
     "clientId": "Client ID",
-    "clientSecret": "Client secret"
+    "clientSecret": "Client secret",
+    "tokens": {
+      "label": "Access token",
+      "privacy": "Pontia stores your token locally on this device.",
+      "instructions": {
+        "huggingface": "Create a fine-grained token with only the permissions you need",
+        "supabase": "Create a personal access token in your account settings"
+      }
+    }
   },
   "design": "Design & Media",
   "keywords": {
@@ -48,11 +61,21 @@
     "vimeo": "hosting sharing",
     "canva": "templates posters slides",
     "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI cloud resources",
-    "edgeone": "tencent 腾讯云 EdgeOne Makers hosting deploy China"
+    "edgeone": "tencent 腾讯云 EdgeOne Makers hosting deploy China",
+    "lovable": "AI website builder prompts",
+    "huggingface": "HF AI machine learning hub",
+    "supabase": "PostgreSQL SQL backend storage",
+    "fly": "flyio cloud hosting regions machines",
+    "mongodb": "NoSQL document database Mongo"
   },
   "cloud": "Cloud Services",
   "titles": {
     "aliyun": "Alibaba Cloud OpenAPI",
-    "edgeone": "Tencent Cloud EdgeOne Makers (CN)"
+    "edgeone": "Tencent Cloud EdgeOne Makers (CN)",
+    "lovable": "Lovable",
+    "huggingface": "Hugging Face",
+    "supabase": "Supabase",
+    "fly": "Fly.io",
+    "mongodb": "MongoDB Atlas"
   }
 }
