@@ -114,9 +114,14 @@
   {#if todoCard}
     <Tooltip.Provider delayDuration={120}>
       <Tooltip.Root>
-        <Tooltip.Trigger type="button" class="completion absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
+        <Tooltip.Trigger type="button" class="group/completion active:scale-95 absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
           aria-label={status} disabled={pending} onclick={change}>
-          <span class="size-4 rounded-full border-[1.5px] border-muted-foreground/90 transition" class:done={!!done}></span>
+          {#if done}
+            <span class="size-4 rounded-full bg-primary"></span>
+          {:else}
+            <CircleIcon class="size-5 text-muted-foreground/90 group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
+            <CheckCircleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
+          {/if}
         </Tooltip.Trigger>
         <Tooltip.Content side="top" align="start" sideOffset={5} class="text-sm font-medium">{status}</Tooltip.Content>
       </Tooltip.Root>
@@ -126,7 +131,7 @@
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
       aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
       class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text">
-      <span class="flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13">
+      <span class={["flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13", todoCard && "pr-8 touch-target:pr-10"]}>
         {#if !user}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4"/>{/if}
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
@@ -137,7 +142,11 @@
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
-    {#if !expanded && !todoCard}
+    {#if todoCard}
+      <Button variant="ghost" size="xs" class={[toolbarIcon, 'absolute top-1.5 right-1 touch-target:top-0 touch-target:right-0']} aria-label={locate} title={locate} onclick={onjump}>
+        <CrosshairSimpleIcon class="size-4"/>
+      </Button>
+    {:else if !expanded}
       <Button variant="ghost" size="xs" class={iconButtonClass} aria-label={$t('bots.showMore')} title={$t('bots.showMore')}
         aria-controls={id} aria-expanded={false} onclick={toggle}>
         <CaretDownIcon class={iconClass}/>
@@ -205,9 +214,6 @@
     {#if footerMounted}
       <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-start gap-0.5 border-t bg-muted py-1.5">
         {@render inlineReply?.()}
-        <Button variant="ghost" size="xs" class={toolbarIcon} aria-label={locate} title={locate} onclick={onjump}>
-          <CrosshairSimpleIcon class="size-4"/>
-        </Button>
         {@render moreActions()}
         <span class="mx-1 mt-2 h-4 w-px bg-border touch-target:mt-3.5"></span>
         <Button variant="ghost" size="xs" class="h-8 px-1 text-muted-foreground touch-target:h-11" aria-controls={id} aria-expanded={true} onclick={toggle}>
@@ -246,13 +252,6 @@
   .marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); --open: color-mix(in srgb, var(--muted) 80%, transparent); }
   .todo { padding-left: 44px; }
   .todo.expanded { background: var(--muted); }
-  .todo .done { background: var(--primary); border-color: var(--primary); }
-  .todo :global(.completion:hover span), .todo :global(.completion:focus-visible span) {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 18%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent);
-  }
-  .todo :global(.completion:active span) { transform: scale(.95); }
   .todo :global(.hint) { opacity: 0; }
   .todo:is(:hover, :focus-within) :global(.hint) { opacity: 1; }
   .overview { --hover: color-mix(in srgb, var(--muted) 75%, transparent); --open: var(--muted); }

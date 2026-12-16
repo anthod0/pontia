@@ -808,12 +808,14 @@ test("expands a todo from its summary and collapses it from the same header", as
   const item = await openTodos();
   const summary = item.getByRole("button", { name: /Renew/, expanded: false });
   const done = item.getByRole("button", { name: "Mark done" });
-  expect(item.getAllByRole("button")).toEqual([done, summary]);
+  const locate = item.getByRole("button", { name: /Show Helper Bot's message .* in chat/ });
+  expect(item.getAllByRole("button")).toEqual([done, summary, locate]);
   await fireEvent.click(summary);
   expect(item.queryByRole("button", { name: "Show more" })).toBeNull();
   const [collapse, footer] = item.getAllByRole("button", { name: "Show less", expanded: true });
   const row = collapse.closest("article")!;
   const scroll = vi.spyOn(row, "scrollIntoView");
+  expect(item.getByRole("button", { name: /Show Helper Bot's message .* in chat/ })).toBe(locate);
   expect(collapse).toBe(summary);
   expect(collapse).toHaveClass("cursor-pointer");
   expect(collapse).toHaveAttribute("title", "Show less");
@@ -876,7 +878,6 @@ test("ignoring a todo resolves it like marking it done", async () => {
   });
   const item = await openTodos();
   const markDone = item.getByRole("button", { name: "Mark done" });
-  expect(markDone.querySelector("svg")).toBeNull();
   await fireEvent.click(markDone);
   await waitFor(() => expect(change).toHaveBeenCalledWith(bot.bot_id, todo.id, false));
   await waitFor(() =>
