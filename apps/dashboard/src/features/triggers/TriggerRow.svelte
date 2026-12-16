@@ -455,7 +455,7 @@
           </Dialog.Footer>
         {:else if dialog === 'transfer'}
           <Dialog.Description>{$t('trigger.transferHint')}</Dialog.Description>
-          <Target bind:target={next} />
+          <Target allowSession bind:target={next} />
           {#if !row.enabled}<label class="flex items-center gap-2">
               <Checkbox bind:checked={enable} />{$t('trigger.enableAfter')}
             </label>{/if}

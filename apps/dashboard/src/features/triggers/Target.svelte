@@ -10,7 +10,11 @@
   import { useDeviceRuntime } from '../../device/context'
   import { createBotList } from '../bots/botDirectory.svelte'
   import { topicListOptions } from '../bots/botTopicDetail.svelte'
-  let { target = $bindable(), label = $bindable('') }: { target: Destination; label?: string } = $props()
+  let {
+    target = $bindable(),
+    label = $bindable(''),
+    allowSession = false,
+  }: { target: Destination; label?: string; allowSession?: boolean } = $props()
   const device = useDeviceRuntime()
   const isBot = $derived(target.delivery_target_kind === 'bot')
   const id = $derived(target.delivery_target_id)
@@ -61,21 +65,23 @@
   })
 </script>
 
-<Toggle.Root
-  type="single"
-  variant="outline"
-  spacing={0}
-  value={target.delivery_target_kind}
-  onValueChange={(kind) => {
-    if (kind === 'session' || kind === 'bot') {
-      target.delivery_target_kind = kind
-      target.delivery_target_id = ''
-      target.delivery_topic_id = null
-    }
-  }}
->
-  <Toggle.Item value="bot">Bot</Toggle.Item><Toggle.Item value="session">{$t('trigger.session')}</Toggle.Item>
-</Toggle.Root>
+{#if allowSession}
+  <Toggle.Root
+    type="single"
+    variant="outline"
+    spacing={0}
+    value={target.delivery_target_kind}
+    onValueChange={(kind) => {
+      if (kind === 'session' || kind === 'bot') {
+        target.delivery_target_kind = kind
+        target.delivery_target_id = ''
+        target.delivery_topic_id = null
+      }
+    }}
+  >
+    <Toggle.Item value="bot">Bot</Toggle.Item><Toggle.Item value="session">{$t('trigger.session')}</Toggle.Item>
+  </Toggle.Root>
+{/if}
 <div class={['grid min-w-0 gap-3', isBot && 'sm:grid-cols-2']}>
   <div class="grid min-w-0 gap-1.5">
     {isBot ? 'Bot' : $t('trigger.session')}

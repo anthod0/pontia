@@ -25,7 +25,7 @@ export function initialInput(row?: Trigger, preset?: string): TriggerInput {
     action_config: { note: row?.action_config.note ?? null },
     poll_interval_sec: row?.poll_interval_sec ?? 15,
     cooldown_sec: row?.cooldown_sec ?? starter?.cooldown ?? 300,
-    ...destination(row),
+    ...destination(row?.delivery_target_kind === "bot" ? row : undefined),
   };
 }
 export function destination(row?: Destination): Destination {

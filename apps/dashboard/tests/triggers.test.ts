@@ -8,6 +8,7 @@ import {
   matches,
   stateOf,
 } from "../src/features/triggers/model";
+import Target from "../src/features/triggers/Target.svelte";
 import TriggersPage from "../src/pages/TriggersPage.svelte";
 import { testDevice } from "./deviceFixture";
 
@@ -77,14 +78,34 @@ test("prioritizes invalidation, errors and breaches over cooldown", () => {
 test("does not reset monitoring when editing name and clears topic on a target change", () => {
   const original = initialInput({ ...row, delivery_topic_id: "incident" });
   expect(changedFields(original, { ...original, name: "New" })).toEqual({ name: "New" });
+  const bot = {
+    delivery_target_kind: "bot" as const,
+    delivery_target_id: "alerts",
+    delivery_topic_id: null,
+  };
+  expect(changedFields(original, { ...original, ...bot })).toEqual(bot);
+  expect(chatPath(original)).toBe("/bots/ops?topic=incident");
+});
+test("requires a Bot selection for new triggers and existing session triggers", () => {
   const session = {
     delivery_target_kind: "session" as const,
     delivery_target_id: "active",
     delivery_topic_id: null,
   };
-  expect(changedFields(original, { ...original, ...session })).toEqual(session);
-  expect(chatPath(original)).toBe("/bots/ops?topic=incident");
+  for (const draft of [initialInput(), initialInput({ ...row, ...session })]) {
+    expect(draft).toMatchObject({
+      delivery_target_kind: "bot",
+      delivery_target_id: "",
+      delivery_topic_id: null,
+    });
+  }
   expect(chatPath(session)).toBe("/chat/active");
+});
+test("shows only Bot delivery controls in the trigger form", () => {
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
+  render(Target, { props: { target: initialInput() } });
+  expect(screen.getByText("Choose a Bot")).toBeInTheDocument();
+  expect(screen.queryByText("Session")).not.toBeInTheDocument();
 });
 test("separates preview and delivery and uses the server event cursor", async () => {
   const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
