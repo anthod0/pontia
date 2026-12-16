@@ -36,7 +36,7 @@
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
 
-  let { bot, item, mark, showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, replyBox, replyTriggerId }: {
+  let { bot, item, mark, showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, inlineReply, replyBox, replyTriggerId }: {
     bot: Bot
     item: BotMessage
     mark: Mark
@@ -48,11 +48,13 @@
     onreply: (triggerId: string) => void
     onquote: () => void
     oncontext: () => void
+    inlineReply?: Snippet
     replyBox?: Snippet<[BotMessage]>
     replyTriggerId?: string
   } = $props()
   const id = $props.id()
   let expanded = $state(false)
+  let footerMounted = $state(false)
   let pending = $state(false)
   let row: HTMLElement
   let header: HTMLButtonElement
@@ -91,6 +93,7 @@
   async function toggle() {
     if (!expanded && document.getSelection()?.toString()) return
     expanded = !expanded
+    if (todoCard && expanded) footerMounted = true
     if (!expanded) {
       await tick()
       header.focus({ preventScroll: true })
@@ -177,9 +180,7 @@
   {#snippet replyButton()}
     <Button id="{id}-reply"
       aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined}
-      variant="ghost" size="xs" class={todoCard
-        ? 'min-w-0 flex-1 justify-start overflow-hidden border border-border bg-background px-2 text-muted-foreground h-8 touch-target:h-11'
-        : [primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']}
+      variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']}
       onclick={() => onreply(id + '-reply')}>
       <ArrowBendUpLeftIcon class={iconClass}/><span class="truncate">{$t('bots.reply')}</span>
     </Button>
@@ -201,9 +202,9 @@
     </Menu.Root>
   {/snippet}
   {#if todoCard}
-    {#if expanded}
-      <div class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-center gap-0.5 border-t bg-muted py-1.5">
-        {@render replyButton()}
+    {#if footerMounted}
+      <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-center gap-0.5 border-t bg-muted py-1.5">
+        {@render inlineReply?.()}
         <Button variant="ghost" size="xs" class={toolbarIcon} aria-label={locate} title={locate} onclick={onjump}>
           <CrosshairSimpleIcon class="size-4"/>
         </Button>
@@ -238,7 +239,7 @@
       </div>
     </div>
   {/if}
-  {#if replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form hidden={todoCard && !expanded}>{@render replyBox(item)}</div>{/if}
+  {#if !todoCard && replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form>{@render replyBox(item)}</div>{/if}
 </article>
 
 <style>

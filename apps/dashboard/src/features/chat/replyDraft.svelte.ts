@@ -1,3 +1,5 @@
+import { navigateReplyHistory } from "./replyInputHistory";
+import { promptValueAfterEnter } from "$lib/promptEnterBehavior";
 import { uploadMessage } from "$lib/uploads/message";
 import type { DeviceSecret } from "../../api/types";
 import { createInputHistory } from "./inputHistory";
@@ -30,6 +32,35 @@ export class ReplyDraft {
   onblur = () => {
     if (!this.review.detected) this.history.blur(this.value);
   };
+
+  keydown(event: KeyboardEvent, cancel: () => void, submit?: () => void) {
+    const recalled = navigateReplyHistory(event, this.history);
+    if (recalled !== undefined) {
+      this.value = recalled;
+      return;
+    }
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!this.sending) cancel();
+      return;
+    }
+    // Alt+Enter sends too, as in the chat input.
+    if (
+      !submit ||
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      this.sending
+    )
+      return;
+    event.preventDefault();
+    const next = event.altKey ? null : promptValueAfterEnter(this.value);
+    if (next !== null) this.value = next;
+    else submit();
+  }
 
   prepareSend() {
     if (this.sending || !this.value.trim() || this.review.reviewSecrets()) return;

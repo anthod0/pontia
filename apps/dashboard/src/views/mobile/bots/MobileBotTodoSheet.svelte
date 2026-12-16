@@ -31,7 +31,7 @@
 <MobileBotSheet bind:open class="px-2.5 [&>[data-slot=sheet-close]]:top-[30px]">
   <Sheet.Title class="sr-only">{$t('bots.messagesPanel')}</Sheet.Title>
   {#if bot}
-    <BotMessagesPanel fileLinkSession={chat.timeline.fileLinkSession} {bot} {topicId} mobile active={open} bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} ontodochange={chat.changeTodo} onbookmarkchange={chat.changeBookmark}
+    <BotMessagesPanel delivery={{ post: chat.post }} fileLinkSession={chat.timeline.fileLinkSession} {bot} {topicId} mobile active={open} bind:list bookmarkOrderTime={chat.bookmarkOrderTime} {onjump} {oncontext} ontodochange={chat.changeTodo} onbookmarkchange={chat.changeBookmark}
       onreply={item => { reply = item; replying = true }}
       onquote={item => stack.back(() => chat.addQuote(entryQuote(item)!))} />
   {/if}

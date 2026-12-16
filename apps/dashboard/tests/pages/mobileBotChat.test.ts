@@ -151,7 +151,7 @@ test("wraps the message preview when creating a topic from a long URL", async ()
   expect(screen.getByRole("textbox", { name: "Topic title" })).toHaveValue(title);
 });
 
-test("closes the reply sheet without a success toast after sending", async () => {
+test("clears the inline todo reply without a success toast after sending", async () => {
   const success = vi.spyOn(toast, "success").mockReturnValue("sent");
   vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
     open: [message],
@@ -164,12 +164,12 @@ test("closes the reply sheet without a success toast after sending", async () =>
   await fireEvent.click(await screen.findByRole("button", { name: "Todo · 1" }));
   const sheet = within(await screen.findByRole("dialog"));
   await fireEvent.click(await sheet.findByText("Review this"));
-  await fireEvent.click(sheet.getByRole("button", { name: "Reply" }));
-  const reply = within(await screen.findByRole("dialog", { name: "Reply" }));
-  const input = reply.getByRole("textbox");
+  const input = sheet.getByRole("textbox", { name: "Reply" });
   await fireEvent.input(input, { target: { value: "Thanks" } });
-  await fireEvent.click(reply.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(input).not.toBeInTheDocument());
+  await fireEvent.keyDown(input, { key: "Enter" });
+  expect(send).not.toHaveBeenCalled();
+  await fireEvent.click(sheet.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(input).toHaveValue(""));
   expect(send).toHaveBeenCalledOnce();
   expect(success).not.toHaveBeenCalled();
 });

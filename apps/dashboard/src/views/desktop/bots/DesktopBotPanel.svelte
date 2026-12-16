@@ -9,7 +9,6 @@
   import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { ReplyDraft } from '../../../features/chat/replyDraft.svelte'
   import ReplySecrets from '../../../components/chat/ReplySecrets.svelte'
-  import { navigateReplyHistory } from '../../../features/chat/replyInputHistory'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
@@ -52,7 +51,6 @@
   import { botPanelTabs, type PanelTab } from '$lib/botPanelTab'
   import { SidePanelRoute } from '$lib/sidePanelRoute.svelte'
   import * as PromptInput from '$lib/components/ai-elements/prompt-input/index.js'
-  import { promptValueAfterEnter } from '$lib/promptEnterBehavior'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
   import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
@@ -221,23 +219,6 @@
     return true
   }
 
-  function replyKeydown(event: KeyboardEvent, current: Reply) {
-    const recalled = navigateReplyHistory(event, current.draft.history)
-    if (recalled !== undefined) { current.draft.value = recalled; return }
-    if (event.isComposing || event.keyCode === 229) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      closeReply()
-      return
-    }
-    // Alt+Enter sends too, as in the chat input.
-    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || current.draft.sending) return
-    event.preventDefault()
-    const next = event.altKey ? null : promptValueAfterEnter(current.draft.value)
-    if (next !== null) current.draft.value = next
-    else submitReply(current)
-  }
   panel.sync((tab, params) => {
     if (tab === 'todo') list = params.get('list') === 'bookmarks' ? 'bookmarks' : 'todo'
     else if (tab === 'files') {
@@ -283,7 +264,7 @@
       {@const draft = current.draft}
       <PromptInput.Root class="mt-2 border-0 bg-background p-3 shadow-[0_1px_3px_rgb(0_0_0/0.04)]" aria-label={$t('bots.reply')} onSubmit={() => submitReply(current)}>
         <ReplySecrets {draft} />
-        <PromptInput.Textarea {@attach node => node.focus()} bind:ref={draft.input} bind:value={draft.value} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={draft.sending} oninput={draft.oninput} onblur={draft.onblur} onkeydown={(event: KeyboardEvent) => replyKeydown(event, current)} class="p-0 text-13" />
+        <PromptInput.Textarea {@attach node => node.focus()} bind:ref={draft.input} bind:value={draft.value} placeholder={$t('bots.message')} aria-label={$t('bots.message')} readonly={draft.sending} oninput={draft.oninput} onblur={draft.onblur} onkeydown={(event: KeyboardEvent) => draft.keydown(event, closeReply, () => submitReply(current))} class="p-0 text-13" />
         <PromptInput.Toolbar class="justify-end gap-1 px-0 pt-2 pb-0">
           <Button variant="ghost" size="xs" disabled={draft.sending} onclick={closeReply}>{$t('common.cancel')}</Button>
           <PromptInput.Submit class="h-6 touch-target:min-h-11 gap-1 px-2.5 text-xs" busy={draft.sending} disabled={!draft.value.trim()} />
@@ -356,7 +337,7 @@
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain px-2 py-3">
-      <BotMessagesPanel {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} replyTriggerId={reply?.triggerId} onreply={toggleReply} onquote={quoteTodo} {replyBox} />
+      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} replyTriggerId={reply?.triggerId} onreply={toggleReply} onquote={quoteTodo} {replyBox} />
     </Tabs.Content>
     {#if showTeam}
       <Tabs.Content value="team" class="flex min-h-0 flex-col">

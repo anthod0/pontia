@@ -1,7 +1,8 @@
 <script lang="ts">
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
-  import type { Snippet } from 'svelte'
+  import TodoReply from './TodoReply.svelte'
+  import type { ComponentProps, Snippet } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
@@ -18,7 +19,8 @@
   import MarkedMessage, { type Mark, type FileLinkSession } from './MarkedMessage.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
 
-  let { bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, fileLinkSession, replyBox, replyTriggerId, onreply, onquote, onjump, oncontext, ontodochange, bookmarkOrderTime, onbookmarkchange }: {
+  let { delivery, bot, topicId, active = true, expanded = $bindable(false), list = $bindable(), mobile = false, fileLinkSession, replyBox, replyTriggerId, onreply, onquote, onjump, oncontext, ontodochange, bookmarkOrderTime, onbookmarkchange }: {
+    delivery: ComponentProps<typeof TodoReply>['delivery']
     bot: Bot
     topicId: string | null
     list: string
@@ -52,7 +54,9 @@
   <MarkedMessage {fileLinkSession} {bot} {item} {mark} showTopics={mark === 'bookmark' ? !bookmarkTopic : !topicId}
     onstate={() => mark === 'bookmark' ? onbookmarkchange(item.id, false, true) : ontodochange(item.id, mark === 'resolved')}
     onjump={() => onjump(item, mark === 'bookmark')} oncontext={() => oncontext(item.id)}
-    onreply={triggerId => onreply(item, triggerId)} onquote={() => onquote(item)} {replyBox} {replyTriggerId}/>
+    onreply={triggerId => onreply(item, triggerId)} onquote={() => onquote(item)} {replyBox} {replyTriggerId}>
+    {#snippet inlineReply()}<TodoReply message={item} {delivery} />{/snippet}
+  </MarkedMessage>
 {/snippet}
 
 <Tabs.Root bind:value={list} class={['min-w-0 gap-3', mobile && 'isolate [&_.marked-row]:scroll-mt-14']}>

@@ -101,8 +101,8 @@ async function quoteFromMenu(row: HTMLElement) {
 }
 
 // jsdom cannot reliably place the caret in the editable paragraph by clicking it.
-async function typeReply(text: string) {
-  const editor = await screen.findByRole("textbox");
+async function typeReply(text: string, composer?: HTMLElement) {
+  const editor = composer ?? (await screen.findByRole("textbox"));
   editor.focus();
   const paragraph = editor.querySelector("p")!;
   document.getSelection()!.collapse(paragraph, paragraph.childNodes.length);
@@ -828,18 +828,12 @@ test("expands a todo from its summary and collapses it from the same header", as
   expect(summary).toHaveFocus();
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   expect(summary).toHaveAttribute("aria-expanded", "false");
-  expect(footer).not.toBeInTheDocument();
+  expect(footer).not.toBeVisible();
 });
 
 test("quotes an expanded todo through the overflow menu", async () => {
   serve([todo]);
   const item = await openTodos(true);
-  const actions = item.getByRole("button", { name: "Reply" }).parentElement!;
-  expect(
-    within(actions)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["Reply", "", "", "Show less"]);
   item.getByRole("button", { name: "More actions" }).focus();
   await userEvent.keyboard("{ArrowDown}");
   const menu = within(await screen.findByRole("menu", { hidden: true }));
@@ -919,28 +913,26 @@ test("opens an outstanding todo from the feed and quotes it into the composer", 
   await userEvent.keyboard("{ArrowDown}");
   const menu = within(await screen.findByRole("menu", { hidden: true }));
   await fireEvent.click(menu.getByText("Quote"));
-  const textbox = screen.getByRole("textbox");
+  const textbox = screen.getByRole("textbox", { name: /^Message/ });
   await waitFor(() => expect(textbox).toHaveFocus());
-  await typeReply("Approved");
+  await typeReply("Approved", textbox);
   await fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
 });
 
-test("replies to a todo from its own box with the same request as quoting it, leaving the composer alone", async () => {
+test("replies to a todo inline with the same request as quoting it, leaving the composer alone", async () => {
   serve([todo, message(2, "bot_reply", "Other answer")]);
   const send = sent();
   const item = await openTodos(true);
   await quoteFromMenu(screen.getByText("Other answer"));
   const composer = () =>
     within(screen.getByRole("region", { name: bot.name })).getByRole("textbox");
-  await typeReply("Composer draft");
+  await typeReply("Composer draft", composer());
 
-  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
-  const box = item.getByRole("textbox", { name: "Message" });
-  await waitFor(() => expect(box).toHaveFocus());
+  const box = item.getByRole("textbox", { name: "Reply" });
   await userEvent.type(box, "Approved{Enter}");
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
-  await waitFor(() => expect(item.queryByRole("textbox")).not.toBeInTheDocument());
+  await waitFor(() => expect(item.getByRole("textbox")).toHaveValue(""));
 
   expect(composer()).toHaveTextContent("Composer draft");
   expect(screen.getByRole("button", { name: /^Remove quote: Other answer/ })).toBeInTheDocument();
@@ -955,10 +947,9 @@ test("keeps a replied-to todo open until it is explicitly marked done", async ()
   };
   const change = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(done);
   const item = await openTodos(true);
-  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   await userEvent.type(item.getByRole("textbox"), "Approved{Enter}");
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
-  await waitFor(() => expect(item.queryByRole("textbox")).not.toBeInTheDocument());
+  await waitFor(() => expect(item.getByRole("textbox")).toHaveValue(""));
   expect(change).not.toHaveBeenCalled();
 
   vi.mocked(testDevice.api.getBotTodos).mockResolvedValue({ open: [], recently_resolved: [done] });
@@ -972,7 +963,7 @@ test("keeps a replied-to todo open until it is explicitly marked done", async ()
   expect(await panel.findByText(/Resolved by you/)).toBeVisible();
 });
 
-test("keeps the reply text after a failed send, retries it from the toast, and closes with Escape", async () => {
+test("keeps the reply text after a failed send, retries it from the toast, and clears with Escape", async () => {
   serve([todo]);
   let fail!: (error: Error) => void;
   const send = vi
@@ -983,12 +974,11 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
       status: "failed",
     });
   const item = await openTodos(true);
-  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
-  const box = item.getByRole("textbox", { name: "Message" });
+  const box = item.getByRole("textbox", { name: "Reply" });
   await userEvent.type(box, "Approved");
   await fireEvent.click(item.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(box).toHaveAttribute("readonly"));
-  expect(item.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(item.getByRole("button", { name: "Send" })).toBeDisabled();
   await userEvent.keyboard("{Escape}");
   expect(box).toBeInTheDocument();
 
@@ -1010,8 +1000,13 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
   expect(box).toHaveValue("Approved");
   box.focus();
   await userEvent.keyboard("{Escape}");
-  expect(item.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(item.getByRole("button", { name: "Reply" })).toHaveFocus();
+  expect(box).toHaveValue("");
+  expect(box).not.toHaveFocus();
+
+  await userEvent.type(box, "Discard this too{Escape}");
+  expect(box).toHaveValue("");
+  expect(box).not.toHaveFocus();
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 test("Enter reviews a typed secret in a desktop todo reply before sending", async () => {
@@ -1019,8 +1014,7 @@ test("Enter reviews a typed secret in a desktop todo reply before sending", asyn
   vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({ secrets: [], next_cursor: null });
   const send = sent();
   const item = await openTodos(true);
-  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
-  const input = item.getByRole("textbox", { name: "Message" });
+  const input = item.getByRole("textbox", { name: "Reply" });
   const key = "sk-0123456789abcdefghijkl";
   await fireEvent.input(input, { target: { value: key } });
   await fireEvent.keyDown(input, { key: "Enter" });
@@ -1031,18 +1025,27 @@ test("Enter reviews a typed secret in a desktop todo reply before sending", asyn
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo(key)));
 });
 
-test("cancels a todo reply without sending it", async () => {
+test("keeps the inline draft when a todo is collapsed and reopened", async () => {
+  serve([todo]);
+  const item = await openTodos(true);
+  await userEvent.type(item.getByRole("textbox", { name: "Reply" }), "Not yet");
+  await fireEvent.click(item.getAllByRole("button", { name: "Show less" })[1]);
+  await fireEvent.click(item.getByRole("button", { name: /Renew/ }));
+  expect(item.getByRole("textbox", { name: "Reply" })).toHaveValue("Not yet");
+});
+
+test("sends a multiline todo reply with the inline send button", async () => {
   serve([todo]);
   const send = sent();
   const item = await openTodos(true);
-  const button = item.getByRole("button", { name: "Reply" });
-  await fireEvent.click(button);
-  expect(button).toHaveAttribute("aria-expanded", "true");
-  await userEvent.type(item.getByRole("textbox", { name: "Message" }), "Not yet");
-  await fireEvent.click(item.getByRole("button", { name: "Cancel" }));
-  expect(item.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(button).toHaveAttribute("aria-expanded", "false");
+  const box = item.getByRole("textbox", { name: "Reply" });
+  await userEvent.type(box, "Approved{Shift>}{Enter}{/Shift}Thanks");
   expect(send).not.toHaveBeenCalled();
+  await userEvent.click(item.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved\nThanks")),
+  );
+  await waitFor(() => expect(box).toHaveValue(""));
 });
 
 test("a reply with only attachments keeps its message menu", async () => {
@@ -1114,10 +1117,9 @@ test("a block in the middle of a reply shows its card between two bubbles of one
 test("a todo reply recalls the Bot composer draft and respects textarea line boundaries", async () => {
   serve([todo]);
   const item = await openTodos(true);
-  await typeReply("Bot draft");
-  await fireEvent.click(item.getByRole("button", { name: "Reply" }));
-  const box = item.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-  await waitFor(() => expect(box).toHaveFocus());
+  await typeReply("Bot draft", screen.getByRole("textbox", { name: /^Message/ }));
+  const box = item.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement;
+  await userEvent.click(box);
   await fireEvent.input(box, { target: { value: "first\nlast" } });
   box.setSelectionRange(8, 8);
   await fireEvent.keyDown(box, { key: "ArrowUp" });
