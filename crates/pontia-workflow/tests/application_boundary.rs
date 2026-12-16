@@ -111,12 +111,15 @@ async fn upgrade_preserves_owned_sessions_history_and_runtime_environment() {
     ))
     .await
     .unwrap();
-    for migration in sqlx::migrate!("../pontia-storage-sqlite/migrations")
-        .iter()
-        .filter(|m| m.version < 39)
-    {
-        sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
-    }
+    let migrations_through = |version| {
+        let mut migrator = sqlx::migrate!("../pontia-storage-sqlite/migrations");
+        migrator
+            .migrations
+            .to_mut()
+            .retain(|m| m.version <= version);
+        migrator
+    };
+    migrations_through(38).run(&pool).await.unwrap();
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('s','generic','busy');
         INSERT INTO turns(turn_id,session_id,state) VALUES ('t','s','running');
         INSERT INTO workflows(workflow_id,title,cwd,state) VALUES ('w','Title','/workspace','running');
@@ -124,14 +127,7 @@ async fn upgrade_preserves_owned_sessions_history_and_runtime_environment() {
         INSERT INTO events(event_id,session_id,turn_id,source,client_type,event_type,occurred_at,payload) VALUES ('event','s','t','agent_client','generic','turn.started','2026-01-01','{\"runtime_id\":\"r\"}');
         INSERT INTO workflow_patches(patch_id,workflow_id,requesting_node_id,requesting_session_id,requesting_turn_id,requesting_runtime_id,replanner_creation_token,base_revision,state,request_document_ref,request_size_bytes) VALUES ('p','w','n','s','t','r','token',1,'requested','problem.md',1);")
         .execute(&pool).await.unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../pontia-storage-sqlite/migrations/0039_control_plane_applications.sql"
-    ))
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
+    migrations_through(39).run(&pool).await.unwrap();
     let owned: (String,String,String) = sqlx::query_as("SELECT application_id,application_ref,runtime_environment FROM sessions WHERE session_id='s'").fetch_one(&pool).await.unwrap();
     assert_eq!(owned.0, "workflow");
     assert_eq!(owned.1, "node:n");
@@ -148,17 +144,7 @@ async fn upgrade_preserves_owned_sessions_history_and_runtime_environment() {
         .unwrap(),
         "t"
     );
-    for migration in sqlx::migrate!("../pontia-storage-sqlite/migrations")
-        .iter()
-        .filter(|m| m.version > 39)
-    {
-        let mut tx = pool.begin().await.unwrap();
-        sqlx::raw_sql(&migration.sql)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
-    }
+    run_migrations(&pool).await.unwrap();
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM workflows")
             .fetch_one(&pool)
