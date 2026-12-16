@@ -92,12 +92,13 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(button("2")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByText("Tavily")).toBeNull();
   expect(screen.getByText("fal")).toBeTruthy();
+  expect(screen.getByText("Fly.io")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
   await fireEvent.click(button("3"));
   expect(apps()).toHaveLength(10);
-  expect(screen.getByText("Fly.io")).toBeTruthy();
+  expect(screen.getByText("Apify")).toBeTruthy();
   expect(button("Next")).toBeDisabled();
 });
 

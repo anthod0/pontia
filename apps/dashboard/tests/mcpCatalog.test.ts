@@ -1,7 +1,31 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cards, loadCatalog, presetInput } from "../src/pages/mcp/catalog";
+import { cards, cardsForLocale, loadCatalog, presetInput } from "../src/pages/mcp/catalog";
 import { languages } from "../src/lib/i18n";
+
+test("catalog keeps the configured order across regions", () => {
+  expect(cards.slice(0, 4).map((card) => card.name)).toEqual([
+    "vercel",
+    "cloudflare",
+    "notion",
+    "github",
+  ]);
+  const start = cards.findIndex((card) => card.name === "canva");
+  expect(cards.slice(start, start + 4).map((card) => card.name)).toEqual([
+    "canva",
+    "aliyun",
+    "edgeone",
+    "lovable",
+  ]);
+});
+
+test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s", (locale) => {
+  const cn = ["aliyun", "edgeone", "amap", "baidu-maps", "tencent-location"];
+  const global = cards.map((card) => card.name).filter((name) => !cn.includes(name));
+  expect(cardsForLocale(locale).map((card) => card.name)).toEqual(
+    locale === "zh-CN" ? [...cn, ...global] : [...global, ...cn],
+  );
+});
 
 test("catalog entries have unique IDs and endpoints, static icons and localized copy", async () => {
   expect(new Set(cards.map((card) => card.name)).size).toBe(cards.length);

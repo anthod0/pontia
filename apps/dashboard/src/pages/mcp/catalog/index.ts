@@ -20,6 +20,7 @@ export type SetupStrategy =
 
 type Preset = {
   name: string;
+  region: "cn" | "global";
   title: string;
   category: (typeof categories)[number];
   icon: "mono" | "color" | "badge";
@@ -30,6 +31,7 @@ type Preset = {
 const presets = [
   {
     name: "vercel",
+    region: "global",
     category: "development",
     icon: "mono",
     setup: { kind: "oauth_auto" },
@@ -38,6 +40,7 @@ const presets = [
   },
   {
     name: "cloudflare",
+    region: "global",
     category: "development",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -46,6 +49,7 @@ const presets = [
   },
   {
     name: "notion",
+    region: "global",
     category: "productivity",
     icon: "mono",
     setup: { kind: "oauth_auto" },
@@ -54,6 +58,7 @@ const presets = [
   },
   {
     name: "github",
+    region: "global",
     title: "GitHub",
     url: "https://api.githubcopilot.com/mcp/",
     category: "development",
@@ -62,6 +67,7 @@ const presets = [
   },
   {
     name: "linear",
+    region: "global",
     category: "productivity",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -70,6 +76,7 @@ const presets = [
   },
   {
     name: "sentry",
+    region: "global",
     category: "development",
     icon: "mono",
     setup: { kind: "oauth_auto" },
@@ -78,6 +85,7 @@ const presets = [
   },
   {
     name: "stripe",
+    region: "global",
     category: "business",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -86,6 +94,7 @@ const presets = [
   },
   {
     name: "paddle",
+    region: "global",
     category: "business",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -94,6 +103,7 @@ const presets = [
   },
   {
     name: "atlassian",
+    region: "global",
     category: "productivity",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -102,6 +112,7 @@ const presets = [
   },
   {
     name: "neon",
+    region: "global",
     category: "development",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -110,6 +121,7 @@ const presets = [
   },
   {
     name: "posthog",
+    region: "global",
     category: "business",
     icon: "badge",
     setup: { kind: "oauth_auto" },
@@ -118,6 +130,7 @@ const presets = [
   },
   {
     name: "tavily",
+    region: "global",
     title: "Tavily",
     category: "productivity",
     icon: "color",
@@ -131,6 +144,7 @@ const presets = [
   },
   {
     name: "fal",
+    region: "global",
     title: "fal",
     category: "design",
     icon: "color",
@@ -139,6 +153,7 @@ const presets = [
   },
   {
     name: "framer",
+    region: "global",
     title: "Framer",
     category: "design",
     icon: "color",
@@ -147,6 +162,7 @@ const presets = [
   },
   {
     name: "mux",
+    region: "global",
     title: "Mux",
     category: "design",
     icon: "color",
@@ -155,6 +171,7 @@ const presets = [
   },
   {
     name: "runway",
+    region: "global",
     title: "Runway",
     category: "design",
     icon: "mono",
@@ -163,6 +180,7 @@ const presets = [
   },
   {
     name: "spline",
+    region: "global",
     title: "Spline",
     category: "design",
     icon: "color",
@@ -171,6 +189,7 @@ const presets = [
   },
   {
     name: "vimeo",
+    region: "global",
     title: "Vimeo",
     category: "design",
     icon: "color",
@@ -179,6 +198,7 @@ const presets = [
   },
   {
     name: "canva",
+    region: "global",
     title: "Canva",
     category: "design",
     icon: "color",
@@ -191,6 +211,7 @@ const presets = [
   },
   {
     name: "aliyun",
+    region: "cn",
     category: "cloud",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -199,6 +220,7 @@ const presets = [
   },
   {
     name: "edgeone",
+    region: "cn",
     category: "cloud",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -207,6 +229,7 @@ const presets = [
   },
   {
     name: "lovable",
+    region: "global",
     title: "Lovable",
     category: "development",
     icon: "color",
@@ -215,6 +238,7 @@ const presets = [
   },
   {
     name: "huggingface",
+    region: "global",
     title: "Hugging Face",
     category: "development",
     icon: "color",
@@ -228,6 +252,7 @@ const presets = [
   },
   {
     name: "supabase",
+    region: "global",
     title: "Supabase",
     category: "cloud",
     icon: "color",
@@ -241,6 +266,7 @@ const presets = [
   },
   {
     name: "fly",
+    region: "global",
     title: "Fly.io",
     category: "cloud",
     icon: "mono",
@@ -249,6 +275,7 @@ const presets = [
   },
   {
     name: "mongodb",
+    region: "global",
     title: "MongoDB Atlas",
     category: "cloud",
     icon: "color",
@@ -257,6 +284,7 @@ const presets = [
   },
   {
     name: "apify",
+    region: "global",
     category: "research",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -265,6 +293,7 @@ const presets = [
   },
   {
     name: "brightdata",
+    region: "global",
     category: "research",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -273,6 +302,7 @@ const presets = [
   },
   {
     name: "firecrawl",
+    region: "global",
     category: "research",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -281,6 +311,7 @@ const presets = [
   },
   {
     name: "openalex",
+    region: "global",
     category: "research",
     icon: "mono",
     setup: { kind: "oauth_auto" },
@@ -289,6 +320,7 @@ const presets = [
   },
   {
     name: "consensus",
+    region: "global",
     category: "research",
     icon: "color",
     setup: { kind: "oauth_auto" },
@@ -297,6 +329,7 @@ const presets = [
   },
   {
     name: "amap",
+    region: "cn",
     title: "Amap",
     category: "maps",
     icon: "color",
@@ -309,6 +342,7 @@ const presets = [
   },
   {
     name: "baidu-maps",
+    region: "cn",
     title: "Baidu Maps",
     category: "maps",
     icon: "color",
@@ -321,6 +355,7 @@ const presets = [
   },
   {
     name: "tencent-location",
+    region: "cn",
     title: "Tencent Location Service",
     category: "maps",
     icon: "color",
@@ -352,6 +387,14 @@ export const cards = presets.map((preset) => ({
   ...preset,
   hostname: new URL(preset.url).hostname,
 }));
+
+export function cardsForLocale(locale: Locale) {
+  const first = locale === "zh-CN" ? "cn" : "global";
+  return [
+    ...cards.filter((card) => card.region === first),
+    ...cards.filter((card) => card.region !== first),
+  ];
+}
 
 export type Card = (typeof cards)[number];
 export type GuidedCard = Preset & { setup: Extract<SetupStrategy, { kind: "guided_secret" }> };

@@ -9,7 +9,7 @@
   import { Input } from '$lib/components/ui/input'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import GuidedSetupDialog from './GuidedSetupDialog.svelte'
-  import { type Card, type GuidedCard, cards, categories, indexServers, loadCatalog, presetInput } from './catalog'
+  import { type Card, type GuidedCard, cardsForLocale, categories, indexServers, loadCatalog, presetInput } from './catalog'
 
   let { servers, busy, connect, edit, saveSecret }: {
     servers: McpServerView[]
@@ -27,6 +27,7 @@
 
   const installed = $derived(indexServers(servers))
   const messages = $derived(loadCatalog($currentLocale))
+  const orderedCards = $derived(cardsForLocale($currentLocale))
   const filters = ['all', ...categories] as const
   const pageSize = 12
   let page = $state(1)
@@ -40,7 +41,7 @@
   function filteredCards(copy: Catalog) {
     const keywords: Partial<Record<Card["name"], string>> = copy.keywords
     const query = search.trim().toLowerCase()
-    return cards.filter(card => {
+    return orderedCards.filter(card => {
       if (category !== 'all' && category !== card.category) return false
       return !query || [cardTitle(card, copy), copy[card.category], copy.descriptions[card.name], keywords[card.name] ?? '']
         .some(value => value.toLowerCase().includes(query))
