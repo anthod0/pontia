@@ -20,8 +20,8 @@ use pontia_bot::conversation::ConversationService;
 use pontia_core::delivery::{DeliveryTarget, TargetDispatcher};
 use pontia_trigger::source::webhook::FileSecrets;
 use pontia_trigger::{
-    ActionConfig, CreateTrigger, TransferTrigger, TriggerEvent, TriggerService, TriggerView,
-    UpdateTrigger,
+    ActionConfig, CreateTrigger, TransferTrigger, TriggerEvent, TriggerSecretStore, TriggerService,
+    TriggerView, UpdateTrigger,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -78,6 +78,7 @@ pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
             "/api/v1/trigger-secrets",
             get(secret_names).post(create_secret),
         )
+        .route("/api/v1/trigger-secrets/{name}", get(reveal_secret))
         .route_layer(middleware::from_fn_with_state(app, authenticate))
         .route_layer(middleware::from_fn(require_loopback_or_e2e))
 }
@@ -102,6 +103,25 @@ async fn webhook_readiness(Extension(api): Extension<Api>) -> Reply {
 
 async fn secret_names(State(app): State<AppState>) -> Reply {
     Ok(ok(json!(FileSecrets::new(app.pontia_home()).names()?)))
+}
+
+async fn reveal_secret(
+    State(app): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let bytes = match FileSecrets::new(app.pontia_home()).read_secret(&name) {
+        Ok(bytes) => bytes,
+        Err(pontia_core::Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(ApiError::not_found("trigger secret not found"));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let value = String::from_utf8(bytes)
+        .map_err(|_| pontia_core::Error::Domain("trigger secret is not UTF-8".into()))?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        ok(json!({"name":name,"value":value})),
+    ))
 }
 
 #[derive(Deserialize)]

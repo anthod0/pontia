@@ -1,5 +1,9 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query'
+  import { onDestroy } from 'svelte'
+  import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
+  import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
+  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import { toast } from 'svelte-sonner'
   import { copyText } from '$lib/copyText'
   import { ApiError } from '../../api/errors'
@@ -25,7 +29,8 @@
   )
   let name = $state('')
   let value = $state('')
-  let generated = $state('')
+  let revealed = $state('')
+  let pending = $state<AbortController>()
   let busy = $state(false)
   let error = $state('')
   const modes: WebhookAuth['mode'][] = [
@@ -38,13 +43,31 @@
   const secret = $derived(config.auth.mode === 'none' ? '' : config.auth.secret_name)
   function changeMode(mode: WebhookAuth['mode']) {
     config.auth = mode === 'none' ? { mode } : { mode, secret_name: secret }
-    generated = ''
+    hide()
     adding = false
     value = ''
   }
-  async function copy() {
-    if (await copyText(generated)) toast.success($t('common.copied'))
-    else toast.error($t('secrets.copyFailed'))
+  function hide() {
+    pending?.abort()
+    pending = undefined
+    revealed = ''
+  }
+  onDestroy(hide)
+
+  async function read(action: 'reveal' | 'copy') {
+    const controller = new AbortController()
+    pending = controller
+    try {
+      const text = revealed || (await device.api.revealTriggerSecret(secret, controller.signal)).value
+      if (controller.signal.aborted) return
+      if (action === 'reveal') revealed = text
+      else if (await copyText(text)) toast.success($t('common.copied'))
+      else toast.error($t('secrets.copyFailed'))
+    } catch {
+      if (!controller.signal.aborted) toast.error($t('secrets.readFailed'))
+    } finally {
+      if (pending === controller) pending = undefined
+    }
   }
   async function add() {
     busy = true
@@ -54,7 +77,7 @@
         ? ''
         : btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
       const result = await device.api.createTriggerSecret({ name: name.trim(), value: value || random })
-      generated = random
+      revealed = random
       value = ''
       name = ''
       if (config.auth.mode !== 'none') config.auth.secret_name = result.name
@@ -139,11 +162,11 @@
     {:else}
       <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
         {@render select($t('hook.secret'), names.data, secret, (v) => {
-          if (v !== secret) generated = ''
+          if (v !== secret) hide()
           if (config.auth.mode !== 'none') config.auth.secret_name = v
         })}
         <Button variant="outline" onclick={() => {
-          generated = ''
+          hide()
           adding = true
         }}>{$t('hook.add')}</Button>
       </div>
@@ -156,14 +179,19 @@
       </small>
     {/if}
   {/if}
-  {#if generated}
-    <div class="grid min-w-0 gap-2 rounded-item border bg-muted p-3">
-      <p>{$t('hook.once')}</p>
-      <code class="select-all break-all text-xs">{generated}</code>
-      <div class="flex justify-end gap-2">
-        <Button variant="ghost" onclick={() => (generated = '')}>{$t('common.dismiss')}</Button>
-        <Button variant="outline" aria-label={$t('hook.copySecret')} onclick={copy}>{$t('common.copy')}</Button>
-      </div>
+  {#if names.data && secret && !adding}
+    <div class="flex min-w-0 items-center gap-1 rounded-item border bg-muted px-2 py-1">
+      <code class="min-w-0 flex-1 select-all whitespace-pre-wrap break-all text-xs">{revealed || '••••••••'}</code>
+      <Button variant="ghost" size="icon-sm" disabled={!!pending}
+        title={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
+        aria-label={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
+        onclick={() => revealed ? hide() : read('reveal')}>
+        {#if revealed}<EyeSlashIcon />{:else}<EyeIcon />{/if}
+      </Button>
+      <Button variant="ghost" size="icon-sm" disabled={!!pending}
+        title={$t('hook.copySecret')} aria-label={$t('hook.copySecret')} onclick={() => read('copy')}>
+        <CopyIcon />
+      </Button>
     </div>
   {/if}
   {#if config.auth.mode === 'standard_webhooks'}<small class="text-muted-foreground">

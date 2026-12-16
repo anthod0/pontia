@@ -332,6 +332,15 @@ async fn webhook_credentials_and_routes_are_scoped() {
     let ok = StatusCode::OK;
     let imported = json!({"name":"gh","value":"private-value"});
     for caller in ["solo", "main"] {
+        call(
+            &app,
+            caller,
+            "GET",
+            &format!("{secrets}/gh"),
+            Value::Null,
+            StatusCode::FORBIDDEN,
+        )
+        .await;
         for method in ["GET", "POST"] {
             call(
                 &app,
@@ -372,6 +381,32 @@ async fn webhook_credentials_and_routes_are_scoped() {
         call(&app, "admin", "GET", secrets, Value::Null, ok).await["data"],
         json!(["generated", "gh"])
     );
+    assert_eq!(
+        call(
+            &app,
+            "admin",
+            "GET",
+            &format!("{secrets}/gh"),
+            Value::Null,
+            ok
+        )
+        .await["data"],
+        json!({"name":"gh","value":"private-value"})
+    );
+    for (name, status) in [
+        ("missing", StatusCode::NOT_FOUND),
+        ("bad%2Fname", StatusCode::BAD_REQUEST),
+    ] {
+        call(
+            &app,
+            "admin",
+            "GET",
+            &format!("{secrets}/{name}"),
+            Value::Null,
+            status,
+        )
+        .await;
+    }
     for (kind, target, caller, other) in [
         ("bot", "owner", "main", "solo"),
         ("session", "solo", "solo", "main"),

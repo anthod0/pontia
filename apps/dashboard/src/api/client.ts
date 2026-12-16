@@ -806,7 +806,10 @@ export function createApi(device: DeviceRuntime) {
     if (!response.ok || envelope?.error) {
       if (
         isAuthenticationFailure(response.status) &&
-        !(path === "/trigger-secrets" && response.status === 403)
+        !(
+          response.status === 403 &&
+          (path === "/trigger-secrets" || path.startsWith("/trigger-secrets/"))
+        )
       )
         device.access.handleApiAuthenticationFailure();
       throw new ApiError(
@@ -1442,6 +1445,10 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
       }),
     triggerSecrets: (signal?: AbortSignal) => request<string[]>("/trigger-secrets", { signal }),
+    revealTriggerSecret: (name: string, signal: AbortSignal) =>
+      request<{ name: string; value: string }>(`/trigger-secrets/${encodeURIComponent(name)}`, {
+        signal,
+      }),
     createTriggerSecret: (
       body: { name: string; value: string } | { name: string; generate: true },
     ) =>

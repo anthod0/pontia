@@ -133,6 +133,14 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(reply["data"], serde_json::json!(["deploy"]));
 
+    let (status, body) = tunnel_request(Method::GET, "/api/v1/trigger-secrets/deploy").await;
+    assert_eq!(status, Some(200));
+    let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        reply["data"],
+        serde_json::json!({"name":"deploy","value":"private-value"})
+    );
+
     for (method, path, expected) in removed_routes() {
         let (status, body) = tunnel_request(method.clone(), &path).await;
         assert_eq!(status, Some(expected.as_u16()), "{method} {path}");

@@ -340,7 +340,32 @@ test("switches sources inline and creates a webhook with a separate secret", asy
     delivery_topic_id: null,
   });
 });
-test("lists remote secrets and shows a generated value only once", async () => {
+test("reads only on demand, copies while hidden and clears the value on selection", async () => {
+  mockTargets();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
+  const read = vi
+    .spyOn(testDevice.api, "revealTriggerSecret")
+    .mockResolvedValue({ name: "gh", value: "private-value" });
+  render(TriggerForm, { props: { row: webhook } });
+  const copy = await screen.findByRole("button", { name: "Copy secret" });
+  expect(read).not.toHaveBeenCalled();
+  await fireEvent.click(copy);
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("private-value"));
+  expect(screen.queryByText("private-value")).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "Reveal secret" }));
+  expect(await screen.findByText("private-value")).toBeTruthy();
+  expect(read).toHaveBeenCalledWith("gh", expect.any(AbortSignal));
+  await fireEvent.click(screen.getByRole("combobox", { name: "Trigger secret name" }));
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "rotated" }), {
+    pointerType: "mouse",
+  });
+  expect(screen.queryByText("private-value")).toBeNull();
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test("lists remote secrets and allows hiding a newly generated value", async () => {
   mockTargets();
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -366,7 +391,7 @@ test("lists remote secrets and shows a generated value only once", async () => {
   );
   await fireEvent.click(screen.getByRole("button", { name: "Copy secret" }));
   expect(writeText).toHaveBeenCalledWith(generated);
-  await fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Hide secret" }));
   expect(screen.queryByText(generated)).toBeNull();
 });
 
