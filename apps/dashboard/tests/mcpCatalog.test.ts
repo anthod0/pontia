@@ -20,7 +20,15 @@ test("catalog keeps the configured order across regions", () => {
 });
 
 test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s", (locale) => {
-  const cn = ["aliyun", "edgeone", "amap", "baidu-maps", "tencent-location"];
+  const cn = [
+    "aliyun",
+    "edgeone",
+    "feishu",
+    "volcengine-ark",
+    "amap",
+    "baidu-maps",
+    "tencent-location",
+  ];
   const global = cards.map((card) => card.name).filter((name) => !cn.includes(name));
   expect(cardsForLocale(locale).map((card) => card.name)).toEqual(
     locale === "zh-CN" ? [...cn, ...global] : [...global, ...cn],

@@ -53,7 +53,9 @@
     "buffer": "在多个社交平台定时发布帖子",
     "amap": "查找周边地点，规划出行路线",
     "baidu-maps": "查询地址和导航路线",
-    "tencent-location": "搜索地点，计算出行距离"
+    "tencent-location": "搜索地点，计算出行距离",
+    "feishu": "搜索和编辑飞书云文档",
+    "volcengine-ark": "检索方舟文档、API 示例和模型信息"
   },
   "guided": {
     "title": "连接 {name}",
@@ -69,14 +71,16 @@
       "instructions": {
         "huggingface": "创建细粒度访问令牌，仅授予所需权限",
         "supabase": "创建个人访问令牌，请勿使用项目 API 密钥",
-        "brevo": "创建 API 密钥时，启用“Create MCP server API key”，并在关闭页面前复制 MCP 密钥。"
+        "brevo": "创建 API 密钥时，启用“Create MCP server API key”，并在关闭页面前复制 MCP 密钥。",
+        "feishu": "获取飞书用户访问令牌（UAT）或租户访问令牌（TAT）"
       }
     },
     "keyInstructions": {
       "amap": "在高德开放平台创建「Web 服务」类型的 Key。",
       "baidu-maps": "请输入百度地图服务端应用的 AK。",
       "tencent-location": "请输入已开通 WebService API 的腾讯位置服务 Key。"
-    }
+    },
+    "tenantToken": "使用租户访问令牌（TAT）"
   },
   "design": "设计与媒体",
   "keywords": {
@@ -113,7 +117,9 @@
     "buffer": "social twitter x linkedin schedule 社媒 社交媒体 定时发布 排期 草稿",
     "amap": "Amap 高德地图",
     "baidu-maps": "Baidu Maps 百度地图",
-    "tencent-location": "Tencent Location Service 腾讯位置服务"
+    "tencent-location": "Tencent Location Service 腾讯位置服务",
+    "feishu": "feishu lark 飞书",
+    "volcengine-ark": "volcengine ark 火山 火山方舟"
   },
   "cloud": "云服务",
   "titles": {
@@ -141,7 +147,9 @@
     "buffer": "Buffer",
     "amap": "高德地图",
     "baidu-maps": "百度地图",
-    "tencent-location": "腾讯位置服务"
+    "tencent-location": "腾讯位置服务",
+    "feishu": "飞书",
+    "volcengine-ark": "火山方舟"
   },
   "research": "科研与网页搜索",
   "maps": "地图与出行"

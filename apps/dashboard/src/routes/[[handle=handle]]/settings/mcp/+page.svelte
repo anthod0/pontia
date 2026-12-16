@@ -129,6 +129,7 @@
       if (server) void mutate(() => authorize(server, target))
       return
     }
+    if (target.auth_mode === 'none') return void mutate(() => device.api.createMcpServer(target))
     void mutate(() => authorize(target, async () => {
       const { mcp_server } = await device.api.createMcpServer(target)
       void servers.refetch()

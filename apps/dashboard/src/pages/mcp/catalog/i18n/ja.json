@@ -53,7 +53,9 @@
     "buffer": "複数のSNSに予約投稿",
     "amap": "周辺のスポットを検索して経路を計画",
     "baidu-maps": "住所を検索して道順を確認",
-    "tencent-location": "場所を検索して移動距離を計算"
+    "tencent-location": "場所を検索して移動距離を計算",
+    "feishu": "Feishu のクラウドドキュメントを検索・編集",
+    "volcengine-ark": "Ark のドキュメント、API の例、モデル情報を検索"
   },
   "guided": {
     "title": "{name} に接続",
@@ -69,14 +71,16 @@
       "instructions": {
         "huggingface": "必要な権限だけを付与したトークンを作成",
         "supabase": "プロジェクトの API キーではなく個人アクセストークンを作成",
-        "brevo": "API キーの作成時に「Create MCP server API key」を有効にし、ページを閉じる前に MCP キーをコピーしてください。"
+        "brevo": "API キーの作成時に「Create MCP server API key」を有効にし、ページを閉じる前に MCP キーをコピーしてください。",
+        "feishu": "Feishu のユーザー（UAT）またはテナント（TAT）のアクセストークンを取得"
       }
     },
     "keyInstructions": {
       "amap": "Amap の管理画面で Web サービス用のキーを作成してください。",
       "baidu-maps": "百度地図のサーバー用アプリの AK を入力してください。",
       "tencent-location": "WebService API を有効にしたキーを入力してください。"
-    }
+    },
+    "tenantToken": "テナントアクセストークン（TAT）を使用"
   },
   "design": "デザイン・メディア",
   "keywords": {
@@ -113,7 +117,9 @@
     "buffer": "social twitter x linkedin schedule 社媒 SNS ソーシャルメディア 予約投稿 下書き",
     "amap": "Amap 高德地图",
     "baidu-maps": "Baidu Maps 百度地图",
-    "tencent-location": "Tencent Location Service 腾讯位置服务"
+    "tencent-location": "Tencent Location Service 腾讯位置服务",
+    "feishu": "feishu lark 飞书",
+    "volcengine-ark": "volcengine ark 火山 火山方舟"
   },
   "cloud": "クラウドサービス",
   "titles": {
@@ -141,7 +147,9 @@
     "buffer": "Buffer",
     "amap": "高徳地図（Amap）",
     "baidu-maps": "百度地図",
-    "tencent-location": "テンセント位置情報サービス"
+    "tencent-location": "テンセント位置情報サービス",
+    "feishu": "Feishu",
+    "volcengine-ark": "Volcengine Ark"
   },
   "research": "リサーチ・ウェブ",
   "maps": "地図・位置情報"

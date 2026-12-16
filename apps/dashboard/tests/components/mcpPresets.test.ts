@@ -102,7 +102,7 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   await fireEvent.click(button("Next"));
   expect(button("4")).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Buffer")).toBeTruthy();
-  expect(apps()).toHaveLength(9);
+  expect(apps()).toHaveLength(11);
   expect(button("Next")).toBeDisabled();
 });
 
@@ -271,4 +271,35 @@ test("does not mark a map endpoint without a query credential as installed", asy
   });
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "amap" } });
   expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
+});
+
+test.each(["UAT", "TAT"])("saves only the selected Feishu %s header", async (type) => {
+  const { saveSecret } = await grid();
+  await fireEvent.click(screen.getByRole("tab", { name: "Productivity & Docs" }));
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "lark" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  const field = await screen.findByLabelText("Access token");
+  if (type === "TAT") await fireEvent.click(screen.getByRole("checkbox"));
+  await fireEvent.input(field, { target: { value: " token " } });
+  await fireEvent.submit(field.closest("form")!);
+  expect(saveSecret.mock.calls[0][0]).toMatchObject({
+    auth_mode: "none",
+    url: "https://mcp.feishu.cn/mcp",
+  });
+  expect(saveSecret.mock.calls[0][0].headers).toEqual({
+    [`X-Lark-MCP-${type}`]: { kind: "secret", value: "token" },
+  });
+});
+
+test("connects to Ark documentation without credentials", async () => {
+  const { connect } = await grid();
+  await fireEvent.click(screen.getByRole("tab", { name: "Cloud Services" }));
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "火山" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(connect).toHaveBeenCalledWith(
+    expect.objectContaining({
+      auth_mode: "none",
+      url: "https://mcp.ark-doc-resources.cn/mcp/",
+    }),
+  );
 });

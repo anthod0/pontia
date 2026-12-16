@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox } from '$lib/components/ui/checkbox'
   import CallbackUrl from './CallbackUrl.svelte'
   import { base } from '$app/paths'
   import { t } from '$lib/i18n'
@@ -26,6 +27,7 @@
 
   let error = $state('')
   let clientId = $state('')
+  let tenant = $state(false)
   let secret = $state('')
   const ready = $derived(!busy && secret.trim() && (!('instructions' in preset.setup) || clientId.trim()))
   async function submit(event: SubmitEvent) {
@@ -39,7 +41,7 @@
     const setup = preset.setup
     error = await save('query' in setup
       ? { query_secrets: { [setup.query]: { kind: 'secret', value: secret.trim() } } }
-      : { headers: { [setup.header]: { kind: 'secret', value: setup.prefix + secret.trim() } } })
+      : { headers: { [tenant && setup.tenantHeader ? setup.tenantHeader : setup.header]: { kind: 'secret', value: setup.prefix + secret.trim() } } })
     if (!error) dismiss()
   }
 </script>
@@ -71,6 +73,12 @@
       {/if}
       <div class="grid gap-2">
         {#if keyInstructions[preset.name]}<p class="text-sm">{keyInstructions[preset.name]}</p>{/if}
+        {#if 'tenantHeader' in preset.setup}
+          <label class="flex items-center gap-2 text-sm">
+            <Checkbox bind:checked={tenant} disabled={busy} />
+            {copy.tenantToken}
+          </label>
+        {/if}
         <label for="mcp-key" class="text-sm font-medium">{'instructions' in preset.setup ? copy.clientSecret : fields.label}</label>
         <Input id="mcp-key" type="password" autocomplete="off" required disabled={busy} bind:value={secret} />
         <p class="text-xs text-muted-foreground">{fields.privacy}</p>

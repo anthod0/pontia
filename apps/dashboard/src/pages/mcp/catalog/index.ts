@@ -12,10 +12,11 @@ export const categories = [
 ] as const;
 
 export type SetupStrategy =
+  | { kind: "none" }
   | { kind: "oauth_auto" }
   | { kind: "oauth_device"; clientId: string }
   | { kind: "guided_secret"; keyUrl: string; instructions: "canva" }
-  | { kind: "guided_secret"; keyUrl: string; header: string; prefix: string }
+  | { kind: "guided_secret"; keyUrl: string; header: string; tenantHeader?: string; prefix: string }
   | { kind: "guided_secret"; keyUrl: string; query: string };
 
 type Preset = {
@@ -432,6 +433,31 @@ const presets = [
     url: "https://mcp.buffer.com/mcp",
   },
   {
+    name: "feishu",
+    region: "cn",
+    title: "Feishu",
+    category: "productivity",
+    icon: "color",
+    url: "https://mcp.feishu.cn/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl:
+        "https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server?lang=zh-CN",
+      header: "X-Lark-MCP-UAT",
+      tenantHeader: "X-Lark-MCP-TAT",
+      prefix: "",
+    },
+  },
+  {
+    name: "volcengine-ark",
+    region: "cn",
+    title: "Volcengine Ark",
+    category: "cloud",
+    icon: "color",
+    url: "https://mcp.ark-doc-resources.cn/mcp/",
+    setup: { kind: "none" },
+  },
+  {
     name: "amap",
     region: "cn",
     title: "Amap",
@@ -520,7 +546,9 @@ export function devicePreset(server: McpServerInput | McpServerView) {
 }
 
 function authMode(setup: SetupStrategy) {
-  return setup.kind === "guided_secret" && !("instructions" in setup) ? "none" : "oauth";
+  return setup.kind === "none" || (setup.kind === "guided_secret" && !("instructions" in setup))
+    ? "none"
+    : "oauth";
 }
 
 export function indexServers(servers: McpServerView[]) {

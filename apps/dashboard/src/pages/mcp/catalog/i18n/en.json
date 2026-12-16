@@ -53,7 +53,9 @@
     "buffer": "Schedule posts across social networks",
     "amap": "Find nearby places and plan routes",
     "baidu-maps": "Look up addresses and get directions",
-    "tencent-location": "Search places and calculate travel distances"
+    "tencent-location": "Search places and calculate travel distances",
+    "feishu": "Search and edit Feishu cloud documents",
+    "volcengine-ark": "Search Ark docs, API examples, and model details"
   },
   "guided": {
     "title": "Connect {name}",
@@ -69,14 +71,16 @@
       "instructions": {
         "huggingface": "Create a fine-grained token with only the permissions you need",
         "supabase": "Create a personal access token in your account settings",
-        "brevo": "When creating an API key, enable “Create MCP server API key” and copy the MCP key before closing the page."
+        "brevo": "When creating an API key, enable “Create MCP server API key” and copy the MCP key before closing the page.",
+        "feishu": "Get a Feishu user (UAT) or tenant (TAT) access token"
       }
     },
     "keyInstructions": {
       "amap": "Create a Web Service key in the Amap console.",
       "baidu-maps": "Enter the AK for a server application in Baidu Maps.",
       "tencent-location": "Enter a Tencent Location Service key with WebService API access."
-    }
+    },
+    "tenantToken": "Use a tenant access token (TAT)"
   },
   "design": "Design & Media",
   "keywords": {
@@ -113,7 +117,9 @@
     "buffer": "social twitter x linkedin schedule 社媒 media publishing queue drafts",
     "amap": "Amap 高德地图",
     "baidu-maps": "Baidu Maps 百度地图",
-    "tencent-location": "Tencent Location Service 腾讯位置服务"
+    "tencent-location": "Tencent Location Service 腾讯位置服务",
+    "feishu": "feishu lark 飞书",
+    "volcengine-ark": "volcengine ark 火山 火山方舟"
   },
   "cloud": "Cloud Services",
   "titles": {
@@ -141,7 +147,9 @@
     "buffer": "Buffer",
     "amap": "Amap",
     "baidu-maps": "Baidu Maps",
-    "tencent-location": "Tencent Location Service"
+    "tencent-location": "Tencent Location Service",
+    "feishu": "Feishu",
+    "volcengine-ark": "Volcengine Ark"
   },
   "research": "Research & Web",
   "maps": "Maps & Location"
