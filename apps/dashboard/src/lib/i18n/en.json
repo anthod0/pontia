@@ -257,6 +257,7 @@
   "bots.yesterday": "Yesterday",
   "bots.resolvedByYou": "Resolved by you",
   "bots.closedByBot": "Closed by {name}",
+  "bots.undoDone": "Undo completion",
   "bots.reopen": "Reopen",
   "bots.todoDone": "Done",
   "bots.noTodos": "No todos",

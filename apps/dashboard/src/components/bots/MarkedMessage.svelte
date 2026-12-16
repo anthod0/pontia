@@ -22,6 +22,8 @@
   import { MessageResponse } from '$lib/components/ai-elements/message'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { Button } from '$lib/components/ui/button'
+  import * as Tooltip from '$lib/components/ui/tooltip'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import { attachedPaths, attachedFile, splitAttachments } from '$lib/attachmentBlocks'
   import { messageText, parseUserInput, todoSummary, quoteText } from '$lib/botQuote'
@@ -61,12 +63,14 @@
   const summaryFiles = $derived(showUploads ? [] : files)
   const linkBase = $derived(fileLinkSession?.workspace ? fileLinkSession.workspace.replace(/\/+$/, '') + '/' : null)
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
-  const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? 'bots.reopen' : 'bots.cancelTodo'))
+  const todoCard = $derived(!overview && mark !== 'bookmark')
+  const status = $derived($t(mark === 'bookmark' ? 'bots.removeBookmark' : done ? (todoCard ? 'bots.undoDone' : 'bots.reopen') : 'bots.cancelTodo'))
   const locate = $derived($t('bots.locateInChat', {name: author, time: new Date(item.created_at).toLocaleString($currentLocale)}))
   const expandedButtonClass = 'aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground'
   const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13 touch-target:@max-[21rem]/actions:px-0.5 touch-target:@max-[21rem]/actions:gap-0.5 touch-target:@max-[21rem]/actions:text-xs'
   const primaryActionClass = actionClass + ' touch-target:@max-[32rem]/actions:min-w-11'
   const iconClass = 'size-3.5 touch-target:size-4'
+  const toolbarIcon = 'size-8 p-0 text-muted-foreground touch-target:size-11'
   const iconButtonClass = 'size-6 p-0 text-muted-foreground touch-target:size-11'
   const secondaryActions = $derived([
     { label: $t('bots.context'), icon: ChatsTeardropIcon, run: oncontext },
@@ -102,8 +106,19 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article bind:this={row} out:fade={{duration:180}} class="marked-row relative mt-0.5 rounded-item py-2.5 pr-2 pl-2.5 touch-target:pr-1.5 touch-target:pb-3 touch-target:pl-3"
-  class:expanded class:overview
+  class:expanded class:overview class:todo={todoCard}
   onclick={event => { if (!expanded && event.target instanceof Element && !event.target.closest('button,a,[data-reply-form]')) void toggle() }}>
+  {#if todoCard}
+    <Tooltip.Provider delayDuration={120}>
+      <Tooltip.Root>
+        <Tooltip.Trigger type="button" class="completion absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
+          aria-label={status} disabled={pending} onclick={change}>
+          <span class="size-5 rounded-full border-2 border-muted-foreground/90 transition" class:done={!!done}></span>
+        </Tooltip.Trigger>
+        <Tooltip.Content side="top" align="start" sideOffset={5} class="text-sm font-medium">{status}</Tooltip.Content>
+      </Tooltip.Root>
+    </Tooltip.Provider>
+  {/if}
   <div class="flex items-start">
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
       aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
@@ -114,11 +129,12 @@
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
         {#if mark === 'bookmark' && item.todo?.state === 'open'}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
         {:else if mark !== 'bookmark' && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
-        {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>{/if}
+        {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>
+        {:else if todoCard}<CaretDownIcon class="hint ml-auto size-4 shrink-0" aria-hidden="true"/>{/if}
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
-    {#if !expanded}
+    {#if !expanded && !todoCard}
       <Button variant="ghost" size="xs" class={iconButtonClass} aria-label={$t('bots.showMore')} title={$t('bots.showMore')}
         aria-controls={id} aria-expanded={false} onclick={toggle}>
         <CaretDownIcon class={iconClass}/>
@@ -158,46 +174,87 @@
       </div>
     {/if}
   </div>
-  <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
-    <div class="flex items-center gap-0.5" class:flex-wrap={expanded}>
-      {#if expanded}
-        <Button variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass]} aria-controls={id} aria-expanded={true} onclick={toggle}>
+  {#snippet replyButton()}
+    <Button id="{id}-reply"
+      aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined}
+      variant="ghost" size="xs" class={todoCard
+        ? 'min-w-0 flex-1 justify-start overflow-hidden border border-border bg-background px-2 text-muted-foreground h-8 touch-target:h-11'
+        : [primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']}
+      onclick={() => onreply(id + '-reply')}>
+      <ArrowBendUpLeftIcon class={iconClass}/><span class="truncate">{$t('bots.reply')}</span>
+    </Button>
+  {/snippet}
+  {#snippet moreActions()}
+    <Menu.Root>
+      <Menu.Trigger>
+        {#snippet child({props})}
+          <Button {...props} variant="ghost" size="xs" class={todoCard ? toolbarIcon : [iconButtonClass, '@min-[32rem]/actions:hidden']} aria-label={$t('bots.moreActions')}>
+            {#if todoCard}<DotsThreeIcon class="size-5" weight="bold"/>{:else}<DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>{/if}
+          </Button>
+        {/snippet}
+      </Menu.Trigger>
+      <Menu.Content align="end" class="w-max">
+        {#each secondaryActions as action}
+          <Menu.Item onSelect={action.run}><action.icon/>{action.label}</Menu.Item>
+        {/each}
+      </Menu.Content>
+    </Menu.Root>
+  {/snippet}
+  {#if todoCard}
+    {#if expanded}
+      <div class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-center gap-0.5 border-t bg-muted py-1.5">
+        {@render replyButton()}
+        <Button variant="ghost" size="xs" class={toolbarIcon} aria-label={locate} title={locate} onclick={onjump}>
+          <CrosshairSimpleIcon class="size-4"/>
+        </Button>
+        {@render moreActions()}
+        <span class="mx-1 h-4 w-px bg-border"></span>
+        <Button variant="ghost" size="xs" class="h-8 px-1 text-muted-foreground touch-target:h-11" aria-controls={id} aria-expanded={true} onclick={toggle}>
           <CaretUpIcon class={iconClass}/>{$t('bots.showLess')}
         </Button>
-      {/if}
-      <Button variant="ghost" size="xs" class={primaryActionClass} aria-label={locate} title={locate} onclick={onjump}>
-        <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
-      </Button>
-      {#each secondaryActions as action}
-        <Button variant="ghost" size="xs" class={[actionClass, 'hidden @min-[32rem]/actions:inline-flex']} onclick={action.run}>
-          <action.icon class={iconClass}/>{action.label}
+      </div>
+    {/if}
+  {:else}
+    <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
+      <div class="flex items-center gap-0.5" class:flex-wrap={expanded}>
+        {#if expanded}
+          <Button variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass]} aria-controls={id} aria-expanded={true} onclick={toggle}>
+            <CaretUpIcon class={iconClass}/>{$t('bots.showLess')}
+          </Button>
+        {/if}
+        <Button variant="ghost" size="xs" class={primaryActionClass} aria-label={locate} title={locate} onclick={onjump}>
+          <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
         </Button>
-      {/each}
-      <Button id="{id}-reply" aria-expanded={replyBox ? replyTriggerId === id + '-reply' : undefined} aria-controls={replyBox ? id + '-form' : undefined} variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass, 'touch-target:@min-[21rem]/actions:@max-[32rem]/actions:ml-1.5']} onclick={() => onreply(id + '-reply')}><ArrowBendUpLeftIcon class={iconClass}/>{$t('bots.reply')}</Button>
-      <Menu.Root>
-        <Menu.Trigger>
-          {#snippet child({props})}
-            <Button {...props} variant="ghost" size="xs" class={[iconButtonClass, '@min-[32rem]/actions:hidden']} aria-label={$t('bots.moreActions')}>
-              <DotsThreeVerticalIcon class="size-4 touch-target:size-[18px]"/>
-            </Button>
-          {/snippet}
-        </Menu.Trigger>
-        <Menu.Content align="end" class="w-max">
-          {#each secondaryActions as action}
-            <Menu.Item onSelect={action.run}><action.icon/>{action.label}</Menu.Item>
-          {/each}
-        </Menu.Content>
-      </Menu.Root>
-      <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={change}>
-        {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
-      </Button>
+        {#each secondaryActions as action}
+          <Button variant="ghost" size="xs" class={[actionClass, 'hidden @min-[32rem]/actions:inline-flex']} onclick={action.run}>
+            <action.icon class={iconClass}/>{action.label}
+          </Button>
+        {/each}
+        {@render replyButton()}
+        {@render moreActions()}
+        <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={change}>
+          {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
+        </Button>
+      </div>
     </div>
-  </div>
-  {#if replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form>{@render replyBox(item)}</div>{/if}
+  {/if}
+  {#if replyBox && replyTriggerId === id + '-reply'}<div id="{id}-form" data-reply-form hidden={todoCard && !expanded}>{@render replyBox(item)}</div>{/if}
 </article>
 
 <style>
   .marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); --open: color-mix(in srgb, var(--muted) 80%, transparent); }
+  .todo { padding-left: 44px; }
+  .todo.expanded { background: var(--muted); }
+  .todo .done { background: var(--primary); border-color: var(--primary); }
+  .todo :global(.completion:hover span), .todo :global(.completion:focus-visible span) {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 32%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+    transform: scale(1.1);
+  }
+  .todo :global(.completion:active span) { transform: scale(.95); }
+  .todo :global(.hint) { opacity: 0; }
+  .todo:is(:hover, :focus-within) :global(.hint) { opacity: 1; }
   .overview { --hover: color-mix(in srgb, var(--muted) 75%, transparent); --open: var(--muted); }
   .marked-row + :global(.marked-row)::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
   .expanded, .marked-row:active { background: var(--open); }

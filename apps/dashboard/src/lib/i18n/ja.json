@@ -257,6 +257,7 @@
   "bots.yesterday": "昨日",
   "bots.resolvedByYou": "あなたが解決",
   "bots.closedByBot": "{name} が終了",
+  "bots.undoDone": "完了を取り消す",
   "bots.reopen": "再開",
   "bots.todoDone": "完了",
   "bots.noTodos": "タスクはありません",

@@ -791,7 +791,7 @@ const todo = {
 const quotedTodo = (text: string) =>
   `<user_quote message_id="${reply.id}" speaker="Bot">${reply.content}</user_quote>\n${text}`;
 
-async function openTodos() {
+async function openTodos(expand = false) {
   vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
     open: [todo],
     recently_resolved: [],
@@ -799,6 +799,7 @@ async function openTodos() {
   render(BotChatPage, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Todo" }));
   const item = (await within(screen.getByRole("complementary")).findAllByRole("article"))[0];
+  if (expand) await fireEvent.click(within(item).getByRole("button", { name: /Renew/ }));
   return within(item);
 }
 
@@ -806,6 +807,8 @@ test("expands a todo from its summary and collapses it from the same header", as
   serve([todo]);
   const item = await openTodos();
   const summary = item.getByRole("button", { name: /Renew/, expanded: false });
+  const done = item.getByRole("button", { name: "Mark done" });
+  expect(item.getAllByRole("button")).toEqual([done, summary]);
   await fireEvent.click(summary);
   expect(item.queryByRole("button", { name: "Show more" })).toBeNull();
   const [collapse, footer] = item.getAllByRole("button", { name: "Show less", expanded: true });
@@ -818,25 +821,25 @@ test("expands a todo from its summary and collapses it from the same header", as
     collapse.compareDocumentPosition(item.getByText("certificate")) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  const done = item.getByRole("button", { name: "Mark done" });
-  expect(done.parentElement!.firstElementChild).toBe(footer);
-  expect(done.parentElement!.lastElementChild).toBe(done);
-  expect(done).toHaveClass("ml-auto");
-  await fireEvent.click(collapse);
+  expect(item.getByRole("button", { name: "Mark done" })).toBe(done);
+  await fireEvent.click(item.getByText("certificate"));
+  expect(footer).toBeVisible();
+  await fireEvent.click(footer);
   expect(summary).toHaveFocus();
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-  expect(item.getByRole("button", { name: "Show more" })).toHaveAttribute("aria-expanded", "false");
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+  expect(footer).not.toBeInTheDocument();
 });
 
-test("quotes a collapsed todo through the overflow menu", async () => {
+test("quotes an expanded todo through the overflow menu", async () => {
   serve([todo]);
-  const item = await openTodos();
-  const actions = item.getByRole("button", { name: "Mark done" }).parentElement!;
+  const item = await openTodos(true);
+  const actions = item.getByRole("button", { name: "Reply" }).parentElement!;
   expect(
     within(actions)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Show", "Context", "Copy", "Quote", "Reply", "", "Mark done"]);
+  ).toEqual(["Reply", "", "", "Show less"]);
   item.getByRole("button", { name: "More actions" }).focus();
   await userEvent.keyboard("{ArrowDown}");
   const menu = within(await screen.findByRole("menu", { hidden: true }));
@@ -862,8 +865,7 @@ test("dates a todo and its closing time in the todo panel", async () => {
   const [open] = await panel.findAllByRole("article");
   expect(open.querySelector("time")).toHaveAttribute("datetime", todo.created_at);
   await fireEvent.click(panel.getByRole("button", { name: "Resolved 1" }));
-  const reopen = panel.getByRole("button", { name: "Reopen" });
-  expect(reopen).toHaveTextContent("Reopen");
+  const reopen = panel.getByRole("button", { name: "Undo completion" });
   const done = reopen.closest("article")!;
   expect(done.querySelector("time:last-child")).toHaveAttribute("datetime", at);
   expect(panel.getByRole("heading", { name: /Nov 21/ })).toBeVisible();
@@ -880,7 +882,7 @@ test("ignoring a todo resolves it like marking it done", async () => {
   });
   const item = await openTodos();
   const markDone = item.getByRole("button", { name: "Mark done" });
-  expect(markDone).toHaveTextContent("Mark done");
+  expect(markDone.querySelector("svg")).toBeNull();
   await fireEvent.click(markDone);
   await waitFor(() => expect(change).toHaveBeenCalledWith(bot.bot_id, todo.id, false));
   await waitFor(() =>
@@ -912,8 +914,11 @@ test("ignores an open todo from its message menu", async () => {
 test("opens an outstanding todo from the feed and quotes it into the composer", async () => {
   serve([todo]);
   const send = sent();
-  const item = await openTodos();
-  await fireEvent.click(item.getByRole("button", { name: "Quote" }));
+  const item = await openTodos(true);
+  item.getByRole("button", { name: "More actions" }).focus();
+  await userEvent.keyboard("{ArrowDown}");
+  const menu = within(await screen.findByRole("menu", { hidden: true }));
+  await fireEvent.click(menu.getByText("Quote"));
   const textbox = screen.getByRole("textbox");
   await waitFor(() => expect(textbox).toHaveFocus());
   await typeReply("Approved");
@@ -924,7 +929,7 @@ test("opens an outstanding todo from the feed and quotes it into the composer", 
 test("replies to a todo from its own box with the same request as quoting it, leaving the composer alone", async () => {
   serve([todo, message(2, "bot_reply", "Other answer")]);
   const send = sent();
-  const item = await openTodos();
+  const item = await openTodos(true);
   await quoteFromMenu(screen.getByText("Other answer"));
   const composer = () =>
     within(screen.getByRole("region", { name: bot.name })).getByRole("textbox");
@@ -949,7 +954,7 @@ test("keeps a replied-to todo open until it is explicitly marked done", async ()
     todo: { state: "done", by: "user", at: todo.created_at },
   };
   const change = vi.spyOn(testDevice.api, "setBotTodo").mockResolvedValue(done);
-  const item = await openTodos();
+  const item = await openTodos(true);
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   await userEvent.type(item.getByRole("textbox"), "Approved{Enter}");
   await waitFor(() => expect(send).toHaveBeenCalledWith(bot.bot_id, quotedTodo("Approved")));
@@ -977,7 +982,7 @@ test("keeps the reply text after a failed send, retries it from the toast, and c
       ...message(99, "user_input", quotedTodo("Approved")),
       status: "failed",
     });
-  const item = await openTodos();
+  const item = await openTodos(true);
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   const box = item.getByRole("textbox", { name: "Message" });
   await userEvent.type(box, "Approved");
@@ -1013,7 +1018,7 @@ test("Enter reviews a typed secret in a desktop todo reply before sending", asyn
   serve([todo]);
   vi.spyOn(testDevice.api, "listSecrets").mockResolvedValue({ secrets: [], next_cursor: null });
   const send = sent();
-  const item = await openTodos();
+  const item = await openTodos(true);
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   const input = item.getByRole("textbox", { name: "Message" });
   const key = "sk-0123456789abcdefghijkl";
@@ -1029,7 +1034,7 @@ test("Enter reviews a typed secret in a desktop todo reply before sending", asyn
 test("cancels a todo reply without sending it", async () => {
   serve([todo]);
   const send = sent();
-  const item = await openTodos();
+  const item = await openTodos(true);
   const button = item.getByRole("button", { name: "Reply" });
   await fireEvent.click(button);
   expect(button).toHaveAttribute("aria-expanded", "true");
@@ -1108,7 +1113,7 @@ test("a block in the middle of a reply shows its card between two bubbles of one
 
 test("a todo reply recalls the Bot composer draft and respects textarea line boundaries", async () => {
   serve([todo]);
-  const item = await openTodos();
+  const item = await openTodos(true);
   await typeReply("Bot draft");
   await fireEvent.click(item.getByRole("button", { name: "Reply" }));
   const box = item.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;

@@ -188,7 +188,10 @@ test("quoting a todo returns to the current Bot draft and sends both together", 
   await fireEvent.click(screen.getByRole("button", { name: "Todo · 1" }));
   const sheet = within(await screen.findByRole("dialog"));
   await fireEvent.click(await sheet.findByText("Review this"));
-  await fireEvent.click(sheet.getByRole("button", { name: "Quote" }));
+  sheet.getByRole("button", { name: "More actions" }).focus();
+  await userEvent.keyboard("{ArrowDown}");
+  const menu = within(await screen.findByRole("menu", { hidden: true }));
+  await fireEvent.click(menu.getByText("Quote"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.getByRole("button", { name: /^Remove quote/ })).toBeVisible();
   expect(input).toHaveTextContent("Looks good");
