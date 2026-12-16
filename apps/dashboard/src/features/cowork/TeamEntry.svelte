@@ -5,19 +5,17 @@
   import { useCowork } from './context'
 
   const { summary } = useCowork()
-  const sidebar = Sidebar.useSidebar()
 </script>
 
-<Sidebar.MenuItem class="ml-auto group-data-[collapsible=icon]:ml-0">
+<Sidebar.MenuItem>
   <Sidebar.MenuButton
-    class="size-8"
+    class="h-9 text-13"
     tooltipContent="Team"
-    tooltipContentProps={{ hidden: false, side: sidebar.open ? 'top' : 'right' }}
     isActive={page.url.pathname.split('/')[1] === 'teams'}
   >
     {#snippet child({ props })}
       <a {...props} href={summary.teams[0] ? '/teams/' + summary.teams[0].slug : '/teams'} aria-label="Team">
-        <UsersThreeIcon />
+        <UsersThreeIcon /><span>Team</span>
       </a>
     {/snippet}
   </Sidebar.MenuButton>

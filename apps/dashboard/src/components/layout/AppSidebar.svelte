@@ -131,9 +131,9 @@
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu class="flex-row gap-1 empty:hidden group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-0.5">
       {#if showSchedule}<ScheduleEntry {deviceName} handle={scheduleHandle} />{/if}
-      {@render teamEntry?.()}
     </Sidebar.Menu>
     <Sidebar.Menu>
+      {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
           class="h-9 text-13"
