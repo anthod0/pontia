@@ -100,23 +100,15 @@ pub(super) async fn load(
     }
     load.meta = (!meta.is_empty()).then_some(meta);
     let bounds = AgentBounds::of(&agent, definition);
-    let mut replay = read(
-        &launch,
-        cwd,
-        &bounds,
-        load,
-        store
-            .session_mcp_servers_for_agent(&source.session_id, Some(&agent))
-            .await,
-    )
-    .await
-    .map_err(|error| match error {
-        Error::Conflict { .. } => error,
-        error => Error::Conflict {
-            code: "timeline_history_load_failed",
-            message: format!("ACP session/load failed: {error}"),
-        },
-    })?;
+    let mut replay = read(&launch, cwd, &bounds, load)
+        .await
+        .map_err(|error| match error {
+            Error::Conflict { .. } => error,
+            error => Error::Conflict {
+                code: "timeline_history_load_failed",
+                message: format!("ACP session/load failed: {error}"),
+            },
+        })?;
     replay.finish(prefix.as_deref());
     Ok(replay)
 }
@@ -125,8 +117,7 @@ async fn read(
     launch: &crate::AcpLaunch,
     cwd: &Path,
     bounds: &AgentBounds,
-    mut load: LoadSessionRequest,
-    servers: Vec<pontia_agent_control::mcp::ResolvedMcpServer>,
+    load: LoadSessionRequest,
 ) -> Result<Replay> {
     let collecting: Mutex<Option<Result<Replay>>> = Mutex::new(None);
     let native = load.session_id.clone();
@@ -176,20 +167,11 @@ async fn read(
                 if init.protocol_version != ProtocolVersion::V1 {
                     return Ok(Err(unavailable()));
                 }
-                let negotiated = match Negotiated::from_initialize(&init, bounds) {
-                    Ok(value) => value,
-                    Err(error) => return Ok(Err(error)),
-                };
-                load.mcp_servers = negotiated.mcp_servers(servers);
-                let has_mcp = !load.mcp_servers.is_empty();
+                if let Err(error) = Negotiated::from_initialize(&init, bounds) {
+                    return Ok(Err(error));
+                }
                 *collecting.lock().unwrap() = Some(Ok(Replay::default()));
-                cx.send_request(load).block_task().await.map_err(|error| {
-                    if has_mcp {
-                        agent_client_protocol::Error::internal_error()
-                    } else {
-                        error
-                    }
-                })?;
+                cx.send_request(load).block_task().await?;
                 *completed.lock().unwrap() = collecting.lock().unwrap().take();
                 let close = cx
                     .send_request(CloseSessionRequest::new(native.clone()))

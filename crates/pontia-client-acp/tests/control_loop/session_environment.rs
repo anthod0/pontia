@@ -63,6 +63,45 @@ async fn mcp_negotiates_remote_transports_again_on_resume() {
     h.stop().await;
 }
 
+#[tokio::test]
+async fn exited_history_replays_without_mcp_servers() {
+    let h = Harness::new(&[("ACP_MCP", "1")]).await;
+    h.app
+        .mcp_servers()
+        .save(
+            None,
+            serde_json::from_value(json!({
+                "name":"Local","transport":"stdio","command":"tool"
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let session = h.create("first").await.unwrap();
+    read_environment(&h, &session).await;
+    h.app
+        .session_commands()
+        .terminate_session(&session)
+        .await
+        .unwrap();
+    h.evict_history_cache(&session).await;
+    let before = h.wire();
+    let new = before
+        .iter()
+        .find(|f| f["method"] == "session/new")
+        .unwrap();
+    assert_eq!(new["params"]["mcpServers"][0]["name"], "Local");
+
+    assert_eq!(h.history(&session).await.unwrap().items.len(), 2);
+    let frames = h.wire();
+    let replay = frames[before.len()..]
+        .iter()
+        .find(|f| f["method"] == "session/load")
+        .unwrap();
+    assert_eq!(replay["params"]["mcpServers"], json!([]));
+    h.stop().await;
+}
+
 async fn read_environment(h: &Harness, session: &str) {
     let turn = h
         .app
