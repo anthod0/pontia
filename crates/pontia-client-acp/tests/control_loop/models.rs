@@ -769,10 +769,17 @@ async fn effective_model_must_be_verified_even_when_requested_model_is_allowed()
     h.stop().await;
 }
 
+const VALID: &str = "2999-01-01T00:00:00Z";
 const EXPIRED: &str = "2000-01-01T00:00:00Z";
 
-async fn refresh_harness(agent: &str, expiry: &str, refresh: &str, succeed: bool) -> Harness {
-    let mut flags = vec![("ACP_MODELS", "flat"), ("GROK_HOME", ".")];
+async fn refresh_harness(
+    agent: &str,
+    expiry: &str,
+    refresh: &str,
+    succeed: bool,
+    models: &str,
+) -> Harness {
+    let mut flags = vec![("ACP_MODELS", models), ("GROK_HOME", ".")];
     if agent == "grok" {
         flags.push(("ACP_COMPACT", "1"));
     }
@@ -795,20 +802,22 @@ async fn refresh_harness(agent: &str, expiry: &str, refresh: &str, succeed: bool
 
 #[tokio::test]
 async fn grok_refresh_retries_with_a_fresh_probe_before_starting_the_session() {
-    let h = refresh_harness("grok", EXPIRED, "refresh", true).await;
-    let started = std::time::Instant::now();
-    create_agent_with_model(&h, "grok", "deep").await.unwrap();
-    assert!(started.elapsed() >= Duration::from_millis(500));
-    assert_eq!(h.requests("initialize"), 3);
-    assert_eq!(h.requests("session/new"), 3);
-    assert_eq!(h.requests("session/close"), 2);
-    assert_eq!(h.requests("session/prompt"), 0);
-    h.stop().await;
+    for expiry in [EXPIRED, VALID] {
+        let h = refresh_harness("grok", expiry, "refresh", true, "flat").await;
+        let started = std::time::Instant::now();
+        create_agent_with_model(&h, "grok", "deep").await.unwrap();
+        assert!(started.elapsed() >= Duration::from_millis(500));
+        assert_eq!(h.requests("initialize"), 3);
+        assert_eq!(h.requests("session/new"), 3);
+        assert_eq!(h.requests("session/close"), 2);
+        assert_eq!(h.requests("session/prompt"), 0);
+        h.stop().await;
+    }
 }
 
 #[tokio::test]
 async fn grok_refresh_exhausts_two_retries_and_names_the_missing_model() {
-    let h = refresh_harness("grok", EXPIRED, "refresh", false).await;
+    let h = refresh_harness("grok", EXPIRED, "refresh", false, "flat").await;
     let started = std::time::Instant::now();
     let error = create_agent_with_model(&h, "grok", "missing")
         .await
@@ -830,13 +839,14 @@ async fn grok_refresh_exhausts_two_retries_and_names_the_missing_model() {
 
 #[tokio::test]
 async fn missing_model_without_refresh_failure_never_retries() {
-    for (agent, expiry, refresh) in [
-        ("grok", "2999-01-01T00:00:00Z", "refresh"),
-        ("grok", EXPIRED, ""),
-        ("grok", "", ""),
-        ("first", EXPIRED, "refresh"),
+    for (agent, expiry, refresh, models) in [
+        ("grok", VALID, "refresh", "flat"),
+        ("grok", EXPIRED, "", "offline"),
+        ("grok", "", "", "offline"),
+        ("first", EXPIRED, "refresh", "offline"),
+        ("first", VALID, "refresh", "offline"),
     ] {
-        let h = refresh_harness(agent, expiry, refresh, false).await;
+        let h = refresh_harness(agent, expiry, refresh, false, models).await;
         let error = create_agent_with_model(&h, agent, "missing")
             .await
             .unwrap_err()
@@ -854,7 +864,7 @@ async fn missing_model_without_refresh_failure_never_retries() {
 
 #[tokio::test]
 async fn refreshed_token_with_a_missing_model_preserves_the_model_error() {
-    let h = refresh_harness("grok", EXPIRED, "refresh", true).await;
+    let h = refresh_harness("grok", EXPIRED, "refresh", true, "flat").await;
     h.release("refresh-attempted");
     let error = create_agent_with_model(&h, "grok", "missing")
         .await
@@ -872,10 +882,30 @@ async fn refreshed_token_with_a_missing_model_preserves_the_model_error() {
 
 #[tokio::test]
 async fn expired_token_with_an_available_model_proceeds_without_retry() {
-    let h = refresh_harness("grok", EXPIRED, "refresh", false).await;
+    let h = refresh_harness("grok", EXPIRED, "refresh", false, "flat").await;
     create_agent_with_model(&h, "grok", "deep").await.unwrap();
     assert_eq!(h.requests("initialize"), 2);
     assert_eq!(h.requests("session/close"), 1);
     assert_eq!(h.requests("session/prompt"), 0);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn valid_token_with_offline_catalog_exhausts_retries_without_login_advice() {
+    let h = refresh_harness("grok", VALID, "", false, "offline").await;
+    let error = create_agent_with_model(&h, "grok", "grok-4.7")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("Grok model catalog refresh timed out")
+            && error.contains("grok-4.7")
+            && !error.contains("grok login"),
+        "{error}"
+    );
+    assert_eq!(h.requests("initialize"), 3);
+    assert_eq!(h.requests("session/close"), 3);
+    assert_eq!(h.requests("session/prompt"), 0);
+    assert_probe_exited(&h);
     h.stop().await;
 }

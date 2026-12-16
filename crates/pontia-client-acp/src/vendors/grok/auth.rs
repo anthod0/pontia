@@ -52,7 +52,7 @@ pub(crate) fn status(vars: &HashMap<String, String>) -> ClientAuthStatus {
                     .map(str::to_owned)
             };
             let expires_at = text("expires_at");
-            let expired = is_expired(&entry);
+            let expired = is_expired(&entry).unwrap_or(false);
             status.state = if expired && text("refresh_token").is_none() {
                 AuthState::Expired
             } else {
@@ -99,16 +99,29 @@ fn credential(home: &Path) -> std::io::Result<Option<Value>> {
         .find(has_credential))
 }
 
-fn is_expired(entry: &Value) -> bool {
+fn is_expired(entry: &Value) -> Option<bool> {
     entry["expires_at"]
         .as_str()
         .and_then(|value| OffsetDateTime::parse(value, &Rfc3339).ok())
-        .is_some_and(|expiry| expiry <= OffsetDateTime::now_utc())
+        .map(|expiry| expiry <= OffsetDateTime::now_utc())
 }
 
-pub(super) fn needs_refresh(home: &Path) -> bool {
-    matches!(credential(home), Ok(Some(entry)) if is_expired(&entry)
-        && ["key", "refresh_token"].iter().all(|field| present(&entry, field)))
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum AccessToken {
+    Valid,
+    ExpiredRefreshable,
+}
+
+pub(super) fn access_token(home: &Path) -> Option<AccessToken> {
+    let entry = credential(home).ok()??;
+    if !present(&entry, "key") {
+        return None;
+    }
+    match is_expired(&entry)? {
+        false => Some(AccessToken::Valid),
+        true if present(&entry, "refresh_token") => Some(AccessToken::ExpiredRefreshable),
+        true => None,
+    }
 }
 
 fn present(entry: &Value, field: &str) -> bool {

@@ -53,6 +53,8 @@ def model_config():
         {"value": "fast", "name": "Fast", "description": "Fast model"},
         {"value": "deep", "name": "Deep"},
     ]
+    if os.environ.get("ACP_MODELS") == "offline":
+        values = [{"value": model, "name": model} for model in ("grok-4.6", "grok-4.5")]
     if os.environ.get("ACP_REFRESH_ON_RETRY"):
         marker = root / "refresh-attempted"
         if marker.exists():
@@ -60,16 +62,17 @@ def model_config():
             auth.write_text(json.dumps({"xai": {"key": "new", "expires_at": "2999-01-01T00:00:00Z", "refresh_token": "refresh"}}))
         else:
             marker.touch()
-            values.pop()
+            values = [{"value": "grok-4.6", "name": "grok-4.6"}]
     if os.environ.get("ACP_PROBE_FAILURES"):
         values[1:1] = [{"value": value, "name": value} for value in ("stalled", "rejected", "ignored")]
+    default_model = values[0]["value"]
     if os.environ.get("ACP_MODELS") == "grouped":
         values = [{"group": "provider", "name": "Provider", "options": values}]
     options = [
         {"id": "behavior", "name": "Mode", "category": "mode", "type": "select",
          "currentValue": "ask", "options": [{"value": "ask", "name": "Ask"}]},
         {"id": "llm-selector", "name": "Model", "category": "model", "type": "select",
-         "currentValue": current.read_text() if current.exists() else "fast", "options": values},
+         "currentValue": current.read_text() if current.exists() else default_model, "options": values},
     ]
     if os.environ.get("ACP_EFFORT"):
         model = options[1]["currentValue"]

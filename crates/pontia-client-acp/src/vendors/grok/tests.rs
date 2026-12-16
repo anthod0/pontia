@@ -174,33 +174,34 @@ fn installed_command_checks_every_write_against_its_own_root() {
 }
 
 #[test]
-fn refresh_requires_an_expired_access_key_and_refresh_token_on_the_same_entry() {
+fn access_token_requires_a_key_and_an_expiry_on_the_same_entry() {
+    use auth::AccessToken;
     let home = tempfile::tempdir().unwrap();
     let file = home.path().join("auth.json");
     let expired = "2000-01-01T00:00:00Z";
     for (entries, expected) in [
         (
             json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":expired}}),
-            true,
+            Some(AccessToken::ExpiredRefreshable),
         ),
         (
             json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":"invalid"}}),
-            false,
+            None,
         ),
         (
             json!({"xai":{"refresh_token":"refresh","expires_at":expired}}),
-            false,
+            None,
         ),
         (
             json!({"a":{"key":"access","expires_at":expired},"b":{"refresh_token":"refresh"}}),
-            false,
+            None,
         ),
         (
             json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":"2999-01-01T00:00:00Z"}}),
-            false,
+            Some(AccessToken::Valid),
         ),
     ] {
         fs::write(&file, entries.to_string()).unwrap();
-        assert_eq!(auth::needs_refresh(home.path()), expected);
+        assert_eq!(auth::access_token(home.path()), expected);
     }
 }

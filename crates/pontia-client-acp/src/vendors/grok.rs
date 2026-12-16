@@ -42,11 +42,8 @@ pub(crate) async fn preflight(launch: &AcpLaunch, cwd: &Path, model: &str) -> Re
         return Ok(());
     };
     let home = cwd.join(home);
-    if !auth::needs_refresh(&home) {
-        return Ok(());
-    }
     let mut delays = [500, 1000].into_iter();
-    loop {
+    while auth::access_token(&home).is_some() {
         let mut command = tokio::process::Command::new(&launch.command);
         command
             .args(&launch.args)
@@ -56,19 +53,28 @@ pub(crate) async fn preflight(launch: &AcpLaunch, cwd: &Path, model: &str) -> Re
         if catalog.models.is_empty() || catalog.models.iter().any(|entry| entry.id == model) {
             return Ok(());
         }
-        if !auth::needs_refresh(&home) {
-            return Err(Error::Domain(format!("ACP model is unavailable: {model}")));
-        }
+        let failure = match auth::access_token(&home) {
+            Some(auth::AccessToken::ExpiredRefreshable) => {
+                "Grok token refresh failed after 3 attempts. Check your connection and run `grok login` to sign in again."
+            }
+            Some(auth::AccessToken::Valid)
+                if catalog
+                    .models
+                    .iter()
+                    .all(|entry| matches!(entry.id.as_str(), "grok-4.6" | "grok-4.5")) =>
+            {
+                "Grok model catalog refresh timed out or remained incomplete after 3 attempts."
+            }
+            _ => return Err(Error::Domain(format!("ACP model is unavailable: {model}"))),
+        };
         let Some(delay) = delays.next() else {
             return Err(Error::Unavailable(format!(
-                "Grok token refresh failed after 3 attempts. Model {model} is unavailable. Check your connection and run `grok login` to sign in again."
+                "{failure} Model {model} is unavailable."
             )));
         };
         tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-        if !auth::needs_refresh(&home) {
-            return Ok(());
-        }
     }
+    Ok(())
 }
 
 fn definition() -> AcpAgentDefinition {
