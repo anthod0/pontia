@@ -79,12 +79,14 @@ impl McpServer {
                 expires_at: r.access_token_expires_at,
                 authorized_at: r.authorized_at,
                 has_refresh_token: r.refresh_token_secret_id.is_some(),
-                granted_scope: r.granted_scope,
                 client_mode: if r.manual_client_id.is_some() {
                     "manual"
+                } else if r.is_cimd() {
+                    "cimd"
                 } else {
                     "dcr"
                 },
+                granted_scope: r.granted_scope,
                 manual_client_id: r.manual_client_id,
                 manual_client_secret_is_set: r.manual_client_secret_id.is_some(),
                 scopes: r.scopes,
@@ -121,6 +123,10 @@ pub(super) struct Record {
     pub(super) updated_at: String,
 }
 impl Record {
+    pub(super) fn is_cimd(&self) -> bool {
+        self.dcr_client_id.as_deref() == Some(discovery::CIMD_ID)
+    }
+
     pub(super) async fn save(&self, conn: &mut SqliteConnection, id: &str) -> Result<()> {
         sqlx::query(
             "INSERT OR REPLACE INTO mcp_server_oauth (

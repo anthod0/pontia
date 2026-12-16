@@ -42,7 +42,15 @@ impl From<Error> for Failure {
 }
 
 impl McpService {
-    fn post(
+    async fn oauth_secret(&self, key: &str) -> Result<String> {
+        let dir = self.dir.clone();
+        let key = key.to_owned();
+        tokio::task::spawn_blocking(move || vault::secret(&dir, &key))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    async fn post(
         &self,
         r: &Record,
         uri: &str,
@@ -60,7 +68,7 @@ impl McpService {
                     .as_ref()
                     .or(r.dcr_client_secret_id.as_ref())
                     .ok_or_else(|| error("Missing OAuth client secret"))?;
-                secret = vault::secret(&self.dir, id)?;
+                secret = self.oauth_secret(id).await?;
                 if method == "client_secret_basic" {
                     return Ok(request
                         .basic_auth(encode(client), Some(encode(&secret)))
@@ -85,7 +93,8 @@ impl McpService {
             fields.push(("resource", r.resource()?));
         }
         let response = self
-            .post(r, r.token_endpoint.as_deref().unwrap_or_default(), &fields)?
+            .post(r, r.token_endpoint.as_deref().unwrap_or_default(), &fields)
+            .await?
             .header("Accept", "application/json")
             .send()
             .await
@@ -112,7 +121,7 @@ impl McpService {
         let Some(key) = &r.refresh_token_secret_id else {
             return Ok(());
         };
-        let token = vault::secret(&self.dir, key)?;
+        let token = self.oauth_secret(key).await?;
         let mut c = SecretChanges::new(&self.dir);
         match self
             .request_token(
@@ -146,9 +155,10 @@ impl McpService {
                 (&r.access_token_secret_id, "access_token"),
             ] {
                 if let Some(key) = key
-                    && let Ok(token) = vault::secret(&self.dir, key)
-                    && let Ok(request) =
-                        self.post(&r, uri, &[("token", &token), ("token_type_hint", hint)])
+                    && let Ok(token) = self.oauth_secret(key).await
+                    && let Ok(request) = self
+                        .post(&r, uri, &[("token", &token), ("token_type_hint", hint)])
+                        .await
                 {
                     let _ = request.send().await;
                 }

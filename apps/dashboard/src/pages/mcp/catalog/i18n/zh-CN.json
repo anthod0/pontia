@@ -6,6 +6,7 @@
   "search": "搜索应用",
   "empty": "没有匹配的应用",
   "descriptions": {
+    "vercel": "管理项目和部署",
     "cloudflare": "管理云资源",
     "notion": "搜索和编辑页面",
     "github": "浏览代码、议题和拉取请求",

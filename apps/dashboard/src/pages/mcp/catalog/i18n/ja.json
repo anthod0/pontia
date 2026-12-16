@@ -6,6 +6,7 @@
   "search": "アプリを検索",
   "empty": "該当するアプリがありません",
   "descriptions": {
+    "vercel": "プロジェクトとデプロイを管理",
     "cloudflare": "クラウドリソースを管理",
     "notion": "ページを検索・編集",
     "github": "コード、Issue、プルリクエストを閲覧",

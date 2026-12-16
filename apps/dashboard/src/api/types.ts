@@ -1243,7 +1243,7 @@ export type McpOAuthView = {
   authorized_at: number | null;
   has_refresh_token: boolean;
   granted_scope: string | null;
-  client_mode: "manual" | "dcr";
+  client_mode: "manual" | "cimd" | "dcr";
   manual_client_id: string | null;
   manual_client_secret_is_set: boolean;
   scopes: string[];

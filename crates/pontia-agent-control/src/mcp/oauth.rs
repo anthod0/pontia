@@ -119,15 +119,18 @@ impl McpService {
         redirect(&redirect_uri)?;
         let _guard = self.oauth.lock(id).await;
         let mut r = self.record(id).await?;
-        let target = self
-            .get(id)
-            .await?
-            .url
-            .ok_or_else(|| error("Missing MCP URL"))?;
+        let server = self.get(id).await?;
+        let target = server.url.ok_or_else(|| error("Missing MCP URL"))?;
         let mut changes = SecretChanges::new(&self.dir);
         let (scope, client_changed) = self
             .oauth
-            .discover(&mut r, &target, &redirect_uri, &mut changes)
+            .discover(
+                &mut r,
+                &target,
+                server.preset_id.as_deref(),
+                &redirect_uri,
+                &mut changes,
+            )
             .await?;
         let mut url = endpoint(r.authorization_endpoint.as_deref().unwrap_or_default())?;
         if url.query_pairs().any(|(key, _)| {

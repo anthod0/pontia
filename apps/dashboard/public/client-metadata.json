@@ -1,0 +1,14 @@
+{
+  "client_id": "https://app.pontia.dev/client-metadata.json",
+  "client_name": "Pontia",
+  "client_uri": "https://pontia.dev",
+  "redirect_uris": [
+    "https://app.pontia.dev/settings/mcp/oauth/callback",
+    "http://127.0.0.1/dashboard/settings/mcp/oauth/callback",
+    "http://[::1]/dashboard/settings/mcp/oauth/callback",
+    "http://localhost/dashboard/settings/mcp/oauth/callback"
+  ],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}

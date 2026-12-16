@@ -17,9 +17,12 @@ pub(super) fn endpoint(raw: &str) -> Result<Url> {
     Ok(url)
 }
 
+pub(super) const CIMD_ID: &str = "https://app.pontia.dev/client-metadata.json";
+const PUBLIC_REDIRECT: &str = "https://app.pontia.dev/settings/mcp/oauth/callback";
+
 pub(super) fn redirect(raw: &str) -> Result<()> {
-    let configured = std::env::var("PONTIA_MCP_OAUTH_REDIRECT_URI")
-        .unwrap_or_else(|_| "https://app.pontia.dev/settings/mcp/oauth/callback".into());
+    let configured =
+        std::env::var("PONTIA_MCP_OAUTH_REDIRECT_URI").unwrap_or_else(|_| PUBLIC_REDIRECT.into());
     let url = endpoint(raw)?;
     if (url.scheme() == "https" && configured == raw)
         || (url.scheme() == "http"
@@ -61,6 +64,8 @@ struct Metadata {
     authorization_endpoint: String,
     token_endpoint: String,
     registration_endpoint: Option<String>,
+    #[serde(default)]
+    client_id_metadata_document_supported: bool,
     revocation_endpoint: Option<String>,
     code_challenge_methods_supported: Vec<String>,
     token_endpoint_auth_methods_supported: Option<Vec<String>>,
@@ -120,6 +125,7 @@ impl Engine {
         &self,
         r: &mut Record,
         url: &str,
+        preset: Option<&str>,
         redirect: &str,
         c: &mut SecretChanges,
     ) -> Result<(String, bool)> {
@@ -204,7 +210,18 @@ impl Engine {
         if changed && r.manual_client_secret_id.is_some() {
             return Err(error("OAuth issuer changed. Reconfigure the manual client"));
         }
+        // redirect() already restricts HTTP to the loopback callbacks in the document.
+        let prefer_dcr = preset == Some("airtable");
+        let cimd = r.manual_client_id.is_none()
+            && !prefer_dcr
+            && meta.client_id_metadata_document_supported
+            && (redirect == PUBLIC_REDIRECT || redirect.starts_with("http://"))
+            && meta
+                .token_endpoint_auth_methods_supported
+                .as_ref()
+                .is_none_or(|methods| methods.iter().any(|m| m == "none"));
         let client_changed = changed
+            || (r.dcr_client_id.is_some() && cimd != r.is_cimd())
             || r.dcr_redirect_uri.as_deref().is_some_and(|v| v != redirect)
             || r.dcr_client_secret_expires_at
                 .is_some_and(|t| t > 0 && t <= now());
@@ -240,6 +257,12 @@ impl Engine {
                 }
                 .into(),
             );
+        } else if cimd {
+            // Persist the automatic client in the same slot used for DCR so refresh
+            // and revocation keep the original identity across restarts.
+            r.dcr_client_id = Some(CIMD_ID.into());
+            r.dcr_redirect_uri = Some(redirect.into());
+            r.token_endpoint_auth_method = Some("none".into());
         } else if r.dcr_client_id.is_none() {
             self.register(r, redirect, &scope, c).await?;
         }

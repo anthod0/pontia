@@ -53,6 +53,7 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   };
   expect(connect.mock.calls).toEqual(
     expect.arrayContaining([
+      [{ ...defaults, preset_id: "vercel", name: "vercel", url: "https://mcp.vercel.com" }],
       [
         {
           ...defaults,

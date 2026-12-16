@@ -6,6 +6,7 @@
   "search": "Search apps",
   "empty": "No matching apps",
   "descriptions": {
+    "vercel": "Manage projects and deployments",
     "cloudflare": "Manage cloud resources",
     "notion": "Search and edit pages",
     "github": "Browse code, issues, and pull requests",

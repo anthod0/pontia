@@ -1,6 +1,15 @@
 use super::{AuthMode, Fields, McpServer, McpService, Transport, vault};
 use pontia_core::{Result, SessionMode};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
+
+const REFRESH_BUDGET: Duration = Duration::from_secs(2);
+
+#[derive(sqlx::FromRow)]
+struct LaunchServer {
+    #[sqlx(flatten)]
+    server: McpServer,
+    access_token_secret_id: Option<String>,
+}
 
 #[derive(Default)]
 pub struct SessionMcpServers {
@@ -150,70 +159,88 @@ impl McpService {
                 }));
             }
         }
-        for refresh in refreshes {
-            if !matches!(refresh.await, Ok(Ok(()))) {
-                result.warnings.push("MCP OAuth refresh unavailable".into());
+        // Dropping the handles detaches slow requests so rotated tokens still get saved.
+        if tokio::time::timeout(REFRESH_BUDGET, async {
+            for refresh in refreshes {
+                if !matches!(refresh.await, Ok(Ok(()))) {
+                    result.warnings.push("MCP OAuth refresh unavailable".into());
+                }
             }
+        })
+        .await
+        .is_err()
+        {
+            result
+                .warnings
+                .push("MCP OAuth refresh continuing in background".into());
         }
-        // Serialize with edits so the row and its secret files describe the same revision.
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let servers = sqlx::query_as::<_, McpServer>(
-            "SELECT * FROM mcp_servers WHERE enabled=1 ORDER BY name,id",
+        let servers = sqlx::query_as::<_, LaunchServer>(
+            "SELECT s.*, o.access_token_secret_id FROM mcp_servers s
+             LEFT JOIN mcp_server_oauth o ON s.id=o.server_id
+                AND (o.access_token_expires_at IS NULL OR o.access_token_expires_at>unixepoch())
+             WHERE s.enabled=1 ORDER BY s.name,s.id",
         )
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.db)
         .await?;
-        for server in servers {
-            if !matches_scope(server.workspace_ids.as_deref(), workspace_id)
-                || !matches_clients(server.clients.as_deref(), client)
+        let dir = self.dir.clone();
+        let workspace_id = workspace_id.to_owned();
+        let client = client.to_owned();
+        let client_type = client_type.to_owned();
+        tokio::task::spawn_blocking(move || {
+            for LaunchServer {
+                server,
+                access_token_secret_id,
+            } in servers
             {
-                continue;
-            }
-            if !super::supported_transports(client_type).contains(&server.transport) {
-                result.warnings.push(format!(
-                    "Skipped MCP server {}: unsupported transport for {client_type}",
-                    server.name
-                ));
-                continue;
-            }
-            let (Ok(env), Ok(mut headers)) = (
-                vault::resolve(&self.dir, server.env),
-                vault::resolve(&self.dir, server.headers),
-            ) else {
-                result.warnings.push(format!(
-                    "Skipped MCP server {}: secret unavailable",
-                    server.name
-                ));
-                continue;
-            };
-            if server.auth_mode == AuthMode::OAuth {
-                let key: Option<String> = sqlx::query_scalar(
-                    "SELECT access_token_secret_id FROM mcp_server_oauth
-                     WHERE server_id=? AND (access_token_expires_at IS NULL OR access_token_expires_at>unixepoch())",
-                ).bind(&server.id).fetch_optional(&mut *tx).await?.flatten();
-                let Some(token) = key
-                    .and_then(|k| vault::secret(&self.dir, &k).ok())
-                    .filter(|v| !v.is_empty())
-                else {
+                if !matches_scope(server.workspace_ids.as_deref(), &workspace_id)
+                    || !matches_clients(server.clients.as_deref(), &client)
+                {
+                    continue;
+                }
+                if !super::supported_transports(&client_type).contains(&server.transport) {
                     result.warnings.push(format!(
-                        "Skipped MCP server {}: OAuth authorization unavailable",
+                        "Skipped MCP server {}: unsupported transport for {client_type}",
+                        server.name
+                    ));
+                    continue;
+                }
+                let (Ok(env), Ok(mut headers)) = (
+                    vault::resolve(&dir, server.env),
+                    vault::resolve(&dir, server.headers),
+                ) else {
+                    result.warnings.push(format!(
+                        "Skipped MCP server {}: secret unavailable",
                         server.name
                     ));
                     continue;
                 };
-                headers.insert("Authorization".into(), format!("Bearer {token}"));
+                if server.auth_mode == AuthMode::OAuth {
+                    let Some(token) = access_token_secret_id
+                        .and_then(|k| vault::secret(&dir, &k).ok())
+                        .filter(|v| !v.is_empty())
+                    else {
+                        result.warnings.push(format!(
+                            "Skipped MCP server {}: OAuth authorization unavailable",
+                            server.name
+                        ));
+                        continue;
+                    };
+                    headers.insert("Authorization".into(), format!("Bearer {token}"));
+                }
+                result.servers.push(ResolvedMcpServer {
+                    name: server.name,
+                    transport: server.transport,
+                    command: server.command,
+                    args: server.args.unwrap_or_default(),
+                    url: server.url,
+                    env,
+                    headers,
+                });
             }
-            result.servers.push(ResolvedMcpServer {
-                name: server.name,
-                transport: server.transport,
-                command: server.command,
-                args: server.args.unwrap_or_default(),
-                url: server.url,
-                env,
-                headers,
-            });
-        }
-        tx.commit().await?;
-        Ok(result)
+            result
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e).into())
     }
 }
 

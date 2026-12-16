@@ -154,7 +154,7 @@ impl SecretChanges {
                     if value.is_empty() {
                         return Err(Error::Domain("Empty MCP secret".into()));
                     }
-                    let secret_id = existing.unwrap_or_else(Uuid::now_v7);
+                    let secret_id = Uuid::now_v7();
                     self.entries.push((secret_id, Some(value)));
                     StoredValue::Secret {
                         secret_id,
@@ -166,7 +166,7 @@ impl SecretChanges {
         }
         for (key, field) in old.into_iter().flatten() {
             if let Some(id) = field.id()
-                && result.get(key).and_then(StoredValue::id).is_none()
+                && result.get(key).and_then(StoredValue::id) != Some(id)
             {
                 self.entries.push((id, None));
             }

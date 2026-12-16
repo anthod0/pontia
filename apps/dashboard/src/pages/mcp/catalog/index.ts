@@ -19,6 +19,14 @@ type Preset = {
 
 const presets = [
   {
+    name: "vercel",
+    category: "development",
+    icon: "mono",
+    setup: { kind: "oauth_auto" },
+    title: "Vercel",
+    url: "https://mcp.vercel.com",
+  },
+  {
     name: "cloudflare",
     category: "development",
     icon: "color",

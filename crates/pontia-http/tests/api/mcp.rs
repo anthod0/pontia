@@ -89,14 +89,19 @@ async fn secrets_stay_private_through_edits_and_removal() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "private-token");
     input["env"]["TOKEN"] = json!({"kind":"secret","value":"private-token-2"});
     call(&app, "PUT", &url, input.clone(), 200).await;
+    assert!(!file.exists());
+    let file = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read_to_string(&file).unwrap(), "private-token-2");
-    let result = app
-        .state
-        .control()
-        .mcp_servers()
-        .resolve_session_mcp_servers("w", "codex", SessionMode::Default)
-        .await
-        .unwrap();
+    let writer = app.db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let service = app.state.control().mcp_servers();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        service.resolve_session_mcp_servers("w", "codex", SessionMode::Default),
+    )
+    .await
+    .expect("resolution should not wait for a writer")
+    .unwrap();
+    writer.rollback().await.unwrap();
     assert_eq!(result.servers[0].env["TOKEN"], "private-token-2");
     assert_eq!(result.servers[0].env["MODE"], "dev");
     input["env"]["TOKEN"] = json!({"kind":"clear"});

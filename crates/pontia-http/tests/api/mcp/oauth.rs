@@ -10,10 +10,11 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
     },
 };
 
+const CIMD: &str = "https://app.pontia.dev/client-metadata.json";
 const REDIRECT: &str = "http://127.0.0.1:1234/dashboard/settings/mcp/oauth/callback";
 
 #[derive(Default)]
@@ -24,6 +25,9 @@ struct Provider {
     refreshes: AtomicUsize,
     revoked: AtomicUsize,
     failure: AtomicUsize,
+    cimd: AtomicBool,
+    delayed: AtomicBool,
+    release: tokio::sync::Notify,
 }
 
 impl Provider {
@@ -90,15 +94,20 @@ impl Provider {
             "registration_endpoint":format!("{o}/register"),
             "revocation_endpoint":format!("{o}/revoke"),
             "code_challenge_methods_supported":["S256"],
-            "token_endpoint_auth_methods_supported":["client_secret_post"]
+            "client_id_metadata_document_supported":self.cimd.load(SeqCst),
+            "token_endpoint_auth_methods_supported":["none","client_secret_post"]
         }))
     }
     async fn token(
         State(p): State<Arc<Self>>,
         Form(f): Form<HashMap<String, String>>,
     ) -> (StatusCode, Json<Value>) {
-        assert!(f["client_secret"] == "private-token-client");
-        let path = if f["client_id"] == "dynamic" {
+        if f["client_id"] == CIMD {
+            assert!(!f.contains_key("client_secret"));
+        } else {
+            assert!(f["client_secret"] == "private-token-client");
+        }
+        let path = if f["client_id"] != "manual" {
             "mcp"
         } else {
             "legacy"
@@ -118,6 +127,9 @@ impl Provider {
             );
         }
         let count = p.refreshes.fetch_add(1, SeqCst);
+        if p.delayed.load(SeqCst) {
+            p.release.notified().await;
+        }
         assert!(
             f["refresh_token"]
                 == if count == 0 {
@@ -158,7 +170,16 @@ impl Provider {
         let q = auth.query_pairs().collect::<HashMap<_, _>>();
         assert_eq!(q["code_challenge_method"], "S256");
         assert!(!q.contains_key("code_verifier"));
-        assert_eq!(q["client_id"], if manual { "manual" } else { "dynamic" });
+        assert_eq!(
+            q["client_id"],
+            if manual {
+                "manual"
+            } else if self.cimd.load(SeqCst) {
+                CIMD
+            } else {
+                "dynamic"
+            }
+        );
         assert_eq!(q["scope"], if manual { "custom" } else { "read write" });
         assert_eq!(
             q["resource"],
@@ -241,6 +262,7 @@ async fn discovery_rotation_and_failure_recovery() {
 async fn manual_legacy_oidc_logout_and_url_change() {
     let app = TestApp::new().await;
     let p = Provider::serve().await;
+    p.cimd.store(true, SeqCst);
     let mut input = json!({
         "name":"tools","transport":"http","auth_mode":"oauth","url":format!("{}/legacy",p.origin),
         "oauth":{"client_id":"manual","client_secret":"private-token-client","scopes":["custom"]}
@@ -379,4 +401,98 @@ async fn device_login_requires_the_exact_github_preset_and_pending_state() {
         )
         .await;
     }
+}
+
+#[tokio::test]
+async fn cimd_replaces_cached_registration_and_refreshes_without_a_secret() {
+    let app = TestApp::new().await;
+    let p = Provider::serve().await;
+    let url = create(&app, json!({
+        "name":"tools", "transport":"http", "auth_mode":"oauth", "url":format!("{}/mcp",p.origin)
+    })).await;
+    p.login(&app, &url, false).await;
+    p.cimd.store(true, SeqCst);
+    p.login(&app, &url, false).await;
+    assert_eq!(p.registrations.load(SeqCst), 1);
+    let view = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(view["data"]["mcp_server"]["oauth"]["client_mode"], "cimd");
+    let result = app
+        .state
+        .control()
+        .mcp_servers()
+        .resolve_session_mcp_servers("w", "pi", SessionMode::Default)
+        .await
+        .unwrap();
+    assert_eq!(
+        result.servers[0].headers["Authorization"],
+        "Bearer private-token-new"
+    );
+    assert_eq!(p.refreshes.load(SeqCst), 1);
+    p.cimd.store(false, SeqCst);
+    p.login(&app, &url, false).await;
+    assert_eq!(p.registrations.load(SeqCst), 2);
+}
+
+#[tokio::test]
+async fn slow_refresh_does_not_block_ready_servers_or_lose_rotated_tokens() {
+    use std::time::Duration;
+    let app = TestApp::new().await;
+    let mut delayed = Vec::new();
+    for i in 0..20 {
+        let p = Provider::serve().await;
+        let url = create(
+            &app,
+            json!({
+                "name":format!("tools-{i}"), "transport":"http",
+                "auth_mode":"oauth", "url":format!("{}/mcp",p.origin)
+            }),
+        )
+        .await;
+        p.login(&app, &url, false).await;
+        if i != 19 {
+            p.delayed.store(true, SeqCst);
+            delayed.push(p);
+        }
+    }
+    expire(&app, -1).await;
+    let service = app.state.control().mcp_servers();
+    let resolve = || service.resolve_session_mcp_servers("w", "pi", SessionMode::Default);
+    let result = tokio::time::timeout(Duration::from_secs(4), resolve())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.servers.len(), 1);
+    assert_eq!(result.servers[0].name, "tools-19");
+    for provider in &delayed {
+        assert_eq!(provider.refreshes.load(SeqCst), 1);
+        provider.release.notify_one();
+    }
+    assert_eq!(resolve().await.unwrap().servers.len(), 20);
+    for provider in delayed {
+        assert_eq!(provider.refreshes.load(SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn preset_can_prefer_dcr_when_cimd_is_advertised() {
+    let app = TestApp::new().await;
+    let p = Provider::serve().await;
+    p.cimd.store(true, SeqCst);
+    let url = create(
+        &app,
+        json!({
+            "name":"tools", "preset_id":"airtable", "transport":"http",
+            "auth_mode":"oauth", "url":format!("{}/mcp",p.origin)
+        }),
+    )
+    .await;
+    call(
+        &app,
+        "POST",
+        &format!("{url}/oauth/start"),
+        json!({"redirect_uri":REDIRECT}),
+        200,
+    )
+    .await;
+    assert_eq!(p.registrations.load(SeqCst), 1);
 }
