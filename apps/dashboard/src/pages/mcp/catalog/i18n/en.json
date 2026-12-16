@@ -13,6 +13,7 @@
     "linear": "Track issues and projects",
     "sentry": "Investigate errors and traces",
     "stripe": "Look up payments and customers",
+    "paddle": "Manage subscriptions, payments, and taxes",
     "atlassian": "Find Jira issues and Confluence pages",
     "neon": "Manage Postgres databases",
     "posthog": "Analyze events and funnels",
@@ -38,6 +39,7 @@
   },
   "design": "Design & Media",
   "keywords": {
+    "paddle": "billing checkout invoices SaaS",
     "fal": "AI models inference",
     "framer": "web pages publishing",
     "mux": "hosting playback streaming",

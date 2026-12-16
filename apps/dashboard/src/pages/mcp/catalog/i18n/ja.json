@@ -13,6 +13,7 @@
     "linear": "課題とプロジェクトを追跡",
     "sentry": "エラーとトレースを調査",
     "stripe": "決済と顧客を検索",
+    "paddle": "サブスクリプション、決済、税金を管理",
     "atlassian": "Jira の課題と Confluence ページを検索",
     "neon": "Postgres データベースを管理",
     "posthog": "イベントとファネルを分析",
@@ -38,6 +39,7 @@
   },
   "design": "デザイン・メディア",
   "keywords": {
+    "paddle": "請求 チェックアウト 請求書 SaaS",
     "fal": "AI モデル 推論",
     "framer": "ホームページ 公開",
     "mux": "ストリーミング 再生",

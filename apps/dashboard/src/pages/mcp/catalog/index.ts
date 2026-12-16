@@ -76,6 +76,14 @@ const presets = [
     url: "https://mcp.stripe.com",
   },
   {
+    name: "paddle",
+    category: "business",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Paddle",
+    url: "https://mcp.paddle.com/mcp",
+  },
+  {
     name: "atlassian",
     category: "productivity",
     icon: "color",

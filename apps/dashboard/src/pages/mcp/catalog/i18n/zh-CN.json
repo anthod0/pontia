@@ -13,6 +13,7 @@
     "linear": "跟踪工单和项目",
     "sentry": "排查错误和追踪请求",
     "stripe": "查询付款和客户",
+    "paddle": "管理订阅计费、收款和税务",
     "atlassian": "查找 Jira 工单和 Confluence 页面",
     "neon": "管理 Postgres 数据库",
     "posthog": "分析事件和漏斗",
@@ -38,6 +39,7 @@
   },
   "design": "设计与媒体",
   "keywords": {
+    "paddle": "支付 结账 发票 SaaS",
     "fal": "AI 模型 推理",
     "framer": "网页 发布",
     "mux": "托管 播放 流媒体",

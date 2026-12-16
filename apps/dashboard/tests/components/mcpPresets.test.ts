@@ -62,6 +62,7 @@ test("creates OAuth presets for all workspaces and supported clients with free n
           url: "https://mcp.cloudflare.com/mcp",
         },
       ],
+      [{ ...defaults, preset_id: "paddle", name: "paddle", url: "https://mcp.paddle.com/mcp" }],
       [{ ...defaults, preset_id: "notion", name: "notion", url: "https://mcp.notion.com/mcp" }],
       [
         {
