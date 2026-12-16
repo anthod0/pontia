@@ -21,6 +21,13 @@
     "neon": "管理 Postgres 数据库",
     "posthog": "分析事件和漏斗",
     "tavily": "搜索网页并提取页面内容",
+    "typefully": "起草并定时发布社交媒体帖子",
+    "wordpress": "管理网站和博客文章",
+    "webflow": "管理网站和 CMS 内容",
+    "beehiiv": "发布邮件简报并分析订阅者数据",
+    "mailchimp": "管理受众和邮件营销活动",
+    "brevo": "管理联系人和邮件营销活动",
+    "resend": "发送邮件并跟踪送达情况",
     "fal": "生成图像、视频和音频",
     "framer": "设计和编辑网站",
     "mux": "管理视频素材和直播流",
@@ -60,7 +67,8 @@
       "privacy": "Pontia 将令牌保存在此设备上。",
       "instructions": {
         "huggingface": "创建细粒度访问令牌，仅授予所需权限",
-        "supabase": "创建个人访问令牌，请勿使用项目 API 密钥"
+        "supabase": "创建个人访问令牌，请勿使用项目 API 密钥",
+        "brevo": "创建 API 密钥时，启用“Create MCP server API key”，并在关闭页面前复制 MCP 密钥。"
       }
     },
     "keyInstructions": {
@@ -72,6 +80,13 @@
   "design": "设计与媒体",
   "keywords": {
     "paddle": "支付 结账 发票 SaaS",
+    "typefully": "社交媒体 帖子 定时发布 X LinkedIn",
+    "wordpress": "WP CMS 博客 建站 发布",
+    "webflow": "网站搭建 页面 内容集合",
+    "beehiiv": "电子报 邮件通讯 订阅者 分析",
+    "mailchimp": "邮件营销 邮件列表 报表",
+    "brevo": "Sendinblue CRM 营销 自动化",
+    "resend": "事务邮件 API 域名",
     "fal": "AI 模型 推理",
     "framer": "网页 发布",
     "mux": "托管 播放 流媒体",
@@ -100,6 +115,13 @@
   },
   "cloud": "云服务",
   "titles": {
+    "typefully": "Typefully",
+    "wordpress": "WordPress.com",
+    "webflow": "Webflow",
+    "beehiiv": "beehiiv",
+    "mailchimp": "Mailchimp",
+    "brevo": "Brevo",
+    "resend": "Resend",
     "suno": "Suno",
     "elevenlabs": "ElevenLabs",
     "aliyun": "阿里云 OpenAPI",

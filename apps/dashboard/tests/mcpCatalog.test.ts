@@ -87,3 +87,34 @@ test("cloud and development presets use automatic OAuth or guided bearer tokens"
     }
   }
 });
+
+test("publishing and email apps use automatic OAuth except for Brevo’s MCP token", async () => {
+  const ids = [
+    "typefully",
+    "wordpress",
+    "webflow",
+    "beehiiv",
+    "mailchimp",
+    "brevo",
+    "resend",
+  ] as const;
+  for (const id of ids) {
+    const card = cards.find((entry) => entry.name === id)!;
+    expect(card.region).toBe("global");
+    if (id === "brevo") {
+      expect(card.setup).toMatchObject({
+        kind: "guided_secret",
+        header: "Authorization",
+        prefix: "Bearer ",
+      });
+    } else expect(card.setup.kind).toBe("oauth_auto");
+  }
+  for (const { value } of languages) {
+    const copy = await loadCatalog(value);
+    for (const id of ids) {
+      expect(copy.titles[id]).toBeTruthy();
+      expect(copy.keywords[id]).toBeTruthy();
+    }
+    expect(copy.guided.tokens.instructions.brevo).toBeTruthy();
+  }
+});

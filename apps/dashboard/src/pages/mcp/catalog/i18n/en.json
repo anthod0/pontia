@@ -21,6 +21,13 @@
     "neon": "Manage Postgres databases",
     "posthog": "Analyze events and funnels",
     "tavily": "Search the web and extract page content",
+    "typefully": "Draft and schedule social posts",
+    "wordpress": "Manage sites and blog posts",
+    "webflow": "Manage sites and CMS content",
+    "beehiiv": "Publish newsletters and track subscribers",
+    "mailchimp": "Manage audiences and email campaigns",
+    "brevo": "Manage contacts and email campaigns",
+    "resend": "Send emails and track delivery",
     "fal": "Generate images, video, and audio",
     "framer": "Design and edit websites",
     "mux": "Manage video assets and live streams",
@@ -60,7 +67,8 @@
       "privacy": "Pontia stores your token locally on this device.",
       "instructions": {
         "huggingface": "Create a fine-grained token with only the permissions you need",
-        "supabase": "Create a personal access token in your account settings"
+        "supabase": "Create a personal access token in your account settings",
+        "brevo": "When creating an API key, enable “Create MCP server API key” and copy the MCP key before closing the page."
       }
     },
     "keyInstructions": {
@@ -72,6 +80,13 @@
   "design": "Design & Media",
   "keywords": {
     "paddle": "billing checkout invoices SaaS",
+    "typefully": "social media threads X LinkedIn",
+    "wordpress": "WP CMS blogging publishing",
+    "webflow": "website builder pages collections",
+    "beehiiv": "newsletter subscribers analytics",
+    "mailchimp": "marketing mailing lists reports",
+    "brevo": "Sendinblue CRM marketing automation",
+    "resend": "transactional email API domains",
     "fal": "AI models inference",
     "framer": "web pages publishing",
     "mux": "hosting playback streaming",
@@ -100,6 +115,13 @@
   },
   "cloud": "Cloud Services",
   "titles": {
+    "typefully": "Typefully",
+    "wordpress": "WordPress.com",
+    "webflow": "Webflow",
+    "beehiiv": "beehiiv",
+    "mailchimp": "Mailchimp",
+    "brevo": "Brevo",
+    "resend": "Resend",
     "suno": "Suno",
     "elevenlabs": "ElevenLabs",
     "aliyun": "Alibaba Cloud OpenAPI",

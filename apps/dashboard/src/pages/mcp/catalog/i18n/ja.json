@@ -21,6 +21,13 @@
     "neon": "Postgres データベースを管理",
     "posthog": "イベントとファネルを分析",
     "tavily": "ウェブを検索してページの内容を抽出",
+    "typefully": "SNS 投稿の下書きと予約投稿",
+    "wordpress": "サイトとブログ記事を管理",
+    "webflow": "サイトと CMS コンテンツを管理",
+    "beehiiv": "メルマガを配信し購読者を分析",
+    "mailchimp": "オーディエンスとメール配信を管理",
+    "brevo": "連絡先とメール配信を管理",
+    "resend": "メールを送信し配信状況を確認",
     "fal": "画像・動画・音声を生成",
     "framer": "ウェブサイトをデザイン・編集",
     "mux": "動画素材とライブ配信を管理",
@@ -60,7 +67,8 @@
       "privacy": "トークンはこのデバイスにローカル保存されます。",
       "instructions": {
         "huggingface": "必要な権限だけを付与したトークンを作成",
-        "supabase": "プロジェクトの API キーではなく個人アクセストークンを作成"
+        "supabase": "プロジェクトの API キーではなく個人アクセストークンを作成",
+        "brevo": "API キーの作成時に「Create MCP server API key」を有効にし、ページを閉じる前に MCP キーをコピーしてください。"
       }
     },
     "keyInstructions": {
@@ -72,6 +80,13 @@
   "design": "デザイン・メディア",
   "keywords": {
     "paddle": "請求 チェックアウト 請求書 SaaS",
+    "typefully": "SNS スレッド 予約投稿 X LinkedIn",
+    "wordpress": "ワードプレス WP CMS ブログ 公開",
+    "webflow": "ウェブサイト ページ コレクション",
+    "beehiiv": "ニュースレター 購読者 分析",
+    "mailchimp": "メールマーケティング 配信リスト レポート",
+    "brevo": "Sendinblue CRM マーケティング 自動化",
+    "resend": "トランザクションメール API ドメイン",
     "fal": "AI モデル 推論",
     "framer": "ホームページ 公開",
     "mux": "ストリーミング 再生",
@@ -100,6 +115,13 @@
   },
   "cloud": "クラウドサービス",
   "titles": {
+    "typefully": "Typefully",
+    "wordpress": "WordPress.com",
+    "webflow": "Webflow",
+    "beehiiv": "beehiiv",
+    "mailchimp": "Mailchimp",
+    "brevo": "Brevo",
+    "resend": "Resend",
     "suno": "Suno",
     "elevenlabs": "ElevenLabs",
     "aliyun": "Alibaba Cloud OpenAPI",
