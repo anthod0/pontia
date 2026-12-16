@@ -66,7 +66,7 @@
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
   const bookmark = $derived(mark === 'bookmark')
   const openTodo = $derived(item.todo?.state === 'open')
-  const status = $derived($t(overview && bookmark ? 'bots.removeBookmark' : done ? (overview ? 'bots.reopen' : 'bots.undoDone') : 'bots.cancelTodo'))
+  const status = $derived($t(bookmark ? 'bots.removeBookmark' : done ? (overview ? 'bots.reopen' : 'bots.undoDone') : 'bots.cancelTodo'))
   const locate = $derived($t('bots.locateInChat', {name: author, time: new Date(item.created_at).toLocaleString($currentLocale)}))
   const expandedButtonClass = 'aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground'
   const actionClass = 'px-1 text-muted-foreground touch-target:h-11 touch-target:text-13 touch-target:@max-[21rem]/actions:px-0.5 touch-target:@max-[21rem]/actions:gap-0.5 touch-target:@max-[21rem]/actions:text-xs'
@@ -111,14 +111,15 @@
 <article bind:this={row} out:fade={{duration:180}} class="marked-row relative mt-0.5 rounded-item py-2.5 pr-2 pl-2.5 touch-target:pr-1.5 touch-target:pb-3 touch-target:pl-3"
   class:expanded class:overview class:panel={!overview}
   onclick={event => { if (!expanded && event.target instanceof Element && !event.target.closest('button,a')) void toggle() }}>
-  {#if !overview && bookmark && !openTodo}
-    <BookmarkSimpleIcon class="absolute top-3 left-2.5 size-5 text-muted-foreground touch-target:left-3" weight="fill" aria-label={$t('bots.bookmarks')} />
-  {:else if !overview}
+  {#if !overview}
     <Tooltip.Provider delayDuration={120}>
       <Tooltip.Root>
         <Tooltip.Trigger type="button" class="group/completion active:scale-95 absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
-          aria-label={status} disabled={pending} onclick={() => change(onstate)}>
-          {#if done}
+          aria-label={status} disabled={pending} onclick={() => change(onremovebookmark ?? onstate)}>
+          {#if bookmark}
+            <BookmarkSimpleIcon weight="fill" class="size-5 text-muted-foreground group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
+            <BookmarkSimpleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
+          {:else if done}
             <span class="size-4 rounded-full bg-primary"></span>
           {:else}
             <CircleIcon class="size-5 text-muted-foreground/90 group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
@@ -138,7 +139,7 @@
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
         {#if overview && bookmark && openTodo}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
-        {:else if (!bookmark || (!overview && openTodo)) && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
+        {:else if !bookmark && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
         {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>{/if}
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
