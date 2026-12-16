@@ -202,8 +202,7 @@ impl TriggerService {
             {
                 delivery = Some((
                     event_id,
-                    self.source
-                        .format_event(&row, event.kind, &d.evaluation, event.sustained),
+                    self.format_message(&row, event.kind, &d.evaluation, event.sustained),
                 ));
             }
         }

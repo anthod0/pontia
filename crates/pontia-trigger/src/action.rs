@@ -29,7 +29,7 @@ impl TriggerService {
             .await?
             .unwrap();
         tx.commit().await?;
-        let message = self.source.format_event(&current, "test", &eval, 0);
+        let message = self.format_message(&current, "test", &eval, 0);
         self.deliver(&current, &event, &message, dispatcher, None)
             .await?;
         Ok(

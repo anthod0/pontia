@@ -155,6 +155,7 @@ pub trait SourceProvider: Send + Sync {
 
     fn dry_run<'a>(&'a self, now: Timestamp, raw: &'a Value) -> Task<'a, DryRunEvaluation>;
 
+    /// Return raw event text. TriggerService adds the source header and data fence.
     fn format_event(
         &self,
         row: &TriggerRow,
@@ -223,7 +224,7 @@ impl SourceProvider for SystemLoadProvider {
         e: &DryRunEvaluation,
         sustained: i64,
     ) -> String {
-        crate::format::message(row, kind, e, sustained)
+        crate::format::system_load_body(row, kind, e, sustained)
     }
 }
 pub(crate) fn age(now: Timestamp, since: Option<&str>) -> Result<i64> {
