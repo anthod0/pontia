@@ -243,10 +243,10 @@
       </Button>
     {/if}
     {#if footerMounted}
-      <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-start gap-0.5 border-t bg-muted py-1.5">
+      <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-end gap-0.5 border-t bg-muted py-1.5">
         {@render inlineReply?.()}
         {@render moreActions()}
-        <span class="mx-1 mt-2 h-4 w-px bg-border touch-target:mt-3.5"></span>
+        <span class="mx-1 mb-2 h-4 w-px bg-border touch-target:mb-3.5"></span>
         <Button variant="ghost" size="xs" class="h-8 px-1 text-muted-foreground touch-target:h-11" aria-controls={id} aria-expanded={true} onclick={toggle}>
           <CaretUpIcon class={iconClass}/>{$t('bots.showLess')}
         </Button>

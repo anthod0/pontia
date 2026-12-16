@@ -57,7 +57,7 @@
 
 <PromptInput.Root class="min-w-0 flex-1 rounded-field" aria-label={$t('bots.reply')} onSubmit={() => submit(draft)}>
   <ReplySecrets {draft} />
-  <div class="flex items-start">
+  <div class="flex items-end">
     <PromptInput.Textarea rows={1} {@attach (node: HTMLTextAreaElement) => { draft.input = node }} bind:value={draft.value}
       placeholder={$t('bots.reply')} aria-label={$t('bots.reply')} readonly={draft.sending}
       oninput={draft.oninput} onblur={draft.onblur}
