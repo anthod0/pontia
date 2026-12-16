@@ -1250,7 +1250,15 @@ export type McpOAuthView = {
   last_error: string | null;
 };
 
+export type McpDeviceLogin = {
+  state: string;
+  user_code: string;
+  verification_uri: string;
+  interval: number;
+};
+
 export type McpServerInput = {
+  preset_id?: string | null;
   auth_mode?: "none" | "oauth";
   oauth?: { client_id?: string; client_secret?: string; scopes?: string[] };
   name: string;

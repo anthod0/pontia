@@ -38,6 +38,7 @@ pub enum FieldInput {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SaveMcpServer {
+    pub preset_id: Option<String>,
     pub auth_mode: Option<AuthMode>,
     pub oauth: Option<OAuthInput>,
     pub name: String,
@@ -66,6 +67,7 @@ fn deserialize_scope<'de, D: serde::Deserializer<'de>>(
 
 #[derive(sqlx::FromRow, Serialize)]
 pub struct McpServer {
+    pub preset_id: Option<String>,
     pub auth_mode: AuthMode,
     #[sqlx(skip)]
     pub oauth: Option<OAuthView>,
@@ -322,13 +324,13 @@ impl McpService {
         let headers =
             changes.prepare(input.headers, old.as_ref().and_then(|s| s.headers.as_ref()))?;
         sqlx::query(r#"INSERT INTO mcp_servers
-            (auth_mode,id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            (preset_id,auth_mode,id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             ON CONFLICT(id) DO UPDATE SET auth_mode=excluded.auth_mode,name=excluded.name,enabled=excluded.enabled,transport=excluded.transport,
             command=excluded.command,args_json=excluded.args_json,url=excluded.url,env_json=excluded.env_json,
             headers_json=excluded.headers_json,workspace_ids_json=excluded.workspace_ids_json,clients_json=excluded.clients_json,
             updated_at=excluded.updated_at"#)
-            .bind(mode).bind(&id).bind(name).bind(enabled).bind(input.transport).bind(input.command)
+            .bind(input.preset_id).bind(mode).bind(&id).bind(name).bind(enabled).bind(input.transport).bind(input.command)
             .bind(Json(input.args)).bind(input.url).bind(Json(env)).bind(Json(headers))
             .bind(workspace_ids.map(Json)).bind(clients.map(Json)).execute(&mut *tx).await?;
         oauth::configure(&mut tx, &id, mode, input.oauth, reset, &mut changes).await?;

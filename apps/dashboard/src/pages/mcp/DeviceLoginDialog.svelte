@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { McpDeviceLogin } from '../../api/types'
   import { t } from '$lib/i18n'
   import { copyText } from '$lib/copyText'
   import { Button } from '$lib/components/ui/button'
@@ -8,7 +9,7 @@
   import { toast } from 'svelte-sonner'
 
   let { login, poll, dismiss }: {
-    login: { id: string, state: string, user_code: string, interval: number }
+    login: McpDeviceLogin & { id: string, name: string }
     poll: (id: string, state: string) => Promise<{ interval: number | null }>
     dismiss: () => void
   } = $props()
@@ -37,8 +38,8 @@
 <Dialog.Root open onOpenChange={(open) => { if (!open) dismiss() }}>
   <ResponsiveDialog mode="sheet" {dismiss} class="sm:max-w-md">
     <Dialog.Header>
-      <Dialog.Title>{$t('clients.account.signInTitle', { name: 'GitHub' })}</Dialog.Title>
-      <Dialog.Description>{$t('mcp.githubCode')}</Dialog.Description>
+      <Dialog.Title>{$t('clients.account.signInTitle', { name: login.name })}</Dialog.Title>
+      <Dialog.Description>{$t('mcp.deviceCode', { name: login.name })}</Dialog.Description>
     </Dialog.Header>
     {#if error}
       <p role="alert" class="text-sm text-destructive">{error}</p>
@@ -50,7 +51,7 @@
           else toast.error($t('secrets.copyFailed'))
         }}><CopyIcon /></Button>
       </div>
-      <Button href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">{$t('mcp.githubOpen')}</Button>
+      <Button href={login.verification_uri} target="_blank" rel="noopener noreferrer">{$t('mcp.deviceOpen', { name: login.name })}</Button>
     {/if}
   </ResponsiveDialog>
 </Dialog.Root>

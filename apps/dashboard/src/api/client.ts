@@ -15,6 +15,7 @@ import { ApiError, isAbortError } from "./errors";
 
 import type {
   DeviceSecret,
+  McpDeviceLogin,
   McpServerInput,
   McpServerView,
   SystemSettings,
@@ -1575,14 +1576,11 @@ export function createApi(device: DeviceRuntime) {
         idempotency: false,
       }),
     startMcpDeviceLogin: (id: string) =>
-      request<{ state: string; user_code: string; interval: number }>(
-        `/mcp-servers/${encodeURIComponent(id)}/oauth/device/start`,
-        {
-          method: "POST",
-          retryNetworkErrors: false,
-          idempotency: false,
-        },
-      ),
+      request<McpDeviceLogin>(`/mcp-servers/${encodeURIComponent(id)}/oauth/device/start`, {
+        method: "POST",
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
     pollMcpDeviceLogin: (id: string, state: string) =>
       request<{ interval: number | null }>(
         `/mcp-servers/${encodeURIComponent(id)}/oauth/device/poll`,

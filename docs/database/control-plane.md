@@ -336,7 +336,8 @@ CREATE TABLE mcp_servers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     auth_mode TEXT NOT NULL DEFAULT 'none'
-    CHECK (auth_mode IN ('none', 'oauth') AND (transport <> 'stdio' OR auth_mode = 'none'))
+    CHECK (auth_mode IN ('none', 'oauth') AND (transport <> 'stdio' OR auth_mode = 'none')),
+    preset_id TEXT
 );
 
 CREATE TABLE mcp_server_oauth (

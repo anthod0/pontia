@@ -8,14 +8,22 @@
   import * as Tabs from '$lib/components/ui/tabs'
   import { Input } from '$lib/components/ui/input'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
-  import { cards, categories, indexServers, loadCatalog, presetInput } from './catalog'
+  import GuidedSetupDialog from './GuidedSetupDialog.svelte'
+  import { type Card, type GuidedCard, cards, categories, indexServers, loadCatalog, presetInput } from './catalog'
 
-  let { servers, busy, connect, edit }: {
+  let { servers, busy, connect, edit, saveSecret }: {
     servers: McpServerView[]
     busy: boolean
+    saveSecret: (input: McpServerInput) => Promise<string>
     connect: (target: McpServerInput | string) => void
     edit: (server: McpServerView) => void
   } = $props()
+
+  let guided = $state.raw<GuidedCard>()
+  function start(card: Card) {
+    if (card.setup.kind === 'guided_secret') guided = { ...card, setup: card.setup }
+    else connect(presetInput(card, servers))
+  }
 
   const installed = $derived(indexServers(servers))
   const messages = $derived(loadCatalog($currentLocale))
@@ -48,9 +56,9 @@
     </Tabs.List>
     <Tabs.Content value={category} class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
       {#each filteredCards(copy) as preset (preset.name)}
-        {@const server = installed.get(preset.key)}
+        {@const server = installed.get(preset.name)}
         {@const status = server?.oauth?.status}
-        {@const connected = isConnected(status)}
+        {@const connected = server?.auth_mode === 'none' || isConnected(status)}
         {@const icon = `${base}/mcp-icons/${preset.name}.svg`}
         <div class="flex flex-wrap items-center gap-2 rounded-panel border bg-card p-3">
           {#if preset.icon === 'mono'}
@@ -69,7 +77,7 @@
           {#if server && connected}
             <Button variant="outline" size="sm" disabled={busy} onclick={() => edit(server)}>{$t('mcp.manage')}</Button>
           {:else}
-            <Button variant="outline" size="sm" disabled={busy} onclick={() => connect(server?.id ?? presetInput(preset, servers))}>
+            <Button variant="outline" size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset)}>
               {$t(!server ? 'mcp.connect' : !status || status === 'unauthenticated' ? 'mcp.finishLogin' : 'mcp.reconnect')}
             </Button>
           {/if}
@@ -80,4 +88,10 @@
       {/each}
     </Tabs.Content>
   </Tabs.Root>
+  {#if guided}
+    {@const preset = guided}
+    <GuidedSetupDialog {preset} copy={copy.guided} {busy}
+      save={headers => saveSecret({ ...presetInput(preset, servers), headers })}
+      dismiss={() => guided = undefined} />
+  {/if}
 {/await}

@@ -5,8 +5,8 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
-  import GithubLogin from '../../../../pages/mcp/GithubLogin.svelte'
-  import { usesGithubDevice } from '../../../../pages/mcp/catalog'
+  import DeviceLoginDialog from '../../../../pages/mcp/DeviceLoginDialog.svelte'
+  import { devicePreset } from '../../../../pages/mcp/catalog'
   import PresetGrid from '../../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -15,7 +15,7 @@
   import { useMobileHeader } from '../../../../shell/mobile/header'
   import { useDeviceRuntime } from '../../../../device/context'
   import { ApiError } from '../../../../api/errors'
-  import type { McpServerView, McpServerInput } from '../../../../api/types'
+  import type { McpDeviceLogin, McpServerView, McpServerInput } from '../../../../api/types'
   import { useDashboardHost } from '../../../../device/hostContext'
   import { oauthChannel, startLogin } from '../../../../pages/mcp/oauth'
   import OAuthStatus from '../../../../pages/mcp/OAuthStatus.svelte'
@@ -110,11 +110,18 @@
     return () => channel.close()
   })
 
-  let githubLogin = $state.raw<{ id: string, state: string, user_code: string, interval: number }>()
+  let deviceLogin = $state.raw<McpDeviceLogin & { id: string, name: string }>()
   async function authorize(server: McpServerView | McpServerInput, target: string | (() => Promise<string>)) {
-    if (!usesGithubDevice(server)) return startLogin(host, device, target)
+    const preset = devicePreset(server)
+    if (!preset) return startLogin(host, device, target)
     const id = typeof target === 'string' ? target : await target()
-    githubLogin = { id, ...await device.api.startMcpDeviceLogin(id) }
+    deviceLogin = { id, name: preset.title, ...await device.api.startMcpDeviceLogin(id) }
+  }
+  async function saveSecret(input: McpServerInput) {
+    await mutate(() => device.api.createMcpServer(input))
+    const message = error
+    error = ''
+    return message
   }
   function connect(target: McpServerInput | string) {
     if (typeof target === 'string') {
@@ -304,7 +311,7 @@
           {/each}
         </Item.Group>
       {/if}
-      <PresetGrid servers={rows} {busy} {connect} {edit} />
+      <PresetGrid {saveSecret} servers={rows} {busy} {connect} {edit} />
       <p class="mt-4 flex gap-1.5 text-xs text-muted-foreground">
         <ShieldCheckIcon class="size-4 shrink-0" />{$t('mcp.privacy')}
       </p>
@@ -346,9 +353,9 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-{#if githubLogin}
-  <GithubLogin login={githubLogin} poll={device.api.pollMcpDeviceLogin} dismiss={() => {
-    githubLogin = undefined
+{#if deviceLogin}
+  <DeviceLoginDialog login={deviceLogin} poll={device.api.pollMcpDeviceLogin} dismiss={() => {
+    deviceLogin = undefined
     void servers.refetch()
   }} />
 {/if}

@@ -80,8 +80,8 @@ impl McpService {
         fields: &[(&str, &str)],
     ) -> std::result::Result<Token, Failure> {
         let mut fields = fields.to_vec();
-        let github = github::is_preset(r);
-        if !github {
+        let provider = device::provider(r);
+        if provider.is_none_or(|p| p.send_resource) {
             fields.push(("resource", r.resource()?));
         }
         let response = self
@@ -94,7 +94,10 @@ impl McpService {
         if !success && !response.status().is_client_error() {
             return Err(Failure::Transient);
         }
-        body::<Reply>(response).await?.validate(success, github)
+        body::<Reply>(response).await?.validate(
+            success,
+            provider.is_some_and(|p| !success || p.accept_success_errors),
+        )
     }
 
     pub(in crate::mcp) async fn refresh(&self, id: &str, revision: &str) -> Result<()> {
@@ -165,10 +168,10 @@ enum Reply {
     Token(Token),
 }
 impl Reply {
-    fn validate(self, success: bool, github: bool) -> std::result::Result<Token, Failure> {
+    fn validate(self, success: bool, device_errors: bool) -> std::result::Result<Token, Failure> {
         let token = match self {
             Reply::Token(token) if success => token,
-            Reply::Error { error } if github => return Err(github::failure(&error)),
+            Reply::Error { error } if device_errors => return Err(device::failure(&error)),
             Reply::Error { error } if !success => {
                 for reason in ["invalid_grant", "invalid_client", "unauthorized_client"] {
                     if error == reason {

@@ -14,6 +14,13 @@
     "stripe": "Look up payments and customers",
     "atlassian": "Find Jira issues and Confluence pages",
     "neon": "Manage Postgres databases",
-    "posthog": "Analyze events and funnels"
+    "posthog": "Analyze events and funnels",
+    "tavily": "Search the web and extract page content"
+  },
+  "guided": {
+    "title": "Connect {name}",
+    "getKey": "Get your API key from {name}",
+    "label": "API key",
+    "privacy": "Pontia stores your key locally on this device."
   }
 }

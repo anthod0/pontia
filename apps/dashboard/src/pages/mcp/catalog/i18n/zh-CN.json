@@ -14,6 +14,13 @@
     "stripe": "查询付款和客户",
     "atlassian": "查找 Jira 工单和 Confluence 页面",
     "neon": "管理 Postgres 数据库",
-    "posthog": "分析事件和漏斗"
+    "posthog": "分析事件和漏斗",
+    "tavily": "搜索网页并提取页面内容"
+  },
+  "guided": {
+    "title": "连接 {name}",
+    "getKey": "前往 {name} 获取 API 密钥",
+    "label": "API 密钥",
+    "privacy": "Pontia 将密钥保存在此设备上。"
   }
 }

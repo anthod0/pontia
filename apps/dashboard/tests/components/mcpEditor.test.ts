@@ -5,6 +5,7 @@ import Editor from "../../src/pages/mcp/Editor.svelte";
 import { draft, input, validUrl } from "../../src/pages/mcp/model";
 
 const server: McpServerView = {
+  preset_id: null,
   id: "mcp_1",
   auth_mode: "none",
   oauth: null,

@@ -1,6 +1,6 @@
+mod device;
 mod discovery;
-mod github;
-pub use github::DeviceLogin;
+pub use device::DeviceLogin;
 mod storage;
 mod tokens;
 use super::{McpServer, McpService, SecretChanges, vault};
@@ -41,7 +41,7 @@ struct Pending {
 
 pub(super) struct Engine {
     http: Client,
-    devices: Mutex<HashMap<String, github::PendingDevice>>,
+    devices: Mutex<HashMap<String, device::PendingDevice>>,
     pending: Mutex<HashMap<String, Pending>>,
     locks: Mutex<HashMap<String, Weak<AsyncMutex<()>>>>,
 }

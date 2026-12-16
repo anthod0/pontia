@@ -2,22 +2,42 @@ use super::*;
 use crate::mcp::Transport;
 use tokens::Failure;
 
-const CLIENT: &str = "Iv23li3leWV0mYoLs0ES";
-const RESOURCE: &str = "https://api.githubcopilot.com/mcp/";
-const TOKEN: &str = "https://github.com/login/oauth/access_token";
+pub(super) struct DeviceProvider {
+    preset_id: &'static str,
+    client_id: &'static str,
+    resource: &'static str,
+    issuer: &'static str,
+    device_endpoint: &'static str,
+    token_endpoint: &'static str,
+    pub send_resource: bool,
+    pub accept_success_errors: bool,
+}
+
+const PROVIDERS: &[DeviceProvider] = &[DeviceProvider {
+    preset_id: "github",
+    client_id: "Iv23li3leWV0mYoLs0ES",
+    resource: "https://api.githubcopilot.com/mcp/",
+    issuer: "https://github.com/login/oauth",
+    device_endpoint: "https://github.com/login/device/code",
+    token_endpoint: "https://github.com/login/oauth/access_token",
+    send_resource: false,
+    accept_success_errors: true,
+}];
 
 #[derive(Deserialize)]
 struct Challenge {
     device_code: String,
     user_code: String,
+    verification_uri: String,
     expires_in: u64,
-    interval: u64,
+    interval: Option<u64>,
 }
 
 #[derive(Serialize)]
 pub struct DeviceLogin {
     state: String,
     user_code: String,
+    verification_uri: String,
     interval: u64,
 }
 
@@ -29,11 +49,13 @@ pub(super) struct PendingDevice {
     interval: u64,
 }
 
-pub(super) fn is_preset(r: &Record) -> bool {
-    r.token_endpoint.as_deref() == Some(TOKEN)
-        && r.resource.as_deref() == Some(RESOURCE)
-        && r.manual_client_id.as_deref() == Some(CLIENT)
-        && r.manual_client_secret_id.is_none()
+pub(super) fn provider(r: &Record) -> Option<&'static DeviceProvider> {
+    PROVIDERS.iter().find(|p| {
+        r.token_endpoint.as_deref() == Some(p.token_endpoint)
+            && r.resource.as_deref() == Some(p.resource)
+            && r.manual_client_id.as_deref() == Some(p.client_id)
+            && r.manual_client_secret_id.is_none()
+    })
 }
 
 pub(super) fn failure(reason: &str) -> Failure {
@@ -50,37 +72,44 @@ pub(super) fn failure(reason: &str) -> Failure {
 }
 
 impl McpService {
-    async fn github_record(&self, id: &str) -> Result<Record> {
+    async fn device_record(&self, id: &str) -> Result<(Record, &'static DeviceProvider)> {
         let server = self.get(id).await?;
         let r = self.record(id).await?;
-        if server.transport != Transport::Http
-            || server.url.as_deref() != Some(RESOURCE)
-            || r.manual_client_id.as_deref() != Some(CLIENT)
-            || r.manual_client_secret_id.is_some()
-            || !r.scopes.is_empty()
-        {
-            return Err(error("Expected the GitHub MCP preset"));
-        }
-        Ok(r)
+        let provider = PROVIDERS
+            .iter()
+            .find(|p| {
+                server
+                    .preset_id
+                    .as_deref()
+                    .is_none_or(|id| id == p.preset_id)
+                    && server.transport == Transport::Http
+                    && server.url.as_deref() == Some(p.resource)
+                    && r.manual_client_id.as_deref() == Some(p.client_id)
+                    && r.manual_client_secret_id.is_none()
+                    && r.scopes.is_empty()
+            })
+            .ok_or_else(|| error("Expected a device flow preset"))?;
+        Ok((r, provider))
     }
 
     pub async fn oauth_device_start(&self, id: &str) -> Result<DeviceLogin> {
         let _guard = self.oauth.lock(id).await;
-        self.github_record(id).await?;
+        let (_, provider) = self.device_record(id).await?;
         let response = self
             .oauth
             .http
-            .post("https://github.com/login/device/code")
+            .post(provider.device_endpoint)
             .header("Accept", "application/json")
-            .form(&[("client_id", CLIENT)])
+            .form(&[("client_id", provider.client_id)])
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|_| network())?;
         let challenge: Challenge = body(response).await?;
+        endpoint(&challenge.verification_uri)?;
         let state = Uuid::new_v4().to_string();
         let now = Instant::now();
-        let interval = challenge.interval.max(5);
+        let interval = challenge.interval.unwrap_or(5).max(5);
         let mut devices = self.oauth.devices.lock().unwrap();
         devices.retain(|_, p| p.expires > now);
         devices.insert(
@@ -96,6 +125,7 @@ impl McpService {
         Ok(DeviceLogin {
             state,
             user_code: challenge.user_code,
+            verification_uri: challenge.verification_uri,
             interval,
         })
     }
@@ -109,16 +139,16 @@ impl McpService {
             let p = devices
                 .get(id)
                 .filter(|p| p.state == state && p.expires > now)
-                .ok_or_else(|| error("Invalid or expired GitHub sign-in"))?;
+                .ok_or_else(|| error("Invalid or expired device sign-in"))?;
             if now < p.next {
                 return Ok(Some(p.interval));
             }
             devices.remove(id).unwrap()
         };
-        let mut r = self.github_record(id).await?;
-        r.resource = Some(RESOURCE.into());
-        r.authorization_server = Some("https://github.com/login/oauth".into());
-        r.token_endpoint = Some(TOKEN.into());
+        let (mut r, provider) = self.device_record(id).await?;
+        r.resource = Some(provider.resource.into());
+        r.authorization_server = Some(provider.issuer.into());
+        r.token_endpoint = Some(provider.token_endpoint.into());
         r.token_endpoint_auth_method = Some("none".into());
         r.revocation_endpoint = None;
         match self
@@ -148,9 +178,9 @@ impl McpService {
                     .insert(id.into(), pending);
                 Ok(Some(delay))
             }
-            Err(Failure::Rejected("access_denied")) => Err(error("GitHub sign-in denied")),
-            Err(Failure::Rejected("invalid_grant")) => Err(error("GitHub sign-in expired")),
-            Err(_) => Err(error("GitHub sign-in failed")),
+            Err(Failure::Rejected("access_denied")) => Err(error("device sign-in denied")),
+            Err(Failure::Rejected("invalid_grant")) => Err(error("device sign-in expired")),
+            Err(_) => Err(error("device sign-in failed")),
         }
     }
 }

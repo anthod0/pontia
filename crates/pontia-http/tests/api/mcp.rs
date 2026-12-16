@@ -358,3 +358,36 @@ async fn acp_sessions_only_receive_their_own_and_legacy_servers() {
 }
 
 mod oauth;
+
+#[tokio::test]
+async fn preset_survives_edits_without_exposing_the_header() {
+    let app = TestApp::new().await;
+    let url = create(
+        &app,
+        json!({
+            "name":"tavily", "preset_id":"tavily", "transport":"http",
+            "url":"https://mcp.tavily.com/mcp/",
+            "headers":{"Authorization":{"kind":"secret","value":"Bearer private-token"}}
+        }),
+    )
+    .await;
+    let edited = call(
+        &app,
+        "PUT",
+        &url,
+        json!({
+            "name":"search", "transport":"http", "url":"https://mcp.tavily.com/mcp/",
+            "headers":{"Authorization":{"kind":"keep"}}
+        }),
+        200,
+    )
+    .await;
+    assert_eq!(edited["data"]["mcp_server"]["preset_id"], "tavily");
+    let list = call(&app, "GET", URL, Value::Null, 200).await;
+    let server = &list["data"]["mcp_servers"][0];
+    assert_eq!(server["preset_id"], "tavily");
+    assert_eq!(
+        server["headers"]["Authorization"],
+        json!({"kind":"secret","is_set":true})
+    );
+}

@@ -6,9 +6,16 @@ import PresetGrid from "../../src/pages/mcp/PresetGrid.svelte";
 async function grid(...servers: Partial<McpServerView>[]) {
   const connect = vi.fn();
   const edit = vi.fn();
-  render(PresetGrid, { servers: servers as McpServerView[], busy: false, connect, edit });
+  const saveSecret = vi.fn().mockResolvedValue("");
+  render(PresetGrid, {
+    servers: servers as McpServerView[],
+    busy: false,
+    connect,
+    edit,
+    saveSecret,
+  });
   await screen.findByRole("searchbox");
-  return { connect, edit };
+  return { connect, edit, saveSecret };
 }
 
 test("creates OAuth presets for all workspaces and supported clients with free names", async () => {
@@ -46,11 +53,19 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   };
   expect(connect.mock.calls).toEqual(
     expect.arrayContaining([
-      [{ ...defaults, name: "cloudflare-3", url: "https://mcp.cloudflare.com/mcp" }],
-      [{ ...defaults, name: "notion", url: "https://mcp.notion.com/mcp" }],
       [
         {
           ...defaults,
+          preset_id: "cloudflare",
+          name: "cloudflare-3",
+          url: "https://mcp.cloudflare.com/mcp",
+        },
+      ],
+      [{ ...defaults, preset_id: "notion", name: "notion", url: "https://mcp.notion.com/mcp" }],
+      [
+        {
+          ...defaults,
+          preset_id: "github",
           name: "github",
           url: "https://api.githubcopilot.com/mcp/",
           oauth: { client_id: "Iv23li3leWV0mYoLs0ES" },
@@ -141,3 +156,38 @@ test.each(["unauthenticated", "connected"] as const)(
     }
   },
 );
+
+test("saves a guided key only in the secret Authorization header", async () => {
+  const { saveSecret, connect } = await grid();
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "Tavily" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  const field = await screen.findByLabelText("API key");
+  await fireEvent.input(field, { target: { value: " sample-key " } });
+  await fireEvent.submit(field.closest("form")!);
+  expect(connect).not.toHaveBeenCalled();
+  expect(saveSecret).toHaveBeenCalledWith({
+    preset_id: "tavily",
+    name: "tavily",
+    transport: "http",
+    auth_mode: "none",
+    enabled: true,
+    workspace_ids: null,
+    clients: null,
+    url: "https://mcp.tavily.com/mcp/",
+    headers: { Authorization: { kind: "secret", value: "Bearer sample-key" } },
+  });
+});
+
+test("manages a guided installation by ID even with a different URL", async () => {
+  const installed = {
+    id: "saved",
+    name: "research",
+    preset_id: "tavily",
+    auth_mode: "none",
+    transport: "http",
+    url: "https://example.com",
+  } as const;
+  const { edit } = await grid(installed);
+  await fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+  expect(edit).toHaveBeenCalledWith(installed);
+});
