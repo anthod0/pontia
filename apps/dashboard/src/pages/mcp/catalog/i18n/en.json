@@ -42,6 +42,7 @@
     "firecrawl": "Crawl sites and extract structured data",
     "openalex": "Find papers, authors, institutions and citations",
     "consensus": "Search papers and summarize evidence",
+    "buffer": "Schedule posts across social networks",
     "amap": "Find nearby places and plan routes",
     "baidu-maps": "Look up addresses and get directions",
     "tencent-location": "Search places and calculate travel distances"
@@ -92,6 +93,7 @@
     "firecrawl": "scraping markdown website",
     "openalex": "academic publications bibliography",
     "consensus": "scientific literature studies",
+    "buffer": "social twitter x linkedin schedule 社媒 media publishing queue drafts",
     "amap": "Amap 高德地图",
     "baidu-maps": "Baidu Maps 百度地图",
     "tencent-location": "Tencent Location Service 腾讯位置服务"
@@ -112,6 +114,7 @@
     "firecrawl": "Firecrawl",
     "openalex": "OpenAlex",
     "consensus": "Consensus",
+    "buffer": "Buffer",
     "amap": "Amap",
     "baidu-maps": "Baidu Maps",
     "tencent-location": "Tencent Location Service"

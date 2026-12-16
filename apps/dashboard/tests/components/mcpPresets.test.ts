@@ -99,6 +99,10 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   await fireEvent.click(button("3"));
   expect(apps()).toHaveLength(12);
   expect(screen.getByText("Fly.io")).toBeTruthy();
+  expect(screen.getByText("Buffer")).toBeTruthy();
+  await fireEvent.click(button("Next"));
+  expect(button("4")).toHaveAttribute("aria-current", "page");
+  expect(apps()).toHaveLength(1);
   expect(button("Next")).toBeDisabled();
 });
 

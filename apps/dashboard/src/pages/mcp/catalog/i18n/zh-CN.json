@@ -42,6 +42,7 @@
     "firecrawl": "抓取网站并提取结构化数据",
     "openalex": "检索论文、作者、研究机构及引用关系",
     "consensus": "搜索学术论文并汇总研究证据",
+    "buffer": "在多个社交平台定时发布帖子",
     "amap": "查找周边地点，规划出行路线",
     "baidu-maps": "查询地址和导航路线",
     "tencent-location": "搜索地点，计算出行距离"
@@ -92,6 +93,7 @@
     "firecrawl": "爬虫 网页采集 Markdown",
     "openalex": "学术 文献 参考文献",
     "consensus": "科研 文献综述 循证",
+    "buffer": "social twitter x linkedin schedule 社媒 社交媒体 定时发布 排期 草稿",
     "amap": "Amap 高德地图",
     "baidu-maps": "Baidu Maps 百度地图",
     "tencent-location": "Tencent Location Service 腾讯位置服务"
@@ -112,6 +114,7 @@
     "firecrawl": "Firecrawl",
     "openalex": "OpenAlex",
     "consensus": "Consensus",
+    "buffer": "Buffer",
     "amap": "高德地图",
     "baidu-maps": "百度地图",
     "tencent-location": "腾讯位置服务"

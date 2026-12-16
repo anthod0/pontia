@@ -346,6 +346,15 @@ const presets = [
     url: "https://mcp.consensus.app/mcp",
   },
   {
+    name: "buffer",
+    region: "global",
+    category: "productivity",
+    icon: "mono",
+    setup: { kind: "oauth_auto" },
+    title: "Buffer",
+    url: "https://mcp.buffer.com/mcp",
+  },
+  {
     name: "amap",
     region: "cn",
     title: "Amap",
