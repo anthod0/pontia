@@ -307,16 +307,18 @@ test.each(["/teams", "/teams/join/[code]"])(
 function openMcpCallback() {
   const routeId = "/[[handle=handle]]" + callbackPath;
   expect(load({ params: {}, route: { id: routeId } })).toEqual({ handle: undefined });
-  sessionStorage.setItem(
-    "pontia.mcpOauth.test",
-    JSON.stringify({
-      deviceHandle: "travel-laptop",
-      deviceId: "travel-laptop",
-      serverId: "tools",
-      returnTo: "/travel-laptop/settings/mcp",
-    }),
+  const state = JSON.stringify({
+    deviceHandle: "travel-laptop",
+    deviceId: "travel-laptop",
+    serverId: "tools",
+    state: "test",
+    newTab: true,
+  });
+  history.replaceState(
+    {},
+    "",
+    callbackPath + "?state=" + encodeURIComponent(state) + "&code=private",
   );
-  history.replaceState({}, "", callbackPath + "?state=test&code=private");
   captureCallback();
   expect(location.search).toBe("");
   expect(callbackUrl()).toBe(location.origin + callbackPath);
@@ -324,8 +326,11 @@ function openMcpCallback() {
 }
 
 test("MCP callback waits for the original device and consumes the code once", async () => {
+  const close = vi.spyOn(window, "close").mockImplementation(() => {});
   openMcpCallback();
-  await waitFor(() => expect(sessionStorage.getItem("pontia.mcpOauth.test")).toBeNull());
+  expect(await screen.findByText(/You can close this tab/)).toBeVisible();
+  expect(close).toHaveBeenCalledOnce();
+  close.mockRestore();
   const callbacks = fixture.request.mock.calls.filter(([, path]) =>
     path.endsWith("/mcp-servers/tools/oauth/callback"),
   );
@@ -347,7 +352,6 @@ test("MCP callback does not redirect to central sign-in when signed out", async 
   );
   expect(redirectToSignIn).not.toHaveBeenCalled();
   expect(fixture.request).not.toHaveBeenCalled();
-  sessionStorage.removeItem("pontia.mcpOauth.test");
 });
 
 test("MCP callback refuses to send a code to a replacement device with the same handle", async () => {
@@ -359,5 +363,4 @@ test("MCP callback refuses to send a code to a replacement device with the same 
   expect(fixture.request.mock.calls.some(([, path]) => path.endsWith("/oauth/callback"))).toBe(
     false,
   );
-  sessionStorage.removeItem("pontia.mcpOauth.test");
 });

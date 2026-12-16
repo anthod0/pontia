@@ -1822,7 +1822,7 @@
   "mcp.idRequired": "Enter a Client ID to use a Client Secret.",
   "mcp.oauthEffective": "Authorization and renewal take effect when you next start or resume a session.",
   "mcp.back": "Back to MCP settings",
-  "mcp.success": "Signed in to the MCP server",
+  "mcp.success": "Signed in successfully. You can close this tab.",
   "mcp.connecting": "Completing sign-in…",
   "mcp.invalidCallback": "This sign-in link is invalid or expired. Try again from MCP settings.",
   "mcp.denied": "Authorization was canceled or denied. Try again from MCP settings.",

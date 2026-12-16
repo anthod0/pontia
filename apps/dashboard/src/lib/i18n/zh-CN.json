@@ -1822,7 +1822,7 @@
   "mcp.idRequired": "填写 Client Secret 时必须提供 Client ID。",
   "mcp.oauthEffective": "授权和续期在下次启动或恢复会话时生效。",
   "mcp.back": "返回 MCP 设置",
-  "mcp.success": "已登录 MCP 服务器",
+  "mcp.success": "登录成功，可关闭此标签页。",
   "mcp.connecting": "正在完成登录…",
   "mcp.invalidCallback": "登录信息无效或已过期，请返回 MCP 设置重新登录。",
   "mcp.denied": "授权未完成，请返回 MCP 设置重试。",

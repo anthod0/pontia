@@ -1,7 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state'
-  import { replaceState } from '$app/navigation'
-  import { onMount } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -32,14 +29,6 @@
 
   const host = useDashboardHost()
   const device = useDeviceRuntime()
-  let signedIn = $state(false)
-  onMount(() => {
-    if (!page.state.mcpSignedIn) return
-    signedIn = true
-    replaceState('', { ...page.state, mcpSignedIn: undefined })
-    const timer = setTimeout(() => signedIn = false, 5000)
-    return () => clearTimeout(timer)
-  })
   const stack = useMobileStack()
   const header = stack && useMobileHeader()
   const servers = createQuery(
@@ -117,18 +106,20 @@
   function save(body: McpServerInput, signIn: boolean) {
     const current = editing
     if (!current) return
-    void mutate(async () => {
+    const persist = async () => {
       const { mcp_server } = current === 'new' ? await device.api.createMcpServer(body) : await device.api.updateMcpServer(current.id, body)
-      if (signIn) {
-        close()
-        try {
-          await login(mcp_server.id)
-        } catch (error) {
-          void servers.refetch()
-          throw error
-        }
-      }
-    })
+      return mcp_server.id
+    }
+    if (!signIn) return void mutate(persist)
+    void mutate(() => startLogin(host, device, async () => {
+      const id = await persist()
+      close()
+      void servers.refetch()
+      return id
+    }))
+  }
+  function refresh() {
+    if (!document.hidden) void servers.refetch({ cancelRefetch: false })
   }
   function logout(server: McpServerView) {
     void mutate(async () => {
@@ -141,6 +132,9 @@
     return space?.name ?? space?.display_path ?? id
   }
 </script>
+
+<svelte:window onfocus={refresh} />
+<svelte:document onvisibilitychange={refresh} />
 
 {#snippet add()}
   <Button
@@ -247,7 +241,6 @@
   {@render editor()}
 {:else}
   <section class="mx-auto w-full max-w-4xl">
-    {#if signedIn}<p class="mb-3 flex items-center gap-2 text-sm text-primary" role="status"><ShieldCheckIcon />{$t('mcp.success')}</p>{/if}
     {#if servers.isPending || spaces.isPending || clients.isPending}<LoadingRows />
     {:else if servers.error || spaces.error || clients.error}
       <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message ?? clients.error?.message}</p>

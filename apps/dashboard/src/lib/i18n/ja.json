@@ -1822,7 +1822,7 @@
   "mcp.idRequired": "Client Secret を使うには Client ID が必要です。",
   "mcp.oauthEffective": "認証と更新は次回セッションを開始または再開するときに反映されます。",
   "mcp.back": "MCP 設定に戻る",
-  "mcp.success": "MCP サーバーにログインしました",
+  "mcp.success": "ログインしました。このタブを閉じてください。",
   "mcp.connecting": "ログイン中…",
   "mcp.invalidCallback": "ログイン情報が無効か期限切れです。MCP 設定から再度ログインしてください。",
   "mcp.denied": "認証が完了しませんでした。MCP 設定からやり直してください。",

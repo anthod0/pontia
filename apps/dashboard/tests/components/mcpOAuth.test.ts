@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { callbackUrl, captureCallback, takeCallback } from "../../src/pages/mcp/oauth";
+import { callbackUrl, startLogin, captureCallback, takeCallback } from "../../src/pages/mcp/oauth";
 
 vi.mock("$app/paths", () => ({ base: "/dashboard" }));
 
@@ -7,33 +7,72 @@ const pending = {
   deviceHandle: "local",
   deviceId: "local",
   serverId: "tools",
-  returnTo: "/dashboard/settings/mcp",
+  newTab: true,
+  state: "pending",
 };
 
 afterEach(() => {
-  sessionStorage.removeItem("pontia.mcpOauth.pending");
+  vi.restoreAllMocks();
   history.replaceState({}, "", "/");
 });
 
-test("local callback strips credentials immediately and hands them off only once", () => {
+function setup() {
+  const tab = { location: { replace: vi.fn() }, close: vi.fn(), opener: window };
+  const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  const startMcpOAuth = vi.fn().mockResolvedValue({
+    authorization_url: "https://example.org/login?state=pending&client_id=app",
+  });
+  const runtime = { api: { startMcpOAuth } } as unknown as Parameters<typeof startLogin>[1];
+  const host = { devices: [{ runtime, handle: "local", id: "local" }] } as unknown as Parameters<
+    typeof startLogin
+  >[0];
+  return { tab, open, host, runtime, startMcpOAuth };
+}
+
+test("preopens before saving and routes the callback once without browser storage", async () => {
+  const { tab, open, host, runtime, startMcpOAuth } = setup();
+  const save = vi.fn(async () => "tools");
+  const login = startLogin(host, runtime, save);
+  expect(open).toHaveBeenCalledBefore(save);
+  expect(tab.opener).toBeNull();
+  expect(startMcpOAuth).not.toHaveBeenCalled();
+  await login;
   expect(callbackUrl()).toBe(location.origin + "/dashboard/settings/mcp/oauth/callback");
-  sessionStorage.setItem("pontia.mcpOauth.pending", JSON.stringify(pending));
-  history.replaceState({ index: 1 }, "", callbackUrl() + "?state=pending&code=secret");
+  expect(startMcpOAuth).toHaveBeenCalledWith("tools", { redirect_uri: callbackUrl() });
+  const url = new URL(tab.location.replace.mock.calls[0][0]);
+  expect(url.searchParams.get("client_id")).toBe("app");
+  history.replaceState({ index: 1 }, "", callbackUrl() + "?" + url.searchParams + "&code=secret");
   captureCallback();
   expect(location.href).toBe(callbackUrl());
   expect(history.state).toEqual({ index: 1 });
-  expect(takeCallback()).toEqual({ ...pending, state: "pending", code: "secret", denied: false });
+  expect(takeCallback()).toEqual({
+    ...pending,
+    returnTo: "/dashboard/settings/mcp",
+    code: "secret",
+    denied: false,
+  });
   captureCallback();
   expect(takeCallback()).toBeUndefined();
 });
 
-test("unknown state or an unrelated return path cannot complete sign-in", () => {
-  sessionStorage.setItem(
-    "pontia.mcpOauth.pending",
-    JSON.stringify({ ...pending, returnTo: "https://example.org" }),
+test.each(["save", "start"])("closes the blank tab on %s failure", async (step) => {
+  const { host, runtime, tab, startMcpOAuth } = setup();
+  const fail = () => Promise.reject(new Error("failed"));
+  startMcpOAuth.mockImplementation(fail);
+  await expect(startLogin(host, runtime, step === "save" ? fail : "tools")).rejects.toThrow(
+    "failed",
   );
-  for (const state of ["pending", "unknown"]) {
-    history.replaceState({}, "", callbackUrl() + "?code=secret&state=" + state);
+  expect(tab.close).toHaveBeenCalledOnce();
+  expect(tab.location.replace).not.toHaveBeenCalled();
+});
+
+test("rejects malformed state and unsafe routing", () => {
+  for (const state of [
+    "unknown",
+    JSON.stringify({ ...pending, deviceHandle: "/evil.com" }),
+    JSON.stringify({ ...pending, serverId: ".." }),
+  ]) {
+    history.replaceState({}, "", callbackUrl() + "?code=secret&state=" + encodeURIComponent(state));
     captureCallback();
     expect(takeCallback()).toBeUndefined();
     expect(location.search).toBe("");
