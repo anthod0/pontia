@@ -3,12 +3,14 @@
 	import AuthProviderIcon from '$lib/components/AuthProviderIcon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import DeviceApproved from './DeviceApproved.svelte';
 	import AuthLayout from '$lib/components/AuthLayout.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+	const standardApproval = $derived(data.result === 'approved' && !data.registration);
 	let userCode = $derived(data.userCode);
 	let timedOut = $state(false);
 	const registration = $derived(data.registration);
@@ -68,22 +70,21 @@
 </script>
 
 <svelte:head
-	><title>{m.device_title()}</title><meta
+	><title>{standardApproval ? m.device_authorized_heading() + ' — Pontia' : m.device_title()}</title><meta
 		name="robots"
 		content="noindex"
 	/></svelte:head
 >
 
-<AuthLayout>
-	<h1>{data.result === 'approved' ? m.device_authorized_heading() : m.device_heading()}</h1>
-	{#if data.result === 'approved'}
-		{#if registration}
-			<p role="status">{timedOut || !registration.remainingMs ? m.device_wait_timeout() : m.device_wait_registration()}</p>
-		{:else}
-			<p role="status">{m.device_approved()}</p>
-		{/if}
+<AuthLayout centered={standardApproval}>
+	{#if data.result !== 'approved'}<h1>{m.device_heading()}</h1>{/if}
+	{#if standardApproval}
+		<DeviceApproved dashboard={data.dashboard} />
+	{:else if registration}
+		<h1>{m.device_authorized_heading()}</h1>
+		<p role="status">{timedOut || !registration.remainingMs ? m.device_wait_timeout() : m.device_wait_registration()}</p>
 		<div class="dashboard-link">
-			<Button href={data.dashboard} size="lg" variant={registration ? 'outline' : 'default'} class="w-full">{m.device_open_dashboard()}</Button>
+			<Button href={data.dashboard} size="lg" variant="outline" class="w-full">{m.device_open_dashboard()}</Button>
 		</div>
 	{:else if data.result === 'denied'}
 		<p role="status">{m.device_denied()}</p>

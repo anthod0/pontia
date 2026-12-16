@@ -1,13 +1,25 @@
 <script lang="ts">
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import type { Snippet } from 'svelte';
-	let { children, wide = false }: { children: Snippet; wide?: boolean } = $props();
+	let { children, wide = false, centered = false }: { children: Snippet; wide?: boolean; centered?: boolean } = $props();
 </script>
 
-<SiteHeader />
-<main class:wide class="auth-content">{@render children()}</main>
+<div class={centered ? 'centered' : 'contents'}>
+	<SiteHeader />
+	<main class:wide class:auth-content={!centered}>{@render children()}</main>
+</div>
 
 <style>
+	.centered {
+		display: flex;
+		flex-direction: column;
+		min-height: 100svh;
+	}
+	.centered main {
+		display: grid;
+		place-items: center;
+		flex: 1;
+	}
 	.auth-content {
 		width: min(440px, calc(100% - 40px));
 		margin: 72px auto;
