@@ -228,7 +228,7 @@
   </Menu.Root>
 {/snippet}
 {#snippet testTitle()}{sending ? $t('trigger.sending') : $t('trigger.test')}<Down />{/snippet}
-{#snippet option(send: boolean)}
+{#snippet mobileOption(send: boolean)}
   {#if send}<Send />{:else}<Eye />{/if}
   <span class="grid gap-1 text-left">
     {$t(send ? 'trigger.send' : 'trigger.preview')}<small class="text-muted-foreground">
@@ -306,13 +306,9 @@
         <Menu.Trigger disabled={busy} class="flex h-8 items-center gap-2 rounded-action border bg-card px-3">
           {@render testTitle()}
         </Menu.Trigger>
-        <Menu.Content class="max-w-xs" align="end">
-          <Menu.Item onSelect={() => run('preview')}>{@render option(false)}</Menu.Item><Menu.Item
-            disabled={invalid}
-            onSelect={() => run('send')}
-          >
-            {@render option(true)}
-          </Menu.Item>
+        <Menu.Content class="w-max whitespace-nowrap" align="end">
+          <Menu.Item onSelect={() => run('preview')}><Eye />{$t('trigger.preview')}</Menu.Item>
+          <Menu.Item disabled={invalid} onSelect={() => run('send')}><Send />{$t('trigger.send')}</Menu.Item>
         </Menu.Content>
       </Menu.Root>
     {/if}
@@ -418,7 +414,7 @@
               disabled={send && invalid}
               onclick={() => afterSheet(() => run(send ? 'send' : 'preview'))}
             >
-              {@render option(send)}
+              {@render mobileOption(send)}
             </button>{/each}
         {:else if dialog === 'more'}
           <Button class="h-11 justify-start" variant="ghost" onclick={() => afterSheet(edit)}>
