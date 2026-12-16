@@ -31,7 +31,7 @@
     <header class="flex flex-wrap items-center gap-x-1.5 text-xs leading-5 text-muted-foreground">
       <span class="grid size-[18px] place-items-center rounded bg-primary/12 text-primary" title={$t('bots.coworkRequest.from')}><UsersThreeIcon class="size-3.5" /></span>
       <span>{request.team}</span><span class="opacity-50">/</span><span>{location}</span><span>·</span>
-      <span aria-hidden="true" class="grid size-4 place-items-center rounded-full bg-muted text-[10px]">{Array.from(request.sender)[0]}</span><span class="font-medium text-foreground">{request.sender}</span>
+      <span aria-hidden="true" class="grid size-4 place-items-center rounded-full bg-muted text-[11px] leading-none">{Array.from(request.sender)[0]}</span><span class="font-medium text-foreground">{request.sender}</span>
     </header>
     <div data-bot-quote-source>
       {#each request.body.split(/^```[^`\n]*\n([\s\S]*?)^```[ \t]*(?:\r?\n|$)/gm) as block, index}
