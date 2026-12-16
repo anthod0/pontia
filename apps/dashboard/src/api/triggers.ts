@@ -74,7 +74,41 @@ export interface WebhookInput extends BaseInput {
   source_config: WebhookConfig;
   poll_interval_sec?: null;
 }
-export type TriggerInput = LoadInput | WebhookInput;
+export interface GithubApp {
+  app_record_id: string;
+  name: string;
+  install_url: string;
+  settings_url: string;
+  installation_count: number;
+  installed_repos: string[];
+  webhook: Omit<WebhookInfo, "last_auth_error_at"> & {
+    last_ping_at: string | null;
+    trigger_count: number;
+  };
+}
+export interface GithubManifest {
+  action_url: string;
+  manifest: Record<string, unknown>;
+}
+export interface GithubConfig {
+  app_id: string;
+  events: string[];
+  filters?: {
+    repos?: string[];
+    actions?: string[];
+    conclusions?: string[];
+    branches?: string[];
+    labels?: string[];
+    ignore_bots?: boolean;
+    ignore_drafts?: boolean;
+  };
+}
+export interface GithubInput extends BaseInput {
+  source_kind: "github";
+  source_config: GithubConfig;
+  poll_interval_sec?: null;
+}
+export type TriggerInput = LoadInput | WebhookInput | GithubInput;
 
 export interface TriggerEvent extends Destination {
   event_id: string;
@@ -93,6 +127,7 @@ export interface TriggerEvent extends Destination {
   occurred_at: string;
 }
 export type Trigger = (
+  | (GithubInput & { webhook?: null })
   | (LoadInput & { webhook?: null })
   | (WebhookInput & { webhook: WebhookInfo })
 ) & {

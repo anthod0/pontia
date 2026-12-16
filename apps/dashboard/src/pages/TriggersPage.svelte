@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import { githubReturn, githubKey } from '../features/triggers/github'
   import { page } from '$app/state'
   import { createQuery } from '@tanstack/svelte-query'
   import Plus from 'phosphor-svelte/lib/PlusIcon'
@@ -11,7 +13,7 @@
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useDeviceRuntime } from '../device/context'
-  import { triggerList } from '../features/triggers/queries'
+  import { githubApps, triggerList } from '../features/triggers/queries'
   import { presets, metrics, duration } from '../features/triggers/model'
   import { icons } from '../features/triggers/icons'
   import Meter from '../features/triggers/Meter.svelte'
@@ -19,8 +21,10 @@
   import TriggerForm from '../features/triggers/TriggerForm.svelte'
   import TriggerRow from '../features/triggers/TriggerRow.svelte'
   let { creating = false }: { creating?: boolean } = $props()
-  const id = $derived(page.url.searchParams.get('id'))
+
   const device = useDeviceRuntime()
+  const returned = untrack(() => (creating ? githubReturn(githubKey(device.id)) : undefined))
+  const id = $derived(returned?.draft?.edit ?? page.url.searchParams.get('id'))
   const list = triggerList(device)
   const rows = $derived(list.data ?? [])
   const detail = createQuery(
@@ -31,6 +35,12 @@
       refetchInterval: (q) => (q.state.data?.poll_interval_sec ?? 15) * 1000,
     }),
     () => device.queryClient,
+  )
+  const apps = githubApps(
+    device,
+    () =>
+      !creating &&
+      (id ? detail.data?.source_kind === 'github' : rows.some((r) => r.source_kind === 'github')),
   )
   const snapshot = createQuery(
     () => ({
@@ -48,13 +58,13 @@
 </script>
 
 <section class="mx-auto w-full max-w-[1040px] py-3 text-sm md:py-6">
-  {#if creating}
-    <TriggerForm preset={page.url.searchParams.get('preset') ?? undefined} />
+  {#if creating && !returned?.draft?.edit}
+    <TriggerForm {returned} preset={page.url.searchParams.get('preset') ?? undefined} />
   {:else if id}
     {#key id}
       {#if detail.data}
-        {#if page.url.searchParams.has('edit')}<TriggerForm row={detail.data} />
-        {:else}<TriggerRow row={detail.data} detail />{/if}
+        {#if returned || page.url.searchParams.has('edit')}<TriggerForm {returned} row={detail.data} />
+        {:else}<TriggerRow apps={apps.data} row={detail.data} detail />{/if}
       {:else if detail.error}<Button variant="outline" onclick={() => navigate('/triggers')}>
           ← {$t('trigger.title')}
         </Button><ErrorToast message={detail.error} retry={() => detail.refetch()} />
@@ -118,9 +128,11 @@
         </div>
       </div>
       {#if snapshot.error}<ErrorToast message={snapshot.error} retry={() => snapshot.refetch()} />{/if}
-      {#each filtered(filter) as row (row.trigger_id)}<TriggerRow {row} sample={snapshot.data} />{:else}<p
-          class="py-8 text-center text-muted-foreground"
-        >
+      {#each filtered(filter) as row (row.trigger_id)}<TriggerRow
+          apps={apps.data}
+          {row}
+          sample={snapshot.data}
+        />{:else}<p class="py-8 text-center text-muted-foreground">
           {$t('trigger.empty')}
         </p>{/each}
     {/if}

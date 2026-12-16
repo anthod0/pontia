@@ -1,4 +1,6 @@
 import type {
+  GithubApp,
+  GithubManifest,
   Trigger,
   TriggerInput,
   Destination,
@@ -125,6 +127,8 @@ export type GetSessionOverviewOptions = {
 export function createApi(device: DeviceRuntime) {
   const API_BASE = "/api/v1";
 
+  const githubPath = (id: string) => `/triggers/github/apps/${encodeURIComponent(id)}`;
+  const manifestPath = "/triggers/github/manifest-sessions";
   const triggerPath = (id: string) => `/triggers/${encodeURIComponent(id)}`;
   const schedulePath = (id: string) => `/schedules/${encodeURIComponent(id)}`;
 
@@ -1400,6 +1404,37 @@ export function createApi(device: DeviceRuntime) {
   }
 
   return {
+    webhookReadiness: (signal?: AbortSignal) =>
+      request<{ remote_ready: boolean; edge_online: boolean }>("/triggers/webhook/readiness", {
+        signal,
+      }),
+    githubApps: (signal?: AbortSignal) => request<GithubApp[]>("/triggers/github/apps", { signal }),
+    prepareGithub: (body: { redirect_url: string; setup_url: string; org?: string }) =>
+      request<GithubManifest>(manifestPath, { method: "POST", body, retryNetworkErrors: false }),
+    completeGithub: (body: { code: string; state: string }) =>
+      request<GithubApp>(manifestPath + "/complete", {
+        method: "POST",
+        body,
+        retryNetworkErrors: false,
+      }),
+    signGithub: (id: string, action: "renew" | "rotate") =>
+      request<GithubApp>(githubPath(id) + "/" + action, {
+        method: "POST",
+        retryNetworkErrors: false,
+      }),
+    githubSecret: (id: string, value: string) =>
+      request<ApiEnvelope<null>>(githubPath(id) + "/secret", {
+        method: "POST",
+        body: { value },
+        directResponse: true,
+        retryNetworkErrors: false,
+      }),
+    unlinkGithub: (id: string, force = false) =>
+      request<ApiEnvelope<null>>(githubPath(id) + (force ? "?force=true" : ""), {
+        method: "DELETE",
+        directResponse: true,
+        retryNetworkErrors: false,
+      }),
     triggerSecrets: (signal?: AbortSignal) => request<string[]>("/trigger-secrets", { signal }),
     createTriggerSecret: (
       body: { name: string; value: string } | { name: string; generate: true },

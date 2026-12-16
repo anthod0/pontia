@@ -5,6 +5,7 @@
   import * as Popover from '$lib/components/ui/popover'
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
+  import Github from 'phosphor-svelte/lib/GithubLogoIcon'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
@@ -39,6 +40,13 @@
       name: 'Webhook',
       hint: $t('hook.hint'),
       keywords: 'http hmac ' + $t('trigger.webhookKeywords'),
+    },
+    github: {
+      group: $t('trigger.codeGroup'),
+      icon: Github,
+      name: $t('github.name'),
+      hint: $t('github.hint'),
+      keywords: 'github git issue pr pull request release actions ci workflow push',
     },
   })
   let open = $state(false)

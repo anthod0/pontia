@@ -16,6 +16,10 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import Github from 'phosphor-svelte/lib/GithubLogoIcon'
+  import GithubAppCard from './GithubAppCard.svelte'
+  import type { GithubApp } from '../../api/triggers'
+  import { githubSummary } from './model'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import WebhookUrl from './WebhookUrl.svelte'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
@@ -51,21 +55,34 @@
   import MobileAction from './MobileAction.svelte'
   import History from './History.svelte'
   import TransferTarget from './TransferTarget.svelte'
-  let { row, detail = false, sample }: { row: Trigger; detail?: boolean; sample?: Sample } = $props()
+  let {
+    row,
+    detail = false,
+    sample,
+    apps,
+  }: { apps?: GithubApp[]; row: Trigger; detail?: boolean; sample?: Sample } = $props()
   const device = useDeviceRuntime()
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const id = $derived(row.trigger_id)
+  const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
+  const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
+  const token = $derived(app?.webhook.token_status ?? row.webhook?.token_status)
   const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const provider = $derived(hook?.preset === 'github' ? 'GitHub Webhook' : 'Webhook')
   const active = $derived(c ? selected(c) : [])
-  const Icon = $derived(hook ? Hook : active.length > 1 ? Gauge : icons[active[0]])
+  const Icon = $derived(gh ? Github : hook ? Hook : active.length > 1 ? Gauge : icons[active[0]])
   const invalid = $derived(broken(row))
   const TargetIcon = $derived(invalid ? Warning : row.delivery_target_kind === 'bot' ? Robot : Stack)
   const target = $derived(targetLabel(row, $t))
+  const disconnected = $derived(!!gh && !!apps && !app)
   const reason = $derived(
-    row.disabled_reason && row.disabled_reason !== 'manual' ? $t(`trigger.${row.disabled_reason}`) : '',
+    disconnected
+      ? $t('github.disconnected')
+      : row.disabled_reason && row.disabled_reason !== 'manual'
+        ? $t(`trigger.${row.disabled_reason}`)
+        : '',
   )
   const sustain = $derived(c ? duration(c.sustain_sec, $t) : '')
   const cooldown = $derived(row.cooldown_sec ? duration(row.cooldown_sec, $t) : $t('trigger.none'))
@@ -81,8 +98,8 @@
   const left = $derived(Math.ceil((Date.parse(row.cooldown_until ?? '') - now) / 1000))
   const warning = $derived(status === 'alerting' || status === 'pending')
   const label = $derived(
-    row.webhook && status === 'ok'
-      ? $t(`hook.${row.webhook.token_status}`)
+    token && (status === 'ok' || (gh && token !== 'active' && status === 'cooling'))
+      ? $t(`hook.${token}`)
       : status === 'disabled'
         ? $t('schedule.disabled')
         : $t(`trigger.${status}`, {
@@ -99,28 +116,36 @@
       : statusLabel(row.target_state ?? '—', $t),
   )
   const summary = $derived(
-    hook && row.webhook
+    gh
       ? [
-          [$t('trigger.source'), provider],
-          [$t('hook.auth'), authLabel(hook.auth.mode, $t)],
-          [$t('hook.secret'), hook.auth.mode === 'none' ? '—' : hook.auth.secret_name],
+          [$t('trigger.source'), $t('github.name')],
+          [$t('trigger.condition'), githubSummary(gh)],
           [$t('trigger.cooldown'), cooldown],
-          [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
-          [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
+          [$t('schedule.deliver'), target],
           [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
         ]
-      : c
+      : hook && row.webhook
         ? [
-            [$t('trigger.source'), $t('trigger.load')],
-            [$t('trigger.condition'), rule(c, $t)],
-            [$t('trigger.sustain'), sustain],
+            [$t('trigger.source'), provider],
+            [$t('hook.auth'), authLabel(hook.auth.mode, $t)],
+            [$t('hook.secret'), hook.auth.mode === 'none' ? '—' : hook.auth.secret_name],
             [$t('trigger.cooldown'), cooldown],
             [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
-            [$t('trigger.poll'), poll],
-            [$t('trigger.recovery'), $t(c.notify_on_recovery ? 'schedule.enabled' : 'schedule.disabled')],
+            [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
             [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
           ]
-        : [],
+        : c
+          ? [
+              [$t('trigger.source'), $t('trigger.load')],
+              [$t('trigger.condition'), rule(c, $t)],
+              [$t('trigger.sustain'), sustain],
+              [$t('trigger.cooldown'), cooldown],
+              [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
+              [$t('trigger.poll'), poll],
+              [$t('trigger.recovery'), $t(c.notify_on_recovery ? 'schedule.enabled' : 'schedule.disabled')],
+              [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
+            ]
+          : [],
   )
   let dialog = $state<'transfer' | 'delete' | 'preview' | 'test' | 'more'>()
   let preview = $state<Preview>()
@@ -191,7 +216,7 @@
 
 {#snippet badge()}
   <Badge
-    variant={invalid || warning || (row.webhook && row.webhook.token_status !== 'active')
+    variant={invalid || warning || (token && token !== 'active')
       ? 'warning'
       : status === 'error'
         ? 'destructive'
@@ -253,13 +278,25 @@
   {#if send}<Send />{:else}<Eye />{/if}
   <span class="grid gap-1 text-left">
     {$t(send ? 'trigger.send' : 'trigger.preview')}<small class="text-muted-foreground">
-      {$t(hook ? (send ? 'hook.test' : 'hook.preview') : send ? 'trigger.testHint' : 'trigger.previewHint', {
-        target,
-      })}
+      {$t(
+        gh || hook
+          ? send
+            ? 'hook.test'
+            : 'hook.preview'
+          : send
+            ? 'trigger.testHint'
+            : 'trigger.previewHint',
+        {
+          target,
+        },
+      )}
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if hook}{provider} · {authLabel(hook.auth.mode, $t)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}{provider} · {authLabel(
+      hook.auth.mode,
+      $t,
+    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
     class="relative flex flex-wrap items-center gap-3 border-b py-3 md:flex-nowrap md:px-2 md:hover:bg-muted/60"
@@ -344,13 +381,13 @@
   </header>
   <div class="mb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
     <span class="inline-flex items-center gap-1">
-      {#if hook}<Hook />{:else}<Gauge />{$t('trigger.load')}{/if}
-    </span><span>
+      {#if gh}<Github />{:else if hook}<Hook />{:else}<Gauge />{$t('trigger.load')}{/if}
+    </span><span class="wrap-anywhere">
       {@render condition()}
     </span><span class="hidden md:inline">→</span>
     {@render destinationBadge()}
   </div>
-  {#if invalid}<div
+  {#if invalid && !disconnected}<div
       class="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-item bg-warning/10 p-3 text-warning-foreground"
     >
       {reason} · {$t('trigger.brokenBody')}<Button variant="outline" onclick={transfer}>
@@ -376,7 +413,9 @@
       {:else if status === 'alerting' && c?.notify_on_recovery}{$t('trigger.recoverHint')}
       {:else if status === 'ok' && c}{rule(c, $t)} · {sustain}{/if}
     </div>
-    {#if row.webhook}<WebhookUrl {id} info={row.webhook} />{:else if c}
+    {#if app}{#key app.app_record_id}<GithubAppCard {app} />{/key}{:else if gh && apps}<p>
+        {$t('github.missing')}
+      </p>{:else if row.webhook}<WebhookUrl {id} info={row.webhook} />{:else if c}
       {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
       <div class="grid gap-5 border-t pt-4 md:grid-flow-col md:auto-cols-fr">
         {#each active as metric}<Meter

@@ -1,0 +1,306 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte'
+  import { createQuery } from '@tanstack/svelte-query'
+  import { toast } from 'svelte-sonner'
+  import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
+  import { Checkbox } from '$lib/components/ui/checkbox'
+  import { t } from '$lib/i18n'
+  import { dashboardPath } from '$lib/navigation'
+  import { useDeviceRuntime } from '../../device/context'
+  import type { GithubConfig } from '../../api/triggers'
+  import { githubApps } from './queries'
+  import { triggerError } from './model'
+  import GithubAppCard from './GithubAppCard.svelte'
+  import { postManifest, eventActions, conclusions, scenarios, toggle, type githubReturn } from './github'
+  let {
+    config = $bindable(),
+    cooldown = $bindable(),
+    ready = $bindable(),
+    returned,
+    depart,
+    onpreset,
+  }: {
+    config: GithubConfig
+    cooldown: number
+    ready: boolean
+    returned?: ReturnType<typeof githubReturn>
+    depart: (go: () => void) => void
+    onpreset: (name: string) => void
+  } = $props()
+  const device = useDeviceRuntime()
+  let busy = $state(untrack(() => !!returned?.callback))
+  const apps = githubApps(device, () => !busy)
+  const probe = createQuery(
+    () => ({
+      queryKey: [device.id, 'webhookReadiness'],
+      queryFn: ({ signal }) => device.api.webhookReadiness(signal),
+    }),
+    () => device.queryClient,
+  )
+  const app = $derived(apps.data?.find((a) => a.app_record_id === config.app_id))
+  let org = $state('')
+  let error = $state('')
+  let focus = $state(untrack(() => !!returned?.app))
+  let eventsPanel = $state<HTMLFieldSetElement>()
+  $effect(() => {
+    if (!busy && !config.app_id && apps.data?.length) config.app_id = apps.data[0].app_record_id
+    ready = !busy && !!app?.installation_count
+    if (ready && focus && eventsPanel) {
+      focus = false
+      eventsPanel.focus()
+    }
+  })
+  onMount(() => {
+    if (returned?.callback) void complete(returned.callback)
+    else if (returned?.app) {
+      config.app_id = returned.app
+      void apps.refetch()
+    }
+  })
+  async function complete(callback: { code: string; state: string }) {
+    try {
+      if (!callback.code || !callback.state) throw new Error($t('github.invalid'))
+      const created = await device.api.completeGithub(callback)
+      config.app_id = created.app_record_id
+      await apps.refetch()
+    } catch (e) {
+      error = triggerError(e, $t)
+    } finally {
+      busy = false
+    }
+  }
+  async function connect() {
+    busy = true
+    error = ''
+    try {
+      const base = location.origin + dashboardPath('/triggers/new')
+      const session = await device.api.prepareGithub({
+        redirect_url: base + '?github_callback=1',
+        setup_url: base + '?github_installed=1',
+        org: org.trim() || undefined,
+      })
+      depart(() => postManifest(session))
+    } catch (e) {
+      error = triggerError(e, $t)
+    } finally {
+      busy = false
+    }
+  }
+  const filters = $derived(config.filters ?? {})
+  function update(patch: GithubConfig['filters']) {
+    config.filters = { ...filters, ...patch }
+  }
+  const workflow = $derived(config.events.includes('workflow_run'))
+  const branching = $derived(
+    config.events.some((e) =>
+      ['push', 'pull_request', 'workflow_run', 'pull_request_review', 'release'].includes(e),
+    ),
+  )
+  const actions = $derived([...new Set(config.events.flatMap((e) => eventActions[e] ?? []))])
+  function select(events: string[], preset?: string) {
+    const addWorkflow = !workflow && events.includes('workflow_run')
+    config.events = events
+    update({
+      actions: preset ? [preset] : filters.actions?.filter((a) => actions.includes(a)),
+      conclusions: workflow
+        ? preset || addWorkflow
+          ? ['failure', 'timed_out']
+          : filters.conclusions
+        : undefined,
+      branches: branching ? filters.branches : undefined,
+    })
+  }
+  function chooseAction(action: string) {
+    const selected = toggle(filters.actions, action)
+    const incomplete = selected.some((a) => a === 'requested' || a === 'in_progress')
+    update({ actions: selected, conclusions: incomplete ? undefined : filters.conclusions })
+  }
+  function chooseConclusion(result: string) {
+    const selected = toggle(filters.conclusions, result)
+    const other = filters.actions?.filter((a) => !eventActions.workflow_run.includes(a)) ?? []
+    update({ conclusions: selected, actions: selected.length ? [...other, 'completed'] : filters.actions })
+  }
+  const split = (text: string) => [
+    ...new Set(
+      text
+        .split(/[,，]/)
+        .map((v) => v.trim())
+        .filter(Boolean),
+    ),
+  ]
+</script>
+
+{#snippet connectButton()}
+  <p class="text-muted-foreground">{$t('github.explain')}</p>
+  <details>
+    <summary class="cursor-pointer text-primary">{$t('github.org')}</summary>
+    <Input class="mt-2" aria-label={$t('github.org')} placeholder={$t('github.orgName')} bind:value={org} />
+  </details>
+  <Button disabled={busy || !probe.data?.remote_ready} class="justify-self-start" onclick={connect}>
+    {$t('github.connect')} ↗
+  </Button>
+{/snippet}
+<div class="grid min-w-0 gap-3 rounded-item border bg-muted/30 p-3">
+  {#if error || probe.error || apps.error}<p role="alert" class="text-destructive wrap-anywhere">
+      {error || triggerError(probe.error ?? apps.error, $t)}
+    </p>{/if}
+  {#if probe.error || apps.error || probe.data?.remote_ready === false}
+    {#if probe.data?.remote_ready === false}
+      {@const command = 'pontia login && pontia remote enable'}
+      <p class="text-warning-foreground">{$t('github.remote')}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <code class="select-all">{command}</code>
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={async () => {
+            try {
+              await navigator.clipboard.writeText(command)
+              toast.success($t('common.copied'))
+            } catch {
+              toast.error($t('github.manual'))
+            }
+          }}
+        >
+          {$t('common.copy')}
+        </Button>
+      </div>
+    {/if}
+    <Button
+      class="justify-self-start"
+      variant="outline"
+      onclick={() => {
+        void probe.refetch()
+        void apps.refetch()
+      }}
+    >
+      {$t('common.retry')}
+    </Button>
+  {:else if probe.data && !probe.data.edge_online}<p class="text-warning-foreground">
+      {$t('github.offline')}
+    </p>{/if}
+  {#if busy || apps.isPending}<p role="status">{$t('github.loading')}</p>
+  {:else}
+    {#if app}
+      {#key app.app_record_id}<GithubAppCard
+          {app}
+          removed={() => (config.app_id = '')}
+          install={() => depart(() => location.assign(app.install_url))}
+        />{/key}
+    {:else if config.app_id}<p>{$t('github.missing')}</p>{/if}
+    {#if apps.data?.length}
+      <details open={!app}>
+        <summary class="cursor-pointer text-primary">{$t('github.switch')}</summary>
+        <div class="mt-2 grid min-w-0 gap-2">
+          {#each apps.data as item}
+            <Button
+              class="justify-start"
+              variant={app === item ? 'secondary' : 'outline'}
+              onclick={() => (config.app_id = item.app_record_id)}
+            >
+              {item.name}
+            </Button>
+          {/each}
+          {@render connectButton()}
+        </div>
+      </details>
+    {:else}{@render connectButton()}{/if}
+  {/if}
+</div>
+<fieldset class="grid min-w-0 gap-3" bind:this={eventsPanel} tabindex="-1">
+  <legend class="mb-2 font-medium">{$t('github.scenarios')}</legend>
+  <div class="flex flex-wrap gap-2">
+    {#each Object.keys(scenarios) as key}
+      {@const event = key as keyof typeof scenarios}
+      <Button
+        size="sm"
+        variant="outline"
+        onclick={() => {
+          select([event], scenarios[event])
+          onpreset($t(`github.${event}`))
+        }}
+      >
+        {$t(`github.${event}`)}
+      </Button>
+    {/each}
+  </div>
+  {#snippet options(
+    title: string,
+    items: string[],
+    values: string[] | undefined,
+    choose: (item: string) => void,
+  )}
+    <fieldset class="min-w-0">
+      <legend class="mb-2 font-medium">{title}</legend>
+      <div class="flex flex-wrap gap-1.5">
+        {#each items as item}
+          {@const active = values?.includes(item) ?? false}
+          <Button
+            size="sm"
+            class="font-mono text-xs"
+            aria-pressed={active}
+            variant={active ? 'default' : 'outline'}
+            onclick={() => choose(item)}
+          >
+            {item}
+          </Button>
+        {/each}
+      </div>
+    </fieldset>
+  {/snippet}
+  {@render options($t('github.events'), Object.keys(eventActions), config.events, (e) =>
+    select(toggle(config.events, e)),
+  )}
+  {#snippet list(key: 'repos' | 'branches' | 'labels')}
+    <label class="grid min-w-0 gap-1.5">
+      {$t(`github.${key}`)}
+      <Input
+        placeholder={$t(key === 'repos' ? 'github.repoHint' : 'github.listHint')}
+        value={filters[key]?.join(', ') ?? ''}
+        onchange={(e) => update({ [key]: split(e.currentTarget.value) })}
+      />
+    </label>
+  {/snippet}
+  {@render list('repos')}
+  {#if app?.installed_repos.length}
+    <div class="flex max-h-32 flex-wrap gap-3 overflow-auto">
+      {#each app.installed_repos as repo}
+        <label class="flex min-w-0 items-center gap-2 wrap-anywhere">
+          <Checkbox
+            checked={filters.repos?.includes(repo) ?? false}
+            onCheckedChange={() => update({ repos: toggle(filters.repos, repo) })}
+          />{repo}
+        </label>
+      {/each}
+    </div>
+  {/if}
+  {#if workflow}
+    {@render options($t('github.results'), conclusions, filters.conclusions, chooseConclusion)}
+  {/if}
+  {#if branching}{@render list('branches')}{/if}
+  {#if actions.length}
+    {@render options($t('github.actions'), actions, filters.actions, chooseAction)}
+  {/if}
+  <details>
+    <summary class="cursor-pointer font-medium">{$t('trigger.more')}</summary>
+    <div class="mt-3 grid gap-3">
+      {@render list('labels')}
+      <label class="flex items-center gap-2">
+        <Checkbox
+          checked={filters.ignore_bots ?? !(workflow && config.events.length === 1)}
+          onCheckedChange={(v) => update({ ignore_bots: v })}
+        />{$t('github.bots')}
+      </label>
+      <label class="flex items-center gap-2">
+        <Checkbox
+          checked={filters.ignore_drafts ?? true}
+          onCheckedChange={(v) => update({ ignore_drafts: v })}
+        />{$t('github.drafts')}
+      </label>
+      <label class="grid gap-1">
+        {$t('github.cooldown')}<Input type="number" min="0" bind:value={cooldown} />
+      </label>
+    </div>
+  </details>
+</fieldset>

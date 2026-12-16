@@ -1,5 +1,7 @@
 import { ApiError } from "../../api/errors";
 import type {
+  GithubConfig,
+  GithubInput,
   Destination,
   LoadInput,
   WebhookInput,
@@ -163,4 +165,35 @@ export function triggerError(error: unknown, t: Translator) {
     if (error.message === "invalid standard webhook key") return t("hook.standard");
   }
   return String(error);
+}
+
+export function githubInput(
+  draft: LoadInput,
+  source_config: GithubConfig,
+  cooldown_sec: number,
+): GithubInput {
+  return {
+    ...destination(draft),
+    name: draft.name,
+    action_config: draft.action_config,
+    source_kind: "github",
+    source_config,
+    cooldown_sec,
+  };
+}
+export function githubSummary({ events, filters }: GithubConfig) {
+  return [
+    events
+      .map((event) =>
+        event === "workflow_run" && filters?.conclusions?.length
+          ? event + " (" + filters.conclusions.join(", ") + ")"
+          : event,
+      )
+      .join(", "),
+    filters?.actions?.join(", "),
+    filters?.branches?.join(", "),
+    filters?.repos?.join(", "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

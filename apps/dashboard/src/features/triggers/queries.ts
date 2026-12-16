@@ -39,3 +39,15 @@ export async function sendTest(device: DeviceRuntime, row: Trigger) {
   await refresh(device);
   return event.event_id;
 }
+
+export function githubApps(device: DeviceRuntime, enabled: () => boolean = () => true) {
+  return createQuery(
+    () => ({
+      queryKey: [device.id, "triggers", "githubApps"],
+      enabled: enabled(),
+      queryFn: ({ signal }) => device.api.githubApps(signal),
+      refetchInterval: 15000,
+    }),
+    () => device.queryClient,
+  );
+}

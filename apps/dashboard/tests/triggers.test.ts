@@ -1,6 +1,6 @@
 import WebhookUrl from "../src/features/triggers/WebhookUrl.svelte";
 import { ApiError } from "../src/api/errors";
-import { render, screen, fireEvent } from "@testing-library/svelte";
+import { render, screen, fireEvent, within } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Trigger, Snapshot } from "../src/api/triggers";
 import {
@@ -278,7 +278,7 @@ test("searches supported sources by group, description, keyword and name", async
   render(TriggerForm);
   await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
   const input = await screen.findByRole("combobox", { name: "Search sources" });
-  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(screen.getAllByRole("option")).toHaveLength(3);
   for (const value of ["interfaces", "external services", " HMAC ", "webhook"]) {
     await fireEvent.input(input, { target: { value } });
     expect(screen.getByRole("option")).toHaveTextContent("Webhook");
@@ -288,7 +288,7 @@ test("searches supported sources by group, description, keyword and name", async
   expect(await screen.findByRole("button", { name: /Webhook.*Change source/ })).toBeTruthy();
   await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
   const reopened = await screen.findByRole("combobox", { name: "Search sources" });
-  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(screen.getAllByRole("option")).toHaveLength(3);
   await fireEvent.keyDown(reopened, { key: "ArrowUp" });
   await fireEvent.keyDown(reopened, { key: "Enter" });
   expect(screen.getByRole("button", { name: /Device load.*Change source/ })).toBeTruthy();
@@ -389,4 +389,189 @@ test("posts to the webhook URL endpoints without sending the trigger configurati
       expect.objectContaining({ method: "POST", body: undefined }),
     );
   }
+});
+
+const app = {
+  app_record_id: "ghapp_1",
+  name: "pontia-example",
+  installation_count: 1,
+  installed_repos: ["acme/api", "acme/ui"],
+  install_url: "https://github.com/apps/example/installations/new",
+  settings_url: "https://github.com/settings/apps/example",
+  webhook: {
+    token_status: "active" as const,
+    token_expires_at: "2027-12-01",
+    trigger_count: 3,
+    last_ping_at: null,
+    last_received_at: null,
+    last_auth_error: null,
+  },
+};
+function githubMocks() {
+  mockTargets();
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+  const apps = vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([app]);
+  const probe = vi
+    .spyOn(testDevice.api, "webhookReadiness")
+    .mockResolvedValue({ remote_ready: true, edge_online: true });
+  return { apps, probe };
+}
+async function githubForm() {
+  const form = render(TriggerForm);
+  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
+  await fireEvent.input(await screen.findByRole("combobox", { name: "Search sources" }), {
+    target: { value: "workflow" },
+  });
+  await fireEvent.click(screen.getByRole("option", { name: /GitHub/ }));
+  return form;
+}
+test("checks remote access, posts only the manifest and restores the draft on completion", async () => {
+  const { apps, probe } = githubMocks();
+  apps.mockResolvedValue([]);
+  probe.mockResolvedValueOnce({ remote_ready: false, edge_online: false });
+  const session = {
+    action_url: "https://github.com/settings/apps/new?state=abc",
+    manifest: { name: "example", hook_attributes: { url: "private-url" } },
+  };
+  vi.spyOn(testDevice.api, "prepareGithub").mockResolvedValue(session);
+  const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
+    this: HTMLFormElement,
+  ) {
+    expect(this.method).toBe("post");
+    expect(this.action).toBe(session.action_url);
+    expect([...new FormData(this)]).toEqual([["manifest", JSON.stringify(session.manifest)]]);
+  });
+  const form = await githubForm();
+  await screen.findByText("pontia login && pontia remote enable");
+  expect(screen.getByRole("button", { name: /Connect GitHub/ })).toBeDisabled();
+  await fireEvent.click(screen.getByText("Retry"));
+  await fireEvent.click(screen.getByText("New PR"));
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByText(/Connect GitHub/));
+  expect(submit).toHaveBeenCalledOnce();
+  expect(JSON.stringify(sessionStorage)).not.toContain("private-url");
+  form.unmount();
+  const pending = { ...app, installation_count: 0, installed_repos: [] };
+  apps.mockResolvedValue([pending]);
+  const complete = vi.spyOn(testDevice.api, "completeGithub").mockImplementation(async () => {
+    expect(location.search).toBe("");
+    return pending;
+  });
+  history.replaceState(null, "", "?github_callback=1&code=demo&state=abc");
+  render(TriggersPage, { props: { creating: true } });
+  await screen.findByText(/Install on GitHub/);
+  expect(complete).toHaveBeenCalledWith({ code: "demo", state: "abc" });
+  expect(screen.getByDisplayValue("New PR")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Deliver to.*writer/ })).toBeTruthy();
+  expect(screen.getByText("Create trigger")).toBeDisabled();
+});
+test("restores the installed app, limits filters by event and combines typed and selected repos", async () => {
+  githubMocks();
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
+  history.replaceState(
+    null,
+    "",
+    "?github_installed=1&app=ghapp_1&installation_id=123&setup_action=install",
+  );
+  render(TriggersPage, { props: { creating: true } });
+  await screen.findByText(app.name, { selector: "strong" });
+  expect(location.search).toBe("");
+  await fireEvent.click(screen.getByText("CI failure"));
+  expect(screen.getByText("failure")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("merged")).toBeNull();
+  await fireEvent.click(screen.getByText("More settings"));
+  await fireEvent.click(screen.getByLabelText("Ignore bots"));
+  await fireEvent.click(screen.getByText("New PR"));
+  expect(screen.queryByText("failure")).toBeNull();
+  await fireEvent.click(screen.getByText("merged"));
+  await fireEvent.change(screen.getByLabelText(/Repositories/), { target: { value: "acme/ops" } });
+  await fireEvent.click(screen.getByText("acme/ui"));
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByText("Create trigger"));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source_kind: "github",
+      cooldown_sec: 0,
+      source_config: {
+        app_id: app.app_record_id,
+        events: ["pull_request"],
+        filters: {
+          actions: ["opened", "merged"],
+          repos: ["acme/ops", "acme/ui"],
+          ignore_bots: true,
+        },
+      },
+    }),
+  );
+});
+test("shows renewed URLs, confirms rotation and requires separate consent for forced unlink", async () => {
+  githubMocks();
+  const sign = vi
+    .spyOn(testDevice.api, "signGithub")
+    .mockResolvedValue({ ...app, webhook: { ...app.webhook, hook_url: "new-url" } });
+  const unlink = vi
+    .spyOn(testDevice.api, "unlinkGithub")
+    .mockRejectedValue(new ApiError("used", "app_in_use", 409, false, { trigger_count: 4 }));
+  await githubForm();
+  await fireEvent.click(await screen.findByText("Manage app"));
+  await fireEvent.click(screen.getByText("Renew URL"));
+  await screen.findByDisplayValue("new-url");
+  await fireEvent.click(screen.getByText("Close"));
+  await fireEvent.click(screen.getByText("Rotate URL"));
+  await screen.findByText(/all 3 linked triggers/);
+  expect(sign).toHaveBeenCalledTimes(1);
+  await fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+  );
+  for (const confirm of [false, true]) {
+    await fireEvent.click(screen.getByText("Disconnect app"));
+    await screen.findByText(/Remove this app/);
+    await fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Disconnect app"));
+    await screen.findByText(/disable 4 linked triggers/);
+    expect(unlink).toHaveBeenLastCalledWith(app.app_record_id, false);
+    await fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: confirm ? "Disable triggers and disconnect" : "Cancel",
+      }),
+    );
+  }
+  expect(unlink).toHaveBeenCalledTimes(3);
+  expect(unlink).toHaveBeenLastCalledWith(app.app_record_id, true);
+});
+
+test("uses GitHub app management endpoints and accepts empty success envelopes", async () => {
+  const fetch = vi.fn(async () => Response.json({ data: null }));
+  vi.stubGlobal("fetch", fetch);
+  await testDevice.api.githubSecret("a/b", "replacement");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/triggers/github/apps/a%2Fb/secret",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ value: "replacement" }) }),
+  );
+  await testDevice.api.unlinkGithub("a/b", true);
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/v1/triggers/github/apps/a%2Fb?force=true",
+    expect.objectContaining({ method: "DELETE" }),
+  );
+});
+test("joins GitHub trigger summaries with the app token status", async () => {
+  const { apps } = githubMocks();
+  apps.mockResolvedValue([{ ...app, webhook: { ...app.webhook, token_status: "edge_changed" } }]);
+  vi.mocked(testDevice.api.listTriggers).mockResolvedValue([
+    {
+      ...row,
+      source_kind: "github",
+      poll_interval_sec: null,
+      source_config: {
+        app_id: app.app_record_id,
+        events: ["workflow_run"],
+        filters: { branches: ["main"], conclusions: ["failure"], repos: ["acme/ui"] },
+      },
+    },
+  ]);
+  render(TriggersPage);
+  await screen.findByText(/Endpoint changed/);
+  expect(screen.getByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/)).toBeTruthy();
 });
