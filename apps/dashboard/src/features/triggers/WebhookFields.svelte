@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { Input } from '$lib/components/ui/input'
@@ -10,9 +9,8 @@
   import { authLabel, triggerError } from './model'
   let {
     config = $bindable(),
-    cooldown = $bindable(),
     adding = $bindable(),
-  }: { config: WebhookConfig; cooldown: number; adding: boolean } = $props()
+  }: { config: WebhookConfig; adding: boolean } = $props()
   const device = useDeviceRuntime()
   const names = createQuery(
     () => ({
@@ -55,17 +53,6 @@
       error = triggerError(e, $t)
     } finally {
       busy = false
-    }
-  }
-  let eventText = $state(untrack(() => config.filters?.events?.join(', ') ?? ''))
-  function events(text: string) {
-    eventText = text
-    config.filters = {
-      ...config.filters,
-      events: text
-        .split(/[,，]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
     }
   }
 </script>
@@ -154,46 +141,3 @@
       {$t('hook.standard')}
     </small>{/if}
 {:else}<small class="text-warning-foreground">{$t('hook.unsigned')}</small>{/if}
-<label class="grid gap-1.5">
-  {$t('hook.events')}
-  <Input
-    value={eventText}
-    placeholder={config.preset === 'github' ? 'push, pull_request' : 'deploy.failed, deploy.started'}
-    oninput={(e) => events(e.currentTarget.value)}
-  />
-</label>
-<details>
-  <summary class="cursor-pointer font-medium">{$t('trigger.more')}</summary>
-  <div class="mt-3 grid gap-3 sm:grid-cols-2">
-    {#if config.auth.mode === 'hmac_sha256' || config.auth.mode === 'static_token'}
-      {@const headers =
-        config.auth.mode === 'static_token'
-          ? ['x-webhook-secret', 'x-gitlab-token']
-          : ['x-webhook-signature-256', 'x-hub-signature-256']}
-      {@render select($t('hook.header'), headers, config.auth.header ?? headers[0], (v) => {
-        if (config.auth.mode === 'hmac_sha256' || config.auth.mode === 'static_token') config.auth.header = v
-      })}
-    {/if}
-    {#if config.auth.mode === 'hmac_sha256'}
-      {@render select($t('hook.encoding'), ['hex', 'base64'], config.auth.encoding ?? 'hex', (v) => {
-        if (config.auth.mode === 'hmac_sha256') config.auth.encoding = v === 'hex' ? 'hex' : 'base64'
-      })}
-      <label>
-        {$t('hook.prefix')}<Input
-          value={config.auth.prefix ?? 'sha256='}
-          oninput={(e) => {
-            if (config.auth.mode === 'hmac_sha256') config.auth.prefix = e.currentTarget.value
-          }}
-        />
-      </label>
-    {/if}
-    <label>
-      {$t('trigger.cooldown')} ({$t('hook.seconds')})<Input
-        type="number"
-        min={0}
-        max={86400}
-        bind:value={cooldown}
-      />
-    </label>
-  </div>
-</details>

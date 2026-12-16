@@ -52,7 +52,7 @@
     auth: { mode: 'hmac_sha256', secret_name: '' },
   }
   let config = $state(structuredClone(original))
-  let cooldown = $state(existing?.cooldown_sec ?? 0)
+  const cooldown = existing?.cooldown_sec ?? 0
   let adding = $state(false)
   let custom = $state(untrack(() => !!row))
   const c = $derived(draft.source_config)
@@ -67,11 +67,7 @@
   )
   const valid = $derived(
     webhook
-      ? !adding &&
-          (config.auth.mode === 'none' || !!config.auth.secret_name.trim()) &&
-          Number.isInteger(cooldown) &&
-          cooldown >= 0 &&
-          cooldown <= 86400
+      ? !adding && (config.auth.mode === 'none' || !!config.auth.secret_name.trim())
       : selected(c).length > 0 && selected(c).every((m) => c[m]! >= 1 && c[m]! <= 100),
   )
   let target = $state('')
@@ -192,7 +188,7 @@
           2,
           $t(webhook ? 'hook.setup' : 'trigger.condition'),
           valid,
-        )}{#if webhook}<WebhookFields bind:config bind:cooldown bind:adding />{:else}<Conditions
+        )}{#if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
             bind:draft
             {sample}
           />{/if}

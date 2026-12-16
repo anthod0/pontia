@@ -295,7 +295,7 @@ test("searches supported sources by group, description, keyword and name", async
   expect(screen.getByRole("button", { name: /Device load.*Change source/ })).toBeTruthy();
 });
 
-test("switches sources inline and creates a push rule with a separate secret", async () => {
+test("switches sources inline and creates an unfiltered webhook with a separate secret", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
@@ -316,9 +316,8 @@ test("switches sources inline and creates a push rule with a separate secret", a
   });
   await fireEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(add).toHaveBeenCalledWith({ name: "deploy", value: "test-value" });
-  await fireEvent.input(screen.getByPlaceholderText("deploy.failed, deploy.started"), {
-    target: { value: "push, release" },
-  });
+  expect(screen.queryByPlaceholderText("deploy.failed, deploy.started")).toBeNull();
+  expect(screen.queryByRole("spinbutton")).toBeNull();
   await openPicker();
   await fireEvent.click(screen.getByRole("option", { name: "writer" }));
   await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
@@ -328,7 +327,6 @@ test("switches sources inline and creates a push rule with a separate secret", a
     source_config: {
       preset: "generic",
       auth: { mode: "hmac_sha256", secret_name: "deploy" },
-      filters: { events: ["push", "release"] },
     },
     cooldown_sec: 0,
     action_config: { note: null },
@@ -337,16 +335,18 @@ test("switches sources inline and creates a push rule with a separate secret", a
     delivery_topic_id: null,
   });
 });
-test("preserves the GitHub preset, authentication and other filters when editing events", async () => {
+test("preserves the GitHub preset and filters when changing the secret", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
-  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
   expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
   expect(screen.queryByText("Preset")).toBeNull();
-  await fireEvent.input(screen.getByPlaceholderText("push, pull_request"), {
-    target: { value: "issues" },
+  expect(screen.queryByPlaceholderText("push, pull_request")).toBeNull();
+  await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "rotated" }), {
+    pointerType: "mouse",
   });
   const save = screen.getByRole("button", { name: "Save" });
   await vi.waitFor(() => expect(save).toBeEnabled());
@@ -354,7 +354,7 @@ test("preserves the GitHub preset, authentication and other filters when editing
   expect(update).toHaveBeenCalledWith("hook", {
     source_config: {
       ...webhook.source_config,
-      filters: { events: ["issues"], repos: ["team/app"] },
+      auth: { mode: "github_hmac_sha256", secret_name: "rotated" },
     },
   });
   expect(snapshot).not.toHaveBeenCalled();
