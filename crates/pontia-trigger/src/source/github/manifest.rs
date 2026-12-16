@@ -57,15 +57,17 @@ fn callback(raw: &str, port: u16, origin: &str) -> Result<Url> {
     }
     Ok(url)
 }
-fn app_name() -> String {
-    let host = hostname::get()
+fn app_host() -> String {
+    hostname::get()
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase()
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .take(20)
-        .collect::<String>();
+        .collect()
+}
+fn app_name(host: &str) -> String {
     format!("pontia-{host}-{:04x}", Uuid::now_v7().as_u128() as u16)
 }
 impl TriggerService {
@@ -94,7 +96,8 @@ impl TriggerService {
             }
             _ => return Err(Error::Domain("invalid GitHub organization".into())),
         };
-        let name = r.app_name.unwrap_or_else(app_name);
+        let host = app_host();
+        let name = r.app_name.unwrap_or_else(|| app_name(&host));
         if name.trim().is_empty() || name.chars().count() > 34 {
             return Err(Error::Domain("invalid GitHub app name".into()));
         }
@@ -136,11 +139,17 @@ impl TriggerService {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        let description = if host.is_empty() {
+            "Delivers GitHub webhook events to Pontia triggers.".to_owned()
+        } else {
+            format!("Delivers GitHub events to Pontia triggers on {host}.")
+        };
         Ok(ManifestSession {
             action_url: format!("https://github.com/{path}/apps/new?state={state}"),
             state,
             manifest: json!({
                 "name": name,
+                "description": description,
                 "url": "https://pontia.dev",
                 "hook_attributes": {"url":route.hook_url,"active":true},
                 "redirect_url": r.redirect_url,

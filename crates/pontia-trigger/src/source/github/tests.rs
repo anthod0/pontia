@@ -70,6 +70,18 @@ async fn connect(s: &TriggerService) -> GithubApp {
             .action_url
             .starts_with("https://github.com/organizations/org-1/settings/apps/new?state=")
     );
+    let name = session.manifest["name"].as_str().unwrap();
+    let (host, _) = name
+        .strip_prefix("pontia-")
+        .unwrap()
+        .rsplit_once('-')
+        .unwrap();
+    let expected = if host.is_empty() {
+        "Delivers GitHub webhook events to Pontia triggers.".to_owned()
+    } else {
+        format!("Delivers GitHub events to Pontia triggers on {host}.")
+    };
+    assert_eq!(session.manifest["description"], expected);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let api = format!("http://{}", listener.local_addr().unwrap());
     let mock = std::thread::spawn(move || {
