@@ -90,7 +90,7 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
   await userEvent.click(row.getByRole("button", { name: "Copy" }));
   expect(copy).toHaveBeenCalledWith("Atlas release notes");
   expect(row.getByRole("button", { name: "Context" })).toBeVisible();
-  await userEvent.click(row.getByRole("button", { name: "Show less" }));
+  await userEvent.click(row.getByText("Show less"));
   expect(trigger).toHaveFocus();
   const remove = within(atlas).getByRole("button", { name: "Remove bookmark" });
   expect(remove).toHaveTextContent("Remove bookmark");

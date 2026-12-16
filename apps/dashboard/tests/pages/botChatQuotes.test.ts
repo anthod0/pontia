@@ -808,7 +808,7 @@ test("expands a todo from its summary and collapses it from the same header", as
   const summary = item.getByRole("button", { name: /Renew/, expanded: false });
   await fireEvent.click(summary);
   expect(item.queryByRole("button", { name: "Show more" })).toBeNull();
-  const collapse = item.getByRole("button", { name: "Show less", expanded: true });
+  const [collapse, footer] = item.getAllByRole("button", { name: "Show less", expanded: true });
   const row = collapse.closest("article")!;
   const scroll = vi.spyOn(row, "scrollIntoView");
   expect(collapse).toBe(summary);
@@ -818,7 +818,10 @@ test("expands a todo from its summary and collapses it from the same header", as
     collapse.compareDocumentPosition(item.getByText("certificate")) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(item.getByRole("button", { name: "Mark done" })).toBeVisible();
+  const done = item.getByRole("button", { name: "Mark done" });
+  expect(done.parentElement!.firstElementChild).toBe(footer);
+  expect(done.parentElement!.lastElementChild).toBe(done);
+  expect(done).toHaveClass("ml-auto");
   await fireEvent.click(collapse);
   expect(summary).toHaveFocus();
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });

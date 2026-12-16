@@ -107,7 +107,7 @@
   <div class="flex items-start">
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
       aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
-      class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text transition-colors aria-expanded:hover:bg-foreground/10">
+      class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text">
       <span class="flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13">
         {#if !user}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4"/>{/if}
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
@@ -159,7 +159,12 @@
     {/if}
   </div>
   <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
-    <div class="flex items-center gap-0.5">
+    <div class="flex items-center gap-0.5" class:flex-wrap={expanded}>
+      {#if expanded}
+        <Button variant="ghost" size="xs" class={[primaryActionClass, expandedButtonClass]} aria-controls={id} aria-expanded={true} onclick={toggle}>
+          <CaretUpIcon class={iconClass}/>{$t('bots.showLess')}
+        </Button>
+      {/if}
       <Button variant="ghost" size="xs" class={primaryActionClass} aria-label={locate} title={locate} onclick={onjump}>
         <CrosshairSimpleIcon class={iconClass}/>{$t('bots.locateShort')}
       </Button>
