@@ -384,7 +384,8 @@ impl ConversationService {
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
-        let retry = previous.as_deref() == Some(&session_id) && supported;
+        let retry =
+            mode != DeliveryMode::LiveOnly && previous.as_deref() == Some(&session_id) && supported;
         let result = self
             .submit_to_session(
                 bot_id,
@@ -402,14 +403,10 @@ impl ConversationService {
             return result.map(Some);
         }
         tracing::warn!(%bot_id, %session_id, %reason, "Replacing a Bot Session that cannot accept input");
-        if let Err(error) = self
-            .control
+        self.control
             .session_commands()
             .terminate_session(&session_id)
-            .await
-        {
-            tracing::warn!(%bot_id, %session_id, %error, "Cannot terminate the replaced Bot Session");
-        }
+            .await?;
         let bot = self.records.set_current_session(bot_id, None).await?;
         activity.notify(ConversationUpdate::Reset);
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
@@ -437,9 +434,11 @@ impl ConversationService {
             return Ok(bot.current_session_id);
         }
         let bot_id = bot.bot_id.clone();
+        let session = bot.current_session_id.clone();
         let result = self.current_session(bot, activity).await.map(Some);
         if let Err(error) = &result {
-            self.generation_error(&bot_id, activity, error).await?;
+            self.generation_error(&bot_id, activity, session, error)
+                .await?;
         }
         result
     }

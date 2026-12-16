@@ -77,6 +77,8 @@ fn register(agents: AcpAgents, relay_executable: Option<std::path::PathBuf>) -> 
 pub(crate) struct RecoveryRequest {
     pub session: String,
     pub runtime: String,
+    pub process: Option<pontia_runtime::ProcessFingerprint>,
+    pub anchor: Option<usize>,
 }
 
 #[derive(Clone)]

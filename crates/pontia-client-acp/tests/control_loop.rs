@@ -620,6 +620,11 @@ async fn session_details_report_controller_reconnection() {
     assert_eq!(view.client_details["acp"]["connection"], "reconnecting");
     assert!(view.client_details["acp"]["connection_error"].is_null());
     h.start_transport().await;
+    h.wait_ready(&session, 2).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(h.requests("initialize"), 1);
+    assert_eq!(h.events(&session, "session.error").await, 0);
+    assert_eq!(h.events(&session, "session.resuming").await, 0);
     h.stop().await;
 }
 
@@ -2490,7 +2495,49 @@ async fn shutdown_during_recovery_cancels_held_load_and_leaves_identity_and_life
 }
 
 #[tokio::test]
-async fn startup_retires_an_idle_session_whose_runtime_exited_while_transport_was_down() {
+async fn startup_recovers_an_error_session_only_after_its_old_relay_exits() {
+    let mut h = Harness::new(&[]).await;
+    let session = h.create("first").await.unwrap();
+    h.stop_transport().await;
+    let previous = h
+        .app
+        .queries()
+        .session_runtimes(&session)
+        .await
+        .unwrap()
+        .remove(0);
+    let process: pontia_runtime::ProcessFingerprint =
+        serde_json::from_str(previous.process_fingerprint.as_ref().unwrap()).unwrap();
+    h.app
+        .event_ingest_service()
+        .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+            &session,
+            None,
+            pontia_agent_control::PontiaEventSource::RuntimeManager,
+            "acp",
+            pontia_agent_control::PontiaEventType::SessionError,
+            json!({"runtime_id":previous.runtime_id,"reason":"acp_transport_disconnected"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(process.observe(), pontia_runtime::ProcessObservation::Alive);
+    h.start_transport().await;
+    h.wait_ready(&session, 2).await;
+    assert_eq!(
+        process.observe(),
+        pontia_runtime::ProcessObservation::Exited
+    );
+    let current = h.app.queries().session_runtimes(&session).await.unwrap();
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].runtime_id, previous.runtime_id);
+    assert_eq!(h.events(&session, "session.error").await, 1);
+    assert_eq!(h.events(&session, "session.resuming").await, 1);
+    assert_eq!(h.requests("session/new"), 1);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn startup_recovers_a_bound_session_whose_runtime_exited_while_transport_was_down() {
     let mut h = Harness::new(&[]).await;
     let session = h.create("first").await.unwrap();
     h.stop_transport().await;
@@ -2509,16 +2556,11 @@ async fn startup_retires_an_idle_session_whose_runtime_exited_while_transport_wa
 
     h.start_transport().await;
 
-    assert_eq!(
-        h.app
-            .queries()
-            .get_session(&session)
-            .await
-            .unwrap()
-            .unwrap()
-            .state,
-        "error"
-    );
+    h.wait_ready(&session, 2).await;
+    assert_eq!(h.events(&session, "session.error").await, 1);
+    assert_eq!(h.events(&session, "session.resuming").await, 1);
+    assert_eq!(h.requests("session/new"), 1);
+    assert_eq!(h.requests("initialize"), 2);
     h.stop().await;
 }
 

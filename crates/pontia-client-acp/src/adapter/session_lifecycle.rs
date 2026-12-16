@@ -9,11 +9,11 @@ use pontia_agent_control::{
     queries::SessionRuntimeRecord,
     runtime::ControlTarget,
 };
-use pontia_core::{Error, Result};
+use pontia_core::{Error, Result, domain::EventType};
 use pontia_runtime::{ProcessFingerprint, ProcessObservation, RuntimeStartRequest};
 use serde_json::json;
 
-use super::{AcpAdapter, unavailable};
+use super::{AcpAdapter, RecoveryRequest, unavailable};
 use crate::peer;
 
 pub(super) fn exit<'a>(
@@ -171,10 +171,71 @@ impl AcpAdapter {
     async fn recover_session(
         &self,
         state: &ClientServiceContext,
-        session: &str,
-        runtime: &str,
+        request: &RecoveryRequest,
     ) -> Result<()> {
+        let session = &request.session;
+        let runtime = &request.runtime;
         let events = state.event_ingest_service();
+        if let Some(process) = &request.process {
+            while process.observe() != ProcessObservation::Exited
+                && pontia_runtime::process_exit(process).is_none()
+            {
+                if self.peers.lock().await.contains_key(session) {
+                    return Ok(());
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
+        // Attachment also uses this gate. Release it before launching the replacement,
+        // which must itself attach before resume can complete.
+        let gate = self.connection_gate.lock().await;
+        if self.peers.lock().await.contains_key(session) {
+            return Ok(());
+        }
+        let queries = state.queries();
+        let runtimes = queries.session_runtimes(session).await?;
+        let [record] = runtimes.as_slice() else {
+            return Ok(());
+        };
+        if record.runtime_id != *runtime
+            || record.role != "acp"
+            || record
+                .process_fingerprint
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok())
+                != request.process
+        {
+            return Ok(());
+        }
+        let Some(snapshot) = queries.session_snapshot(session).await? else {
+            return Ok(());
+        };
+        if matches!(snapshot.state.as_str(), "exited" | "starting")
+            || !confirm_runtime_exit(&events, record).await?
+        {
+            return Ok(());
+        }
+        if snapshot.state != "error" {
+            let exit = request
+                .process
+                .as_ref()
+                .and_then(pontia_runtime::process_exit);
+            let data = crate::failure::disconnected(exit.as_ref(), true, None);
+            peer::report_disconnect(&events, session, runtime, &data, request.anchor).await?;
+        } else if queries
+            .latest_event(session, EventType::SessionError)
+            .await?
+            .is_some_and(|data| {
+                data["reason"] == "acp_recovery_failed" && data["runtime_id"] == *runtime
+            })
+        {
+            // A failed native load is final for this generation. A Bot may already
+            // be handing off the conversation to another Session.
+            return Ok(());
+        }
+        if !snapshot.has_agent_binding {
+            return Ok(());
+        }
         let result = async {
             let _launch = pontia_runtime::launch_lock::launch(state.pontia_home())?;
             let target = state.resolve_target(session, Some(runtime)).await?;
@@ -186,6 +247,7 @@ impl AcpAdapter {
                 json!({}),
             )
             .await?;
+            drop(gate);
             self.resume(events.clone(), &target).await
         }
         .await;
@@ -203,36 +265,45 @@ impl AcpAdapter {
         Ok(())
     }
 
-    async fn retire_sessions_with_exited_runtimes(
-        &self,
-        state: &ClientServiceContext,
-    ) -> Result<()> {
+    async fn reconcile_runtimes(&self, state: &ClientServiceContext) -> Result<()> {
         let queries = state.queries();
         let events = state.event_ingest_service();
         for session in queries.list_sessions_by_client("acp", &[], None).await? {
             let view = queries
-                .get_session(&session)
+                .session_outcome(&session)
                 .await?
                 .ok_or_else(pontia_core::Error::missing_record)?;
-            if matches!(view.state.as_str(), "exited" | "error") {
+            if view.state == "exited" {
                 continue;
             }
             let runtimes = queries.session_runtimes(&session).await?;
             let [runtime] = runtimes.as_slice() else {
                 continue;
             };
-            if self.peers.lock().await.contains_key(&session)
-                || !confirm_runtime_exit(&events, runtime).await?
-            {
+            if self.peers.lock().await.contains_key(&session) {
                 continue;
             }
-            let exit = runtime
+            let process = runtime
                 .process_fingerprint
                 .as_deref()
-                .and_then(|fingerprint| serde_json::from_str(fingerprint).ok())
-                .and_then(|process| pontia_runtime::process_exit(&process));
-            let data = crate::failure::disconnected(exit.as_ref(), true, None);
-            peer::report_disconnect(&events, &session, &runtime.runtime_id, &data, None).await?;
+                .and_then(|fingerprint| serde_json::from_str(fingerprint).ok());
+            let exited = confirm_runtime_exit(&events, runtime).await?;
+            if exited && view.state != "error" {
+                let exit = process.as_ref().and_then(pontia_runtime::process_exit);
+                let data = crate::failure::disconnected(exit.as_ref(), true, None);
+                peer::report_disconnect(&events, &session, &runtime.runtime_id, &data, None)
+                    .await?;
+            }
+            if !self.stopped.load(Ordering::Acquire)
+                && (exited || process.is_some() && view.state != "starting")
+            {
+                let _ = self.reconnect.send(RecoveryRequest {
+                    session,
+                    runtime: runtime.runtime_id.clone(),
+                    process,
+                    anchor: None,
+                });
+            }
         }
         Ok(())
     }
@@ -266,7 +337,7 @@ impl ClientService for AcpAdapter {
                 .map_err(|_| Error::StateConflict("ACP service already started".into()))?;
             let _ = self.interactions.set(state.interactions());
             let _ = self.store.set(state.store());
-            self.retire_sessions_with_exited_runtimes(&state).await?;
+            self.reconcile_runtimes(&state).await?;
             let adapter = self.clone();
             let mut shutdown = state.shutdown().subscribe();
             let mut recovery = self.recovery.lock().await.take().ok_or_else(unavailable)?;
@@ -276,12 +347,12 @@ impl ClientService for AcpAdapter {
                     tokio::select! {
                         _ = shutdown.wait_for(|stop| *stop) => break,
                         session = recovery.recv() => {
-                            let Some(super::RecoveryRequest {session, runtime}) = session else { break; };
+                            let Some(request) = session else { break; };
                             let adapter = adapter.clone();
                             let state = state.clone();
                             recoveries.spawn(async move {
-                                if let Err(error) = adapter.recover_session(&state, &session, &runtime).await {
-                                    tracing::warn!(target: super::LOG_TARGET, %session, %error, "ACP recovery failure report failed");
+                                if let Err(error) = adapter.recover_session(&state, &request).await {
+                                    tracing::warn!(target: super::LOG_TARGET, session=%request.session, %error, "ACP recovery failure report failed");
                                 }
                             });
                         }
@@ -305,7 +376,7 @@ impl ClientService for AcpAdapter {
                 for peer in peers {
                     peer.stop().await;
                 }
-                adapter.retire_sessions_with_exited_runtimes(&state).await?;
+                adapter.reconcile_runtimes(&state).await?;
                 Ok(())
             })))
         })

@@ -233,15 +233,11 @@ impl Peer {
                 && (!*stopping.borrow() || connection_error.is_some() || exited);
             let data =
                 crate::failure::disconnected(exit.as_ref(), exited, connection_error.as_deref());
+            let anchor = prompt.map(|p| p.history_end);
             if unexpected
-                && let Err(error) = super::report_disconnect(
-                    &events,
-                    &session,
-                    &task_runtime,
-                    &data,
-                    prompt.map(|p| p.history_end),
-                )
-                .await
+                && exited
+                && let Err(error) =
+                    super::report_disconnect(&events, &session, &task_runtime, &data, anchor).await
             {
                 tracing::warn!(target: LOG_TARGET, %session, %error, "ACP connection failure report failed");
             }
@@ -292,10 +288,12 @@ impl Peer {
                 }
             }
             done.send_replace(true);
-            if exited && unexpected {
+            if unexpected {
                 let _ = owner.reconnect.send(crate::adapter::RecoveryRequest {
                     session,
                     runtime: task_runtime,
+                    process: Some(cleanup_relay.process.clone()),
+                    anchor,
                 });
             }
         });

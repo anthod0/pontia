@@ -211,3 +211,52 @@ echo 'not signed in'
     assert!(matches!(quota.fetch(key, &context).await.unwrap(),
         QuotaFetchOutcome::Resolved(snapshot) if snapshot.state == ClientQuotaState::Unauthenticated));
 }
+
+#[tokio::test]
+async fn startup_rechecks_a_delayed_exit_for_an_error_session() {
+    let root = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new("sleep")
+        .arg("10")
+        .spawn()
+        .unwrap();
+    let fingerprint = ProcessFingerprint::capture(child.id()).unwrap();
+    let app = offline_session(root.path(), Some(&fingerprint)).await;
+    sqlx::query("UPDATE sessions SET state='error' WHERE session_id='s'")
+        .execute(&app.db())
+        .await
+        .unwrap();
+    let tasks = app
+        .clients()
+        .start_services(app.clone(), ClientServicePhase::Transport)
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    assert_eq!(
+        app.queries()
+            .session_runtime("r")
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
+        "running"
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(4), async {
+        while app
+            .queries()
+            .session_runtime("r")
+            .await
+            .unwrap()
+            .unwrap()
+            .state
+            != "exited"
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    app.shutdown().notify();
+    tasks.join().await.unwrap();
+}

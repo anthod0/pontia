@@ -1718,3 +1718,140 @@ async fn topic_configuration_change_retires_idle_and_finishes_busy_turns() {
     stop.send(true).unwrap();
     runner.await.unwrap();
 }
+
+#[tokio::test]
+async fn bound_error_waits_for_exit_then_hands_off_concurrent_inputs_once() {
+    let (_root, pool, client, control, conversation) = fixture().await;
+    let (id, old) = bot(&conversation).await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let worker = helper(&helpers, &old).await;
+    sqlx::query("INSERT OR IGNORE INTO agent_bindings(id,session_id,client_type,launch_cwd,client_session_key) VALUES('binding',?,'generic','/','native')")
+        .bind(&old).execute(&pool).await.unwrap();
+    let runtime = control
+        .queries()
+        .session_snapshot(&old)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .clone();
+    let failure = json!({"category":"protocol","summary":"Transport lost","code":"disconnected","retryable":false});
+    control
+        .event_ingest_service()
+        .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+            &old,
+            None,
+            pontia_agent_control::PontiaEventSource::RuntimeManager,
+            "generic",
+            pontia_agent_control::PontiaEventType::SessionError,
+            json!({"runtime_id":runtime.runtime_id,"failure":failure}),
+        ))
+        .await
+        .unwrap();
+    for input in ["unknown one", "unknown two"] {
+        assert_eq!(
+            conversation.send(&id, input).await.unwrap().message.status,
+            MessageStatus::Failed
+        );
+    }
+    let chat = conversation.chat(&id).await.unwrap();
+    let notices: Vec<_> = chat
+        .notices
+        .iter()
+        .filter(|n| n.kind == "bot.generation_failed")
+        .collect();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].session_id.as_deref(), Some(old.as_str()));
+    assert_eq!(serde_json::to_value(&notices[0].failure).unwrap(), failure);
+    assert_eq!(current(&conversation, &id).await.as_ref(), Some(&old));
+
+    GenericRuntimeManager
+        .terminate_session(&runtime.runtime_id)
+        .unwrap();
+    control
+        .event_ingest_service()
+        .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+            &old,
+            None,
+            pontia_agent_control::PontiaEventSource::RuntimeManager,
+            "generic",
+            pontia_agent_control::PontiaEventType::RuntimeExited,
+            json!({"runtime_id":runtime.runtime_id,"role":runtime.role}),
+        ))
+        .await
+        .unwrap();
+    *client.fail_next_launch.lock().unwrap() = true;
+    let before = client.inputs.lock().unwrap().len();
+    let (user, reply) = tokio::join!(
+        conversation.send(&id, "fresh"),
+        helpers.execute(HelperRequest {
+            session_id: worker,
+            command: HelperCommand::Reply {
+                message: "finished".into()
+            }
+        })
+    );
+    assert_eq!(user.unwrap().message.status, MessageStatus::Normal);
+    assert_eq!(reply.unwrap()["delivery"]["status"], "accepted");
+    let next = current(&conversation, &id).await.unwrap();
+    assert_ne!(old, next);
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(inputs.len(), before + 2);
+    assert!(inputs[before..].iter().all(|input| input.session_id == next
+        && !input.input.contains("unknown")
+        && !input.input.ends_with("start")));
+}
+
+#[tokio::test]
+async fn acp_handoff_waits_for_the_native_recovery_result() {
+    const ACP: pontia_agent_control::client_contract::AgentClientSpec =
+        pontia_agent_control::client_contract::AgentClientSpec {
+            client_type: "acp",
+            ..BOT_CLIENT
+        };
+    let (_root, pool, client, control, conversation) = fixture_with_client(&ACP).await;
+    let mut config = bot_configuration("Bot", MODEL);
+    config.client_type = "acp".into();
+    let id = conversation.records().create(config).await.unwrap().bot_id;
+    conversation.send(&id, "old").await.unwrap();
+    let old = current(&conversation, &id).await.unwrap();
+    let runtime = control
+        .queries()
+        .session_snapshot(&old)
+        .await
+        .unwrap()
+        .unwrap()
+        .runtimes[0]
+        .clone();
+    sqlx::query("INSERT OR IGNORE INTO agent_bindings(id,session_id,client_type,launch_cwd,client_session_key) VALUES('binding',?,'acp','/','native')")
+        .bind(&old).execute(&pool).await.unwrap();
+    GenericRuntimeManager
+        .terminate_session(&runtime.runtime_id)
+        .unwrap();
+    use pontia_agent_control::PontiaEventType as Event;
+    let report = async |kind, reason: &str| {
+        control
+            .event_ingest_service()
+            .ingest_pontia_event(pontia_agent_control::PontiaEvent::new(
+                &old,
+                None,
+                pontia_agent_control::PontiaEventSource::RuntimeManager,
+                "acp",
+                kind,
+                json!({"runtime_id":runtime.runtime_id,"role":runtime.role,"reason": reason}),
+            ))
+            .await
+            .unwrap();
+    };
+    report(Event::SessionError, "acp_runtime_exited").await;
+    report(Event::RuntimeExited, "peer_exited").await;
+    assert!(conversation.deliver_input(&id, "pending").await.is_err());
+    assert_eq!(current(&conversation, &id).await.as_ref(), Some(&old));
+    report(Event::SessionResuming, "resume").await;
+    report(Event::SessionError, "acp_recovery_failed").await;
+    conversation.deliver_input(&id, "fresh").await.unwrap();
+    assert_ne!(current(&conversation, &id).await.as_ref(), Some(&old));
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(inputs.len(), 2);
+    assert!(inputs[1].input.ends_with("fresh"));
+}

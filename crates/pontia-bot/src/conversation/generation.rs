@@ -449,18 +449,33 @@ impl ConversationService {
                 error => SwitchFailure::Failed(error.to_string()),
             });
         }
-        self.generation_error(bot_id, activity, error).await
+        let session = self.records.get(bot_id).await?.current_session_id;
+        self.generation_error(bot_id, activity, session, error)
+            .await
     }
 
     pub(super) async fn generation_error(
         &self,
         bot_id: &str,
         activity: &Activity,
+        session_id: Option<String>,
         error: &Error,
     ) -> Result<()> {
-        tracing::warn!(%bot_id, %error, "Bot generation operation failed");
-        let failure = pontia_core::domain::FailureInfo::from_message(&error.to_string());
-        if activity.generation_failure.lock().unwrap().as_ref() != Some(&failure) {
+        tracing::warn!(%bot_id, ?session_id, %error, "Bot generation operation failed");
+        let original = match &session_id {
+            Some(id) => self
+                .control
+                .queries()
+                .session_outcome(id)
+                .await?
+                .filter(|session| session.state == "error")
+                .and_then(|session| session.failure),
+            None => None,
+        };
+        let failure = original
+            .unwrap_or_else(|| pontia_core::domain::FailureInfo::from_message(&error.to_string()));
+        let key = (session_id.clone(), failure.clone());
+        if activity.generation_failure.lock().unwrap().as_ref() != Some(&key) {
             let now = pontia_core::time::utc_now();
             self.persist_notice(
                 bot_id,
@@ -470,13 +485,13 @@ impl ConversationService {
                     kind: "bot.generation_failed".into(),
                     created_at: now.format(&Rfc3339).expect("UTC timestamp"),
                     timeline_ms: (now.unix_timestamp_nanos() / 1_000_000) as i64,
-                    session_id: None,
+                    session_id,
                     turn_id: None,
-                    failure: failure.clone(),
+                    failure,
                 },
             )
             .await?;
-            *activity.generation_failure.lock().unwrap() = Some(failure);
+            *activity.generation_failure.lock().unwrap() = Some(key);
         }
         Ok(())
     }
@@ -685,7 +700,8 @@ impl ConversationService {
                 sleep(RETIRE_RETRY_INTERVAL * 2_u32.pow(attempt)).await;
             }
             if let Err(error) = result {
-                self.generation_error(bot_id, activity, &error).await?;
+                self.generation_error(bot_id, activity, Some(session.session_id), &error)
+                    .await?;
             }
         }
         Ok(())

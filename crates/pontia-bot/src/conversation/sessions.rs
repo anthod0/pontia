@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use pontia_agent_control::{CreateSessionRequest, LaunchableAgentProfile, SessionOwnership};
+use pontia_agent_control::{
+    CreateSessionRequest, LaunchableAgentProfile, SessionOwnership, queries::SessionSnapshot,
+};
 use pontia_core::{Error, Result, SessionMode};
 
 use super::{APPLICATION_ID, Activity, ConversationService, ConversationUpdate};
@@ -152,10 +154,12 @@ impl ConversationService {
             if !matches!(snapshot.state.as_str(), "exited" | "error") {
                 return Ok(session_id.clone());
             }
-            if snapshot.has_agent_binding && snapshot.state == "error" {
-                return Err(Error::StateConflict(
-                    "The current Bot Session is in error".into(),
-                ));
+            if snapshot.state == "error"
+                && snapshot.has_agent_binding
+                && self.recover_bound_session(&snapshot).await?
+            {
+                activity.generation_failure.lock().unwrap().take();
+                return Ok(session_id.clone());
             }
         }
         let session = self.start_session(&bot, activity).await?;
@@ -165,6 +169,52 @@ impl ConversationService {
         activity.generation_failure.lock().unwrap().take();
         activity.notify(ConversationUpdate::Reset);
         Ok(session)
+    }
+
+    // Called under the delivery lock. Only a confirmed exit permits handoff.
+    async fn recover_bound_session(&self, snapshot: &SessionSnapshot) -> Result<bool> {
+        let stopped = |s: &SessionSnapshot| {
+            s.state == "error"
+                && !s.runtimes.is_empty()
+                && s.runtimes.iter().all(|runtime| runtime.state == "exited")
+        };
+        if !stopped(snapshot) {
+            return Err(Error::Unavailable("Bot Session exit is unconfirmed".into()));
+        }
+        let session = &snapshot.session_id;
+        let queries = self.control.queries();
+        let commands = self.control.session_commands();
+        if snapshot.client_type == "acp" {
+            // Runtime exit precedes ACP's automatic native load. Wait for its outcome.
+            let error = queries
+                .latest_event(session, pontia_core::domain::EventType::SessionError)
+                .await?;
+            if !error.is_some_and(|data| {
+                data["reason"] == "acp_recovery_failed"
+                    && data["runtime_id"] == snapshot.runtimes[0].runtime_id
+            }) {
+                return Err(Error::Unavailable("Bot Session recovery is pending".into()));
+            }
+        } else {
+            match commands.resume_for_input(session).await {
+                Ok(()) => return Ok(true),
+                Err(error @ Error::ControlUnknown(_)) => return Err(error),
+                Err(error) => {
+                    if !queries
+                        .session_snapshot(session)
+                        .await?
+                        .as_ref()
+                        .is_some_and(stopped)
+                    {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        if commands.terminate_session(session).await?.state != "exited" {
+            return Err(Error::Unavailable("Bot Session exit is unconfirmed".into()));
+        }
+        Ok(false)
     }
 
     pub(super) async fn start_session(&self, bot: &Bot, activity: &Activity) -> Result<String> {

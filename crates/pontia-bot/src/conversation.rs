@@ -111,7 +111,7 @@ struct Activity {
     handoff_messages: Mutex<Option<(String, HashSet<String>)>>,
     updates: broadcast::Sender<ConversationUpdate>,
     switch_failure: Mutex<(u64, Option<generation::SwitchFailure>)>,
-    generation_failure: Mutex<Option<pontia_core::domain::FailureInfo>>,
+    generation_failure: Mutex<Option<(Option<String>, pontia_core::domain::FailureInfo)>>,
 }
 
 impl Default for Activity {
