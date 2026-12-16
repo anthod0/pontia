@@ -272,6 +272,29 @@ const webhook: Trigger = {
     last_auth_error_at: null,
   },
 };
+test("searches supported sources by group, description, keyword and name", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  render(TriggerForm);
+  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
+  const input = await screen.findByRole("combobox", { name: "Search sources" });
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  for (const value of ["interfaces", "external services", " HMAC ", "webhook"]) {
+    await fireEvent.input(input, { target: { value } });
+    expect(screen.getByRole("option")).toHaveTextContent("Webhook");
+  }
+  await fireEvent.input(input, { target: { value: "unknown" } });
+  await fireEvent.click(screen.getByRole("option", { name: "Use Webhook instead" }));
+  expect(await screen.findByRole("button", { name: /Webhook.*Change source/ })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
+  const reopened = await screen.findByRole("combobox", { name: "Search sources" });
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  await fireEvent.keyDown(reopened, { key: "ArrowUp" });
+  await fireEvent.keyDown(reopened, { key: "Enter" });
+  expect(screen.getByRole("button", { name: /Device load.*Change source/ })).toBeTruthy();
+});
+
 test("switches sources inline and creates a push rule with a separate secret", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
@@ -281,7 +304,8 @@ test("switches sources inline and creates a push rule with a separate secret", a
     .spyOn(testDevice.api, "createTrigger")
     .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
   render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: "Webhook" }));
+  await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
+  await fireEvent.click(await screen.findByRole("option", { name: /Webhook/ }));
   await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
   await fireEvent.input(screen.getByLabelText("Trigger secret name"), {
     target: { value: "deploy" },
@@ -318,7 +342,7 @@ test("locks the source on edit and preserves other filters without polling devic
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
-  expect(screen.queryByRole("button", { name: "Device load" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
   await fireEvent.input(screen.getByPlaceholderText("push, pull_request"), {
     target: { value: "issues" },
   });

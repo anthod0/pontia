@@ -14,7 +14,7 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import Gauge from 'phosphor-svelte/lib/GaugeIcon'
+  import SourcePicker from './SourcePicker.svelte'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
@@ -178,30 +178,16 @@
     <div class="grid min-w-0 gap-4">
       <section class="grid gap-3 rounded-panel border bg-card p-4">
         {@render heading(1, $t('trigger.source'))}
-        {#if row}
-          <div class="flex items-center gap-2 font-medium">
-            {#if webhook}<Hook size={22} />Webhook{:else}<Gauge size={22} />{$t('trigger.load')}{/if}
-          </div>
-        {:else}
-          <div class="flex gap-2">
-            {#each [false, true] as hook}
-              <Button
-                class="flex-1 max-md:h-11"
-                variant={webhook === hook ? 'default' : 'outline'}
-                aria-pressed={webhook === hook}
-                disabled={busy}
-                onclick={() => {
-                  webhook = hook
-                  adding = false
-                  error = undefined
-                }}
-              >
-                {#if hook}<Hook />Webhook{:else}<Gauge />{$t('trigger.load')}{/if}
-              </Button>
-            {/each}
-          </div>
-        {/if}
-        <p class="text-sm text-muted-foreground">{$t(webhook ? 'hook.hint' : 'trigger.loadHint')}</p>
+        <SourcePicker
+          value={webhook ? 'webhook' : 'system_load'}
+          readonly={!!row}
+          disabled={busy}
+          onchange={(kind) => {
+            webhook = kind === 'webhook'
+            adding = false
+            error = undefined
+          }}
+        />
       </section>
       <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
         {@render heading(
