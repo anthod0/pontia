@@ -4,6 +4,9 @@
   "productivity": "Productivity & Docs",
   "business": "Payments & Analytics",
   "search": "Search apps",
+  "pagination": "App catalog pages",
+  "previous": "Previous",
+  "next": "Next",
   "empty": "No matching apps",
   "descriptions": {
     "vercel": "Manage projects and deployments",

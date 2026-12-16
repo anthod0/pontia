@@ -28,6 +28,8 @@
   const installed = $derived(indexServers(servers))
   const messages = $derived(loadCatalog($currentLocale))
   const filters = ['all', ...categories] as const
+  const pageSize = 12
+  let page = $state(1)
   let category = $state('all')
   let search = $state('')
   type Catalog = Awaited<ReturnType<typeof loadCatalog>>
@@ -47,21 +49,23 @@
 </script>
 
 {#await messages then copy}
+  {@const matches = filteredCards(copy)}
+  {@const pageCount = Math.ceil(matches.length / pageSize)}
   <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
     <h3 class="text-sm font-medium">{$t('mcp.quickConnect')}</h3>
     <div class="relative w-full sm:w-64">
       <MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" class="pl-9" aria-label={copy.search} placeholder={copy.search} bind:value={search} />
+      <Input type="search" class="pl-9" aria-label={copy.search} placeholder={copy.search} bind:value={search} oninput={() => page = 1} />
     </div>
   </div>
-  <Tabs.Root bind:value={category} class="gap-4">
+  <Tabs.Root bind:value={category} onValueChange={() => page = 1} class="gap-4">
     <Tabs.List variant="line" class="max-w-full flex-wrap justify-start gap-y-3 group-data-horizontal/tabs:h-auto" aria-label={$t('mcp.quickConnect')}>
       {#each filters as filter (filter)}
         <Tabs.Trigger class="h-7 flex-none px-2 text-xs" value={filter}>{copy[filter]}</Tabs.Trigger>
       {/each}
     </Tabs.List>
     <Tabs.Content value={category} class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
-      {#each filteredCards(copy) as preset (preset.name)}
+      {#each matches.slice((page - 1) * pageSize, page * pageSize) as preset (preset.name)}
         {@const server = installed.get(preset.name)}
         {@const status = server?.oauth?.status}
         {@const connected = server?.auth_mode === 'none' || isConnected(status)}
@@ -94,6 +98,19 @@
       {/each}
     </Tabs.Content>
   </Tabs.Root>
+  {#if pageCount > 1}
+    <nav aria-label={copy.pagination} class="mt-4 flex flex-wrap items-center justify-center gap-1">
+      <Button size="sm" variant="ghost" disabled={page === 1} onclick={() => page--}>{copy.previous}</Button>
+      {#each Array(pageCount) as _, index (index)}
+        {@const number = index + 1}
+        <Button size="icon-sm" variant={page === number ? 'default' : 'ghost'}
+          aria-current={page === number ? 'page' : undefined} onclick={() => page = number}>
+          {number}
+        </Button>
+      {/each}
+      <Button size="sm" variant="ghost" disabled={page === pageCount} onclick={() => page++}>{copy.next}</Button>
+    </nav>
+  {/if}
   {#if guided}
     {@const preset = guided}
     <GuidedSetupDialog {preset} copy={copy.guided} {busy}

@@ -4,6 +4,9 @@
   "productivity": "效率与文档",
   "business": "支付与分析",
   "search": "搜索应用",
+  "pagination": "应用目录分页",
+  "previous": "上一页",
+  "next": "下一页",
   "empty": "没有匹配的应用",
   "descriptions": {
     "vercel": "管理项目和部署",

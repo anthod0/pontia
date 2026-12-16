@@ -4,6 +4,9 @@
   "productivity": "生産性・ドキュメント",
   "business": "決済・分析",
   "search": "アプリを検索",
+  "pagination": "アプリカタログのページ",
+  "previous": "前へ",
+  "next": "次へ",
   "empty": "該当するアプリがありません",
   "descriptions": {
     "vercel": "プロジェクトとデプロイを管理",

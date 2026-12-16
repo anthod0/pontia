@@ -77,6 +77,45 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   );
 });
 
+test("pages through the catalog with numbered and adjacent buttons", async () => {
+  await grid();
+  const button = (name: string) => screen.getByRole("button", { name });
+  const apps = () => screen.getAllByRole("button", { name: "Connect" });
+  expect(apps()).toHaveLength(12);
+  expect(button("Previous")).toBeDisabled();
+  expect(button("1")).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("Tavily")).toBeTruthy();
+  expect(screen.queryByText("fal")).toBeNull();
+
+  await fireEvent.click(button("Next"));
+  expect(apps()).toHaveLength(12);
+  expect(button("2")).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByText("Tavily")).toBeNull();
+  expect(screen.getByText("fal")).toBeTruthy();
+
+  await fireEvent.click(button("Previous"));
+  expect(screen.getByText("Vercel")).toBeTruthy();
+  await fireEvent.click(button("3"));
+  expect(apps()).toHaveLength(10);
+  expect(screen.getByText("Fly.io")).toBeTruthy();
+  expect(button("Next")).toBeDisabled();
+});
+
+test("resets pagination on category and search changes", async () => {
+  await grid();
+  const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await next();
+  await fireEvent.click(screen.getByRole("tab", { name: "Payments & Analytics" }));
+  expect(screen.getByText("Stripe")).toBeTruthy();
+  expect(screen.queryByRole("navigation")).toBeNull();
+
+  await fireEvent.click(screen.getByRole("tab", { name: "All" }));
+  await next();
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "GitHub" } });
+  expect(screen.getByText("GitHub")).toBeTruthy();
+  expect(screen.queryByRole("navigation")).toBeNull();
+});
+
 test("filters by name, description and category together", async () => {
   await grid();
   const search = screen.getByRole("searchbox");
