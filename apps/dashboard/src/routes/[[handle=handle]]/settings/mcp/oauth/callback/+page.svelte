@@ -12,7 +12,7 @@
   let success = $state(false)
   let submitted = false
   const scope = $derived(base || host.routeScope)
-  const back = $derived(login?.returnTo ?? (scope ? scope + '/settings/mcp' : '/'))
+  const back = $derived(login?.returnTo ?? (scope ? scope + '/apps' : '/'))
 
   $effect(() => {
     if (submitted || failure) return

@@ -40,7 +40,7 @@
     {:else}
       <AppSidebar onNewChat={host.openNewChat}
         multi={layout.multi} deviceName={layout.multi ? active?.name : undefined} settingsDisabled={!host.routeScope} settingsScope={host.routeScope}
-        onSettings={host.openSettings} showSchedule={Boolean(active?.runtime)} scheduleHandle={active?.handle}>
+        onSettings={host.openSettings} showDeviceNavigation={Boolean(active?.runtime)} deviceHandle={active?.handle}>
         {#snippet teamEntry()}{#if cowork?.enabled}<TeamEntry />{/if}{/snippet}
         {#snippet deviceSwitcher(settings)}
           {#if host.canSwitchDevice}

@@ -2,9 +2,9 @@
   import * as Sidebar from '../../../src/lib/components/ui/sidebar/index.js'
   import AppSidebar from '../../../src/components/layout/AppSidebar.svelte'
 
-  let { scheduleHandle, showSchedule = true }: { scheduleHandle?: string; showSchedule?: boolean } = $props()
+  let { deviceHandle, showDeviceNavigation = true }: { deviceHandle?: string; showDeviceNavigation?: boolean } = $props()
 </script>
 
 <Sidebar.Provider>
-  <AppSidebar {scheduleHandle} {showSchedule} />
+  <AppSidebar {deviceHandle} {showDeviceNavigation} />
 </Sidebar.Provider>

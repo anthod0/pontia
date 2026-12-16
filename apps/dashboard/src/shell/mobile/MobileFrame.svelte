@@ -64,7 +64,7 @@
   const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const triggerForm = $derived(path === '/triggers/new' || (path === '/triggers' && page.url.searchParams.has('edit')))
-  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/apps' ? 'mcp.title' : path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
       const layers = botChat && !topic && list && shade ? { foreground, list, shade } : undefined

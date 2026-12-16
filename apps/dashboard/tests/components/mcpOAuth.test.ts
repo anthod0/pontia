@@ -48,7 +48,7 @@ test("preopens before saving and routes the callback once without browser storag
   expect(history.state).toEqual({ index: 1 });
   expect(takeCallback()).toEqual({
     ...pending,
-    returnTo: "/dashboard/settings/mcp",
+    returnTo: "/dashboard/apps",
     code: "secret",
     denied: false,
   });

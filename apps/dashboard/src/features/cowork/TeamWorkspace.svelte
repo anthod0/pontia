@@ -135,7 +135,7 @@
   <AppSidebar
     settingsScope={host.routeScope ?? ''}
     showBackToChat
-    showSchedule={false}
+    showDeviceNavigation={false}
     onNewChat={host.openNewChat}
     onSettings={host.openSettings}
     settingsDisabled={!host.routeScope}

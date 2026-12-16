@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
-import ScheduleEntry from "../src/features/schedules/ScheduleEntry.svelte";
+import DeviceNavigation from "../src/components/layout/DeviceNavigation.svelte";
 import SchedulesPage from "../src/pages/SchedulesPage.svelte";
 import AppSidebarHost from "./components/layout/AppSidebarHost.svelte";
 import { testDevice } from "./deviceFixture";
@@ -18,50 +18,40 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-test("the desktop schedule entry opens Schedules without loading the schedule list", async () => {
-  const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
-  render(AppSidebarHost);
-
-  await new Promise((resolve) => window.setTimeout(resolve, 0));
-  expect(listSchedules).not.toHaveBeenCalled();
-  const schedules = screen.getByRole("button", { name: "Schedules" });
-  const triggers = screen.getByRole("button", { name: "Triggers" });
-  expect(schedules).toHaveTextContent(/^$/);
-  expect(triggers).toHaveTextContent(/^$/);
-  expect(triggers.closest("ul")).toBe(schedules.closest("ul"));
-  expect(screen.getByRole("button", { name: "Settings" }).closest("ul")).not.toBe(
-    schedules.closest("ul"),
-  );
-
-  await fireEvent.click(schedules);
-  expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
-  await fireEvent.click(triggers);
-  expect(mocks.navigate).toHaveBeenCalledWith("/triggers", undefined, { scope: undefined });
-});
-
-test("the desktop schedule entry keeps the selected device scope", async () => {
-  render(AppSidebarHost, { scheduleHandle: "remote-device" });
-
-  await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
-
-  expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, {
+test.each(["Schedules", "Triggers"])("Automation opens %s on the selected device", async (name) => {
+  render(AppSidebarHost, { deviceHandle: "remote-device" });
+  const automation = screen.getByRole("button", { name: "Automation" });
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  await fireEvent.keyDown(automation, { key: "Enter" });
+  await fireEvent.click(await screen.findByRole("menuitem", { name }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/" + name.toLowerCase(), undefined, {
     scope: "/remote-device",
   });
 });
 
-test("the desktop schedule entry is unavailable without a running device", () => {
-  render(AppSidebarHost, { showSchedule: false });
+test("Apps opens directly in the selected device", async () => {
+  render(AppSidebarHost, { deviceHandle: "remote-device" });
+  const apps = screen.getByRole("button", { name: "Apps" });
+  expect(apps.closest("ul")).toBe(screen.getByRole("button", { name: "Settings" }).closest("ul"));
+  await fireEvent.click(apps);
+  expect(mocks.navigate).toHaveBeenCalledWith("/apps", undefined, { scope: "/remote-device" });
+});
 
-  expect(screen.queryByRole("button", { name: "Schedules" })).not.toBeInTheDocument();
+test("device navigation is unavailable without a running device", () => {
+  render(AppSidebarHost, { showDeviceNavigation: false });
+  expect(screen.queryByRole("button", { name: "Automation" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Apps" })).not.toBeInTheDocument();
 });
 
 test("the mobile schedule entry opens Schedules without loading the schedule list", async () => {
   const listSchedules = vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
-  render(ScheduleEntry, { mobile: true });
+  render(DeviceNavigation, { mobile: true });
 
   await new Promise((resolve) => window.setTimeout(resolve, 0));
   expect(listSchedules).not.toHaveBeenCalled();
 
+  await fireEvent.click(screen.getByRole("button", { name: "Connect apps" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/apps", undefined, { scope: undefined });
   await fireEvent.click(screen.getByRole("button", { name: "Schedules" }));
   expect(mocks.navigate).toHaveBeenCalledWith("/schedules", undefined, { scope: undefined });
 });

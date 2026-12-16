@@ -11,6 +11,7 @@ export function validateDashboardRoute({
   routeId: string | null;
 }): string | undefined {
   // These bare paths already identify devices with these handles in public mode.
+  if (!handle && routeId === rootRouteId + "/apps") return "apps";
   if (!handle && routeId === rootRouteId + "/bots") return "bots";
   if (!handle && routeId === rootRouteId + "/triggers") return "triggers";
   if (!handle && routeId === rootRouteId + "/schedules") return "schedules";

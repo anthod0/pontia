@@ -5,22 +5,22 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
-  import DeviceLoginDialog from '../../../../pages/mcp/DeviceLoginDialog.svelte'
-  import { devicePreset } from '../../../../pages/mcp/catalog'
-  import PresetGrid from '../../../../pages/mcp/PresetGrid.svelte'
+  import DeviceLoginDialog from '../../../pages/mcp/DeviceLoginDialog.svelte'
+  import { devicePreset } from '../../../pages/mcp/catalog'
+  import PresetGrid from '../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import { useMobileHeader } from '../../../../shell/mobile/header'
-  import { useDeviceRuntime } from '../../../../device/context'
-  import { ApiError } from '../../../../api/errors'
-  import type { McpDeviceLogin, McpServerView, McpServerInput } from '../../../../api/types'
-  import { useDashboardHost } from '../../../../device/hostContext'
-  import { oauthChannel, startLogin } from '../../../../pages/mcp/oauth'
-  import OAuthStatus from '../../../../pages/mcp/OAuthStatus.svelte'
-  import Editor from '../../../../pages/mcp/Editor.svelte'
-  import { clientScope, isConnected } from '../../../../pages/mcp/model'
+  import { useMobileHeader } from '../../../shell/mobile/header'
+  import { useDeviceRuntime } from '../../../device/context'
+  import { ApiError } from '../../../api/errors'
+  import type { McpDeviceLogin, McpServerView, McpServerInput } from '../../../api/types'
+  import { useDashboardHost } from '../../../device/hostContext'
+  import { oauthChannel, startLogin } from '../../../pages/mcp/oauth'
+  import OAuthStatus from '../../../pages/mcp/OAuthStatus.svelte'
+  import Editor from '../../../pages/mcp/Editor.svelte'
+  import { clientScope, isConnected } from '../../../pages/mcp/model'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
@@ -274,6 +274,7 @@
   {@render editor()}
 {:else}
   <section class="mx-auto w-full max-w-4xl">
+    {#if !stack}<h1 class="mb-5 text-2xl font-semibold">{$t('mcp.title')}</h1>{/if}
     {#if servers.isPending || spaces.isPending || clients.isPending}<LoadingRows />
     {:else if servers.error || spaces.error || clients.error}
       <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message ?? clients.error?.message}</p>

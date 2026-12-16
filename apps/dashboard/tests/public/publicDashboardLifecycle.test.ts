@@ -346,9 +346,9 @@ test("MCP callback does not redirect to central sign-in when signed out", async 
   );
   openMcpCallback();
   expect(await screen.findByText(/Sign in to Pontia again/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Back to MCP settings" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Back to Connect apps" })).toHaveAttribute(
     "href",
-    "/travel-laptop/settings/mcp",
+    "/travel-laptop/apps",
   );
   expect(redirectToSignIn).not.toHaveBeenCalled();
   expect(fixture.request).not.toHaveBeenCalled();

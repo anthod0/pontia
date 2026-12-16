@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ScheduleEntry from '../../features/schedules/ScheduleEntry.svelte'
+  import DeviceNavigation from './DeviceNavigation.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
   import { useTranslator } from '$lib/i18n/context';
@@ -18,7 +18,7 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, scheduleHandle, showSchedule = true, showBackToChat = false }: {
+  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, deviceHandle, showDeviceNavigation = true, showBackToChat = false }: {
     teamEntry?: Snippet
     groups?: Snippet
     multi?: boolean
@@ -28,9 +28,9 @@
     onSettings?: () => void
     settingsScope?: string
     settingsDisabled?: boolean
-    scheduleHandle?: string
+    deviceHandle?: string
     showBackToChat?: boolean
-    showSchedule?: boolean
+    showDeviceNavigation?: boolean
   } = $props()
   provideRailFlyout()
   const sidebar = Sidebar.useSidebar()
@@ -129,10 +129,8 @@
   </Sidebar.Content>
   <Sidebar.Footer class="gap-1">
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
-    <Sidebar.Menu class="flex-row gap-1 empty:hidden group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-0.5">
-      {#if showSchedule}<ScheduleEntry {deviceName} handle={scheduleHandle} />{/if}
-    </Sidebar.Menu>
     <Sidebar.Menu>
+      {#if showDeviceNavigation}<DeviceNavigation handle={deviceHandle} />{/if}
       {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton

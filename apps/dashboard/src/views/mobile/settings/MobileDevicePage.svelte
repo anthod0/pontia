@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { countBadge, errorAlert } from '../../../features/cowork/CoworkPresentation.svelte'
+  import { errorAlert } from '../../../features/cowork/CoworkPresentation.svelte'
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import { tryUseCowork } from '../../../features/cowork/context'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import ScheduleEntry from '../../../features/schedules/ScheduleEntry.svelte'
+  import DeviceNavigation from '../../../components/layout/DeviceNavigation.svelte'
   import AboutLinks from '../../../components/settings/AboutLinks.svelte'
   import TagIcon from 'phosphor-svelte/lib/TagIcon'
   import CircleNotchIcon from 'phosphor-svelte/lib/CircleNotchIcon'
@@ -41,23 +41,17 @@
       onclick={switchDevice}>{$t('devices.switch')}</button
     >{/if}
 </div>
-{#if host.activeDevice?.runtime}<ScheduleEntry runtime={host.activeDevice.runtime} mobile />{/if}
+{#if host.activeDevice?.runtime}<DeviceNavigation mobile />{/if}
 {#snippet teamScreen()}
   {#await import('../../../features/cowork/mobile/MobileTeamScreen.svelte') then module}
     <module.default />
   {:catch error}{@render errorAlert(String(error))}{/await}
 {/snippet}
 {#if cowork?.enabled}
-  <h2 class="mb-2 text-sm font-medium text-muted-foreground">Collaboration</h2>
+  <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('mobile.collaboration')}</h2>
   <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
     <UsersThreeIcon />
-    <span class="flex-1 text-left">
-      <strong class="block">Team</strong>
-      {#if cowork.summary.ready}<small class="text-muted-foreground">{cowork.summary.hasTeams ? `${cowork.summary.totalPendingCount} pending · ${cowork.summary.totalUnreadAttentionCount} ${cowork.summary.totalUnreadAttentionCount === 1 ? 'notification' : 'notifications'}` : 'Create or join a team'}</small>{/if}
-    </span>
-    {#if cowork.summary.totalPendingCount}{@render countBadge(cowork.summary.totalPendingCount, true)}
-    {:else if cowork.summary.totalUnreadAttentionCount}<span class="size-[7px] rounded-chip bg-primary"></span>{/if}
-    <CaretRightIcon />
+    Team<CaretRightIcon class="ml-auto text-muted-foreground" />
   </button>
 {/if}
 <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('settings.title')}</h2>

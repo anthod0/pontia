@@ -12,6 +12,7 @@ export const tabs = [
 export function parentTab(path: string) {
   if (
     path.startsWith("/settings/") ||
+    path === "/apps" ||
     path === "/workspaces" ||
     path.startsWith("/triggers") ||
     path === "/schedules"

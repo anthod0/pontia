@@ -5,20 +5,16 @@ import { translate } from "$lib/i18n";
 import { dashboardPath } from "$lib/navigation";
 import type { Trigger } from "../../api/triggers";
 import { chatPath, targetLabel } from "./model";
-export function triggerList(device: DeviceRuntime, sidebar = false) {
+export function triggerList(device: DeviceRuntime) {
   return createQuery(
     () => ({
       queryKey: [device.id, "triggers", "list"],
       queryFn: ({ signal }) => device.api.listTriggers(signal),
       refetchInterval: (q) =>
-        sidebar
-          ? 60000
-          : Math.min(
-              15,
-              ...(q.state.data ?? [])
-                .filter((r) => r.enabled)
-                .map((r) => r.poll_interval_sec ?? 15),
-            ) * 1000,
+        Math.min(
+          15,
+          ...(q.state.data ?? []).filter((r) => r.enabled).map((r) => r.poll_interval_sec ?? 15),
+        ) * 1000,
     }),
     () => device.queryClient,
   );

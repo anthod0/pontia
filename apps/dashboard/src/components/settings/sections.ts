@@ -2,7 +2,6 @@ import type { MessageKey } from "$lib/i18n";
 import type { Component } from "svelte";
 import KeyboardIcon from "phosphor-svelte/lib/KeyboardIcon";
 import KeyIcon from "phosphor-svelte/lib/KeyIcon";
-import PlugsConnectedIcon from "phosphor-svelte/lib/PlugsConnectedIcon";
 import BooksIcon from "phosphor-svelte/lib/BooksIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
 import ScrollIcon from "phosphor-svelte/lib/ScrollIcon";
@@ -35,12 +34,6 @@ export const settingsSections: SettingsSection[] = [
     path: "/settings/agent-profiles",
     icon: ScrollIcon,
     match: ["/settings/agent-profiles"],
-  },
-  {
-    label: "mcp.title",
-    path: "/settings/mcp",
-    icon: PlugsConnectedIcon,
-    match: ["/settings/mcp"],
   },
   {
     label: "settings.workspaces",

@@ -88,7 +88,7 @@ export function takeCallback() {
       typeof newTab !== "boolean"
     )
       return;
-    const returnTo = (base || "/" + deviceHandle) + "/settings/mcp";
+    const returnTo = (base || "/" + deviceHandle) + "/apps";
     return {
       deviceHandle,
       deviceId,
