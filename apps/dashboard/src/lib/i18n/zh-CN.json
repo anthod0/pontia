@@ -1978,6 +1978,7 @@
   "github.loading": "正在连接 GitHub…",
   "github.invalid": "GitHub 回调信息不完整，请重新连接。",
   "github.missing": "应用已解绑，请选择其他应用。",
+  "github.switchApp": "切换 GitHub 应用",
   "github.switch": "切换或连接其他应用",
   "github.manage": "管理应用",
   "github.installed": "已安装到 {n} 个仓库",

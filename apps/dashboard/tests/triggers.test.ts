@@ -565,6 +565,31 @@ test("filters GitHub repositories without losing selections and clears the query
   expect(input).toHaveAttribute("placeholder", "Any");
 });
 
+test("searches GitHub events and actions and drops actions when their event is removed", async () => {
+  githubMocks();
+  await githubForm();
+  await fireEvent.click(await screen.findByText("New PR"));
+  const events = screen.getByRole("combobox", { name: "Events" });
+  await fireEvent.input(events, { target: { value: "RELEASE" } });
+  expect(screen.queryByRole("option", { name: "push" })).toBeNull();
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "release" }), {
+    pointerType: "mouse",
+  });
+  await fireEvent.keyDown(events, { key: "Escape" });
+  const actions = screen.getByRole("combobox", { name: "Actions (optional)" });
+  await fireEvent.input(actions, { target: { value: "PUBLISH" } });
+  expect(screen.queryByRole("option", { name: "merged" })).toBeNull();
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "published" }), {
+    pointerType: "mouse",
+  });
+  await fireEvent.keyDown(actions, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Remove published" })).toBeVisible();
+  await fireEvent.keyDown(events, { key: "Backspace" });
+  expect(screen.queryByRole("button", { name: "Remove published" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "Remove opened" }));
+  expect(actions).toHaveAttribute("placeholder", "Any");
+});
+
 test("restores the installed app, limits filters by event and saves only selected repos", async () => {
   githubMocks();
   const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
@@ -701,7 +726,7 @@ test("uses cached GitHub permissions until manual refresh and retains them after
   await fireEvent.click(screen.getByText("Refresh"));
   await screen.findByText(/Could not refresh GitHub/);
   await chooseGithubOption("Repositories (optional)", "org/live");
-  expect(screen.getByLabelText("Events")).toHaveTextContent("star");
+  expect(screen.getByRole("button", { name: "Remove star" })).toBeVisible();
   expect(screen.queryByText("New PR")).toBeNull();
 });
 
@@ -756,7 +781,9 @@ test("refreshes the edited app and ignores late results after switching", async 
   await screen.findByText("Refreshing repositories and events…");
   expect(refresh).toHaveBeenCalledWith(other.app_record_id, expect.any(AbortSignal));
   await fireEvent.click(screen.getByText("Switch or connect another app"));
-  await fireEvent.click(screen.getByRole("button", { name: app.name }));
+  await fireEvent.pointerUp(await githubOption("Switch GitHub App", app.name), {
+    pointerType: "mouse",
+  });
   await screen.findByText(app.name, { selector: "strong" });
   expect(refresh).toHaveBeenCalledOnce();
   expect(screen.queryByText("Refreshing repositories and events…")).toBeNull();
@@ -764,6 +791,6 @@ test("refreshes the edited app and ignores late results after switching", async 
   await screen.findByText("App subscriptions · push");
   pending.resolve({ ...other, installed_repos: ["org/old"] });
   await githubOption("Repositories (optional)", "org/current");
-  expect(screen.getByLabelText("Events")).toHaveTextContent("issues");
+  expect(screen.getByRole("button", { name: "Remove issues" })).toBeVisible();
   expect(screen.queryByText("org/old")).toBeNull();
 });

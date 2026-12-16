@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
+  import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import SearchableMultiSelect from '$lib/components/ui/overlay/SearchableMultiSelect.svelte'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import { toast } from 'svelte-sonner'
@@ -262,15 +263,18 @@
       <details open={!app}>
         <summary class="cursor-pointer text-primary">{$t('github.switch')}</summary>
         <div class="mt-2 grid min-w-0 gap-2">
-          {#each apps.data as item}
-            <Button
-              class="justify-start"
-              variant={app === item ? 'secondary' : 'outline'}
-              onclick={() => (config.app_id = item.app_record_id)}
-            >
-              {item.name}
-            </Button>
-          {/each}
+          <ResponsiveSelect
+            label={$t('github.switchApp')}
+            options={apps.data}
+            keyOf={(item) => item.app_record_id}
+            labelOf={(item) => item.name}
+            bind:value={config.app_id}
+            triggerClass="w-full min-w-0"
+            side="bottom"
+          >
+            {#snippet trigger()}<span class="truncate">{app?.name ?? $t('github.switchApp')}</span>{/snippet}
+            {#snippet option(item)}<span class="wrap-anywhere">{item.name}</span>{/snippet}
+          </ResponsiveSelect>
           {#if app}{@render connectButton()}{/if}
         </div>
       </details>
@@ -294,34 +298,12 @@
       </Button>
     {/each}
   </div>
-  {#snippet options(
-    title: string,
-    items: string[],
-    values: string[] | undefined,
-    choose: (selected: string[]) => void,
-    placeholder = $t('github.any'),
-  )}
-    <div class="grid min-w-0 gap-1.5">
-      <span class="font-medium">{title}</span>
-      <Select.Root type="multiple" bind:value={() => values ?? [], choose}>
-        <Select.Trigger class="w-full min-w-0 pointer-coarse:data-[size=default]:h-11" aria-label={title}>
-          <span class="truncate">{values?.join(', ') || placeholder}</span>
-          {#if values && values.length > 1}
-            <span class="ml-auto text-muted-foreground tabular-nums">{values.length}</span>
-          {/if}
-        </Select.Trigger>
-        <Select.Content
-          side="bottom"
-          class="w-(--bits-select-anchor-width) max-h-[min(12rem,var(--bits-select-content-available-height))]"
-        >
-          {#each items as item (item)}
-            <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
-          {/each}
-        </Select.Content>
-      </Select.Root>
-    </div>
-  {/snippet}
-  {@render options($t('github.events'), choices, config.events, select, $t('github.selectEvents'))}
+  <SearchableMultiSelect
+    label={$t('github.events')}
+    placeholder={$t('github.selectEvents')}
+    items={choices}
+    bind:value={() => config.events, select}
+  />
   {#snippet list(key: 'branches' | 'labels')}
     <label class="grid min-w-0 gap-1.5">
       {$t(`github.${key}`)}
@@ -344,11 +326,34 @@
     <p class="text-muted-foreground">{$t('github.noRepos')}</p>
   {/if}
   {#if workflow}
-    {@render options($t('github.results'), conclusions, filters.conclusions, chooseConclusion)}
+    <div class="grid min-w-0 gap-1.5">
+      <span class="font-medium">{$t('github.results')}</span>
+      <Select.Root type="multiple" bind:value={() => filters.conclusions ?? [], chooseConclusion}>
+        <Select.Trigger class="w-full min-w-0 pointer-coarse:data-[size=default]:h-11" aria-label={$t('github.results')}>
+          <span class="truncate">{filters.conclusions?.join(', ') || $t('github.any')}</span>
+          {#if filters.conclusions && filters.conclusions.length > 1}
+            <span class="ml-auto text-muted-foreground tabular-nums">{filters.conclusions.length}</span>
+          {/if}
+        </Select.Trigger>
+        <Select.Content
+          side="bottom"
+          class="w-(--bits-select-anchor-width) max-h-[min(12rem,var(--bits-select-content-available-height))]"
+        >
+          {#each conclusions as item (item)}
+            <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
+          {/each}
+        </Select.Content>
+      </Select.Root>
+    </div>
   {/if}
   {#if branching}{@render list('branches')}{/if}
   {#if actions.length}
-    {@render options($t('github.actions'), actions, filters.actions, chooseAction)}
+    <SearchableMultiSelect
+      label={$t('github.actions')}
+      placeholder={$t('github.any')}
+      items={actions}
+      bind:value={() => filters.actions ?? [], chooseAction}
+    />
   {/if}
   <details>
     <summary class="cursor-pointer font-medium">{$t('trigger.more')}</summary>

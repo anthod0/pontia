@@ -1978,6 +1978,7 @@
   "github.loading": "GitHub に接続中…",
   "github.invalid": "GitHub の応答が不完全です。再接続してください。",
   "github.missing": "接続が解除されました。別のアプリを選択してください。",
+  "github.switchApp": "GitHub App を切り替える",
   "github.switch": "アプリの切り替え・追加",
   "github.manage": "アプリを管理",
   "github.installed": "{n} 件のリポジトリにインストール済み",

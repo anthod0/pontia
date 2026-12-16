@@ -1978,6 +1978,7 @@
   "github.loading": "Connecting to GitHub…",
   "github.invalid": "Incomplete GitHub callback. Connect again.",
   "github.missing": "App disconnected. Choose another app.",
+  "github.switchApp": "Switch GitHub App",
   "github.switch": "Switch or connect another app",
   "github.manage": "Manage app",
   "github.installed": "Installed on {n} repositories",
