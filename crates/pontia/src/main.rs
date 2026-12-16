@@ -96,7 +96,7 @@ enum Command {
     Init,
     /// Install or repair local Agent Client integrations
     #[command(
-        after_help = "Select clients when omitted. Configures and enables selected clients.\nRun 'pontia init' to initialize or check the whole installation."
+        after_help = "Select clients when omitted. Configures and enables selected clients without starting or restarting pontiad.\nRun 'pontia up' to start the service.\nRun 'pontia init' to initialize or check the whole installation."
     )]
     Setup {
         /// Agent Client to configure

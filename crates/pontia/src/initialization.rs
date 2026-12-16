@@ -86,6 +86,15 @@ impl SetupPlatform for RealInitPlatform {
         Err("automatic lifecycle management is unavailable".into())
     }
 
+    fn service_running(&self, config: &AppConfig) -> Result<bool, String> {
+        let addr = pontia::lifecycle::local_health_addr(config.bind_addr);
+        match std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(2)) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => Ok(false),
+            Err(error) => Err(format!("Failed to check Pontia service at {addr}: {error}")),
+        }
+    }
+
     fn enable_client(&self, config: &AppConfig, client: &str, key: &str) -> Result<(), String> {
         let config = config.clone();
         let client = client.to_string();

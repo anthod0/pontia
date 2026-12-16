@@ -86,6 +86,7 @@ pub trait SetupPlatform {
         &self,
         user_home: &Path,
     ) -> Result<Vec<(String, PathBuf)>, String>;
+    fn service_running(&self, config: &AppConfig) -> Result<bool, String>;
     fn enable_client(&self, config: &AppConfig, client: &str, key: &str) -> Result<(), String>;
 }
 
@@ -230,7 +231,9 @@ where
                         configure a concrete service port"
                 .into());
         }
-        platform.preflight()?;
+        if mode == SetupMode::PostInstall {
+            platform.preflight()?;
+        }
     }
     let prepared = selected
         .iter()
@@ -264,31 +267,36 @@ where
     };
     let changed = local_config::persist_token(&config, &token)?;
     let config = local_config::load(&vars)?;
-    let paths = prepared
-        .iter()
-        .flat_map(|setup| setup.service_environment_paths())
-        .collect::<Vec<_>>();
-    platform.start_service(&config, changed, &paths).map_err(|error| {
-        if mode == SetupMode::Explicit {
-            format!("Service setup failed before client enablement: {error}. Retry `pontia setup` after resolving the service error.")
-        } else {
-            error
-        }
-    })?;
-    writeln!(
-        output,
-        "{}",
-        terminal::success("Pontia service configuration verified")
-    )
-    .map_err(|error| error.to_string())?;
     if mode == SetupMode::PostInstall {
+        let paths = prepared
+            .iter()
+            .flat_map(|setup| setup.service_environment_paths())
+            .collect::<Vec<_>>();
+        platform.start_service(&config, changed, &paths)?;
+        writeln!(
+            output,
+            "{}",
+            terminal::success("Pontia service configuration verified")
+        )
+        .map_err(|error| error.to_string())?;
         return Ok(());
     }
+    let running = platform.service_running(&config)?;
+    if !running {
+        enable_offline(&config, &selected)?;
+    }
     for target in selected {
-        let (client, key) = target.identity();
-        platform
-            .enable_client(&config, client, key)
-            .map_err(|error| format!("Failed to enable {}: {error}", target.name()))?;
+        if running {
+            let (client, key) = target.identity();
+            platform
+                .enable_client(&config, client, key)
+                .map_err(|error| {
+                    format!(
+                        "Failed to enable {}: {error}. Run `pontia up` and retry setup.",
+                        target.name()
+                    )
+                })?;
+        }
         writeln!(
             output,
             "{}",
@@ -296,5 +304,40 @@ where
         )
         .map_err(|error| error.to_string())?;
     }
+    if !running {
+        writeln!(output, "Run `pontia up` to start the Pontia service.")
+            .map_err(|error| error.to_string())?;
+    }
     Ok(())
+}
+
+fn enable_offline(config: &AppConfig, selected: &[&Target]) -> Result<(), String> {
+    let enable = || async {
+        let db = pontia_storage_sqlite::connect_sqlite(&config.database_url).await?;
+        if config.run_migrations {
+            pontia_storage_sqlite::run_migrations(&db).await?;
+        }
+        let clients = pontia_agent_control::agent_clients::AgentClientService::new(
+            db,
+            pontia_clients::registration(),
+        );
+        for target in selected {
+            let (client, key) = target.identity();
+            clients.save(client, key, true).await?;
+        }
+        Ok(())
+    };
+    // Setup also runs inside the CLI's Tokio runtime.
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| -> pontia_core::Result<()> {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()?
+                    .block_on(enable())
+            })
+            .join()
+            .map_err(|_| "Offline client enablement panicked".to_string())?
+            .map_err(|error| format!("Failed to enable clients locally: {error}"))
+    })
 }

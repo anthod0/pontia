@@ -119,7 +119,7 @@ struct FakePlatform {
     events: RefCell<Vec<String>>,
     install_error: Option<&'static str>,
     dashboard_ready: bool,
-    service_error: Option<&'static str>,
+    service_running: bool,
     enable_error: bool,
     settings_error: bool,
     detected: Vec<&'static str>,
@@ -133,7 +133,7 @@ impl Default for FakePlatform {
             events: RefCell::new(Vec::new()),
             install_error: None,
             dashboard_ready: true,
-            service_error: None,
+            service_running: true,
             enable_error: false,
             settings_error: false,
             detected: vec!["pi"],
@@ -186,20 +186,18 @@ impl pontia::setup::SetupPlatform for FakePlatform {
                 .map(|(_, home)| home.display().to_string())
                 .unwrap_or_else(|| "-".to_string())
         ));
-        self.service_error.map_or(Ok(()), |error| Err(error.into()))
+        Ok(())
     }
 
     fn persisted_environment_paths(&self, _: &Path) -> Result<Vec<(String, PathBuf)>, String> {
         Ok(self.persisted_paths.clone())
     }
 
+    fn service_running(&self, _: &AppConfig) -> Result<bool, String> {
+        Ok(self.service_running)
+    }
+
     fn enable_client(&self, _config: &AppConfig, client: &str, key: &str) -> Result<(), String> {
-        assert!(
-            self.events
-                .borrow()
-                .iter()
-                .any(|event| event.starts_with("start:"))
-        );
         if self.enable_error {
             return Err("service rejected write".into());
         }
@@ -801,7 +799,11 @@ fn setup_applies_and_enables_only_selected_clients_without_consuming_extra_input
                 .iter()
                 .any(|event| event.starts_with("initialize-codex:"))
         );
-        assert!(events.iter().any(|event| event.starts_with("start:")));
+        assert!(
+            !events
+                .iter()
+                .any(|event| event == "preflight" || event.starts_with("start:"))
+        );
     }
 }
 
@@ -828,6 +830,7 @@ fn setup_detects_acp_commands_and_enables_the_registered_key() {
             &platform,
         )
         .unwrap();
+        assert!(platform.events.borrow().is_empty());
         assert!(
             pontia::local_config::load(&vars)
                 .unwrap()
@@ -888,11 +891,52 @@ fn missing_acp_command_stops_setup_before_any_changes() {
     }
 }
 
+#[tokio::test]
+async fn offline_setup_saves_native_and_acp_clients_without_service_management() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("pontia");
+    let mut vars = vars(root.path(), &home);
+    std::os::unix::fs::symlink("/bin/true", root.path().join("grok")).unwrap();
+    vars.insert("PATH".into(), root.path().display().to_string());
+    let platform = FakePlatform {
+        service_running: false,
+        ..Default::default()
+    };
+    let mut output = Vec::new();
+    pontia::setup::run(
+        None,
+        &mut Cursor::new("pi,grok\n"),
+        &mut output,
+        &vars,
+        &platform,
+    )
+    .unwrap();
+    assert!(String::from_utf8(output).unwrap().contains("pontia up"));
+    assert!(platform.enabled.borrow().is_empty());
+    assert!(
+        !platform
+            .events
+            .borrow()
+            .iter()
+            .any(|event| event == "preflight" || event.starts_with("start:"))
+    );
+    let config = pontia::local_config::load(&vars).unwrap();
+    assert!(config.external_api_token.is_some());
+    let db = pontia_storage_sqlite::connect_sqlite(&config.database_url)
+        .await
+        .unwrap();
+    let clients =
+        pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(db);
+    for (client, key) in [("pi", "default"), ("acp", "grok")] {
+        assert!(clients.get(client, key).await.unwrap().unwrap().enabled);
+    }
+}
+
 #[test]
-fn setup_returns_service_health_failure_before_enabling_client() {
+fn setup_propagates_online_enablement_failure() {
     let root = tempfile::tempdir().unwrap();
     let platform = FakePlatform {
-        service_error: Some("health check failed"),
+        enable_error: true,
         ..Default::default()
     };
     let error = pontia::setup::run(
@@ -903,7 +947,8 @@ fn setup_returns_service_health_failure_before_enabling_client() {
         &platform,
     )
     .unwrap_err();
-    assert!(error.contains("health check failed"));
+    assert!(error.contains("service rejected write"));
+    assert!(error.contains("pontia up"));
     assert!(platform.enabled.borrow().is_empty());
 }
 
