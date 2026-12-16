@@ -1,0 +1,23 @@
+请在本机以当前普通用户全自动非交互安装并配置 Pontia（不要运行交互式的 `pontia init` 或裸 `pontia setup`，不要提权）。按以下 6 步依次执行：
+
+1. 安装 Pontia：
+   export PONTIA_HOME="${PONTIA_HOME:-$HOME/.pontia}"
+   export PONTIA_INSTALL_DIR="${PONTIA_INSTALL_DIR:-$HOME/.local/bin}"
+   export PATH="$PONTIA_INSTALL_DIR:$PATH"
+   curl -fsSL https://get.pontia.dev/install.sh | sh
+   pontia --version
+
+2. 启动本地服务：
+   pontia up
+
+3. 检查可用客户端：
+   运行 `pontia client list`，查看 `INSTALLED` 为 `yes` 的所有已安装客户端。
+
+4. 配置已安装客户端：
+   默认对所有已安装的客户端逐个执行 `pontia setup <client>`（跳过未安装的；若某客户端缺少登录或依赖则跳过并在最后说明）。
+
+5. 远程登录：
+   运行 `pontia login`（保持进程等待授权，不要杀死），把输出中带 query 参数的验证链接发给我让我完成网页登录；等登录并自动注册完成。
+
+6. 核验结束：
+   运行 `pontia status` 检查服务、客户端与远程连接是否一切正常；正常即结束，如有异常则运行 `pontia doctor` 排查并向我汇报。

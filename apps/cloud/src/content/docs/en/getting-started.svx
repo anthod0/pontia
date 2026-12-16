@@ -1,5 +1,6 @@
 <script>
 	import InstallTabs from "$lib/components/InstallTabs.svelte";
+	import promptText from "./install-prompt.txt?raw";
 </script>
 
 <svelte:head>
@@ -13,7 +14,16 @@ Requirements: Linux or macOS and at least one [coding agent](/docs/agent-clients
 
 **1.** Choose an installation method for your computer.
 
-<InstallTabs label="Installation method" />
+<InstallTabs label="Installation method"
+	prompt={{
+		tab: "AI assistant",
+		hint: "Paste the prompt into your AI assistant to install and configure Pontia.",
+		copy: "Copy prompt",
+		show: "Show prompt",
+		hide: "Hide prompt",
+		text: promptText.trim(),
+	}}
+/>
 
 **2.** Follow the prompts to sign in to your Pontia account in the browser.
 

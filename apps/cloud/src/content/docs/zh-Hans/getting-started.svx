@@ -1,5 +1,6 @@
 <script>
 	import InstallTabs from "$lib/components/InstallTabs.svelte";
+	import promptText from "./install-prompt.txt?raw";
 </script>
 
 <svelte:head>
@@ -13,7 +14,16 @@
 
 **1.** 为你的电脑选择安装方式。
 
-<InstallTabs label="安装方式" />
+<InstallTabs label="安装方式"
+	prompt={{
+		tab: "AI 助手",
+		hint: "将提示词粘贴给 AI 助手，让它帮你安装并配置 Pontia。",
+		copy: "复制提示词",
+		show: "展开提示词",
+		hide: "收起提示词",
+		text: promptText.trim(),
+	}}
+/>
 
 **2.** 按提示在浏览器中登录 Pontia 账号。
 

@@ -1,0 +1,23 @@
+Install and configure Pontia on this computer automatically and non-interactively as the current user. Do not elevate privileges, run the interactive `pontia init`, or run `pontia setup` without a client name. Follow these six steps in order.
+
+1. Install Pontia
+   export PONTIA_HOME="${PONTIA_HOME:-$HOME/.pontia}"
+   export PONTIA_INSTALL_DIR="${PONTIA_INSTALL_DIR:-$HOME/.local/bin}"
+   export PATH="$PONTIA_INSTALL_DIR:$PATH"
+   curl -fsSL https://get.pontia.dev/install.sh | sh
+   pontia --version
+
+2. Start the local service
+   pontia up
+
+3. Check available clients
+   Run `pontia client list` and identify every client with `yes` in the `INSTALLED` column.
+
+4. Configure installed clients
+   Run `pontia setup <client>` for each installed client in turn. Skip clients that aren't installed. If a client needs a login or is missing dependencies, skip it and explain why at the end.
+
+5. Sign in for remote access
+   Run `pontia login` and leave the process running while it waits for authorization. Send me the full verification link from the output, including its query parameters, so I can sign in through my browser. Wait for sign-in and automatic registration to finish.
+
+6. Verify the setup
+   Run `pontia status` to check the service, clients, and remote connection. If everything is working, you're done. If anything is wrong, run `pontia doctor` to investigate and report your findings to me.
