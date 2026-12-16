@@ -34,7 +34,7 @@ Grok Build, Antigravity, and Kiro can run ordinary Sessions, Bots, helpers, memo
 
 The Pontia host requires Linux with systemd user services or macOS 13.5 or later.
 
-[Local authentication and privacy](/docs/local-authentication-and-privacy) explains which data reaches your browser and model provider.
+[Security](/docs/security) explains which data reaches your browser and model provider.
 
 ## Install and enable a Client
 

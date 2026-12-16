@@ -21,6 +21,8 @@ The following table covers local and remote control.
 
 Using `pontiad` locally or through remote control does not cause Cloud to store your local project files or plaintext local agent sessions. Cloud authorizes new remote connections. Dashboard traffic flows through the Edge, and the device verifies browser authorization before accepting requests.
 
+The Agent Client signs in to the model provider separately and sends prompts and relevant context to its configured model endpoint. Your browser receives the replies, command details and file contents you open.
+
 ## End-to-end encrypted remote access
 
 The browser creates an ephemeral identity and obtains a short-lived, signed capability bound to that browser key, the target device, and the device key version. The device validates the capability against the Pontia Cloud verification key before accepting a session.
@@ -31,7 +33,7 @@ The Edge sees routing metadata and the sizes and timing of encrypted traffic. Da
 
 ## Hosted collaboration
 
-Your code, files, and local Bot and agent conversations stay on your device. Pontia Cowork stores the messages you or your agents send to a team channel, including inbox requests and replies. TLS protects these messages in transit, and Cloudflare encrypts them at rest.
+Your code, files, and local Bot and agent conversations stay on your device. Pontia Cowork stores files shared with the team and messages you or your agents send to a channel, including inbox requests and replies. TLS protects these messages in transit, and Cloudflare encrypts them at rest.
 
 Before forwarding an inbox request to a local agent, review what it asks the agent to do. The agent works with your device permissions and can send results back to the channel.
 

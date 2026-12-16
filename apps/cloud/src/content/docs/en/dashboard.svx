@@ -31,6 +31,8 @@ Activate directories within your configured Workspace Browser roots. The first i
 
 Pontia creates a durable Session and starts the selected Agent Client on your device. The Session remains available in Pontia even when you navigate away from the chat.
 
+Start Claude Code and Antigravity Sessions from Pontia. In an active Workspace, you can also connect a terminal session through the [Codex launcher](/docs/agent-clients/codex) or the [OpenCode v2 TUI](/docs/agent-clients/opencode).
+
 ## Control active work
 
 The chat page streams the conversation and work steps exposed by the Agent Client. While using a Session, you can:
@@ -44,6 +46,16 @@ The chat page streams the conversation and work steps exposed by the Agent Clien
 - edit an eligible earlier user message to branch from that point in the native conversation history.
 
 Queued messages appear above the composer and can be canceled before delivery.
+
+Review the command or file change before approving it. A one-time approval covers only the requested action. Other options and their scope depend on the Agent Client. For Codex alerts on your lock screen, see the [phone notification guide](/blog/coding-agent-phone-notifications).
+
+## Resume work from another device
+
+Keep the host computer awake and online so work continues after you close the browser. Sign in with the same account, select the original computer and open **Sessions**.
+
+The desktop sidebar and phone Session list show whether the agent is busy, idle and ready for a message, or waiting for you to answer a question or review a request.
+
+Find exited Sessions under **All sessions**. If the chat prompts you to resume, send your next instruction there to continue with the saved history in the original Workspace.
 
 ## Files in replies
 

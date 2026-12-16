@@ -34,7 +34,7 @@ Grok Build、Antigravity 和 Kiro 可运行普通 Session、Bot、helper、记�
 
 Pontia 主机需运行支持 systemd 用户服务的 Linux，或 macOS 13.5 及以上版本。
 
-浏览器与模型提供商分别会收到哪些数据，详见[本地认证与隐私](/docs/local-authentication-and-privacy)。
+浏览器与模型提供商分别会收到哪些数据，详见[安全模型](/docs/security)。
 
 ## 安装并启用 Client
 

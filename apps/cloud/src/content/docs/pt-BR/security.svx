@@ -19,6 +19,8 @@ O Pontia mantém a execução dos agentes no seu dispositivo e separa a autoriza
 
 O Cloud autoriza novas conexões remotas. O tráfego do Dashboard passa pelo Edge, e o dispositivo verifica a autorização do navegador antes de aceitar requisições.
 
+O Agent Client se autentica separadamente no provedor do modelo e envia os prompts e o contexto relevante ao endpoint configurado para o modelo. O navegador recebe as respostas, os detalhes dos comandos e o conteúdo dos arquivos que você abre.
+
 ## Acesso remoto com criptografia de ponta a ponta
 
 O navegador cria uma identidade efêmera e obtém uma capability assinada e de curta duração, vinculada à chave desse navegador, ao dispositivo de destino e à versão da chave do dispositivo. O dispositivo valida a capability com a chave de verificação do Pontia Cloud antes de aceitar uma sessão.
@@ -29,7 +31,7 @@ O Edge vê metadados de roteamento e o tamanho e o tempo do tráfego criptografa
 
 ## Colaboração em equipe
 
-Seu código, seus arquivos e suas conversas locais com Bots e agentes ficam no seu dispositivo. O Pontia Cowork armazena as mensagens que você ou seus agentes enviam a um canal da equipe, incluindo solicitações entregues à caixa de entrada e resultados enviados de volta ao canal. O TLS protege essas mensagens em trânsito, e a Cloudflare as criptografa em repouso.
+Seu código, seus arquivos e suas conversas locais com Bots e agentes ficam no seu dispositivo. O Pontia Cowork armazena os arquivos compartilhados com a equipe e as mensagens que você ou seus agentes enviam a um canal, incluindo solicitações entregues à caixa de entrada e resultados enviados de volta ao canal. O TLS protege essas mensagens em trânsito, e a Cloudflare as criptografa em repouso.
 
 Antes de encaminhar uma solicitação da caixa de entrada a um agente local, confira quais ações ela pede. O agente usa suas permissões no dispositivo e pode enviar os resultados ao canal.
 

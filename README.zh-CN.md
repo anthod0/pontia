@@ -39,7 +39,7 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 - **Kiro**
 - **Pi**
 
-[客户端配置](https://pontia.dev/zh/docs/agent-clients) · [仓库隐私说明](PRIVACY.md) · [本地认证与隐私](https://pontia.dev/zh/docs/local-authentication-and-privacy)
+[客户端配置](https://pontia.dev/zh/docs/agent-clients) · [仓库隐私说明](PRIVACY.md) · [认证与数据安全](https://pontia.dev/zh/docs/security)
 
 ## 快速开始
 
@@ -82,7 +82,7 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 文档
 
-[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [后台会话与多机恢复](https://pontia.dev/zh/docs/background-sessions-and-multi-machine-recovery)
+[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [Dashboard 指南](https://pontia.dev/zh/docs/dashboard)
 
 ## 许可证
 
