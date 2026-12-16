@@ -450,6 +450,7 @@
   "docs_memory": "Shared memory",
   "docs_workspaces": "Workspaces",
   "docs_workflows": "Workflows",
+  "docs_mcp": "MCP",
   "docs_triggers": "Triggers",
   "docs_configuration": "Configuration",
   "docs_updating": "Updating",

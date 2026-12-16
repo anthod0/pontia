@@ -27,6 +27,7 @@ Pontia はデバイスをエージェントクラウドに変えます。コー�
 - [Agent Client](/docs/agent-clients) — Pi、Codex、Claude Code、Grok Build を設定し、機能の違いを理解します。
 - [Workspace](/docs/workspaces) — プロジェクトディレクトリとファイル検出を設定します。
 - [Workflow](/docs/workflows) — Agent Node を順番に実行し、最終返信を次の Node に渡します。
+- [MCP](/docs/mcp) — Agent Client を外部のツールやサービスに接続します。
 - [トリガー](/docs/triggers) — デバイスの負荷アラート、GitHub イベント、Webhook を Bot に送信します。
 
 ## リファレンス

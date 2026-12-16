@@ -27,6 +27,7 @@ O Pontia transforma seu dispositivo em uma nuvem de agentes. Os agentes de progr
 - [Agent Clients](/docs/agent-clients) — configure Pi, Codex, Claude Code e Grok Build e entenda as diferenças de recursos entre eles.
 - [Workspaces](/docs/workspaces) — configure diretórios de projeto e a descoberta de arquivos.
 - [Workflows](/docs/workflows) — execute os Agent Nodes em sequência e passe cada resposta final ao próximo Node.
+- [MCP](/docs/mcp) — conecte Agent Clients a ferramentas e serviços externos.
 - [Gatilhos](/docs/triggers) — envie alertas de carga, eventos do GitHub e webhooks para um Bot.
 
 ## Referência

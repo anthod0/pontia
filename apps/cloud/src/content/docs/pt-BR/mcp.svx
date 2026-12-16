@@ -1,0 +1,27 @@
+<svelte:head>
+	<title>MCP — Pontia</title>
+	<meta name="description" content="Conecte Agent Clients a ferramentas externas via MCP e mantenha as credenciais no seu dispositivo." />
+</svelte:head>
+
+# MCP
+
+O Model Context Protocol (MCP) permite que um [Agent Client](/docs/agent-clients) use ferramentas de serviços externos. Por exemplo, ao conectar o GitHub, o agente pode consultar issues enquanto trabalha no seu projeto. Você também pode pedir a um Bot que delegue essa tarefa a um [Helper](/docs/bots/helpers) com acesso ao mesmo servidor.
+
+## Conecte um servidor remoto oficial
+
+No Dashboard, abra as configurações de servidores MCP e escolha um serviço como o GitHub. O Pontia preenche o endereço do servidor MCP remoto oficial do serviço. Siga as instruções para entrar com OAuth ou informar a chave de API exigida pelo serviço.
+
+Se usar OAuth, escolha a conta que o agente deve usar e confira as permissões solicitadas pelo serviço antes de autorizar o acesso.
+
+## Adicione um servidor personalizado
+
+Escolha a opção de adicionar um servidor, dê um nome a ele e preencha os dados de conexão conforme a documentação do servidor.
+
+- Para um servidor remoto que usa Streamable HTTP, informe a URL do endpoint MCP e os cabeçalhos de requisição necessários.
+- Para um servidor local que usa stdio, informe o comando de inicialização, os argumentos e as variáveis de ambiente necessárias.
+
+Marque os valores confidenciais como secretos. Escolha quais Workspaces e Agent Clients podem usar o servidor e salve. As alterações valem para novas Sessions. Para testar a conexão com o GitHub, inicie uma Session em um dos Workspaces escolhidos e peça ao agente que resuma as issues abertas no repositório.
+
+## Onde ficam as credenciais
+
+O Pontia armazena os tokens OAuth e os segredos do MCP no seu dispositivo. O dispositivo se autentica diretamente com o serviço, sem passar pelos servidores de retransmissão do Pontia. Quando o agente usa uma ferramenta, o serviço recebe os dados enviados na requisição.

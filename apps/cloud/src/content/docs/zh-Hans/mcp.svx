@@ -1,0 +1,27 @@
+<svelte:head>
+	<title>MCP — Pontia</title>
+	<meta name="description" content="通过 MCP 为 Agent Client 接入外部工具，凭据保存在本机。" />
+</svelte:head>
+
+# MCP
+
+通过 MCP（模型上下文协议），[Agent Client](/docs/agent-clients) 可以调用外部服务提供的工具。比如，接入 GitHub 后，Agent 就能在处理项目时查阅相关 Issue。你也可以让 Bot 把这项工作交给有权使用该服务器的 [Helper](/docs/bots/helpers)。
+
+## 快速连接官方远程服务器
+
+在 Dashboard 的**设置 → MCP 服务器**中选择 GitHub 等服务，Pontia 会自动填入该服务官方提供的远程 MCP 服务器地址。按提示通过 OAuth 登录，或填写服务商要求的 API 密钥。
+
+使用 OAuth 时，选择希望 Agent 使用的账号，核对服务请求的权限后确认授权。
+
+## 添加自定义服务器
+
+选择**添加服务器**，为服务器命名，然后按照服务器文档填写连接信息。
+
+- 远程服务器使用 Streamable HTTP 时，填写 MCP 端点地址和所需的请求头。
+- 本地服务器使用 stdio 时，填写启动命令、参数和所需的环境变量。
+
+将敏感值标记为**密钥**，选择可以使用这台服务器的 Workspace 和 Agent Client，然后保存。配置会在新建的 Session 中生效。要试用 GitHub 连接，可以在选定的 Workspace 中新建 Session，让 Agent 汇总仓库里尚未关闭的 Issue。
+
+## 凭据保存在本机
+
+Pontia 将 OAuth 令牌和 MCP 密钥保存在你的设备上。设备直接向服务商认证，凭据无需经过 Pontia 的中转服务器。Agent 调用工具时，服务商会收到该次请求携带的数据。

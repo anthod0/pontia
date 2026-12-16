@@ -450,6 +450,7 @@
   "docs_memory": "共享记忆",
   "docs_workspaces": "Workspace",
   "docs_workflows": "Workflow",
+  "docs_mcp": "MCP",
   "docs_triggers": "触发器",
   "docs_configuration": "配置",
   "docs_updating": "更新",

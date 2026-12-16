@@ -1,0 +1,27 @@
+<svelte:head>
+	<title>MCP — Pontia</title>
+	<meta name="description" content="Connect Agent Clients to external tools through MCP and keep credentials on your device." />
+</svelte:head>
+
+# MCP
+
+The Model Context Protocol (MCP) lets an [Agent Client](/docs/agent-clients) use tools provided by an external service. For example, connect GitHub to let an agent look up issues while it works on your project. You can also ask a Bot to delegate that work to a [Helper](/docs/bots/helpers) with access to the same server.
+
+## Connect an official remote server
+
+Open **Settings → MCP servers** in the Dashboard and choose a service such as GitHub. Pontia fills in the address of the service’s official remote MCP server. Follow the prompts to sign in with OAuth or enter the API key the service requires.
+
+For OAuth, review the permissions requested by the service and approve access with the account you want the agent to use.
+
+## Add a custom server
+
+Choose **Add server**, give the server a name, and use the connection details from its documentation.
+
+- For a remote server that uses Streamable HTTP, enter the MCP endpoint URL and any required request headers.
+- For a local server that uses stdio, enter the command and arguments to start it on your device, along with any required environment variables.
+
+Mark sensitive values as **Secret**. Choose which Workspaces and Agent Clients can use the server, then save. Changes apply to new Sessions. To try the GitHub connection, start a Session in a selected Workspace and ask the agent to summarize the open issues in your repository.
+
+## Where credentials are stored
+
+Pontia stores OAuth tokens and MCP secrets on your device. Your device authenticates directly with the service, bypassing Pontia’s relay servers. When an agent calls a tool, the service receives the data sent with that request.
