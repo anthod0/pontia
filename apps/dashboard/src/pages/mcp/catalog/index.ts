@@ -201,7 +201,7 @@ const presets = [
     region: "global",
     title: "Suno",
     category: "design",
-    icon: "mono",
+    icon: "color",
     url: "https://api.suno.com/mcp",
     setup: { kind: "oauth_auto" },
   },
