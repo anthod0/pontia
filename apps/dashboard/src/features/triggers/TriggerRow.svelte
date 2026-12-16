@@ -27,7 +27,6 @@
   import Robot from 'phosphor-svelte/lib/RobotIcon'
   import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
   import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
-  import Caret from 'phosphor-svelte/lib/CaretRightIcon'
   import Down from 'phosphor-svelte/lib/CaretDownIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Eye from 'phosphor-svelte/lib/EyeIcon'
@@ -362,7 +361,7 @@
       </div>
     {/if}
     <div class="flex items-center gap-2 max-md:self-start">
-      {@render toggle()}{#if !mobile}{@render menu()}<Caret />{/if}
+      {@render toggle()}{#if !mobile}{@render menu()}{/if}
     </div>
   </article>
 {:else}
