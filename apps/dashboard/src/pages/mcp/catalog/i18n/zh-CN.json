@@ -1,0 +1,19 @@
+{
+  "all": "全部",
+  "development": "开发与基础设施",
+  "productivity": "效率与文档",
+  "business": "支付与分析",
+  "search": "搜索应用",
+  "empty": "没有匹配的应用",
+  "descriptions": {
+    "cloudflare": "管理云资源",
+    "notion": "搜索和编辑页面",
+    "github": "浏览代码、议题和拉取请求",
+    "linear": "跟踪工单和项目",
+    "sentry": "排查错误和追踪请求",
+    "stripe": "查询付款和客户",
+    "atlassian": "查找 Jira 工单和 Confluence 页面",
+    "neon": "管理 Postgres 数据库",
+    "posthog": "分析事件和漏斗"
+  }
+}

@@ -6,7 +6,7 @@
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
   import GithubLogin from '../../../../pages/mcp/GithubLogin.svelte'
-  import { usesGithubDevice } from '../../../../pages/mcp/presets'
+  import { usesGithubDevice } from '../../../../pages/mcp/catalog'
   import PresetGrid from '../../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -284,27 +284,27 @@
         {#if !stack}{@render add()}{/if}
       </div>
       {#if error && !editing && !deleting}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+      {#if rows.length}
+        <h3 class="text-sm font-medium">{$t('mcp.configured')} ({rows.length})</h3>
+        <Item.Group class="mb-6 gap-0">
+          {#each rows as server (server.id)}
+            {#if stack}
+              <MobileSwipeRow width={88} onhold={() => confirm(server)}>
+                {#snippet actions()}<button
+                    class="flex-1 bg-destructive text-destructive-foreground"
+                    disabled={busy}
+                    onclick={() => confirm(server)}
+                  >
+                    {$t('common.delete')}
+                  </button>{/snippet}
+                {@render row(server)}
+              </MobileSwipeRow>
+            {:else}{@render row(server)}{/if}
+            <Item.Separator class="my-0 bg-foreground/6 dark:bg-foreground/7" />
+          {/each}
+        </Item.Group>
+      {/if}
       <PresetGrid servers={rows} {busy} {connect} {edit} />
-      {#if !stack && rows.length}<h3 class="text-xs font-medium text-muted-foreground">
-          {$t('secrets.deviceGroup', { count: rows.length })}
-        </h3>{/if}
-      <Item.Group class="gap-0">
-        {#each rows as server (server.id)}
-          {#if stack}
-            <MobileSwipeRow width={88} onhold={() => confirm(server)}>
-              {#snippet actions()}<button
-                  class="flex-1 bg-destructive text-destructive-foreground"
-                  disabled={busy}
-                  onclick={() => confirm(server)}
-                >
-                  {$t('common.delete')}
-                </button>{/snippet}
-              {@render row(server)}
-            </MobileSwipeRow>
-          {:else}{@render row(server)}{/if}
-          <Item.Separator class="my-0 bg-foreground/6 dark:bg-foreground/7" />
-        {/each}
-      </Item.Group>
       <p class="mt-4 flex gap-1.5 text-xs text-muted-foreground">
         <ShieldCheckIcon class="size-4 shrink-0" />{$t('mcp.privacy')}
       </p>

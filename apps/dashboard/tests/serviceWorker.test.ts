@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { base, entry, css, preview, diagram } = vi.hoisted(() => ({
+const { base, entry, css, preview, icon, diagram } = vi.hoisted(() => ({
   base: "/dashboard",
   entry: "/dashboard/_app/immutable/entry/start.old.js",
   css: "/dashboard/_app/immutable/assets/app.old.css",
   preview: "/dashboard/file-preview.htm",
+  icon: "/dashboard/mcp-icons/github.svg",
   diagram: "/dashboard/_app/immutable/mermaid/chart.js",
 }));
 
 vi.mock("$service-worker", () => ({
   base,
   build: [entry, css, diagram],
-  files: [preview],
+  files: [preview, icon],
   version: "old",
 }));
 
@@ -115,6 +116,16 @@ it.each([entry, css, entry.replace("old", "new")])("rejects HTML for %s", async 
   expect((await request(path, "cors")).type).toBe("error");
   expect(network).toHaveBeenCalledOnce();
   expect(cache.put).not.toHaveBeenCalled();
+});
+
+it("caches catalog icons only on first use", async () => {
+  await lifecycle("install");
+  expect(stored.has(icon)).toBe(false);
+  network.mockClear();
+  await request(icon, "cors");
+  await request(icon, "cors");
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(stored.has(icon)).toBe(true);
 });
 
 it("returns the network asset when runtime caching fails", async () => {

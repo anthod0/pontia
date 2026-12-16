@@ -1,0 +1,19 @@
+{
+  "all": "All",
+  "development": "Development & Infrastructure",
+  "productivity": "Productivity & Docs",
+  "business": "Payments & Analytics",
+  "search": "Search apps",
+  "empty": "No matching apps",
+  "descriptions": {
+    "cloudflare": "Manage cloud resources",
+    "notion": "Search and edit pages",
+    "github": "Browse code, issues, and pull requests",
+    "linear": "Track issues and projects",
+    "sentry": "Investigate errors and traces",
+    "stripe": "Look up payments and customers",
+    "atlassian": "Find Jira issues and Confluence pages",
+    "neon": "Manage Postgres databases",
+    "posthog": "Analyze events and funnels"
+  }
+}

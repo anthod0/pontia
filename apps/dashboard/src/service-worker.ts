@@ -8,7 +8,9 @@ const APP_SHELL = `${base}/`;
 const PREVIEW = `${base}/file-preview.htm`;
 const IMMUTABLE = `${base}/_app/immutable/`;
 const assets = new Set([...build, ...files]);
-const precache = [...assets].filter((path) => !path.startsWith(`${IMMUTABLE}mermaid/`));
+const precache = [...assets].filter(
+  (path) => !path.startsWith(`${IMMUTABLE}mermaid/`) && !path.startsWith(`${base}/mcp-icons/`),
+);
 
 worker.addEventListener("install", (event) => {
   event.waitUntil(install());

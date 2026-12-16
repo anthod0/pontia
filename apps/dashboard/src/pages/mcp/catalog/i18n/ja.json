@@ -1,0 +1,19 @@
+{
+  "all": "すべて",
+  "development": "開発・インフラ",
+  "productivity": "生産性・ドキュメント",
+  "business": "決済・分析",
+  "search": "アプリを検索",
+  "empty": "該当するアプリがありません",
+  "descriptions": {
+    "cloudflare": "クラウドリソースを管理",
+    "notion": "ページを検索・編集",
+    "github": "コード、Issue、プルリクエストを閲覧",
+    "linear": "課題とプロジェクトを追跡",
+    "sentry": "エラーとトレースを調査",
+    "stripe": "決済と顧客を検索",
+    "atlassian": "Jira の課題と Confluence ページを検索",
+    "neon": "Postgres データベースを管理",
+    "posthog": "イベントとファネルを分析"
+  }
+}

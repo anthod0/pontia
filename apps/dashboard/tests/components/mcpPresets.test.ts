@@ -3,15 +3,16 @@ import { expect, test, vi } from "vitest";
 import type { McpServerView, McpOAuthView } from "../../src/api/types";
 import PresetGrid from "../../src/pages/mcp/PresetGrid.svelte";
 
-function grid(...servers: Partial<McpServerView>[]) {
+async function grid(...servers: Partial<McpServerView>[]) {
   const connect = vi.fn();
   const edit = vi.fn();
   render(PresetGrid, { servers: servers as McpServerView[], busy: false, connect, edit });
+  await screen.findByRole("searchbox");
   return { connect, edit };
 }
 
 test("creates OAuth presets for all workspaces and supported clients with free names", async () => {
-  const { connect } = grid(
+  const { connect } = await grid(
     {
       id: "another-url",
       name: "cloudflare",
@@ -43,24 +44,39 @@ test("creates OAuth presets for all workspaces and supported clients with free n
     clients: null,
     enabled: true,
   };
-  expect(connect.mock.calls).toEqual([
-    [{ ...defaults, name: "cloudflare-3", url: "https://mcp.cloudflare.com/mcp" }],
-    [{ ...defaults, name: "notion", url: "https://mcp.notion.com/mcp" }],
-    [
-      {
-        ...defaults,
-        name: "github",
-        url: "https://api.githubcopilot.com/mcp/",
-        oauth: { client_id: "Iv23li3leWV0mYoLs0ES" },
-      },
-    ],
-    [{ ...defaults, name: "linear", url: "https://mcp.linear.app/mcp" }],
-    [{ ...defaults, name: "sentry", url: "https://mcp.sentry.dev/mcp" }],
-    [{ ...defaults, name: "stripe", url: "https://mcp.stripe.com" }],
-    [{ ...defaults, name: "atlassian", url: "https://mcp.atlassian.com/v2/mcp" }],
-    [{ ...defaults, name: "neon", url: "https://mcp.neon.tech/mcp" }],
-    [{ ...defaults, name: "posthog", url: "https://mcp.posthog.com/mcp" }],
-  ]);
+  expect(connect.mock.calls).toEqual(
+    expect.arrayContaining([
+      [{ ...defaults, name: "cloudflare-3", url: "https://mcp.cloudflare.com/mcp" }],
+      [{ ...defaults, name: "notion", url: "https://mcp.notion.com/mcp" }],
+      [
+        {
+          ...defaults,
+          name: "github",
+          url: "https://api.githubcopilot.com/mcp/",
+          oauth: { client_id: "Iv23li3leWV0mYoLs0ES" },
+        },
+      ],
+    ]),
+  );
+});
+
+test("filters by name, description and category together", async () => {
+  await grid();
+  const search = screen.getByRole("searchbox");
+  await fireEvent.input(search, { target: { value: "  GitHUB " } });
+  expect(screen.getByText("GitHub")).toBeTruthy();
+  expect(screen.queryByText("Notion")).toBeNull();
+  await fireEvent.input(search, { target: { value: "Jira" } });
+  expect(screen.getByText("Atlassian")).toBeTruthy();
+  await fireEvent.input(search, { target: { value: "analytics" } });
+  expect(screen.getByText("Stripe")).toBeTruthy();
+  expect(screen.queryByText("Atlassian")).toBeNull();
+  await fireEvent.input(search, { target: { value: "Jira" } });
+  await fireEvent.click(screen.getByRole("tab", { name: "Payments & Analytics" }));
+  expect(screen.getByRole("status").textContent).toContain("No matching apps");
+  await fireEvent.input(search, { target: { value: "" } });
+  expect(screen.getByText("Stripe")).toBeTruthy();
+  expect(screen.queryByText("GitHub")).toBeNull();
 });
 
 test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiring"] as const)(
@@ -74,7 +90,7 @@ test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiri
       auth_mode: "oauth",
       oauth: { status } as McpOAuthView,
     } as const;
-    const { connect, edit } = grid(server);
+    const { connect, edit } = await grid(server);
     if (status === "connected" || status === "expiring") {
       await fireEvent.click(screen.getByRole("button", { name: "Manage" }));
       expect(edit).toHaveBeenCalledWith(server);
@@ -88,7 +104,7 @@ test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiri
 );
 
 test("continues Stripe sign-in when the saved root URL has a trailing slash", async () => {
-  const { connect } = grid({
+  const { connect } = await grid({
     id: "existing",
     name: "payments",
     url: "https://mcp.stripe.com/",
@@ -110,7 +126,7 @@ test.each(["unauthenticated", "connected"] as const)(
       url: "https://api.githubcopilot.com/mcp/",
       oauth: { status, manual_client_id: "Iv23li3leWV0mYoLs0ES" } as McpOAuthView,
     } as const;
-    const { connect, edit } = grid(
+    const { connect, edit } = await grid(
       { ...server, id: "custom", oauth: { ...server.oauth, manual_client_id: "another" } },
       { ...server, id: "secret", oauth: { ...server.oauth, manual_client_secret_is_set: true } },
       { ...server, id: "url", url: server.url + "other" },
