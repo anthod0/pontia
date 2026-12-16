@@ -51,15 +51,6 @@
 			clearTimeout(deadline);
 		};
 	});
-	const resultMessage = $derived(
-		data.result === 'approved'
-			? m.device_approved()
-			: data.result === 'denied'
-				? m.device_denied()
-				: data.result === 'invalid'
-					? m.device_invalid()
-					: null
-	);
 
 	function formatUserCode(value: string) {
 		const normalized = value
@@ -84,18 +75,20 @@
 >
 
 <AuthLayout>
-	<h1>{registration ? m.device_authorized_heading() : m.device_heading()}</h1>
-	{#if registration}
-		<p role="status">{timedOut || !registration.remainingMs ? m.device_wait_timeout() : m.device_wait_registration()}</p>
+	<h1>{data.result === 'approved' ? m.device_authorized_heading() : m.device_heading()}</h1>
+	{#if data.result === 'approved'}
+		{#if registration}
+			<p role="status">{timedOut || !registration.remainingMs ? m.device_wait_timeout() : m.device_wait_registration()}</p>
+		{:else}
+			<p role="status">{m.device_approved()}</p>
+		{/if}
 		<div class="dashboard-link">
-			<Button href={data.dashboard} size="lg" variant="outline" class="w-full">{m.device_open_dashboard()}</Button>
+			<Button href={data.dashboard} size="lg" variant={registration ? 'outline' : 'default'} class="w-full">{m.device_open_dashboard()}</Button>
 		</div>
-	{:else if resultMessage}
-		{#if data.result === 'invalid'}
-      <Alert variant="destructive" class="my-4">{resultMessage}</Alert>
-    {:else}
-      <p role="status">{resultMessage}</p>
-    {/if}
+	{:else if data.result === 'denied'}
+		<p role="status">{m.device_denied()}</p>
+	{:else if data.result === 'invalid'}
+		<Alert variant="destructive" class="my-4">{m.device_invalid()}</Alert>
 	{:else if !data.user}
 		<p>{m.device_sign_in_prompt()}</p>
 		{#if data.userCode}<p class="device-code">{data.userCode}</p>{/if}
