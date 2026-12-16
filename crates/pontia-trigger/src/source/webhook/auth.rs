@@ -97,7 +97,7 @@ impl Auth {
         self.secret(store).map_err(|e| Error::Domain(e.into()))?;
         Ok(())
     }
-    pub(super) fn verify(
+    pub(crate) fn verify(
         &self,
         store: Option<&dyn TriggerSecretStore>,
         headers: &HeaderMap,

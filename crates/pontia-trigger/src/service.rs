@@ -53,6 +53,7 @@ impl TriggerService {
             active_edge: None,
             sources: Arc::new(SourceRegistry::new(vec![
                 Arc::new(source::webhook::Webhook),
+                Arc::new(source::github::GithubProvider),
                 Arc::new(SystemLoadProvider(sampler)),
             ])),
         }
@@ -113,6 +114,7 @@ impl TriggerService {
         };
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         require_target(&mut tx, &r.target).await?;
+        source::github::require_app(&mut tx, kind, &cfg).await?;
         let id = format!("trg_{}", Uuid::now_v7());
         let (kind, app, target) = columns(&r.target);
         sqlx::query(
@@ -241,6 +243,14 @@ impl TriggerService {
                 row.disabled_reason.as_deref(),
             )
         };
+        if enabled || patch.source_config.is_some() {
+            source::github::require_app(
+                &mut tx,
+                &row.source_kind,
+                patch.source_config.as_ref().unwrap_or(&row.source_config.0),
+            )
+            .await?;
+        }
         let (kind, app, target_id) = columns(&target);
         sqlx::query(
             "UPDATE triggers SET name=?1, source_config=?2, action_config=?3,
@@ -290,6 +300,7 @@ impl TriggerService {
         let row = get::<Value>(&mut tx, id).await?;
         self.check_target(&row)?;
         if enabled {
+            source::github::require_app(&mut tx, &row.source_kind, &row.source_config).await?;
             require_target(&mut tx, &row.delivery_target()).await?
         }
         if enabled != row.enabled {

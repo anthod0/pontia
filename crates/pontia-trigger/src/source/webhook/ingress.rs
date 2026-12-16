@@ -6,8 +6,18 @@ use axum::{
 };
 use std::time::Duration;
 
-fn ack(status: &str) -> Response {
-    let code = if matches!(status, "accepted" | "suppressed") {
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PushStatus {
+    Pong,
+    Ignored,
+    Duplicate,
+    Suppressed,
+    Accepted,
+}
+
+pub(crate) fn ack(status: PushStatus) -> Response {
+    let code = if status >= PushStatus::Suppressed {
         StatusCode::ACCEPTED
     } else {
         StatusCode::OK
@@ -27,15 +37,26 @@ impl TriggerService {
     }
 
     async fn ingest(&self, hook: &str, request: Request<Body>) -> Result<Response> {
-        let Some(id) = sqlx::query_scalar::<_, String>(
+        let id = sqlx::query_scalar::<_, String>(
             "SELECT trigger_id FROM webhook_hooks JOIN triggers USING(trigger_id)
              WHERE hook_id=? AND enabled",
         )
         .bind(hook)
         .fetch_optional(&self.db)
-        .await?
-        else {
-            return Ok(StatusCode::NOT_FOUND.into_response());
+        .await?;
+        let app = if id.is_none() {
+            let Some(app) = sqlx::query_scalar::<_, String>(
+                "SELECT app_record_id FROM github_apps WHERE hook_id=?",
+            )
+            .bind(hook)
+            .fetch_optional(&self.db)
+            .await?
+            else {
+                return Ok(StatusCode::NOT_FOUND.into_response());
+            };
+            Some(app)
+        } else {
+            None
         };
         let (parts, stream) = request.into_parts();
         let h = &parts.headers;
@@ -48,6 +69,10 @@ impl TriggerService {
         let Ok(body) = to_bytes(stream, 2 * 1024 * 1024).await else {
             return Ok(StatusCode::PAYLOAD_TOO_LARGE.into_response());
         };
+        if let Some(app) = app {
+            return self.ingest_github(&app, hook, h, &body).await;
+        }
+        let id = id.unwrap();
         let _guard = self.runtime.lock(&id).lock_owned().await;
         let Some(row) = sqlx::query_as::<_, TriggerRow>(
             "SELECT triggers.* FROM triggers JOIN webhook_hooks USING(trigger_id)
@@ -124,72 +149,94 @@ impl TriggerService {
         }
         if ping {
             tx.commit().await?;
-            return Ok(ack("pong"));
+            return Ok(ack(PushStatus::Pong));
         }
-        // Suppression aggregates many delivery keys into a single event.
-        let fingerprint = key.as_ref().map(|k| hex::encode(Sha256::digest(k)));
-        let suppressed = row.source_state["suppressed_keys"].as_array();
-        let seen_suppressed = suppressed
-            .is_some_and(|keys| keys.iter().any(|v| v.as_str() == fingerprint.as_deref()));
-        if let Some(k) = &key
-            && (seen_suppressed || sqlx::query_scalar::<_, bool>(
+        let status = record_push(
+            &mut tx,
+            &row,
+            now,
+            key,
+            format!("Webhook {}", event.chars().take(120).collect::<String>()),
+            || cfg.render(h, &body, &json, event),
+        )
+        .await?;
+        tx.commit().await?;
+        if status == PushStatus::Accepted {
+            self.runtime.webhook.notify_one();
+        }
+        Ok(ack(status))
+    }
+}
+pub(crate) async fn record_push(
+    tx: &mut sqlx::SqliteConnection,
+    row: &TriggerRow,
+    now: Timestamp,
+    key: Option<String>,
+    summary: String,
+    render: impl FnOnce() -> String,
+) -> Result<PushStatus> {
+    let id = &row.trigger_id;
+    let at = stamp(now);
+    // Suppression aggregates many delivery keys into a single event.
+    let fingerprint = key.as_ref().map(|k| hex::encode(Sha256::digest(k)));
+    let suppressed = row.source_state["suppressed_keys"].as_array();
+    let seen_suppressed =
+        suppressed.is_some_and(|keys| keys.iter().any(|v| v.as_str() == fingerprint.as_deref()));
+    if let Some(k) = &key
+        && (seen_suppressed
+            || sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT 1 FROM trigger_events WHERE trigger_id=? AND dedup_key=?)",
             )
-            .bind(&id)
+            .bind(id)
             .bind(k)
             .fetch_one(&mut *tx)
             .await?)
-        {
-            tx.commit().await?;
-            return Ok(ack("duplicate"));
-        }
-        let cooling = row.cooldown_until.as_ref().filter(|until| *until > &at);
-        if cooling.is_some()
-            && let Some(hash) = fingerprint
-        {
-            let mut keys = suppressed.cloned().unwrap_or_default();
-            keys.push(Value::String(hash));
-            keys.drain(..keys.len().saturating_sub(500));
-            sqlx::query(
-                "UPDATE triggers SET source_state=json_set(source_state,'$.suppressed_keys',json(?))
+    {
+        return Ok(PushStatus::Duplicate);
+    }
+    let cooling = row.cooldown_until.as_ref().filter(|until| *until > &at);
+    if cooling.is_some()
+        && let Some(hash) = fingerprint
+    {
+        let mut keys = suppressed.cloned().unwrap_or_default();
+        keys.push(Value::String(hash));
+        keys.drain(..keys.len().saturating_sub(500));
+        sqlx::query(
+            "UPDATE triggers SET source_state=json_set(source_state,'$.suppressed_keys',json(?))
                  WHERE trigger_id=?",
-            )
-            .bind(Json(keys))
-            .bind(&id)
-            .execute(&mut *tx)
-            .await?;
-        }
-        let text = cfg.render(h, &body, &json, event);
-        let emitted = EmittedEvent {
-            kind: if cooling.is_some() {
-                "suppressed"
-            } else {
-                "fired"
-            },
-            dedup_key: cooling.map(|t| format!("suppressed:{t}")).or(key),
-            summary: format!("Webhook {}", event.chars().take(120).collect::<String>()),
-            payload: json!({"text":text,"version":row.target_version}),
-            raw_body: text,
-            starts_cooldown: cooling.is_none(),
-        };
-        repository::record(&mut tx, &row, now, &emitted).await?;
-        if emitted.starts_cooldown {
-            let until = (row.cooldown_sec > 0)
-                .then(|| stamp(now + Duration::from_secs(row.cooldown_sec.into())));
-            sqlx::query(
-                "UPDATE triggers SET last_triggered_at=?,cooldown_until=? WHERE trigger_id=?",
-            )
+        )
+        .bind(Json(keys))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let text = render();
+    let emitted = EmittedEvent {
+        kind: if cooling.is_some() {
+            "suppressed"
+        } else {
+            "fired"
+        },
+        dedup_key: cooling.map(|t| format!("suppressed:{t}")).or(key),
+        summary,
+        payload: json!({"text":text,"version":row.target_version}),
+        raw_body: text,
+        starts_cooldown: cooling.is_none(),
+    };
+    repository::record(tx, row, now, &emitted).await?;
+    if emitted.starts_cooldown {
+        let until = (row.cooldown_sec > 0)
+            .then(|| stamp(now + Duration::from_secs(row.cooldown_sec.into())));
+        sqlx::query("UPDATE triggers SET last_triggered_at=?,cooldown_until=? WHERE trigger_id=?")
             .bind(at)
             .bind(until)
-            .bind(&id)
+            .bind(id)
             .execute(&mut *tx)
             .await?;
-        }
-        tx.commit().await?;
-        if cooling.is_some() {
-            return Ok(ack("suppressed"));
-        }
-        self.runtime.webhook.notify_one();
-        Ok(ack("accepted"))
     }
+    Ok(if cooling.is_some() {
+        PushStatus::Suppressed
+    } else {
+        PushStatus::Accepted
+    })
 }

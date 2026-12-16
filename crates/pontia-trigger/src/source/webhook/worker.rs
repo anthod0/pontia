@@ -99,6 +99,7 @@ impl TriggerService {
     }
 
     async fn reminders(&self, now: Timestamp) -> Result<()> {
+        self.github_reminders(now).await?;
         let ids=sqlx::query_scalar::<_,String>(
             "SELECT trigger_id FROM triggers JOIN webhook_hooks USING(trigger_id)
              WHERE enabled AND target_kind='application' AND token_expires_at>? AND token_expires_at<=?",

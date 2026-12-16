@@ -33,7 +33,7 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     let mut conn = pool.acquire().await?;
     let all = sqlx::migrate!("./migrations");
     conn.ensure_migrations_table().await?;
-    const TABLE_REBUILDS: &[i64] = &[129];
+    const TABLE_REBUILDS: &[i64] = &[129, 130];
     let applied = conn.list_applied_migrations().await?;
     for migration in all.iter().filter(|m| TABLE_REBUILDS.contains(&m.version)) {
         if applied.iter().any(|m| m.version == migration.version) {

@@ -1,12 +1,12 @@
 mod auth;
-mod ingress;
+pub(crate) mod ingress;
 mod render;
 mod routes;
 mod secrets;
 mod worker;
 
 use super::*;
-use auth::Auth;
+pub(crate) use auth::Auth;
 use axum::http::HeaderMap;
 pub use routes::{ActiveEdge, WebhookRoute};
 pub use secrets::FileSecrets;
@@ -44,7 +44,7 @@ enum DedupMode {
     None,
 }
 
-fn header<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn header<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name)?.to_str().ok().filter(|v| !v.is_empty())
 }
 impl Config {

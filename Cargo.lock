@@ -3202,6 +3202,8 @@ dependencies = [
  "pontia-agent-control",
  "pontia-core",
  "pontia-storage-sqlite",
+ "pontia-version",
+ "reqwest",
  "rustix",
  "serde",
  "serde_json",

@@ -12,7 +12,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub struct FileSecrets(PathBuf);
+pub struct FileSecrets {
+    root: PathBuf,
+    managed: bool,
+}
 
 fn validate(name: &str) -> Result<()> {
     if name.is_empty()
@@ -41,21 +44,45 @@ fn private(file: &File, dir: bool) -> io::Result<()> {
 
 impl FileSecrets {
     pub fn new(home: &Path) -> Self {
-        Self(home.join("trigger-secrets"))
+        Self {
+            root: home.join("trigger-secrets"),
+            managed: false,
+        }
+    }
+    pub fn github_apps(home: &Path) -> Self {
+        Self {
+            managed: true,
+            ..Self::new(home)
+        }
     }
     fn directory(&self) -> io::Result<File> {
-        if let Err(e) = DirBuilder::new().mode(0o700).create(&self.0)
+        if let Err(e) = DirBuilder::new().mode(0o700).create(&self.root)
             && e.kind() != io::ErrorKind::AlreadyExists
         {
             return Err(e);
         }
         let dir = File::from(fs::open(
-            &self.0,
+            &self.root,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )?);
         private(&dir, true)?;
-        Ok(dir)
+        if !self.managed {
+            return Ok(dir);
+        }
+        let name = "github-apps";
+        match fs::mkdirat(&dir, name, Mode::from_raw_mode(0o700)) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(e) => return Err(e.into()),
+        }
+        let child = File::from(fs::openat(
+            &dir,
+            name,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?);
+        private(&child, true)?;
+        Ok(child)
     }
     fn open(&self, name: &str) -> Result<File> {
         validate(name)?;
@@ -94,6 +121,22 @@ impl FileSecrets {
         self.import(name, STANDARD.encode(bytes).as_bytes())
     }
     pub fn import(&self, name: &str, value: &[u8]) -> Result<()> {
+        self.write(name, value, fs::RenameFlags::NOREPLACE)
+    }
+    pub fn replace(&self, name: &str, value: &[u8]) -> Result<()> {
+        self.write(name, value, fs::RenameFlags::empty())
+    }
+    pub fn remove(&self, name: &str) -> Result<()> {
+        validate(name)?;
+        let dir = self.directory()?;
+        match fs::unlinkat(&dir, name, AtFlags::empty()) {
+            Ok(()) => dir.sync_all()?,
+            Err(Errno::NOENT) => {}
+            Err(e) => return Err(io::Error::from(e).into()),
+        }
+        Ok(())
+    }
+    fn write(&self, name: &str, value: &[u8], flags: fs::RenameFlags) -> Result<()> {
         validate(name)?;
         if value.is_empty() || value.len() > 65536 {
             return Err(Error::Domain("invalid trigger secret size".into()));
@@ -113,7 +156,7 @@ impl FileSecrets {
             private(&file, false)?;
             file.write_all(value)?;
             file.sync_all()?;
-            match fs::renameat_with(&dir, tmp.as_str(), &dir, name, fs::RenameFlags::NOREPLACE) {
+            match fs::renameat_with(&dir, tmp.as_str(), &dir, name, flags) {
                 Err(Errno::EXIST) => Err(Error::Conflict {
                     code: "secret_exists",
                     message: "trigger secret already exists".into(),
@@ -131,6 +174,12 @@ impl FileSecrets {
     }
 }
 impl TriggerSecretStore for FileSecrets {
+    fn github_store(&self) -> Option<Self> {
+        Some(Self {
+            root: self.root.clone(),
+            managed: true,
+        })
+    }
     fn read_secret(&self, name: &str) -> Result<Vec<u8>> {
         let mut value = Vec::new();
         self.open(name)?.take(65537).read_to_end(&mut value)?;

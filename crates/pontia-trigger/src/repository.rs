@@ -181,7 +181,7 @@ pub async fn trim_history(db: &mut SqliteConnection, row: &TriggerRow) -> Result
          WHERE trigger_id=?1 ORDER BY occurred_at DESC, event_id DESC LIMIT -1 OFFSET 500)",
     )
     .bind(&row.trigger_id)
-    .bind(row.source_kind != "webhook")
+    .bind(row.poll_interval_sec.is_some())
     .execute(db)
     .await?;
     Ok(())

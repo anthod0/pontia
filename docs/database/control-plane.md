@@ -792,7 +792,7 @@ CREATE TABLE triggers (
     trigger_id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0 AND length(name) <= 120),
 
-    source_kind TEXT NOT NULL CHECK (source_kind IN ('system_load', 'webhook')),
+    source_kind TEXT NOT NULL CHECK (length(trim(source_kind)) > 0),
     source_config TEXT NOT NULL CHECK (
         json_valid(source_config) AND json_type(source_config) = 'object'
     ),
@@ -843,6 +843,58 @@ CREATE INDEX idx_triggers_enabled_next_check
 
 CREATE INDEX idx_triggers_target
     ON triggers(target_kind, target_application_id, target_id);
+
+CREATE INDEX idx_triggers_github_app
+    ON triggers(json_extract(source_config, '$.app_id'))
+    WHERE source_kind = 'github' AND enabled = 1;
+
+CREATE TABLE github_apps (
+    app_record_id TEXT PRIMARY KEY NOT NULL,
+    github_app_id INTEGER NOT NULL UNIQUE,
+    slug TEXT NOT NULL CHECK (length(trim(slug)) > 0),
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    owner_login TEXT NOT NULL CHECK (length(trim(owner_login)) > 0),
+    owner_type TEXT NOT NULL CHECK (owner_type IN ('User', 'Organization')),
+    html_url TEXT NOT NULL CHECK (html_url LIKE 'https://github.com/%'),
+    secret_name TEXT NOT NULL UNIQUE CHECK (
+        length(trim(secret_name)) > 0
+        AND instr(secret_name, '/') = 0
+        AND instr(secret_name, '\') = 0
+    ),
+    hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
+    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
+    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
+    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
+    token_issued_at TEXT NOT NULL,
+    token_expires_at TEXT NOT NULL,
+    rotated_at TEXT,
+    installation_count INTEGER NOT NULL DEFAULT 0 CHECK (installation_count >= 0),
+    installed_repos TEXT NOT NULL DEFAULT '[]' CHECK (
+        json_valid(installed_repos) AND json_type(installed_repos) = 'array'
+    ),
+    last_received_at TEXT,
+    last_ping_at TEXT,
+    last_auth_error TEXT,
+    last_auth_error_at TEXT,
+    ignored_count INTEGER NOT NULL DEFAULT 0 CHECK (ignored_count >= 0),
+    auth_failure_count INTEGER NOT NULL DEFAULT 0 CHECK (auth_failure_count >= 0),
+    reminded_days INTEGER,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE github_manifest_sessions (
+    state TEXT PRIMARY KEY NOT NULL,
+    hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
+    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
+    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
+    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
+    token_expires_at TEXT NOT NULL,
+    redirect_url TEXT NOT NULL,
+    completed_app_record_id TEXT REFERENCES github_apps(app_record_id) ON DELETE SET NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
 
 CREATE TABLE webhook_hooks (
     trigger_id TEXT PRIMARY KEY NOT NULL REFERENCES triggers(trigger_id) ON DELETE CASCADE,

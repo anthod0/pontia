@@ -1,3 +1,4 @@
+pub mod github;
 mod system_load;
 pub mod webhook;
 
@@ -7,6 +8,9 @@ pub use system_load::*;
 use uuid::Uuid;
 
 pub trait TriggerSecretStore: Send + Sync {
+    fn github_store(&self) -> Option<webhook::FileSecrets> {
+        None
+    }
     fn read_secret(&self, name: &str) -> Result<Vec<u8>>;
     fn exists(&self, name: &str) -> Result<bool>;
 }
