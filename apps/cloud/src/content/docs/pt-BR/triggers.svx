@@ -1,0 +1,61 @@
+<svelte:head>
+	<title>Gatilhos — Pontia</title>
+	<meta name="description" content="Envie alertas de carga do dispositivo, eventos do GitHub e webhooks para a conversa principal de um Bot ou um tópico no Pontia." />
+</svelte:head>
+
+# Gatilhos
+
+No Dashboard, abra [Triggers](https://app.pontia.dev/triggers) e selecione **New trigger**. Escolha a origem, o [Bot](/docs/bots) e a conversa principal ou um tópico aberto. Por exemplo, envie alertas de carga para a conversa principal e concentre as falhas de CI no tópico do projeto.
+
+Na CLI, substitua `BOT_ID` pelo ID do Bot. Use `--bot-id BOT_ID` para a conversa principal ou acrescente `--topic-id TOPIC_ID` para escolher um tópico.
+
+## Monitorar a carga do dispositivo
+
+Esta regra verifica o uso de CPU, memória e disco a cada 15 segundos. O Bot recebe um alerta quando qualquer indicador atinge ou supera o limite por 60 segundos e outra notificação quando a carga volta ao normal.
+
+```bash
+pontia trigger create --name "Device load" --bot-id BOT_ID \
+  --cpu 90 --memory 85 --disk 90 --disk-path / \
+  --match any --interval 15 --sustain 60 --notify-on-recovery
+```
+
+Informe um caminho absoluto em `--disk-path` para monitorar o sistema de arquivos que contém esse caminho. Use `--match all` para exigir que todos os limites sejam atingidos ao mesmo tempo.
+
+## Filtrar eventos do GitHub
+
+Para usar o GitHub ou webhooks, ative o [acesso remoto](/docs/remote-access) no dispositivo. Em **New trigger → GitHub**, conecte um GitHub App e instale-o nos repositórios que deseja acompanhar. Assine os eventos nas configurações do aplicativo e filtre as notificações no Pontia.
+
+Para enviar ao tópico as falhas de workflows na branch `main`, use o `app_record_id` do primeiro comando como `APP_ID` e substitua `owner/repo` pelo seu repositório.
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "CI" --source github --app-id APP_ID \
+  --event workflow_run --repo owner/repo --branch main --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+Para pull requests, `--branch` corresponde à branch de destino. Combine `--event pull_request`, `--action opened` e `--label review` para acompanhar pull requests abertos com a etiqueta `review`.
+
+## Receber webhooks
+
+Selecione **Webhook** e crie ou escolha um segredo. A configuração genérica usa HMAC-SHA256 por padrão. Para um webhook configurado diretamente no GitHub, use `--preset github` para verificar a assinatura do GitHub.
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --secret deploy --bot-id BOT_ID
+```
+
+Aqui, `deploy` é o nome do segredo. Um administrador local pode substituir `--secret deploy` por `--generate-secret deploy` para criar o segredo. Copie a URL do webhook do Dashboard para o serviço de origem e configure o serviço para assinar as requisições com o mesmo valor do segredo.
+
+Use `pontia trigger webhook renew TRIGGER_ID` para estender a validade da URL e manter o ID do webhook. Use `pontia trigger webhook rotate TRIGGER_ID` para revogar a URL antiga imediatamente. Nos dois casos, atualize a URL no serviço de origem.
+
+## Visualizar e enviar uma notificação de teste
+
+Use `list` para localizar o ID do gatilho e substitua `TRIGGER_ID`. Por padrão, `test` exibe uma prévia. Para conferir o filtro de CI acima, salve o corpo do evento do GitHub em `run.json` e confira o campo `matched` na prévia. Execute `pontia trigger test TRIGGER_ID --send` para enviar uma notificação de teste. Use `events` para consultar os eventos recentes.
+
+```bash
+pontia trigger list
+pontia trigger test TRIGGER_ID
+pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger events TRIGGER_ID --limit 10
+```

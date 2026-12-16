@@ -37,7 +37,8 @@
 				{ href: '/docs/dashboard', title: m.docs_dashboard },
 				{ href: '/docs/previews', title: m.docs_previews },
 				{ href: '/docs/workspaces', title: m.docs_workspaces },
-				{ href: '/docs/workflows', title: m.docs_workflows }
+				{ href: '/docs/workflows', title: m.docs_workflows },
+				{ href: '/docs/triggers', title: m.docs_triggers }
 			]
 		},
 		{

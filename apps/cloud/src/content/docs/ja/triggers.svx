@@ -1,0 +1,61 @@
+<svelte:head>
+	<title>トリガー — Pontia</title>
+	<meta name="description" content="Pontia でデバイスの負荷アラート、GitHub イベント、Webhook を Bot のメインチャットやトピックに送信します。" />
+</svelte:head>
+
+# トリガー
+
+Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**を選びます。イベントの種類を選んだら、通知を受け取る [Bot](/docs/bots) と、メインチャットまたは開いているトピックを指定します。たとえば、負荷アラートはメインチャットに、CI の失敗はプロジェクトのトピックに送れます。
+
+CLI では `BOT_ID` を実際の Bot ID に置き換えます。メインチャットには `--bot-id BOT_ID` を指定し、トピックにはさらに `--topic-id TOPIC_ID` を指定します。
+
+## デバイスの負荷を監視する
+
+次の例では CPU、メモリ、ディスクの使用率を 15 秒ごとに確認します。いずれかがしきい値以上の状態が 60 秒続くと Bot に通知し、負荷が正常に戻ったときにも通知します。
+
+```bash
+pontia trigger create --name "Device load" --bot-id BOT_ID \
+  --cpu 90 --memory 85 --disk 90 --disk-path / \
+  --match any --interval 15 --sustain 60 --notify-on-recovery
+```
+
+`--disk-path` に絶対パスを指定すると、そのパスが属するファイルシステムを監視します。すべての条件を同時に満たしたときに通知するには `--match all` を使います。
+
+## GitHub イベントを絞り込む
+
+GitHub や Webhook を使うには、デバイスで[リモートアクセス](/docs/remote-access)を有効にします。**トリガーを作成 → GitHub** で GitHub App を接続し、対象のリポジトリにインストールします。GitHub App の設定でイベントを購読し、Pontia で通知の条件を指定します。
+
+次の例では、`main` ブランチでワークフローが失敗したときにトピックに通知します。最初のコマンドで確認した `app_record_id` を `APP_ID` に指定し、`owner/repo` を対象のリポジトリ名に置き換えます。
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "CI" --source github --app-id APP_ID \
+  --event workflow_run --repo owner/repo --branch main --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+プルリクエストの場合、`--branch` はマージ先のブランチを指します。作成時に `review` ラベルが付いているプルリクエストを追うには、`--event pull_request`、`--action opened`、`--label review` を組み合わせます。
+
+## Webhook を受け取る
+
+**Webhook** を選び、シークレットを作成するか既存のものを選びます。汎用プリセットでは既定で HMAC-SHA256 を使います。GitHub で直接 Webhook を設定する場合は、`--preset github` で GitHub の署名を検証できます。
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --secret deploy --bot-id BOT_ID
+```
+
+`deploy` はシークレットの名前です。ローカル管理者は `--secret deploy` の代わりに `--generate-secret deploy` を指定して新規作成できます。Dashboard から Webhook URL をコピーして送信元に設定し、同じシークレットの値でリクエストに署名します。
+
+`pontia trigger webhook renew TRIGGER_ID` はフック ID を維持して URL の有効期限を延長します。`pontia trigger webhook rotate TRIGGER_ID` は古い URL を直ちに無効にします。どちらの場合も送信元に新しい URL を設定します。
+
+## 通知をプレビューしてテスト送信する
+
+`list` で調べた ID を `TRIGGER_ID` に指定します。`test` は既定で通知をプレビューします。上記の CI の条件を確認するには、GitHub イベントのリクエスト本文を `run.json` に保存し、プレビューの `matched` を確認します。`pontia trigger test TRIGGER_ID --send` を実行するとテスト通知が届きます。`events` で最近のイベントを確認できます。
+
+```bash
+pontia trigger list
+pontia trigger test TRIGGER_ID
+pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger events TRIGGER_ID --limit 10
+```

@@ -1,0 +1,61 @@
+<svelte:head>
+	<title>Triggers — Pontia</title>
+	<meta name="description" content="Send device alerts, GitHub events, and webhooks to a Bot’s main chat or a topic in Pontia." />
+</svelte:head>
+
+# Triggers
+
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and select **New trigger**. Choose a source, then select a [Bot](/docs/bots) and its main chat or an open topic. For example, send device alerts to the main chat and keep failed CI runs in a project topic.
+
+In the CLI, replace `BOT_ID` with the Bot’s ID. Use `--bot-id BOT_ID` for the main chat or add `--topic-id TOPIC_ID` for a topic.
+
+## Monitor device load
+
+This rule checks usage every 15 seconds. It alerts the Bot when any threshold is met for 60 seconds and sends another notification when the device recovers.
+
+```bash
+pontia trigger create --name "Device load" --bot-id BOT_ID \
+  --cpu 90 --memory 85 --disk 90 --disk-path / \
+  --match any --interval 15 --sustain 60 --notify-on-recovery
+```
+
+Use `--disk-path` to select the filesystem containing an absolute path. Switch to `--match all` to require all thresholds at once.
+
+## Filter GitHub events
+
+Enable [remote access](/docs/remote-access) on the device for GitHub and webhooks. Under **New trigger → GitHub**, connect a GitHub App and install it on the repositories you want to monitor. Subscribe to events in the App settings, then filter them in Pontia.
+
+For example, use the `app_record_id` from the first command as `APP_ID` and replace `owner/repo` with your repository. This rule sends failed workflow runs on `main` to the selected topic.
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "CI" --source github --app-id APP_ID \
+  --event workflow_run --repo owner/repo --branch main --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+For pull requests, `--branch` matches the base branch. Combine `--event pull_request` with `--action opened` and `--label review` to follow new pull requests labeled `review`.
+
+## Receive webhooks
+
+Choose **Webhook** and create or select a secret. The generic preset uses HMAC-SHA256 by default. For a webhook configured directly in GitHub, use `--preset github` for GitHub signature verification.
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --secret deploy --bot-id BOT_ID
+```
+
+Here `deploy` is the secret’s name. A local administrator can replace `--secret deploy` with `--generate-secret deploy` to create it. Copy the trigger URL from the Dashboard into the sending service and use the same secret value to sign requests.
+
+Use `pontia trigger webhook renew TRIGGER_ID` to extend the URL’s validity while keeping the hook ID. Use `pontia trigger webhook rotate TRIGGER_ID` to revoke the old URL immediately. After either command, copy the updated URL to the sender.
+
+## Preview and send a test
+
+Find `TRIGGER_ID` with `list`. By default, `test` previews the notification. To check the CI filter above, save a GitHub event body as `run.json` and inspect `matched` in the preview. Run `pontia trigger test TRIGGER_ID --send` to deliver a test notification. Use `events` to review recent activity.
+
+```bash
+pontia trigger list
+pontia trigger test TRIGGER_ID
+pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger events TRIGGER_ID --limit 10
+```

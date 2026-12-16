@@ -1,0 +1,61 @@
+<svelte:head>
+	<title>触发器 — Pontia</title>
+	<meta name="description" content="在 Pontia 中将设备负载告警、GitHub 事件和 Webhook 消息发送到 Bot 的主对话或指定话题。" />
+</svelte:head>
+
+# 触发器
+
+在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**。选好事件来源后，选择接收通知的 [Bot](/docs/bots)，再指定主对话或一个仍在进行的话题。例如，设备负载告警可以发到主对话，CI 失败的消息则集中发到项目话题。
+
+在命令行中，把 `BOT_ID` 换成实际的 Bot ID。使用 `--bot-id BOT_ID` 将通知发到主对话，加上 `--topic-id TOPIC_ID` 则发到指定话题。
+
+## 监控设备负载
+
+下面的规则每 15 秒检查一次 CPU、内存和磁盘使用率。只要任一指标达到阈值并持续 60 秒，Bot 就会收到告警。负载恢复正常后，Bot 还会收到一条恢复通知。
+
+```bash
+pontia trigger create --name "Device load" --bot-id BOT_ID \
+  --cpu 90 --memory 85 --disk 90 --disk-path / \
+  --match any --interval 15 --sustain 60 --notify-on-recovery
+```
+
+`--disk-path` 接受绝对路径，监控的是该路径所在的文件系统。要在所有指标同时达到阈值时才告警，改用 `--match all`。
+
+## 筛选 GitHub 事件
+
+使用 GitHub 或 Webhook 前，先在设备上启用[远程访问](/docs/remote-access)。选择**新建触发器 → GitHub**，连接 GitHub App，并将它安装到要关注的仓库。先在 GitHub App 设置中订阅事件，再到 Pontia 筛选需要通知 Bot 的事件。
+
+例如，要把 `main` 分支上 GitHub Actions 运行失败的消息发到项目话题，先用第一条命令查出 `app_record_id`，填入第二条命令的 `APP_ID`，再将 `owner/repo` 换成实际仓库名。
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "CI" --source github --app-id APP_ID \
+  --event workflow_run --repo owner/repo --branch main --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+对于拉取请求，`--branch` 匹配目标分支。要关注新建时就带有 `review` 标签的拉取请求，可以组合使用 `--event pull_request`、`--action opened` 和 `--label review`。
+
+## 接收 Webhook
+
+选择 **Webhook**，新建或选用已有的密钥。通用预设默认使用 HMAC-SHA256 验签。如果直接在 GitHub 中配置 Webhook，可用 `--preset github` 按 GitHub 的签名规则验签。
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --secret deploy --bot-id BOT_ID
+```
+
+这里的 `deploy` 是密钥名称。本地管理员可以把 `--secret deploy` 换成 `--generate-secret deploy` 来生成新密钥。创建触发器后，从 Dashboard 复制 Webhook URL，填到发送方的配置中，并让发送方用相同的密钥值为请求签名。
+
+要延长 URL 的有效期并保留原来的 Hook ID，使用 `pontia trigger webhook renew TRIGGER_ID`。要让旧 URL 立即失效，使用 `pontia trigger webhook rotate TRIGGER_ID`。续签或轮换后，记得把新 URL 填回发送方。
+
+## 预览和发送测试通知
+
+用 `list` 查到触发器 ID，替换下面的 `TRIGGER_ID`。`test` 默认只预览通知。要验证上面的 CI 筛选条件，可以把 GitHub 事件的请求体保存为 `run.json`，查看预览结果中的 `matched`。运行 `pontia trigger test TRIGGER_ID --send` 即可实际发送测试通知。用 `events` 查看最近的事件。
+
+```bash
+pontia trigger list
+pontia trigger test TRIGGER_ID
+pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger events TRIGGER_ID --limit 10
+```
