@@ -9,7 +9,7 @@ use pontia_agent_control::client_contract::raw_transcripts::AgentBindingResolveR
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 
-pub(crate) use replay::{Message, Replay, append, collect, user_bytes};
+pub(crate) use replay::{Message, Replay, append, collect, comparison_view, user_bytes};
 pub(crate) use snapshot::native_history;
 
 pub(crate) fn unavailable() -> Error {

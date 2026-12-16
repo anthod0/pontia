@@ -33,11 +33,15 @@ impl ConversationService {
         if !matches!(owner.role, BotRole::Bot | BotRole::Topic) {
             return Ok(());
         }
-        let Some(failure) = FailureInfo::from_event(
-            event.event_type.parse()?,
-            &serde_json::from_str(&event.payload)?,
-        )?
-        else {
+        let kind = event.event_type.parse()?;
+        let payload: serde_json::Value = serde_json::from_str(&event.payload)?;
+        // The replacement attempt reports its own outcome, even on delayed catch-up.
+        if kind == pontia_core::domain::EventType::TurnDispatchFailed
+            && payload["retry_on_unavailable"] == true
+        {
+            return Ok(());
+        }
+        let Some(failure) = FailureInfo::from_event(kind, &payload)? else {
             return Ok(());
         };
         let time = OffsetDateTime::parse(&event.occurred_at, &Rfc3339)

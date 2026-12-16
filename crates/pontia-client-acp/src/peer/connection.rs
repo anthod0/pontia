@@ -75,7 +75,7 @@ impl Peer {
             replay: None,
             history_error: Some(HistoryIssue::Pending("ACP history has not been loaded")),
             steering_history_pending: false,
-            steered_inputs: String::new(),
+            steered_inputs: None,
             cwd: cwd.to_path_buf(),
         }));
         if !context.is_null() {

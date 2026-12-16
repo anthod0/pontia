@@ -82,7 +82,7 @@ pub(crate) struct SessionState {
     pub history_dirty: bool,
     load_waiters: Option<tokio::sync::broadcast::WeakSender<LoadResult>>,
     pub steering_history_pending: bool,
-    pub steered_inputs: String,
+    pub steered_inputs: Option<(usize, String)>,
     pub cwd: std::path::PathBuf,
 }
 

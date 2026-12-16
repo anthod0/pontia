@@ -56,7 +56,12 @@ pub(super) async fn send(
     }
     // agy may finish streaming its previous answer before consuming this input.
     // Only session/load gives the native position of the injected message.
-    state.steered_inputs.push_str(input);
+    let start = prompt.history_index;
+    state
+        .steered_inputs
+        .get_or_insert_with(|| (start, String::new()))
+        .1
+        .push_str(input);
     state.steering_history_pending = true;
     state.refresh_capabilities();
     Ok(InputReceipt {

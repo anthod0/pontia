@@ -802,3 +802,105 @@ async fn kiro_hides_the_rest_of_a_note_after_controller_reattachment() {
     h.wait_turn(&session, &turn, "completed").await;
     h.stop().await;
 }
+
+#[tokio::test]
+async fn antigravity_moves_an_async_result_across_assistant_chunks() {
+    let h = Harness::new(&[("ACP_ANTIGRAVITY", "1")]).await;
+    let session = h.create("antigravity").await.unwrap();
+    let path = h.root.path().join("history.jsonl");
+    steered_turn(&h, &session, 1).await;
+    let call = json!({"sessionUpdate":"tool_call","toolCallId":"async","title":"Async","status":"in_progress"});
+    let result = json!({"sessionUpdate":"tool_call_update","toolCallId":"async","status":"completed","rawOutput":"done"});
+    let extra = json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"second part"}});
+    let transcript = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{call}\n{transcript}{result}\n{extra}\n")).unwrap();
+    steered_turn(&h, &session, 3).await;
+    let transcript = std::fs::read_to_string(&path).unwrap();
+    let moved = transcript.replace(&format!("{result}\n{extra}"), &format!("{extra}\n{result}"));
+    assert_ne!(moved, transcript);
+    let turns = h.app.turn_commands();
+    let dispatch = || turns.start_turn(&session, "end_turn".into(), json!({}));
+    for invalid in [
+        moved.replace(&format!("{extra}\n"), ""),
+        moved.replacen("streamed answer", "Xtreamed answer", 1),
+        moved.replacen("agent_message_chunk", "agent_thought_chunk", 1),
+        moved.replacen("end_turn", "Xnd_turn", 1),
+    ] {
+        std::fs::write(&path, invalid).unwrap();
+        assert!(matches!(dispatch().await, Err(Error::Unavailable(_))));
+    }
+    std::fs::write(path, moved).unwrap();
+    let next = dispatch().await.unwrap().unwrap();
+    h.release("update-5");
+    h.release("release-5");
+    h.wait_turn(&session, &next.turn_id, "completed").await;
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn antigravity_requires_all_three_steers_in_order() {
+    let h = Harness::new(&[("ACP_ANTIGRAVITY", "1"), ("ACP_STOP_REASON", "end_turn")]).await;
+    let session = h.create("antigravity").await.unwrap();
+    let turn = start(&h, &session).await;
+    for input in ["first", "第二", "third"] {
+        assert!(matches!(
+            h.app
+                .inbox_commands()
+                .send(&session, input.into(), SendMode::Immediate)
+                .await,
+            Ok(SendOutcome::Delivered)
+        ));
+    }
+    for n in 1..=4 {
+        h.release(&format!("update-{n}"));
+        h.release(&format!("release-{n}"));
+    }
+    h.wait_turn(&session, &turn, "completed").await;
+    let path = h.root.path().join("history.jsonl");
+    let transcript = std::fs::read_to_string(&path).unwrap();
+    let turns = h.app.turn_commands();
+    let dispatch = || turns.start_turn(&session, "end_turn".into(), json!({}));
+    for invalid in [
+        transcript
+            .replace("first", "placeholder")
+            .replace("third", "first")
+            .replace("placeholder", "third"),
+        transcript.replace("third", ""),
+        transcript.replace("end_turn", "Xnd_turn"),
+    ] {
+        std::fs::write(&path, invalid).unwrap();
+        assert!(matches!(dispatch().await, Err(Error::Unavailable(_))));
+    }
+    std::fs::write(path, transcript).unwrap();
+    let next = dispatch().await.unwrap().unwrap();
+    h.release("update-5");
+    h.release("release-5");
+    h.wait_turn(&session, &next.turn_id, "completed").await;
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn antigravity_preserves_the_user_prefix_when_turns_share_a_chunk() {
+    let h = Harness::new(&[("ACP_ANTIGRAVITY", "1")]).await;
+    let session = h.create("antigravity").await.unwrap();
+    let path = h.root.path().join("history.jsonl");
+    steered_turn(&h, &session, 1).await;
+    // No answer after the first steer, so the next prompt joins that user run.
+    let transcript = std::fs::read_to_string(&path).unwrap();
+    let (prefix, answer) = transcript.trim_end().rsplit_once('\n').unwrap();
+    assert!(answer.contains("agent_message_chunk"));
+    std::fs::write(&path, format!("{prefix}\n")).unwrap();
+    steered_turn(&h, &session, 3).await;
+    let replay = std::fs::read_to_string(&path).unwrap();
+    let turns = h.app.turn_commands();
+    let dispatch = || turns.start_turn(&session, "end_turn".into(), json!({}));
+    let split = replay.replacen(prefix, &format!("{prefix}\n{answer}"), 1);
+    std::fs::write(&path, split).unwrap();
+    assert!(matches!(dispatch().await, Err(Error::Unavailable(_))));
+    std::fs::write(path, replay).unwrap();
+    let next = dispatch().await.unwrap().unwrap();
+    h.release("update-5");
+    h.release("release-5");
+    h.wait_turn(&session, &next.turn_id, "completed").await;
+    h.stop().await;
+}

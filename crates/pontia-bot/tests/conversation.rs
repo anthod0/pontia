@@ -2739,3 +2739,43 @@ mod topics;
 
 #[path = "conversation/transfer.rs"]
 mod transfer;
+
+#[tokio::test]
+async fn replacement_only_exposes_the_final_dispatch_failure() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let (id, old) = bot(&service).await;
+    finish(&control, &old, EventType::TurnCompleted).await;
+    client.unavailable.lock().unwrap().insert(old.clone());
+    service.send(&id, "recover").await.unwrap();
+    let subscription = service.register_failures().await.unwrap();
+    subscription.catch_up().await.unwrap();
+    assert!(service.chat(&id).await.unwrap().notices.is_empty());
+    let current = service
+        .records()
+        .get(&id)
+        .await
+        .unwrap()
+        .current_session_id
+        .unwrap();
+    assert_ne!(current, old);
+    finish(&control, &current, EventType::TurnCompleted).await;
+    *client.all_unavailable.lock().unwrap() = true;
+    let failed = service.send(&id, "fail twice").await.unwrap().message;
+    assert_eq!(failed.status, MessageStatus::Failed);
+    subscription.catch_up().await.unwrap();
+    let chat = service.chat(&id).await.unwrap();
+    assert_eq!(chat.notices.len(), 1);
+    assert_eq!(
+        chat.notices[0].session_id,
+        service.records().get(&id).await.unwrap().current_session_id
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM events WHERE event_type='turn.dispatch_failed'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        3
+    );
+}

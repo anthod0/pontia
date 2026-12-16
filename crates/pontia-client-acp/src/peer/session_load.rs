@@ -101,7 +101,7 @@ impl SessionState {
             } else {
                 self.history_dirty = false;
                 self.steering_history_pending = false;
-                self.steered_inputs.clear();
+                self.steered_inputs = None;
                 self.history = replay.messages;
                 self.checkpoints = replay.checkpoints;
                 self.checkpoints_need_replay = false;
@@ -113,53 +113,110 @@ impl SessionState {
     }
 
     fn preserves_history(&self, replay: &[crate::history::Message]) -> bool {
-        // Some agents replay still-running steps before all history and rebuild an
-        // interrupted prompt from completed steps, so their tools have no stable position.
-        let positioned = |message: &&crate::history::Message| {
-            !self.agent.vendor.unpositioned_tools || message.tool.is_none()
-        };
-        let history: Vec<_> = self.history.iter().filter(positioned).collect();
-        let replay: Vec<_> = replay.iter().filter(positioned).collect();
-        let mut known = history.as_slice();
-        if !self.steered_inputs.is_empty()
-            && let Some(start) = known.iter().rposition(|message| message.role == "user")
-        {
-            let Some(tail) = replay.get(start..) else {
-                return false;
-            };
-            let inputs = tail
+        let unpositioned = self.agent.vendor.unpositioned_tools;
+        let history = crate::history::comparison_view(&self.history, unpositioned);
+        let replay = crate::history::comparison_view(replay, unpositioned);
+        let start = self.steered_inputs.as_ref().map(|(offset, _)| *offset);
+        let mismatch = |reason: &str,
+                        index: usize,
+                        role: &str,
+                        expected: &[u8],
+                        actual: Option<(&str, &str)>| {
+            let loaded = actual.map_or("", |(_, text)| text);
+            let offset = expected
                 .iter()
-                .filter(|m| m.role == "user")
-                .flat_map(|m| m.text.bytes());
-            if tail.first().is_none_or(|m| m.role != "user")
-                || !inputs.eq(known[start].text.bytes().chain(self.steered_inputs.bytes()))
+                .zip(loaded.as_bytes())
+                .take_while(|(a, b)| a == b)
+                .count();
+            tracing::warn!(reason, ?start, index, expected_role = role, actual_role = ?actual.map(|(role,_)| role),
+                expected_bytes = expected.len(), actual_bytes = loaded.len(), offset, "ACP replay history mismatch");
+            false
+        };
+        let mut user_bytes = 0;
+        for (index, known) in history.iter().enumerate() {
+            if known
+                .prompt
+                .is_some_and(|i| self.interjections.values().any(|v| v.prompt == i))
             {
-                return false;
+                break;
             }
-            known = &known[..start];
+            let loaded = replay.get(index);
+            let actual = loaded.map(|m| (m.role, m.text.as_str()));
+            let Some(loaded) = loaded.filter(|m| m.role == known.role) else {
+                return mismatch(
+                    "missing or changed role",
+                    index,
+                    known.role,
+                    known.text.as_bytes(),
+                    actual,
+                );
+            };
+            if known.role == "user" {
+                let before = user_bytes;
+                user_bytes += known.text.len();
+                if let Some((start, inputs)) = &self.steered_inputs
+                    && user_bytes > *start
+                {
+                    // Adjacent user messages may share this run. Include its historical
+                    // prefix so the boundary cannot hide edits before the current Turn.
+                    if loaded.text.len() <= start - before {
+                        return mismatch(
+                            "shifted turn boundary",
+                            index,
+                            "user",
+                            known.text.as_bytes(),
+                            actual,
+                        );
+                    }
+                    let expected = format!("{}{inputs}", known.text);
+                    let mut remaining = expected.as_bytes();
+                    for (i, message) in replay.iter().enumerate().skip(index) {
+                        if message.role != "user" {
+                            continue;
+                        }
+                        let Some(rest) = remaining.strip_prefix(message.text.as_bytes()) else {
+                            return mismatch(
+                                "steered user stream",
+                                i,
+                                "user",
+                                remaining,
+                                Some(("user", &message.text)),
+                            );
+                        };
+                        remaining = rest;
+                    }
+                    return remaining.is_empty()
+                        || mismatch(
+                            "missing steered input",
+                            replay.len(),
+                            "user",
+                            remaining,
+                            None,
+                        );
+                }
+            }
+            if known
+                .tool
+                .as_ref()
+                .zip(loaded.tool.as_ref())
+                .is_some_and(|(a, b)| a.0 == b.0)
+                || loaded.text == known.text
+                || ((known.role == "assistant"
+                    || self.steering_history_pending && known.role == "user")
+                    && index + 1 == history.len()
+                    && loaded.text.starts_with(&known.text))
+            {
+                continue;
+            }
+            return mismatch(
+                "history text",
+                index,
+                known.role,
+                known.text.as_bytes(),
+                actual,
+            );
         }
-        known
-            .iter()
-            .take_while(|m| {
-                m.prompt
-                    .is_none_or(|i| !self.interjections.values().any(|v| v.prompt == i))
-            })
-            .enumerate()
-            .all(|(index, known)| {
-                replay.get(index).is_some_and(|loaded| {
-                    loaded.role == known.role
-                        && (known
-                            .tool
-                            .as_ref()
-                            .zip(loaded.tool.as_ref())
-                            .is_some_and(|(a, b)| a.0 == b.0)
-                            || loaded.text == known.text
-                            || ((known.role == "assistant"
-                                || self.steering_history_pending && known.role == "user")
-                                && index + 1 == history.len()
-                                && loaded.text.starts_with(&known.text)))
-                })
-            })
+        start.is_none() || mismatch("missing turn boundary", history.len(), "user", &[], None)
     }
 }
 

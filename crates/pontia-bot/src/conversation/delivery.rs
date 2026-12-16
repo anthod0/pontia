@@ -247,7 +247,14 @@ impl ConversationService {
             )));
         }
         let delivery = self
-            .submit_to_session(bot, session, &activity, input, None, SendMode::Immediate)
+            .submit_to_session(
+                bot,
+                session,
+                &activity,
+                input.into(),
+                None,
+                SendMode::Immediate,
+            )
             .await?;
         activity.notify(ConversationUpdate::Changed);
         Ok(delivery)
@@ -335,23 +342,31 @@ impl ConversationService {
             DeliveryMode::StartIfNeeded(mode) => mode,
             DeliveryMode::LiveOnly => SendMode::Immediate,
         };
+        let payload = |retry: bool| {
+            let payload = InputPayload::from(input);
+            if retry {
+                payload.with_metadata(serde_json::json!({"retry_on_unavailable": true}))
+            } else {
+                payload
+            }
+        };
         if let Some(topic) = &activity.topic_id {
             let bot = self.records.get(bot_id).await?;
             let result = async {
                 let (id, reused) = self.topic_session(&bot, topic, user_message).await?;
-                let submit = async |id: &str| {
+                let retry = user_message.is_none() && reused && self.supports_bot_client(&bot.client_type, &bot.client_key);
+                let submit = async |id: &str, retry: bool| {
                     self.control.session_commands().await_ready(id).await?;
-                    self.submit_to_session(bot_id, id, activity, input, user_message, send_mode).await
+                    self.submit_to_session(bot_id, id, activity, payload(retry), user_message, send_mode).await
                 };
-                let result = submit(&id).await;
-                if user_message.is_none() && reused && matches!(result, Err(Error::Unavailable(_)))
-                    && self.supports_bot_client(&bot.client_type, &bot.client_key) {
+                let result = submit(&id, retry).await;
+                if retry && matches!(result, Err(Error::Unavailable(_))) {
                     if let Err(error) = self.control.session_commands().terminate_session(&id).await {
                         tracing::warn!(%bot_id,%topic,%id,%error,"Cannot terminate the replaced Topic Session");
                     }
                     self.clear_topic_session(bot_id, topic).await?;
                     let (id, _) = self.topic_session(&bot, topic, user_message).await?;
-                    return submit(&id).await;
+                    return submit(&id, false).await;
                 }
                 result
             }.await;
@@ -365,15 +380,17 @@ impl ConversationService {
             .await?;
         let bot = self.records.get(bot_id).await?;
         let previous = bot.current_session_id.clone();
+        let supported = self.supports_bot_client(&bot.client_type, &bot.client_key);
         let Some(session_id) = self.delivery_session(bot, activity, mode).await? else {
             return Ok(None);
         };
+        let retry = previous.as_deref() == Some(&session_id) && supported;
         let result = self
             .submit_to_session(
                 bot_id,
                 &session_id,
                 activity,
-                input,
+                payload(retry),
                 user_message,
                 send_mode,
             )
@@ -381,11 +398,7 @@ impl ConversationService {
         let Err(Error::Unavailable(reason)) = &result else {
             return result.map(Some);
         };
-        let bot = self.records.get(bot_id).await?;
-        // Only a reused Session that the client can no longer serve is replaced, and only once.
-        if previous.as_deref() != Some(&session_id)
-            || !self.supports_bot_client(&bot.client_type, &bot.client_key)
-        {
+        if !retry {
             return result.map(Some);
         }
         tracing::warn!(%bot_id, %session_id, %reason, "Replacing a Bot Session that cannot accept input");
@@ -406,7 +419,7 @@ impl ConversationService {
             bot_id,
             &session_id,
             activity,
-            input,
+            payload(false),
             user_message,
             send_mode,
         )
@@ -481,7 +494,7 @@ impl ConversationService {
         bot_id: &str,
         session_id: &str,
         activity: &Activity,
-        input: &str,
+        mut payload: InputPayload,
         user_message: Option<&str>,
         send_mode: SendMode,
     ) -> Result<BotInputDelivery> {
@@ -506,19 +519,17 @@ impl ConversationService {
         } else {
             false
         };
-        let mut payload = if let Some(id) = user_message {
-            let content = if let Some(quote) = crate::quote::Quote::for_prompt(input) {
+        if let Some(id) = user_message {
+            let content = if let Some(quote) = crate::quote::Quote::for_prompt(&payload.text) {
                 quote.format_for_prompt(
                     self.quote_in_context(bot_id, session_id, activity, &quote.target.0)
                         .await?,
                 )
             } else {
-                input.into()
+                payload.text.as_str().into()
             };
-            InputPayload::from(source_message("user", &[("message_id", id)], &content))
-        } else {
-            InputPayload::from(input)
-        };
+            payload.text = source_message("user", &[("message_id", id)], &content);
+        }
         if remind_topic {
             let body_start = payload.text.find("\n\n").map_or(0, |end| end + 2);
             payload.text.insert_str(

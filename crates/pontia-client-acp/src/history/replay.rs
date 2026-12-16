@@ -316,3 +316,22 @@ impl Replay {
         }
     }
 }
+
+// Moving a tool can split or join text chunks on either side of a replay.
+pub(crate) fn comparison_view(
+    messages: &[Message],
+    unpositioned_tools: bool,
+) -> std::borrow::Cow<'_, [Message]> {
+    if !unpositioned_tools {
+        return std::borrow::Cow::Borrowed(messages);
+    }
+    let mut view = Vec::new();
+    for message in messages.iter().filter(|m| m.tool.is_none()) {
+        if matches!(message.role, "assistant" | "user" | "thinking") {
+            append(&mut view, message.role, &message.text);
+        } else {
+            view.push(message.clone());
+        }
+    }
+    std::borrow::Cow::Owned(view)
+}

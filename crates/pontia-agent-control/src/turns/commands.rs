@@ -157,19 +157,20 @@ impl TurnCommandService {
             _ => None,
         };
         if let Some((reason, message)) = failure {
-            self.fail_dispatch(
-                session_id,
-                &session.client_type,
-                turn_id.as_deref(),
-                json!({
-                    "reason": reason,
-                    "runtime_id": target.runtime_id,
-                    "correlation_id": metadata["correlation_id"],
-                    "message_id": queued_message_id,
-                    "failure": {"message": message}
-                }),
-            )
-            .await?;
+            let mut data = json!({
+                "reason": reason,
+                "runtime_id": target.runtime_id,
+                "correlation_id": metadata["correlation_id"],
+                "message_id": queued_message_id,
+                "failure": {"message": message}
+            });
+            if matches!(receipt, ControlResult::Rejected(Error::Unavailable(_)))
+                && metadata["retry_on_unavailable"] == true
+            {
+                data["retry_on_unavailable"] = json!(true);
+            }
+            self.fail_dispatch(session_id, &session.client_type, turn_id.as_deref(), data)
+                .await?;
         }
         Ok((turn_id, receipt))
     }
