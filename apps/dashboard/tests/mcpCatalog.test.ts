@@ -3,34 +3,68 @@ import { expect, test } from "vitest";
 import { cards, cardsForLocale, loadCatalog, presetInput } from "../src/pages/mcp/catalog";
 import { languages } from "../src/lib/i18n";
 
-test("catalog keeps the configured order across regions", () => {
-  expect(cards.slice(0, 4).map((card) => card.name)).toEqual([
-    "vercel",
-    "cloudflare",
-    "notion",
-    "github",
-  ]);
-  const start = cards.findIndex((card) => card.name === "canva");
-  expect(cards.slice(start, start + 4).map((card) => card.name)).toEqual([
-    "canva",
-    "aliyun",
-    "edgeone",
-    "lovable",
-  ]);
-});
-
 test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s", (locale) => {
   const cn = [
-    "pixso",
-    "aliyun",
-    "edgeone",
     "feishu",
-    "volcengine-ark",
     "amap",
     "baidu-maps",
     "tencent-location",
+    "aliyun",
+    "edgeone",
+    "volcengine-ark",
+    "pixso",
   ];
-  const global = cards.map((card) => card.name).filter((name) => !cn.includes(name));
+  const global = [
+    "github",
+    "notion",
+    "linear",
+    "slack",
+    "gmail",
+    "google-drive",
+    "google-calendar",
+    "google-docs",
+    "vercel",
+    "cloudflare",
+    "supabase",
+    "stripe",
+    "sentry",
+    "atlassian",
+    "paypal",
+    "paddle",
+    "netlify",
+    "mongodb",
+    "posthog",
+    "neon",
+    "huggingface",
+    "fly",
+    "firecrawl",
+    "tavily",
+    "elevenlabs",
+    "suno",
+    "heygen",
+    "canva",
+    "framer",
+    "runway",
+    "lottiefiles",
+    "icons8",
+    "buffer",
+    "typefully",
+    "wordpress",
+    "webflow",
+    "resend",
+    "mailchimp",
+    "beehiiv",
+    "brevo",
+    "apify",
+    "brightdata",
+    "openalex",
+    "consensus",
+    "lovable",
+    "mux",
+    "spline",
+    "vimeo",
+    "fal",
+  ];
   expect(cardsForLocale(locale).map((card) => card.name)).toEqual(
     locale === "zh-CN" ? [...cn, ...global] : [...global, ...cn],
   );
@@ -55,19 +89,19 @@ test("catalog entries have unique IDs and endpoints, static icons and localized 
 test("design apps use OAuth, including Canva with guided client credentials", async () => {
   const design = cards.filter((card) => card.category === "design");
   expect(design.map((card) => card.name)).toEqual([
-    "fal",
+    "pixso",
+    "elevenlabs",
+    "suno",
+    "heygen",
+    "canva",
     "framer",
-    "lottiefiles",
-    "mux",
     "runway",
+    "lottiefiles",
+    "icons8",
+    "mux",
     "spline",
     "vimeo",
-    "suno",
-    "elevenlabs",
-    "pixso",
-    "heygen",
-    "icons8",
-    "canva",
+    "fal",
   ]);
   for (const card of design) {
     expect(card.setup.kind).toBe(card.name === "canva" ? "guided_secret" : "oauth_auto");

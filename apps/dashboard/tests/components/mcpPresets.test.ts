@@ -42,8 +42,11 @@ test("creates OAuth presets for all workspaces and supported clients with free n
       url: "https://mcp.notion.com/mcp",
     },
   );
-  for (const button of screen.getAllByRole("button", { name: "Connect" }))
-    await fireEvent.click(button);
+  for (const page of ["1", "2"]) {
+    await fireEvent.click(screen.getByRole("button", { name: page }));
+    for (const button of screen.getAllByRole("button", { name: "Connect" }))
+      await fireEvent.click(button);
+  }
   const defaults = {
     auth_mode: "oauth",
     transport: "http",
@@ -104,28 +107,28 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(apps()).toHaveLength(12);
   expect(button("Previous")).toBeDisabled();
   expect(button("1")).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Atlassian")).toBeTruthy();
-  expect(screen.queryByText("Neon")).toBeNull();
+  expect(screen.getByText("Stripe")).toBeTruthy();
+  expect(screen.queryByText("Sentry")).toBeNull();
 
   await fireEvent.click(button("Next"));
   expect(apps()).toHaveLength(12);
   expect(button("2")).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByText("Atlassian")).toBeNull();
-  expect(screen.getByText("Neon")).toBeTruthy();
-  expect(screen.getByText("Gmail")).toBeTruthy();
+  expect(screen.queryByText("Stripe")).toBeNull();
+  expect(screen.getByText("Sentry")).toBeTruthy();
+  expect(screen.getByText("Tavily")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
   await fireEvent.click(button("3"));
   expect(apps()).toHaveLength(12);
-  expect(screen.getByText("Supabase")).toBeTruthy();
+  expect(screen.getByText("Canva")).toBeTruthy();
   await fireEvent.click(button("Next"));
   expect(button("4")).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Consensus")).toBeTruthy();
   expect(apps()).toHaveLength(12);
   await fireEvent.click(button("Next"));
   expect(button("5")).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Buffer")).toBeTruthy();
+  expect(screen.getByText("fal")).toBeTruthy();
   expect(apps()).toHaveLength(9);
   expect(button("Next")).toBeDisabled();
 });
