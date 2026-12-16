@@ -48,6 +48,7 @@ test("design apps use OAuth, including Canva with guided client credentials", as
   expect(design.map((card) => card.name)).toEqual([
     "fal",
     "framer",
+    "lottiefiles",
     "mux",
     "runway",
     "spline",

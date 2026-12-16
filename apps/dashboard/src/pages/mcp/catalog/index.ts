@@ -161,6 +161,15 @@ const presets = [
     setup: { kind: "oauth_auto" },
   },
   {
+    name: "lottiefiles",
+    region: "global",
+    title: "LottieFiles",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.lottiefiles.com/mcp",
+    setup: { kind: "oauth_auto" },
+  },
+  {
     name: "mux",
     region: "global",
     title: "Mux",

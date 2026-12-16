@@ -92,17 +92,17 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(button("2")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByText("Tavily")).toBeNull();
   expect(screen.getByText("fal")).toBeTruthy();
-  expect(screen.getByText("Supabase")).toBeTruthy();
+  expect(screen.getByText("Hugging Face")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
   await fireEvent.click(button("3"));
   expect(apps()).toHaveLength(12);
-  expect(screen.getByText("Fly.io")).toBeTruthy();
+  expect(screen.getByText("Supabase")).toBeTruthy();
   await fireEvent.click(button("Next"));
   expect(button("4")).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Buffer")).toBeTruthy();
-  expect(apps()).toHaveLength(8);
+  expect(apps()).toHaveLength(9);
   expect(button("Next")).toBeDisabled();
 });
 
