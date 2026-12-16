@@ -16,7 +16,7 @@
 
 <InstallTabs label="安装方式"
 	prompt={{
-		tab: "AI 助手",
+		tab: "使用Agent 安装",
 		hint: "将提示词粘贴给 AI 助手，让它帮你安装并配置 Pontia。",
 		copy: "复制提示词",
 		show: "展开提示词",

@@ -49,12 +49,14 @@
 	{#if prompt}
 		{@const content = prompt}
 		<Tabs.Content value="ai">
+			<div class="mb-2 flex justify-end">
+				<Button variant="outline" size="sm" onclick={() => copyPrompt(content.text)}>
+					<CopyIcon /><span aria-live="polite">{feedback || content.copy}</span>
+				</Button>
+			</div>
 			<Collapsible.Root bind:open class="rounded-md border bg-muted/40 p-4">
-				<p class="text-sm">{content.hint}</p>
-				<div class="mt-3 flex flex-wrap gap-2">
-					<Button variant="outline" size="sm" onclick={() => copyPrompt(content.text)}>
-						<CopyIcon /><span aria-live="polite">{feedback || content.copy}</span>
-					</Button>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<p class="text-sm">{content.hint}</p>
 					<Collapsible.Trigger class={buttonVariants({ variant: 'ghost', size: 'sm' })}>
 						<CaretDownIcon class={open ? 'rotate-180' : ''} />
 						{open ? content.hide : content.show}

@@ -16,7 +16,7 @@ Requirements: Linux or macOS and at least one [coding agent](/docs/agent-clients
 
 <InstallTabs label="Installation method"
 	prompt={{
-		tab: "AI assistant",
+		tab: "Install with Agent",
 		hint: "Paste the prompt into your AI assistant to install and configure Pontia.",
 		copy: "Copy prompt",
 		show: "Show prompt",
