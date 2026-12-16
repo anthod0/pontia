@@ -48,10 +48,8 @@
       const id = app?.app_record_id ?? ''
       return {
         queryKey: [device.id, 'githubPermissions', id],
-        enabled: !!id && !busy,
+        enabled: false,
         retry: false,
-        staleTime: 0,
-        refetchOnWindowFocus: false,
         queryFn: async ({ signal }) => {
           const updated = await device.api.refreshGithub(id, signal)
           device.queryClient.setQueryData<GithubApp[]>([device.id, 'triggers', 'githubApps'], (items) =>
@@ -64,10 +62,7 @@
     () => device.queryClient,
   )
   const subscribed = $derived(app?.subscribed_events)
-  const available = $derived(live.isSuccess ? subscribed : null)
-  const choices = $derived([
-    ...new Set([...(available ?? Object.keys(eventActions)), ...(subscribed ?? []), ...config.events]),
-  ])
+  const choices = $derived([...new Set([...(subscribed ?? Object.keys(eventActions)), ...config.events])])
   let org = $state('')
   let error = $state('')
   let focus = $state(untrack(() => !!returned?.app))
@@ -285,7 +280,7 @@
 <fieldset class="grid min-w-0 gap-3" bind:this={eventsPanel} tabindex="-1">
   <legend class="mb-2 font-medium">{$t('github.scenarios')}</legend>
   <div class="flex flex-wrap gap-2">
-    {#each Object.keys(scenarios).filter((key) => !available || available.includes(key)) as key}
+    {#each Object.keys(scenarios).filter((key) => !subscribed || subscribed.includes(key)) as key}
       {@const event = key as keyof typeof scenarios}
       <Button
         size="sm"
@@ -327,29 +322,26 @@
     </div>
   {/snippet}
   {@render options($t('github.events'), choices, config.events, select, $t('github.selectEvents'))}
-  {#snippet list(key: 'repos' | 'branches' | 'labels')}
+  {#snippet list(key: 'branches' | 'labels')}
     <label class="grid min-w-0 gap-1.5">
       {$t(`github.${key}`)}
       <Input
-        placeholder={$t(key === 'repos' ? 'github.repoHint' : 'github.listHint')}
+        placeholder={$t('github.listHint')}
         value={filters[key]?.join(', ') ?? ''}
         onchange={(e) => update({ [key]: split(e.currentTarget.value) })}
       />
     </label>
   {/snippet}
-  {#if app?.installed_repos.length}
+  {#if app?.installed_repos.length || filters.repos?.length}
     <SearchableMultiSelect
       label={$t('github.repos')}
       placeholder={$t('github.any')}
-      items={[...new Set([...app.installed_repos, ...(filters.repos ?? [])])]}
+      items={app?.installed_repos ?? []}
       bind:value={() => filters.repos ?? [], (repos) => update({ repos })}
     />
-    <details>
-      <summary class="cursor-pointer text-primary">{$t('github.enterRepos')}</summary>
-      {@render list('repos')}
-    </details>
-  {:else}
-    {@render list('repos')}
+  {/if}
+  {#if app && !app.installed_repos.length}
+    <p class="text-muted-foreground">{$t('github.noRepos')}</p>
   {/if}
   {#if workflow}
     {@render options($t('github.results'), conclusions, filters.conclusions, chooseConclusion)}

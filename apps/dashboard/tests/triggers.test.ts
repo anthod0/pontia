@@ -510,7 +510,6 @@ test("checks remote access, posts only the manifest and restores the draft on co
   form.unmount();
   const pending = { ...app, installation_count: 0, installed_repos: [] };
   apps.mockResolvedValue([pending]);
-  refresh.mockResolvedValue(pending);
   const complete = vi.spyOn(testDevice.api, "completeGithub").mockImplementation(async () => {
     expect(location.search).toBe("");
     return pending;
@@ -519,6 +518,7 @@ test("checks remote access, posts only the manifest and restores the draft on co
   render(TriggersPage, { props: { creating: true } });
   await screen.findByText(/Install on GitHub/);
   expectGithubStep(2);
+  expect(refresh).not.toHaveBeenCalled();
   expect(complete).toHaveBeenCalledWith({ code: "demo", state: "abc" });
   expect(screen.getByDisplayValue("New PR")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Deliver to.*writer/ })).toBeTruthy();
@@ -565,7 +565,7 @@ test("filters GitHub repositories without losing selections and clears the query
   expect(input).toHaveAttribute("placeholder", "Any");
 });
 
-test("restores the installed app, limits filters by event and combines typed and selected repos", async () => {
+test("restores the installed app, limits filters by event and saves only selected repos", async () => {
   githubMocks();
   const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
   history.replaceState(
@@ -587,10 +587,9 @@ test("restores the installed app, limits filters by event and combines typed and
   await fireEvent.click(screen.getByText("New PR"));
   expect(screen.queryByLabelText("Run conclusions")).toBeNull();
   await chooseGithubOption("Actions (optional)", "merged");
-  await fireEvent.click(screen.getByText("Enter repositories manually"));
-  await fireEvent.change(screen.getByRole("textbox", { name: /Repositories/ }), {
-    target: { value: "acme/ops" },
-  });
+  expect(screen.queryByText("Enter repositories manually")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: /Repositories/ })).toBeNull();
+  await chooseGithubOption("Repositories (optional)", "acme/api");
   await chooseGithubOption("Repositories (optional)", "acme/ui");
   await openPicker();
   await fireEvent.click(screen.getByRole("option", { name: "writer" }));
@@ -604,7 +603,7 @@ test("restores the installed app, limits filters by event and combines typed and
         events: ["pull_request"],
         filters: {
           actions: ["opened", "merged"],
-          repos: ["acme/ops", "acme/ui"],
+          repos: ["acme/api", "acme/ui"],
           ignore_bots: true,
         },
       },
@@ -680,15 +679,21 @@ test("joins GitHub trigger summaries with the app token status", async () => {
   expect(screen.getByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/)).toBeTruthy();
 });
 
-test("refreshes GitHub permissions on selection and keeps cached repos after failure", async () => {
-  const { refresh } = githubMocks();
+test("uses cached GitHub permissions until manual refresh and retains them after failure", async () => {
+  const { apps, refresh } = githubMocks();
+  apps.mockResolvedValue([{ ...app, subscribed_events: ["push"] }]);
   refresh.mockResolvedValueOnce({
     ...app,
     installed_repos: ["org/live"],
     subscribed_events: ["push", "star"],
   });
   await githubForm();
+  await screen.findByText("App subscriptions · push");
+  expect(screen.queryByText("New PR")).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByText("Refresh"));
   await screen.findByText("App subscriptions · push, star");
+  expect(refresh).toHaveBeenCalledOnce();
   expect(refresh).toHaveBeenCalledWith(app.app_record_id, expect.any(AbortSignal));
   await vi.waitFor(() => expect(screen.queryByText("New PR")).toBeNull());
   await chooseGithubOption("Events", "star");
@@ -697,11 +702,32 @@ test("refreshes GitHub permissions on selection and keeps cached repos after fai
   await screen.findByText(/Could not refresh GitHub/);
   await chooseGithubOption("Repositories (optional)", "org/live");
   expect(screen.getByLabelText("Events")).toHaveTextContent("star");
-  await fireEvent.click(screen.getByText("Enter repositories manually"));
-  await fireEvent.change(screen.getByRole("textbox", { name: /Repositories/ }), {
-    target: { value: "acme/manual" },
+  expect(screen.queryByText("New PR")).toBeNull();
+});
+
+test("keeps saved repos removable without offering them when no repos are authorized", async () => {
+  const { apps } = githubMocks();
+  apps.mockResolvedValue([{ ...app, installed_repos: [] }]);
+  render(TriggerForm, {
+    props: {
+      row: {
+        ...row,
+        source_kind: "github",
+        poll_interval_sec: null,
+        source_config: {
+          app_id: app.app_record_id,
+          events: ["push"],
+          filters: { repos: ["org/old"] },
+        },
+      },
+    },
   });
-  expect(screen.getByDisplayValue("acme/manual")).toBeTruthy();
+  await screen.findByText(/No repositories found/);
+  await fireEvent.click(screen.getByRole("combobox", { name: /Repositories/ }));
+  expect(screen.queryByRole("option", { name: "org/old" })).toBeNull();
+  await fireEvent.keyDown(document, { key: "Escape" });
+  await fireEvent.click(screen.getByRole("button", { name: "Remove org/old" }));
+  expect(screen.queryByLabelText(/Repositories/)).toBeNull();
 });
 
 test("refreshes the edited app and ignores late results after switching", async () => {
@@ -724,10 +750,17 @@ test("refreshes the edited app and ignores late results after switching", async 
       },
     },
   });
+  await screen.findByText(other.name, { selector: "strong" });
+  expect(refresh).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByText("Refresh"));
   await screen.findByText("Refreshing repositories and events…");
   expect(refresh).toHaveBeenCalledWith(other.app_record_id, expect.any(AbortSignal));
   await fireEvent.click(screen.getByText("Switch or connect another app"));
   await fireEvent.click(screen.getByRole("button", { name: app.name }));
+  await screen.findByText(app.name, { selector: "strong" });
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Refreshing repositories and events…")).toBeNull();
+  await fireEvent.click(screen.getByText("Refresh"));
   await screen.findByText("App subscriptions · push");
   pending.resolve({ ...other, installed_repos: ["org/old"] });
   await githubOption("Repositories (optional)", "org/current");
