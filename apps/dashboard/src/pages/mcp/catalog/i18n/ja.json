@@ -9,6 +9,9 @@
   "next": "次へ",
   "empty": "該当するアプリがありません",
   "descriptions": {
+    "slack": "メッセージやファイルを検索",
+    "netlify": "ウェブサイトをビルドしてデプロイ",
+    "paypal": "請求書の管理と支払い状況の確認",
     "vercel": "プロジェクトとデプロイを管理",
     "cloudflare": "クラウドリソースを管理",
     "notion": "ページを検索・編集",
@@ -58,6 +61,7 @@
     "volcengine-ark": "Ark のドキュメント、API の例、モデル情報を検索"
   },
   "guided": {
+    "slack": "社内用または Slack Marketplace のアプリで「Agents」から Slack MCP Server を有効にします。「OAuth & Permissions」でスコープを選び、「Redirect URLs」に下のコールバック URL を追加し、「Basic Information」にあるクライアント ID とシークレットを入力してください。",
     "title": "{name} に接続",
     "getKey": "{name} で API キーを取得",
     "label": "API キー",
@@ -84,6 +88,9 @@
   },
   "design": "デザイン・メディア",
   "keywords": {
+    "slack": "スラック チャンネル チャット スレッド DM",
+    "netlify": "ネットリファイ サイト ホスティング 公開",
+    "paypal": "ペイパル 決済 取引 返金",
     "paddle": "請求 チェックアウト 請求書 SaaS",
     "typefully": "SNS スレッド 予約投稿 X LinkedIn",
     "wordpress": "ワードプレス WP CMS ブログ 公開",
@@ -123,6 +130,9 @@
   },
   "cloud": "クラウドサービス",
   "titles": {
+    "slack": "Slack",
+    "netlify": "Netlify",
+    "paypal": "PayPal",
     "typefully": "Typefully",
     "wordpress": "WordPress.com",
     "webflow": "Webflow",

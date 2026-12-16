@@ -9,6 +9,9 @@
   "next": "Next",
   "empty": "No matching apps",
   "descriptions": {
+    "slack": "Search messages and files in Slack",
+    "netlify": "Build and deploy websites",
+    "paypal": "Manage invoices and track payments",
     "vercel": "Manage projects and deployments",
     "cloudflare": "Manage cloud resources",
     "notion": "Search and edit pages",
@@ -58,6 +61,7 @@
     "volcengine-ark": "Search Ark docs, API examples, and model details"
   },
   "guided": {
+    "slack": "Under Agents, enable Slack MCP Server for an internal or Slack Marketplace app. In OAuth & Permissions, choose scopes and add the callback URL below to Redirect URLs. Enter the client ID and secret from Basic Information.",
     "title": "Connect {name}",
     "getKey": "Get your API key from {name}",
     "label": "API key",
@@ -84,6 +88,9 @@
   },
   "design": "Design & Media",
   "keywords": {
+    "slack": "channels chat threads direct messages",
+    "netlify": "sites hosting builds deployments",
+    "paypal": "billing checkout transactions refunds",
     "paddle": "billing checkout invoices SaaS",
     "typefully": "social media threads X LinkedIn",
     "wordpress": "WP CMS blogging publishing",
@@ -123,6 +130,9 @@
   },
   "cloud": "Cloud Services",
   "titles": {
+    "slack": "Slack",
+    "netlify": "Netlify",
+    "paypal": "PayPal",
     "typefully": "Typefully",
     "wordpress": "WordPress.com",
     "webflow": "Webflow",

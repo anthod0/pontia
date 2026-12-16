@@ -15,7 +15,7 @@ export type SetupStrategy =
   | { kind: "none" }
   | { kind: "oauth_auto" }
   | { kind: "oauth_device"; clientId: string }
-  | { kind: "guided_secret"; keyUrl: string; instructions: "canva" }
+  | { kind: "guided_secret"; keyUrl: string; instructions: "canva" | "slack" }
   | { kind: "guided_secret"; keyUrl: string; header: string; tenantHeader?: string; prefix: string }
   | { kind: "guided_secret"; keyUrl: string; query: string };
 
@@ -67,6 +67,19 @@ const presets = [
     setup: { kind: "oauth_device", clientId: "Iv23li3leWV0mYoLs0ES" },
   },
   {
+    name: "slack",
+    region: "global",
+    category: "productivity",
+    icon: "color",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://docs.slack.dev/ai/slack-mcp-server/connect-to-harnesses/",
+      instructions: "slack",
+    },
+    title: "Slack",
+    url: "https://mcp.slack.com/mcp",
+  },
+  {
     name: "linear",
     region: "global",
     category: "productivity",
@@ -85,6 +98,15 @@ const presets = [
     url: "https://mcp.sentry.dev/mcp",
   },
   {
+    name: "netlify",
+    region: "global",
+    category: "development",
+    icon: "mono",
+    setup: { kind: "oauth_auto" },
+    title: "Netlify",
+    url: "https://mcp.netlify.com/mcp",
+  },
+  {
     name: "stripe",
     region: "global",
     category: "business",
@@ -101,6 +123,15 @@ const presets = [
     setup: { kind: "oauth_auto" },
     title: "Paddle",
     url: "https://mcp.paddle.com/mcp",
+  },
+  {
+    name: "paypal",
+    region: "global",
+    category: "business",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "PayPal",
+    url: "https://mcp.paypal.com/http",
   },
   {
     name: "atlassian",

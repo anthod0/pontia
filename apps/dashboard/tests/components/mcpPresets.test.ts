@@ -62,6 +62,8 @@ test("creates OAuth presets for all workspaces and supported clients with free n
           url: "https://mcp.cloudflare.com/mcp",
         },
       ],
+      [{ ...defaults, preset_id: "paypal", name: "paypal", url: "https://mcp.paypal.com/http" }],
+      [{ ...defaults, preset_id: "netlify", name: "netlify", url: "https://mcp.netlify.com/mcp" }],
       [{ ...defaults, preset_id: "paddle", name: "paddle", url: "https://mcp.paddle.com/mcp" }],
       [{ ...defaults, preset_id: "notion", name: "notion", url: "https://mcp.notion.com/mcp" }],
       [
@@ -77,6 +79,24 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   );
 });
 
+test("Slack requires app credentials before starting OAuth", async () => {
+  const { connect } = await grid();
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "Slack" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(connect).not.toHaveBeenCalled();
+  await fireEvent.input(screen.getByLabelText("Client ID"), { target: { value: "app" } });
+  await fireEvent.input(screen.getByLabelText("Client secret"), { target: { value: "secret" } });
+  await fireEvent.submit(screen.getByLabelText("Client ID").closest("form")!);
+  expect(connect).toHaveBeenCalledWith(
+    expect.objectContaining({
+      preset_id: "slack",
+      url: "https://mcp.slack.com/mcp",
+      auth_mode: "oauth",
+      oauth: { client_id: "app", client_secret: "secret" },
+    }),
+  );
+});
+
 test("pages through the catalog with numbered and adjacent buttons", async () => {
   await grid();
   const button = (name: string) => screen.getByRole("button", { name });
@@ -84,15 +104,15 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(apps()).toHaveLength(12);
   expect(button("Previous")).toBeDisabled();
   expect(button("1")).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Tavily")).toBeTruthy();
-  expect(screen.queryByText("fal")).toBeNull();
+  expect(screen.getByText("Atlassian")).toBeTruthy();
+  expect(screen.queryByText("Neon")).toBeNull();
 
   await fireEvent.click(button("Next"));
   expect(apps()).toHaveLength(12);
   expect(button("2")).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByText("Tavily")).toBeNull();
-  expect(screen.getByText("fal")).toBeTruthy();
-  expect(screen.getByText("Hugging Face")).toBeTruthy();
+  expect(screen.queryByText("Atlassian")).toBeNull();
+  expect(screen.getByText("Neon")).toBeTruthy();
+  expect(screen.getByText("ElevenLabs")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
@@ -102,7 +122,10 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   await fireEvent.click(button("Next"));
   expect(button("4")).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Buffer")).toBeTruthy();
-  expect(apps()).toHaveLength(11);
+  expect(apps()).toHaveLength(12);
+  await fireEvent.click(button("Next"));
+  expect(button("5")).toHaveAttribute("aria-current", "page");
+  expect(apps()).toHaveLength(2);
   expect(button("Next")).toBeDisabled();
 });
 
@@ -234,6 +257,7 @@ test("manages a guided installation by ID even with a different URL", async () =
     url: "https://example.com",
   } as const;
   const { edit } = await grid(installed);
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "Tavily" } });
   await fireEvent.click(screen.getByRole("button", { name: "Manage" }));
   expect(edit).toHaveBeenCalledWith(installed);
 });
