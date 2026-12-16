@@ -16,12 +16,32 @@
     "atlassian": "查找 Jira 工单和 Confluence 页面",
     "neon": "管理 Postgres 数据库",
     "posthog": "分析事件和漏斗",
-    "tavily": "搜索网页并提取页面内容"
+    "tavily": "搜索网页并提取页面内容",
+    "fal": "生成图像、视频和音频",
+    "framer": "设计和编辑网站",
+    "mux": "管理视频素材和直播流",
+    "runway": "生成和编辑视频与图像",
+    "spline": "创建交互式 3D 场景",
+    "vimeo": "浏览和管理视频库",
+    "canva": "制作演示文稿和社交媒体配图"
   },
   "guided": {
     "title": "连接 {name}",
     "getKey": "前往 {name} 获取 API 密钥",
     "label": "API 密钥",
-    "privacy": "Pontia 将密钥保存在此设备上。"
+    "privacy": "Pontia 将密钥保存在此设备上。",
+    "canva": "在 Canva 开发者门户创建应用，在「Outside Canva」中启用 Canva MCP，生成客户端密钥，并将下方的回调地址添加到「Redirect URLs」。",
+    "clientId": "客户端 ID",
+    "clientSecret": "客户端密钥"
+  },
+  "design": "设计与媒体",
+  "keywords": {
+    "fal": "AI 模型 推理",
+    "framer": "网页 发布",
+    "mux": "托管 播放 流媒体",
+    "runway": "AI 影视制作",
+    "spline": "动画 建模",
+    "vimeo": "托管 分享",
+    "canva": "模板 海报 幻灯片"
   }
 }

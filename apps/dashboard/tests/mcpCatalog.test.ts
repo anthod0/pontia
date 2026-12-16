@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cards, loadCatalog } from "../src/pages/mcp/catalog";
+import { cards, loadCatalog, presetInput } from "../src/pages/mcp/catalog";
 import { languages } from "../src/lib/i18n";
 
 test("catalog entries have unique IDs and endpoints, static icons and localized copy", async () => {
@@ -16,5 +16,27 @@ test("catalog entries have unique IDs and endpoints, static icons and localized 
       expect(copy.descriptions[card.name]).toBeTruthy();
       expect(copy[card.category]).toBeTruthy();
     }
+  }
+});
+
+test("design apps use OAuth, including Canva with guided client credentials", async () => {
+  const design = cards.filter((card) => card.category === "design");
+  expect(design.map((card) => card.name)).toEqual([
+    "fal",
+    "framer",
+    "mux",
+    "runway",
+    "spline",
+    "vimeo",
+    "canva",
+  ]);
+  for (const card of design) {
+    expect(card.setup.kind).toBe(card.name === "canva" ? "guided_secret" : "oauth_auto");
+    expect(presetInput(card, []).auth_mode).toBe("oauth");
+  }
+  for (const { value } of languages) {
+    const copy = await loadCatalog(value);
+    for (const card of design) expect(copy.keywords[card.name]).toBeTruthy();
+    expect(copy.guided.canva).toBeTruthy();
   }
 });

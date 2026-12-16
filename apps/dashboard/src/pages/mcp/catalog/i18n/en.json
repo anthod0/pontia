@@ -16,12 +16,32 @@
     "atlassian": "Find Jira issues and Confluence pages",
     "neon": "Manage Postgres databases",
     "posthog": "Analyze events and funnels",
-    "tavily": "Search the web and extract page content"
+    "tavily": "Search the web and extract page content",
+    "fal": "Generate images, video, and audio",
+    "framer": "Design and edit websites",
+    "mux": "Manage video assets and live streams",
+    "runway": "Generate and edit videos and images",
+    "spline": "Build interactive 3D scenes",
+    "vimeo": "Browse and manage your video library",
+    "canva": "Create presentations and social graphics"
   },
   "guided": {
     "title": "Connect {name}",
     "getKey": "Get your API key from {name}",
     "label": "API key",
-    "privacy": "Pontia stores your key locally on this device."
+    "privacy": "Pontia stores your key locally on this device.",
+    "canva": "Create an app in the Canva Developer Portal. Under Outside Canva, enable Canva MCP, generate a client secret, and add the callback URL below to Redirect URLs.",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret"
+  },
+  "design": "Design & Media",
+  "keywords": {
+    "fal": "AI models inference",
+    "framer": "web pages publishing",
+    "mux": "hosting playback streaming",
+    "runway": "AI filmmaking",
+    "spline": "animation modeling",
+    "vimeo": "hosting sharing",
+    "canva": "templates posters slides"
   }
 }

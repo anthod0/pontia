@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CallbackUrl from './CallbackUrl.svelte'
   import { base } from '$app/paths'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -9,19 +10,27 @@
   import type { GuidedCard, loadCatalog } from './catalog'
   import type { McpFieldInput } from '../../api/types'
 
-  let { preset, copy, busy, save, dismiss }: {
+  let { preset, copy, busy, login, save, dismiss }: {
     preset: GuidedCard
     copy: Awaited<ReturnType<typeof loadCatalog>>['guided']
     busy: boolean
+    login: (oauth: { client_id: string; client_secret: string }) => void
     save: (headers: Record<string, McpFieldInput>) => Promise<string>
     dismiss: () => void
   } = $props()
 
   let error = $state('')
+  let clientId = $state('')
   let secret = $state('')
+  const ready = $derived(!busy && secret.trim() && ('header' in preset.setup || clientId.trim()))
   async function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (busy || !secret.trim()) return
+    if (!ready) return
+    if ('instructions' in preset.setup) {
+      login({ client_id: clientId.trim(), client_secret: secret.trim() })
+      dismiss()
+      return
+    }
     const { header, prefix } = preset.setup
     error = await save({ [header]: { kind: 'secret', value: prefix + secret.trim() } })
     if (!error) dismiss()
@@ -36,21 +45,31 @@
         {copy.title.replace('{name}', preset.title)}
       </Dialog.Title>
       <Dialog.Description>
+        {#if 'instructions' in preset.setup}
+          {copy[preset.setup.instructions]}
+        {/if}
         <a class="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
           href={preset.setup.keyUrl} target="_blank" rel="noopener noreferrer">
-          {copy.getKey.replace('{name}', preset.title)} <ArrowSquareOutIcon class="size-4" />
+          {'instructions' in preset.setup ? preset.title : copy.getKey.replace('{name}', preset.title)} <ArrowSquareOutIcon class="size-4" />
         </a>
       </Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-4" onsubmit={submit}>
+      {#if 'instructions' in preset.setup}
+        <CallbackUrl />
+        <div class="grid gap-2">
+          <label for="mcp-client-id" class="text-sm font-medium">{copy.clientId}</label>
+          <Input id="mcp-client-id" autocomplete="off" required disabled={busy} bind:value={clientId} />
+        </div>
+      {/if}
       <div class="grid gap-2">
-        <label for="mcp-key" class="text-sm font-medium">{copy.label}</label>
+        <label for="mcp-key" class="text-sm font-medium">{'instructions' in preset.setup ? copy.clientSecret : copy.label}</label>
         <Input id="mcp-key" type="password" autocomplete="off" required disabled={busy} bind:value={secret} />
         <p class="text-xs text-muted-foreground">{copy.privacy}</p>
       </div>
       {#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
       <Dialog.Footer>
-        <Button type="submit" disabled={busy || !secret.trim()}>{$t('mcp.connect')}</Button>
+        <Button type="submit" disabled={!ready}>{$t('mcp.connect')}</Button>
       </Dialog.Footer>
     </form>
   </ResponsiveDialog>

@@ -1,11 +1,12 @@
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
-export const categories = ["development", "productivity", "business"] as const;
+export const categories = ["development", "productivity", "business", "design"] as const;
 
 export type SetupStrategy =
   | { kind: "oauth_auto" }
   | { kind: "oauth_device"; clientId: string }
+  | { kind: "guided_secret"; keyUrl: string; instructions: "canva" }
   | { kind: "guided_secret"; keyUrl: string; header: string; prefix: string };
 
 type Preset = {
@@ -111,6 +112,66 @@ const presets = [
       prefix: "Bearer ",
     },
   },
+  {
+    name: "fal",
+    title: "fal",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.fal.ai/mcp-relay",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "framer",
+    title: "Framer",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.framer.com/mcp",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "mux",
+    title: "Mux",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.mux.com",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "runway",
+    title: "Runway",
+    category: "design",
+    icon: "mono",
+    url: "https://mcp.runwayml.com/mcp",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "spline",
+    title: "Spline",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.spline.design/mcp",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "vimeo",
+    title: "Vimeo",
+    category: "design",
+    icon: "color",
+    url: "https://mcp.vimeo.com/mcp",
+    setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "canva",
+    title: "Canva",
+    category: "design",
+    icon: "color",
+    url: "https://api.canva.com/connect/v1/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://www.canva.com/developers/apps",
+      instructions: "canva",
+    },
+  },
 ] as const satisfies readonly Preset[];
 
 const locales = {
@@ -152,6 +213,10 @@ export function devicePreset(server: McpServerInput | McpServerView) {
   if (matches) return card;
 }
 
+function authMode(setup: SetupStrategy) {
+  return setup.kind === "guided_secret" && "header" in setup ? "none" : "oauth";
+}
+
 export function indexServers(servers: McpServerView[]) {
   const index = new Map<string, McpServerView>();
   for (const server of servers) {
@@ -163,7 +228,7 @@ export function indexServers(servers: McpServerView[]) {
     const card = byUrl.get(normalizedUrl(server.url));
     if (!card || index.has(card.name)) continue;
     if (card.setup.kind === "oauth_device" && !devicePreset(server)) continue;
-    if (server.auth_mode !== (card.setup.kind === "guided_secret" ? "none" : "oauth")) continue;
+    if (server.auth_mode !== authMode(card.setup)) continue;
     index.set(card.name, server);
   }
   return index;
@@ -178,7 +243,7 @@ export function presetInput(preset: Preset, servers: McpServerView[]): McpServer
     name,
     url: preset.url,
     transport: "http",
-    auth_mode: preset.setup.kind === "guided_secret" ? "none" : "oauth",
+    auth_mode: authMode(preset.setup),
     ...(preset.setup.kind === "oauth_device" && { oauth: { client_id: preset.setup.clientId } }),
     enabled: true,
     workspace_ids: null,

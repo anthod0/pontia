@@ -31,10 +31,11 @@
   let category = $state('all')
   let search = $state('')
   function filteredCards(copy: Awaited<ReturnType<typeof loadCatalog>>) {
+    const keywords: Partial<Record<Card["name"], string>> = copy.keywords
     const query = search.trim().toLowerCase()
     return cards.filter(card => {
       if (category !== 'all' && category !== card.category) return false
-      return !query || [card.title, copy[card.category], copy.descriptions[card.name]]
+      return !query || [card.title, copy[card.category], copy.descriptions[card.name], keywords[card.name] ?? '']
         .some(value => value.toLowerCase().includes(query))
     })
   }
@@ -91,6 +92,7 @@
   {#if guided}
     {@const preset = guided}
     <GuidedSetupDialog {preset} copy={copy.guided} {busy}
+      login={oauth => connect({ ...presetInput(preset, servers), oauth })}
       save={headers => saveSecret({ ...presetInput(preset, servers), headers })}
       dismiss={() => guided = undefined} />
   {/if}

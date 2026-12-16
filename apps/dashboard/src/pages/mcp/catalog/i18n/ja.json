@@ -16,12 +16,32 @@
     "atlassian": "Jira の課題と Confluence ページを検索",
     "neon": "Postgres データベースを管理",
     "posthog": "イベントとファネルを分析",
-    "tavily": "ウェブを検索してページの内容を抽出"
+    "tavily": "ウェブを検索してページの内容を抽出",
+    "fal": "画像・動画・音声を生成",
+    "framer": "ウェブサイトをデザイン・編集",
+    "mux": "動画素材とライブ配信を管理",
+    "runway": "動画や画像を生成・編集",
+    "spline": "インタラクティブな3Dシーンを作成",
+    "vimeo": "動画ライブラリを閲覧・管理",
+    "canva": "プレゼン資料やSNS用の画像を作成"
   },
   "guided": {
     "title": "{name} に接続",
     "getKey": "{name} で API キーを取得",
     "label": "API キー",
-    "privacy": "キーはこのデバイスにローカル保存されます。"
+    "privacy": "キーはこのデバイスにローカル保存されます。",
+    "canva": "Canva 開発者ポータルでアプリを作成し、「Outside Canva」で Canva MCP を有効にします。クライアントシークレットを生成し、下のコールバック URL を「Redirect URLs」に登録してください。",
+    "clientId": "クライアント ID",
+    "clientSecret": "クライアントシークレット"
+  },
+  "design": "デザイン・メディア",
+  "keywords": {
+    "fal": "AI モデル 推論",
+    "framer": "ホームページ 公開",
+    "mux": "ストリーミング 再生",
+    "runway": "AI 映像制作",
+    "spline": "アニメーション モデリング",
+    "vimeo": "ホスティング 共有",
+    "canva": "テンプレート ポスター スライド"
   }
 }
