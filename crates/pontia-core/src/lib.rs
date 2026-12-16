@@ -5,6 +5,7 @@ pub mod ids;
 pub mod private_fs;
 pub mod secret_scan;
 pub mod time;
+pub mod untrusted_message;
 pub mod write_guard;
 
 pub use error::{Error, Result};
