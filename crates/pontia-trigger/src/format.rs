@@ -50,14 +50,7 @@ pub(super) fn system_load_body(
 }
 
 impl TriggerService {
-    pub(crate) fn format_message(
-        &self,
-        row: &TriggerRow,
-        kind: &str,
-        evaluation: &DryRunEvaluation,
-        sustained: i64,
-    ) -> String {
-        let body = self.source.format_event(row, kind, evaluation, sustained);
+    pub(crate) fn format_message(&self, row: &TriggerRow, kind: &str, body: &str) -> String {
         source_message(
             "trigger",
             &[
@@ -66,7 +59,7 @@ impl TriggerService {
                 ("source", &row.source_kind),
                 ("event", kind),
             ],
-            &fence(&body),
+            &fence(body),
         )
     }
 }

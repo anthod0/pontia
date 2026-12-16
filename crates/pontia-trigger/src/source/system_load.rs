@@ -1,3 +1,7 @@
+use super::{
+    ConfigContext, DryRunContext, DryRunResult, EmittedEvent, PollContext, PollDecision,
+    SourceProvider, SourceSchedule, age,
+};
 use crate::{
     sampler::{LoadSampler, SystemLoadSample, Task},
     *,
@@ -119,7 +123,7 @@ impl SystemLoadConfig {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct DryRunEvaluation {
     pub sample: SystemLoadSample,
     pub matched: bool,
@@ -127,66 +131,105 @@ pub struct DryRunEvaluation {
     pub breached: Vec<String>,
 }
 
-pub struct PollContext<'a> {
-    pub now: Timestamp,
-    pub row: &'a TriggerRow,
+struct Transition {
+    kind: &'static str,
+    key: String,
+    sustained: i64,
 }
 
-pub struct PollDecision {
-    pub state: LoadState,
-    pub event: Option<EmittedEvent>,
-    pub evaluation: DryRunEvaluation,
-}
+fn event(
+    row: &TriggerRow,
+    kind: &'static str,
+    key: Option<String>,
+    eval: &DryRunEvaluation,
+    sustained: i64,
+) -> EmittedEvent {
+    let summary = if kind == "suppressed" {
+        format!(
+            "Cooldown active until {}",
+            row.cooldown_until.as_deref().unwrap()
+        )
+    } else if eval.breached.is_empty() {
+        format!("{}: {kind}", row.name)
+    } else {
+        eval.breached.join(", ")
+    };
+    let payload = serde_json::json!({"sample":eval.sample,"cooldown_until":row.cooldown_until,"breached":eval.breached});
 
-pub struct EmittedEvent {
-    pub kind: &'static str,
-    pub key: String,
-    pub sustained: i64,
-}
-
-pub trait SourceProvider: Send + Sync {
-    fn kind(&self) -> &'static str;
-
-    fn validate_config(&self, raw: &Value) -> Result<()>;
-
-    fn default_poll_interval_sec(&self) -> Option<u32>;
-
-    fn evaluate_poll<'a>(&'a self, ctx: PollContext<'a>) -> Task<'a, PollDecision>;
-
-    fn dry_run<'a>(&'a self, now: Timestamp, raw: &'a Value) -> Task<'a, DryRunEvaluation>;
-
-    /// Return raw event text. TriggerService adds the source header and data fence.
-    fn format_event(
-        &self,
-        row: &TriggerRow,
-        kind: &str,
-        e: &DryRunEvaluation,
-        sustained: i64,
-    ) -> String;
+    EmittedEvent {
+        kind,
+        dedup_key: key,
+        summary,
+        payload,
+        raw_body: crate::format::system_load_body(row, kind, eval, sustained),
+        starts_cooldown: kind == "fired",
+    }
 }
 
 pub struct SystemLoadProvider(pub Arc<dyn LoadSampler>);
+impl SystemLoadProvider {
+    async fn preview(&self, ctx: DryRunContext<'_>) -> Result<DryRunEvaluation> {
+        match ctx.evaluation {
+            Some(eval) => Ok(serde_json::from_value(eval)?),
+            None => {
+                self.sample(&SystemLoadConfig::decode(&ctx.row.source_config)?)
+                    .await
+            }
+        }
+    }
+
+    async fn sample(&self, c: &SystemLoadConfig) -> Result<DryRunEvaluation> {
+        c.evaluate(
+            self.0
+                .sample(c.disk_percent.map(|_| c.disk_path.as_str()))
+                .await?,
+        )
+    }
+}
+
 impl SourceProvider for SystemLoadProvider {
     fn kind(&self) -> &'static str {
         "system_load"
     }
-
-    fn default_poll_interval_sec(&self) -> Option<u32> {
-        Some(15)
+    fn schedule(&self) -> SourceSchedule {
+        SourceSchedule::Poll {
+            default_interval_sec: 15,
+            min_interval_sec: 5,
+            max_interval_sec: 3600,
+        }
+    }
+    fn default_cooldown_sec(&self) -> u32 {
+        300
     }
 
-    fn validate_config(&self, raw: &Value) -> Result<()> {
-        SystemLoadConfig::decode(raw).map(drop)
-    }
-
-    fn dry_run<'a>(&'a self, _now: Timestamp, raw: &'a Value) -> Task<'a, DryRunEvaluation> {
+    fn normalize_config<'a>(&'a self, raw: &'a Value, _: &'a ConfigContext<'a>) -> Task<'a, Value> {
         Box::pin(async move {
             let c = SystemLoadConfig::decode(raw)?;
-            c.evaluate(
-                self.0
-                    .sample(c.disk_percent.map(|_| c.disk_path.as_str()))
-                    .await?,
-            )
+            if c.disk_percent.is_some() {
+                sampler::read_disk(&c.disk_path)
+                    .await
+                    .map_err(|e| Error::Domain(e.to_string()))?;
+            }
+            Ok(serde_json::to_value(c)?)
+        })
+    }
+
+    fn dry_run<'a>(&'a self, ctx: DryRunContext<'a>) -> Task<'a, DryRunResult> {
+        Box::pin(async move {
+            let row = ctx.row;
+            let eval = self.preview(ctx).await?;
+            Ok(DryRunResult {
+                raw_body: crate::format::system_load_body(row, "fired", &eval, 0),
+                evaluation: serde_json::to_value(eval)?,
+            })
+        })
+    }
+
+    fn build_test_event<'a>(&'a self, ctx: DryRunContext<'a>) -> Task<'a, EmittedEvent> {
+        Box::pin(async move {
+            let row = ctx.row;
+            let eval = self.preview(ctx).await?;
+            Ok(event(row, "test", None, &eval, 0))
         })
     }
 
@@ -194,14 +237,15 @@ impl SourceProvider for SystemLoadProvider {
         Box::pin(async move {
             let row = ctx.row;
             let c = SystemLoadConfig::decode(&row.source_config)?;
-            let evaluation = self.dry_run(ctx.now, &row.source_config).await?;
-            let mut state = row.source_state.0.clone();
+            let evaluation = self.sample(&c).await?;
+            let mut state: LoadState = serde_json::from_value(row.source_state.0.clone())?;
+            let was_ok = state.phase == Phase::Ok;
             let stale = age(ctx.now, row.last_checked_at.as_deref())?
-                > i64::from((row.poll_interval_sec * 3).max(120)) * 1000;
+                > i64::from((ctx.interval_sec * 3).max(120)) * 1000;
             if stale && state.phase == Phase::Pending {
                 state = LoadState::default()
             }
-            let event = transition(
+            let change = transition(
                 &mut state,
                 &c,
                 &evaluation,
@@ -210,28 +254,12 @@ impl SourceProvider for SystemLoadProvider {
             )?;
             state.last_sample = Some(evaluation.sample.clone());
             Ok(PollDecision {
-                state,
-                event,
-                evaluation,
+                can_defer_write: was_ok && state.phase == Phase::Ok,
+                state: serde_json::to_value(state)?,
+                event: change.map(|t| event(row, t.kind, Some(t.key), &evaluation, t.sustained)),
             })
         })
     }
-
-    fn format_event(
-        &self,
-        row: &TriggerRow,
-        kind: &str,
-        e: &DryRunEvaluation,
-        sustained: i64,
-    ) -> String {
-        crate::format::system_load_body(row, kind, e, sustained)
-    }
-}
-pub(crate) fn age(now: Timestamp, since: Option<&str>) -> Result<i64> {
-    Ok(match since {
-        Some(t) => now.as_millisecond() - parse(t)?.as_millisecond(),
-        None => i64::MAX,
-    })
 }
 
 fn transition(
@@ -240,14 +268,14 @@ fn transition(
     e: &DryRunEvaluation,
     now: Timestamp,
     cooldown: Option<&str>,
-) -> Result<Option<EmittedEvent>> {
+) -> Result<Option<Transition>> {
     if state.phase == Phase::Alerting {
         if !e.recovered {
             return Ok(None);
         }
         let old = std::mem::take(state);
         return Ok(if c.notify_on_recovery && old.notified_in_cycle {
-            Some(EmittedEvent {
+            Some(Transition {
                 kind: "recovered",
                 key: format!("recovered:{}", old.breach_since.unwrap()),
                 sustained: 0,
@@ -272,14 +300,14 @@ fn transition(
         && now < parse(until)?
     {
         state.notified_in_cycle = false;
-        return Ok(Some(EmittedEvent {
+        return Ok(Some(Transition {
             kind: "suppressed",
             key: format!("suppressed:{until}"),
             sustained,
         }));
     }
     state.notified_in_cycle = true;
-    Ok(Some(EmittedEvent {
+    Ok(Some(Transition {
         kind: "fired",
         key: format!("fired:{since}"),
         sustained,

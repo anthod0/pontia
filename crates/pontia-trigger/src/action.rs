@@ -13,23 +13,35 @@ impl TriggerService {
     ) -> Result<TriggerEvent> {
         let row = self.get(id).await?;
         require_target(&mut *self.db.acquire().await?, &row.delivery_target()).await?;
-        let eval = self
-            .source
-            .dry_run(Timestamp::now(), &row.source_config)
+        let source = self.sources.get(&row.source_kind)?;
+        let preview = source
+            .dry_run(source::DryRunContext {
+                row: &row,
+                now: Timestamp::now(),
+                evaluation: None,
+            })
             .await?;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let current = get(&mut tx, id).await?;
+        let current = get::<Value>(&mut tx, id).await?;
         if current.target_version != row.target_version
             || current.source_config != row.source_config
         {
             return Err(Error::StateConflict("trigger changed during test".into()));
         }
         require_target(&mut tx, &current.delivery_target()).await?;
-        let event = record(&mut tx, &current, Timestamp::now(), "test", None, &eval)
+        // Render the sampled result with the latest name, note and cooldown.
+        let emitted = source
+            .build_test_event(source::DryRunContext {
+                row: &current,
+                now: Timestamp::now(),
+                evaluation: Some(preview.evaluation),
+            })
+            .await?;
+        let event = record(&mut tx, &current, Timestamp::now(), &emitted)
             .await?
             .unwrap();
         tx.commit().await?;
-        let message = self.format_message(&current, "test", &eval, 0);
+        let message = self.format_message(&current, emitted.kind, &emitted.raw_body);
         self.deliver(&current, &event, &message, dispatcher, None)
             .await?;
         Ok(
@@ -108,8 +120,8 @@ impl TriggerService {
         {
             sqlx::query(
                 "UPDATE triggers SET enabled=0, disabled_reason=?, next_check_at=NULL,
-                 source_state=json_remove(source_state, '$.phase', '$.breach_since',
-                 '$.alerted_at', '$.notified_in_cycle'), updated_at=?
+                 source_state=CASE WHEN source_kind='system_load' THEN json_remove(source_state, '$.phase', '$.breach_since',
+                 '$.alerted_at', '$.notified_in_cycle') ELSE '{}' END, updated_at=?
                  WHERE trigger_id=? AND enabled AND target_version=? AND target_kind=? AND
                  target_application_id IS ? AND target_id=?",
             )

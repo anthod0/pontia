@@ -2,7 +2,7 @@ use crate::{
     engine::Runtime,
     repository::*,
     sampler::{HostLoadSampler, LoadSampler},
-    source::{SourceProvider, SystemLoadConfig, SystemLoadProvider},
+    source::{ConfigContext, SourceRegistry, SystemLoadProvider},
     *,
 };
 use sqlx::SqlitePool;
@@ -14,14 +14,13 @@ pub struct TriggerService {
     pub(crate) db: SqlitePool,
     pub(crate) expected_target: Option<(String, i64)>,
     pub(crate) runtime: Arc<Runtime>,
-    pub(crate) source: Arc<dyn SourceProvider>,
+    pub(crate) sources: Arc<SourceRegistry>,
 }
 
-fn validate(name: &str, note: &ActionConfig, poll: u32, cooldown: u32) -> Result<()> {
+fn validate(name: &str, note: &ActionConfig, cooldown: u32) -> Result<()> {
     if name.trim().is_empty()
         || name.chars().count() > 120
         || note.note.as_ref().is_some_and(|n| n.chars().count() > 1000)
-        || !(5..=3600).contains(&poll)
         || cooldown > 86400
     {
         return Err(Error::Domain(
@@ -31,14 +30,8 @@ fn validate(name: &str, note: &ActionConfig, poll: u32, cooldown: u32) -> Result
     Ok(())
 }
 
-async fn config(raw: &Value) -> Result<Value> {
-    let c = SystemLoadConfig::decode(raw)?;
-    if c.disk_percent.is_some() {
-        sampler::read_disk(&c.disk_path)
-            .await
-            .map_err(|e| Error::Domain(e.to_string()))?;
-    }
-    Ok(serde_json::to_value(c)?)
+fn next_check(enabled: bool, interval: Option<u32>) -> Option<String> {
+    (enabled && interval.is_some()).then(|| stamp(Timestamp::now()))
 }
 
 impl TriggerService {
@@ -51,7 +44,9 @@ impl TriggerService {
             db,
             expected_target: None,
             runtime: Arc::default(),
-            source: Arc::new(SystemLoadProvider(sampler)),
+            sources: Arc::new(SourceRegistry::new(vec![Arc::new(SystemLoadProvider(
+                sampler,
+            ))])),
         }
     }
 
@@ -61,7 +56,7 @@ impl TriggerService {
         self
     }
 
-    fn check_target(&self, row: &TriggerRow) -> Result<()> {
+    fn check_target<S>(&self, row: &TriggerRow<S>) -> Result<()> {
         if let Some((id, version)) = &self.expected_target
             && (id != &row.trigger_id || *version != row.target_version)
         {
@@ -71,13 +66,15 @@ impl TriggerService {
     }
 
     pub async fn create(&self, r: CreateTrigger) -> Result<String> {
-        let poll = r
-            .poll_interval_sec
-            .or_else(|| self.source.default_poll_interval_sec())
-            .unwrap();
-        let cooldown = r.cooldown_sec.unwrap_or(300);
-        validate(&r.name, &r.action_config, poll, cooldown)?;
-        let cfg = config(&r.source_config).await?;
+        let source = self.sources.get("system_load")?;
+        let poll = source.schedule().interval(r.poll_interval_sec)?;
+        let cooldown = r
+            .cooldown_sec
+            .unwrap_or_else(|| source.default_cooldown_sec());
+        validate(&r.name, &r.action_config, cooldown)?;
+        let cfg = source
+            .normalize_config(&r.source_config, &ConfigContext { secrets: None })
+            .await?;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         require_target(&mut tx, &r.target).await?;
         let id = format!("trg_{}", Uuid::now_v7());
@@ -90,7 +87,7 @@ impl TriggerService {
         )
         .bind(&id)
         .bind(r.name)
-        .bind(self.source.kind())
+        .bind(source.kind())
         .bind(Json(cfg))
         .bind(Json(r.action_config))
         .bind(kind)
@@ -100,7 +97,7 @@ impl TriggerService {
         .bind(r.disabled.then_some("manual"))
         .bind(poll)
         .bind(cooldown)
-        .bind((!r.disabled).then(|| stamp(Timestamp::now())))
+        .bind(next_check(!r.disabled, poll))
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -115,8 +112,9 @@ impl TriggerService {
     }
 
     pub async fn describe(&self, id: &str) -> Result<TriggerView> {
-        let mut row = self.get(id).await?;
-        self.runtime.overlay(&mut row);
+        let mut row = get(&mut *self.db.acquire().await?, id).await?;
+        self.check_target(&row)?;
+        self.runtime.overlay(&mut row)?;
         Ok(TriggerView {
             row,
             latest_event: self.events(id, 1, None).await?.pop(),
@@ -158,20 +156,30 @@ impl TriggerService {
         enabled: Option<bool>,
     ) -> Result<()> {
         if let Some(raw) = &patch.source_config {
-            patch.source_config = Some(config(raw).await?)
+            let row = self.get(id).await?;
+            patch.source_config = Some(
+                self.sources
+                    .get(&row.source_kind)?
+                    .normalize_config(raw, &ConfigContext { secrets: None })
+                    .await?,
+            )
         }
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let row = get(&mut tx, id).await?;
+        let row = get::<Value>(&mut tx, id).await?;
         self.check_target(&row)?;
         let reset = patch.transfer.is_some() || patch.source_config.is_some();
         let name = patch.name.unwrap_or_else(|| row.name.clone());
         let action = patch
             .action_config
             .unwrap_or_else(|| row.action_config.0.clone());
-        let poll = patch.poll_interval_sec.unwrap_or(row.poll_interval_sec);
+        let poll = self
+            .sources
+            .get(&row.source_kind)?
+            .schedule()
+            .interval(patch.poll_interval_sec.or(row.poll_interval_sec))?;
         let cooldown = patch.cooldown_sec.unwrap_or(row.cooldown_sec);
-        validate(&name, &action, poll, cooldown)?;
+        validate(&name, &action, cooldown)?;
         let version = row.target_version + i64::from(patch.transfer.is_some());
         let (target, enabled, reason) = if let Some(t) = patch.transfer {
             require_target(&mut tx, &t.target).await?;
@@ -214,7 +222,7 @@ impl TriggerService {
         .bind(enabled)
         .bind(reason)
         .bind(reset)
-        .bind(enabled.then(|| stamp(Timestamp::now())))
+        .bind(next_check(enabled, poll))
         .bind(stamp(Timestamp::now()))
         .bind(id)
         .execute(&mut *tx)
@@ -235,7 +243,7 @@ impl TriggerService {
     async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let row = get(&mut tx, id).await?;
+        let row = get::<Value>(&mut tx, id).await?;
         self.check_target(&row)?;
         if enabled {
             require_target(&mut tx, &row.delivery_target()).await?
@@ -247,7 +255,7 @@ impl TriggerService {
             )
             .bind(enabled)
             .bind((!enabled).then_some("manual"))
-            .bind(enabled.then(|| stamp(Timestamp::now())))
+            .bind(next_check(enabled, row.poll_interval_sec))
             .bind(stamp(Timestamp::now()))
             .bind(id)
             .execute(&mut *tx)
@@ -283,16 +291,21 @@ impl TriggerService {
 
     pub async fn dry_run(&self, id: &str) -> Result<Preview> {
         let row = self.get(id).await?;
-        let evaluation = self
-            .source
-            .dry_run(Timestamp::now(), &row.source_config)
+        let preview = self
+            .sources
+            .get(&row.source_kind)?
+            .dry_run(source::DryRunContext {
+                row: &row,
+                now: Timestamp::now(),
+                evaluation: None,
+            })
             .await?;
         let invalid_reason =
             inspect_target_invalidation(&mut *self.db.acquire().await?, &row.delivery_target())
                 .await?;
         Ok(Preview {
-            message: self.format_message(&row, "fired", &evaluation, 0),
-            evaluation,
+            message: self.format_message(&row, "fired", &preview.raw_body),
+            evaluation: preview.evaluation,
             invalid_reason,
         })
     }

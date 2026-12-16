@@ -5,7 +5,6 @@ use pontia_core::{
 };
 use pontia_trigger::{
     sampler::{LoadSampler, SystemLoadSample, Task},
-    source::Phase,
     *,
 };
 use serde_json::json;
@@ -129,16 +128,16 @@ fn session(id: &str) -> DeliveryTarget {
 async fn sustained_edges_recovery_and_merged_suppression() {
     let f = Fixture::new(5, DeliveryOutcome::Delivered).await;
     f.tick(0, 90).await;
-    assert_eq!(f.row().await.source_state.phase, Phase::Pending);
+    assert_eq!(f.row().await.source_state["phase"], "pending");
     f.tick(5, 89).await;
-    assert_eq!(f.row().await.source_state.phase, Phase::Ok);
+    assert_eq!(f.row().await.source_state["phase"], "ok");
     f.tick(10, 90).await;
     f.tick(140, 90).await;
     assert!(f.events().await.is_empty());
     f.tick(145, 90).await;
     let until = f.row().await.cooldown_until;
     f.tick(150, 87).await;
-    assert_eq!(f.row().await.source_state.phase, Phase::Alerting);
+    assert_eq!(f.row().await.source_state["phase"], "alerting");
     f.tick(155, 85).await;
     for t in [160, 180] {
         f.tick(t, 90).await;
@@ -156,6 +155,13 @@ async fn sustained_edges_recovery_and_merged_suppression() {
         ["suppressed", "recovered", "fired"]
     );
     assert_eq!(events[0].occurrence_count, 2);
+    assert_eq!(
+        events[0].summary,
+        format!("Cooldown active until {}", until.unwrap())
+    );
+    assert_eq!(events[1].summary, "cpu <&: recovered");
+    assert_eq!(events[2].payload["sample"]["cpu_percent"], 90.0);
+    assert_eq!(events[2].payload["breached"][0], events[2].summary);
     assert_eq!(events[1].delivery_status, "delivered");
     {
         let messages = f.dispatch.1.lock().unwrap();
@@ -172,6 +178,38 @@ async fn sustained_edges_recovery_and_merged_suppression() {
             .event_id,
         events[1].event_id
     );
+}
+
+#[tokio::test]
+async fn absent_interval_skips_scheduling_and_direct_polls() {
+    let f = Fixture::new(0, DeliveryOutcome::Delivered).await;
+    f.s.disable(&f.id).await.unwrap();
+    sqlx::query("UPDATE triggers SET poll_interval_sec=NULL WHERE trigger_id=?")
+        .bind(&f.id)
+        .execute(&f.db)
+        .await
+        .unwrap();
+    f.s.enable(&f.id).await.unwrap();
+    let before = f.row().await;
+    assert!(before.enabled && before.next_check_at.is_none());
+    f.tick(0, 99).await;
+    assert_eq!(f.row().await, before);
+    assert!(f.events().await.is_empty());
+}
+
+#[tokio::test]
+async fn automatic_disable_keeps_only_the_last_load_sample() {
+    let f = Fixture::new(0, DeliveryOutcome::Delivered).await;
+    f.tick(0, 99).await;
+    let sample = f.row().await.source_state["last_sample"].clone();
+    TriggerService::disable_for_bot(&mut f.db.acquire().await.unwrap(), "b", None)
+        .await
+        .unwrap();
+    let row = f.row().await;
+    assert!(!row.enabled && row.next_check_at.is_none());
+    assert_eq!(row.source_state.0, json!({"last_sample":sample}));
+    let view = f.s.describe(&f.id).await.unwrap();
+    assert_eq!(view.row.source_state.phase, source::Phase::Ok);
 }
 
 #[tokio::test]
@@ -198,7 +236,7 @@ async fn live_probe_and_sampling_errors() {
     f.tick(65, 99).await;
     f.tick(70, 255).await;
     assert_eq!(f.row().await.consecutive_errors, 1);
-    assert_eq!(f.row().await.source_state.phase, Phase::Alerting);
+    assert_eq!(f.row().await.source_state["phase"], "alerting");
     f.tick(75, 98).await;
     assert!(f.row().await.last_error.is_none());
     assert_eq!(f.events().await.len(), 1);

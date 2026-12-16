@@ -1,4 +1,4 @@
-use crate::{source::DryRunEvaluation, *};
+use crate::{source::EmittedEvent, *};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -66,7 +66,10 @@ pub async fn require_target(db: &mut SqliteConnection, target: &DeliveryTarget) 
     Ok(())
 }
 
-pub async fn get(db: &mut SqliteConnection, id: &str) -> Result<TriggerRow> {
+pub async fn get<S: serde::de::DeserializeOwned + Send + Unpin + 'static>(
+    db: &mut SqliteConnection,
+    id: &str,
+) -> Result<TriggerRow<S>> {
     sqlx::query_as("SELECT * FROM triggers WHERE trigger_id=?")
         .bind(id)
         .fetch_optional(db)
@@ -94,7 +97,7 @@ impl TriggerService {
         };
         let sql = format!(
             "UPDATE triggers SET enabled=0, disabled_reason=?1, next_check_at=NULL,
-             source_state=json_remove(source_state,'$.phase','$.breach_since','$.alerted_at','$.notified_in_cycle'),
+             source_state=CASE WHEN source_kind='system_load' THEN json_remove(source_state,'$.phase','$.breach_since','$.alerted_at','$.notified_in_cycle') ELSE '{{}}' END,
              updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
              WHERE target_kind='application' AND (enabled OR disabled_reason='manual') AND {filter}");
         let query = sqlx::query(&sql).bind(reason);
@@ -139,23 +142,10 @@ pub async fn record(
     db: &mut SqliteConnection,
     row: &TriggerRow,
     now: Timestamp,
-    kind: &str,
-    key: Option<&str>,
-    eval: &DryRunEvaluation,
+    event: &EmittedEvent,
 ) -> Result<Option<String>> {
     let id = format!("tevt_{}", Uuid::now_v7());
-    let suppressed = kind == "suppressed";
-    let summary = if suppressed {
-        format!(
-            "Cooldown active until {}",
-            row.cooldown_until.as_deref().unwrap()
-        )
-    } else if eval.breached.is_empty() {
-        format!("{}: {kind}", row.name)
-    } else {
-        eval.breached.join(", ")
-    };
-    let payload = serde_json::json!({"sample":eval.sample,"cooldown_until":row.cooldown_until,"breached":eval.breached});
+    let suppressed = event.kind == "suppressed";
     let result = sqlx::query(
         "INSERT INTO trigger_events
          (event_id, trigger_id, event_kind, dedup_key, summary, payload, action_kind,
@@ -168,10 +158,10 @@ pub async fn record(
     )
     .bind(&id)
     .bind(&row.trigger_id)
-    .bind(kind)
-    .bind(key)
-    .bind(summary)
-    .bind(Json(payload))
+    .bind(event.kind)
+    .bind(&event.dedup_key)
+    .bind(&event.summary)
+    .bind(Json(&event.payload))
     .bind(&row.action_kind)
     .bind(&row.target_kind)
     .bind(&row.target_application_id)

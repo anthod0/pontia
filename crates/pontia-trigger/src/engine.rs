@@ -1,6 +1,5 @@
 use crate::{
-    sampler::SystemLoadSample,
-    source::{Phase, PollContext, age},
+    source::{PollContext, age},
     *,
 };
 use pontia_core::delivery::TargetDispatcher;
@@ -14,17 +13,17 @@ use tokio::{
     task::JoinSet,
 };
 
-struct Probe {
+struct LiveProbe {
     checked: String,
     next: String,
-    sample: SystemLoadSample,
+    live_state: Value,
     version: i64,
 }
 
 #[derive(Default)]
 pub(crate) struct Runtime {
     pub wake: Notify,
-    probes: Mutex<HashMap<String, Probe>>,
+    probes: Mutex<HashMap<String, LiveProbe>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -34,9 +33,10 @@ impl Runtime {
         self.wake.notify_one()
     }
 
-    pub fn overlay(&self, row: &mut TriggerRow) {
+    pub fn overlay<S: serde::de::DeserializeOwned>(&self, row: &mut TriggerRow<S>) -> Result<()> {
         if let Some(p) = self.probes.lock().unwrap().get(&row.trigger_id)
             && row.enabled
+            && row.poll_interval_sec.is_some()
             && p.version == row.target_version
             && row.last_error.is_none()
             && row
@@ -46,8 +46,9 @@ impl Runtime {
         {
             row.last_checked_at = Some(p.checked.clone());
             row.next_check_at = Some(p.next.clone());
-            row.source_state.last_sample = Some(p.sample.clone());
+            row.source_state = Json(serde_json::from_value(p.live_state.clone())?);
         }
+        Ok(())
     }
 
     pub fn lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -122,34 +123,42 @@ impl TriggerService {
     ) -> Result<()> {
         let lock = self.runtime.lock(id);
         let mut row = self.get(id).await?;
+        let Some(interval_sec) = row.poll_interval_sec else {
+            return Ok(());
+        };
         let persisted = row.last_checked_at.clone();
-        self.runtime.overlay(&mut row);
+        self.runtime.overlay(&mut row)?;
         let checked = stamp(now);
         if !row.enabled || row.next_check_at.as_ref().is_some_and(|t| t > &checked) {
             return Ok(());
         }
-        let next = stamp(now + Duration::from_secs(row.poll_interval_sec.into()));
+        let next = stamp(now + Duration::from_secs(interval_sec.into()));
         let decision = self
-            .source
-            .evaluate_poll(PollContext { row: &row, now })
+            .sources
+            .get(&row.source_kind)?
+            .evaluate_poll(PollContext {
+                row: &row,
+                now,
+                interval_sec,
+            })
             .await;
         // Sampling can block on the filesystem. Recheck the row after taking
         // the lock so edits made during sampling win.
         let guard = lock.lock_owned().await;
         let mut current = self.get(id).await?;
-        self.runtime.overlay(&mut current);
+        self.runtime.overlay(&mut current)?;
         if current != row {
             return Ok(());
         }
-        let probe = |sample| Probe {
+        let probe = |live_state| LiveProbe {
             checked: checked.clone(),
             next: next.clone(),
-            sample,
+            live_state,
             version: row.target_version,
         };
         if let Ok(d) = &decision
-            && d.state.phase == Phase::Ok
-            && row.source_state.phase == Phase::Ok
+            && d.can_defer_write
+            && d.event.is_none()
             && row.last_error.is_none()
             && age(now, persisted.as_deref())? < 60000
         {
@@ -157,12 +166,12 @@ impl TriggerService {
                 .probes
                 .lock()
                 .unwrap()
-                .insert(id.into(), probe(d.evaluation.sample.clone()));
+                .insert(id.into(), probe(d.state.clone()));
             return Ok(());
         }
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         // Bot deletion and Topic archival run in an external transaction.
-        if !repository::get(&mut tx, id).await?.enabled {
+        if !repository::get::<Value>(&mut tx, id).await?.enabled {
             return Ok(());
         }
         let d = match decision {
@@ -186,23 +195,14 @@ impl TriggerService {
         let mut cooldown = row.cooldown_until.clone();
         let mut fired = row.last_triggered_at.clone();
         if let Some(event) = d.event {
-            if event.kind == "fired" {
+            if event.starts_cooldown {
                 fired = Some(checked.clone());
                 cooldown = Some(stamp(now + Duration::from_secs(row.cooldown_sec.into())));
             }
-            if let Some(event_id) = repository::record(
-                &mut tx,
-                &row,
-                now,
-                event.kind,
-                Some(&event.key),
-                &d.evaluation,
-            )
-            .await?
-            {
+            if let Some(event_id) = repository::record(&mut tx, &row, now, &event).await? {
                 delivery = Some((
                     event_id,
-                    self.format_message(&row, event.kind, &d.evaluation, event.sustained),
+                    self.format_message(&row, event.kind, &event.raw_body),
                 ));
             }
         }
@@ -211,7 +211,7 @@ impl TriggerService {
              last_triggered_at=?, cooldown_until=?, last_error=NULL, consecutive_errors=0
              WHERE trigger_id=?",
         )
-        .bind(Json(d.state))
+        .bind(Json(&d.state))
         .bind(&checked)
         .bind(&next)
         .bind(fired)
@@ -224,7 +224,7 @@ impl TriggerService {
             .probes
             .lock()
             .unwrap()
-            .insert(id.into(), probe(d.evaluation.sample));
+            .insert(id.into(), probe(d.state));
         drop(guard);
         if let Some((event, message)) = delivery {
             self.deliver(&row, &event, &message, dispatcher, Some(shutdown))

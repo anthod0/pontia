@@ -11,7 +11,7 @@ use pontia_core::{Error, Result, delivery::DeliveryTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use service::TriggerService;
-use source::LoadState;
+pub use source::{SignedWebhookRoute, TriggerSecretStore, WebhookTokenSigner};
 use sqlx::types::Json;
 
 pub const APPLICATION_ID: &str = "trigger";
@@ -57,7 +57,7 @@ pub struct TransferTrigger {
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow, Serialize)]
-pub struct TriggerRow {
+pub struct TriggerRow<S = Value> {
     pub trigger_id: String,
     pub name: String,
     pub source_kind: String,
@@ -70,9 +70,9 @@ pub struct TriggerRow {
     pub target_version: i64,
     pub enabled: bool,
     pub disabled_reason: Option<String>,
-    pub poll_interval_sec: u32,
+    pub poll_interval_sec: Option<u32>,
     pub cooldown_sec: u32,
-    pub source_state: Json<LoadState>,
+    pub source_state: Json<S>,
     pub last_checked_at: Option<String>,
     pub next_check_at: Option<String>,
     pub last_triggered_at: Option<String>,
@@ -83,7 +83,7 @@ pub struct TriggerRow {
     pub updated_at: String,
 }
 
-impl TriggerRow {
+impl<S> TriggerRow<S> {
     pub fn delivery_target(&self) -> DeliveryTarget {
         match &self.target_application_id {
             Some(app) => DeliveryTarget::Application {
@@ -118,13 +118,13 @@ pub struct TriggerEvent {
 #[derive(Serialize)]
 pub struct TriggerView {
     #[serde(flatten)]
-    pub row: TriggerRow,
+    pub row: TriggerRow<source::LoadState>,
     pub latest_event: Option<TriggerEvent>,
 }
 
 #[derive(Serialize)]
 pub struct Preview {
-    pub evaluation: source::DryRunEvaluation,
+    pub evaluation: Value,
     pub message: String,
     pub invalid_reason: Option<&'static str>,
 }
