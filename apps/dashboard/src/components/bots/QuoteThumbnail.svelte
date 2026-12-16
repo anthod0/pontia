@@ -4,7 +4,7 @@
   import { useDeviceRuntime } from '../../device/context'
 
   /** A quoted image's preview, or the file icon while it loads or when it cannot show. */
-  let { sessionId, path, class: className = '', lazy = false }: { sessionId: string; path: string; class?: string; lazy?: boolean } = $props()
+  let { sessionId, path, alt = '', class: className = '', lazy = false }: { sessionId: string; path: string; alt?: string; class?: string; lazy?: boolean } = $props()
   const device = useDeviceRuntime()
   let url = $state<string | null>(null)
   let visible = $state(false)
@@ -37,7 +37,7 @@
 
 <span use:observe class={['relative grid shrink-0 place-items-center overflow-hidden', className]}>
   {#if url}
-    <img src={url} alt="" class="absolute inset-0 size-full rounded-tooltip object-cover" data-quote-thumbnail />
+    <img src={url} {alt} class="absolute inset-0 size-full rounded-tooltip object-cover" data-quote-thumbnail />
   {:else}
     <FileIcon class="size-3.5 shrink-0" />
   {/if}

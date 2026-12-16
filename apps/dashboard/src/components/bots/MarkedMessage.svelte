@@ -29,13 +29,10 @@
   import { messageText, parseUserInput, todoSummary, quoteText } from '$lib/botQuote'
   import { copyText } from '$lib/copyText'
   import { currentLocale, t } from '$lib/i18n'
-  import { isImagePath } from '$lib/downloads/localFilePath'
-  import { useDeviceRuntime } from '../../device/context'
-  import { useFilePreview } from '../chat/filePreviewContext'
-  import SharedImageViewer from '../chat/SharedImageViewer.svelte'
-  import type { AttachedFile, Bot, BotMessage } from '../../api/types'
+  import type { Bot, BotMessage } from '../../api/types'
   import CoworkRequestCard from './CoworkRequestCard.svelte'
-  import UploadedFiles from '../chat/files/UploadedFiles.svelte'
+  import QuoteThumbnail from './QuoteThumbnail.svelte'
+  import { isImagePath } from '$lib/downloads/localFilePath'
   import SentSecrets from '../chat/SentSecrets.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
@@ -55,25 +52,6 @@
     inlineReply?: Snippet
     onremovebookmark?: () => void | Promise<void>
   } = $props()
-  const device = useDeviceRuntime()
-  const preview = useFilePreview()
-  let image = $state.raw<AttachedFile>()
-  let imageOpen = $state(false)
-  const chipClass = 'inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-item outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring touch-target:min-h-11'
-
-  function openAttachment(event: MouseEvent, file: AttachedFile) {
-    event.stopPropagation()
-    if (!fileLinkSession) return
-    const sessionId = fileLinkSession.session_id
-    if (isImagePath(file.path)) {
-      preview?.rememberImage?.({ sessionId, path: file.path })
-      image = file
-      imageOpen = true
-    } else {
-      preview.open({ device, sessionId, path: file.path, inspection: { kind: 'file' } })
-    }
-  }
-
   const id = $props.id()
   let expanded = $state(false)
   let footerMounted = $state(false)
@@ -83,8 +61,9 @@
   const user = $derived(item.kind === 'user_input' ? parseUserInput(item.content) : null)
   const author = $derived(user ? $t('bots.you') : bot.name)
   const files = $derived(user?.files ?? attachedPaths(item.content).map(attachedFile))
-  const showUploads = $derived(expanded && user?.files.length && fileLinkSession)
-  const summaryFiles = $derived(showUploads ? [] : files)
+  const images = $derived(fileLinkSession ? files.filter(file => isImagePath(file.path)) : [])
+  const summaryFiles = $derived(fileLinkSession ? files.filter(file => !isImagePath(file.path)) : files)
+  const imageLimit = 3
   const linkBase = $derived(fileLinkSession?.workspace ? fileLinkSession.workspace.replace(/\/+$/, '') + '/' : null)
   const done = $derived(mark === 'resolved' && item.todo?.state === 'done' ? item.todo : null)
   const bookmark = $derived(mark === 'bookmark')
@@ -129,10 +108,6 @@
     else toast.error($t('files.copyFailed'), { duration: 6000 })
   }
 </script>
-
-{#if image && fileLinkSession}
-  <SharedImageViewer sessionId={fileLinkSession.session_id} files={[image]} bind:open={imageOpen} />
-{/if}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article bind:this={row} out:fade={{duration:180}} class="marked-row relative mt-0.5 rounded-item py-2.5 pr-2 pl-2.5 touch-target:pr-1.5 touch-target:pb-3 touch-target:pl-3"
@@ -204,24 +179,19 @@
         {/each}
       {/if}
     {/if}
-    {#if showUploads && user}
-      <UploadedFiles files={user.files} sessionId={fileLinkSession?.session_id} class="mt-1 ml-0" />
+    {#if fileLinkSession && images.length}
+      <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {#each expanded ? images : images.slice(0, imageLimit) as file}
+          <QuoteThumbnail lazy sessionId={fileLinkSession.session_id} path={file.path} alt={file.name}
+            class="size-16 rounded-item bg-muted ring-1 ring-border" />
+        {/each}
+        {#if !expanded && images.length > imageLimit}<span>+{images.length - imageLimit}</span>{/if}
+      </div>
     {/if}
     {#if summaryFiles.length || (showTopics && item.topics?.length)}
       <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground touch-target:text-13">
-        {#each expanded ? summaryFiles : summaryFiles.slice(0,2) as file}
-          {#snippet label()}<PaperclipIcon class="shrink-0"/><span class="truncate">{file.name}</span>{/snippet}
-          {#if fileLinkSession && preview}
-            <button type="button" class={chipClass} title={file.path} aria-label={$t('files.previewNamed', { name: file.name })}
-              onclick={event => openAttachment(event, file)}>{@render label()}</button>
-          {:else}
-            <span class="inline-flex min-w-0 max-w-full items-center gap-1">{@render label()}</span>
-          {/if}
-        {/each}
-        {#if !expanded && files.length > 2}
-          <button type="button" class={chipClass} aria-controls={id} aria-expanded={false} title={$t('bots.showMore')}
-            onclick={event => { event.stopPropagation(); void toggle() }}>+{files.length - 2}</button>
-        {/if}
+        {#each expanded ? summaryFiles : summaryFiles.slice(0,2) as file}<span class="inline-flex min-w-0 max-w-full items-center gap-1"><PaperclipIcon class="shrink-0"/><span class="truncate">{file.name}</span></span>{/each}
+        {#if !expanded && summaryFiles.length > 2}<span>+{summaryFiles.length - 2}</span>{/if}
         {#if showTopics}{#each item.topics ?? [] as topic}<BotTopicTag variant="plain" {topic} botId={bot.bot_id} message={item.id}/>{/each}{/if}
       </div>
     {/if}
