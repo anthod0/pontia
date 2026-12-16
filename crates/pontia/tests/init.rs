@@ -806,6 +806,89 @@ fn setup_applies_and_enables_only_selected_clients_without_consuming_extra_input
 }
 
 #[test]
+fn setup_detects_acp_commands_and_enables_the_registered_key() {
+    for (key, command) in [
+        ("kiro", "kiro-cli"),
+        ("grok", "grok"),
+        ("antigravity", "agy"),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("pontia");
+        let bin = home.join("tools/bin");
+        fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink("/bin/true", bin.join(command)).unwrap();
+        let vars = vars(root.path(), &home);
+        let platform = FakePlatform::default();
+        let mut output = Vec::new();
+        pontia::setup::run(
+            Some(key),
+            &mut Cursor::new(""),
+            &mut output,
+            &vars,
+            &platform,
+        )
+        .unwrap();
+        assert!(
+            pontia::local_config::load(&vars)
+                .unwrap()
+                .external_api_token
+                .is_some()
+        );
+        assert_eq!(
+            *platform.enabled.borrow(),
+            vec![("acp".to_string(), key.to_string())]
+        );
+        assert!(
+            String::from_utf8(output)
+                .unwrap()
+                .contains(&format!("Enabled {key}"))
+        );
+    }
+}
+
+#[test]
+fn setup_defaults_include_detected_acp_and_native_clients() {
+    let root = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink("/bin/true", root.path().join("grok")).unwrap();
+    let mut vars = vars(root.path(), &root.path().join("pontia"));
+    vars.insert("PATH".into(), root.path().display().to_string());
+    let platform = FakePlatform::default();
+    let mut output = Vec::new();
+    pontia::setup::run(None, &mut Cursor::new("\n"), &mut output, &vars, &platform).unwrap();
+    let output = String::from_utf8(output).unwrap();
+    assert!(output.contains("[x] grok"));
+    assert!(output.contains("[ ] kiro"));
+    assert_eq!(
+        *platform.enabled.borrow(),
+        vec![
+            ("pi".to_string(), "default".to_string()),
+            ("acp".to_string(), "grok".to_string())
+        ]
+    );
+}
+
+#[test]
+fn missing_acp_command_stops_setup_before_any_changes() {
+    for client in [Some("kiro"), None] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("pontia");
+        let platform = FakePlatform::default();
+        let error = pontia::setup::run(
+            client,
+            &mut Cursor::new("pi,kiro\n"),
+            &mut Vec::new(),
+            &vars(root.path(), &home),
+            &platform,
+        )
+        .unwrap_err();
+        assert!(error.contains("kiro-cli: executable not found"), "{error}");
+        assert!(platform.events.borrow().is_empty());
+        assert!(platform.enabled.borrow().is_empty());
+        assert!(!home.exists());
+    }
+}
+
+#[test]
 fn setup_returns_service_health_failure_before_enabling_client() {
     let root = tempfile::tempdir().unwrap();
     let platform = FakePlatform {

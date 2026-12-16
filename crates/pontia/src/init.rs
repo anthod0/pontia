@@ -8,8 +8,7 @@ use std::{
 use dialoguer::{MultiSelect, console::Term};
 
 use crate::{lifecycle::local_health_addr, local_config, terminal};
-use pontia_agent_control::client_contract::{ClientIntegration, DetectionContext, DetectionStatus};
-use std::sync::Arc;
+use pontia_agent_control::client_contract::{DetectionContext, DetectionStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitOutcome {
@@ -60,7 +59,7 @@ where
     R: BufRead,
     W: Write,
     P: InitPlatform,
-    S: FnOnce(&mut R, &mut W, &[Arc<dyn ClientIntegration>], &[bool]) -> Result<Vec<usize>, String>,
+    S: FnOnce(&mut R, &mut W, &[&str], &[bool]) -> Result<Vec<usize>, String>,
 {
     let mut existing = local_config::load(vars)?;
     if existing.bind_addr.port() == 0 {
@@ -110,7 +109,11 @@ where
         .iter()
         .map(|client| client.detect(&context).status == DetectionStatus::Detected)
         .collect::<Vec<_>>();
-    let selected = select_agents(input, output, &integrations, &defaults)?;
+    let names = integrations
+        .iter()
+        .map(|client| client.client_type())
+        .collect::<Vec<_>>();
+    let selected = select_agents(input, output, &names, &defaults)?;
     let prepared = integrations
         .iter()
         .enumerate()
@@ -282,7 +285,7 @@ where
 pub(crate) fn line_agent_selection<R: BufRead, W: Write>(
     input: &mut R,
     output: &mut W,
-    clients: &[Arc<dyn ClientIntegration>],
+    names: &[&str],
     defaults: &[bool],
 ) -> Result<Vec<usize>, String> {
     writeln!(
@@ -291,19 +294,9 @@ pub(crate) fn line_agent_selection<R: BufRead, W: Write>(
         terminal::heading("Agent Clients to configure or check this time:")
     )
     .map_err(io_error)?;
-    for (client, selected) in clients.iter().zip(defaults) {
-        writeln!(
-            output,
-            "  [{}] {}",
-            if *selected { "x" } else { " " },
-            client.client_type()
-        )
-        .map_err(io_error)?;
+    for (name, selected) in names.iter().zip(defaults) {
+        writeln!(output, "  [{}] {}", if *selected { "x" } else { " " }, name).map_err(io_error)?;
     }
-    let names = clients
-        .iter()
-        .map(|client| client.client_type())
-        .collect::<Vec<_>>();
     let choices = names
         .iter()
         .map(|name| format!("'{name}'"))
@@ -349,18 +342,13 @@ pub(crate) fn line_agent_selection<R: BufRead, W: Write>(
 pub(crate) fn interactive_agent_selection<R: BufRead, W: Write>(
     _input: &mut R,
     output: &mut W,
-    clients: &[Arc<dyn ClientIntegration>],
+    names: &[&str],
     defaults: &[bool],
 ) -> Result<Vec<usize>, String> {
     output.flush().map_err(io_error)?;
     MultiSelect::with_theme(&terminal::theme())
         .with_prompt("Clients to configure or check this time (Space to toggle, Enter to confirm)")
-        .items(
-            clients
-                .iter()
-                .map(|client| client.client_type())
-                .collect::<Vec<_>>(),
-        )
+        .items(names)
         .defaults(defaults)
         .interact_on(&Term::stdout())
         .map_err(|error| format!("Agent Client selection failed: {error}"))

@@ -2,10 +2,12 @@ use std::{
     collections::HashMap,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
-use pontia_agent_control::client_contract::{ClientIntegration, DetectionContext, DetectionStatus};
+use pontia_agent_control::client_contract::{
+    ClientConfiguration, ClientIntegration, DetectionContext, DetectionStatus,
+};
 use pontia_config::AppConfig;
 use pontia_runtime::local_service::{CommandRunner, DefinitionStore};
 
@@ -13,6 +15,60 @@ use crate::{
     init::{interactive_agent_selection, line_agent_selection, validated_user_home},
     local_config, terminal,
 };
+
+static ACP: LazyLock<Arc<dyn ClientConfiguration>> = LazyLock::new(|| {
+    pontia_clients::registration()
+        .get("acp")
+        .and_then(|client| client.configuration.clone())
+        .expect("ACP configuration is registered")
+});
+
+pub fn acp_keys() -> impl Iterator<Item = &'static str> {
+    static KEYS: LazyLock<Vec<String>> = LazyLock::new(|| ACP.keys());
+    KEYS.iter().map(String::as_str)
+}
+
+enum Target {
+    Integration(Arc<dyn ClientIntegration>),
+    Acp(&'static str),
+}
+
+impl Target {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Integration(client) => client.client_type(),
+            Self::Acp(key) => key,
+        }
+    }
+
+    fn identity(&self) -> (&str, &str) {
+        match self {
+            Self::Integration(client) => (client.client_type(), client.client_key()),
+            Self::Acp(key) => ("acp", key),
+        }
+    }
+
+    fn detected(&self, context: &DetectionContext<'_>) -> bool {
+        match self {
+            Self::Integration(client) => client.detect(context).status == DetectionStatus::Detected,
+            Self::Acp(key) => check_acp(key, context).is_ok(),
+        }
+    }
+}
+
+fn check_acp(key: &str, context: &DetectionContext<'_>) -> Result<(), String> {
+    let effective = ACP.resolve(key).map_err(|error| error.to_string())?;
+    let detection = ACP.detect(&effective, context);
+    if detection.status == DetectionStatus::Detected {
+        return Ok(());
+    }
+    let command = effective["command"].as_str().unwrap_or(key);
+    let detail = detection
+        .detail
+        .as_deref()
+        .unwrap_or("executable not found");
+    Err(format!("Cannot set up {key}: {command}: {detail}"))
+}
 
 pub trait SetupPlatform {
     fn integrations(&self) -> Vec<Arc<dyn ClientIntegration>>;
@@ -122,9 +178,16 @@ where
     R: BufRead,
     W: Write,
     P: SetupPlatform,
-    S: FnOnce(&mut R, &mut W, &[Arc<dyn ClientIntegration>], &[bool]) -> Result<Vec<usize>, String>,
+    S: FnOnce(&mut R, &mut W, &[&str], &[bool]) -> Result<Vec<usize>, String>,
 {
-    let integrations = platform.integrations();
+    let mut targets = platform
+        .integrations()
+        .into_iter()
+        .map(Target::Integration)
+        .collect::<Vec<_>>();
+    if mode == SetupMode::Explicit {
+        targets.extend(acp_keys().map(Target::Acp));
+    }
     let config = local_config::load(vars)?;
     let user_home = validated_user_home(vars)?;
     let vars = integration_vars(vars, &user_home, platform)?;
@@ -134,23 +197,32 @@ where
     };
     let selected = match client {
         Some(name) => vec![
-            integrations
+            targets
                 .iter()
-                .position(|client| client.client_type() == name)
+                .position(|client| client.name() == name)
                 .ok_or_else(|| format!("unsupported Agent Client: {name}"))?,
         ],
         None => select(
             input,
             output,
-            &integrations,
-            &integrations
+            &targets.iter().map(Target::name).collect::<Vec<_>>(),
+            &targets
                 .iter()
-                .map(|client| client.detect(&context).status == DetectionStatus::Detected)
+                .map(|client| client.detected(&context))
                 .collect::<Vec<_>>(),
         )?,
     };
     if selected.is_empty() {
         return Ok(());
+    }
+    let selected = selected
+        .into_iter()
+        .map(|index| &targets[index])
+        .collect::<Vec<_>>();
+    for target in &selected {
+        if let Target::Acp(key) = target {
+            check_acp(key, &context)?;
+        }
     }
     if mode != SetupMode::PostUpgrade {
         if config.bind_addr.port() == 0 {
@@ -162,7 +234,12 @@ where
     }
     let prepared = selected
         .iter()
-        .map(|&index| integrations[index].prepare(&vars, &user_home, platform.command_runner()))
+        .filter_map(|target| match target {
+            Target::Integration(client) => {
+                Some(client.prepare(&vars, &user_home, platform.command_runner()))
+            }
+            Target::Acp(_) => None,
+        })
         .collect::<Result<Vec<_>, _>>()?;
     for setup in &prepared {
         for line in terminal::summary_lines(&setup.summary(), false) {
@@ -207,14 +284,15 @@ where
     if mode == SetupMode::PostInstall {
         return Ok(());
     }
-    for client in selected.iter().map(|&index| &integrations[index]) {
+    for target in selected {
+        let (client, key) = target.identity();
         platform
-            .enable_client(&config, client.client_type(), client.client_key())
-            .map_err(|error| format!("Failed to enable {}: {error}", client.client_type()))?;
+            .enable_client(&config, client, key)
+            .map_err(|error| format!("Failed to enable {}: {error}", target.name()))?;
         writeln!(
             output,
             "{}",
-            terminal::success(format!("Enabled {}", client.client_type()))
+            terminal::success(format!("Enabled {}", target.name()))
         )
         .map_err(|error| error.to_string())?;
     }

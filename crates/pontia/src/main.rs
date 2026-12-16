@@ -236,6 +236,7 @@ fn cli_command() -> clap::Command {
     let clients: Vec<&'static str> = integrations
         .iter()
         .map(|client| client.setup_name())
+        .chain(setup::acp_keys())
         .collect();
     command = command.mut_subcommand("setup", |setup| {
         setup.mut_arg("client", |arg| {
@@ -244,9 +245,7 @@ fn cli_command() -> clap::Command {
                     integrations
                         .iter()
                         .find(|client| client.setup_name() == name)
-                        .expect("validated setup name")
-                        .client_type()
-                        .to_string()
+                        .map_or(name, |client| client.client_type().to_string())
                 }),
             )
         })
@@ -494,7 +493,15 @@ mod tests {
 
     #[test]
     fn setup_client_names_select_the_registered_integrations() {
-        for (name, expected) in [("claude", "claude-agent"), ("codex", "codex"), ("pi", "pi")] {
+        for (name, expected) in [
+            ("claude", "claude-agent"),
+            ("codex", "codex"),
+            ("pi", "pi"),
+            ("opencode", "opencode"),
+            ("kiro", "kiro"),
+            ("grok", "grok"),
+            ("antigravity", "antigravity"),
+        ] {
             let matches = cli_command()
                 .try_get_matches_from(["pontia", "setup", name])
                 .unwrap();
@@ -515,7 +522,10 @@ mod tests {
             &mut script,
         );
         let script = String::from_utf8(script).unwrap();
-        for word in AGENT_TOOLS.iter().chain(&["claude"]) {
+        for word in AGENT_TOOLS
+            .iter()
+            .chain(&["claude", "kiro", "grok", "antigravity"])
+        {
             assert!(script.contains(word), "{word}");
         }
     }
