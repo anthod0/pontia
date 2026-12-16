@@ -1926,8 +1926,6 @@
   "hook.setup": "Webhook 設定",
   "hook.urlHint": "先にこのデバイスをリモートアクセスに登録してください。保存後、トリガーの詳細から URL をコピーできます。",
   "hook.remote": "このデバイスで pontia login を実行してリモートアクセスに登録し、再試行してください。",
-  "hook.preset": "プリセット",
-  "hook.generic": "汎用",
   "hook.auth": "認証方式",
   "hook.static": "固定トークン",
   "hook.secret": "トリガー用シークレット名",

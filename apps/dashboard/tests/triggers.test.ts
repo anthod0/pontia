@@ -306,6 +306,7 @@ test("switches sources inline and creates a push rule with a separate secret", a
   render(TriggerForm);
   await fireEvent.click(screen.getByRole("button", { name: /Change source/ }));
   await fireEvent.click(await screen.findByRole("option", { name: /Webhook/ }));
+  expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
   await fireEvent.input(screen.getByLabelText("Trigger secret name"), {
     target: { value: "deploy" },
@@ -336,13 +337,14 @@ test("switches sources inline and creates a push rule with a separate secret", a
     delivery_topic_id: null,
   });
 });
-test("locks the source on edit and preserves other filters without polling device load", async () => {
+test("preserves the GitHub preset, authentication and other filters when editing events", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
   expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
+  expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.input(screen.getByPlaceholderText("push, pull_request"), {
     target: { value: "issues" },
   });

@@ -1926,8 +1926,6 @@
   "hook.setup": "Webhook settings",
   "hook.urlHint": "Register this device for remote access first. Copy the URL from trigger details after saving.",
   "hook.remote": "Run pontia login on this device to register for remote access, then retry.",
-  "hook.preset": "Preset",
-  "hook.generic": "Generic",
   "hook.auth": "Authentication",
   "hook.static": "Static token",
   "hook.secret": "Trigger secret name",

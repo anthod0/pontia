@@ -96,25 +96,13 @@
     </Select>
   </div>
 {/snippet}
-<div class="grid gap-3 sm:grid-cols-2">
-  {@render select(
-    $t('hook.preset'),
-    ['generic', 'github'],
-    config.preset,
-    (v) => {
-      config.preset = v === 'github' ? 'github' : 'generic'
-      changeMode(v === 'github' ? 'github_hmac_sha256' : 'hmac_sha256')
-    },
-    (v) => (v === 'github' ? 'GitHub' : $t('hook.generic')),
-  )}
-  {@render select(
-    $t('hook.auth'),
-    modes,
-    config.auth.mode,
-    (v) => changeMode(v as WebhookAuth['mode']),
-    (v) => authLabel(v as WebhookAuth['mode'], $t),
-  )}
-</div>
+{@render select(
+  $t('hook.auth'),
+  modes,
+  config.auth.mode,
+  (v) => changeMode(v as WebhookAuth['mode']),
+  (v) => authLabel(v as WebhookAuth['mode'], $t),
+)}
 {#if config.auth.mode !== 'none'}
   {#if names.data}
     {#if adding}

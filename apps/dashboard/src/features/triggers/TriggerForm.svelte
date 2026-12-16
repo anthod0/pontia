@@ -60,9 +60,7 @@
     custom
       ? draft.name
       : webhook
-        ? config.preset === 'github'
-          ? 'GitHub Webhook'
-          : 'Webhook'
+        ? 'Webhook'
         : starter
           ? $t(`trigger.${starter.name}`)
           : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),

@@ -1926,8 +1926,6 @@
   "hook.setup": "Webhook 配置",
   "hook.urlHint": "设备需先接入远程访问。保存后，在触发器详情中复制 URL。",
   "hook.remote": "请先在此设备上运行 pontia login 接入远程访问，再重试。",
-  "hook.preset": "预设",
-  "hook.generic": "通用",
   "hook.auth": "鉴权方式",
   "hook.static": "静态令牌",
   "hook.secret": "触发器密钥名称",
