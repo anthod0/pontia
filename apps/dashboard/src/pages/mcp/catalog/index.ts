@@ -1,7 +1,3 @@
-import CloudIcon from "phosphor-svelte/lib/CloudIcon";
-import GlobeIcon from "phosphor-svelte/lib/GlobeIcon";
-import MapPinIcon from "phosphor-svelte/lib/MapPinIcon";
-import SparkleIcon from "phosphor-svelte/lib/SparkleIcon";
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
@@ -23,12 +19,14 @@ export type SetupStrategy =
   | { kind: "guided_secret"; keyUrl: string; header: string; tenantHeader?: string; prefix: string }
   | { kind: "guided_secret"; keyUrl: string; query: string };
 
+export type Monogram = { letter: string; colors: string };
+
 type Preset = {
   name: string;
   region: "cn" | "global";
   title: string;
   category: (typeof categories)[number];
-  icon: "mono" | "color" | "badge" | typeof CloudIcon;
+  icon: "mono" | "color" | "badge" | Monogram;
   url: string;
   setup: SetupStrategy;
 };
@@ -87,7 +85,7 @@ const presets = [
     region: "cn",
     title: "Tencent Location Service",
     category: "maps",
-    icon: MapPinIcon,
+    icon: { letter: "腾", colors: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200" },
     url: "https://mcp.map.qq.com/mcp?format=0",
     setup: {
       kind: "guided_secret",
@@ -99,7 +97,10 @@ const presets = [
     name: "aliyun",
     region: "cn",
     category: "cloud",
-    icon: CloudIcon,
+    icon: {
+      letter: "阿",
+      colors: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200",
+    },
     setup: { kind: "oauth_auto" },
     title: "Alibaba Cloud OpenAPI",
     url: "https://api.aliyun.com/mcp",
@@ -108,7 +109,7 @@ const presets = [
     name: "edgeone",
     region: "cn",
     category: "cloud",
-    icon: GlobeIcon,
+    icon: { letter: "E", colors: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
     setup: { kind: "oauth_auto" },
     title: "Tencent Cloud EdgeOne Makers (CN)",
     url: "https://makers-mcp.edgeone.link",
@@ -118,7 +119,7 @@ const presets = [
     region: "cn",
     title: "Volcengine Ark",
     category: "cloud",
-    icon: SparkleIcon,
+    icon: { letter: "火", colors: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200" },
     url: "https://mcp.ark-doc-resources.cn/mcp/",
     setup: { kind: "none" },
   },

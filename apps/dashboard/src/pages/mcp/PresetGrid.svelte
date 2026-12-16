@@ -4,6 +4,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
   import type { McpServerInput, McpServerView } from '../../api/types'
+  import PresetMonogram from './PresetMonogram.svelte'
   import { base } from '$app/paths'
   import * as Tabs from '$lib/components/ui/tabs'
   import { Input } from '$lib/components/ui/input'
@@ -73,7 +74,7 @@
         {@const icon = `${base}/mcp-icons/${preset.name}.svg`}
         <div class="flex flex-wrap items-center gap-2 rounded-panel border bg-card p-3">
           {#if typeof preset.icon !== 'string'}
-            <preset.icon aria-hidden="true" class="size-8" />
+            <PresetMonogram icon={preset.icon} />
           {:else if preset.icon === 'mono'}
             <span aria-hidden="true" class="size-8 bg-current mask-contain mask-center mask-no-repeat" style:mask-image={`url("${icon}")`}></span>
           {:else}

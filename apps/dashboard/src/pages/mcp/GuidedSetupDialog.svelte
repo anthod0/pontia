@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Checkbox } from '$lib/components/ui/checkbox'
   import CallbackUrl from './CallbackUrl.svelte'
+  import PresetMonogram from './PresetMonogram.svelte'
   import { base } from '$app/paths'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -53,7 +54,7 @@
         {#if typeof preset.icon === 'string'}
           <img class="size-6" src={`${base}/mcp-icons/${preset.name}.svg`} alt="" />
         {:else}
-          <preset.icon aria-hidden="true" class="size-6" />
+          <PresetMonogram icon={preset.icon} small />
         {/if}
         {copy.title.replace('{name}', preset.title)}
       </Dialog.Title>
