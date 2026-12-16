@@ -23,6 +23,7 @@ struct LiveProbe {
 #[derive(Default)]
 pub(crate) struct Runtime {
     pub wake: Notify,
+    pub webhook: Notify,
     probes: Mutex<HashMap<String, LiveProbe>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -66,6 +67,10 @@ impl TriggerService {
     ) {
         let dispatcher = Arc::new(dispatcher);
         let mut workers = JoinSet::new();
+        let service = self.clone();
+        let sender = dispatcher.clone();
+        let rx = shutdown.clone();
+        workers.spawn(async move { service.webhook_worker(sender, rx).await });
         while !*shutdown.borrow() {
             let now = Timestamp::now();
             let ids = sqlx::query_scalar::<_, String>(

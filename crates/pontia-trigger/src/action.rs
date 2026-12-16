@@ -11,6 +11,14 @@ impl TriggerService {
         id: &str,
         dispatcher: &impl TargetDispatcher,
     ) -> Result<TriggerEvent> {
+        self.test_fire_sample(id, dispatcher, None).await
+    }
+    pub async fn test_fire_sample(
+        &self,
+        id: &str,
+        dispatcher: &impl TargetDispatcher,
+        sample: Option<Value>,
+    ) -> Result<TriggerEvent> {
         let row = self.get(id).await?;
         require_target(&mut *self.db.acquire().await?, &row.delivery_target()).await?;
         let source = self.sources.get(&row.source_kind)?;
@@ -18,7 +26,7 @@ impl TriggerService {
             .dry_run(source::DryRunContext {
                 row: &row,
                 now: Timestamp::now(),
-                evaluation: None,
+                evaluation: sample,
             })
             .await?;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;

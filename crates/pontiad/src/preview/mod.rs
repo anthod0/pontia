@@ -47,11 +47,12 @@ impl LocalPreviewProxy {
         &self,
         request: Request<Body>,
         e2e: impl AsyncFnOnce(Request<Body>) -> Response,
+        webhook: impl AsyncFnOnce(Uuid, Request<Body>) -> Response,
     ) -> Response {
         let route = TunnelRoute::parse(request.uri());
         let (route, port) = match route {
             Some(TunnelRoute::Webhook { hook_id }) => {
-                return dispatch_webhook(hook_id, request).await;
+                return webhook(hook_id, request).await;
             }
             Some(TunnelRoute::E2e) => return e2e(request).await,
             Some(route @ (TunnelRoute::PreviewHttp { port } | TunnelRoute::PreviewWs { port })) => {
@@ -138,11 +139,6 @@ impl LocalPreviewProxy {
     }
 }
 
-// Registration and platform signature verification belong to the device trigger source.
-async fn dispatch_webhook(_hook_id: Uuid, _request: Request<Body>) -> Response {
-    StatusCode::NOT_FOUND.into_response()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,7 +149,27 @@ mod tests {
             Result<bytes::Bytes, std::io::Error>,
             _,
         >(|_| panic!("unexpected body read")));
-        let response = dispatch_webhook(Uuid::now_v7(), Request::new(body)).await;
+        let proxy = LocalPreviewProxy::new(
+            0,
+            PreviewConfig::default(),
+            Uuid::now_v7(),
+            ed25519_dalek::SigningKey::from_bytes(&[1; 32]).verifying_key(),
+            watch::channel(false).1,
+        );
+        let hook = Uuid::now_v7();
+        let request = Request::post(format!("https://pontia-device/webhook/v1/{hook}"))
+            .body(body)
+            .unwrap();
+        let response = proxy
+            .dispatch(
+                request,
+                async |_| panic!("unexpected e2e"),
+                async |id, _| {
+                    assert_eq!(hook, id);
+                    StatusCode::NOT_FOUND.into_response()
+                },
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 }

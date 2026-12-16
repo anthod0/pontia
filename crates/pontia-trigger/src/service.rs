@@ -14,6 +14,10 @@ pub struct TriggerService {
     pub(crate) db: SqlitePool,
     pub(crate) expected_target: Option<(String, i64)>,
     pub(crate) runtime: Arc<Runtime>,
+    pub(crate) secrets: Option<Arc<dyn TriggerSecretStore>>,
+    pub(crate) signer: Option<Arc<dyn WebhookTokenSigner>>,
+    pub(crate) active_edge:
+        Option<tokio::sync::watch::Receiver<Option<source::webhook::ActiveEdge>>>,
     pub(crate) sources: Arc<SourceRegistry>,
 }
 
@@ -44,10 +48,26 @@ impl TriggerService {
             db,
             expected_target: None,
             runtime: Arc::default(),
-            sources: Arc::new(SourceRegistry::new(vec![Arc::new(SystemLoadProvider(
-                sampler,
-            ))])),
+            secrets: None,
+            signer: None,
+            active_edge: None,
+            sources: Arc::new(SourceRegistry::new(vec![
+                Arc::new(source::webhook::Webhook),
+                Arc::new(SystemLoadProvider(sampler)),
+            ])),
         }
+    }
+
+    pub fn with_webhooks(
+        mut self,
+        secrets: Arc<dyn TriggerSecretStore>,
+        signer: Arc<dyn WebhookTokenSigner>,
+        edge: tokio::sync::watch::Receiver<Option<source::webhook::ActiveEdge>>,
+    ) -> Self {
+        self.secrets = Some(secrets);
+        self.signer = Some(signer);
+        self.active_edge = Some(edge);
+        self
     }
 
     /// Bind an authorized request to the target it inspected before reading the request body.
@@ -56,7 +76,7 @@ impl TriggerService {
         self
     }
 
-    fn check_target<S>(&self, row: &TriggerRow<S>) -> Result<()> {
+    pub(crate) fn check_target<S>(&self, row: &TriggerRow<S>) -> Result<()> {
         if let Some((id, version)) = &self.expected_target
             && (id != &row.trigger_id || *version != row.target_version)
         {
@@ -66,15 +86,31 @@ impl TriggerService {
     }
 
     pub async fn create(&self, r: CreateTrigger) -> Result<String> {
-        let source = self.sources.get("system_load")?;
+        self.create_source("system_load", r).await
+    }
+
+    pub async fn create_source(&self, kind: &str, r: CreateTrigger) -> Result<String> {
+        let source = self.sources.get(kind)?;
         let poll = source.schedule().interval(r.poll_interval_sec)?;
         let cooldown = r
             .cooldown_sec
             .unwrap_or_else(|| source.default_cooldown_sec());
         validate(&r.name, &r.action_config, cooldown)?;
         let cfg = source
-            .normalize_config(&r.source_config, &ConfigContext { secrets: None })
+            .normalize_config(
+                &r.source_config,
+                &ConfigContext {
+                    secrets: self.secrets.as_deref(),
+                },
+            )
             .await?;
+        let route = if kind == "webhook" {
+            require_target(&mut *self.db.acquire().await?, &r.target).await?;
+            let hook = Uuid::now_v7();
+            Some((hook, self.sign_route(hook).await?))
+        } else {
+            None
+        };
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         require_target(&mut tx, &r.target).await?;
         let id = format!("trg_{}", Uuid::now_v7());
@@ -100,6 +136,9 @@ impl TriggerService {
         .bind(next_check(!r.disabled, poll))
         .execute(&mut *tx)
         .await?;
+        if let Some((hook, route)) = route {
+            source::webhook::WebhookRoute::insert(&mut tx, &id, hook, route).await?;
+        }
         tx.commit().await?;
         self.runtime.wake.notify_one();
         Ok(id)
@@ -160,7 +199,12 @@ impl TriggerService {
             patch.source_config = Some(
                 self.sources
                     .get(&row.source_kind)?
-                    .normalize_config(raw, &ConfigContext { secrets: None })
+                    .normalize_config(
+                        raw,
+                        &ConfigContext {
+                            secrets: self.secrets.as_deref(),
+                        },
+                    )
                     .await?,
             )
         }
@@ -290,6 +334,9 @@ impl TriggerService {
     }
 
     pub async fn dry_run(&self, id: &str) -> Result<Preview> {
+        self.dry_run_sample(id, None).await
+    }
+    pub async fn dry_run_sample(&self, id: &str, sample: Option<Value>) -> Result<Preview> {
         let row = self.get(id).await?;
         let preview = self
             .sources
@@ -297,7 +344,7 @@ impl TriggerService {
             .dry_run(source::DryRunContext {
                 row: &row,
                 now: Timestamp::now(),
-                evaluation: None,
+                evaluation: sample,
             })
             .await?;
         let invalid_reason =

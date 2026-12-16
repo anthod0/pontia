@@ -7,6 +7,7 @@ mod initialization;
 mod shell_env;
 mod shutdown;
 mod uploads;
+mod webhook;
 use background::BackgroundTasks;
 use pontia_agent_control::client_contract::ClientServicePhase;
 use pontia_core::error::Result;
@@ -180,7 +181,33 @@ async fn serve(
         control: app_state.control().clone(),
         bots: bots.clone(),
     };
-    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone());
+    let device = config
+        .remote
+        .as_ref()
+        .and_then(|r| r.device_id.as_deref())
+        .map(|id| {
+            uuid::Uuid::parse_str(id)
+                .ok()
+                .filter(|id| id.get_version_num() == 7)
+                .ok_or_else(|| pontia_core::Error::InvalidConfig {
+                    key: "remote.device_id",
+                    message: "must be a UUIDv7".into(),
+                })
+        })
+        .transpose()?;
+    let (edge_tx, edge_rx) = tokio::sync::watch::channel(None);
+    let routes = std::sync::Arc::new(webhook::CloudRoutes {
+        home: config.pontia_home.clone(),
+        origin: config.auth_origin.clone(),
+        device,
+    });
+    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone()).with_webhooks(
+        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+            &config.pontia_home,
+        )),
+        routes,
+        edge_rx,
+    );
     background.spawn(
         triggers
             .clone()
@@ -215,20 +242,6 @@ async fn serve(
             .run(shutdown.subscribe()),
     );
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
-    let device = config
-        .remote
-        .as_ref()
-        .and_then(|r| r.device_id.as_deref())
-        .map(|id| {
-            uuid::Uuid::parse_str(id)
-                .ok()
-                .filter(|id| id.get_version_num() == 7)
-                .ok_or_else(|| pontia_core::Error::InvalidConfig {
-                    key: "remote.device_id",
-                    message: "must be a UUIDv7".into(),
-                })
-        })
-        .transpose()?;
     let cowork_enabled = app_state.settings().cowork_enabled();
     let (bindings, bound_bots) = tokio::sync::watch::channel(Vec::new());
     if let Some(device) = device {
@@ -261,7 +274,7 @@ async fn serve(
         .merge(http::bot_router(bot))
         .merge(http::trigger_dashboard_router(
             app_state.clone(),
-            triggers,
+            triggers.clone(),
             bots.clone(),
             dispatcher,
         ))
@@ -312,9 +325,14 @@ async fn serve(
         let handler = pontia_tunnel::DeviceRequestHandler::new(move |request| {
             let ingress = ingress.clone();
             let preview = preview.clone();
+            let triggers = triggers.clone();
             async move {
                 preview
-                    .dispatch(request, async |req| ingress.handle(req).await)
+                    .dispatch(
+                        request,
+                        async |req| ingress.handle(req).await,
+                        async |id, req| triggers.handle_webhook(id, req).await,
+                    )
                     .await
             }
         });
@@ -328,6 +346,7 @@ async fn serve(
             key: "PONTIA_AUTH_ORIGIN",
             message: error.to_string(),
         })?;
+        background.spawn(webhook::track(remote.active_edge(), edge_tx));
         background.spawn(heartbeat::run(
             remote.connection_state(),
             cowork_enabled,

@@ -79,7 +79,11 @@ impl Tunnel {
             let proxy = proxy.clone();
             async move {
                 proxy
-                    .dispatch(req, async |_| StatusCode::ACCEPTED.into_response())
+                    .dispatch(
+                        req,
+                        async |_| StatusCode::ACCEPTED.into_response(),
+                        async |_, _| StatusCode::NOT_FOUND.into_response(),
+                    )
                     .await
             }
         });

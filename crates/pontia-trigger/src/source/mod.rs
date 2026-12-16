@@ -1,4 +1,5 @@
 mod system_load;
+pub mod webhook;
 
 use crate::{sampler::Task, *};
 use std::sync::Arc;

@@ -792,7 +792,7 @@ CREATE TABLE triggers (
     trigger_id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0 AND length(name) <= 120),
 
-    source_kind TEXT NOT NULL CHECK (source_kind IN ('system_load')),
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('system_load', 'webhook')),
     source_config TEXT NOT NULL CHECK (
         json_valid(source_config) AND json_type(source_config) = 'object'
     ),
@@ -843,6 +843,25 @@ CREATE INDEX idx_triggers_enabled_next_check
 
 CREATE INDEX idx_triggers_target
     ON triggers(target_kind, target_application_id, target_id);
+
+CREATE TABLE webhook_hooks (
+    trigger_id TEXT PRIMARY KEY NOT NULL REFERENCES triggers(trigger_id) ON DELETE CASCADE,
+    hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
+    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
+    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
+    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
+    token_issued_at TEXT NOT NULL,
+    token_expires_at TEXT NOT NULL,
+    rotated_at TEXT,
+    last_received_at TEXT,
+    last_ping_at TEXT,
+    last_auth_error TEXT,
+    last_auth_error_at TEXT,
+    ignored_count INTEGER NOT NULL DEFAULT 0 CHECK (ignored_count >= 0),
+    auth_failure_count INTEGER NOT NULL DEFAULT 0 CHECK (auth_failure_count >= 0)
+);
+
+CREATE UNIQUE INDEX idx_webhook_hooks_hook_id ON webhook_hooks(hook_id);
 
 CREATE TABLE trigger_events (
     event_id TEXT PRIMARY KEY NOT NULL,

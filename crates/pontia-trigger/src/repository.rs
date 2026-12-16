@@ -170,12 +170,19 @@ pub async fn record(
     .bind(stamp(now))
     .execute(&mut *db)
     .await?;
+    trim_history(db, row).await?;
+    Ok((!suppressed && result.rows_affected() > 0).then_some(id))
+}
+
+pub async fn trim_history(db: &mut SqliteConnection, row: &TriggerRow) -> Result<()> {
     sqlx::query(
-        "DELETE FROM trigger_events WHERE event_id IN (SELECT event_id FROM trigger_events
-         WHERE trigger_id=? ORDER BY occurred_at DESC, event_id DESC LIMIT -1 OFFSET 500)",
+        "DELETE FROM trigger_events WHERE (?2 OR delivery_status<>'pending' OR event_kind<>'fired')
+         AND event_id IN (SELECT event_id FROM trigger_events
+         WHERE trigger_id=?1 ORDER BY occurred_at DESC, event_id DESC LIMIT -1 OFFSET 500)",
     )
     .bind(&row.trigger_id)
+    .bind(row.source_kind != "webhook")
     .execute(db)
     .await?;
-    Ok((!suppressed && result.rows_affected() > 0).then_some(id))
+    Ok(())
 }

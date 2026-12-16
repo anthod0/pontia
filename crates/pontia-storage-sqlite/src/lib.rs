@@ -29,7 +29,39 @@ pub async fn connect_sqlite(database_url: &str) -> Result<SqlitePool> {
 }
 
 pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
-    sqlx::migrate!("./migrations").run(pool).await?;
+    use sqlx::migrate::Migrate;
+    let mut conn = pool.acquire().await?;
+    let all = sqlx::migrate!("./migrations");
+    conn.ensure_migrations_table().await?;
+    if !conn
+        .list_applied_migrations()
+        .await?
+        .iter()
+        .any(|m| m.version == 129)
+    {
+        let mut through = sqlx::migrate!("./migrations");
+        through.migrations.to_mut().retain(|m| m.version < 129);
+        through.run(&mut *conn).await?;
+        let migration = all.iter().find(|m| m.version == 129).unwrap();
+        // A cancelled migration must never return an unchecked connection to the pool.
+        struct Restore<'a>(&'a mut sqlx::pool::PoolConnection<sqlx::Sqlite>);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                self.0.close_on_drop()
+            }
+        }
+        let guard = Restore(&mut conn);
+        sqlx::query("PRAGMA foreign_keys = OFF")
+            .execute(&mut **guard.0)
+            .await?;
+        let result = guard.0.apply(migration).await;
+        sqlx::query("PRAGMA foreign_keys = ON")
+            .execute(&mut **guard.0)
+            .await?;
+        std::mem::forget(guard);
+        result?;
+    }
+    all.run(&mut *conn).await?;
     Ok(())
 }
 
