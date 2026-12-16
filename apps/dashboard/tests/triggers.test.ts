@@ -1,3 +1,5 @@
+import WebhookUrl from "../src/features/triggers/WebhookUrl.svelte";
+import { ApiError } from "../src/api/errors";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Trigger, Snapshot } from "../src/api/triggers";
@@ -246,4 +248,122 @@ test("filters device triggers and locks the switch on invalid targets", async ()
   await fireEvent.click(screen.getByRole("button", { name: /Disabled 1/ }));
   expect(screen.queryByText("Watch load")).not.toBeInTheDocument();
   expect(screen.getByText("Archived")).toBeInTheDocument();
+});
+
+const webhook: Trigger = {
+  ...row,
+  source_kind: "webhook",
+  name: "Releases",
+  trigger_id: "hook",
+  phase: null,
+  poll_interval_sec: null,
+  cooldown_sec: 0,
+  source_config: {
+    preset: "github",
+    auth: { mode: "github_hmac_sha256", secret_name: "gh" },
+    filters: { events: ["release"], repos: ["team/app"] },
+  },
+  webhook: {
+    hook_url: "https://example.org/hooks/token",
+    token_status: "active",
+    token_expires_at: "2027-01-01T00:00:00Z",
+    last_received_at: null,
+    last_auth_error: null,
+    last_auth_error_at: null,
+  },
+};
+test("switches sources inline and creates a push rule with a separate secret", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
+  const add = vi.spyOn(testDevice.api, "createTriggerSecret").mockResolvedValue({ name: "deploy" });
+  const create = vi
+    .spyOn(testDevice.api, "createTrigger")
+    .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
+  render(TriggerForm);
+  await fireEvent.click(screen.getByRole("button", { name: "Webhook" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
+  await fireEvent.input(screen.getByLabelText("Trigger secret name"), {
+    target: { value: "deploy" },
+  });
+  await fireEvent.input(screen.getByLabelText("Secret value (optional)"), {
+    target: { value: "test-value" },
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(add).toHaveBeenCalledWith({ name: "deploy", value: "test-value" });
+  await fireEvent.input(screen.getByPlaceholderText("deploy.failed, deploy.started"), {
+    target: { value: "push, release" },
+  });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith({
+    name: "Webhook",
+    source_kind: "webhook",
+    source_config: {
+      preset: "generic",
+      auth: { mode: "hmac_sha256", secret_name: "deploy" },
+      filters: { events: ["push", "release"] },
+    },
+    cooldown_sec: 0,
+    action_config: { note: null },
+    delivery_target_kind: "bot",
+    delivery_target_id: "writer",
+    delivery_topic_id: null,
+  });
+});
+test("locks the source on edit and preserves other filters without polling device load", async () => {
+  mockTargets();
+  const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
+  const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
+  render(TriggerForm, { props: { row: webhook } });
+  expect(screen.queryByRole("button", { name: "Device load" })).toBeNull();
+  await fireEvent.input(screen.getByPlaceholderText("push, pull_request"), {
+    target: { value: "issues" },
+  });
+  const save = screen.getByRole("button", { name: "Save" });
+  await vi.waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  expect(update).toHaveBeenCalledWith("hook", {
+    source_config: {
+      ...webhook.source_config,
+      filters: { events: ["issues"], repos: ["team/app"] },
+    },
+  });
+  expect(snapshot).not.toHaveBeenCalled();
+});
+test("copies the detail URL and confirms rotation before replacing it", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const replace = vi.spyOn(testDevice.api, "replaceWebhookUrl").mockResolvedValue(webhook);
+  render(WebhookUrl, { props: { id: "hook", info: webhook.webhook! } });
+  await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+  expect(writeText).toHaveBeenCalledWith(webhook.webhook!.hook_url);
+  const rotate = () => fireEvent.click(screen.getByRole("button", { name: "Rotate URL" }));
+  await rotate();
+  expect(replace).not.toHaveBeenCalled();
+  await rotate();
+  expect(replace).toHaveBeenCalledWith("hook", "rotate");
+});
+test("keeps dashboard credentials when trigger secret access is local-only", async () => {
+  const auth = vi.spyOn(testDevice.access, "handleApiAuthenticationFailure");
+  const fetch = vi.fn(async () =>
+    Response.json({ error: { code: "forbidden", message: "loopback only" } }, { status: 403 }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  await expect(testDevice.api.triggerSecrets()).rejects.toMatchObject({ status: 403 });
+  expect(auth).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledWith("/api/v1/trigger-secrets", expect.anything());
+});
+test("posts to the webhook URL endpoints without sending the trigger configuration", async () => {
+  const fetch = vi.fn(async () => Response.json({ data: webhook }));
+  vi.stubGlobal("fetch", fetch);
+  for (const action of ["renew", "rotate"] as const) {
+    await testDevice.api.replaceWebhookUrl("a/b", action);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/triggers/a%2Fb/webhook/" + action,
+      expect.objectContaining({ method: "POST", body: undefined }),
+    );
+  }
 });

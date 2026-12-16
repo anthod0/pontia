@@ -8,10 +8,10 @@
   import * as Toggle from '$lib/components/ui/toggle-group'
   import * as Collapsible from '$lib/components/ui/collapsible'
   import Caret from 'phosphor-svelte/lib/CaretDownIcon'
-  import type { TriggerInput, Snapshot } from '../../api/triggers'
+  import type { LoadInput, Snapshot } from '../../api/triggers'
   import { metrics, selected, reading, duration, capacity, rule } from './model'
   import { icons } from './icons'
-  let { draft = $bindable(), sample }: { draft: TriggerInput; sample?: Snapshot } = $props()
+  let { draft = $bindable(), sample }: { draft: LoadInput; sample?: Snapshot } = $props()
   const c = $derived(draft.source_config)
   const count = $derived(selected(c).length)
   const disk = $derived(sample?.disk)

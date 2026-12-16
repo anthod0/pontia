@@ -15,7 +15,9 @@ export function triggerList(device: DeviceRuntime, sidebar = false) {
           ? 60000
           : Math.min(
               15,
-              ...(q.state.data ?? []).filter((r) => r.enabled).map((r) => r.poll_interval_sec),
+              ...(q.state.data ?? [])
+                .filter((r) => r.enabled)
+                .map((r) => r.poll_interval_sec ?? 15),
             ) * 1000,
     }),
     () => device.queryClient,

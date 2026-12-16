@@ -18,9 +18,23 @@
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
-  import type { Trigger } from '../../api/triggers'
+  import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
+  import WebhookUrl from './WebhookUrl.svelte'
+  import WebhookFields from './WebhookFields.svelte'
+  import type { Trigger, WebhookConfig } from '../../api/triggers'
   import { useDeviceRuntime } from '../../device/context'
-  import { initialInput, changedFields, selected, reading, matches, rule, duration, presets } from './model'
+  import {
+    webhookInput,
+    triggerError,
+    initialInput,
+    changedFields,
+    selected,
+    reading,
+    matches,
+    rule,
+    duration,
+    presets,
+  } from './model'
   import { refresh, sendTest } from './queries'
   import Target from './Target.svelte'
   import Conditions from './Conditions.svelte'
@@ -31,24 +45,48 @@
   const initial = untrack(() => initialInput(row, preset))
   const starter = untrack(() => presets.find((p) => p.name === preset))
   let draft = $state(structuredClone(initial))
+  const existing = untrack(() => (row?.source_kind === 'webhook' ? row : undefined))
+  let webhook = $state(!!existing)
+  const original: WebhookConfig = existing?.source_config ?? {
+    preset: 'generic',
+    auth: { mode: 'hmac_sha256', secret_name: '' },
+  }
+  let config = $state(structuredClone(original))
+  let cooldown = $state(existing?.cooldown_sec ?? 0)
+  let adding = $state(false)
   let custom = $state(untrack(() => !!row))
   const c = $derived(draft.source_config)
   const name = $derived(
     custom
       ? draft.name
-      : starter
-        ? $t(`trigger.${starter.name}`)
-        : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
+      : webhook
+        ? config.preset === 'github'
+          ? 'GitHub Webhook'
+          : 'Webhook'
+        : starter
+          ? $t(`trigger.${starter.name}`)
+          : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
   )
-  const valid = $derived(selected(c).length > 0 && selected(c).every((m) => c[m]! >= 1 && c[m]! <= 100))
+  const valid = $derived(
+    webhook
+      ? !adding &&
+          (config.auth.mode === 'none' || !!config.auth.secret_name.trim()) &&
+          Number.isInteger(cooldown) &&
+          cooldown >= 0 &&
+          cooldown <= 86400
+      : selected(c).length > 0 && selected(c).every((m) => c[m]! >= 1 && c[m]! <= 100),
+  )
   let target = $state('')
   let busy = $state(false)
   let saved = $state(false)
   let error = $state<string>()
   let pending = $state<(() => void) | null>(null)
-  const dirty = $derived(!saved && JSON.stringify(initial) !== JSON.stringify(draft))
+  const baseline = existing ? webhookInput(initial, original, existing.cooldown_sec) : initial
+  const input = $derived(webhook ? webhookInput(draft, config, cooldown) : draft)
+  const dirty = $derived(!saved && (adding || JSON.stringify(baseline) !== JSON.stringify(input)))
   const snapshot = createQuery(
     () => ({
+      enabled: !webhook,
       queryKey: [device.id, 'load', c.disk_path],
       queryFn: ({ signal }) => device.api.loadSnapshot(c.disk_path, signal),
       refetchInterval: draft.poll_interval_sec * 1000,
@@ -82,9 +120,9 @@
     busy = true
     error = undefined
     try {
-      const body = { ...draft, name: name.trim() }
+      const body = { ...input, name: name.trim() }
       const result = row
-        ? await device.api.updateTrigger(row.trigger_id, changedFields(initial, body))
+        ? await device.api.updateTrigger(row.trigger_id, changedFields(baseline, body))
         : await device.api.createTrigger(body)
       saved = true
       toast.success($t(row ? 'trigger.saved' : 'trigger.created', { name: result.name }))
@@ -94,7 +132,7 @@
       if (test) await sendTest(device, result)
     } catch (e) {
       if (saved) toast.error(String(e))
-      else error = String(e)
+      else error = triggerError(e, $t)
     } finally {
       busy = false
     }
@@ -135,21 +173,45 @@
       <div class="flex gap-2">{@render actions()}</div>
     </header>
   {/if}
-  {#if error || snapshot.error}<ErrorToast message={error ?? snapshot.error} />{/if}
+  {#if error || (!webhook && snapshot.error)}<ErrorToast message={error ?? snapshot.error} />{/if}
   <div class="grid items-start gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
     <div class="grid min-w-0 gap-4">
       <section class="grid gap-3 rounded-panel border bg-card p-4">
         {@render heading(1, $t('trigger.source'))}
-        <div class="flex items-center gap-3">
-          <Gauge class="shrink-0 text-primary" size={22} />
-          <div>
-            <p class="font-medium">{$t('trigger.load')}</p>
-            <p class="text-sm text-muted-foreground">{$t('trigger.loadHint')}</p>
+        {#if row}
+          <div class="flex items-center gap-2 font-medium">
+            {#if webhook}<Hook size={22} />Webhook{:else}<Gauge size={22} />{$t('trigger.load')}{/if}
           </div>
-        </div>
+        {:else}
+          <div class="flex gap-2">
+            {#each [false, true] as hook}
+              <Button
+                class="flex-1 max-md:h-11"
+                variant={webhook === hook ? 'default' : 'outline'}
+                aria-pressed={webhook === hook}
+                disabled={busy}
+                onclick={() => {
+                  webhook = hook
+                  adding = false
+                  error = undefined
+                }}
+              >
+                {#if hook}<Hook />Webhook{:else}<Gauge />{$t('trigger.load')}{/if}
+              </Button>
+            {/each}
+          </div>
+        {/if}
+        <p class="text-sm text-muted-foreground">{$t(webhook ? 'hook.hint' : 'trigger.loadHint')}</p>
       </section>
       <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
-        {@render heading(2, $t('trigger.condition'), valid)}<Conditions bind:draft {sample} />
+        {@render heading(
+          2,
+          $t(webhook ? 'hook.setup' : 'trigger.condition'),
+          valid,
+        )}{#if webhook}<WebhookFields bind:config bind:cooldown bind:adding />{:else}<Conditions
+            bind:draft
+            {sample}
+          />{/if}
       </section>
       <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
         {@render heading(3, $t('schedule.deliver'), !!target)}<Target
@@ -170,11 +232,11 @@
             draft.name = e.currentTarget.value
           }}
         />
-        <small class="text-muted-foreground">{$t('trigger.nameHint')}</small>
+        {#if !webhook}<small class="text-muted-foreground">{$t('trigger.nameHint')}</small>{/if}
         <label for="trigger-note">{$t('trigger.note')}</label><Textarea
           id="trigger-note"
           maxlength={1000}
-          placeholder={$t('trigger.example')}
+          placeholder={webhook ? '' : $t('trigger.example')}
           value={draft.action_config.note ?? ''}
           oninput={(e) => (draft.action_config.note = e.currentTarget.value || null)}
         />
@@ -182,35 +244,47 @@
       </section>
     </div>
     <aside class="grid min-w-0 gap-3 wrap-anywhere @min-[900px]:sticky @min-[900px]:top-24">
-      <div class="grid gap-3 rounded-panel border bg-card p-4">
-        <h2 class="font-semibold">{$t('trigger.live')}</h2>
-        <div class={['rounded-item p-3', matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted']}>
-          {#if sample}<strong>{$t(matched ? 'trigger.yes' : 'trigger.no')}</strong>
-            <p>
-              {selected(c)
-                .map((m) => $t(`trigger.${m}`) + ' ' + Math.round(reading(sample, m, c.disk_path) ?? 0) + '%')
-                .join(' · ')}{matched ? ' · ' + duration(c.sustain_sec, $t) : ''}
-            </p>{:else}—{/if}
+      {#if webhook}
+        <div class="grid gap-2 rounded-panel border bg-card p-4">
+          {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}
+            <strong class="flex items-center gap-2"><Hook />Webhook URL</strong>
+            <p class="text-muted-foreground">{$t('hook.urlHint')}</p>{/if}
         </div>
-        <h3 class="font-medium">{$t('trigger.sample')}</h3>
-        <div class="rounded-item border">
-          <div class="flex items-center gap-1 border-b bg-muted p-2 text-xs">
-            <Lightning />{$t('trigger.title')} → {target || '—'}
+      {:else}
+        <div class="grid gap-3 rounded-panel border bg-card p-4">
+          <h2 class="font-semibold">{$t('trigger.live')}</h2>
+          <div class={['rounded-item p-3', matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted']}>
+            {#if sample}<strong>{$t(matched ? 'trigger.yes' : 'trigger.no')}</strong>
+              <p>
+                {selected(c)
+                  .map(
+                    (m) => $t(`trigger.${m}`) + ' ' + Math.round(reading(sample, m, c.disk_path) ?? 0) + '%',
+                  )
+                  .join(' · ')}{matched ? ' · ' + duration(c.sustain_sec, $t) : ''}
+              </p>{:else}—{/if}
           </div>
-          <div class="space-y-1 p-3">
-            <strong>{name}</strong>
-            <p>{rule(c, $t)}</p>
-            <p>{sample?.hostname} · {duration(c.sustain_sec, $t)}</p>
-            <p class="whitespace-pre-wrap">{draft.action_config.note}</p>
+          <h3 class="font-medium">{$t('trigger.sample')}</h3>
+          <div class="rounded-item border">
+            <div class="flex items-center gap-1 border-b bg-muted p-2 text-xs">
+              <Lightning />{$t('trigger.title')} → {target || '—'}
+            </div>
+            <div class="space-y-1 p-3">
+              <strong>{name}</strong>
+              <p>{rule(c, $t)}</p>
+              <p>{sample?.hostname} · {duration(c.sustain_sec, $t)}</p>
+              <p class="whitespace-pre-wrap">{draft.action_config.note}</p>
+            </div>
           </div>
+          <small class="text-muted-foreground">{$t('trigger.sampleHint')}</small>
         </div>
-        <small class="text-muted-foreground">{$t('trigger.sampleHint')}</small>
-      </div>
+      {/if}
       <div class="rounded-panel border bg-card p-4">
         <strong class="flex items-center gap-2">
           <Send />{$t(row ? 'trigger.saveTest' : 'trigger.createTest')}
         </strong>
-        <p class="mt-2 text-muted-foreground">{$t('trigger.testHint', { target: target || '—' })}</p>
+        <p class="mt-2 text-muted-foreground">
+          {$t(webhook ? 'hook.test' : 'trigger.testHint', { target: target || '—' })}
+        </p>
       </div>
     </aside>
   </div>

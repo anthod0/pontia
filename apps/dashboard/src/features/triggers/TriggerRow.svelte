@@ -16,6 +16,8 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
+  import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
+  import WebhookUrl from './WebhookUrl.svelte'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import Stack from 'phosphor-svelte/lib/StackIcon'
   import Robot from 'phosphor-svelte/lib/RobotIcon'
@@ -32,6 +34,7 @@
   import type { Trigger, Sample, Preview } from '../../api/triggers'
   import { icons } from './icons'
   import {
+    authLabel,
     destination,
     selected,
     sameTarget,
@@ -53,18 +56,20 @@
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const id = $derived(row.trigger_id)
-  const c = $derived(row.source_config)
-  const active = $derived(selected(c))
-  const Icon = $derived(active.length > 1 ? Gauge : icons[active[0]])
+  const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
+  const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
+  const provider = $derived(hook?.preset === 'github' ? 'GitHub Webhook' : 'Webhook')
+  const active = $derived(c ? selected(c) : [])
+  const Icon = $derived(hook ? Hook : active.length > 1 ? Gauge : icons[active[0]])
   const invalid = $derived(broken(row))
   const TargetIcon = $derived(invalid ? Warning : row.delivery_target_kind === 'bot' ? Robot : Stack)
   const target = $derived(targetLabel(row, $t))
   const reason = $derived(
     row.disabled_reason && row.disabled_reason !== 'manual' ? $t(`trigger.${row.disabled_reason}`) : '',
   )
-  const sustain = $derived(duration(c.sustain_sec, $t))
+  const sustain = $derived(c ? duration(c.sustain_sec, $t) : '')
   const cooldown = $derived(row.cooldown_sec ? duration(row.cooldown_sec, $t) : $t('trigger.none'))
-  const poll = $derived(duration(row.poll_interval_sec, $t))
+  const poll = $derived(row.poll_interval_sec ? duration(row.poll_interval_sec, $t) : '')
   const last = $derived(row.last_event)
   let now = $state(Date.now())
   onMount(() => {
@@ -76,13 +81,15 @@
   const left = $derived(Math.ceil((Date.parse(row.cooldown_until ?? '') - now) / 1000))
   const warning = $derived(status === 'alerting' || status === 'pending')
   const label = $derived(
-    status === 'disabled'
-      ? $t('schedule.disabled')
-      : $t(`trigger.${status}`, {
-          elapsed: clock(elapsed),
-          total: clock(c.sustain_sec),
-          time: date(status === 'alerting' ? row.alerted_at : row.cooldown_until, $currentLocale, true),
-        }),
+    row.webhook && status === 'ok'
+      ? $t(`hook.${row.webhook.token_status}`)
+      : status === 'disabled'
+        ? $t('schedule.disabled')
+        : $t(`trigger.${status}`, {
+            elapsed: clock(elapsed),
+            total: clock(c?.sustain_sec ?? 0),
+            time: date(status === 'alerting' ? row.alerted_at : row.cooldown_until, $currentLocale, true),
+          }),
   )
   const targetState = $derived(
     typeof row.target_state === 'object' && row.target_state
@@ -91,16 +98,31 @@
         : botWorkStatusLabel(row.target_state, $t)
       : statusLabel(row.target_state ?? '—', $t),
   )
-  const summary = $derived([
-    [$t('trigger.source'), $t('trigger.load')],
-    [$t('trigger.condition'), rule(c, $t)],
-    [$t('trigger.sustain'), sustain],
-    [$t('trigger.cooldown'), cooldown],
-    [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
-    [$t('trigger.poll'), poll],
-    [$t('trigger.recovery'), $t(c.notify_on_recovery ? 'schedule.enabled' : 'schedule.disabled')],
-    [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
-  ])
+  const summary = $derived(
+    hook && row.webhook
+      ? [
+          [$t('trigger.source'), provider],
+          [$t('hook.auth'), authLabel(hook.auth.mode, $t)],
+          [$t('hook.secret'), hook.auth.mode === 'none' ? '—' : hook.auth.secret_name],
+          [$t('hook.eventLabel'), hook.filters?.events?.join(', ') || $t('hook.all')],
+          [$t('trigger.cooldown'), cooldown],
+          [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
+          [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
+          [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
+        ]
+      : c
+        ? [
+            [$t('trigger.source'), $t('trigger.load')],
+            [$t('trigger.condition'), rule(c, $t)],
+            [$t('trigger.sustain'), sustain],
+            [$t('trigger.cooldown'), cooldown],
+            [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
+            [$t('trigger.poll'), poll],
+            [$t('trigger.recovery'), $t(c.notify_on_recovery ? 'schedule.enabled' : 'schedule.disabled')],
+            [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
+          ]
+        : [],
+  )
   let dialog = $state<'transfer' | 'delete' | 'preview' | 'test' | 'more'>()
   let preview = $state<Preview>()
   let next = $state(destination())
@@ -170,7 +192,7 @@
 
 {#snippet badge()}
   <Badge
-    variant={invalid || warning
+    variant={invalid || warning || (row.webhook && row.webhook.token_status !== 'active')
       ? 'warning'
       : status === 'error'
         ? 'destructive'
@@ -232,11 +254,16 @@
   {#if send}<Send />{:else}<Eye />{/if}
   <span class="grid gap-1 text-left">
     {$t(send ? 'trigger.send' : 'trigger.preview')}<small class="text-muted-foreground">
-      {$t(send ? 'trigger.testHint' : 'trigger.previewHint', { target })}
+      {$t(hook ? (send ? 'hook.test' : 'hook.preview') : send ? 'trigger.testHint' : 'trigger.previewHint', {
+        target,
+      })}
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/snippet}
+{#snippet condition()}{#if hook}{provider} · {hook.filters?.events?.join(', ') || $t('hook.all')} · {authLabel(
+      hook.auth.mode,
+      $t,
+    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
     class="relative flex flex-wrap items-center gap-3 border-b py-3 md:flex-nowrap md:px-2 md:hover:bg-muted/60"
@@ -258,7 +285,7 @@
           {row.name}
         </button>{@render badge()}
       </div>
-      <p class="text-13 text-muted-foreground">{@render condition()}</p>
+      <p class="text-13 wrap-anywhere text-muted-foreground">{@render condition()}</p>
       <div class="flex flex-wrap items-center gap-2">
         {@render destinationBadge()}
         <small class="text-muted-foreground">
@@ -272,15 +299,20 @@
         </small>
       </div>
     </div>
-    <div class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-12 md:w-[132px]">
-      {#each active as metric}<Meter
-          {metric}
-          sample={sample && (!c.disk_percent || sample.disk?.path === c.disk_path) ? sample : row.last_sample}
-          path={c.disk_path}
-          limit={c[metric]}
-          disabled={!row.enabled}
-        />{/each}
-    </div>
+    {#if c}<div
+        class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-12 md:w-[132px]"
+      >
+        {#each active as metric}<Meter
+            {metric}
+            sample={sample && (!c.disk_percent || sample.disk?.path === c.disk_path)
+              ? sample
+              : row.last_sample}
+            path={c.disk_path}
+            limit={c[metric]}
+            disabled={!row.enabled}
+          />{/each}
+      </div>
+    {/if}
     <div class="flex items-center gap-2 max-md:self-start">
       {@render toggle()}{#if !mobile}{@render menu()}<Caret />{/if}
     </div>
@@ -315,7 +347,9 @@
     {@render toggle()}{#if !mobile}{@render menu()}{/if}
   </header>
   <div class="mb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
-    <span class="inline-flex items-center gap-1"><Gauge />{$t('trigger.load')}</span><span>
+    <span class="inline-flex items-center gap-1">
+      {#if hook}<Hook />{:else}<Gauge />{$t('trigger.load')}{/if}
+    </span><span>
       {@render condition()}
     </span><span class="hidden md:inline">→</span>
     {@render destinationBadge()}
@@ -335,7 +369,7 @@
         <Progress
           value={Math.min(
             100,
-            100 * (status === 'pending' ? elapsed / c.sustain_sec : 1 - left / row.cooldown_sec),
+            100 * (status === 'pending' && c ? elapsed / c.sustain_sec : 1 - left / row.cooldown_sec),
           )}
           class={['h-2 min-w-20 flex-1', warning && '[&>div]:bg-warning']}
         />
@@ -343,25 +377,26 @@
       {:else if status === 'error'}<span class="text-destructive">
           {row.last_error} ×{row.consecutive_errors}
         </span>
-      {:else if status === 'alerting' && c.notify_on_recovery}{$t('trigger.recoverHint')}
-      {:else if status === 'ok'}{rule(c, $t)} · {sustain}{/if}
+      {:else if status === 'alerting' && c?.notify_on_recovery}{$t('trigger.recoverHint')}
+      {:else if status === 'ok' && c}{rule(c, $t)} · {sustain}{/if}
     </div>
-    {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
-    <div class="grid gap-5 border-t pt-4 md:grid-flow-col md:auto-cols-fr">
-      {#each active as metric}<Meter
-          large
-          {metric}
-          limit={c[metric]}
-          path={c.disk_path}
-          sample={row.last_sample}
-          disabled={!row.enabled}
-        />{/each}
-    </div>
-    <p class="text-xs text-muted-foreground">
-      {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
-        time: date(row.last_checked_at, $currentLocale),
-      })}
-    </p>
+    {#if row.webhook}<WebhookUrl {id} info={row.webhook} />{:else if c}
+      {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
+      <div class="grid gap-5 border-t pt-4 md:grid-flow-col md:auto-cols-fr">
+        {#each active as metric}<Meter
+            large
+            {metric}
+            limit={c[metric]}
+            path={c.disk_path}
+            sample={row.last_sample}
+            disabled={!row.enabled}
+          />{/each}
+      </div>
+      <p class="text-xs text-muted-foreground">
+        {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
+          time: date(row.last_checked_at, $currentLocale),
+        })}
+      </p>{/if}
   </div>
   <h2 class="mb-3 text-base font-semibold">{$t('schedule.summary')}</h2>
   <dl class="mb-6 grid grid-cols-2 gap-4 rounded-panel border bg-card p-4 md:grid-cols-4">
@@ -437,7 +472,15 @@
               preview.evaluation.matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
             ]}
           >
-            {$t(preview.evaluation.matched ? 'trigger.yes' : 'trigger.no')}
+            {$t(
+              hook
+                ? preview.evaluation.matched
+                  ? 'hook.match'
+                  : 'hook.miss'
+                : preview.evaluation.matched
+                  ? 'trigger.yes'
+                  : 'trigger.no',
+            )}
           </p>
           <pre
             class="max-h-[50vh] overflow-auto rounded-item border bg-surface p-3 text-xs whitespace-pre-wrap wrap-anywhere">{preview.message}</pre>

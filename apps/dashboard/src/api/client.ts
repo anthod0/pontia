@@ -800,7 +800,11 @@ export function createApi(device: DeviceRuntime) {
       throw new ApiError(text || response.statusText, "invalid_json", response.status);
     }
     if (!response.ok || envelope?.error) {
-      if (isAuthenticationFailure(response.status)) device.access.handleApiAuthenticationFailure();
+      if (
+        isAuthenticationFailure(response.status) &&
+        !(path === "/trigger-secrets" && response.status === 403)
+      )
+        device.access.handleApiAuthenticationFailure();
       throw new ApiError(
         envelope?.error?.message ?? response.statusText,
         envelope?.error?.code ?? "request_failed",
@@ -1396,6 +1400,20 @@ export function createApi(device: DeviceRuntime) {
   }
 
   return {
+    triggerSecrets: (signal?: AbortSignal) => request<string[]>("/trigger-secrets", { signal }),
+    createTriggerSecret: (
+      body: { name: string; value: string } | { name: string; generate: true },
+    ) =>
+      request<{ name: string }>("/trigger-secrets", {
+        method: "POST",
+        body,
+        retryNetworkErrors: false,
+      }),
+    replaceWebhookUrl: (id: string, action: "renew" | "rotate") =>
+      request<Trigger>(triggerPath(id) + "/webhook/" + action, {
+        method: "POST",
+        retryNetworkErrors: false,
+      }),
     listTriggers: (signal?: AbortSignal) => request<Trigger[]>("/triggers", { signal }),
     getTrigger: (id: string, signal?: AbortSignal) => request<Trigger>(triggerPath(id), { signal }),
     loadSnapshot: (path: string, signal?: AbortSignal) =>

@@ -32,13 +32,62 @@ export interface Sample {
 export interface Snapshot extends Sample {
   disks: Disk[];
 }
-export interface TriggerInput extends Destination {
+export type WebhookAuth =
+  | { mode: "none" }
+  | { mode: "github_hmac_sha256"; secret_name: string }
+  | { mode: "standard_webhooks"; secret_name: string; tolerance_sec?: number }
+  | { mode: "static_token"; secret_name: string; header?: string }
+  | {
+      mode: "hmac_sha256";
+      secret_name: string;
+      header?: string;
+      prefix?: string;
+      encoding?: "hex" | "base64";
+    };
+export interface WebhookConfig {
+  preset: "github" | "generic";
+  auth: WebhookAuth;
+  filters?: {
+    events?: string[];
+    event_field?: string;
+    repos?: string[];
+    actions?: string[];
+    branches?: string[];
+    conclusions?: string[];
+    labels?: string[];
+    ignore_bots?: boolean;
+    match_mode?: "all" | "any";
+    rules?: { path: string; op: string; value?: unknown }[];
+  };
+  dedup?: { mode?: "header" | "body_hash" | "none"; window_sec?: number };
+  format?: { title_field?: string; summary_fields?: string[] };
+}
+export interface WebhookInfo {
+  hook_url?: string;
+  masked_url?: string;
+  token_status: "active" | "expired" | "expiring_soon" | "edge_changed";
+  token_expires_at: string;
+  last_received_at: string | null;
+  last_auth_error: string | null;
+  last_auth_error_at: string | null;
+}
+interface BaseInput extends Destination {
   name: string;
-  source_config: LoadConfig;
   action_config: { note: string | null };
-  poll_interval_sec: number;
   cooldown_sec: number;
 }
+export interface LoadInput extends BaseInput {
+  source_kind: "system_load";
+  source_config: LoadConfig;
+  poll_interval_sec: number;
+}
+export interface WebhookInput extends BaseInput {
+  source_kind: "webhook";
+  source_config: WebhookConfig;
+  poll_interval_sec?: null;
+}
+export type TriggerInput = LoadInput | WebhookInput;
+
 export interface TriggerEvent extends Destination {
   event_id: string;
   event_kind: "fired" | "recovered" | "suppressed" | "test";
@@ -50,16 +99,19 @@ export interface TriggerEvent extends Destination {
     | "uncertain"
     | "suppressed";
   summary: string;
-  payload: { sample: Sample; breached: string[]; cooldown_until: string | null };
+  payload: { sample?: Sample; text?: string; cooldown_until?: string | null };
   delivery_error: string | null;
   occurrence_count: number;
   occurred_at: string;
 }
-export interface Trigger extends TriggerInput {
+export type Trigger = (
+  | (LoadInput & { webhook?: null })
+  | (WebhookInput & { webhook: WebhookInfo })
+) & {
   trigger_id: string;
   enabled: boolean;
   disabled_reason: "manual" | "bot_deleted" | "topic_archived" | "target_unavailable" | null;
-  phase: "ok" | "pending" | "alerting";
+  phase: null | "ok" | "pending" | "alerting";
   breach_since: string | null;
   alerted_at: string | null;
   cooldown_until: string | null;
@@ -73,9 +125,9 @@ export interface Trigger extends TriggerInput {
   topic_title: string | null;
   topic_status: string | null;
   last_event: TriggerEvent | null;
-}
+};
 export interface Preview {
   message: string;
-  evaluation: { sample: Sample; matched: boolean };
+  evaluation: { sample?: Sample; text?: string; matched: boolean };
   invalid_reason: string | null;
 }

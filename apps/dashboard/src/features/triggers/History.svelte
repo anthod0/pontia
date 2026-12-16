@@ -18,19 +18,26 @@
       initialPageParam: null as string | null,
       queryFn: ({ pageParam, signal }) => device.api.triggerEvents(row.trigger_id, pageParam, signal),
       getNextPageParam: (p) => p.meta.next_before,
-      refetchInterval: row.poll_interval_sec * 1000,
+      refetchInterval: (row.poll_interval_sec ?? 15) * 1000,
     }),
     () => device.queryClient,
   )
-  const columns = ['time', 'event', 'reading', 'result', 'details'] as const
+  const columns = $derived(
+    row.webhook
+      ? (['time', 'event', 'result', 'details'] as const)
+      : (['time', 'event', 'reading', 'result', 'details'] as const),
+  )
+  const layout = $derived(
+    row.webhook ? 'md:grid-cols-[1.2fr_.8fr_1fr_2fr_2rem]' : 'md:grid-cols-[1.2fr_.8fr_1.6fr_1fr_2fr_2rem]',
+  )
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2">
   <h2 class="text-base font-semibold">{$t('trigger.history')}</h2>
-  <small class="text-muted-foreground">{$t('trigger.historyNote')}</small>
+  {#if !row.webhook}<small class="text-muted-foreground">{$t('trigger.historyNote')}</small>{/if}
 </div>
 <div class="mt-3 divide-y text-13">
-  <div class="hidden py-2 text-muted-foreground md:grid md:grid-cols-[1.2fr_.8fr_1.6fr_1fr_2fr_2rem]">
+  <div class={['hidden py-2 text-muted-foreground md:grid', layout]}>
     {#each columns as k}<span>{$t(`trigger.${k}`)}</span>{/each}
   </div>
   {#each events.data?.pages.flatMap((p) => p.data) ?? [] as event (event.event_id)}
@@ -39,7 +46,8 @@
     {@const kind = event.event_kind}
     <div
       class={[
-        'grid grid-cols-[1fr_auto_auto] items-center gap-y-1 py-3 md:grid-cols-[1.2fr_.8fr_1.6fr_1fr_2fr_2rem]',
+        'grid grid-cols-[1fr_auto_auto] items-center gap-y-1 py-3',
+        layout,
         (highlight === event.event_id || (kind === 'test' && event === events.data?.pages[0].data[0])) &&
           'bg-selected',
       ]}
@@ -51,12 +59,20 @@
       >
         {$t(`trigger.event.${kind}`)}
       </Badge>
-      <span class="max-md:col-span-2 max-md:row-start-2">
-        {metrics
-          .filter((m) => m !== 'disk_percent' || sample.disk)
-          .map((m) => $t(`trigger.${m}`) + ' ' + Math.round(reading(sample, m, sample.disk?.path ?? '/')!) + '%')
-          .join(' · ')}
-      </span>
+      {#if !row.webhook}<span class="max-md:col-span-2 max-md:row-start-2">
+          {sample
+            ? metrics
+                .filter((m) => m !== 'disk_percent' || sample.disk)
+                .map(
+                  (m) =>
+                    $t(`trigger.${m}`) +
+                    ' ' +
+                    Math.round(reading(sample, m, sample.disk?.path ?? '/')!) +
+                    '%',
+                )
+                .join(' · ')
+            : '—'}
+        </span>{/if}
       <span
         class={[
           'max-md:col-span-2',
@@ -72,7 +88,7 @@
         ● {$t(`trigger.delivery.${status}`)}{event.occurrence_count > 1 ? ' ×' + event.occurrence_count : ''}
       </span>
       <span class="wrap-anywhere text-muted-foreground max-md:col-span-3">
-        {kind === 'suppressed'
+        {kind === 'suppressed' && event.payload.cooldown_until
           ? $t('trigger.cooling', { time: date(event.payload.cooldown_until, $currentLocale, true) })
           : event.summary}
       </span>

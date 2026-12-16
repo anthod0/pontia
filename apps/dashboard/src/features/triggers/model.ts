@@ -1,4 +1,14 @@
-import type { Destination, LoadConfig, Sample, Trigger, TriggerInput } from "../../api/triggers";
+import { ApiError } from "../../api/errors";
+import type {
+  Destination,
+  LoadInput,
+  WebhookInput,
+  WebhookConfig,
+  LoadConfig,
+  Sample,
+  Trigger,
+  TriggerInput,
+} from "../../api/triggers";
 import type { Translator } from "$lib/i18n";
 export const metrics = ["cpu_percent", "memory_percent", "disk_percent"] as const;
 export type Metric = (typeof metrics)[number];
@@ -7,7 +17,7 @@ export const presets = [
   { name: "memory", metric: "memory_percent", threshold: 85, sustain: 180, cooldown: 3600 },
   { name: "disk", metric: "disk_percent", threshold: 90, sustain: 600, cooldown: 21600 },
 ] as const;
-export function initialInput(row?: Trigger, preset?: string): TriggerInput {
+export function initialInput(row?: Trigger, preset?: string): LoadInput {
   const starter = presets.find((p) => p.name === preset);
   const source: LoadConfig = {
     cpu_percent: null,
@@ -21,11 +31,26 @@ export function initialInput(row?: Trigger, preset?: string): TriggerInput {
   source[starter?.metric ?? "cpu_percent"] = starter?.threshold ?? 90;
   return {
     name: row?.name ?? "",
-    source_config: row ? { ...row.source_config } : source,
+    source_kind: "system_load",
+    source_config: row?.source_kind === "system_load" ? { ...row.source_config } : source,
     action_config: { note: row?.action_config.note ?? null },
     poll_interval_sec: row?.poll_interval_sec ?? 15,
     cooldown_sec: row?.cooldown_sec ?? starter?.cooldown ?? 300,
     ...destination(row?.delivery_target_kind === "bot" ? row : undefined),
+  };
+}
+export function webhookInput(
+  draft: LoadInput,
+  config: WebhookConfig,
+  cooldown: number,
+): WebhookInput {
+  return {
+    ...destination(draft),
+    name: draft.name,
+    action_config: draft.action_config,
+    source_kind: "webhook",
+    source_config: config,
+    cooldown_sec: cooldown,
   };
 }
 export function destination(row?: Destination): Destination {
@@ -101,7 +126,7 @@ export function chatPath(d: Destination) {
 export function stateOf(r: Trigger, now: number) {
   if (!r.enabled) return broken(r) ? "broken" : "disabled";
   if (r.last_error) return "error";
-  if (r.phase !== "ok") return r.phase;
+  if (r.phase && r.phase !== "ok") return r.phase;
   return r.cooldown_until && Date.parse(r.cooldown_until) > now ? "cooling" : "ok";
 }
 export function clock(seconds: number) {
@@ -119,4 +144,23 @@ export function date(value: string | null, locale: string, timeOnly = false) {
 }
 export function capacity(used: number, total: number) {
   return [used, total].map((v) => (v / 2 ** 30).toFixed(1)).join(" / ") + " GiB";
+}
+export function authLabel(mode: WebhookConfig["auth"]["mode"], t: Translator) {
+  return {
+    none: t("trigger.none"),
+    static_token: t("hook.static"),
+    standard_webhooks: "Standard Webhooks",
+    github_hmac_sha256: "GitHub HMAC-SHA256",
+    hmac_sha256: "HMAC-SHA256",
+  }[mode];
+}
+
+export function triggerError(error: unknown, t: Translator) {
+  if (error instanceof ApiError) {
+    if (error.code === "remote_access_required") return t("hook.remote");
+    if (error.code === "secret_exists") return t("hook.exists");
+    if (error.message === "secret unavailable") return t("hook.missing");
+    if (error.message === "invalid standard webhook key") return t("hook.standard");
+  }
+  return String(error);
 }
