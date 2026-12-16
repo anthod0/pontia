@@ -802,7 +802,7 @@ async function openTodos() {
   return within(item);
 }
 
-test("expands a todo from its summary and collapses it between the body and actions", async () => {
+test("expands a todo from its summary and collapses it from the same header", async () => {
   serve([todo]);
   const item = await openTodos();
   const summary = item.getByRole("button", { name: /Renew/, expanded: false });
@@ -811,15 +811,14 @@ test("expands a todo from its summary and collapses it between the body and acti
   const collapse = item.getByRole("button", { name: "Show less", expanded: true });
   const row = collapse.closest("article")!;
   const scroll = vi.spyOn(row, "scrollIntoView");
-  expect(collapse).toHaveTextContent("Show less");
+  expect(collapse).toBe(summary);
+  expect(collapse).toHaveClass("cursor-pointer");
+  expect(collapse).toHaveAttribute("title", "Show less");
   expect(
-    item.getByText("certificate").compareDocumentPosition(collapse) &
+    collapse.compareDocumentPosition(item.getByText("certificate")) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(
-    collapse.compareDocumentPosition(item.getByRole("button", { name: "Mark done" })) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(item.getByRole("button", { name: "Mark done" })).toBeVisible();
   await fireEvent.click(collapse);
   expect(summary).toHaveFocus();
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });

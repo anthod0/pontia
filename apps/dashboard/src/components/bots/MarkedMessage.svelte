@@ -106,13 +106,15 @@
   onclick={event => { if (!expanded && event.target instanceof Element && !event.target.closest('button,a,[data-reply-form]')) void toggle() }}>
   <div class="flex items-start">
     <button bind:this={header} type="button" aria-expanded={expanded} aria-controls={id} onclick={toggle}
-      class="block w-full min-w-0 text-left select-text">
+      aria-label={expanded ? $t('bots.showLess') : undefined} title={expanded ? $t('bots.showLess') : undefined}
+      class="block w-full min-w-0 cursor-pointer rounded-item text-left select-text transition-colors aria-expanded:hover:bg-foreground/10">
       <span class="flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted-foreground touch-target:text-13">
         {#if !user}<BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4"/>{/if}
         <span class="font-medium text-foreground">{author}</span> · <MessageTime value={item.created_at} class="px-0"/>
         {#if done}<span class="truncate">· {done.by === 'user' ? $t('bots.resolvedByYou') : $t('bots.closedByBot',{name:bot.name})} <time datetime={done.at}>{new Date(done.at).toLocaleTimeString($currentLocale,{hour:'2-digit',minute:'2-digit'})}</time></span>{/if}
         {#if mark === 'bookmark' && item.todo?.state === 'open'}<span class="inline-flex items-center gap-1 text-primary"><CircleIcon size={12}/>{$t('bots.todos')}</span>
         {:else if mark !== 'bookmark' && item.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" aria-label={$t('bots.bookmarks')}/>{/if}
+        {#if expanded}<CaretUpIcon class="ml-auto size-4 shrink-0 text-foreground" aria-hidden="true"/>{/if}
       </span>
       {#if !expanded}<span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">{todoSummary(item)}</span>{/if}
     </button>
@@ -156,11 +158,6 @@
       </div>
     {/if}
   </div>
-  {#if expanded}
-    <Button variant="ghost" size="xs" class={[actionClass, expandedButtonClass, 'mt-1 ml-auto flex']} aria-controls={id} aria-expanded={true} onclick={toggle}>
-      {$t('bots.showLess')}<CaretUpIcon class={iconClass}/>
-    </Button>
-  {/if}
   <div class="@container/actions mt-1.5 -mr-0.5 -ml-1.5 touch-target:mt-0.5 touch-target:-mb-1.5 touch-target:-ml-2">
     <div class="flex items-center gap-0.5">
       <Button variant="ghost" size="xs" class={primaryActionClass} aria-label={locate} title={locate} onclick={onjump}>
