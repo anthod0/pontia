@@ -1,5 +1,6 @@
 use clap::{Args, Subcommand};
 use pontia_agent_control::agent_clients::AgentClientDetails;
+use pontia_agent_control::client_contract::DetectionStatus;
 use pontia_config::AppConfig;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -166,8 +167,20 @@ impl ClientApi {
 pub async fn run(command: ClientCommand, config: &AppConfig) -> Result<String, String> {
     let api = ClientApi::new(config)?;
     let result = match command.command {
-        ClientCommandKind::List { json: false } => return Ok(table(&api.list().await?)),
-        ClientCommandKind::List { json: true } => json!({"agent_clients": api.list().await?}),
+        ClientCommandKind::List { json } => {
+            let entries = api.list().await?;
+            if !json {
+                return Ok(table(&entries));
+            }
+            let entries: Vec<_> = entries
+                .iter()
+                .map(|entry| ListedClient {
+                    installed: installed(entry),
+                    entry,
+                })
+                .collect();
+            json!({"agent_clients": entries})
+        }
         ClientCommandKind::Install(options) => {
             install::run(
                 options,
@@ -183,18 +196,31 @@ pub async fn run(command: ClientCommand, config: &AppConfig) -> Result<String, S
     serde_json::to_string_pretty(&result).map_err(|error| error.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct ListedClient<'a> {
+    #[serde(flatten)]
+    entry: &'a AgentClientDetails,
+    installed: bool,
+}
+
+fn installed(entry: &AgentClientDetails) -> bool {
+    entry.detection.status == DetectionStatus::Detected
+}
+
 fn table(entries: &[AgentClientDetails]) -> String {
-    let mut rows = vec![["CLIENT", "NAME", "TYPE", "STATUS", "VERSION"].map(String::from)];
+    let mut rows =
+        vec![["CLIENT", "NAME", "TYPE", "STATUS", "INSTALLED", "VERSION"].map(String::from)];
     rows.extend(entries.iter().map(|entry| {
         [
             entry.short_id.clone(),
             entry.name.clone(),
             entry.client_type.clone(),
             if entry.enabled { "enabled" } else { "disabled" }.into(),
+            if installed(entry) { "yes" } else { "no" }.into(),
             entry.version.clone().unwrap_or_else(|| "-".into()),
         ]
     }));
-    let widths: Vec<usize> = (0..5)
+    let widths: Vec<usize> = (0..rows[0].len())
         .map(|column| {
             rows.iter()
                 .map(|row| row[column].chars().count())

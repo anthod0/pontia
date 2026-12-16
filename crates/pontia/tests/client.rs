@@ -124,19 +124,27 @@ fn list_prints_a_table_by_default_and_full_entries_with_json() {
     disabled["quota_supported"] = json!(true);
     disabled["setup"] = json!({"status":"not_required"});
     disabled["enabled"] = json!(false);
-    let entries = vec![entry("pi", "default", "opaque-pi", "pi"), disabled];
+    let mut pi = entry("pi", "default", "opaque-pi", "pi");
+    pi["detection"]["status"] = json!("not_detected");
+    let mut kiro = entry("acp", "kiro", "opaque-kiro", "kiro");
+    kiro["detection"] = json!({"status":"unknown","detail":"Cannot inspect executable"});
+    let mut entries = vec![pi, disabled, kiro];
 
     let output = run(&["list"], entries.clone(), None);
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "CLIENT  NAME                   TYPE  STATUS    VERSION\n\
-         pi      Editable display name  pi    enabled   -\n\
-         grok    Grok Build             acp   disabled  -\n"
+        "CLIENT  NAME                   TYPE  STATUS    INSTALLED  VERSION\n\
+         pi      Editable display name  pi    enabled   no         -\n\
+         grok    Grok Build             acp   disabled  yes        -\n\
+         kiro    Editable display name  acp   enabled   no         -\n"
     );
 
     let output = run(&["list", "--json"], entries.clone(), None);
     assert!(output.status.success());
+    entries[0]["installed"] = json!(false);
+    entries[1]["installed"] = json!(true);
+    entries[2]["installed"] = json!(false);
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
         json!({"agent_clients": entries})
