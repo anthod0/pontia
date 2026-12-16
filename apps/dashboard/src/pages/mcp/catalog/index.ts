@@ -1,7 +1,7 @@
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
-export const categories = ["development", "productivity", "business", "design"] as const;
+export const categories = ["development", "productivity", "business", "design", "cloud"] as const;
 
 export type SetupStrategy =
   | { kind: "oauth_auto" }
@@ -171,6 +171,22 @@ const presets = [
       keyUrl: "https://www.canva.com/developers/apps",
       instructions: "canva",
     },
+  },
+  {
+    name: "aliyun",
+    category: "cloud",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Alibaba Cloud OpenAPI",
+    url: "https://api.aliyun.com/mcp",
+  },
+  {
+    name: "edgeone",
+    category: "cloud",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Tencent Cloud EdgeOne Makers (CN)",
+    url: "https://makers-mcp.edgeone.link",
   },
 ] as const satisfies readonly Preset[];
 

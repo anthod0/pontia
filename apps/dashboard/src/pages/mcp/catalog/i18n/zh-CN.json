@@ -23,7 +23,9 @@
     "runway": "生成和编辑视频与图像",
     "spline": "创建交互式 3D 场景",
     "vimeo": "浏览和管理视频库",
-    "canva": "制作演示文稿和社交媒体配图"
+    "canva": "制作演示文稿和社交媒体配图",
+    "aliyun": "查询并调用阿里云 API",
+    "edgeone": "将网站部署到中国站工作空间"
   },
   "guided": {
     "title": "连接 {name}",
@@ -42,6 +44,13 @@
     "runway": "AI 影视制作",
     "spline": "动画 建模",
     "vimeo": "托管 分享",
-    "canva": "模板 海报 幻灯片"
+    "canva": "模板 海报 幻灯片",
+    "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI 云资源",
+    "edgeone": "tencent 腾讯云 EdgeOne Makers 网站 部署 中国站"
+  },
+  "cloud": "云服务",
+  "titles": {
+    "aliyun": "阿里云 OpenAPI",
+    "edgeone": "腾讯云 EdgeOne Makers（中国站）"
   }
 }

@@ -30,12 +30,17 @@
   const filters = ['all', ...categories] as const
   let category = $state('all')
   let search = $state('')
-  function filteredCards(copy: Awaited<ReturnType<typeof loadCatalog>>) {
+  type Catalog = Awaited<ReturnType<typeof loadCatalog>>
+  function cardTitle(card: Card, copy: Catalog) {
+    const titles: Partial<Record<Card["name"], string>> = copy.titles
+    return titles[card.name] ?? card.title
+  }
+  function filteredCards(copy: Catalog) {
     const keywords: Partial<Record<Card["name"], string>> = copy.keywords
     const query = search.trim().toLowerCase()
     return cards.filter(card => {
       if (category !== 'all' && category !== card.category) return false
-      return !query || [card.title, copy[card.category], copy.descriptions[card.name], keywords[card.name] ?? '']
+      return !query || [cardTitle(card, copy), copy[card.category], copy.descriptions[card.name], keywords[card.name] ?? '']
         .some(value => value.toLowerCase().includes(query))
     })
   }
@@ -68,7 +73,7 @@
             <img src={icon} alt="" loading="lazy" class={['size-8 object-contain', preset.icon === 'badge' && 'rounded-action dark:bg-white dark:p-0.5']} />
           {/if}
           <div class="grid flex-1 gap-1">
-            <span class="text-sm font-medium">{preset.title}</span>
+            <span class="text-sm font-medium">{cardTitle(preset, copy)}</span>
             {#if connected}
               <Badge variant="secondary">{$t('mcp.presetConnected')}</Badge>
             {:else}

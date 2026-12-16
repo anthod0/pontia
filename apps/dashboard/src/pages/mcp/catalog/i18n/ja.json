@@ -23,7 +23,9 @@
     "runway": "動画や画像を生成・編集",
     "spline": "インタラクティブな3Dシーンを作成",
     "vimeo": "動画ライブラリを閲覧・管理",
-    "canva": "プレゼン資料やSNS用の画像を作成"
+    "canva": "プレゼン資料やSNS用の画像を作成",
+    "aliyun": "Alibaba Cloud の API を検索して実行",
+    "edgeone": "中国版のワークスペースにサイトをデプロイ"
   },
   "guided": {
     "title": "{name} に接続",
@@ -42,6 +44,13 @@
     "runway": "AI 映像制作",
     "spline": "アニメーション モデリング",
     "vimeo": "ホスティング 共有",
-    "canva": "テンプレート ポスター スライド"
+    "canva": "テンプレート ポスター スライド",
+    "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI アリババクラウド",
+    "edgeone": "tencent 腾讯云 EdgeOne Makers テンセントクラウド 中国版 デプロイ"
+  },
+  "cloud": "クラウドサービス",
+  "titles": {
+    "aliyun": "Alibaba Cloud OpenAPI",
+    "edgeone": "Tencent Cloud EdgeOne Makers（中国版）"
   }
 }

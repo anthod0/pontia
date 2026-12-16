@@ -23,7 +23,9 @@
     "runway": "Generate and edit videos and images",
     "spline": "Build interactive 3D scenes",
     "vimeo": "Browse and manage your video library",
-    "canva": "Create presentations and social graphics"
+    "canva": "Create presentations and social graphics",
+    "aliyun": "Find and call Alibaba Cloud APIs",
+    "edgeone": "Deploy sites to a China workspace"
   },
   "guided": {
     "title": "Connect {name}",
@@ -42,6 +44,13 @@
     "runway": "AI filmmaking",
     "spline": "animation modeling",
     "vimeo": "hosting sharing",
-    "canva": "templates posters slides"
+    "canva": "templates posters slides",
+    "aliyun": "aliyun 阿里云 Alibaba Cloud OpenAPI cloud resources",
+    "edgeone": "tencent 腾讯云 EdgeOne Makers hosting deploy China"
+  },
+  "cloud": "Cloud Services",
+  "titles": {
+    "aliyun": "Alibaba Cloud OpenAPI",
+    "edgeone": "Tencent Cloud EdgeOne Makers (CN)"
   }
 }
