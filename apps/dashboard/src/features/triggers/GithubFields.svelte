@@ -79,8 +79,11 @@
   onMount(() => {
     if (returned?.callback) void complete(returned.callback)
     else if (returned?.app) {
-      config.app_id = returned.app
-      void apps.refetch()
+      const id = returned.app
+      config.app_id = id
+      void apps.refetch().then(({ isSuccess }) => {
+        if (isSuccess && app?.app_record_id === id && !app.installed_repos.length) void live.refetch()
+      })
     }
   })
   async function complete(callback: { code: string; state: string }) {

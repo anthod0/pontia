@@ -622,8 +622,34 @@ test("searches GitHub events and actions and drops actions when their event is r
   expect(actions).toHaveAttribute("placeholder", "Any");
 });
 
+test("fetches repositories once on installation return before the webhook arrives", async () => {
+  const { apps, refresh } = githubMocks();
+  const pending = { ...app, installation_count: 0, installed_repos: [] };
+  apps.mockResolvedValue([{ ...app, app_record_id: "ghapp_2", name: "other" }, pending]);
+  history.replaceState(null, "", "?github_installed=1&app=ghapp_1&setup_action=install");
+  render(TriggersPage, { props: { creating: true } });
+  await screen.findByRole("combobox", { name: "Repositories (optional)" });
+  await githubOption("Repositories (optional)", "acme/api");
+  expectGithubStep(3);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(refresh).toHaveBeenCalledWith(app.app_record_id, expect.any(AbortSignal));
+});
+
+test("leaves a failed installation refresh available for manual retry", async () => {
+  const { apps, refresh } = githubMocks();
+  apps.mockResolvedValue([{ ...app, installed_repos: [] }]);
+  refresh.mockRejectedValueOnce(new Error("offline"));
+  history.replaceState(null, "", "?github_installed=1&app=ghapp_1&setup_action=install");
+  render(TriggersPage, { props: { creating: true } });
+  await screen.findByText(/Could not refresh GitHub/);
+  expect(refresh).toHaveBeenCalledOnce();
+  await fireEvent.click(screen.getByText("Refresh"));
+  await screen.findByRole("combobox", { name: "Repositories (optional)" });
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
 test("restores the installed app, limits filters by event and saves only selected repos", async () => {
-  githubMocks();
+  const { refresh } = githubMocks();
   const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
   history.replaceState(
     null,
@@ -633,6 +659,7 @@ test("restores the installed app, limits filters by event and saves only selecte
   render(TriggersPage, { props: { creating: true } });
   await screen.findByText(app.name, { selector: "strong" });
   expectGithubStep(3);
+  expect(refresh).not.toHaveBeenCalled();
   expect(location.search).toBe("");
   await fireEvent.click(screen.getByText("CI failure"));
   expect(screen.getByLabelText("Run conclusions")).toHaveTextContent("failure, timed_out");
