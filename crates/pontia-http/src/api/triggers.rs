@@ -504,7 +504,7 @@ impl Api {
                 "token_expires_at":route.token_expires_at, "token_status":self.service.token_status(&route)?,
                 "last_received_at":route.last_received_at, "last_ping_at":route.last_ping_at,
                 "last_auth_error":route.last_auth_error, "last_auth_error_at":route.last_auth_error_at,
-                "ignored_count":route.ignored_count, "auth_failure_count":route.auth_failure_count,
+                "auth_failure_count":route.auth_failure_count,
             });
             if summary {
                 info["masked_url"] = json!(format!("{base}/***"));

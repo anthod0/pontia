@@ -1,5 +1,4 @@
 use super::*;
-use filters::{field, valid_path};
 use std::fmt::Write;
 
 #[derive(Default, Deserialize)]
@@ -15,6 +14,18 @@ impl Format {
             .chain(&self.summary_fields)
             .all(|p| valid_path(p))
     }
+}
+fn valid_path(path: &str) -> bool {
+    path.split('.').count() <= 8
+        && path.split('.').all(|key| {
+            !key.is_empty()
+                && key
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        })
+}
+fn field<'a>(json: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').try_fold(json, |v, k| v.get(k))
 }
 fn bounded(mut text: String) -> String {
     text.truncate(text.floor_char_boundary(8192));

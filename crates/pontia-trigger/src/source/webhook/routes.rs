@@ -19,7 +19,6 @@ pub struct WebhookRoute {
     pub last_ping_at: Option<String>,
     pub last_auth_error: Option<String>,
     pub last_auth_error_at: Option<String>,
-    pub ignored_count: i64,
     pub auth_failure_count: i64,
 }
 impl WebhookRoute {

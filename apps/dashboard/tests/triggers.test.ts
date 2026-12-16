@@ -261,7 +261,6 @@ const webhook: Trigger = {
   source_config: {
     preset: "github",
     auth: { mode: "github_hmac_sha256", secret_name: "gh" },
-    filters: { events: ["release"], repos: ["team/app"] },
   },
   webhook: {
     hook_url: "https://example.org/hooks/token",
@@ -295,7 +294,7 @@ test("searches supported sources by group, description, keyword and name", async
   expect(screen.getByRole("button", { name: /Device load.*Change source/ })).toBeTruthy();
 });
 
-test("switches sources inline and creates an unfiltered webhook with a separate secret", async () => {
+test("switches sources inline and creates a webhook with a separate secret", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
@@ -316,7 +315,6 @@ test("switches sources inline and creates an unfiltered webhook with a separate 
   });
   await fireEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(add).toHaveBeenCalledWith({ name: "deploy", value: "test-value" });
-  expect(screen.queryByPlaceholderText("deploy.failed, deploy.started")).toBeNull();
   expect(screen.queryByRole("spinbutton")).toBeNull();
   await openPicker();
   await fireEvent.click(screen.getByRole("option", { name: "writer" }));
@@ -335,7 +333,7 @@ test("switches sources inline and creates an unfiltered webhook with a separate 
     delivery_topic_id: null,
   });
 });
-test("preserves the GitHub preset and filters when changing the secret", async () => {
+test("preserves the GitHub preset when changing the secret", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
@@ -343,7 +341,6 @@ test("preserves the GitHub preset and filters when changing the secret", async (
   render(TriggerForm, { props: { row: webhook } });
   expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
   expect(screen.queryByText("Preset")).toBeNull();
-  expect(screen.queryByPlaceholderText("push, pull_request")).toBeNull();
   await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
   await fireEvent.pointerUp(await screen.findByRole("option", { name: "rotated" }), {
     pointerType: "mouse",

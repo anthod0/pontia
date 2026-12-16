@@ -1,5 +1,4 @@
 mod auth;
-mod filters;
 mod ingress;
 mod render;
 mod routes;
@@ -21,8 +20,6 @@ struct Config {
     auth: Auth,
     #[serde(default)]
     dedup: Dedup,
-    #[serde(default)]
-    filters: filters::Filters,
     #[serde(default)]
     format: render::Format,
 }
@@ -53,6 +50,14 @@ fn header<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
 impl Config {
     fn github(&self) -> bool {
         matches!(self.preset, Preset::Github)
+    }
+    fn event<'a>(&self, h: &'a HeaderMap) -> &'a str {
+        if self.github() {
+            header(h, "x-github-event")
+        } else {
+            header(h, "x-webhook-event").or_else(|| header(h, "x-gitlab-event"))
+        }
+        .unwrap_or("")
     }
     fn delivery<'a>(&self, h: &'a HeaderMap) -> Option<(&'static str, &'a str)> {
         if matches!(self.auth, Auth::StandardWebhooks { .. }) {
@@ -102,10 +107,10 @@ impl Config {
             }
         }
         let body = &sample["body"];
-        let event = self.filters.event(self.github(), &h, body);
+        let event = self.event(&h);
         let raw_body = self.render(&h, &[], body, event);
         Ok(DryRunResult {
-            evaluation: json!({"matched":self.filters.matches(self.github(),event,body),"text":raw_body}),
+            evaluation: json!({"text":raw_body}),
             raw_body,
         })
     }
@@ -130,10 +135,7 @@ impl SourceProvider for Webhook {
         Box::pin(async move {
             let invalid = || Error::Domain("invalid webhook configuration".into());
             let cfg: Config = serde_json::from_value(raw.clone()).map_err(|_| invalid())?;
-            if !cfg.filters.valid()
-                || !cfg.format.valid()
-                || !(10..=86400).contains(&cfg.dedup.window_sec.unwrap_or(60))
-            {
+            if !cfg.format.valid() || !(10..=86400).contains(&cfg.dedup.window_sec.unwrap_or(60)) {
                 return Err(invalid());
             }
             cfg.auth.validate(ctx.secrets)?;

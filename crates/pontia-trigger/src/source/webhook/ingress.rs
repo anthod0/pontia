@@ -96,25 +96,22 @@ impl TriggerService {
         {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         }
-        let ping = cfg.github() && header(h, "x-github-event") == Some("ping");
+        let event = cfg.event(h);
+        let ping = cfg.github() && event == "ping";
         let json = if ping {
             Value::Null
         } else {
             serde_json::from_slice(&body).unwrap_or(Value::Null)
         };
-        let event = cfg.filters.event(cfg.github(), h, &json);
-        let ignored = !ping && !cfg.filters.matches(cfg.github(), event, &json);
         let key = cfg.key(h, &body, now.as_second());
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if sqlx::query(
             "UPDATE webhook_hooks SET last_received_at=?1,
-             last_ping_at=CASE WHEN ?2 THEN ?1 ELSE last_ping_at END,
-             ignored_count=ignored_count+?3 WHERE hook_id=?4 AND EXISTS(
-             SELECT 1 FROM triggers WHERE trigger_id=?5 AND enabled AND target_version=?6)",
+             last_ping_at=CASE WHEN ?2 THEN ?1 ELSE last_ping_at END WHERE hook_id=?3 AND EXISTS(
+             SELECT 1 FROM triggers WHERE trigger_id=?4 AND enabled AND target_version=?5)",
         )
         .bind(&at)
         .bind(ping)
-        .bind(ignored)
         .bind(hook)
         .bind(&id)
         .bind(row.target_version)
@@ -125,9 +122,9 @@ impl TriggerService {
         {
             return Ok(StatusCode::NOT_FOUND.into_response());
         }
-        if ping || ignored {
+        if ping {
             tx.commit().await?;
-            return Ok(ack(if ping { "pong" } else { "ignored" }));
+            return Ok(ack("pong"));
         }
         // Suppression aggregates many delivery keys into a single event.
         let fingerprint = key.as_ref().map(|k| hex::encode(Sha256::digest(k)));

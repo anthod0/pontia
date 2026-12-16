@@ -108,23 +108,12 @@ struct WebhookFields {
     /// Generate a named secret on this device (local administrator only)
     #[arg(long)]
     generate_secret: Option<String>,
-    #[arg(long)]
-    event: Vec<String>,
-    #[arg(long)]
-    branch: Vec<String>,
-    #[arg(long)]
-    conclusion: Vec<String>,
-    #[arg(long, value_name = "PATH=VALUE")]
-    rule: Vec<String>,
 }
 
 impl WebhookFields {
     fn config(&self) -> Result<Value, String> {
         let preset = self.preset.as_deref().unwrap_or("generic");
         let github = preset == "github";
-        if !github && (!self.branch.is_empty() || !self.conclusion.is_empty()) {
-            return Err("--branch and --conclusion require --preset github".into());
-        }
         let mode = self.auth_mode.as_deref().unwrap_or(if github {
             "github-hmac-sha256"
         } else {
@@ -137,24 +126,7 @@ impl WebhookFields {
             (_, Some(name)) => auth["secret_name"] = json!(name),
             (_, None) => return Err("Specify --secret or --generate-secret".into()),
         }
-        let mut rules = vec![];
-        for rule in &self.rule {
-            let (path, value) = rule
-                .split_once('=')
-                .filter(|(path, _)| !path.is_empty())
-                .ok_or("Expected --rule PATH=VALUE")?;
-            rules.push(json!({"path":path,"op":"eq","value":value}));
-        }
-        Ok(json!({
-            "preset": preset,
-            "auth": auth,
-            "filters": {
-                "events": self.event,
-                "branches": self.branch,
-                "conclusions": self.conclusion,
-                "rules": rules,
-            }
-        }))
+        Ok(json!({"preset": preset, "auth": auth}))
     }
 }
 

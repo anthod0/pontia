@@ -104,7 +104,6 @@
           [$t('trigger.source'), provider],
           [$t('hook.auth'), authLabel(hook.auth.mode, $t)],
           [$t('hook.secret'), hook.auth.mode === 'none' ? '—' : hook.auth.secret_name],
-          [$t('hook.eventLabel'), hook.filters?.events?.join(', ') || $t('hook.all')],
           [$t('trigger.cooldown'), cooldown],
           [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
           [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
@@ -260,10 +259,7 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if hook}{provider} · {hook.filters?.events?.join(', ') || $t('hook.all')} · {authLabel(
-      hook.auth.mode,
-      $t,
-    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet condition()}{#if hook}{provider} · {authLabel(hook.auth.mode, $t)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
     class="relative flex flex-wrap items-center gap-3 border-b py-3 md:flex-nowrap md:px-2 md:hover:bg-muted/60"
@@ -466,22 +462,16 @@
             <Trash />{$t('trigger.delete')}
           </Button>
         {:else if dialog === 'preview' && preview}
-          <p
-            class={[
-              'rounded-item p-3',
-              preview.evaluation.matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
-            ]}
-          >
-            {$t(
-              hook
-                ? preview.evaluation.matched
-                  ? 'hook.match'
-                  : 'hook.miss'
-                : preview.evaluation.matched
-                  ? 'trigger.yes'
-                  : 'trigger.no',
-            )}
-          </p>
+          {#if !hook}
+            <p
+              class={[
+                'rounded-item p-3',
+                preview.evaluation.matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
+              ]}
+            >
+              {$t(preview.evaluation.matched ? 'trigger.yes' : 'trigger.no')}
+            </p>
+          {/if}
           <pre
             class="max-h-[50vh] overflow-auto rounded-item border bg-surface p-3 text-xs whitespace-pre-wrap wrap-anywhere">{preview.message}</pre>
           <Dialog.Footer>

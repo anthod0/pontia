@@ -156,10 +156,6 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             "hmac-sha256",
             "--generate-secret",
             "deploy",
-            "--event",
-            "deploy.failed",
-            "--rule",
-            "env=production",
             "--bot-id",
             "b",
             "--topic-id",
@@ -196,7 +192,12 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         ],
     )
     .await;
-    assert_eq!(preview["preview"]["evaluation"]["matched"], true);
+    assert!(
+        preview["preview"]["evaluation"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Event: deploy.failed")
+    );
     assert_eq!(
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
@@ -208,27 +209,13 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     let gh = cli(
         true,
         &[
-            "create",
-            "--name",
-            "CI",
-            "--source",
-            "webhook",
-            "--preset",
-            "github",
-            "--secret",
+            "create", "--name", "CI", "--source", "webhook", "--preset", "github", "--secret",
             "deploy",
-            "--event",
-            "workflow_run",
-            "--branch",
-            "main",
-            "--conclusion",
-            "failure",
         ],
     )
     .await;
     let gh = cli(true, &["show", gh.as_str().unwrap()]).await;
     assert_eq!(gh["source_config"]["auth"]["mode"], "github_hmac_sha256");
-    assert_eq!(gh["source_config"]["filters"]["branches"], json!(["main"]));
     server.abort();
 }
 

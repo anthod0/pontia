@@ -47,18 +47,6 @@ export type WebhookAuth =
 export interface WebhookConfig {
   preset: "github" | "generic";
   auth: WebhookAuth;
-  filters?: {
-    events?: string[];
-    event_field?: string;
-    repos?: string[];
-    actions?: string[];
-    branches?: string[];
-    conclusions?: string[];
-    labels?: string[];
-    ignore_bots?: boolean;
-    match_mode?: "all" | "any";
-    rules?: { path: string; op: string; value?: unknown }[];
-  };
   dedup?: { mode?: "header" | "body_hash" | "none"; window_sec?: number };
   format?: { title_field?: string; summary_fields?: string[] };
 }
@@ -128,6 +116,6 @@ export type Trigger = (
 };
 export interface Preview {
   message: string;
-  evaluation: { sample?: Sample; text?: string; matched: boolean };
+  evaluation: { sample?: Sample; text?: string; matched?: boolean };
   invalid_reason: string | null;
 }

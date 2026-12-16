@@ -402,7 +402,7 @@ async fn webhook_credentials_and_routes_are_scoped() {
                 .to_string()
                 .contains(hook["routing_token"].as_str().unwrap())
         );
-        data["source_config"]["filters"] = json!({"events":["push"]});
+        data["source_config"]["dedup"] = json!({"mode":"header"});
         call(
             &app,
             caller,
@@ -414,7 +414,10 @@ async fn webhook_credentials_and_routes_are_scoped() {
         .await;
         let sample = json!({"sample":{"headers":{"X-GitHub-Event":"push"},"body":{}}});
         let preview = call(&app, caller, "POST", &format!("{path}/test"), sample, ok).await;
-        assert_eq!(preview["data"]["preview"]["evaluation"]["matched"], true);
+        assert_eq!(
+            preview["data"]["preview"]["evaluation"]["text"],
+            "Event: push\n"
+        );
         let sent = call(
             &app,
             caller,

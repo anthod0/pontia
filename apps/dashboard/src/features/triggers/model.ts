@@ -41,7 +41,7 @@ export function initialInput(row?: Trigger, preset?: string): LoadInput {
 }
 export function webhookInput(
   draft: LoadInput,
-  config: WebhookConfig,
+  { preset, auth, dedup, format }: WebhookConfig,
   cooldown: number,
 ): WebhookInput {
   return {
@@ -49,7 +49,7 @@ export function webhookInput(
     name: draft.name,
     action_config: draft.action_config,
     source_kind: "webhook",
-    source_config: config,
+    source_config: { preset, auth, dedup, format },
     cooldown_sec: cooldown,
   };
 }
