@@ -460,9 +460,13 @@ async fn probe_timeout_reaps_the_process_without_falling_back() {
 }
 
 async fn create_with_model(h: &Harness, model: &str) -> Result<String> {
+    create_agent_with_model(h, "first", model).await
+}
+
+async fn create_agent_with_model(h: &Harness, agent: &str, model: &str) -> Result<String> {
     let request: CreateSessionRequest = serde_json::from_value(json!({
         "client_type":"acp", "workspace":h.root.path(),
-        "metadata":{"acp_agent_id":"first"}, "model":model,
+        "metadata":{"acp_agent_id":agent}, "model":model,
     }))
     .unwrap();
     let outcome = h.app.session_commands().create_session(request).await?;
@@ -761,6 +765,117 @@ async fn effective_model_must_be_verified_even_when_requested_model_is_allowed()
     h.release("strict-deep");
     assert!(memory_request(&h, "fast").await.is_err());
     assert_eq!(h.requests("session/new"), 1);
+    assert_eq!(h.requests("session/prompt"), 0);
+    h.stop().await;
+}
+
+const EXPIRED: &str = "2000-01-01T00:00:00Z";
+
+async fn refresh_harness(agent: &str, expiry: &str, refresh: &str, succeed: bool) -> Harness {
+    let mut flags = vec![("ACP_MODELS", "flat"), ("GROK_HOME", ".")];
+    if agent == "grok" {
+        flags.push(("ACP_COMPACT", "1"));
+    }
+    if succeed {
+        flags.push(("ACP_REFRESH_ON_RETRY", "1"));
+    }
+    let h = Harness::new(&flags).await;
+    if !expiry.is_empty() {
+        std::fs::write(
+            h.root.path().join("auth.json"),
+            json!({"xai":{
+                "key":"access", "refresh_token":refresh, "expires_at":expiry
+            }})
+            .to_string(),
+        )
+        .unwrap();
+    }
+    h
+}
+
+#[tokio::test]
+async fn grok_refresh_retries_with_a_fresh_probe_before_starting_the_session() {
+    let h = refresh_harness("grok", EXPIRED, "refresh", true).await;
+    let started = std::time::Instant::now();
+    create_agent_with_model(&h, "grok", "deep").await.unwrap();
+    assert!(started.elapsed() >= Duration::from_millis(500));
+    assert_eq!(h.requests("initialize"), 3);
+    assert_eq!(h.requests("session/new"), 3);
+    assert_eq!(h.requests("session/close"), 2);
+    assert_eq!(h.requests("session/prompt"), 0);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn grok_refresh_exhausts_two_retries_and_names_the_missing_model() {
+    let h = refresh_harness("grok", EXPIRED, "refresh", false).await;
+    let started = std::time::Instant::now();
+    let error = create_agent_with_model(&h, "grok", "missing")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("Grok token refresh failed")
+            && error.contains("missing")
+            && error.contains("grok login"),
+        "{error}"
+    );
+    assert!(started.elapsed() >= Duration::from_millis(1500));
+    assert_eq!(h.requests("initialize"), 3);
+    assert_eq!(h.requests("session/close"), 3);
+    assert_eq!(h.requests("session/prompt"), 0);
+    assert_probe_exited(&h);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn missing_model_without_refresh_failure_never_retries() {
+    for (agent, expiry, refresh) in [
+        ("grok", "2999-01-01T00:00:00Z", "refresh"),
+        ("grok", EXPIRED, ""),
+        ("grok", "", ""),
+        ("first", EXPIRED, "refresh"),
+    ] {
+        let h = refresh_harness(agent, expiry, refresh, false).await;
+        let error = create_agent_with_model(&h, agent, "missing")
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("ACP model is unavailable: missing"),
+            "{error}"
+        );
+        assert_eq!(h.requests("initialize"), 1);
+        assert_eq!(h.requests("session/new"), 1);
+        assert_eq!(h.requests("session/prompt"), 0);
+        h.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn refreshed_token_with_a_missing_model_preserves_the_model_error() {
+    let h = refresh_harness("grok", EXPIRED, "refresh", true).await;
+    h.release("refresh-attempted");
+    let error = create_agent_with_model(&h, "grok", "missing")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("ACP model is unavailable: missing"),
+        "{error}"
+    );
+    assert_eq!(h.requests("initialize"), 1);
+    assert_eq!(h.requests("session/close"), 1);
+    assert_eq!(h.requests("session/prompt"), 0);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn expired_token_with_an_available_model_proceeds_without_retry() {
+    let h = refresh_harness("grok", EXPIRED, "refresh", false).await;
+    create_agent_with_model(&h, "grok", "deep").await.unwrap();
+    assert_eq!(h.requests("initialize"), 2);
+    assert_eq!(h.requests("session/close"), 1);
     assert_eq!(h.requests("session/prompt"), 0);
     h.stop().await;
 }

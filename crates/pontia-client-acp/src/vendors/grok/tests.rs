@@ -172,3 +172,35 @@ fn installed_command_checks_every_write_against_its_own_root() {
     fs::remove_file(root.join(".grok/check-files.py")).unwrap();
     assert_eq!(decision(&valid.to_string()), "deny");
 }
+
+#[test]
+fn refresh_requires_an_expired_access_key_and_refresh_token_on_the_same_entry() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("auth.json");
+    let expired = "2000-01-01T00:00:00Z";
+    for (entries, expected) in [
+        (
+            json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":expired}}),
+            true,
+        ),
+        (
+            json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":"invalid"}}),
+            false,
+        ),
+        (
+            json!({"xai":{"refresh_token":"refresh","expires_at":expired}}),
+            false,
+        ),
+        (
+            json!({"a":{"key":"access","expires_at":expired},"b":{"refresh_token":"refresh"}}),
+            false,
+        ),
+        (
+            json!({"xai":{"key":"access","refresh_token":"refresh","expires_at":"2999-01-01T00:00:00Z"}}),
+            false,
+        ),
+    ] {
+        fs::write(&file, entries.to_string()).unwrap();
+        assert_eq!(auth::needs_refresh(home.path()), expected);
+    }
+}

@@ -179,6 +179,21 @@ pub(super) fn provision<'a>(
             .await?;
             return Err(error);
         }
+        if selected == "grok"
+            && binding.is_none()
+            && let Some(model) = request.model.as_deref()
+            && let Err(error) = crate::vendors::grok::preflight(&config, &cwd, model).await
+        {
+            peer::runtime_event(
+                &events,
+                &request.session_id,
+                &runtime,
+                PontiaEventType::RuntimeExited,
+                json!({"reason":"startup_failed","failure":{"message":error.to_string()}}),
+            )
+            .await?;
+            return Err(error);
+        }
         let model_windows = if let Some(windows) = definition.vendor.model_windows {
             windows(&config, &cwd)
                 .await

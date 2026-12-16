@@ -53,6 +53,14 @@ def model_config():
         {"value": "fast", "name": "Fast", "description": "Fast model"},
         {"value": "deep", "name": "Deep"},
     ]
+    if os.environ.get("ACP_REFRESH_ON_RETRY"):
+        marker = root / "refresh-attempted"
+        if marker.exists():
+            auth = root / "auth.json"
+            auth.write_text(json.dumps({"xai": {"key": "new", "expires_at": "2999-01-01T00:00:00Z", "refresh_token": "refresh"}}))
+        else:
+            marker.touch()
+            values.pop()
     if os.environ.get("ACP_PROBE_FAILURES"):
         values[1:1] = [{"value": value, "name": value} for value in ("stalled", "rejected", "ignored")]
     if os.environ.get("ACP_MODELS") == "grouped":

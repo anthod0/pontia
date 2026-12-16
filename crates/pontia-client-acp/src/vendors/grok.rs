@@ -29,6 +29,48 @@ pub(super) fn vendor() -> super::AcpVendor {
     }
 }
 
+// Probe before attaching the runtime. Each probe closes its native session and
+// exits, so a failed refresh can be retried without replaying any session input.
+pub(crate) async fn preflight(launch: &AcpLaunch, cwd: &Path, model: &str) -> Result<()> {
+    let Some(home) = auth::grok_home(|key| {
+        launch
+            .env
+            .get(key)
+            .cloned()
+            .or_else(|| std::env::var(key).ok())
+    }) else {
+        return Ok(());
+    };
+    let home = cwd.join(home);
+    if !auth::needs_refresh(&home) {
+        return Ok(());
+    }
+    let mut delays = [500, 1000].into_iter();
+    loop {
+        let mut command = tokio::process::Command::new(&launch.command);
+        command
+            .args(&launch.args)
+            .envs(&launch.env)
+            .current_dir(cwd);
+        let catalog = crate::models::probe::list_command(command, cwd).await?;
+        if catalog.models.is_empty() || catalog.models.iter().any(|entry| entry.id == model) {
+            return Ok(());
+        }
+        if !auth::needs_refresh(&home) {
+            return Err(Error::Domain(format!("ACP model is unavailable: {model}")));
+        }
+        let Some(delay) = delays.next() else {
+            return Err(Error::Unavailable(format!(
+                "Grok token refresh failed after 3 attempts. Model {model} is unavailable. Check your connection and run `grok login` to sign in again."
+            )));
+        };
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+        if !auth::needs_refresh(&home) {
+            return Ok(());
+        }
+    }
+}
+
 fn definition() -> AcpAgentDefinition {
     AcpAgentDefinition {
         name: "Grok Build".into(),

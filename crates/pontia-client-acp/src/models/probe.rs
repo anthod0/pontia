@@ -13,15 +13,22 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(crate) async fn list(config: &AcpLaunch, cwd: &Path) -> Result<AgentClientModels> {
-    // Leave time within the stdio deadline for restoring and closing the probe session.
-    let switch_deadline = Instant::now() + Duration::from_secs(24);
-    let (options_tx, mut options_rx) = tokio::sync::watch::channel(None);
     let mut command = tokio::process::Command::new(&config.command);
     command
         .args(&config.args)
         .env_clear()
         .envs(&config.env)
         .current_dir(cwd);
+    list_command(command, cwd).await
+}
+
+pub(crate) async fn list_command(
+    command: tokio::process::Command,
+    cwd: &Path,
+) -> Result<AgentClientModels> {
+    // Leave time within the stdio deadline for restoring and closing the probe session.
+    let switch_deadline = Instant::now() + Duration::from_secs(24);
+    let (options_tx, mut options_rx) = tokio::sync::watch::channel(None);
     crate::stdio::run_command(
         command,
         Duration::from_secs(30),
