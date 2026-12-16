@@ -24,6 +24,7 @@
   import type { McpServerInput, McpServerView, WorkspaceView } from '../../api/types'
   import { type Client, clientScope, draft, input, validUrl } from './model'
   import Fields from './Fields.svelte'
+  import PasteConfig from './PasteConfig.svelte'
 
   let {
     server,
@@ -99,6 +100,9 @@
         {server ? $t('mcp.edit', { name: server.name }) : $t('mcp.add')}
       </h2>
     </div>
+  {/if}
+  {#if !server}
+    <PasteConfig apply={next => Object.assign(form, next, { clients: form.clients, workspace_ids: form.workspace_ids })} />
   {/if}
   <label class={label}>
     {$t('profiles.name')}

@@ -23,10 +23,10 @@ const server: McpServerView = {
   updated_at: "",
 };
 
-function editor(data = server) {
+function editor(data: McpServerView | null = server) {
   const save = vi.fn();
   render(Editor, {
-    server: data,
+    server: data ?? undefined,
     save,
     workspaces: [],
     clients: [
@@ -258,4 +258,45 @@ test("keeps and replaces a query credential without exposing it in the URL", asy
     headers: {},
     query_secrets: { ak: { kind: "secret", value: "replacement" } },
   });
+});
+
+test("import switches servers without leaking edits, and only saves on submit", async () => {
+  const save = editor(null);
+  const paste = screen.getByLabelText("Paste Configuration to Import");
+  (paste as HTMLTextAreaElement).value =
+    '{"mcpServers":{"docs":{"command":"npx","args":["pkg"]},"api":{"url":"https://api.test","headers":{"Authorization":"Bearer abc"}}}}';
+  await fireEvent(
+    paste,
+    new window.InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
+  );
+  expect(paste).toHaveValue("");
+  await fireEvent.input(screen.getByDisplayValue("pkg"), { target: { value: "edited" } });
+  await fireEvent.click(screen.getByRole("combobox", { name: "Select a server" }));
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "api" }), {
+    button: 0,
+    pointerType: "mouse",
+  });
+  expect(screen.getByDisplayValue("https://api.test")).toBeRequired();
+  expect(screen.getByDisplayValue("Bearer abc")).toHaveAttribute("type", "password");
+  expect(save).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save.mock.lastCall?.[0]).toEqual({
+    name: "api",
+    transport: "http",
+    url: "https://api.test",
+    auth_mode: "none",
+    clients: null,
+    workspace_ids: null,
+    headers: { Authorization: { kind: "secret", value: "Bearer abc" } },
+  });
+});
+
+test("invalid input leaves manual edits intact", async () => {
+  editor(null);
+  const paste = screen.getByLabelText("Paste Configuration to Import");
+  await fireEvent.input(paste, { target: { value: "uvx search" } });
+  await fireEvent.input(screen.getByDisplayValue("uvx"), { target: { value: "custom" } });
+  await fireEvent.input(paste, { target: { value: "{" } });
+  expect(paste).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByDisplayValue("custom")).toBeRequired();
 });
