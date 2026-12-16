@@ -90,8 +90,9 @@ impl HttpEntrypoints {
         schedules: pontia_schedule::ScheduleService,
         bots: pontia_bot::conversation::ConversationService,
     ) -> Self {
-        let external_api =
-            external_api.layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
+        let external_api = external_api
+            .merge(api::triggers::secret_routes(state.app().clone()).with_state(state.clone()))
+            .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
             .merge(
                 Router::new()
@@ -124,7 +125,6 @@ impl HttpEntrypoints {
             .route("/dashboard/{*path}", get(dashboard::dashboard_path))
             .route_layer(middleware::map_response(dashboard::security_headers))
             .route("/healthz", get(health::healthz))
-            .merge(api::triggers::secret_routes(state.app().clone()))
             .with_state(state)
             .merge(external_api.clone())
             .merge(local_router(local_api));

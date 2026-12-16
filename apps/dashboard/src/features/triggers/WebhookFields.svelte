@@ -1,5 +1,8 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query'
+  import { toast } from 'svelte-sonner'
+  import { copyText } from '$lib/copyText'
+  import { ApiError } from '../../api/errors'
   import { t } from '$lib/i18n'
   import { Input } from '$lib/components/ui/input'
   import { Button } from '$lib/components/ui/button'
@@ -15,13 +18,14 @@
   const names = createQuery(
     () => ({
       queryKey: [device.id, 'trigger-secrets'],
-      enabled: device.id === 'local' && config.auth.mode !== 'none',
+      enabled: config.auth.mode !== 'none',
       queryFn: ({ signal }) => device.api.triggerSecrets(signal),
     }),
     () => device.queryClient,
   )
   let name = $state('')
   let value = $state('')
+  let generated = $state('')
   let busy = $state(false)
   let error = $state('')
   const modes: WebhookAuth['mode'][] = [
@@ -34,21 +38,28 @@
   const secret = $derived(config.auth.mode === 'none' ? '' : config.auth.secret_name)
   function changeMode(mode: WebhookAuth['mode']) {
     config.auth = mode === 'none' ? { mode } : { mode, secret_name: secret }
+    generated = ''
     adding = false
     value = ''
+  }
+  async function copy() {
+    if (await copyText(generated)) toast.success($t('common.copied'))
+    else toast.error($t('secrets.copyFailed'))
   }
   async function add() {
     busy = true
     error = ''
     try {
-      const result = await device.api.createTriggerSecret(
-        value ? { name: name.trim(), value } : { name: name.trim(), generate: true },
-      )
+      const random = value
+        ? ''
+        : btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+      const result = await device.api.createTriggerSecret({ name: name.trim(), value: value || random })
+      generated = random
       value = ''
       name = ''
       if (config.auth.mode !== 'none') config.auth.secret_name = result.name
-      await names.refetch()
       adding = false
+      await names.refetch()
     } catch (e) {
       error = triggerError(e, $t)
     } finally {
@@ -128,14 +139,32 @@
     {:else}
       <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
         {@render select($t('hook.secret'), names.data, secret, (v) => {
+          if (v !== secret) generated = ''
           if (config.auth.mode !== 'none') config.auth.secret_name = v
         })}
-        <Button variant="outline" onclick={() => (adding = true)}>{$t('hook.add')}</Button>
+        <Button variant="outline" onclick={() => {
+          generated = ''
+          adding = true
+        }}>{$t('hook.add')}</Button>
       </div>
     {/if}
   {:else}
     <label class="grid gap-1.5">{$t('hook.secret')}<Input bind:value={config.auth.secret_name} /></label>
-    {#if !names.isLoading}<small class="text-muted-foreground">{$t('hook.local')}</small>{/if}
+    {#if names.isError}
+      <small role="alert" class="text-destructive">
+        {names.error instanceof ApiError && names.error.status === 403 ? $t('hook.denied') : $t('hook.loadFailed')}
+      </small>
+    {/if}
+  {/if}
+  {#if generated}
+    <div class="grid min-w-0 gap-2 rounded-item border bg-muted p-3">
+      <p>{$t('hook.once')}</p>
+      <code class="select-all break-all text-xs">{generated}</code>
+      <div class="flex justify-end gap-2">
+        <Button variant="ghost" onclick={() => (generated = '')}>{$t('common.dismiss')}</Button>
+        <Button variant="outline" aria-label={$t('hook.copySecret')} onclick={copy}>{$t('common.copy')}</Button>
+      </div>
+    </div>
   {/if}
   {#if config.auth.mode === 'standard_webhooks'}<small class="text-muted-foreground">
       {$t('hook.standard')}

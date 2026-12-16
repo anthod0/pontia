@@ -1,3 +1,4 @@
+import { deviceContext } from "../src/device/context";
 import WebhookUrl from "../src/features/triggers/WebhookUrl.svelte";
 import { ApiError } from "../src/api/errors";
 import { render, screen, fireEvent, within } from "@testing-library/svelte";
@@ -333,6 +334,49 @@ test("switches sources inline and creates a webhook with a separate secret", asy
     delivery_topic_id: null,
   });
 });
+test("lists remote secrets and shows a generated value only once", async () => {
+  mockTargets();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const list = vi
+    .spyOn(testDevice.api, "triggerSecrets")
+    .mockResolvedValueOnce(["gh"])
+    .mockResolvedValue(["gh", "deploy"]);
+  const add = vi.spyOn(testDevice.api, "createTriggerSecret").mockResolvedValue({ name: "deploy" });
+  render(TriggerForm, {
+    props: { row: webhook },
+    context: new Map([[deviceContext, { ...testDevice, id: "remote", api: testDevice.api }]]),
+  });
+  await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
+  expect(list).toHaveBeenCalled();
+  await fireEvent.input(screen.getByLabelText("Trigger secret name"), {
+    target: { value: "deploy" },
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  const generated = (await screen.findByText(/^[A-Za-z0-9+/]{43}=$/)).textContent!;
+  expect(add).toHaveBeenCalledWith({ name: "deploy", value: generated });
+  expect(await screen.findByRole("combobox", { name: "Trigger secret name" })).toHaveTextContent(
+    "deploy",
+  );
+  await fireEvent.click(screen.getByRole("button", { name: "Copy secret" }));
+  expect(writeText).toHaveBeenCalledWith(generated);
+  await fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(generated)).toBeNull();
+});
+
+test.each([
+  [403, /permission/],
+  [500, /Could not load secrets/],
+] as const)("explains secret list failure %s", async (status, message) => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockRejectedValue(
+    new ApiError("failed", "error", status),
+  );
+  render(TriggerForm, { props: { row: webhook } });
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.getByLabelText("Trigger secret name")).toHaveValue("gh");
+});
+
 test("preserves the GitHub preset when changing the secret", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
@@ -369,7 +413,7 @@ test("copies the detail URL and confirms rotation before replacing it", async ()
   await rotate();
   expect(replace).toHaveBeenCalledWith("hook", "rotate");
 });
-test("keeps dashboard credentials when trigger secret access is local-only", async () => {
+test("keeps dashboard credentials when trigger secret access is denied", async () => {
   const auth = vi.spyOn(testDevice.access, "handleApiAuthenticationFailure");
   const fetch = vi.fn(async () =>
     Response.json({ error: { code: "forbidden", message: "loopback only" } }, { status: 403 }),

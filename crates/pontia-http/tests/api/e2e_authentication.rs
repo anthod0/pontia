@@ -54,18 +54,25 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
     assert_eq!(confirmation.status(), StatusCode::OK);
     let confirmation = confirmation.into_body().collect().await.unwrap().to_bytes();
     let session = handshake.confirm(&confirmation).unwrap();
-    let tunnel_request = async |method: Method, path: &str| {
+    let request_with_body = async |method: Method, path: &str, body: &[u8]| {
+        let mut headers = HeaderMap::new();
+        if !body.is_empty() {
+            headers.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+        }
         let (context, mut upload, mut download) = session.request().unwrap();
         let (mut bhttp, head) = Encoder::new(&Head::Request {
             method,
             uri: path.parse().unwrap(),
-            headers: HeaderMap::new(),
+            headers,
         })
         .unwrap();
         let mut wire = vec![1];
         wire.extend_from_slice(&context.session_id);
         wire.extend_from_slice(&context.request_id);
         wire.extend_from_slice(&upload.seal(&head).unwrap());
+        if !body.is_empty() {
+            wire.extend_from_slice(&upload.seal(&bhttp.content(body).unwrap()).unwrap());
+        }
         wire.extend_from_slice(&upload.seal(&bhttp.finish().unwrap()).unwrap());
         wire.extend_from_slice(&upload.finish().unwrap());
         let response = e2e.handle(outer(REQUESTS_PATH, wire)).await;
@@ -108,18 +115,25 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
             "{method} {path}"
         );
     }
-    for (method, path, expected) in removed_routes().into_iter().chain([
-        (
-            Method::GET,
-            "/api/v1/trigger-secrets".into(),
-            StatusCode::NOT_FOUND,
-        ),
-        (
-            Method::POST,
-            "/api/v1/trigger-secrets".into(),
-            StatusCode::NOT_FOUND,
-        ),
-    ]) {
+    let tunnel_request =
+        async |method: Method, path: &str| request_with_body(method, path, &[]).await;
+    let secrets = "/api/v1/trigger-secrets";
+    let input = br#"{"name":"deploy","value":"private-value"}"#;
+    for expected in [201, 409] {
+        let (status, body) = request_with_body(Method::POST, secrets, input).await;
+        assert_eq!(status, Some(expected));
+        assert!(!String::from_utf8_lossy(&body).contains("private-value"));
+        if expected == 201 {
+            let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(reply["data"], serde_json::json!({"name":"deploy"}));
+        }
+    }
+    let (status, body) = tunnel_request(Method::GET, secrets).await;
+    assert_eq!(status, Some(200));
+    let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(reply["data"], serde_json::json!(["deploy"]));
+
+    for (method, path, expected) in removed_routes() {
         let (status, body) = tunnel_request(method.clone(), &path).await;
         assert_eq!(status, Some(expected.as_u16()), "{method} {path}");
         assert!(

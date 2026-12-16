@@ -1,6 +1,6 @@
 mod github;
 use super::{
-    authentication::{authenticate, authenticate_admin, forbidden},
+    authentication::{authenticate, forbidden},
     delivery_targets::{TargetOwner, bot_target, target_summary},
     response::{ApiError, ApiResponse, ok, ok_with_meta},
 };
@@ -78,8 +78,19 @@ pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
             "/api/v1/trigger-secrets",
             get(secret_names).post(create_secret),
         )
-        .route_layer(middleware::from_fn_with_state(app, authenticate_admin))
-        .route_layer(middleware::from_fn(crate::local::require_loopback))
+        .route_layer(middleware::from_fn_with_state(app, authenticate))
+        .route_layer(middleware::from_fn(require_loopback_or_e2e))
+}
+
+async fn require_loopback_or_e2e(request: Request, next: Next) -> Result<Response, ApiError> {
+    if request
+        .extensions()
+        .get::<crate::e2e::AuthenticatedE2eRequest>()
+        .is_some()
+    {
+        return Ok(next.run(request).await);
+    }
+    crate::local::require_loopback(request, next).await
 }
 
 async fn webhook_readiness(Extension(api): Extension<Api>) -> Reply {
