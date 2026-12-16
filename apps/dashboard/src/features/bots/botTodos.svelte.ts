@@ -13,6 +13,13 @@ export function botTodosQuery(device: DeviceRuntime, botId: string, filter?: Bot
   };
 }
 
+export function panelTodosQuery(device: DeviceRuntime, botId: string, topicId: string | null) {
+  return {
+    ...botTodosQuery(device, botId, topicId ? { topic_id: topicId } : { main_only: "true" }),
+    staleTime: 15_000,
+  };
+}
+
 export function createBotTodos(
   device: DeviceRuntime,
   directory: ReturnType<typeof createBotDirectory>,

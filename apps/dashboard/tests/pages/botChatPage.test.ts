@@ -513,7 +513,10 @@ test("shows the files opened before in an empty Files tab and reopens one from t
 
 test("the sidebar button shows the open todo count and reopens the tab last used on the page", async () => {
   localStorage.clear();
-  vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({ open: [], recently_resolved: [] });
+  const bookmarks = vi.spyOn(testDevice.api, "getBotBookmarks").mockResolvedValue([]);
+  const todos = vi
+    .spyOn(testDevice.api, "getBotTodos")
+    .mockResolvedValue({ open: [], recently_resolved: [] });
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
     bot,
     entries: [],
@@ -527,6 +530,8 @@ test("the sidebar button shows the open todo count and reopens the tab last used
   });
   const first = render(BotChatPreviewHarness, { botId: bot.bot_id });
   const button = await screen.findByRole("button", { name: "Sidebar, 3 todos" });
+  await fireEvent.mouseEnter(button);
+  await waitFor(() => expect(todos).toHaveBeenCalledTimes(1));
   expect(button).toHaveTextContent("3");
   expect(button).toHaveAttribute("aria-pressed", "false");
 
@@ -534,6 +539,12 @@ test("the sidebar button shows the open todo count and reopens the tab last used
   expect(button).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("tab", { name: /Messages/ })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("No todos")).toBeVisible();
+  await fireEvent.click(button);
+  await waitFor(() => expect(screen.queryByRole("complementary")).not.toBeInTheDocument());
+  await fireEvent.click(button);
+  expect(await screen.findByText("No todos")).toBeVisible();
+  expect(todos).toHaveBeenCalledTimes(1);
+  expect(bookmarks).not.toHaveBeenCalled();
   await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
   await fireEvent.click(button);
   await waitFor(() => expect(screen.queryByRole("complementary")).not.toBeInTheDocument());

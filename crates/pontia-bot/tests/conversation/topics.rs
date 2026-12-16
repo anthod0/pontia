@@ -485,8 +485,13 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
             .open
             .is_empty()
     );
+    let topic = service
+        .scoped_todos(&bot, TodoScope::Topic(&b.id))
+        .await
+        .unwrap();
+    assert_eq!(topic.open[0].id, independent.id);
     let shared = service
-        .send_to_user(reply(vec![single.id], vec![independent.id], true))
+        .send_to_user(reply(vec![single.id], vec![independent.id.clone()], true))
         .await
         .unwrap()
         .message;
@@ -501,6 +506,11 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
                 .is_empty()
         );
     }
+    let topic = service
+        .scoped_todos(&bot, TodoScope::Topic(&b.id))
+        .await
+        .unwrap();
+    assert_eq!(topic.recently_resolved[0].id, independent.id);
     let main = service.scoped_todos(&bot, TodoScope::Main).await.unwrap();
     assert_eq!(main.open, std::slice::from_ref(&shared));
     assert!(main.recently_resolved.is_empty());

@@ -13,7 +13,7 @@
   import { t } from '$lib/i18n'
   import type { Bot, BotMessage } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
-  import { botTodosQuery } from '../../features/bots/botTodos.svelte'
+  import { panelTodosQuery } from '../../features/bots/botTodos.svelte'
   import { botBookmarksQuery } from '../../features/bots/botBookmarks'
   import MarkedMessage, { type Mark, type FileLinkSession } from './MarkedMessage.svelte'
   import ResolvedTodos from './ResolvedTodos.svelte'
@@ -38,9 +38,9 @@
   } = $props()
   let bookmarkTopic = $derived(active ? topicId : null)
   const device = useDeviceRuntime()
-  const todos = createQuery(() => ({ ...botTodosQuery(device, bot.bot_id, topicId ? { topic_id: topicId } : { main_only: "true" }), enabled: active, staleTime: 0 }), () => device.queryClient)
+  const todos = createQuery(() => ({ ...panelTodosQuery(device, bot.bot_id, topicId), enabled: active }), () => device.queryClient)
   const bookmarks = createQuery(() => ({
-    enabled: active,
+    enabled: active && list === 'bookmarks',
     ...botBookmarksQuery(device, bot.bot_id),
   }), () => device.queryClient)
   const all = $derived(bookmarks.data?.slice()

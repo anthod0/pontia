@@ -16,6 +16,7 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { onMount, untrack, tick, type Snippet } from 'svelte'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
+  import { panelTodosQuery } from '../../../features/bots/botTodos.svelte'
   import BotMessagesPanel from '../../../components/bots/BotMessagesPanel.svelte'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { useTopBarAction } from '../../../components/layout/topBarAction'
@@ -252,6 +253,10 @@
 
 {#snippet sidebarButton()}
   <Button variant="ghost" size="icon-circle" class={['pointer-events-auto mr-3 relative size-8 p-0 ring-1 ring-foreground/10', panel.open ? 'bg-muted text-heading' : 'bg-popover']}
+    onmouseenter={() => {
+      if (!panel.open && activeTab === 'todo' && list === 'todo')
+        void device.queryClient.prefetchQuery(panelTodosQuery(device, bot.bot_id, topicId))
+    }}
     aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={event => {
       if (count > 0 && event.target instanceof Element && event.target.closest('[data-slot=badge]')) viewTodos()
       else void (panel.open ? panel.close() : panel.show())
