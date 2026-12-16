@@ -31,7 +31,12 @@
     "huggingface": "查找模型、数据集和 Spaces",
     "supabase": "管理项目和 Postgres 数据库",
     "fly": "部署应用并管理基础设施",
-    "mongodb": "管理云数据库集群"
+    "mongodb": "管理云数据库集群",
+    "apify": "运行 Actor 并获取结果数据集",
+    "brightdata": "批量采集公开网页数据",
+    "firecrawl": "抓取网站并提取结构化数据",
+    "openalex": "检索论文、作者、研究机构及引用关系",
+    "consensus": "搜索学术论文并汇总研究证据"
   },
   "guided": {
     "title": "连接 {name}",
@@ -66,7 +71,12 @@
     "huggingface": "HF AI 机器学习 模型库",
     "supabase": "PostgreSQL SQL 后端 存储",
     "fly": "flyio 托管 区域 虚拟机",
-    "mongodb": "NoSQL 文档数据库 Mongo"
+    "mongodb": "NoSQL 文档数据库 Mongo",
+    "apify": "爬虫 网页采集 自动化",
+    "brightdata": "brightdata 爬虫 抓取 数据提取",
+    "firecrawl": "爬虫 网页采集 Markdown",
+    "openalex": "学术 文献 参考文献",
+    "consensus": "科研 文献综述 循证"
   },
   "cloud": "云服务",
   "titles": {
@@ -76,6 +86,12 @@
     "huggingface": "Hugging Face",
     "supabase": "Supabase",
     "fly": "Fly.io",
-    "mongodb": "MongoDB Atlas"
-  }
+    "mongodb": "MongoDB Atlas",
+    "apify": "Apify",
+    "brightdata": "Bright Data",
+    "firecrawl": "Firecrawl",
+    "openalex": "OpenAlex",
+    "consensus": "Consensus"
+  },
+  "research": "科研与网页搜索"
 }

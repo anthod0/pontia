@@ -1,7 +1,14 @@
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
-export const categories = ["development", "productivity", "business", "design", "cloud"] as const;
+export const categories = [
+  "development",
+  "productivity",
+  "business",
+  "design",
+  "cloud",
+  "research",
+] as const;
 
 export type SetupStrategy =
   | { kind: "oauth_auto" }
@@ -245,6 +252,46 @@ const presets = [
     icon: "color",
     url: "https://mcp.mongodb.com",
     setup: { kind: "oauth_auto" },
+  },
+  {
+    name: "apify",
+    category: "research",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Apify",
+    url: "https://mcp.apify.com",
+  },
+  {
+    name: "brightdata",
+    category: "research",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Bright Data",
+    url: "https://mcp.brightdata.com/mcp",
+  },
+  {
+    name: "firecrawl",
+    category: "research",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Firecrawl",
+    url: "https://mcp.firecrawl.dev/v2/mcp-oauth",
+  },
+  {
+    name: "openalex",
+    category: "research",
+    icon: "mono",
+    setup: { kind: "oauth_auto" },
+    title: "OpenAlex",
+    url: "https://mcp.openalex.org/mcp",
+  },
+  {
+    name: "consensus",
+    category: "research",
+    icon: "color",
+    setup: { kind: "oauth_auto" },
+    title: "Consensus",
+    url: "https://mcp.consensus.app/mcp",
   },
 ] as const satisfies readonly Preset[];
 

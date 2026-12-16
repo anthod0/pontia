@@ -31,7 +31,12 @@
     "huggingface": "Find models, datasets, and Spaces",
     "supabase": "Manage projects and Postgres databases",
     "fly": "Deploy apps and manage infrastructure",
-    "mongodb": "Manage cloud database clusters"
+    "mongodb": "Manage cloud database clusters",
+    "apify": "Run Actors and retrieve datasets",
+    "brightdata": "Collect data from public websites",
+    "firecrawl": "Crawl sites and extract structured data",
+    "openalex": "Find papers, authors, institutions and citations",
+    "consensus": "Search papers and summarize evidence"
   },
   "guided": {
     "title": "Connect {name}",
@@ -66,7 +71,12 @@
     "huggingface": "HF AI machine learning hub",
     "supabase": "PostgreSQL SQL backend storage",
     "fly": "flyio cloud hosting regions machines",
-    "mongodb": "NoSQL document database Mongo"
+    "mongodb": "NoSQL document database Mongo",
+    "apify": "scraping automation crawlers",
+    "brightdata": "brightdata scraping web extraction",
+    "firecrawl": "scraping markdown website",
+    "openalex": "academic publications bibliography",
+    "consensus": "scientific literature studies"
   },
   "cloud": "Cloud Services",
   "titles": {
@@ -76,6 +86,12 @@
     "huggingface": "Hugging Face",
     "supabase": "Supabase",
     "fly": "Fly.io",
-    "mongodb": "MongoDB Atlas"
-  }
+    "mongodb": "MongoDB Atlas",
+    "apify": "Apify",
+    "brightdata": "Bright Data",
+    "firecrawl": "Firecrawl",
+    "openalex": "OpenAlex",
+    "consensus": "Consensus"
+  },
+  "research": "Research & Web"
 }

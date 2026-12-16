@@ -31,7 +31,12 @@
     "huggingface": "モデル、データセット、Spaces を検索",
     "supabase": "プロジェクトと Postgres データベースを管理",
     "fly": "アプリをデプロイしてインフラを管理",
-    "mongodb": "クラウドのデータベースクラスターを管理"
+    "mongodb": "クラウドのデータベースクラスターを管理",
+    "apify": "Actor を実行してデータセットを取得",
+    "brightdata": "公開ウェブサイトからデータを収集",
+    "firecrawl": "サイトを巡回して構造化データを抽出",
+    "openalex": "論文、著者、研究機関、引用関係を検索",
+    "consensus": "学術論文を検索して研究結果を要約"
   },
   "guided": {
     "title": "{name} に接続",
@@ -66,7 +71,12 @@
     "huggingface": "HF AI 機械学習 ハブ",
     "supabase": "PostgreSQL SQL バックエンド ストレージ",
     "fly": "flyio ホスティング リージョン マシン",
-    "mongodb": "NoSQL ドキュメントデータベース Mongo"
+    "mongodb": "NoSQL ドキュメントデータベース Mongo",
+    "apify": "スクレイピング 自動化 クローラー",
+    "brightdata": "brightdata スクレイピング ウェブ抽出",
+    "firecrawl": "クローリング スクレイピング Markdown",
+    "openalex": "学術文献 参考文献",
+    "consensus": "科学 文献調査 エビデンス"
   },
   "cloud": "クラウドサービス",
   "titles": {
@@ -76,6 +86,12 @@
     "huggingface": "Hugging Face",
     "supabase": "Supabase",
     "fly": "Fly.io",
-    "mongodb": "MongoDB Atlas"
-  }
+    "mongodb": "MongoDB Atlas",
+    "apify": "Apify",
+    "brightdata": "Bright Data",
+    "firecrawl": "Firecrawl",
+    "openalex": "OpenAlex",
+    "consensus": "Consensus"
+  },
+  "research": "リサーチ・ウェブ"
 }
