@@ -1,4 +1,4 @@
-Install and configure Pontia on this computer automatically and non-interactively as the current user. Do not elevate privileges, run the interactive `pontia init`, or run `pontia setup` without a client name. Follow these six steps in order.
+Install and configure Pontia on this computer automatically and non-interactively as the current user. Follow these six steps in order.
 
 1. Install Pontia
    export PONTIA_HOME="${PONTIA_HOME:-$HOME/.pontia}"

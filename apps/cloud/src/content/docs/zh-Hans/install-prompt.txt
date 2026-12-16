@@ -1,4 +1,4 @@
-请在本机以当前普通用户全自动非交互安装并配置 Pontia（不要运行交互式的 `pontia init` 或裸 `pontia setup`，不要提权）。按以下 6 步依次执行：
+请在本机以当前普通用户全自动非交互安装并配置 Pontia。按以下 6 步依次执行：
 
 1. 安装 Pontia：
    export PONTIA_HOME="${PONTIA_HOME:-$HOME/.pontia}"
