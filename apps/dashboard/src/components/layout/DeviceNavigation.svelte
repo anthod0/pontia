@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state'
   import SquaresFour from 'phosphor-svelte/lib/SquaresFourIcon'
-  import FlowArrow from 'phosphor-svelte/lib/FlowArrowIcon'
+  import ArrowsClockwise from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
   import Clock from 'phosphor-svelte/lib/ClockCountdownIcon'
   import Caret from 'phosphor-svelte/lib/CaretRightIcon'
@@ -44,7 +44,7 @@
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
           <Sidebar.MenuButton {...props} class="h-9 text-13 aria-expanded:bg-sidebar-accent aria-expanded:font-medium aria-expanded:text-sidebar-accent-foreground" isActive={automation.some(item => active(item.path))} tooltipContent={$t('schedule.automation')}>
-            <FlowArrow /><span>{$t('schedule.automation')}</span>
+            <ArrowsClockwise /><span>{$t('schedule.automation')}</span>
           </Sidebar.MenuButton>
         {/snippet}
       </DropdownMenu.Trigger>
