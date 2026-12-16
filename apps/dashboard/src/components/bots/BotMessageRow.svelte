@@ -221,7 +221,7 @@
         data-cowork-request
       />
       {#if request.ownerNote}
-        <div class="{userBubbleClass} {highlightableClass} text-sm leading-6" {...quotableProps}>
+        <div class="{userBubbleClass} {highlightableClass} text-sm leading-[1.85]" {...quotableProps}>
           <UserMessageBody content={request.ownerNote} message="" quoteSource />
         </div>
       {/if}
@@ -239,7 +239,7 @@
         </section>
       {/if}
     {:else if parts.text}
-      <div class="{userBubbleClass} {highlightableClass} space-y-2 text-sm leading-6" {...quotableProps}>
+      <div class="{userBubbleClass} {highlightableClass} space-y-2 text-sm leading-[1.85]" {...quotableProps}>
         {#if parts.quote}
           {@const current = parts.quote}
           {@const target = current.messageId}
