@@ -1842,7 +1842,7 @@
   "mcp.deviceUnavailable": "无法连接发起登录的设备，请检查设备连接后重试。",
   "mcp.callbackFailed": "登录失败，无法完成授权。请返回 MCP 设置重试。",
   "mcp.title": "MCP 服务器",
-  "mcp.intro": "为 Agent 会话接入外部 MCP 服务器。修改对新建的会话生效，已有会话不受影响。",
+  "mcp.intro": "为 Agent 会话接入外部 MCP 服务器。MCP 密钥和令牌保存在你的本地设备上。修改仅对新会话生效。",
   "mcp.add": "添加服务器",
   "mcp.quickConnect": "快捷连接",
   "mcp.connect": "连接",

@@ -1842,7 +1842,7 @@
   "mcp.deviceUnavailable": "Check the connection to the device that started sign-in and try again.",
   "mcp.callbackFailed": "Could not complete authorization. Try signing in again from MCP settings.",
   "mcp.title": "MCP servers",
-  "mcp.intro": "Connect external MCP servers to agent sessions. Changes apply only to new sessions.",
+  "mcp.intro": "Connect external MCP servers to agent sessions. MCP credentials and tokens are stored locally on your device. Changes apply only to new sessions.",
   "mcp.add": "Add server",
   "mcp.quickConnect": "Quick connect",
   "mcp.connect": "Connect",
