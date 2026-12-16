@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-17
+
+### Added
+
+- Connect Cloudflare and Notion from Quick connect in MCP settings. The page also explains that credentials and tokens stay on your device.
+- The local Dashboard lets you choose an existing webhook secret or generate one in your browser. You can reveal and copy the selected secret on demand.
+- Reply directly from Todo and Bookmark cards. Attached images open from thumbnails in the image viewer, and other files appear by name.
+- `pontia bot helper reply` reads from standard input when you omit `--message`.
+
+### Changed
+
+- GitHub trigger setup now guides you through creating and installing a GitHub App. You can search authorized repositories, events, and actions, remove selections as tags, and refresh GitHub data on demand.
+- Trigger forms and event details now open with their sections expanded. You can search trigger types and see when the type is locked after creation.
+- Todo cards make it easier to locate the original message or mark it complete. Every Bookmark card now has a remove button.
+- Cowork requests appear as plain text in chat. Pontia marks external request and trigger content separately from instructions, even when the content contains lookalike markers.
+- Bot typing indicators respect reduced motion preferences.
+
+### Fixed
+
+- Grok ACP retries startup and model discovery when expired credentials leave models missing.
+- MCP settings refresh after you finish signing in from another tab. If sign-in fails, you can copy the callback URL from the error page.
+
 ## [0.12.3] - 2026-12-16
 
 ### Added
@@ -2092,6 +2114,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.4]: https://github.com/anthod0/pontia/compare/v0.12.3...v0.12.4
 [0.12.3]: https://github.com/anthod0/pontia/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/anthod0/pontia/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/anthod0/pontia/compare/v0.12.0...v0.12.1
