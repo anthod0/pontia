@@ -3,6 +3,12 @@ import type { McpServerInput, McpServerView } from "../../api/types";
 export const presets = [
   { name: "cloudflare", title: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" },
   { name: "notion", title: "Notion", url: "https://mcp.notion.com/mcp" },
+  { name: "linear", title: "Linear", url: "https://mcp.linear.app/mcp" },
+  { name: "sentry", title: "Sentry", url: "https://mcp.sentry.dev/mcp" },
+  { name: "stripe", title: "Stripe", url: "https://mcp.stripe.com" },
+  { name: "atlassian", title: "Atlassian", url: "https://mcp.atlassian.com/v2/mcp" },
+  { name: "neon", title: "Neon", url: "https://mcp.neon.tech/mcp" },
+  { name: "posthog", title: "PostHog", url: "https://mcp.posthog.com/mcp" },
 ] as const;
 
 type Preset = (typeof presets)[number];

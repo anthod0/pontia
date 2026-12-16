@@ -46,6 +46,12 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   expect(connect.mock.calls).toEqual([
     [{ ...defaults, name: "cloudflare-3", url: "https://mcp.cloudflare.com/mcp" }],
     [{ ...defaults, name: "notion", url: "https://mcp.notion.com/mcp" }],
+    [{ ...defaults, name: "linear", url: "https://mcp.linear.app/mcp" }],
+    [{ ...defaults, name: "sentry", url: "https://mcp.sentry.dev/mcp" }],
+    [{ ...defaults, name: "stripe", url: "https://mcp.stripe.com" }],
+    [{ ...defaults, name: "atlassian", url: "https://mcp.atlassian.com/v2/mcp" }],
+    [{ ...defaults, name: "neon", url: "https://mcp.neon.tech/mcp" }],
+    [{ ...defaults, name: "posthog", url: "https://mcp.posthog.com/mcp" }],
   ]);
 });
 
@@ -72,3 +78,15 @@ test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiri
     }
   },
 );
+
+test("continues Stripe sign-in when the saved root URL has a trailing slash", async () => {
+  const { connect } = grid({
+    id: "existing",
+    name: "payments",
+    url: "https://mcp.stripe.com/",
+    transport: "http",
+    auth_mode: "oauth",
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Finish sign-in" }));
+  expect(connect).toHaveBeenCalledWith("existing");
+});
