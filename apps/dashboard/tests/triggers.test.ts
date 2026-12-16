@@ -428,6 +428,13 @@ async function githubForm() {
   await fireEvent.click(screen.getByRole("option", { name: /GitHub/ }));
   return form;
 }
+function expectGithubStep(current: number) {
+  const list = screen.getByRole("list", { name: "GitHub settings" });
+  const steps = within(list).getAllByRole("listitem");
+  expect(steps).toHaveLength(3);
+  expect(steps[current - 1]).toHaveAttribute("aria-current", "step");
+  expect(within(list).queryAllByText("Completed")).toHaveLength(current - 1);
+}
 test("checks remote access, posts only the manifest and restores the draft on completion", async () => {
   const { apps, probe, refresh } = githubMocks();
   apps.mockResolvedValue([]);
@@ -446,12 +453,14 @@ test("checks remote access, posts only the manifest and restores the draft on co
   });
   const form = await githubForm();
   await screen.findByText("pontia login && pontia remote enable");
-  expect(screen.getByRole("button", { name: /Connect GitHub/ })).toBeDisabled();
+  expectGithubStep(1);
+  expect(screen.getByText(/Return to GitHub/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Create on GitHub/ })).toBeDisabled();
   await fireEvent.click(screen.getByText("Retry"));
   await fireEvent.click(screen.getByText("New PR"));
   await openPicker();
   await fireEvent.click(screen.getByRole("option", { name: "writer" }));
-  await fireEvent.click(screen.getByText(/Connect GitHub/));
+  await fireEvent.click(screen.getByText(/Create on GitHub/));
   expect(submit).toHaveBeenCalledOnce();
   expect(JSON.stringify(sessionStorage)).not.toContain("private-url");
   form.unmount();
@@ -465,6 +474,7 @@ test("checks remote access, posts only the manifest and restores the draft on co
   history.replaceState(null, "", "?github_callback=1&code=demo&state=abc");
   render(TriggersPage, { props: { creating: true } });
   await screen.findByText(/Install on GitHub/);
+  expectGithubStep(2);
   expect(complete).toHaveBeenCalledWith({ code: "demo", state: "abc" });
   expect(screen.getByDisplayValue("New PR")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Deliver to.*writer/ })).toBeTruthy();
@@ -512,6 +522,7 @@ test("restores the installed app, limits filters by event and combines typed and
   );
   render(TriggersPage, { props: { creating: true } });
   await screen.findByText(app.name, { selector: "strong" });
+  expectGithubStep(3);
   expect(location.search).toBe("");
   await fireEvent.click(screen.getByText("CI failure"));
   expect(screen.getByLabelText("Run conclusions")).toHaveTextContent("failure, timed_out");

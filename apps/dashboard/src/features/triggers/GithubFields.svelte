@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import SearchableMultiSelect from '$lib/components/ui/overlay/SearchableMultiSelect.svelte'
+  import Check from 'phosphor-svelte/lib/CheckIcon'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
   import * as Select from '$lib/components/ui/select'
@@ -41,6 +42,7 @@
     () => device.queryClient,
   )
   const app = $derived(apps.data?.find((a) => a.app_record_id === config.app_id))
+  const step = $derived(!app ? 1 : app.installation_count ? 3 : 2)
   const live = createQuery(
     () => {
       const id = app?.app_record_id ?? ''
@@ -162,7 +164,7 @@
     <summary class="cursor-pointer text-primary">{$t('github.org')}</summary>
     <Input class="mt-2" aria-label={$t('github.org')} placeholder={$t('github.orgName')} bind:value={org} />
   </details>
-  <Button disabled={busy || !probe.data?.remote_ready} class="justify-self-start" onclick={connect}>
+  <Button disabled={busy || !probe.data?.remote_ready} class="h-auto min-h-9 justify-self-start whitespace-normal" onclick={connect}>
     {$t('github.connect')} ↗
   </Button>
 {/snippet}
@@ -207,25 +209,60 @@
     </p>{/if}
   {#if busy || apps.isPending}<p role="status">{$t('github.loading')}</p>
   {:else}
-    {#if app}
-      {#key app.app_record_id}<GithubAppCard
-          {app}
-          removed={() => (config.app_id = '')}
-          install={() => depart(() => location.assign(app.install_url))}
-        />{/key}
-      <div class="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" disabled={live.isFetching} onclick={() => void live.refetch()}>
-          {$t('common.refresh')}
-        </Button>
-        {#if live.isFetching}<span role="status">{$t('github.refreshing')}</span>{/if}
-      </div>
-      {#if live.isError}<p class="text-warning-foreground" role="status">{$t('github.refreshFailed')}</p>{/if}
-      {#if subscribed}
-        <p class="text-muted-foreground wrap-anywhere">
-          {$t('github.subscribed', { events: subscribed.join(', ') || '—' })}
-        </p>
-      {/if}
-    {:else if config.app_id}<p>{$t('github.missing')}</p>{/if}
+    <ol class="grid min-w-0 gap-1" aria-label={$t('github.setup')}>
+      {#each [$t('github.createApp'), $t('github.installApp'), $t('github.configure')] as title, index}
+        {@const number = index + 1}
+        {@const active = step === number}
+        <li aria-current={active ? 'step' : undefined}
+          class={['grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-2 rounded-item p-2',
+            active ? 'bg-card ring-1 ring-primary/40' : 'text-muted-foreground']}>
+          <span class={['grid size-6 place-items-center rounded-full text-xs font-semibold',
+            active ? 'bg-primary text-primary-foreground' : number < step ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'border']}>
+            {#if number < step}
+              <Check weight="bold" aria-hidden="true" />
+              <span class="sr-only">{$t('github.done')}</span>
+            {:else}{number}{/if}
+          </span>
+          <h3 class="min-w-0 font-medium">{title}</h3>
+          {#if active}
+            <div class="col-span-2 mt-2 grid min-w-0 gap-2 sm:pl-8">
+              {#if app}
+                <p class="text-muted-foreground">{$t(step === 2 ? 'github.installExplain' : 'github.connected')}</p>
+                {#key app.app_record_id}<GithubAppCard
+                    {app}
+                    removed={() => (config.app_id = '')}
+                    install={() => depart(() => location.assign(app.install_url))}
+                  />{/key}
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={live.isFetching} onclick={() => void live.refetch()}>
+                    {$t('common.refresh')}
+                  </Button>
+                  {#if live.isFetching}<span role="status">{$t('github.refreshing')}</span>{/if}
+                </div>
+                {#if live.isError}<p class="text-warning-foreground" role="status">{$t('github.refreshFailed')}</p>{/if}
+                {#if subscribed}
+                  <p class="text-muted-foreground wrap-anywhere">
+                    {$t('github.subscribed', { events: subscribed.join(', ') || '—' })}
+                  </p>
+                {/if}
+
+                {#if step === 3}
+                  <Button class="justify-self-start" onclick={() => {
+                    eventsPanel?.focus()
+                    eventsPanel?.scrollIntoView({ block: 'start' })
+                  }}>{$t('github.chooseEvents')} ↓</Button>
+                {/if}
+              {:else}
+                {#if config.app_id}<p>{$t('github.missing')}</p>{/if}
+                {@render connectButton()}
+              {/if}
+            </div>
+          {:else if number === 2 && step === 1}
+            <p class="col-start-2 text-sm">{$t('github.installExplain')}</p>
+          {/if}
+        </li>
+      {/each}
+    </ol>
     {#if apps.data?.length}
       <details open={!app}>
         <summary class="cursor-pointer text-primary">{$t('github.switch')}</summary>
@@ -239,10 +276,10 @@
               {item.name}
             </Button>
           {/each}
-          {@render connectButton()}
+          {#if app}{@render connectButton()}{/if}
         </div>
       </details>
-    {:else}{@render connectButton()}{/if}
+    {/if}
   {/if}
 </div>
 <fieldset class="grid min-w-0 gap-3" bind:this={eventsPanel} tabindex="-1">
