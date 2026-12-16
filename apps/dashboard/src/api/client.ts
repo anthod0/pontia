@@ -9,6 +9,7 @@ import type {
   Preview,
 } from "./triggers";
 import { githubStar } from "$lib/githubStar.svelte";
+import type { UploadedFile } from "$lib/uploads/message";
 import type { Locale } from "$lib/i18n";
 import { ApiError, isAbortError } from "./errors";
 
@@ -33,6 +34,7 @@ import type {
   AgentClientAuthSession,
   Bot,
   BotMessage,
+  CoworkInput,
   BotMessagePage,
   BotTopicListPage,
   BotTopicMessagesPage,
@@ -331,13 +333,13 @@ export function createApi(device: DeviceRuntime) {
 
   async function sendBotMessage(
     id: string,
-    content: string,
+    content: string | { cowork: CoworkInput; files: UploadedFile[] },
     topicId?: string,
   ): Promise<SentBotMessage> {
     const message = (
       await request<{ message: SentBotMessage }>(`${botPath(id)}/messages`, {
         method: "POST",
-        body: { content, topic_id: topicId },
+        body: typeof content === "string" ? { content, topic_id: topicId } : content,
         retryNetworkErrors: false,
       })
     ).message;

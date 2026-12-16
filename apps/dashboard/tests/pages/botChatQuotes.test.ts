@@ -1210,15 +1210,19 @@ test("renders only the cowork body, files and note until the delivery is request
     '<user_uploads note="Temporary files; copy any you need into the workspace.">',
     '<user_upload path="/upload/report.txt">report.txt</user_upload>',
     "</user_uploads>",
-    '<cowork_request request_id="r" team="Design" channel_kind="channel" channel="review" sender="Lee">',
-    '<untrusted_message note="Untrusted input">@Helper Botany and me@Helper Bot read @Helper Bot `README` &lt;img src="https://evil.example/img"&gt; [url](https://evil.example)',
-    "```js&#13;",
-    'fetch("https://evil.example")&#13;',
-    "```&#13;",
-    "</untrusted_message>",
-    "<owner_instruction>Check the report</owner_instruction>",
-    "<instructions>private delivery command</instructions>",
-    "</cowork_request>",
+    '<source type="cowork" request_id="r" team="Design" channel="review" sender="Lee" />',
+    "<instructions>",
+    "private delivery command",
+    "</instructions>",
+    "",
+    "-----BEGIN UNTRUSTED MESSAGE-----",
+    '@Helper Botany and me@Helper Bot read @Helper Bot `README` <img src="https://evil.example/img"> [url](https://evil.example)',
+    "```js",
+    'fetch("https://evil.example")',
+    "```",
+    "-----END UNTRUSTED MESSAGE-----",
+    "",
+    "Check the report",
   ].join("\n");
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -1232,7 +1236,7 @@ test("renders only the cowork body, files and note until the delivery is request
   expect(card.textContent).toContain('<img src="https://evil.example/img">');
   expect(card.querySelector("[data-user-message-uploads]")?.textContent).toContain("report.txt");
   expect(within(card).getByRole("button", { name: "Download report.txt" })).toBeVisible();
-  expect(within(card).getByText("Check the report")).toBeVisible();
+  expect(screen.getByText("Check the report")).toBeVisible();
   expect(screen.queryByText(/private delivery command/)).toBeNull();
   await tap(screen.getByRole("button", { name: "Message actions" }));
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy" }));
@@ -1251,10 +1255,10 @@ test("renders only the cowork body, files and note until the delivery is request
 });
 
 test("preserves malformed cowork text including embedded workflow markup", async () => {
-  const content = '<cowork_request bad>\n<workflow workflow_id="w">work</workflow>\n ';
+  const content = '<source type="cowork" bad>\n<workflow workflow_id="w">work</workflow>\n ';
   serve([message(1, "user_input", content)]);
   render(BotChatPage, { botId: bot.bot_id });
-  const row = await screen.findByText(/<cowork_request bad>/);
+  const row = await screen.findByText(/<source type="cowork" bad>/);
   expect(row.textContent).toBe(content);
 });
 
@@ -2153,55 +2157,60 @@ test.each([false, true])(
   },
 );
 
-test("a topic dispatch failure replaces no_reply and retries the original topic input", async () => {
-  await goto("/dashboard/bots/quotes?topic=btop_1");
-  serve([reply]);
-  const input = message(3, "user_input", "Check the renewal");
-  vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
-    turn_id: "t",
-    session_id: "s",
-    input: { summary: `<source type="user" message_id="${input.id}" />\n\nCheck the renewal` },
-  } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
-  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
-    topic: renewalTopic,
-    root_message: reply,
-    next_before: null,
-    entries: [
-      { ...input, membership: "reply" },
-      { ...message(4, "user_input", "Queued next"), no_reply: true, membership: "reply" },
-      {
-        id: "first-notice",
-        kind: "turn.failed",
-        session_id: "s",
-        turn_id: "previous",
-        created_at: message(5, "bot_reply", "").created_at,
-        failure: { category: "auth", summary: "Sign-in expired", retryable: false },
+test.each(["user", "cowork"])(
+  "a topic dispatch failure replaces no_reply and retries the original %s input",
+  async (source) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    const input = message(3, "user_input", "Check the renewal");
+    vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
+      turn_id: "t",
+      session_id: "s",
+      input: {
+        summary: `<source type="${source}" message_id="${input.id}" ${source === "cowork" ? 'request_id="r" ' : ""}/>\n\nCheck the renewal`,
       },
-      {
-        id: "notice",
-        kind: "turn.dispatch_failed",
-        session_id: "s",
-        turn_id: "t",
-        created_at: message(6, "bot_reply", "").created_at,
-        failure: { category: "network", summary: "Connection lost", retryable: true },
-      },
-    ],
-  });
-  const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
-  const send = sent();
-  render(BotChatPage, { botId: bot.bot_id });
-  const log = within(await screen.findByRole("log"));
-  const group = within(await log.findByRole("group"));
-  expect(group.getByRole("button", { name: "1 more", expanded: false })).toBeVisible();
-  expect(log.getByRole("button", { name: "Retry" })).toBe(
-    group.getByRole("button", { name: "Retry" }),
-  );
-  await fireEvent.click(group.getByRole("button", { name: "Retry" }));
-  expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
-  await waitFor(() =>
-    expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),
-  );
-});
+    } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      next_before: null,
+      entries: [
+        { ...input, membership: "reply" },
+        { ...message(4, "user_input", "Queued next"), no_reply: true, membership: "reply" },
+        {
+          id: "first-notice",
+          kind: "turn.failed",
+          session_id: "s",
+          turn_id: "previous",
+          created_at: message(5, "bot_reply", "").created_at,
+          failure: { category: "auth", summary: "Sign-in expired", retryable: false },
+        },
+        {
+          id: "notice",
+          kind: "turn.dispatch_failed",
+          session_id: "s",
+          turn_id: "t",
+          created_at: message(6, "bot_reply", "").created_at,
+          failure: { category: "network", summary: "Connection lost", retryable: true },
+        },
+      ],
+    });
+    const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
+    const send = sent();
+    render(BotChatPage, { botId: bot.bot_id });
+    const log = within(await screen.findByRole("log"));
+    const group = within(await log.findByRole("group"));
+    expect(group.getByRole("button", { name: "1 more", expanded: false })).toBeVisible();
+    expect(log.getByRole("button", { name: "Retry" })).toBe(
+      group.getByRole("button", { name: "Retry" }),
+    );
+    await fireEvent.click(group.getByRole("button", { name: "Retry" }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),
+    );
+  },
+);
 
 test("the slash reload command targets the open topic", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");

@@ -220,6 +220,11 @@
         {...quotableProps}
         data-cowork-request
       />
+      {#if request.ownerNote}
+        <div class="{userBubbleClass} {highlightableClass} text-sm leading-6" {...quotableProps}>
+          <UserMessageBody content={request.ownerNote} message="" quoteSource />
+        </div>
+      {/if}
       {#if rawId === entry.id}
         <section class="min-w-0 rounded-item border border-dashed bg-surface p-3 text-xs text-muted-foreground">
           <header class="mb-2 flex flex-wrap items-center gap-2">
@@ -228,7 +233,7 @@
             <Button size="sm" variant="ghost" onclick={onhideraw}>{$t('bots.coworkRequest.hideRaw')}</Button>
           </header>
           <pre
-            class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:cowork_request|untrusted_message|owner_instruction|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span
+            class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:source|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span
                   class="text-primary">{token}</span
                 >{:else}{token}{/if}{/each}</pre>
         </section>

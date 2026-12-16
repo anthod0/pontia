@@ -4,7 +4,6 @@ import type { InboxItem, RequestCard, SelfTriggerRequest } from "../../../featur
 import { cowork } from "./client";
 
 import { deliverAttachment } from "./deliveryAttachment";
-import { uploadMessage } from "$lib/uploads/message";
 import { CoworkError, receiptKey } from "../../../features/cowork/context";
 import { readStored, scopedKey, writeStored } from "$lib/storage";
 
@@ -58,12 +57,23 @@ async function deliverRequest(
         files.push(await deliverAttachment(onlineRuntime(), teamId, attachment, storageKey));
         storageKeys.push(storageKey);
       }
-      const content = files.length ? uploadMessage(verified.content, files) : verified.content;
-      const sent = await onlineRuntime().api.sendBotMessage(verified.target_local_bot_id, content);
+      const cowork = {
+        request_id: verified.request_id,
+        team_name: verified.team_name,
+        channel_kind: verified.channel_kind,
+        channel_name: verified.channel_name,
+        sender_name: verified.sender_name,
+        body: verified.body,
+        owner_instruction: verified.owner_instruction,
+      };
+      const sent = await onlineRuntime().api.sendBotMessage(verified.target_local_bot_id, {
+        cowork,
+        files,
+      });
       if (sent.status === "failed") throw new Error("The bot could not receive the message.");
       saved = JSON.stringify({
         ...target,
-        delivered_prompt_text: verified.content,
+        owner_instruction: verified.owner_instruction,
         local_bot_message_id: sent.id,
       });
       writeStored(key, saved, { required: true });

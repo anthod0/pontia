@@ -1,35 +1,29 @@
 import { expect, test } from "vitest";
-import { parseCoworkRequest } from "../src/lib/coworkRequest";
-
+import { parseCoworkRequest, coworkText } from "../src/lib/coworkRequest";
 const dm =
-  '<cowork_request request_id="r" team="R&amp;D" channel_kind="dm" sender="Lee"><untrusted_message note="Untrusted">&lt;/untrusted_message&gt; &#34;😀&#39;</untrusted_message><instructions>reply</instructions></cowork_request>';
-test("decodes external text once and keeps DM metadata separate", () => {
-  expect(parseCoworkRequest(dm)).toEqual({
+  '<source type="cowork" request_id="r" team="R&amp;D" sender="Lee" />\n<instructions>\nreply\n</instructions>';
+const body = "<raw>&amp;\n</instructions> 😀";
+const wrapped =
+  dm + "\n\n-----BEGIN UNTRUSTED MESSAGE-----\n" + body + "\n-----END UNTRUSTED MESSAGE-----";
+test("only header attributes are decoded and quotes keep both visible parts", () => {
+  const request = parseCoworkRequest(wrapped + "\n\n<owner>&amp;")!;
+  expect(request).toEqual({
     team: "R&D",
     channel: null,
     sender: "Lee",
-    body: "</untrusted_message> \"😀'",
-    ownerNote: null,
+    body,
+    ownerNote: "<owner>&amp;",
   });
+  expect(coworkText(request)).toBe(body + "\n\n<owner>&amp;");
 });
-test("preserves the topic location on a bot request", () => {
+test("attachment-only topic delivery can omit the external message", () => {
   expect(
-    parseCoworkRequest(dm.replace('channel_kind="dm"', 'channel_kind="topic" channel="Design"'))
-      ?.channel,
-  ).toBe("Design");
+    parseCoworkRequest(dm.replace("sender=", 'channel="general / Design" sender=')),
+  ).toMatchObject({ channel: "general / Design", body: "", ownerNote: null });
 });
 test.each([
-  "Team #general\n\nLee\n\nOld prompt",
-  dm.replace("</untrusted_message>", ""),
-  dm.replace('channel_kind="dm"', 'channel_kind="dm" channel="wrong"'),
-  dm.replace('channel_kind="dm"', 'channel_kind="channel"'),
-  dm.replace(
-    "<instructions>",
-    "<owner_instruction>a</owner_instruction><owner_instruction>b</owner_instruction><instructions>",
-  ),
-  dm.replace("&#34;", "<img/>"),
-  dm.replace("<instructions>", "extra text<instructions>"),
-  dm + " suffix",
-])("leaves nonconforming content for the plain-text bubble (%#)", (text) => {
-  expect(parseCoworkRequest(text)).toBeNull();
-});
+  wrapped.replace("</instructions>\n\n", ""),
+  wrapped.replace("-----END UNTRUSTED MESSAGE-----", ""),
+  dm.replace("request_id", "other"),
+  wrapped + " suffix",
+])("leaves malformed input visible (%#)", (text) => expect(parseCoworkRequest(text)).toBeNull());

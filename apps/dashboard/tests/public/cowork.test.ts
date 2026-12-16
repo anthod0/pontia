@@ -182,12 +182,21 @@ test.each([400, 403, 404, 409, 410, 429, 503])(
   },
 );
 
+const delivery = {
+  request_id: "req",
+  team_name: "Team",
+  channel_kind: "dm",
+  channel_name: null,
+  sender_name: "Lee",
+  body: "<raw>",
+  owner_instruction: "note",
+};
 test("receipt retry after E2E acceptance reuses the exact receipt even offline", async () => {
   network
     .mockResolvedValueOnce(
       reply({
         attachments: [],
-        content: "reviewed prompt",
+        ...delivery,
         target_device_id: "device",
         target_local_bot_id: "local",
       }),
@@ -197,14 +206,14 @@ test("receipt retry after E2E acceptance reuses the exact receipt even offline",
   send.mockResolvedValue({ id: "local-msg", status: "normal" });
   await expect(deliver(host("online"), item, card)).rejects.toMatchObject({ status: 503 });
   await deliver(host("offline"), item, card);
-  expect(send.mock.calls).toEqual([["local", "reviewed prompt"]]);
+  expect(send.mock.calls).toEqual([["local", { cowork: delivery, files: [] }]]);
   const [, first, retry] = network.mock.calls;
   expect(first).toEqual(retry);
   expect(first[0]).toMatch(/\/receipt$/);
   expect(JSON.parse(String(first[1]?.body))).toEqual({
     target_team_bot_id: "bot",
     expected_message_version: 3,
-    delivered_prompt_text: "reviewed prompt",
+    owner_instruction: "note",
     local_bot_message_id: "local-msg",
   });
 });
@@ -219,7 +228,7 @@ test("an interrupted attachment resumes from the device offset and only the bot 
   };
   const verify = () =>
     reply({
-      content: "signed prompt",
+      ...delivery,
       attachments: [file],
       target_device_id: "device",
       target_local_bot_id: "local",
@@ -266,15 +275,15 @@ test("an interrupted attachment resumes from the device offset and only the bot 
   expect(tail[0]).toBe(`/upload?offset=${chunkSize}`);
   expect(Array.from(new Uint8Array(tail[1].body))).toEqual([2, 3]);
   expect(complete).toEqual(["/upload/complete", { method: "POST" }]);
-  expect(send.mock.calls[0][1]).toContain(
-    '<user_upload path="/device/a&amp;b.txt">a&amp;b.txt</user_upload>',
-  );
-  expect(send.mock.calls[0][1]).toMatch(/signed prompt$/);
+  expect(send.mock.calls[0][1]).toEqual({
+    cowork: delivery,
+    files: [{ path: "/device/a&b.txt", name: "a&b.txt" }],
+  });
   expect(JSON.parse(String(network.mock.calls.at(-1)?.[1]?.body))).toEqual({
     target_team_bot_id: "bot",
     expected_message_version: 3,
     local_bot_message_id: "accepted",
-    delivered_prompt_text: "signed prompt",
+    owner_instruction: "note",
   });
 });
 
@@ -311,7 +320,7 @@ test("self-trigger returns the accepted local message ID or leaves an offline re
     .mockResolvedValueOnce(
       reply({
         attachments: [],
-        content: "verified",
+        ...delivery,
         target_device_id: "device",
         target_local_bot_id: "local",
       }),
@@ -322,7 +331,7 @@ test("self-trigger returns the accepted local message ID or leaves an offline re
     delivered: true,
     localMessageId: "msg",
   });
-  expect(send).toHaveBeenCalledWith("local", "verified");
+  expect(send).toHaveBeenCalledWith("local", { cowork: delivery, files: [] });
   expect(JSON.parse(String(network.mock.calls[1][1]?.body))).toMatchObject({
     local_bot_message_id: "msg",
   });

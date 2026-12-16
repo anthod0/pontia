@@ -4,6 +4,7 @@ export interface SourceHeader {
   type: string;
   senderBotId: string | null;
   triggerId?: string;
+  cowork?: { team: string; sender: string; channel: string | null };
   senderName: string | null;
 }
 
@@ -17,7 +18,19 @@ export function parseSourceHeader(text: string): SourceHeader | null {
   if (xml.childNodes.length !== 1 || element.tagName !== "source" || element.hasChildNodes())
     return null;
   const triggerId = element.getAttribute("trigger_id");
+  const team = element.getAttribute("team"),
+    sender = element.getAttribute("sender"),
+    channel = element.getAttribute("channel");
+  const cowork =
+    element.getAttribute("type") === "cowork" &&
+    element.getAttribute("request_id") &&
+    team &&
+    sender &&
+    channel !== ""
+      ? { team, sender, channel }
+      : null;
   return {
+    ...(cowork ? { cowork } : {}),
     line,
     ...(triggerId ? { triggerId } : {}),
     type: element.getAttribute("type") ?? "",

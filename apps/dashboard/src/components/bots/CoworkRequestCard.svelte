@@ -40,10 +40,4 @@
     </div>
     {#if files.length}<UploadedFiles {files} {sessionId} />{/if}
   </div>
-  {#if request.ownerNote !== null}
-    <footer class="border-t bg-muted/55 px-4 pt-2 pb-3">
-      <p class="text-xs font-medium text-muted-foreground">{$t('bots.coworkRequest.ownerNote')}</p>
-      <p class="whitespace-pre-wrap">{request.ownerNote}</p>
-    </footer>
-  {/if}
 </article>

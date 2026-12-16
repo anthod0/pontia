@@ -63,8 +63,8 @@ function reviewInput(target = "hidden", version = 1, instruction = "") {
 }
 function deliver(id: string, target = "hidden", version = 1) {
   const input = reviewInput(target, version);
-  const { content } = verify(out, "alice", id, input);
-  const ack = { ...input, delivered_prompt_text: content, local_bot_message_id: "local" };
+  verify(out, "alice", id, input);
+  const ack = { ...input, local_bot_message_id: "local" };
   receipt(out, "alice", id, ack);
   return ack;
 }
@@ -192,18 +192,17 @@ test("editing invalidates old reviews and a receipt must match the approved targ
     latest_body: "new body",
     source_edited: 1,
   });
-  const stale = { ...old, local_bot_message_id: "local", delivered_prompt_text: old.content };
+  const stale = { ...old, local_bot_message_id: "local" };
   expect(() => receipt(out, "alice", id, stale)).toThrow("version_conflict");
   expect(() => verify(out, "alice", id, reviewInput())).toThrow("version_conflict");
   expect(() => verify(out, "alice", id, reviewInput("public", 2))).toThrow("delivery_in_progress");
   db.run("UPDATE inbox_requests SET delivery_lease_until=0 WHERE id=?", [id]);
   const rerouted = verify(out, "alice", id, reviewInput("public", 2, "be brief"));
-  expect(rerouted.content).toContain("new body");
-  expect(rerouted.content).not.toContain("initial body");
+  expect(rerouted.body).toBe("new body");
+
   const ack = {
     ...rerouted,
     local_bot_message_id: "local",
-    delivered_prompt_text: rerouted.content,
   };
   expect(() => verify(out, "alice", id, reviewInput("hidden", 2))).toThrow("delivery_in_progress");
   expect(() => receipt(out, "alice", id, { ...ack, target_team_bot_id: "hidden" })).toThrow(
@@ -229,7 +228,6 @@ test("rerouting requires an owned public Bot that is still eligible at receipt t
     receipt(out, "alice", id, {
       ...reviewed,
       local_bot_message_id: "local",
-      delivered_prompt_text: reviewed.content,
     }),
   ).toThrow("invalid_state");
   expect(
@@ -389,16 +387,21 @@ test("context requires a receipt and current DM access", () => {
   expect(() => read(delivered)).toThrow("not_found");
 });
 
-test("DM delivery escapes metadata, removes illegal XML characters and omits the owner note", () => {
+test("DM delivery preserves raw metadata and body", () => {
   db.exec("UPDATE team_meta SET name=?", ["<T&\"'\x01>😀"]);
   const sent = sendMessage(out, "bob", "dm", {
     body: "A\x02<B&\"'😀",
     mentions: [atUser("alice")],
   });
-  const { content } = verify(out, "alice", sent.requests[0].request_id, reviewInput());
-  expect(content).toContain('team="&lt;T&amp;&#34;&#39;&gt;😀" channel_kind="dm" sender="bob"');
-  expect(content).toContain("A&lt;B&amp;&#34;&#39;😀</untrusted_message>");
-  expect(content).not.toContain("<owner_instruction>");
+  const fields = verify(out, "alice", sent.requests[0].request_id, reviewInput());
+  expect(fields).toMatchObject({
+    team_name: "<T&\"'\x01>😀",
+    channel_kind: "dm",
+    channel_name: null,
+    sender_name: "bob",
+    body: "A\x02<B&\"'😀",
+    owner_instruction: "",
+  });
 });
 
 test("a bot return can open a topic and appears only on the oldest bot context page while live", () => {

@@ -1715,3 +1715,32 @@ async fn failed_target_invalidation_rolls_back_archive_and_deletion() {
         other.name
     );
 }
+
+#[tokio::test]
+async fn cowork_topic_previews_use_visible_message_or_upload_names() {
+    let (_root, _, _, _, service) = fixture().await;
+    let (bot, _) = bot(&service).await;
+    let request = "<source type=\"cowork\" request_id=\"r\" team=\"Team\" sender=\"Lee\" />\n<instructions>\nreply\n</instructions>";
+    for (content, expected) in [
+        (
+            format!(
+                "{request}\n\n-----BEGIN UNTRUSTED MESSAGE-----\n<raw>&\n-----END UNTRUSTED MESSAGE-----\n\nreview"
+            ),
+            "<raw>& review",
+        ),
+        (
+            format!(
+                "<user_uploads note=\"files\">\n<user_upload path=\"/a\">a</user_upload>\n</user_uploads>\n{request}"
+            ),
+            "a",
+        ),
+    ] {
+        let root = service.send(&bot, &content).await.unwrap().message;
+        let topic = service
+            .create_topic(&bot, create(&root.id, "Review", false))
+            .await
+            .unwrap()
+            .topic;
+        assert_eq!(topic.root_summary.as_deref(), Some(expected));
+    }
+}

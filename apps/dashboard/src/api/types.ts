@@ -1,3 +1,13 @@
+export type CoworkInput = {
+  request_id: string;
+  team_name: string;
+  sender_name: string;
+  channel_kind: "channel" | "topic" | "dm";
+  channel_name: string | null;
+  body: string;
+  owner_instruction: string;
+};
+
 export type JsonObject = Record<string, unknown>;
 
 import type { BotAvatarColor, BotAvatarShape } from "@pontia/cowork-contract/enums";

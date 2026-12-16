@@ -30,6 +30,7 @@
   import WorkflowReferenceCard from '../../../features/workflows/WorkflowReferenceCard.svelte'
   import UserMessageBody from '../../../components/chat/UserMessageBody.svelte'
   import SourceHeader from '../../../components/chat/SourceHeader.svelte'
+  import { parseCoworkBody, coworkText } from '$lib/coworkRequest'
   import { parseSourceHeader } from '$lib/sourceHeader'
 
   interface Props {
@@ -358,10 +359,11 @@
     <CompactionCheckpoint item={displayItem.checkpoint} busy={displayItem.checkpoint === null} />
   {:else}
     {@const chatMessage = displayItem.message}
-    {@const uploadParts = chatMessage.role === 'user' ? parseUploadMessage(chatMessage.content) : null}
-    {@const questionReplies = uploadParts ? parseQuestionReplies(uploadParts.text) : null}
-    {@const copyContent = questionReplies ? questionRepliesText(questionReplies) : chatMessage.content}
     {@const source = chatMessage.role === 'user' ? parseSourceHeader(chatMessage.content) : null}
+    {@const uploadParts = chatMessage.role === 'user' ? parseUploadMessage(source?.cowork ? chatMessage.content.slice(source.line.length+1) : chatMessage.content) : null}
+    {@const cowork = source?.cowork && uploadParts ? parseCoworkBody(source.cowork,uploadParts.text) : null}
+    {@const questionReplies = uploadParts ? parseQuestionReplies(uploadParts.text) : null}
+    {@const copyContent = cowork ? coworkText(cowork) : questionReplies ? questionRepliesText(questionReplies) : chatMessage.content}
     <Message.Root
       from={chatMessage.role}
       class={`${chatMessage.role === 'user' ? `relative ${editingMessageId === chatMessage.id ? 'w-full' : ''} ${chatMessage.status === 'pending' ? 'opacity-60' : ''}` : ''} scroll-mt-16`}
@@ -403,7 +405,7 @@
             <div class="w-full max-w-md" data-chat-message-files><SharedFiles paths={part.paths} {sessionId} /></div>
           {/if}
         {/each}
-      {:else if !uploadParts || uploadParts.text.trim() || editingMessageId === chatMessage.id}
+      {:else if !uploadParts || (cowork ? copyContent : uploadParts.text.trim()) || editingMessageId === chatMessage.id}
         <Message.Content class={`${chatMessage.status === 'failed' ? 'border-destructive/40 text-destructive' : ''} ${editingMessageId === chatMessage.id ? 'w-full' : ''}`}>
           {#if editingMessageId === chatMessage.id}
             <div class="w-full space-y-3">
@@ -428,6 +430,9 @@
                 </Button>
               </div>
             </div>
+          {:else if cowork}
+            {#if cowork.body}<div class="whitespace-pre-wrap [overflow-wrap:anywhere]">{cowork.body}</div>{/if}
+            {#if cowork.ownerNote}<UserMessageBody content={cowork.ownerNote} message="" />{/if}
           {:else if questionReplies}
             <QuestionReplyCard replies={questionReplies} />
           {:else}

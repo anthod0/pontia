@@ -1,4 +1,4 @@
-import { parseCoworkRequest } from "./coworkRequest";
+import { coworkText, parseCoworkRequest } from "./coworkRequest";
 import type { BotEntry, BotMessage } from "../api/types";
 import { escapeXml, parseUploadMessage } from "./uploads/message";
 import { attachedFile, attachedPaths, splitAttachments } from "./attachmentBlocks";
@@ -137,7 +137,7 @@ export function messageText(message: BotMessage): string {
       .flatMap((part) => (part.kind === "text" ? [part.text] : []))
       .join("\n\n");
   const { text, request } = parseUserInput(message.content);
-  return request?.body ?? text;
+  return request ? coworkText(request) : text;
 }
 
 /** A quote of a message, or of one file attached to a Bot reply. */
@@ -171,7 +171,7 @@ export function entryText(message: BotMessage): string {
     );
   const { text, files, secrets, request } = parseUserInput(message.content);
   return (
-    (request?.body ?? text) ||
+    (request ? coworkText(request) : text) ||
     [
       ...files.map((file) => file.name),
       ...secrets.map(({ label, masked }) => (label ? `${label} (${masked})` : masked)),

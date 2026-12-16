@@ -1,5 +1,5 @@
 import { assertSecretFree } from "@pontia/cowork-contract/secret-scan";
-import type { Bot } from "../../api/types";
+import type { Bot, CoworkInput } from "../../api/types";
 import type {
   AttachmentSummary,
   ChannelMessage,
@@ -183,17 +183,19 @@ export class CoworkApi {
     );
   }
   verify(id: string, rid: string, target: Target) {
-    return this.request<{
-      attachments: MessageAttachment[];
-      content: string;
-      target_device_id: string;
-      target_local_bot_id: string;
-    }>(team(id) + "/requests/" + rid + "/verify-delivery", target);
+    return this.request<
+      CoworkInput &
+        Target & {
+          attachments: MessageAttachment[];
+          target_device_id: string;
+          target_local_bot_id: string;
+        }
+    >(team(id) + "/requests/" + rid + "/verify-delivery", target);
   }
   receipt(
     id: string,
     rid: string,
-    body: Target & { delivered_prompt_text: string; local_bot_message_id: string },
+    body: Target & { owner_instruction: string; local_bot_message_id: string },
   ) {
     return this.request<{ status: "delivered" | "returned" }>(
       team(id) + "/requests/" + rid + "/receipt",

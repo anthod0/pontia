@@ -70,8 +70,17 @@ impl MessageKind {
     }
 }
 
+pub(crate) fn cowork_parts(content: &str) -> Option<(&str, &str)> {
+    let (header, body) = content.split_once('\n')?;
+    (header.starts_with("<source type=\"cowork\" request_id=\"")
+        && header.ends_with(" />")
+        && body.starts_with("<instructions>\n"))
+    .then_some((header, body))
+}
+
 pub(crate) fn summary(kind: MessageKind, mut content: &str, limit: usize) -> String {
     let mut attachments = Vec::new();
+    let mut owner_note = "";
     if kind == MessageKind::UserInput {
         if content.starts_with("<user_quote ")
             && let Some((_, body)) = content.split_once("</user_quote>\n")
@@ -115,14 +124,27 @@ pub(crate) fn summary(kind: MessageKind, mut content: &str, limit: usize) -> Str
                 }
             }
         }
+        if let Some((_, body)) = cowork_parts(content)
+            && let Some((_, text)) = body.split_once("\n</instructions>")
+        {
+            content = text.trim_start();
+            if let Some((external, note)) = content
+                .strip_prefix("-----BEGIN UNTRUSTED MESSAGE-----\n")
+                .and_then(|s| s.split_once("\n-----END UNTRUSTED MESSAGE-----"))
+            {
+                owner_note = note;
+                content = external;
+            }
+        }
     }
     let fallback = attachments.join(", ");
-    let body = if content.is_empty() {
+    let body = if content.is_empty() && owner_note.is_empty() {
         &fallback
     } else {
         content
     };
     body.split_whitespace()
+        .chain(owner_note.split_whitespace())
         .flat_map(|word| std::iter::once(' ').chain(word.chars()))
         .skip(1)
         .take(limit)

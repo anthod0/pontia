@@ -245,21 +245,32 @@ pub async fn search(
     Ok(ok(json!(page)))
 }
 
+mod cowork;
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SendInput {
-    content: String,
-    topic_id: Option<String>,
+#[serde(untagged, deny_unknown_fields)]
+pub enum SendInput {
+    Text {
+        content: String,
+        topic_id: Option<String>,
+    },
+    Cowork {
+        cowork: cowork::Cowork,
+        #[serde(default)]
+        files: Vec<cowork::Upload>,
+    },
 }
-
 pub async fn send(
     State(state): State<BotState>,
     Path(bot_id): Path<String>,
     request: Result<Json<SendInput>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    let (content, topic_id) = match request {
+        SendInput::Text { content, topic_id } => (content, topic_id),
+        SendInput::Cowork { cowork, files } => (cowork.render(&files)?, None),
+    };
     Ok(ok(
-        json!({"message": state.bots().send_in_topic(&bot_id, &request.content, request.topic_id.as_deref()).await?}),
+        json!({"message": state.bots().send_in_topic(&bot_id, &content, topic_id.as_deref()).await?}),
     ))
 }
 

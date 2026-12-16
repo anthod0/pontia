@@ -527,7 +527,7 @@ impl ConversationService {
             } else {
                 payload.text.as_str().into()
             };
-            payload.text = source_message("user", &[("message_id", id)], &content);
+            payload.text = user_prompt(id, &content);
         }
         if remind_topic {
             let body_start = payload.text.find("\n\n").map_or(0, |end| end + 2);
@@ -545,4 +545,23 @@ impl ConversationService {
         }
         result.map(BotInputDelivery::from).map_err(Error::from)
     }
+}
+
+fn user_prompt(id: &str, content: &str) -> String {
+    let (uploads, message) = if content.starts_with("<user_uploads ")
+        && let Some((_, rest)) = content.split_once("</user_uploads>\n")
+    {
+        (&content[..content.len() - rest.len()], rest)
+    } else {
+        ("", content)
+    };
+    if let Some((header, body)) = crate::messages::cowork_parts(message) {
+        let header = header.replacen(
+            "type=\"cowork\"",
+            &format!("type=\"cowork\" message_id=\"{id}\""),
+            1,
+        );
+        return format!("{header}\n{uploads}{body}");
+    }
+    source_message("user", &[("message_id", id)], content)
 }

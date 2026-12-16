@@ -242,7 +242,6 @@
   "bots.context": "上下文",
   "bots.coworkRequest.from": "来自 Cowork 团队",
   "bots.coworkRequest.dm": "私聊",
-  "bots.coworkRequest.ownerNote": "你的附言",
   "bots.coworkRequest.viewRaw": "查看原文",
   "bots.coworkRequest.hideRaw": "收起原文",
   "bots.coworkRequest.rawTitle": "投递原文 · Bot 实际收到的内容",

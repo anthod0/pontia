@@ -2779,3 +2779,30 @@ async fn replacement_only_exposes_the_final_dispatch_failure() {
         3
     );
 }
+
+#[tokio::test]
+async fn cowork_session_header_precedes_uploads_and_identifies_the_stored_message() {
+    let (_root, _pool, client, _control, service) = fixture().await;
+    let bot = service
+        .records()
+        .create(bot_configuration("Bot", MODEL))
+        .await
+        .unwrap();
+    let header = r#"request_id="0193a000-0000-7000-8000-000000000002" team="Team" sender="Lee" />"#;
+    let body = "<instructions>\nreply\n</instructions>\n\n-----BEGIN UNTRUSTED MESSAGE-----\n<raw>&\n-----END UNTRUSTED MESSAGE-----";
+    for uploads in [
+        "",
+        "<user_uploads note=\"files\">\n<user_upload path=\"/a\">a</user_upload>\n</user_uploads>\n",
+    ] {
+        let stored = format!("{uploads}<source type=\"cowork\" {header}\n{body}");
+        let message = service.send(&bot.bot_id, &stored).await.unwrap().message;
+        assert_eq!(message.content, stored);
+        assert_eq!(
+            client.inputs.lock().unwrap().last().unwrap().input,
+            format!(
+                "<source type=\"cowork\" message_id=\"{}\" {header}\n{uploads}{body}",
+                message.id
+            )
+        );
+    }
+}

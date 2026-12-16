@@ -11,6 +11,7 @@
   import MoonStarsIcon from 'phosphor-svelte/lib/MoonStarsIcon'
   import RobotIcon from 'phosphor-svelte/lib/RobotIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
   import UserIcon from 'phosphor-svelte/lib/UserIcon'
   import { t, type MessageKey } from '$lib/i18n'
   import type { SourceHeader } from '$lib/sourceHeader'
@@ -23,6 +24,7 @@
   const bots = createBotList(device, () => !!senderBot)
   const bot = $derived(senderBot ? bots.data?.find((entry) => entry.bot_id === senderBot) : undefined)
   const sources: Record<string, { icon: Component; label: MessageKey }> = {
+    cowork: { icon: UsersThreeIcon, label: 'bots.coworkRequest.from' },
     user: { icon: UserIcon, label: 'sourceHeader.you' },
     bot: { icon: RobotIcon, label: 'sourceHeader.bot' },
     helper: { icon: HandshakeIcon, label: 'sourceHeader.helper' },
@@ -43,7 +45,9 @@
   {:else}
     <Icon class="size-3 shrink-0" />
   {/if}
-  {#if header.type === 'trigger' && header.triggerId}
+  {#if header.cowork}
+    <span class="truncate">{header.cowork.team} / {header.cowork.channel ? '#' + header.cowork.channel : $t('bots.coworkRequest.dm')} · {header.cowork.sender}</span>
+  {:else if header.type === 'trigger' && header.triggerId}
     <a class="truncate hover:underline" href={dashboardPath('/triggers') + '?id=' + encodeURIComponent(header.triggerId)}>{label} ↗</a>
   {:else}
     <span class="truncate">{label}</span>
