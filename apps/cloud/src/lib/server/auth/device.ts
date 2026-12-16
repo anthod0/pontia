@@ -13,6 +13,7 @@ const RATE_LIMIT_WINDOW_SECONDS = 5 * 60;
 const USER_CODE_ATTEMPT_LIMIT = 10;
 const AUTHORIZATION_ATTEMPT_LIMIT = 20;
 const POLL_ATTEMPT_LIMIT = 120;
+const WEBHOOK_TOKEN_ATTEMPT_LIMIT = 20;
 
 export type DevicePollResult =
   | {
@@ -117,6 +118,14 @@ export async function recordAuthorizationAttempt(
     await rateLimitKey("authorize", clientAddress),
     AUTHORIZATION_ATTEMPT_LIMIT,
     now,
+  );
+}
+
+export async function recordWebhookTokenAttempt(db: Database, deviceId: string) {
+  return recordRateLimit(
+    db,
+    await rateLimitKey("webhook-token", deviceId),
+    WEBHOOK_TOKEN_ATTEMPT_LIMIT,
   );
 }
 

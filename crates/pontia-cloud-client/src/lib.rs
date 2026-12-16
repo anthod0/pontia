@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub mod cowork;
+pub mod webhook;
 
 pub fn auth_origin(vars: &HashMap<String, String>) -> Result<Url, String> {
     let origin = pontia_config::auth_origin(vars).map_err(|error| error.to_string())?;

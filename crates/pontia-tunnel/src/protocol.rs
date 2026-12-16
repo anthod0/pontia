@@ -20,6 +20,11 @@ const WEBHOOK_HEADERS: &[&str] = &[
     "x-github-delivery",
     "x-gitlab-event",
     "x-gitlab-event-uuid",
+    "x-gitlab-token",
+    "x-webhook-signature-256",
+    "x-webhook-secret",
+    "x-webhook-event",
+    "x-webhook-delivery",
     "stripe-signature",
     "x-slack-signature",
     "x-slack-request-timestamp",
@@ -226,6 +231,37 @@ fn allowlisted_headers(headers: &HeaderMap, allowed: &[&'static str]) -> HeaderM
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webhook_forwards_verification_and_event_headers_without_routing_credentials() {
+        let route = TunnelRoute::Webhook {
+            hook_id: uuid::Uuid::new_v4(),
+        };
+        let mut allowed = HeaderMap::new();
+        for name in [
+            "x-webhook-signature-256",
+            "x-webhook-secret",
+            "x-webhook-event",
+            "x-webhook-delivery",
+            "x-gitlab-token",
+        ] {
+            allowed.insert(name, "value".parse().unwrap());
+        }
+        let mut incoming = allowed.clone();
+        for name in [
+            "authorization",
+            "cookie",
+            "host",
+            "x-forwarded-for",
+            "x-pontia-token",
+        ] {
+            incoming.insert(name, "private".parse().unwrap());
+        }
+        assert_eq!(
+            preview_headers(&incoming, route, HeaderDirection::Request),
+            allowed
+        );
+    }
 
     #[test]
     fn webhook_requires_post_and_one_canonical_hook_id() {
