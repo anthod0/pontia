@@ -9,5 +9,5 @@
 /file-preview.htm
   ! Content-Security-Policy
   ! X-Frame-Options
-  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; form-action 'none'
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; form-action https: http:
   X-Frame-Options: SAMEORIGIN

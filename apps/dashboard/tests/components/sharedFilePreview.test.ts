@@ -47,10 +47,10 @@ test.each(["article.mdx", "article.svx"])(
   },
 );
 
-test("the public HTML preview blocks form submissions without restricting scripts or fetch", () => {
+test("the public HTML preview allows web form submissions without restricting scripts or fetch", () => {
   const headers = readFileSync("public/_headers", "utf8").split("/file-preview.htm")[1];
   expect(headers).toContain(
-    "Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; form-action 'none'\n",
+    "Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; form-action https: http:\n",
   );
 });
 
@@ -66,29 +66,19 @@ test.each(["demo.html", "demo.HTM"])(
     const frame = await panel.findByTitle(`Preview ${name}`);
     expect(frame).toBeInstanceOf(HTMLIFrameElement);
     const shell = (frame as HTMLIFrameElement).contentDocument!;
-    const shellWindow = shell.defaultView!;
-    const createUrl = vi
-      .fn<(_blob: Blob) => string>()
-      .mockReturnValueOnce("blob:http://localhost/first")
-      .mockReturnValueOnce("blob:http://localhost/second");
-    const revokeUrl = vi.fn();
-    Object.assign(shellWindow.URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
     shell.open();
     shell.write(readFileSync("public/file-preview.htm", "utf8"));
     shell.close();
     const sandbox = shell.querySelector("iframe")!;
-    expect(sandbox.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(sandbox.getAttribute("sandbox")?.split(/\s+/).sort()).toEqual([
+      "allow-downloads",
+      "allow-forms",
+      "allow-popups",
+      "allow-popups-to-escape-sandbox",
+      "allow-scripts",
+    ]);
     await fireEvent.load(frame);
-    expect(sandbox.src).toBe("blob:http://localhost/first");
-    const [blob] = createUrl.mock.calls[0];
-    expect(blob.type).toBe("text/html;charset=utf-8");
-    expect(await blob.text()).toBe(html);
-    await fireEvent.load(frame);
-    expect(revokeUrl).toHaveBeenCalledWith("blob:http://localhost/first");
-    expect(sandbox.src).toBe("blob:http://localhost/second");
-    expect(revokeUrl).not.toHaveBeenCalledWith(sandbox.src);
-    shellWindow.dispatchEvent(new shellWindow.PageTransitionEvent("pagehide"));
-    expect(revokeUrl).toHaveBeenCalledWith(sandbox.src);
+    expect(sandbox.srcdoc).toBe(html);
 
     await fireEvent.click(panel.getByRole("tab", { name: "Source" }));
     expect(frame).not.toBeInTheDocument();

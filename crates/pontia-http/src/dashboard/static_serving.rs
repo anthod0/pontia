@@ -117,7 +117,7 @@ async fn try_dashboard_dist_file(
             response.headers_mut().insert(
                 header::CONTENT_SECURITY_POLICY,
                 HeaderValue::from_static(
-                    "frame-ancestors 'self'; object-src 'none'; form-action 'none'",
+                    "frame-ancestors 'self'; object-src 'none'; form-action https: http:",
                 ),
             );
             response.headers_mut().insert(

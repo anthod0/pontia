@@ -54,7 +54,7 @@ async fn dashboard_and_preview_shell_have_distinct_embedding_policies() {
         } else {
             assert_eq!(
                 policy,
-                "frame-ancestors 'self'; object-src 'none'; form-action 'none'"
+                "frame-ancestors 'self'; object-src 'none'; form-action https: http:"
             );
         }
         assert_eq!(headers["x-content-type-options"], "nosniff");
