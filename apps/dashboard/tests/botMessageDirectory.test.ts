@@ -35,7 +35,7 @@ function renderDirectory(attachments = false) {
             bot.name +
             " release notes" +
             (attachments
-              ? "\n\n```attachments\n/work/notes.md\n/work/chart.png\n/work/app.ts\n```"
+              ? "\n\n```attachments\n/work/notes.md\n/work/chart.png\n/work/app.ts\n/work/plan.png\n```"
               : ""),
           status: "normal",
           created_at: "2026-12-01T08:00:00Z",
@@ -122,7 +122,7 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
 });
 
 test.each(["Todos", "Bookmarks"])(
-  "%s show images inline and leave other files as labels",
+  "%s open inline images in the viewer and leave other files as labels",
   async (tab) => {
     vi.stubGlobal(
       "IntersectionObserver",
@@ -153,6 +153,22 @@ test.each(["Todos", "Bookmarks"])(
     );
     expect(header).toHaveAttribute("aria-expanded", "false");
     expect(row.getByText("notes.md").closest("button,a")).toBeNull();
-    expect(row.getByText("app.ts")).toBeVisible();
+    expect(row.getByText("app.ts").closest("button,a")).toBeNull();
+
+    const bubble = vi.fn();
+    header.closest("article")!.addEventListener("click", bubble);
+    const thumbnail = row.getByRole("button", { name: "Enlarge plan.png" });
+    await userEvent.click(thumbnail);
+    const viewer = within(await screen.findByRole("dialog"));
+    expect(viewer.getByRole("heading", { name: "plan.png", hidden: true })).toBeInTheDocument();
+    expect(viewer.getByRole("button", { name: "Next image" })).toBeDisabled();
+    await userEvent.click(viewer.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    thumbnail.focus();
+    await userEvent.keyboard(tab === "Todos" ? "{Enter}" : " ");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(bubble).not.toHaveBeenCalled();
+    expect(header).toHaveAttribute("aria-expanded", "false");
   },
 );

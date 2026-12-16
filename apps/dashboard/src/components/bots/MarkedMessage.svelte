@@ -3,6 +3,7 @@
   export type Mark = 'todo' | 'resolved' | 'bookmark'
 </script>
 <script lang="ts">
+  import SharedImageViewer from '../chat/SharedImageViewer.svelte'
   import UserMessageBody from '../chat/UserMessageBody.svelte'
   import { tick, type Snippet } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -54,6 +55,8 @@
   } = $props()
   const id = $props.id()
   let expanded = $state(false)
+  let viewerOpen = $state(false)
+  let viewerIndex = $state<number>()
   let footerMounted = $state(false)
   let pending = $state(false)
   let row: HTMLElement
@@ -181,9 +184,17 @@
     {/if}
     {#if fileLinkSession && images.length}
       <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        {#each expanded ? images : images.slice(0, imageLimit) as file}
-          <QuoteThumbnail lazy sessionId={fileLinkSession.session_id} path={file.path} alt={file.name}
-            class="size-16 rounded-item bg-muted ring-1 ring-border" />
+        {#each expanded ? images : images.slice(0, imageLimit) as file, index}
+          <button type="button" class="cursor-zoom-in rounded-item focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={$t('files.enlargeNamed', { name: file.name })}
+            onclickcapture={event => {
+              event.stopPropagation()
+              viewerIndex = index
+              viewerOpen = true
+            }}>
+            <QuoteThumbnail lazy sessionId={fileLinkSession.session_id} path={file.path} alt={file.name}
+              class="size-16 rounded-item bg-muted ring-1 ring-border" />
+          </button>
         {/each}
         {#if !expanded && images.length > imageLimit}<span>+{images.length - imageLimit}</span>{/if}
       </div>
@@ -266,6 +277,9 @@
     </div>
   {/if}
 </article>
+{#if fileLinkSession && viewerIndex !== undefined}
+  <SharedImageViewer sessionId={fileLinkSession.session_id} files={images} bind:open={viewerOpen} bind:index={viewerIndex} />
+{/if}
 
 <style>
   .marked-row { --hover: color-mix(in srgb, var(--muted) 50%, transparent); --open: color-mix(in srgb, var(--muted) 80%, transparent); }
