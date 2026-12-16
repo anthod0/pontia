@@ -1,8 +1,9 @@
 use super::{
-    authentication::{authenticate, forbidden},
+    authentication::{authenticate, authenticate_admin, forbidden},
     delivery_targets::{TargetOwner, bot_target, target_summary},
     response::{ApiError, ApiResponse, ok, ok_with_meta},
 };
+use axum::http::StatusCode;
 use axum::{
     Extension, Json, Router,
     extract::{
@@ -16,11 +17,12 @@ use axum::{
 use pontia_application::AppState;
 use pontia_bot::conversation::ConversationService;
 use pontia_core::delivery::{DeliveryTarget, TargetDispatcher};
+use pontia_trigger::source::webhook::FileSecrets;
 use pontia_trigger::{
     ActionConfig, CreateTrigger, TransferTrigger, TriggerEvent, TriggerService, TriggerView,
     UpdateTrigger,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::num::NonZeroU32;
 
@@ -66,11 +68,51 @@ pub fn trigger_dashboard_router(
     )
 }
 
+pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
+    Router::new()
+        .route(
+            "/api/v1/trigger-secrets",
+            get(secret_names).post(create_secret),
+        )
+        .route_layer(middleware::from_fn_with_state(app, authenticate_admin))
+        .route_layer(middleware::from_fn(crate::local::require_loopback))
+}
+
+async fn secret_names(State(app): State<AppState>) -> Reply {
+    Ok(ok(json!(FileSecrets::new(app.pontia_home()).names()?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Secret {
+    name: String,
+    generate: Option<bool>,
+    value: Option<String>,
+}
+
+async fn create_secret(
+    State(app): State<AppState>,
+    input: Body<Secret>,
+) -> Result<(StatusCode, Json<ApiResponse<Value>>), ApiError> {
+    let invalid =
+        || ApiError::invalid_request("expected a name and either generate=true or a value");
+    let Json(secret) = input.map_err(|_| invalid())?;
+    let store = FileSecrets::new(app.pontia_home());
+    match (secret.generate, secret.value) {
+        (Some(true), None) => store.generate(&secret.name)?,
+        (None, Some(value)) => store.import(&secret.name, value.as_bytes())?,
+        _ => return Err(invalid()),
+    }
+    Ok((StatusCode::CREATED, ok(json!({"name":secret.name}))))
+}
+
 fn routes<D: TargetDispatcher + Clone>(dispatcher: D) -> Router {
     Router::new()
         .route("/triggers", get(list).post(create))
         .route("/triggers/system-load/snapshot", get(snapshot))
         .route("/triggers/{id}", get(show).patch(update).delete(delete))
+        .route("/triggers/{id}/webhook/renew", post(renew))
+        .route("/triggers/{id}/webhook/rotate", post(rotate))
         .route("/triggers/{id}/transfer", post(transfer))
         .route("/triggers/{id}/enable", post(enable))
         .route("/triggers/{id}/disable", post(disable))
@@ -148,6 +190,7 @@ impl Destination {
 #[serde(rename_all = "snake_case")]
 enum Source {
     SystemLoad,
+    Webhook,
 }
 
 #[derive(Deserialize)]
@@ -161,7 +204,7 @@ enum Action {
 struct Create {
     name: String,
     #[serde(rename = "source_kind")]
-    _source: Option<Source>,
+    source: Option<Source>,
     source_config: Value,
     #[serde(rename = "action_kind")]
     _action: Option<Action>,
@@ -179,15 +222,21 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
     let r = body(input)?;
     let id = api
         .service
-        .create(CreateTrigger {
-            name: r.name,
-            source_config: r.source_config,
-            action_config: r.action_config,
-            target: r.destination.required(&owner)?,
-            disabled: r.disabled,
-            poll_interval_sec: r.poll_interval_sec,
-            cooldown_sec: r.cooldown_sec,
-        })
+        .create_source(
+            match r.source {
+                Some(Source::Webhook) => "webhook",
+                _ => "system_load",
+            },
+            CreateTrigger {
+                name: r.name,
+                source_config: r.source_config,
+                action_config: r.action_config,
+                target: r.destination.required(&owner)?,
+                disabled: r.disabled,
+                poll_interval_sec: r.poll_interval_sec,
+                cooldown_sec: r.cooldown_sec,
+            },
+        )
         .await?;
     api.saved(&id).await
 }
@@ -303,13 +352,25 @@ async fn list(Extension(api): Extension<Api>, owner: Owner, Query(q): Query<Filt
         {
             continue;
         }
-        rows.push(api.view(view).await?);
+        rows.push(api.view(view, true).await?);
     }
     Ok(ok(Value::Array(rows)))
 }
 
+async fn renew(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    api.service.renew_webhook(&id).await?;
+    show(Extension(api), Path(id)).await
+}
+
+async fn rotate(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
+    api.service.rotate_webhook(&id).await?;
+    show(Extension(api), Path(id)).await
+}
+
 async fn show(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
-    Ok(ok(api.view(api.service.describe(&id).await?).await?))
+    Ok(ok(api
+        .view(api.service.describe(&id).await?, false)
+        .await?))
 }
 
 #[derive(Deserialize)]
@@ -327,6 +388,16 @@ async fn snapshot(Query(q): Query<SnapshotQuery>) -> Reply {
 #[serde(deny_unknown_fields)]
 struct Test {
     dry_run: Option<bool>,
+    sample: Option<Sample>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    #[serde(default)]
+    headers: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    body: Value,
 }
 
 async fn test<D: TargetDispatcher + Clone>(
@@ -335,11 +406,16 @@ async fn test<D: TargetDispatcher + Clone>(
     Extension(dispatcher): Extension<D>,
     input: Body<Test>,
 ) -> Reply {
-    if body(input)?.dry_run.unwrap_or(true) {
-        let preview = api.service.dry_run(&id).await?;
+    let test = body(input)?;
+    let sample = test.sample.map(|s| json!(s));
+    if test.dry_run.unwrap_or(true) {
+        let preview = api.service.dry_run_sample(&id, sample).await?;
         Ok(ok(json!({"dry_run":true,"preview":preview})))
     } else {
-        let event = api.service.test_fire(&id, &dispatcher).await?;
+        let event = api
+            .service
+            .test_fire_sample(&id, &dispatcher, sample)
+            .await?;
         Ok(ok(json!({"dry_run":false,"event":event_view(event)})))
     }
 }
@@ -409,16 +485,41 @@ fn event_view(e: TriggerEvent) -> Value {
 impl Api {
     async fn saved(&self, id: &str) -> Reply {
         if self.dashboard {
-            Ok(ok(self.view(self.service.describe(id).await?).await?))
+            Ok(ok(self
+                .view(self.service.describe(id).await?, false)
+                .await?))
         } else {
             Ok(ok(json!(id)))
         }
     }
 
-    async fn view(&self, view: TriggerView) -> Result<Value, ApiError> {
+    async fn view(&self, view: TriggerView, summary: bool) -> Result<Value, ApiError> {
         let r = view.row;
         let (kind, id, topic) = destination(r.target_application_id.as_deref(), &r.target_id);
+        let webhook = if r.source_kind == "webhook" {
+            let route = self.service.webhook_route(&r.trigger_id).await?;
+            let base = format!("{}/hooks", route.edge_origin.trim_end_matches('/'));
+            let mut info = json!({
+                "hook_id":route.hook_id, "edge_id":route.edge_id, "edge_origin":route.edge_origin,
+                "token_expires_at":route.token_expires_at, "token_status":self.service.token_status(&route)?,
+                "last_received_at":route.last_received_at, "last_ping_at":route.last_ping_at,
+                "last_auth_error":route.last_auth_error, "last_auth_error_at":route.last_auth_error_at,
+                "ignored_count":route.ignored_count, "auth_failure_count":route.auth_failure_count,
+            });
+            if summary {
+                info["masked_url"] = json!(format!("{base}/***"));
+            } else {
+                info["hook_url"] = json!(format!("{base}/{}", route.routing_token));
+                info["bearer_url"] = json!(base);
+                info["routing_token"] = json!(route.routing_token);
+            }
+            info
+        } else {
+            Value::Null
+        };
+        let load = webhook.is_null().then_some(&r.source_state);
         let mut result = json!({
+            "webhook":webhook,
             "trigger_id": r.trigger_id,
             "name": r.name,
             "source_kind": r.source_kind,
@@ -429,13 +530,13 @@ impl Api {
             "cooldown_sec": r.cooldown_sec,
             "enabled": r.enabled,
             "disabled_reason": r.disabled_reason,
-            "phase": r.source_state.phase,
-            "breach_since": r.source_state.breach_since,
-            "alerted_at": r.source_state.alerted_at,
+            "phase": load.map(|state| &state.phase),
+            "breach_since": load.map(|state| &state.breach_since),
+            "alerted_at": load.map(|state| &state.alerted_at),
             "cooldown_until": r.cooldown_until,
             "last_checked_at": r.last_checked_at,
             "last_triggered_at": r.last_triggered_at,
-            "last_sample": r.source_state.last_sample,
+            "last_sample": load.map(|state| &state.last_sample),
             "last_error": r.last_error,
             "consecutive_errors": r.consecutive_errors,
             "delivery_target_kind": kind,

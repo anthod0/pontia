@@ -108,7 +108,18 @@ async fn verified_e2e_and_local_token_access_the_same_business_router() {
             "{method} {path}"
         );
     }
-    for (method, path, expected) in removed_routes() {
+    for (method, path, expected) in removed_routes().into_iter().chain([
+        (
+            Method::GET,
+            "/api/v1/trigger-secrets".into(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::POST,
+            "/api/v1/trigger-secrets".into(),
+            StatusCode::NOT_FOUND,
+        ),
+    ]) {
         let (status, body) = tunnel_request(method.clone(), &path).await;
         assert_eq!(status, Some(expected.as_u16()), "{method} {path}");
         assert!(

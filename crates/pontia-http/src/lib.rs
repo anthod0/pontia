@@ -124,6 +124,7 @@ impl HttpEntrypoints {
             .route("/dashboard/{*path}", get(dashboard::dashboard_path))
             .route_layer(middleware::map_response(dashboard::security_headers))
             .route("/healthz", get(health::healthz))
+            .merge(api::triggers::secret_routes(state.app().clone()))
             .with_state(state)
             .merge(external_api.clone())
             .merge(local_router(local_api));

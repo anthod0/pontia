@@ -16,12 +16,14 @@ pub(crate) struct TriggerCommand {
 
 #[derive(Debug, Subcommand)]
 enum Action {
-    /// Monitor host CPU, memory or disk usage
+    /// Create a system load or webhook trigger
     Create {
         #[arg(long)]
         name: String,
-        #[arg(long, value_parser = ["system-load"], default_value = "system-load")]
+        #[arg(long, value_parser = ["system-load", "webhook"], default_value = "system-load")]
         source: String,
+        #[command(flatten)]
+        webhook: WebhookFields,
         #[command(flatten)]
         fields: Fields,
         #[arg(long)]
@@ -33,7 +35,7 @@ enum Action {
     List {
         #[arg(long)]
         topic_id: Option<String>,
-        #[arg(long, value_parser = ["system-load"])]
+        #[arg(long, value_parser = ["system-load", "webhook"])]
         source: Option<String>,
     },
     /// Show the rule and latest sample
@@ -58,9 +60,18 @@ enum Action {
     Disable {
         id: String,
     },
+    /// Manage webhook URLs
+    Webhook {
+        #[command(subcommand)]
+        command: WebhookCommand,
+    },
     /// Preview a notification without sending it
     Test {
         id: String,
+        #[arg(long)]
+        event: Option<String>,
+        #[arg(long)]
+        payload_file: Option<std::path::PathBuf>,
         /// Deliver a real test notification
         #[arg(long)]
         send: bool,
@@ -75,6 +86,76 @@ enum Action {
     Delete {
         id: String,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum WebhookCommand {
+    /// Extend the URL lifetime while retaining the hook ID
+    Renew { id: String },
+    /// Immediately revoke the old URL and issue a new one
+    Rotate { id: String },
+}
+
+#[derive(Debug, Args, Default, PartialEq)]
+struct WebhookFields {
+    #[arg(long, value_parser=["github","generic"])]
+    preset: Option<String>,
+    #[arg(long, value_parser=["github-hmac-sha256","hmac-sha256","standard-webhooks","static-token","none"])]
+    auth_mode: Option<String>,
+    /// Name of an existing trigger secret
+    #[arg(long, conflicts_with = "generate_secret")]
+    secret: Option<String>,
+    /// Generate a named secret on this device (local administrator only)
+    #[arg(long)]
+    generate_secret: Option<String>,
+    #[arg(long)]
+    event: Vec<String>,
+    #[arg(long)]
+    branch: Vec<String>,
+    #[arg(long)]
+    conclusion: Vec<String>,
+    #[arg(long, value_name = "PATH=VALUE")]
+    rule: Vec<String>,
+}
+
+impl WebhookFields {
+    fn config(&self) -> Result<Value, String> {
+        let preset = self.preset.as_deref().unwrap_or("generic");
+        let github = preset == "github";
+        if !github && (!self.branch.is_empty() || !self.conclusion.is_empty()) {
+            return Err("--branch and --conclusion require --preset github".into());
+        }
+        let mode = self.auth_mode.as_deref().unwrap_or(if github {
+            "github-hmac-sha256"
+        } else {
+            "hmac-sha256"
+        });
+        let mut auth = json!({"mode":mode.replace('-',"_")});
+        match (mode, self.secret.as_ref().or(self.generate_secret.as_ref())) {
+            ("none", None) => {}
+            ("none", Some(_)) => return Err("--auth-mode none cannot use a secret".into()),
+            (_, Some(name)) => auth["secret_name"] = json!(name),
+            (_, None) => return Err("Specify --secret or --generate-secret".into()),
+        }
+        let mut rules = vec![];
+        for rule in &self.rule {
+            let (path, value) = rule
+                .split_once('=')
+                .filter(|(path, _)| !path.is_empty())
+                .ok_or("Expected --rule PATH=VALUE")?;
+            rules.push(json!({"path":path,"op":"eq","value":value}));
+        }
+        Ok(json!({
+            "preset": preset,
+            "auth": auth,
+            "filters": {
+                "events": self.event,
+                "branches": self.branch,
+                "conclusions": self.conclusion,
+                "rules": rules,
+            }
+        }))
+    }
 }
 
 #[derive(Debug, Args)]
@@ -185,20 +266,65 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
         Action::Create {
             name,
             source,
+            webhook,
             fields,
             notify_on_recovery,
             disabled,
         } => {
             let mut data =
                 json!({"name":name,"source_kind":source.replace('-',"_"),"disabled":disabled});
-            fields.apply(&mut data, true, Some(notify_on_recovery))?;
+            if source == "webhook" {
+                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
+                    return Err("Load options cannot be used with webhook triggers".into());
+                }
+                data["source_config"] = webhook.config()?;
+                if let Some(name) = webhook.generate_secret {
+                    if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
+                        return Err("--generate-secret requires a local administrator".into());
+                    }
+                    let created = send(
+                        client
+                            .post(format!("http://{addr}/api/v1/trigger-secrets"))
+                            .bearer_auth(&token)
+                            .json(&json!({"name":name,"generate":true})),
+                    )
+                    .await?;
+                    data["source_config"]["auth"]["secret_name"] = json!(
+                        created["name"]
+                            .as_str()
+                            .ok_or("Missing trigger secret name")?
+                    );
+                }
+            } else {
+                if webhook != WebhookFields::default() {
+                    return Err("Webhook options require --source webhook".into());
+                }
+                fields.apply(&mut data, true, Some(notify_on_recovery))?;
+            }
             request(Method::POST, &[]).json(&data)
         }
         Action::List { topic_id, source } => request(Method::GET, &[]).query(&[
             ("topic_id", topic_id),
             ("source_kind", source.map(|s| s.replace('-', "_"))),
         ]),
-        Action::Show { id } => request(Method::GET, &[&id]),
+        Action::Show { id } => {
+            let row = send(request(Method::GET, &[&id])).await?;
+            print_data(&row, cmd.json)?;
+            if !cmd.json
+                && let Some(url) = row["webhook"]["hook_url"].as_str()
+            {
+                if row["source_config"]["auth"]["mode"] != "none" {
+                    println!("This unsigned probe should fail webhook authentication.");
+                }
+                println!("curl -i --json '{{}}' '{}'", url.replace('\'', "'\\''"));
+            }
+            return Ok(());
+        }
+        Action::Webhook { command } => match command {
+            WebhookCommand::Renew { id } => request(Method::POST, &[&id, "webhook", "renew"]),
+            WebhookCommand::Rotate { id } => request(Method::POST, &[&id, "webhook", "rotate"]),
+        },
         Action::Update {
             id,
             name,
@@ -232,8 +358,36 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
         Action::Events { id, limit } => {
             request(Method::GET, &[&id, "events"]).query(&[("limit", limit)])
         }
-        Action::Test { id, send } => {
-            request(Method::POST, &[&id, "test"]).json(&json!({"dry_run":!send}))
+        Action::Test {
+            id,
+            send: deliver,
+            event,
+            payload_file,
+        } => {
+            let mut data = json!({"dry_run":!deliver});
+            if event.is_some() || payload_file.is_some() {
+                let row = send(request(Method::GET, &[&id])).await?;
+                if row["source_kind"] != "webhook" {
+                    return Err("Samples require a webhook trigger".into());
+                }
+                let mut sample = json!({});
+                if let Some(event) = event {
+                    let header = if row["source_config"]["preset"] == "github" {
+                        "x-github-event"
+                    } else {
+                        "x-webhook-event"
+                    };
+                    sample["headers"] = json!({(header):event});
+                }
+                if let Some(path) = payload_file {
+                    let payload =
+                        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                    sample["body"] = serde_json::from_slice(&payload)
+                        .map_err(|e| format!("Invalid JSON payload: {e}"))?;
+                }
+                data["sample"] = sample;
+            }
+            request(Method::POST, &[&id, "test"]).json(&data)
         }
         Action::Delete { id } => {
             send_optional(request(Method::DELETE, &[&id])).await?;

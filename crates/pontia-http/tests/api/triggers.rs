@@ -300,3 +300,155 @@ async fn transfer_while_reading_a_patch_revokes_the_old_session() {
     let current = call(&app, "b", "GET", &path, Value::Null, StatusCode::OK).await;
     assert_eq!(current["data"]["name"], "Load");
 }
+
+#[tokio::test]
+async fn webhook_credentials_and_routes_are_scoped() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
+ ('main','pi','busy','bot','main:owner:00000000-0000-0000-0000-000000000001'),
+ ('solo','pi','idle',NULL,NULL);
+ INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('owner','Owner','pi','default','test','main');").execute(&app.db).await.unwrap();
+    let secrets = "/api/v1/trigger-secrets";
+    let ok = StatusCode::OK;
+    let imported = json!({"name":"gh","value":"private-value"});
+    for caller in ["solo", "main"] {
+        for method in ["GET", "POST"] {
+            call(
+                &app,
+                caller,
+                method,
+                secrets,
+                imported.clone(),
+                StatusCode::FORBIDDEN,
+            )
+            .await;
+        }
+    }
+    for data in [
+        imported.clone(),
+        json!({"name":"generated","generate":true}),
+    ] {
+        let result = call(
+            &app,
+            "admin",
+            "POST",
+            secrets,
+            data.clone(),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(result["data"], json!({"name":data["name"]}));
+    }
+    call(
+        &app,
+        "admin",
+        "POST",
+        secrets,
+        imported,
+        StatusCode::CONFLICT,
+    )
+    .await;
+    assert_eq!(
+        call(&app, "admin", "GET", secrets, Value::Null, ok).await["data"],
+        json!(["generated", "gh"])
+    );
+    for (kind, target, caller, other) in [
+        ("bot", "owner", "main", "solo"),
+        ("session", "solo", "solo", "main"),
+    ] {
+        let mut data = rule(kind, target);
+        data["source_kind"] = json!("webhook");
+        data["source_config"] =
+            json!({"preset":"github","auth":{"mode":"github_hmac_sha256","secret_name":"gh"}});
+        let created = call(&app, "admin", "POST", DASH, data.clone(), ok).await;
+        assert!(!created.to_string().contains("private-value"));
+        let row = &created["data"];
+        assert_eq!(row["cooldown_sec"], 0);
+        assert!(row["phase"].is_null() && row["poll_interval_sec"].is_null());
+        let hook = &row["webhook"];
+        let path = format!("{LOCAL}/{}", row["trigger_id"].as_str().unwrap());
+        for (method, suffix) in [
+            ("GET", ""),
+            ("POST", "/webhook/rotate"),
+            ("POST", "/webhook/renew"),
+            ("PATCH", ""),
+        ] {
+            call(
+                &app,
+                other,
+                method,
+                &format!("{path}{suffix}"),
+                json!({}),
+                StatusCode::NOT_FOUND,
+            )
+            .await;
+        }
+        let rows = call(
+            &app,
+            caller,
+            "GET",
+            "/local/triggers?source_kind=webhook",
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_eq!(rows["data"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            rows["data"][0]["webhook"]["masked_url"],
+            "https://edge.test/hooks/***"
+        );
+        assert!(
+            !rows
+                .to_string()
+                .contains(hook["routing_token"].as_str().unwrap())
+        );
+        data["source_config"]["filters"] = json!({"events":["push"]});
+        call(
+            &app,
+            caller,
+            "PATCH",
+            &path,
+            json!({"source_config":data["source_config"]}),
+            ok,
+        )
+        .await;
+        let sample = json!({"sample":{"headers":{"X-GitHub-Event":"push"},"body":{}}});
+        let preview = call(&app, caller, "POST", &format!("{path}/test"), sample, ok).await;
+        assert_eq!(preview["data"]["preview"]["evaluation"]["matched"], true);
+        let sent = call(
+            &app,
+            caller,
+            "POST",
+            &format!("{path}/test"),
+            json!({"dry_run":false}),
+            ok,
+        )
+        .await;
+        assert_eq!(sent["data"]["event"]["event_kind"], "test");
+        assert_eq!(
+            call(&app, caller, "GET", &path, Value::Null, ok).await["data"]["webhook"],
+            *hook
+        );
+        let renewed = call(
+            &app,
+            caller,
+            "POST",
+            &format!("{path}/webhook/renew"),
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_eq!(renewed["data"]["webhook"]["hook_id"], hook["hook_id"]);
+        assert_ne!(renewed["data"]["webhook"]["hook_url"], hook["hook_url"]);
+        let rotated = call(
+            &app,
+            caller,
+            "POST",
+            &format!("{path}/webhook/rotate"),
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_ne!(rotated["data"]["webhook"]["hook_id"], hook["hook_id"]);
+    }
+}

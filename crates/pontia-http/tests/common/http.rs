@@ -52,7 +52,13 @@ pub(crate) fn entrypoints_with_workflows(
     let app = state.app();
     let bots = conversations(app);
     let bot = BotState::new(app.clone(), bots.clone());
-    let triggers = pontia_trigger::TriggerService::new(app.control().clone());
+    let triggers = pontia_trigger::TriggerService::new(app.control().clone()).with_webhooks(
+        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+            app.pontia_home(),
+        )),
+        std::sync::Arc::new(TestSigner),
+        tokio::sync::watch::channel(None).1,
+    );
     let mut local_api = bot_local_router(bot.clone()).merge(pontia_http::trigger_local_router(
         app.clone(),
         triggers.clone(),
@@ -107,4 +113,25 @@ pub(crate) fn with_default_loopback(router: Router) -> Router {
 pub(crate) fn with_peer(mut request: Request, peer: SocketAddr) -> Request {
     request.extensions_mut().insert(ConnectInfo(peer));
     request
+}
+
+struct TestSigner;
+impl pontia_trigger::WebhookTokenSigner for TestSigner {
+    fn sign_webhook_token(
+        &self,
+        _: uuid::Uuid,
+        _: u64,
+    ) -> pontia_trigger::sampler::Task<'_, pontia_trigger::SignedWebhookRoute> {
+        Box::pin(async {
+            let token = format!("route-{}", uuid::Uuid::now_v7());
+            Ok(pontia_trigger::SignedWebhookRoute {
+                hook_url: format!("https://edge.test/hooks/{token}"),
+                bearer_url: "https://edge.test/hooks".into(),
+                token,
+                edge_id: uuid::Uuid::nil(),
+                edge_origin: "https://edge.test".into(),
+                expires_at: "2099-01-01T00:00:00Z".into(),
+            })
+        })
+    }
 }

@@ -47,6 +47,11 @@ pub(super) fn local_routes() -> Vec<(Method, String)> {
         (Method::POST, "/local/shutdown".into()),
         (Method::POST, "/local/profiles".into()),
         (Method::GET, "/local/triggers".into()),
+        (Method::POST, "/local/triggers/missing/webhook/renew".into()),
+        (
+            Method::POST,
+            "/local/triggers/missing/webhook/rotate".into(),
+        ),
         (Method::POST, "/local/triggers".into()),
         (Method::GET, "/local/triggers/system-load/snapshot".into()),
         (Method::GET, "/local/triggers/missing".into()),
@@ -134,7 +139,10 @@ async fn non_loopback_peer_is_forbidden_on_every_local_route() {
     let app = TestApp::new().await;
     let router = app.router();
     let peer = "192.0.2.1:1234".parse().unwrap();
-    for (method, path) in local_routes() {
+    for (method, path) in local_routes().into_iter().chain([
+        (Method::GET, "/api/v1/trigger-secrets".into()),
+        (Method::POST, "/api/v1/trigger-secrets".into()),
+    ]) {
         let request = Request::builder()
             .method(method.clone())
             .uri(&path)

@@ -10,7 +10,7 @@ use axum::{
 
 use crate::api::ApiError;
 
-async fn require_loopback(request: Request, next: Next) -> Result<Response, ApiError> {
+pub(crate) async fn require_loopback(request: Request, next: Next) -> Result<Response, ApiError> {
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()

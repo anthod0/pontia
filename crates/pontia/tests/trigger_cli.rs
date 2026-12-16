@@ -33,12 +33,21 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         Some(root.path().into()),
         vec![],
     );
-    let router = pontia_http::local_router(pontia_http::trigger_local_router(
-        app,
-        pontia_trigger::TriggerService::new(control),
+    let service = pontia_trigger::TriggerService::new(control.clone()).with_webhooks(
+        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+            root.path(),
+        )),
+        std::sync::Arc::new(TestSigner),
+        tokio::sync::watch::channel(None).1,
+    );
+    let router = pontia_http::HttpEntrypoints::new(
+        app.clone().into(),
+        axum::Router::new(),
+        pontia_http::trigger_local_router(app, service, bots.clone(), Dispatcher),
+        pontia_schedule::ScheduleService::new(control),
         bots,
-        Dispatcher,
-    ));
+    )
+    .local_http();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     std::fs::write(
@@ -76,6 +85,11 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             "{args:?}: {}",
             String::from_utf8_lossy(&result.stderr)
         );
+        if let Ok(secret) = std::fs::read_to_string(root.path().join("trigger-secrets/deploy")) {
+            for output in [&result.stdout, &result.stderr] {
+                assert!(!String::from_utf8_lossy(output).contains(&secret));
+            }
+        }
         serde_json::from_slice(&result.stdout).unwrap()
     };
     let created = cli(
@@ -128,6 +142,93 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     cli(false, &["enable", id]).await;
     cli(false, &["delete", id]).await;
     assert_eq!(cli(false, &["list"]).await, json!([]));
+    let created = cli(
+        false,
+        &[
+            "create",
+            "--name",
+            "Deploy",
+            "--source",
+            "webhook",
+            "--preset",
+            "generic",
+            "--auth-mode",
+            "hmac-sha256",
+            "--generate-secret",
+            "deploy",
+            "--event",
+            "deploy.failed",
+            "--rule",
+            "env=production",
+            "--bot-id",
+            "b",
+            "--topic-id",
+            "t",
+        ],
+    )
+    .await;
+    let id = created.as_str().unwrap();
+    let secret = std::fs::read_to_string(root.path().join("trigger-secrets/deploy")).unwrap();
+    let plain = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+        .args(["trigger", "show", id])
+        .env("PONTIA_HOME", root.path())
+        .env_remove("PONTIA_EXTERNAL_API_TOKEN")
+        .env_remove("PONTIA_SESSION_TOKEN")
+        .output()
+        .await
+        .unwrap();
+    assert!(plain.status.success());
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("curl -i"));
+    assert!(!String::from_utf8_lossy(&plain.stdout).contains(&secret));
+    let row = cli(true, &["show", id]).await;
+    assert_eq!(row["source_config"]["auth"]["secret_name"], "deploy");
+    let sample = root.path().join("sample.json");
+    std::fs::write(&sample, r#"{"env":"production"}"#).unwrap();
+    let preview = cli(
+        true,
+        &[
+            "test",
+            id,
+            "--event",
+            "deploy.failed",
+            "--payload-file",
+            sample.to_str().unwrap(),
+        ],
+    )
+    .await;
+    assert_eq!(preview["preview"]["evaluation"]["matched"], true);
+    assert_eq!(
+        cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
+        "test"
+    );
+    let renewed = cli(true, &["webhook", "renew", id]).await;
+    assert_eq!(renewed["webhook"]["hook_id"], row["webhook"]["hook_id"]);
+    let rotated = cli(true, &["webhook", "rotate", id]).await;
+    assert_ne!(rotated["webhook"]["hook_id"], row["webhook"]["hook_id"]);
+    let gh = cli(
+        true,
+        &[
+            "create",
+            "--name",
+            "CI",
+            "--source",
+            "webhook",
+            "--preset",
+            "github",
+            "--secret",
+            "deploy",
+            "--event",
+            "workflow_run",
+            "--branch",
+            "main",
+            "--conclusion",
+            "failure",
+        ],
+    )
+    .await;
+    let gh = cli(true, &["show", gh.as_str().unwrap()]).await;
+    assert_eq!(gh["source_config"]["auth"]["mode"], "github_hmac_sha256");
+    assert_eq!(gh["source_config"]["filters"]["branches"], json!(["main"]));
     server.abort();
 }
 
@@ -141,5 +242,26 @@ fn invalid_thresholds_are_rejected_before_sending_a_partial_rule() {
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(2));
+    }
+}
+
+struct TestSigner;
+impl pontia_trigger::WebhookTokenSigner for TestSigner {
+    fn sign_webhook_token(
+        &self,
+        _: uuid::Uuid,
+        _: u64,
+    ) -> pontia_trigger::sampler::Task<'_, pontia_trigger::SignedWebhookRoute> {
+        Box::pin(async {
+            let token = format!("route-{}", uuid::Uuid::now_v7());
+            Ok(pontia_trigger::SignedWebhookRoute {
+                hook_url: format!("https://edge.test/hooks/{token}"),
+                bearer_url: "https://edge.test/hooks".into(),
+                token,
+                edge_id: uuid::Uuid::nil(),
+                edge_origin: "https://edge.test".into(),
+                expires_at: "2099-01-01T00:00:00Z".into(),
+            })
+        })
     }
 }
