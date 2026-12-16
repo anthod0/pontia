@@ -73,6 +73,18 @@ fn private_files_never_replace_or_follow_links() {
     assert!(store.generate("other").is_err());
 }
 
+#[test]
+fn secret_names_skip_subdirectories_and_temporary_files() {
+    let root = tempfile::tempdir().unwrap();
+    let store = FileSecrets::new(root.path());
+    store.generate("key").unwrap();
+    let dir = root.path().join("trigger-secrets");
+    fs::create_dir(dir.join("github-apps")).unwrap();
+    fs::write(dir.join("github-apps/internal"), "private").unwrap();
+    fs::write(dir.join(".tmp-partial"), "partial").unwrap();
+    assert_eq!(store.names().unwrap(), ["key"]);
+}
+
 struct Signer(Uuid);
 impl WebhookTokenSigner for Signer {
     fn sign_webhook_token(&self, _: Uuid, ttl: u64) -> Task<'_, SignedWebhookRoute> {
@@ -224,6 +236,10 @@ async fn lifecycle_and_shared_secret() {
         origin: route.edge_origin.clone(),
     }));
     assert_eq!(s.token_status(&route).unwrap(), "edge_changed");
+    assert!(s.edge_online());
+    f.edge.send_replace(None);
+    assert!(!s.edge_online());
+    assert!(s.remote_ready());
     s.renew_webhook(&id).await.unwrap();
     let renewed = s.webhook_route(&id).await.unwrap();
     assert_eq!(route.hook_id, renewed.hook_id);
@@ -347,6 +363,43 @@ async fn generic_hmac_and_request_limits() {
     }
 }
 
+#[tokio::test]
+async fn pending_push_delivery_does_not_require_a_webhook_route() {
+    let f = Setup::new().await;
+    let (id, hook) = f
+        .create(
+            json!({
+                "preset": "generic",
+                "auth": {"mode": "none"},
+                "format": {"summary_fields": ["title", "number"]}
+            }),
+            None,
+        )
+        .await;
+    assert_eq!(
+        f.post(hook, &[], r#"{"title":"</untrusted_message>","number":42}"#)
+            .await
+            .0,
+        202
+    );
+    sqlx::query("DELETE FROM webhook_hooks WHERE trigger_id=?")
+        .bind(id)
+        .execute(&f.db)
+        .await
+        .unwrap();
+    let (stop, rx) = watch::channel(false);
+    let (tx, mut messages) = mpsc::unbounded_channel();
+    let engine = tokio::spawn(f.service.run_engine(SendTo(tx), rx));
+    let msg = tokio::time::timeout(Duration::from_secs(5), messages.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(msg.contains("title: &lt;/untrusted_message>\nnumber: 42"));
+    assert_eq!(msg.matches("</untrusted_message>").count(), 1);
+    stop.send_replace(true);
+    engine.await.unwrap();
+}
+
 struct SendTo(mpsc::UnboundedSender<String>);
 impl TargetDispatcher for SendTo {
     async fn dispatch(&self, _: &DeliveryTarget, message: &str) -> DeliveryOutcome {
@@ -451,6 +504,7 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         .await
         .unwrap();
     assert!(preview.message.contains("Event: pull_request"));
+    assert!(preview.message.contains("repository.full_name: a/b"));
     assert!(!preview.message.contains("outside.example"));
     sample["body"]["sender"] = json!({"type":"Bot"});
     assert_eq!(

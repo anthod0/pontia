@@ -16,6 +16,7 @@ async fn rebuilding_triggers_preserves_history_and_restores_cascades() {
     VALUES('e','t','fired','history','notify','session','s','delivered','2026-12-16T00:00:00Z')",
     ).execute(&pool).await.unwrap();
     run_migrations(&pool).await.unwrap();
+    run_migrations(&pool).await.unwrap();
     let mut db = pool.acquire().await.unwrap();
     let history = sqlx::query_as::<_, (String, i64)>(
         "SELECT summary,poll_interval_sec FROM trigger_events

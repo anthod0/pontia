@@ -17,12 +17,17 @@ fn remote_required() -> Error {
     }
 }
 impl CloudRoutes {
-    fn client(&self) -> Result<(CloudClient, Uuid)> {
+    fn credentials(&self) -> Result<(String, Uuid)> {
         let device = self.device.ok_or_else(remote_required)?;
         let token = saved_token(&self.home)
             .ok()
             .flatten()
             .ok_or_else(remote_required)?;
+        Ok((token, device))
+    }
+
+    fn client(&self) -> Result<(CloudClient, Uuid)> {
+        let (token, device) = self.credentials()?;
         let origin = self.origin.parse().map_err(|_| remote_required())?;
         Ok((
             CloudClient::new(origin, token).map_err(Error::Unavailable)?,
@@ -44,6 +49,10 @@ pub async fn track(
     edge.send_replace(None);
 }
 impl WebhookTokenSigner for CloudRoutes {
+    fn remote_ready(&self) -> bool {
+        self.credentials().is_ok()
+    }
+
     fn sign_webhook_token(&self, hook: Uuid, ttl: u64) -> Task<'_, SignedWebhookRoute> {
         Box::pin(async move {
             let (client, device) = self.client()?;
@@ -87,6 +96,24 @@ mod tests {
         assert!(observed.borrow().is_none());
         drop(tunnel);
         task.await.unwrap();
+    }
+
+    #[test]
+    fn readiness_requires_registration_and_current_login() {
+        let home = tempfile::tempdir().unwrap();
+        let mut routes = CloudRoutes {
+            home: home.path().into(),
+            origin: "https://cloud.test".into(),
+            device: None,
+        };
+        let path = home.path().join("auth.json");
+        let token = format!("ptr_v1_{}_{}", Uuid::now_v7(), "A".repeat(43));
+        std::fs::write(&path, format!(r#"{{"token":"{token}"}}"#)).unwrap();
+        assert!(!routes.remote_ready());
+        routes.device = Some(Uuid::now_v7());
+        assert!(routes.remote_ready());
+        std::fs::remove_file(path).unwrap();
+        assert!(!routes.remote_ready());
     }
 
     #[tokio::test]

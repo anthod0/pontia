@@ -33,16 +33,18 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     let mut conn = pool.acquire().await?;
     let all = sqlx::migrate!("./migrations");
     conn.ensure_migrations_table().await?;
-    if !conn
-        .list_applied_migrations()
-        .await?
-        .iter()
-        .any(|m| m.version == 129)
-    {
+    const TABLE_REBUILDS: &[i64] = &[129];
+    let applied = conn.list_applied_migrations().await?;
+    for migration in all.iter().filter(|m| TABLE_REBUILDS.contains(&m.version)) {
+        if applied.iter().any(|m| m.version == migration.version) {
+            continue;
+        }
         let mut through = sqlx::migrate!("./migrations");
-        through.migrations.to_mut().retain(|m| m.version < 129);
+        through
+            .migrations
+            .to_mut()
+            .retain(|m| m.version < migration.version);
         through.run(&mut *conn).await?;
-        let migration = all.iter().find(|m| m.version == 129).unwrap();
         // A cancelled migration must never return an unchecked connection to the pool.
         struct Restore<'a>(&'a mut sqlx::pool::PoolConnection<sqlx::Sqlite>);
         impl Drop for Restore<'_> {

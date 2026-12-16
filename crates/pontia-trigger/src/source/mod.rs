@@ -21,6 +21,10 @@ pub struct SignedWebhookRoute {
 }
 
 pub trait WebhookTokenSigner: Send + Sync {
+    fn remote_ready(&self) -> bool {
+        true
+    }
+
     fn sign_webhook_token(&self, hook_id: Uuid, ttl_sec: u64) -> Task<'_, SignedWebhookRoute>;
 }
 

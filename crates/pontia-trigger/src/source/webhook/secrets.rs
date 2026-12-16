@@ -76,7 +76,8 @@ impl FileSecrets {
         let mut names = Vec::new();
         for entry in fs::Dir::new(self.directory()?).map_err(io::Error::from)? {
             let entry = entry.map_err(io::Error::from)?;
-            if let Ok(name) = entry.file_name().to_str()
+            if entry.file_type() != fs::FileType::Directory
+                && let Ok(name) = entry.file_name().to_str()
                 && validate(name).is_ok()
                 && self.exists(name)?
             {

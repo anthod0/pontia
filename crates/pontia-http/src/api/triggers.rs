@@ -58,6 +58,7 @@ pub fn trigger_dashboard_router(
     Router::new().nest(
         "/api/v1",
         routes(dispatcher)
+            .route("/triggers/webhook/readiness", get(webhook_readiness))
             .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
             .layer(Extension(Api {
                 app,
@@ -76,6 +77,13 @@ pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
         )
         .route_layer(middleware::from_fn_with_state(app, authenticate_admin))
         .route_layer(middleware::from_fn(crate::local::require_loopback))
+}
+
+async fn webhook_readiness(Extension(api): Extension<Api>) -> Reply {
+    Ok(ok(json!({
+        "remote_ready": api.service.remote_ready(),
+        "edge_online": api.service.edge_online(),
+    })))
 }
 
 async fn secret_names(State(app): State<AppState>) -> Reply {

@@ -41,6 +41,26 @@ async fn call(
     reply
 }
 
+#[tokio::test]
+async fn dashboard_webhook_readiness_requires_auth_and_reports_only_status() {
+    let app = TestApp::new().await;
+    let path = format!("{DASH}/webhook/readiness");
+    call(
+        &app,
+        "invalid",
+        "GET",
+        &path,
+        Value::Null,
+        StatusCode::UNAUTHORIZED,
+    )
+    .await;
+    let reply = call(&app, "admin", "GET", &path, Value::Null, StatusCode::OK).await;
+    assert_eq!(
+        reply["data"],
+        json!({"remote_ready": true, "edge_online": false})
+    );
+}
+
 fn rule(kind: &str, id: &str) -> Value {
     json!({"name":"Load","source_kind":"system_load","source_config":{"cpu_percent":90},"delivery_target_kind":kind,"delivery_target_id":id})
 }

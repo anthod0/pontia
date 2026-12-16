@@ -40,8 +40,8 @@ impl TriggerService {
                 continue;
             }
             let pending = sqlx::query_as::<_, TriggerEvent>(
-                "SELECT e.* FROM trigger_events e JOIN webhook_hooks USING(trigger_id)
-                 WHERE delivery_status='pending' AND event_kind='fired'
+                "SELECT e.* FROM trigger_events e JOIN triggers USING(trigger_id)
+                 WHERE poll_interval_sec IS NULL AND delivery_status='pending' AND event_kind='fired'
                  ORDER BY occurred_at,event_id LIMIT 16",
             )
             .fetch_all(&self.db)

@@ -35,6 +35,14 @@ fn bounded(mut text: String) -> String {
     text
 }
 
+fn write_field(out: &mut String, path: &str, value: &Value) {
+    match value {
+        Value::String(text) => writeln!(out, "{path}: {text}"),
+        _ => writeln!(out, "{path}: {value}"),
+    }
+    .unwrap();
+}
+
 impl Config {
     pub(super) fn render(&self, h: &HeaderMap, body: &[u8], json: &Value, event: &str) -> String {
         let mut out = format!("Event: {event}\n");
@@ -78,7 +86,7 @@ impl Config {
                     {
                         continue;
                     }
-                    writeln!(out, "{path}: {v}").unwrap();
+                    write_field(&mut out, path, v);
                 }
             }
         } else {
@@ -105,7 +113,7 @@ impl Config {
                 .chain(&self.format.summary_fields)
             {
                 if let Some(v) = field(json, path) {
-                    writeln!(out, "{path}: {v}").unwrap();
+                    write_field(&mut out, path, v);
                 }
                 if out.len() > 8192 {
                     break;

@@ -60,6 +60,18 @@ impl WebhookRoute {
     }
 }
 impl TriggerService {
+    pub fn remote_ready(&self) -> bool {
+        self.signer
+            .as_ref()
+            .is_some_and(|signer| signer.remote_ready())
+    }
+
+    pub fn edge_online(&self) -> bool {
+        self.active_edge
+            .as_ref()
+            .is_some_and(|edge| edge.borrow().is_some())
+    }
+
     pub(crate) async fn sign_route(&self, hook: Uuid) -> Result<SignedWebhookRoute> {
         self.signer
             .as_ref()
