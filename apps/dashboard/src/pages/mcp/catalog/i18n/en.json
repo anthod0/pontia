@@ -36,7 +36,10 @@
     "brightdata": "Collect data from public websites",
     "firecrawl": "Crawl sites and extract structured data",
     "openalex": "Find papers, authors, institutions and citations",
-    "consensus": "Search papers and summarize evidence"
+    "consensus": "Search papers and summarize evidence",
+    "amap": "Find nearby places and plan routes",
+    "baidu-maps": "Look up addresses and get directions",
+    "tencent-location": "Search places and calculate travel distances"
   },
   "guided": {
     "title": "Connect {name}",
@@ -53,6 +56,11 @@
         "huggingface": "Create a fine-grained token with only the permissions you need",
         "supabase": "Create a personal access token in your account settings"
       }
+    },
+    "keyInstructions": {
+      "amap": "Create a Web Service key in the Amap console.",
+      "baidu-maps": "Enter the AK for a server application in Baidu Maps.",
+      "tencent-location": "Enter a Tencent Location Service key with WebService API access."
     }
   },
   "design": "Design & Media",
@@ -76,7 +84,10 @@
     "brightdata": "brightdata scraping web extraction",
     "firecrawl": "scraping markdown website",
     "openalex": "academic publications bibliography",
-    "consensus": "scientific literature studies"
+    "consensus": "scientific literature studies",
+    "amap": "Amap 高德地图",
+    "baidu-maps": "Baidu Maps 百度地图",
+    "tencent-location": "Tencent Location Service 腾讯位置服务"
   },
   "cloud": "Cloud Services",
   "titles": {
@@ -91,7 +102,11 @@
     "brightdata": "Bright Data",
     "firecrawl": "Firecrawl",
     "openalex": "OpenAlex",
-    "consensus": "Consensus"
+    "consensus": "Consensus",
+    "amap": "Amap",
+    "baidu-maps": "Baidu Maps",
+    "tencent-location": "Tencent Location Service"
   },
-  "research": "Research & Web"
+  "research": "Research & Web",
+  "maps": "Maps & Location"
 }

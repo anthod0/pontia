@@ -151,6 +151,12 @@
     </div>
   {:else}
     <label class={label}>URL<Input type="url" class="font-mono" required bind:value={form.url} /></label>
+    {#each form.querySecrets as row (row.name)}
+      <label class={label}>{$t('mcp.secret')} (?{row.name})
+        <Input type="password" autocomplete="off" required={!row.saved || form.url !== server?.url}
+          placeholder={row.saved ? '••••••••' : $t('mcp.paste')} bind:value={row.value} />
+      </label>
+    {/each}
   {/if}
   <hr />
   <section>

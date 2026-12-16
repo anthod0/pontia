@@ -236,3 +236,26 @@ test("editing another client preserves a disabled selection", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(save.mock.lastCall?.[0].clients).toEqual(["acp/custom", "acp/kiro"]);
 });
+
+test("keeps and replaces a query credential without exposing it in the URL", async () => {
+  const url = "https://mcp.map.baidu.com/mcp";
+  const save = editor({
+    ...server,
+    transport: "http",
+    url,
+    query_secrets: { ak: { kind: "secret", is_set: true } },
+  });
+  const password = screen.getByLabelText(/\(\?ak\)/);
+  expect(password).toHaveAttribute("type", "password");
+  expect(password).toHaveValue("");
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await submit();
+  expect(save.mock.lastCall?.[0].query_secrets.ak).toEqual({ kind: "keep" });
+  await fireEvent.input(password, { target: { value: "replacement" } });
+  await submit();
+  expect(save.mock.lastCall?.[0]).toMatchObject({
+    url,
+    headers: {},
+    query_secrets: { ak: { kind: "secret", value: "replacement" } },
+  });
+});

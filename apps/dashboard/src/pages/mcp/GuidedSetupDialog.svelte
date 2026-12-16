@@ -8,17 +8,18 @@
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import type { GuidedCard, loadCatalog } from './catalog'
-  import type { McpFieldInput } from '../../api/types'
+  import type { McpServerInput } from '../../api/types'
 
   let { preset, copy, busy, login, save, dismiss }: {
     preset: GuidedCard
     copy: Awaited<ReturnType<typeof loadCatalog>>['guided']
     busy: boolean
     login: (oauth: { client_id: string; client_secret: string }) => void
-    save: (headers: Record<string, McpFieldInput>) => Promise<string>
+    save: (fields: Pick<McpServerInput, 'headers' | 'query_secrets'>) => Promise<string>
     dismiss: () => void
   } = $props()
 
+  const keyInstructions: Record<string, string | undefined> = $derived(copy.keyInstructions)
   const instructions: Record<string, string | undefined> = $derived(copy.tokens.instructions)
   const instruction = $derived(instructions[preset.name])
   const fields = $derived(instruction ? copy.tokens : copy)
@@ -26,7 +27,7 @@
   let error = $state('')
   let clientId = $state('')
   let secret = $state('')
-  const ready = $derived(!busy && secret.trim() && ('header' in preset.setup || clientId.trim()))
+  const ready = $derived(!busy && secret.trim() && (!('instructions' in preset.setup) || clientId.trim()))
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (!ready) return
@@ -35,8 +36,10 @@
       dismiss()
       return
     }
-    const { header, prefix } = preset.setup
-    error = await save({ [header]: { kind: 'secret', value: prefix + secret.trim() } })
+    const setup = preset.setup
+    error = await save('query' in setup
+      ? { query_secrets: { [setup.query]: { kind: 'secret', value: secret.trim() } } }
+      : { headers: { [setup.header]: { kind: 'secret', value: setup.prefix + secret.trim() } } })
     if (!error) dismiss()
   }
 </script>
@@ -67,6 +70,7 @@
         </div>
       {/if}
       <div class="grid gap-2">
+        {#if keyInstructions[preset.name]}<p class="text-sm">{keyInstructions[preset.name]}</p>{/if}
         <label for="mcp-key" class="text-sm font-medium">{'instructions' in preset.setup ? copy.clientSecret : fields.label}</label>
         <Input id="mcp-key" type="password" autocomplete="off" required disabled={busy} bind:value={secret} />
         <p class="text-xs text-muted-foreground">{fields.privacy}</p>

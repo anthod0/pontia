@@ -193,3 +193,38 @@ test("manages a guided installation by ID even with a different URL", async () =
   await fireEvent.click(screen.getByRole("button", { name: "Manage" }));
   expect(edit).toHaveBeenCalledWith(installed);
 });
+
+test.each([
+  ["高德", "Amap", "https://mcp.amap.com/mcp", "key"],
+  ["百度", "Baidu Maps", "https://mcp.map.baidu.com/mcp", "ak"],
+  ["腾讯", "Tencent Location Service", "https://mcp.map.qq.com/mcp?format=0", "key"],
+])("keeps the %s key separate from the URL and headers", async (keyword, title, url, key) => {
+  const { saveSecret } = await grid();
+  await fireEvent.click(screen.getByRole("tab", { name: "Maps & Location" }));
+  expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(3);
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: keyword } });
+  expect(screen.getByText(title)).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  const field = await screen.findByLabelText("API key");
+  expect(field.getAttribute("type")).toBe("password");
+  await fireEvent.input(field, { target: { value: " sample-key " } });
+  await fireEvent.submit(field.closest("form")!);
+  expect(saveSecret.mock.calls[0][0]).toMatchObject({
+    url,
+    transport: "http",
+    auth_mode: "none",
+    query_secrets: { [key]: { kind: "secret", value: "sample-key" } },
+  });
+  expect(saveSecret.mock.calls[0][0].headers).toBeUndefined();
+});
+
+test("does not mark a map endpoint without a query credential as installed", async () => {
+  await grid({
+    name: "custom",
+    transport: "http",
+    auth_mode: "none",
+    url: "https://mcp.amap.com/mcp",
+  });
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "amap" } });
+  expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
+});

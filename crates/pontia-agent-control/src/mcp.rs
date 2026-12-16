@@ -52,6 +52,8 @@ pub struct SaveMcpServer {
     pub env: Fields<FieldInput>,
     #[serde(default)]
     pub headers: Fields<FieldInput>,
+    #[serde(default)]
+    pub query_secrets: Fields<FieldInput>,
     #[serde(default, deserialize_with = "deserialize_scope")]
     pub workspace_ids: Option<Option<Vec<String>>>,
     #[serde(default, deserialize_with = "deserialize_scope")]
@@ -85,6 +87,12 @@ pub struct McpServer {
     #[sqlx(rename = "headers_json", json(nullable))]
     #[serde(serialize_with = "vault::redact")]
     headers: Option<Fields<StoredValue>>,
+    #[sqlx(skip)]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "vault::redact"
+    )]
+    query_secrets: Option<Fields<StoredValue>>,
     #[sqlx(rename = "workspace_ids_json", json(nullable))]
     pub workspace_ids: Option<Vec<String>>,
     #[sqlx(rename = "clients_json", json(nullable))]
@@ -195,6 +203,7 @@ impl SaveMcpServer {
                 if self.command.as_deref().is_none_or(|c| c.trim().is_empty())
                     || self.url.is_some()
                     || !self.headers.is_empty()
+                    || !self.query_secrets.is_empty()
                 {
                     return Err(Error::Domain(
                         "stdio requires a command and accepts only args and env".into(),
@@ -205,17 +214,32 @@ impl SaveMcpServer {
                 if self.command.is_some()
                     || !self.args.is_empty()
                     || !self.env.is_empty()
-                    || !self
-                        .url
-                        .as_deref()
-                        .and_then(|s| reqwest::Url::parse(s).ok())
-                        .is_some_and(|url| {
-                            matches!(url.scheme(), "http" | "https")
-                                && url.username().is_empty()
-                                && url.password().is_none()
-                        })
+                    || self.headers.keys().any(|name| name.starts_with('?'))
                 {
-                    return Err(Error::Domain("Remote MCP requires an HTTP(S) URL without credentials and accepts only headers".into()));
+                    return Err(Error::Domain("Invalid remote MCP fields".into()));
+                }
+                let url = self
+                    .url
+                    .as_deref()
+                    .and_then(|s| reqwest::Url::parse(s).ok())
+                    .filter(|url| {
+                        matches!(url.scheme(), "http" | "https")
+                            && url.username().is_empty()
+                            && url.password().is_none()
+                    })
+                    .ok_or_else(|| {
+                        Error::Domain(
+                            "Remote MCP requires an HTTP(S) URL without credentials".into(),
+                        )
+                    })?;
+                for (name, field) in &self.query_secrets {
+                    if url.scheme() != "https"
+                        || name.trim().is_empty()
+                        || matches!(field, FieldInput::Plain { .. })
+                        || url.query_pairs().any(|(key, _)| key == name.as_str())
+                    {
+                        return Err(Error::Domain("Invalid MCP query secret or endpoint".into()));
+                    }
                 }
             }
         }
@@ -262,6 +286,14 @@ impl McpService {
         for fields in [&mut server.env, &mut server.headers].into_iter().flatten() {
             for value in fields.values_mut() {
                 value.check_file(&self.dir);
+            }
+        }
+        if let Some(headers) = &mut server.headers {
+            for (name, field) in headers.extract_if(.., |name, _| name.starts_with('?')) {
+                server
+                    .query_secrets
+                    .get_or_insert_default()
+                    .insert(name[1..].to_owned(), field);
             }
         }
         server
@@ -321,8 +353,18 @@ impl McpService {
         .await?;
         let mut changes = SecretChanges::new(&self.dir);
         let env = changes.prepare(input.env, old.as_ref().and_then(|s| s.env.as_ref()))?;
-        let headers =
-            changes.prepare(input.headers, old.as_ref().and_then(|s| s.headers.as_ref()))?;
+        // '?' cannot start an HTTP header. Namespace query credentials in the same
+        // vault reference map so replacement and deletion stay transactional.
+        let mut fields = input.headers;
+        for (name, field) in input.query_secrets {
+            if reset && matches!(field, FieldInput::Keep) {
+                return Err(Error::Domain(
+                    "Re-enter the MCP query secret when changing the URL".into(),
+                ));
+            }
+            fields.insert(format!("?{name}"), field);
+        }
+        let headers = changes.prepare(fields, old.as_ref().and_then(|s| s.headers.as_ref()))?;
         sqlx::query(r#"INSERT INTO mcp_servers
             (preset_id,auth_mode,id,name,enabled,transport,command,args_json,url,env_json,headers_json,workspace_ids_json,clients_json,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))

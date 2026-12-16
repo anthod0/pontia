@@ -8,13 +8,15 @@ export const categories = [
   "design",
   "cloud",
   "research",
+  "maps",
 ] as const;
 
 export type SetupStrategy =
   | { kind: "oauth_auto" }
   | { kind: "oauth_device"; clientId: string }
   | { kind: "guided_secret"; keyUrl: string; instructions: "canva" }
-  | { kind: "guided_secret"; keyUrl: string; header: string; prefix: string };
+  | { kind: "guided_secret"; keyUrl: string; header: string; prefix: string }
+  | { kind: "guided_secret"; keyUrl: string; query: string };
 
 type Preset = {
   name: string;
@@ -293,6 +295,42 @@ const presets = [
     title: "Consensus",
     url: "https://mcp.consensus.app/mcp",
   },
+  {
+    name: "amap",
+    title: "Amap",
+    category: "maps",
+    icon: "color",
+    url: "https://mcp.amap.com/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://console.amap.com/dev/key/app",
+      query: "key",
+    },
+  },
+  {
+    name: "baidu-maps",
+    title: "Baidu Maps",
+    category: "maps",
+    icon: "color",
+    url: "https://mcp.map.baidu.com/mcp",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://lbsyun.baidu.com/apiconsole/key",
+      query: "ak",
+    },
+  },
+  {
+    name: "tencent-location",
+    title: "Tencent Location Service",
+    category: "maps",
+    icon: "color",
+    url: "https://mcp.map.qq.com/mcp?format=0",
+    setup: {
+      kind: "guided_secret",
+      keyUrl: "https://lbs.qq.com/dev/console/application/mine",
+      query: "key",
+    },
+  },
 ] as const satisfies readonly Preset[];
 
 const locales = {
@@ -335,7 +373,7 @@ export function devicePreset(server: McpServerInput | McpServerView) {
 }
 
 function authMode(setup: SetupStrategy) {
-  return setup.kind === "guided_secret" && "header" in setup ? "none" : "oauth";
+  return setup.kind === "guided_secret" && !("instructions" in setup) ? "none" : "oauth";
 }
 
 export function indexServers(servers: McpServerView[]) {
@@ -350,6 +388,7 @@ export function indexServers(servers: McpServerView[]) {
     if (!card || index.has(card.name)) continue;
     if (card.setup.kind === "oauth_device" && !devicePreset(server)) continue;
     if (server.auth_mode !== authMode(card.setup)) continue;
+    if ("query" in card.setup && !server.query_secrets?.[card.setup.query]) continue;
     index.set(card.name, server);
   }
   return index;

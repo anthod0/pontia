@@ -74,6 +74,7 @@ export function draft(server?: McpServerView) {
     url: server?.url ?? "",
     env: rows(server?.env),
     headers: rows(server?.headers),
+    querySecrets: rows(server?.query_secrets),
     workspace_ids: server?.workspace_ids ?? null,
     clients: server?.clients ?? null,
   };
@@ -103,6 +104,10 @@ export function input(form: Draft): McpServerInput {
           ...(form.clearSecret || form.secret.value ? { client_secret: form.secret.value } : {}),
           scopes: form.scopes.split(/\s+/).filter(Boolean),
         },
+      }),
+    ...(!stdio &&
+      form.querySecrets.length > 0 && {
+        query_secrets: Object.fromEntries(form.querySecrets.map((row) => [row.name, encode(row)])),
       }),
     workspace_ids,
     clients,

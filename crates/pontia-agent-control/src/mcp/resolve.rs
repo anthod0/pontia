@@ -227,12 +227,27 @@ impl McpService {
                     };
                     headers.insert("Authorization".into(), format!("Bearer {token}"));
                 }
+                let mut url = server.url;
+                if headers.keys().any(|name| name.starts_with('?')) {
+                    let Ok(mut endpoint) = reqwest::Url::parse(url.as_deref().unwrap_or_default())
+                    else {
+                        result.warnings.push(format!(
+                            "Skipped MCP server {}: invalid endpoint",
+                            server.name
+                        ));
+                        continue;
+                    };
+                    for (name, value) in headers.extract_if(.., |name, _| name.starts_with('?')) {
+                        endpoint.query_pairs_mut().append_pair(&name[1..], &value);
+                    }
+                    url = Some(endpoint.into());
+                }
                 result.servers.push(ResolvedMcpServer {
                     name: server.name,
                     transport: server.transport,
                     command: server.command,
                     args: server.args.unwrap_or_default(),
-                    url: server.url,
+                    url,
                     env,
                     headers,
                 });
@@ -247,6 +262,60 @@ impl McpService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn query_secrets_are_only_added_at_launch() {
+        let root = tempfile::tempdir().unwrap();
+        let db = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+            .await
+            .unwrap();
+        pontia_storage_sqlite::run_migrations(&db).await.unwrap();
+        let service = Arc::new(McpService::new(db, root.path(), &Default::default()));
+        let mut input = serde_json::json!({"name":"maps","transport":"http","url":"https://maps.example/mcp?format=0",
+            "query_secrets":{"key":{"kind":"secret","value":"test&x=1+"}},
+            "headers":{"Accept":{"kind":"plain","value":"text/event-stream"}}});
+        let saved = service
+            .save(None, serde_json::from_value(input.clone()).unwrap())
+            .await
+            .unwrap();
+        let view = serde_json::to_value(&saved).unwrap();
+        assert_eq!(view["url"], input["url"]);
+        assert_eq!(view["query_secrets"]["key"]["is_set"], true);
+        assert_eq!(view["headers"], input["headers"]);
+        assert!(!view.to_string().contains("test&"));
+        let stored: String = sqlx::query_scalar("SELECT url || headers_json FROM mcp_servers")
+            .fetch_one(&service.db)
+            .await
+            .unwrap();
+        assert!(!stored.contains("test&"));
+        input["query_secrets"]["key"] = serde_json::json!({"kind":"keep"});
+        service
+            .save(
+                Some(&saved.id),
+                serde_json::from_value(input.clone()).unwrap(),
+            )
+            .await
+            .unwrap();
+        let result = service
+            .resolve_session_mcp_servers("w", "pi", SessionMode::Default)
+            .await
+            .unwrap();
+        assert!(result.warnings.is_empty());
+        assert_eq!(result.servers[0].headers.len(), 1);
+        assert_eq!(
+            result.servers[0].url.as_deref(),
+            Some("https://maps.example/mcp?format=0&key=test%26x%3D1%2B")
+        );
+        input["url"] = serde_json::json!("https://other.example/mcp");
+        assert!(
+            service
+                .save(Some(&saved.id), serde_json::from_value(input).unwrap())
+                .await
+                .is_err()
+        );
+        service.delete(&saved.id).await.unwrap();
+        assert_eq!(std::fs::read_dir(&service.dir).unwrap().count(), 0);
+    }
 
     #[tokio::test]
     async fn legacy_scope_covers_future_acp_agents_only() {

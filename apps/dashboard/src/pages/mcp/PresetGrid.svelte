@@ -20,8 +20,8 @@
   } = $props()
 
   let guided = $state.raw<GuidedCard>()
-  function start(card: Card) {
-    if (card.setup.kind === 'guided_secret') guided = { ...card, setup: card.setup }
+  function start(card: Card, copy: Catalog) {
+    if (card.setup.kind === 'guided_secret') guided = { ...card, title: cardTitle(card, copy), setup: card.setup }
     else connect(presetInput(card, servers))
   }
 
@@ -83,7 +83,7 @@
           {#if server && connected}
             <Button variant="outline" size="sm" disabled={busy} onclick={() => edit(server)}>{$t('mcp.manage')}</Button>
           {:else}
-            <Button variant="outline" size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset)}>
+            <Button variant="outline" size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset, copy)}>
               {$t(!server ? 'mcp.connect' : !status || status === 'unauthenticated' ? 'mcp.finishLogin' : 'mcp.reconnect')}
             </Button>
           {/if}
@@ -98,7 +98,7 @@
     {@const preset = guided}
     <GuidedSetupDialog {preset} copy={copy.guided} {busy}
       login={oauth => connect({ ...presetInput(preset, servers), oauth })}
-      save={headers => saveSecret({ ...presetInput(preset, servers), headers })}
+      save={fields => saveSecret({ ...presetInput(preset, servers), ...fields })}
       dismiss={() => guided = undefined} />
   {/if}
 {/await}

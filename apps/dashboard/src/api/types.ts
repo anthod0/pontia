@@ -1269,16 +1269,21 @@ export type McpServerInput = {
   url?: string | null;
   env?: Record<string, McpFieldInput>;
   headers?: Record<string, McpFieldInput>;
+  query_secrets?: Record<string, McpFieldInput>;
   workspace_ids: string[] | null;
   clients: McpClient[] | null;
 };
 
-export type McpServerView = Omit<Required<McpServerInput>, "env" | "headers" | "args" | "oauth"> & {
+export type McpServerView = Omit<
+  Required<McpServerInput>,
+  "env" | "headers" | "query_secrets" | "args" | "oauth"
+> & {
   oauth: McpOAuthView | null;
   id: string;
   args: string[] | null;
   env: Record<string, McpFieldView>;
   headers: Record<string, McpFieldView>;
+  query_secrets?: Record<string, McpFieldView>;
   created_at: string;
   updated_at: string;
 };
