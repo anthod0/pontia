@@ -3,7 +3,8 @@
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import { useDashboardHost } from '../../../../../../device/hostContext'
-  import { takeCallback } from '../../../../../../pages/mcp/oauth'
+  import CallbackUrl from '../../../../../../pages/mcp/CallbackUrl.svelte'
+  import { oauthChannel, takeCallback } from '../../../../../../pages/mcp/oauth'
 
   const host = useDashboardHost()
   const login = takeCallback()
@@ -33,6 +34,11 @@
     const { state, code, serverId, newTab } = login
     void device.runtime.api.callbackMcpOAuth(serverId, { code, state }).then(() => {
       success = true
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(oauthChannel)
+        channel.postMessage(login.deviceId)
+        channel.close()
+      }
       if (newTab) window.close()
     }).catch(() => failure = $t('mcp.callbackFailed'))
   })
@@ -44,6 +50,7 @@
     <p role="status" class="text-sm text-muted-foreground">{$t('mcp.success')}</p>
   {:else if failure}
     <p role="alert" class="text-sm text-muted-foreground">{failure}</p>
+    <div class="w-full min-w-0 text-left"><CallbackUrl /></div>
   {:else}
     <p role="status" class="text-sm text-muted-foreground">{$t('mcp.connecting')}</p>
   {/if}

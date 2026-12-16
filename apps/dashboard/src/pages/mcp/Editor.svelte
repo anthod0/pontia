@@ -1,11 +1,8 @@
 <script lang="ts">
+  import CallbackUrl from './CallbackUrl.svelte'
   import { untrack } from 'svelte'
-  import { toast } from 'svelte-sonner'
-  import { copyText } from '$lib/copyText'
   import * as Collapsible from '$lib/components/ui/collapsible'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
-  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
-  import { callbackUrl } from './oauth'
   import OAuthStatus from './OAuthStatus.svelte'
   import FieldValue from './FieldValue.svelte'
   import { currentLocale, t } from '$lib/i18n'
@@ -194,15 +191,7 @@
               }} />
             </div>
             <label class={label}>Scopes<Input placeholder={$t('mcp.scopesHint')} bind:value={form.scopes} /></label>
-            <div class={label}>Callback URL
-              <div class="flex items-center gap-1">
-                <Input readonly aria-label="Callback URL" class="font-mono text-xs" value={callbackUrl()} />
-                <Button variant="ghost" size="icon" aria-label={$t('common.copy')} onclick={async () => {
-                  if (await copyText(callbackUrl())) toast.success($t('common.copied'))
-                  else toast.error($t('secrets.copyFailed'))
-                }}><CopyIcon /></Button>
-              </div>
-            </div>
+            <CallbackUrl />
           </Collapsible.Content>
         </Collapsible.Root>
       </section>

@@ -267,6 +267,7 @@ impl Engine {
         let mut payload = serde_json::json!({
             "client_name":"Pontia",
             "redirect_uris":[redirect],
+            "application_type": if redirect.starts_with("http://") { "native" } else { "web" },
             "grant_types":["authorization_code","refresh_token"],
             "response_types":["code"],
             "token_endpoint_auth_method":"none"

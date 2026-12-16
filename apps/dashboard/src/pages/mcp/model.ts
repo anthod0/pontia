@@ -2,6 +2,7 @@ import type { Translator } from "$lib/i18n";
 import type {
   AgentClientView,
   McpClient,
+  McpOAuthView,
   McpFieldInput,
   McpFieldView,
   McpServerInput,
@@ -9,6 +10,10 @@ import type {
 } from "../../api/types";
 
 export type Client = Pick<AgentClientView, "client_type" | "client_key" | "name" | "enabled">;
+
+export function isConnected(status: McpOAuthView["status"] | undefined) {
+  return status === "connected" || status === "expiring";
+}
 
 export function clientScope(clients: Client[], selected: McpClient[] | null, t: Translator) {
   const options = clients.flatMap(({ client_type, client_key, name, enabled }) => {

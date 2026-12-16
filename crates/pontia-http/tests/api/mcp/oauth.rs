@@ -66,6 +66,7 @@ impl Provider {
     }
     async fn register(State(p): State<Arc<Self>>, Json(input): Json<Value>) -> Json<Value> {
         assert_eq!(input["redirect_uris"][0], REDIRECT);
+        assert_eq!(input["application_type"], "native");
         p.registrations.fetch_add(1, SeqCst);
         Json(json!({
             "client_id":"dynamic","client_secret":"private-token-client",

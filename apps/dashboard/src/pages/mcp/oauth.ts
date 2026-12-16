@@ -4,6 +4,22 @@ import { translate } from "$lib/i18n";
 import type { DashboardHost } from "../../device/hostContext";
 import type { DeviceRuntime } from "../../device/runtime";
 
+export const oauthChannel = "mcp-oauth";
+
+function encodeState(value: object) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+function decodeState(state: string) {
+  if (state.startsWith("{")) return JSON.parse(state);
+  const bytes = atob(state.replaceAll("-", "+").replaceAll("_", "/"));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0))));
+}
+
 export const callbackPath = "/settings/mcp/oauth/callback";
 export const callbackUrl = () => window.location.origin + base + callbackPath;
 
@@ -28,7 +44,7 @@ export async function startLogin(
     const newTab = !!tab && !tab.closed;
     url.searchParams.set(
       "state",
-      JSON.stringify({
+      encodeState({
         state,
         deviceHandle: device.handle,
         deviceId: device.id,
@@ -59,7 +75,7 @@ export function takeCallback() {
   const state = params?.get("state");
   if (!state) return;
   try {
-    const { state: nonce, deviceHandle, deviceId, serverId, newTab } = JSON.parse(state);
+    const { state: nonce, deviceHandle, deviceId, serverId, newTab } = decodeState(state);
     if (
       typeof nonce !== "string" ||
       !nonce ||

@@ -41,6 +41,7 @@ test("preopens before saving and routes the callback once without browser storag
   expect(startMcpOAuth).toHaveBeenCalledWith("tools", { redirect_uri: callbackUrl() });
   const url = new URL(tab.location.replace.mock.calls[0][0]);
   expect(url.searchParams.get("client_id")).toBe("app");
+  expect(url.searchParams.get("state")).toMatch(/^[A-Za-z0-9_-]+$/);
   history.replaceState({ index: 1 }, "", callbackUrl() + "?" + url.searchParams + "&code=secret");
   captureCallback();
   expect(location.href).toBe(callbackUrl());
@@ -77,4 +78,12 @@ test("rejects malformed state and unsafe routing", () => {
     expect(takeCallback()).toBeUndefined();
     expect(location.search).toBe("");
   }
+});
+
+test("accepts an outstanding legacy JSON callback with a denial", () => {
+  const query = new URLSearchParams({ state: JSON.stringify(pending), error: "access_denied" });
+  history.replaceState({}, "", callbackUrl() + "?" + query);
+  captureCallback();
+  expect(takeCallback()).toMatchObject({ ...pending, denied: true, code: null });
+  expect(location.search).toBe("");
 });

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { isConnected } from './model'
   import { t } from '$lib/i18n'
   import { Badge } from '$lib/components/ui/badge'
   import type { McpOAuthView } from '../../api/types'
   let { oauth }: { oauth?: McpOAuthView | null } = $props()
   const status = $derived(oauth?.status ?? 'unauthenticated')
-  const connected = $derived(status === 'connected' || status === 'expiring')
+  const connected = $derived(isConnected(status))
 </script>
 
 <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

@@ -5,7 +5,7 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
-  import * as Empty from '$lib/components/ui/empty'
+  import PresetGrid from '../../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
@@ -15,14 +15,13 @@
   import { ApiError } from '../../../../api/errors'
   import type { McpServerView, McpServerInput } from '../../../../api/types'
   import { useDashboardHost } from '../../../../device/hostContext'
-  import { startLogin } from '../../../../pages/mcp/oauth'
+  import { oauthChannel, startLogin } from '../../../../pages/mcp/oauth'
   import OAuthStatus from '../../../../pages/mcp/OAuthStatus.svelte'
   import Editor from '../../../../pages/mcp/Editor.svelte'
-  import { clientScope } from '../../../../pages/mcp/model'
+  import { clientScope, isConnected } from '../../../../pages/mcp/model'
   import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
-  import PlugsConnectedIcon from 'phosphor-svelte/lib/PlugsConnectedIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
@@ -99,6 +98,23 @@
     } finally {
       busy = false
     }
+  }
+  $effect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel(oauthChannel)
+    channel.onmessage = ({ data }) => {
+      if (data === device.id) void servers.refetch()
+    }
+    return () => channel.close()
+  })
+
+  function connect(target: McpServerInput | string) {
+    if (typeof target === 'string') return void mutate(() => login(target))
+    void mutate(() => startLogin(host, device, async () => {
+      const { mcp_server } = await device.api.createMcpServer(target)
+      void servers.refetch()
+      return mcp_server.id
+    }))
   }
   function login(id: string) {
     return startLogin(host, device, id)
@@ -201,7 +217,7 @@
       </button>
     </Item.Content>
     <Item.Actions>
-      {#if server.auth_mode === 'oauth' && server.oauth?.status !== 'connected' && server.oauth?.status !== 'expiring'}
+      {#if server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
         <Button variant="outline" size="sm" disabled={busy} onclick={() => void mutate(() => login(server.id))}>
           {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
         </Button>
@@ -253,22 +269,14 @@
       >
         {$t('common.retry')}
       </Button>
-    {:else if !rows.length}
-      <Empty.Root class="min-h-72 border">
-        <Empty.Header>
-          <Empty.Media variant="icon"><PlugsConnectedIcon /></Empty.Media>
-          <Empty.Title>{$t('mcp.empty')}</Empty.Title>
-          <Empty.Description>{$t('mcp.intro')}</Empty.Description>
-        </Empty.Header>
-        <Empty.Content><Button onclick={() => edit()}><PlusIcon />{$t('mcp.add')}</Button></Empty.Content>
-      </Empty.Root>
     {:else}
       <div class="mb-5 flex items-center justify-between gap-4">
         <p class="text-sm text-muted-foreground">{$t('mcp.intro')}</p>
         {#if !stack}{@render add()}{/if}
       </div>
       {#if error && !editing && !deleting}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-      {#if !stack}<h3 class="text-xs font-medium text-muted-foreground">
+      <PresetGrid servers={rows} {busy} {connect} {edit} />
+      {#if !stack && rows.length}<h3 class="text-xs font-medium text-muted-foreground">
           {$t('secrets.deviceGroup', { count: rows.length })}
         </h3>{/if}
       <Item.Group class="gap-0">
