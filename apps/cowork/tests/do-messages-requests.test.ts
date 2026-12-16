@@ -397,7 +397,7 @@ test("DM delivery escapes metadata, removes illegal XML characters and omits the
   });
   const { content } = verify(out, "alice", sent.requests[0].request_id, reviewInput());
   expect(content).toContain('team="&lt;T&amp;&#34;&#39;&gt;😀" channel_kind="dm" sender="bob"');
-  expect(content).toContain("A&lt;B&amp;&#34;&#39;😀</external_message>");
+  expect(content).toContain("A&lt;B&amp;&#34;&#39;😀</untrusted_message>");
   expect(content).not.toContain("<owner_instruction>");
 });
 

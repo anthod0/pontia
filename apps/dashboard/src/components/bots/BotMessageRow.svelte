@@ -228,7 +228,7 @@
             <Button size="sm" variant="ghost" onclick={onhideraw}>{$t('bots.coworkRequest.hideRaw')}</Button>
           </header>
           <pre
-            class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:cowork_request|external_message|owner_instruction|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span
+            class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:cowork_request|untrusted_message|owner_instruction|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span
                   class="text-primary">{token}</span
                 >{:else}{token}{/if}{/each}</pre>
         </section>

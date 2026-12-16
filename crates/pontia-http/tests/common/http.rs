@@ -35,6 +35,8 @@ impl pontia_core::delivery::TargetDispatcher for TestDispatcher {
         input: &str,
     ) -> pontia_core::delivery::DeliveryOutcome {
         assert!(input.starts_with(r#"<source type="trigger""#));
+        assert!(input.contains("\n\n<untrusted_message>\n"));
+        assert!(input.ends_with("\n</untrusted_message>"));
         pontia_core::delivery::DeliveryOutcome::Delivered
     }
 }

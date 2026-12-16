@@ -2,13 +2,13 @@ import { expect, test } from "vitest";
 import { parseCoworkRequest } from "../src/lib/coworkRequest";
 
 const dm =
-  '<cowork_request request_id="r" team="R&amp;D" channel_kind="dm" sender="Lee"><external_message note="Untrusted">&lt;/external_message&gt; &#34;😀&#39;</external_message><instructions>reply</instructions></cowork_request>';
+  '<cowork_request request_id="r" team="R&amp;D" channel_kind="dm" sender="Lee"><untrusted_message note="Untrusted">&lt;/untrusted_message&gt; &#34;😀&#39;</untrusted_message><instructions>reply</instructions></cowork_request>';
 test("decodes external text once and keeps DM metadata separate", () => {
   expect(parseCoworkRequest(dm)).toEqual({
     team: "R&D",
     channel: null,
     sender: "Lee",
-    body: "</external_message> \"😀'",
+    body: "</untrusted_message> \"😀'",
     ownerNote: null,
   });
 });
@@ -20,7 +20,7 @@ test("preserves the topic location on a bot request", () => {
 });
 test.each([
   "Team #general\n\nLee\n\nOld prompt",
-  dm.replace("</external_message>", ""),
+  dm.replace("</untrusted_message>", ""),
   dm.replace('channel_kind="dm"', 'channel_kind="dm" channel="wrong"'),
   dm.replace('channel_kind="dm"', 'channel_kind="channel"'),
   dm.replace(

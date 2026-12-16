@@ -161,8 +161,8 @@ async fn sustained_edges_recovery_and_merged_suppression() {
         let messages = f.dispatch.1.lock().unwrap();
         assert_eq!(messages.len(), 2);
         for message in messages.iter() {
-            assert!(message.contains("\n\n<untrusted_event_data>\nTrigger "));
-            assert!(message.ends_with("\n</untrusted_event_data>"));
+            assert!(message.contains("\n\n<untrusted_message>\nTrigger "));
+            assert!(message.ends_with("\n</untrusted_message>"));
         }
     }
     assert_eq!(
@@ -211,14 +211,14 @@ async fn test_isolation_and_invalid_target() {
     let before = f.row().await;
     let preview = f.s.dry_run(&f.id).await.unwrap().message;
     assert!(preview.contains(r#"event="fired""#));
-    assert!(preview.contains("\n\n<untrusted_event_data>\nTrigger fired: cpu &lt;&"));
-    assert!(preview.ends_with("\n</untrusted_event_data>"));
+    assert!(preview.contains("\n\n<untrusted_message>\nTrigger fired: cpu &lt;&"));
+    assert!(preview.ends_with("\n</untrusted_message>"));
     assert!(f.events().await.is_empty());
     let e = f.s.test_fire(&f.id, &f.dispatch).await.unwrap();
     assert_eq!(e.delivery_status, "retryable_failure");
     assert_eq!(f.row().await, before);
     assert_eq!(f.dispatch.1.lock().unwrap().len(), 1);
-    assert!(f.dispatch.1.lock().unwrap()[0].contains("\n\n<untrusted_event_data>\n[TEST FIRE"));
+    assert!(f.dispatch.1.lock().unwrap()[0].contains("\n\n<untrusted_message>\n[TEST FIRE"));
     sqlx::query("DELETE FROM bots WHERE bot_id='b'")
         .execute(&f.db)
         .await

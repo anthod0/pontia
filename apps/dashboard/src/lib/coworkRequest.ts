@@ -33,7 +33,7 @@ export function parseCoworkRequest(text: string): CoworkRequest | null {
         n.nodeType !== Node.ELEMENT_NODE &&
         (n.nodeType !== Node.TEXT_NODE || n.textContent?.trim()),
     ) ||
-    external?.tagName !== "external_message" ||
+    external?.tagName !== "untrusted_message" ||
     external.attributes.length !== 1 ||
     !external.hasAttribute("note") ||
     instructions?.tagName !== "instructions" ||
