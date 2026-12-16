@@ -859,8 +859,8 @@ test("conversation keeps non-trailing empty pending thought summaries idle while
   expect(screen.getAllByRole("timer", { name: "Turn running time" })).toHaveLength(1);
   expect(screen.queryByLabelText("Thinking in progress")).not.toBeInTheDocument();
   expect(screen.queryByText("Thought for 2 steps")).not.toBeInTheDocument();
-  expect(screen.getByText("Reading old file")).not.toBeVisible();
-  expect(screen.getByText("Running old command")).not.toBeVisible();
+  expect(screen.queryByText("Reading old file")).not.toBeInTheDocument();
+  expect(screen.queryByText("Running old command")).not.toBeInTheDocument();
 });
 
 test("conversation renders agent status without an assistant loading placeholder after the latest user message", async () => {

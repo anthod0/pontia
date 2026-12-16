@@ -34,8 +34,10 @@
   {/if}
 
   <Collapsible.Content>
-    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)]">
-      <ThoughtCommandDetail {step} {open} />
-    </div>
+    {#if open}
+      <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)]">
+        <ThoughtCommandDetail {step} {open} />
+      </div>
+    {/if}
   </Collapsible.Content>
 </Collapsible.Root>

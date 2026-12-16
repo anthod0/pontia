@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import ThoughtSummary from "../../src/lib/components/session-chat/ThoughtSummary.svelte";
@@ -46,7 +46,7 @@ test.each([
     });
     const { rerender } = render(ThoughtSummary, { props: { steps: [live], active: true } });
     await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
-    expect(screen.getByText("first chunk")).not.toBeVisible();
+    expect(screen.queryByText("first chunk")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: disclosure }));
     expect(screen.getByText("first chunk")).toBeVisible();
@@ -134,14 +134,35 @@ test.each(["read", "write", "edit"] as const)(
       ],
       active: false,
     });
-    // bits-ui hides closed collapsible content after an animation frame.
-    await waitFor(() => expect(screen.getByText(firstResult)).not.toBeVisible());
-    expect(screen.getByText("second file failed")).not.toBeVisible();
+    expect(screen.queryByText(firstResult)).not.toBeInTheDocument();
+    expect(screen.queryByText("second file failed")).not.toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Show .*2 files details$/ }));
     expect(screen.getByText("second file failed")).toBeVisible();
   },
 );
+
+test.each([74, 150])("expanding %i steps mounts only the selected tool output", async (count) => {
+  const user = userEvent.setup();
+  const steps = Array.from({ length: count }, (_, index) =>
+    step({
+      id: String(index),
+      kind: "tool_call",
+      title: `Tool ${index}`,
+      result: { status: null, occurredAt: null, content: `Output ${index}` },
+    }),
+  );
+  const { container } = render(ThoughtSummary, { props: { steps } });
+  expect(container.textContent).not.toContain("Output ");
+  await user.click(screen.getByLabelText("Show agent work steps"));
+  expect(container.textContent).not.toContain("Output ");
+  const last = screen.getByLabelText(`Show Tool ${count - 1} parameters`);
+  await user.click(last);
+  expect(container.querySelectorAll("pre")).toHaveLength(1);
+  expect(screen.getByText(`Output ${count - 1}`)).toBeVisible();
+  await user.click(last);
+  expect(container.textContent).not.toContain("Output ");
+});
 
 test("completed work expands inline from its summary heading", async () => {
   const user = userEvent.setup();
@@ -175,10 +196,10 @@ test("completed work expands inline from its summary heading", async () => {
   expect(screen.getByLabelText("Thinking")).toBeInTheDocument();
   expect(screen.getByText("Inspecting the project.")).toBeInTheDocument();
   expect(screen.getByText("Read 1 file")).toBeInTheDocument();
-  expect(screen.getByText("AGENTS.md")).not.toBeVisible();
+  expect(screen.queryByText("AGENTS.md")).not.toBeInTheDocument();
   expect(screen.getByText("Custom tool")).toBeInTheDocument();
-  expect(screen.getByText("secret input")).not.toBeVisible();
-  expect(screen.getByText("File contents")).not.toBeVisible();
+  expect(screen.queryByText("secret input")).not.toBeInTheDocument();
+  expect(screen.queryByText("File contents")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Show Read file result" }));
   expect(screen.getByText("File contents")).toBeVisible();
 
@@ -254,7 +275,7 @@ test("groups adjacent file operations by type and reveals their file lists", asy
   expect(screen.getByText("Read 2 files")).toBeInTheDocument();
   expect(screen.getByText("Write 2 files")).toBeInTheDocument();
   expect(screen.getByText("Edit 2 files")).toBeInTheDocument();
-  expect(screen.getByText("a.ts")).not.toBeVisible();
+  expect(screen.queryByText("a.ts")).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Show Read 2 files details" }));
 
@@ -281,7 +302,7 @@ test("expanded commands show and copy the supplied command and output", async ()
   });
   const { rerender } = render(ThoughtSummary, { props: { steps: [call] } });
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
-  expect(screen.getByTitle(command)).not.toBeVisible();
+  expect(screen.queryByTitle(command)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Show Run command details" }));
   expect(screen.getByTitle(command)).toHaveTextContent(command);
   expect(screen.getByRole("status")).toHaveTextContent(/^Failed$/);
@@ -307,9 +328,9 @@ test("opening a long command log and receiving new output scroll to the end", as
   });
   const { rerender } = render(ThoughtSummary, { props: { steps: [call] } });
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Show Run command details" }));
   const viewport = screen.getByText("Starting").closest("pre")!.parentElement!;
   Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: 800 });
-  await user.click(screen.getByRole("button", { name: "Show Run command details" }));
   await waitFor(() => expect(viewport.scrollTop).toBe(800));
   Object.defineProperty(viewport, "scrollHeight", { value: 1000 });
   await rerender({
@@ -419,7 +440,7 @@ test("multi-file calls reveal all changes and keep execution output through upda
   });
   const { rerender } = render(ThoughtSummary, { props: { steps: [call], active: true } });
   await user.click(screen.getByRole("button", { name: "Show agent work steps" }));
-  expect(screen.getByText("new content")).not.toBeVisible();
+  expect(screen.queryByText("new content")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Show Change 3 files details" }));
   for (const content of ["new content", "before", "after", "removed content"]) {
     expect(screen.getByText(content)).toBeVisible();
@@ -438,7 +459,7 @@ test("multi-file calls reveal all changes and keep execution output through upda
   expect(screen.getByText("permission denied")).toBeVisible();
   expect(screen.getByText("after")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Hide Change 3 files details" }));
-  await waitFor(() => expect(screen.getByText("permission denied")).not.toBeVisible());
+  expect(screen.queryByText("permission denied")).not.toBeInTheDocument();
 });
 
 test("active work names its latest step and completed work counts its steps", async () => {

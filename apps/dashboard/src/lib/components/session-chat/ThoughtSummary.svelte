@@ -129,7 +129,7 @@
               {#if hasConnectorAfter(index)}
                 <span class="absolute -bottom-2.5 left-[0.71875rem] top-7.5 w-px bg-border" aria-hidden="true"></span>
               {/if}
-              <div class="min-w-0 flex-1 pt-0.5 text-sm leading-5">
+              <div class="min-w-0 flex-1 pt-0.5 text-sm leading-5 [content-visibility:auto] [contain-intrinsic-block-size:auto_3rem]">
                 <span class="break-words font-medium text-foreground/75">{step.content}</span>
                 {#if step.truncated}
                   <span class="block text-xs text-muted-foreground">{$t('chat.thinkingTruncated')}</span>

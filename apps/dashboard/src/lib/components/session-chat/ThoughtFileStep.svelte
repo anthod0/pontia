@@ -42,10 +42,12 @@
   {/if}
 
   <Collapsible.Content>
-    <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-3">
-      {#each steps as step (step.id)}
-        <ThoughtToolDetail {step} {open} {workspace}/>
-      {/each}
-    </div>
+    {#if open}
+      <div class="mb-3 ml-9 max-w-[calc(100%_-_2.25rem)] space-y-3">
+        {#each steps as step (step.id)}
+          <ThoughtToolDetail {step} {open} {workspace}/>
+        {/each}
+      </div>
+    {/if}
   </Collapsible.Content>
 </Collapsible.Root>
