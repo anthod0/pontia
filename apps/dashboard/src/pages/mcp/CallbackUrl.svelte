@@ -8,9 +8,9 @@
   import { callbackUrl } from './oauth'
 </script>
 
-<div class="grid min-w-0 gap-1.5 text-sm font-medium">Callback URL
+<div class="grid min-w-0 gap-1.5 text-sm font-medium">{$t('mcp.callbackUrl')}
   <div class="flex items-center gap-1">
-    <Input readonly aria-label="Callback URL" class="font-mono text-xs" value={callbackUrl()} />
+    <Input readonly aria-label={$t('mcp.callbackUrl')} class="font-mono text-xs" value={callbackUrl()} />
     <Button variant="ghost" size="icon" aria-label={$t('common.copy')} onclick={async () => {
       if (await copyText(callbackUrl())) toast.success($t('common.copied'))
       else toast.error($t('secrets.copyFailed'))

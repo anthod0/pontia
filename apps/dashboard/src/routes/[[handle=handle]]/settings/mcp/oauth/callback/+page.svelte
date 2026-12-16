@@ -44,6 +44,10 @@
   })
 </script>
 
+<svelte:head>
+  <title>{$t('mcp.oauth')} · Pontia</title>
+</svelte:head>
+
 <section class="mx-auto grid max-w-md justify-items-center gap-4 px-5 py-20 text-center">
   <h1 class="text-lg font-semibold">{$t('mcp.oauth')}</h1>
   {#if success}

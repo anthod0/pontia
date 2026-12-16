@@ -1833,6 +1833,7 @@
   "mcp.authorization": "Authorization ヘッダーは OAuth が設定するため、削除してください。",
   "mcp.idRequired": "Client Secret を使うには Client ID が必要です。",
   "mcp.oauthEffective": "認証と更新は次回セッションを開始または再開するときに反映されます。",
+  "mcp.callbackUrl": "コールバック URL",
   "mcp.back": "MCP 設定に戻る",
   "mcp.success": "ログインしました。このタブを閉じてください。",
   "mcp.connecting": "ログイン中…",
