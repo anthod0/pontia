@@ -3,10 +3,11 @@
   import XIcon from 'phosphor-svelte/lib/XIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
+  import StackIcon from 'phosphor-svelte/lib/StackIcon'
   import { t } from '$lib/i18n'
   import type { HostDevice } from '../../device/hostContext'
-  let { singleLine = false, customTitle, title, subtitle, device, back, backLabel, modal = false, switchDevice, action }: {
-    singleLine?: boolean; customTitle?: Snippet | null; title: string; subtitle?: string; device?: HostDevice | null; back?: () => void; backLabel?: string; modal?: boolean; switchDevice?: () => void; action?: Snippet | null
+  let { singleLine = false, customTitle, title, subtitle, device, allDevices, back, backLabel, modal = false, switchDevice, action }: {
+    singleLine?: boolean; customTitle?: Snippet | null; title: string; subtitle?: string; allDevices?: boolean; device?: HostDevice | null; back?: () => void; backLabel?: string; modal?: boolean; switchDevice?: () => void; action?: Snippet | null
   } = $props()
 </script>
 
@@ -15,8 +16,13 @@
   {#snippet heading()}
     {#if device}
       <span class="flex items-center gap-1 text-xs text-muted-foreground">
-        <span class={['size-2 shrink-0 rounded-full', device.state === 'online' ? 'bg-green-600' : 'bg-muted-foreground']}></span>
-        <span class="truncate">{device.name}</span>
+        {#if allDevices}
+          <StackIcon class="shrink-0" />
+          <span>{$t('devices.all')}</span>
+        {:else}
+          <span class={['size-2 shrink-0 rounded-full', device.state === 'online' ? 'bg-green-600' : 'bg-muted-foreground']}></span>
+          <span class="truncate">{device.name}</span>
+        {/if}
         {#if switchDevice}<CaretDownIcon class="shrink-0" />{/if}
       </span>
     {/if}

@@ -928,6 +928,7 @@
   "devices.returnSessions": "会话回到 {name}",
   "devices.reconnecting": "{name} 离线，自动重连中",
   "devices.noBots": "还没有 Bot",
+  "mobile.noBots": "暂无 Bot",
   "devices.settingsOf": "{name} 的设置",
   "devices.schedulesOf": "{name} 的定时任务",
   "devices.sidebarDevice": "侧栏设备",

@@ -928,6 +928,7 @@
   "devices.returnSessions": "Return sessions to {name}",
   "devices.reconnecting": "{name} is offline, reconnecting automatically",
   "devices.noBots": "No Bots yet",
+  "mobile.noBots": "No Bots yet",
   "devices.settingsOf": "Settings for {name}",
   "devices.schedulesOf": "Schedules on {name}",
   "devices.sidebarDevice": "Sidebar device",

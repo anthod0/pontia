@@ -4,6 +4,7 @@
   import { untrack, type Snippet } from 'svelte'
   import { page } from '$app/state'
   import { afterNavigate } from '$app/navigation'
+  import { PersistedState } from '$lib/storage'
   import { readable } from 'svelte/store'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import { t } from '$lib/i18n'
@@ -43,6 +44,11 @@
   let scroller = $state<HTMLElement>()
   let scrolled = $state(false)
   let switchOpen = $state(false)
+  const preference = new PersistedState('pontia.mobileAllDevices', false, {
+    parse: value => value === 'true',
+    stringify: String,
+  })
+  const allDevices = $derived(host.canSwitchDevice && preference.current)
   const path = $derived(dashboardRelativePath(page.url.pathname))
   const botChat = $derived(!!page.params.botId && path.startsWith('/bots/'))
   const topic = $derived(path.startsWith('/bots/') && page.url.searchParams.has('topic'))
@@ -98,11 +104,11 @@
     <div bind:this={list} inert={!showList || covered} class="absolute inset-0 isolate flex flex-col bg-surface"
       style:--mobile-header-h={listHeaderHeight + 'px'} style:--mobile-footer-h="var(--mobile-tab-h)">
       <div class="mobile-chrome" data-scrolled={listScrolled} bind:clientHeight={listHeaderHeight}>
-        <MobileHeader title={$t('mobile.chats')} device={host.activeDevice} action={bots?.createAction}
+        <MobileHeader title={$t('mobile.chats')} device={host.activeDevice} {allDevices} action={bots?.createAction}
           switchDevice={host.canSwitchDevice ? () => switchOpen = true : undefined} />
       </div>
       <main bind:this={listScroller} onscroll={event => listScrolled = event.currentTarget.scrollTop > 0} class="mobile-body mobile-root">
-        <MobileBotsPage bind:this={bots} active={showList} />
+        <MobileBotsPage bind:this={bots} active={showList} {allDevices} />
       </main>
       {#if !showList || hasTabs}
         {@render tabBar('/bots', listScroller)}
@@ -122,5 +128,5 @@
     {/if}
   </div>
   <MobileOverlayHost {stack} />
-  {#if host.canSwitchDevice}<MobileDeviceSheet bind:open={switchOpen} />{/if}
+  {#if host.canSwitchDevice}<MobileDeviceSheet bind:open={switchOpen} allDevices={showList ? allDevices : undefined} onLayoutChange={value => preference.current = value} />{/if}
 </div>

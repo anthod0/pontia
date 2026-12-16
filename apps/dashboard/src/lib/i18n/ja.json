@@ -928,6 +928,7 @@
   "devices.returnSessions": "セッションを {name} に戻す",
   "devices.reconnecting": "{name} はオフラインです。自動再接続中",
   "devices.noBots": "Bot はまだありません",
+  "mobile.noBots": "Bot はまだありません",
   "devices.settingsOf": "{name} の設定",
   "devices.schedulesOf": "{name} のスケジュール",
   "devices.sidebarDevice": "サイドバーのデバイス",
