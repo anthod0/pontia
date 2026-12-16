@@ -113,7 +113,7 @@
       <Tooltip.Root>
         <Tooltip.Trigger type="button" class="completion absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
           aria-label={status} disabled={pending} onclick={change}>
-          <span class="size-5 rounded-full border-2 border-muted-foreground/90 transition" class:done={!!done}></span>
+          <span class="size-4 rounded-full border-[1.5px] border-muted-foreground/90 transition" class:done={!!done}></span>
         </Tooltip.Trigger>
         <Tooltip.Content side="top" align="start" sideOffset={5} class="text-sm font-medium">{status}</Tooltip.Content>
       </Tooltip.Root>
@@ -248,9 +248,8 @@
   .todo .done { background: var(--primary); border-color: var(--primary); }
   .todo :global(.completion:hover span), .todo :global(.completion:focus-visible span) {
     border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 32%, transparent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
-    transform: scale(1.1);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent);
   }
   .todo :global(.completion:active span) { transform: scale(.95); }
   .todo :global(.hint) { opacity: 0; }
