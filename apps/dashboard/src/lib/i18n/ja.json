@@ -1851,6 +1851,7 @@
   "mcp.placeholders": "保存する前にプレースホルダーを実際の値に置き換えてください。",
   "mcp.importError": "設定を読み取れません。JSON の構文、コマンドの引数、または HTTPS URL を確認してください。",
   "mcp.add": "サーバーを追加",
+  "mcp.addCustom": "カスタム MCP サーバーを追加",
   "mcp.deviceCode": "このコードをコピーし、{name} で入力して Pontia MCP を認可してください。",
   "mcp.deviceOpen": "{name} を開く",
   "mcp.configured": "設定済みサーバー",

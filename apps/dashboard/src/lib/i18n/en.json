@@ -1851,6 +1851,7 @@
   "mcp.placeholders": "Replace placeholders with actual values before saving.",
   "mcp.importError": "Could not read this configuration. Check the JSON syntax, command arguments or HTTPS URL.",
   "mcp.add": "Add server",
+  "mcp.addCustom": "Add custom MCP server",
   "mcp.deviceCode": "Copy this code, then enter it on {name} to authorize Pontia MCP.",
   "mcp.deviceOpen": "Open {name}",
   "mcp.configured": "Configured servers",

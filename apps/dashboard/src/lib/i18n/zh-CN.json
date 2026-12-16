@@ -1851,6 +1851,7 @@
   "mcp.placeholders": "请在保存前将占位符替换为实际值。",
   "mcp.importError": "无法识别配置，请检查 JSON 语法、命令参数或 HTTPS 地址。",
   "mcp.add": "添加服务器",
+  "mcp.addCustom": "添加自定义 MCP 服务器",
   "mcp.deviceCode": "复制此代码并在 {name} 上输入，以授权 Pontia MCP。",
   "mcp.deviceOpen": "打开 {name}",
   "mcp.configured": "已配置的服务器",

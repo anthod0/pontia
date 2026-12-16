@@ -172,13 +172,13 @@
 {#snippet add()}
   <Button
     class={stack ? 'mobile-glass size-11 rounded-full' : ''}
-    aria-label={$t('mcp.add')}
+    aria-label={$t('mcp.addCustom')}
     size={stack ? 'icon' : 'default'}
     variant={stack ? 'ghost' : 'default'}
     disabled={busy || spaces.isPending || !!spaces.error || clients.isPending || !!clients.error}
     onclick={() => edit()}
   >
-    <PlusIcon />{#if !stack}{$t('mcp.add')}{/if}
+    <PlusIcon />{#if !stack}{$t('mcp.addCustom')}{/if}
   </Button>
 {/snippet}
 {#snippet editor()}
