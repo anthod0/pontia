@@ -312,21 +312,6 @@ where
 }
 
 fn enable_offline(config: &AppConfig, selected: &[&Target]) -> Result<(), String> {
-    let enable = || async {
-        let db = pontia_storage_sqlite::connect_sqlite(&config.database_url).await?;
-        if config.run_migrations {
-            pontia_storage_sqlite::run_migrations(&db).await?;
-        }
-        let clients = pontia_agent_control::agent_clients::AgentClientService::new(
-            db,
-            pontia_clients::registration(),
-        );
-        for target in selected {
-            let (client, key) = target.identity();
-            clients.save(client, key, true).await?;
-        }
-        Ok(())
-    };
     // Setup also runs inside the CLI's Tokio runtime.
     std::thread::scope(|scope| {
         scope
@@ -334,7 +319,11 @@ fn enable_offline(config: &AppConfig, selected: &[&Target]) -> Result<(), String
                 tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()?
-                    .block_on(enable())
+                    .block_on(pontia_agent_control::agent_clients::enable_offline(
+                        config,
+                        pontia_clients::registration(),
+                        selected.iter().map(|target| target.identity()),
+                    ))
             })
             .join()
             .map_err(|_| "Offline client enablement panicked".to_string())?

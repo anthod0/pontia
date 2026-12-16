@@ -158,6 +158,23 @@ pub struct AgentClientService {
     changes: Option<crate::ControlChanges>,
 }
 
+/// Enable the selected Agent Clients during setup while pontiad is stopped.
+pub async fn enable_offline<'a>(
+    config: &pontia_config::AppConfig,
+    registry: ClientRegistry,
+    selected: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<()> {
+    let db = pontia_storage_sqlite::connect_sqlite(&config.database_url).await?;
+    if config.run_migrations {
+        pontia_storage_sqlite::run_migrations(&db).await?;
+    }
+    let clients = AgentClientService::new(db, registry);
+    for (client, key) in selected {
+        clients.save(client, key, true).await?;
+    }
+    Ok(())
+}
+
 impl AgentClientService {
     pub fn new(pool: SqlitePool, clients: ClientRegistry) -> Self {
         Self {
