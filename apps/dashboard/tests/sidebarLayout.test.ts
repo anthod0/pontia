@@ -1777,6 +1777,7 @@ test("sidebar refreshes every Bot status and todo count from live updates withou
     botStreams.get("second")!({ type: "changed" });
     await waitFor(() =>
       expect(testDevice.queryClient.getQueryData(["bot-summary", "second"])).toEqual({
+        file_link_session: null,
         status: next,
         open_todo_count: todos,
         main_open_todo_count: todos,

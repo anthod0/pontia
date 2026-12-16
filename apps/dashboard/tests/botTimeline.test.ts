@@ -270,6 +270,7 @@ test("refreshes the chat and shared sidebar summary through processing, working,
     timeline.refresh();
     await waitFor(() => expect(timeline.status).toEqual(status));
     expect(testDevice.queryClient.getQueryData(["bot-summary", "bot"])).toEqual({
+      file_link_session: null,
       status,
       open_todo_count: 3,
       main_open_todo_count: 3,

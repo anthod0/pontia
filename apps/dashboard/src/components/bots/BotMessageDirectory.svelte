@@ -3,6 +3,9 @@
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { untrack } from 'svelte'
   import { createQueries } from '@tanstack/svelte-query'
+  import * as Dialog from '$lib/components/ui/dialog'
+  import FilePreviewPanel from '../chat/FilePreviewPanel.svelte'
+  import { provideFilePreviewNavigator, type FilePreviewTarget } from '../chat/filePreviewContext'
   import * as Tabs from '$lib/components/ui/tabs'
   import * as Empty from '$lib/components/ui/empty'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
@@ -41,6 +44,9 @@
   const groups = $derived(todos.groups.map(({ bot, result }) => ({ bot, items: result.data?.recently_resolved ?? [] })))
   const resolved = $derived(groups.reduce((sum, group) => sum + group.items.length, 0))
   const bots = $derived(directory.bots ?? [])
+  const sessions = $derived(new Map(bots.map((bot, index) => [bot.bot_id, directory.summaries[index]?.file_link_session])))
+  let preview = $state.raw<FilePreviewTarget>()
+  provideFilePreviewNavigator({ open: target => { preview = target } })
   const bookmarks = createQueries(() => ({ queries: bots.map(bot => botBookmarksQuery(device, bot.bot_id)) }), () => device.queryClient)
   const savedCount = $derived(bookmarks.reduce((sum, result) => sum + (result.data?.length ?? 0), 0))
 
@@ -57,7 +63,7 @@
 
 {#snippet messageRow(bot: Bot, item: BotMessage, mark: Mark)}
   <MarkedMessage
-    {item} {bot} {mark} overview
+    {item} {bot} {mark} overview fileLinkSession={sessions.get(bot.bot_id)}
     onjump={() => jump(bot, item.id)}
     oncontext={() => viewContext(bot, item)}
     onreply={() => {
@@ -71,6 +77,12 @@
     onstate={() => mark === 'bookmark' ? bookmarkActions.change(bot.bot_id, item.id, false, true) : setBotTodo(device, bot.bot_id, item.id, mark === 'resolved')}
   />
 {/snippet}
+<Dialog.Root open={!!preview} onOpenChange={open => { if (!open) preview = undefined }}>
+  <Dialog.Content showCloseButton={false} class="flex h-[80dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+    <Dialog.Title class="sr-only">{$t('files.preview')}</Dialog.Title>
+    {#if preview}<FilePreviewPanel target={preview} onclose={() => { preview = undefined }} />{/if}
+  </Dialog.Content>
+</Dialog.Root>
 {#if active && context}<MobileBotContextSheet
     bind:open={context}
     bot={active.bot}

@@ -137,7 +137,7 @@ export interface WorkflowCancelResult {
 // What the sidebar shows for each Bot, taken from its latest message page.
 export type BotSummary = Pick<
   BotMessagePage,
-  "status" | "open_todo_count" | "main_open_todo_count"
+  "status" | "open_todo_count" | "main_open_todo_count" | "file_link_session"
 > & { latest?: BotEntry };
 
 export type BotClient = Pick<

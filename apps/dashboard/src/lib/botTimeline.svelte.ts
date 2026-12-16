@@ -349,6 +349,7 @@ export class BotTimeline {
     this.status = latest.status;
     this.device.queryClient.setQueryData<BotSummary>(["bot-summary", this.id], {
       latest: latest.entries.at(-1),
+      file_link_session: latest.file_link_session,
       status: latest.status,
       open_todo_count: latest.open_todo_count,
       main_open_todo_count: latest.main_open_todo_count,

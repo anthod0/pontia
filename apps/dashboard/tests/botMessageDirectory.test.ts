@@ -2,6 +2,7 @@ import { toast } from "svelte-sonner";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import * as navigation from "$lib/navigation";
 import * as clipboard from "$lib/copyText";
 import DesktopMessagesPage from "../src/views/desktop/DesktopMessagesPage.svelte";
 import type { Bot, BotMessage } from "../src/api/types";
@@ -9,7 +10,7 @@ import { testDevice } from "./deviceFixture";
 
 afterEach(() => vi.restoreAllMocks());
 
-function renderDirectory() {
+function renderDirectory(attachments = false) {
   const bots: Bot[] = ["Atlas", "Lumen"].map((name) => ({
     name,
     bot_id: name,
@@ -28,7 +29,12 @@ function renderDirectory() {
         {
           id: "saved",
           kind: "bot_reply",
-          content: bot.name + " release notes",
+          content:
+            bot.name +
+            " release notes" +
+            (attachments
+              ? "\n\n```attachments\n/work/notes.md\n/work/chart.png\n/work/app.ts\n```"
+              : ""),
           status: "normal",
           created_at: "2026-12-01T08:00:00Z",
           bookmarked_at: "2026-12-02T08:00:00Z",
@@ -37,8 +43,21 @@ function renderDirectory() {
     ]),
   );
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue(bots);
-  vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({ open: [], recently_resolved: [] });
-  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(() => new Promise(() => {}));
+  vi.spyOn(testDevice.api, "getBotTodos").mockImplementation(async (id) => ({
+    open: attachments ? saved.get(id)! : [],
+    recently_resolved: [],
+  }));
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async (id) => ({
+    bot: bots.find((bot) => bot.bot_id === id)!,
+    entries: [],
+    status: { kind: "idle" },
+    generation_notice: null,
+    notice_session_id: null,
+    file_link_session: { session_id: id + "-session", workspace: "/work" },
+    next_before: null,
+    open_todo_count: 0,
+    main_open_todo_count: 0,
+  }));
   vi.spyOn(testDevice.api, "getBotBookmarks").mockImplementation(async (id) => saved.get(id)!);
   vi.spyOn(testDevice.api, "setBotBookmark").mockImplementation(async (botId, id) => {
     const items = saved.get(botId)!;
@@ -98,4 +117,52 @@ test("removing a bookmark from one Bot preserves the other Bot's bookmark", asyn
   await fireEvent.click(remove);
   await waitFor(() => expect(screen.queryByText("Atlas release notes")).toBeNull());
   expect(screen.getByText("Lumen release notes")).toBeVisible();
+});
+
+test.each(["Todos", "Bookmarks"])(
+  "%s preview attachments without opening the message",
+  async (tab) => {
+    const navigate = vi.spyOn(navigation, "navigate");
+    const content = vi
+      .spyOn(testDevice.fileApi, "pathFileContent")
+      .mockResolvedValue(new Response("# Release plan"));
+    const image = vi.spyOn(testDevice.previews, "imageUrl").mockResolvedValue("blob:chart");
+    renderDirectory(true);
+    if (tab === "Bookmarks")
+      await userEvent.click(await screen.findByRole("tab", { name: /Bookmarks/ }));
+    const row = within(
+      (await screen.findByRole("button", { name: /Lumen release notes/ })).closest("article")!,
+    );
+    const header = row.getByRole("button", { name: /Lumen release notes/ });
+    if (tab === "Todos") {
+      await userEvent.click(await row.findByRole("button", { name: "Preview notes.md" }));
+      expect(await screen.findByRole("heading", { name: "Release plan" })).toBeVisible();
+      expect(content).toHaveBeenCalledWith(
+        "Lumen-session",
+        "/work/notes.md",
+        expect.any(AbortSignal),
+      );
+    } else {
+      (await row.findByRole("button", { name: "Preview chart.png" })).focus();
+      await userEvent.keyboard("{Enter}");
+      expect(await screen.findByRole("dialog")).toBeVisible();
+      expect(image).toHaveBeenCalledWith("Lumen-session", "/work/chart.png");
+    }
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(navigate).not.toHaveBeenCalled();
+  },
+);
+
+test("attachment overflow reveals the remaining files for preview", async () => {
+  vi.spyOn(testDevice.fileApi, "pathFileContent").mockResolvedValue(
+    new Response("export const count = 3"),
+  );
+  renderDirectory(true);
+  const header = await screen.findByRole("button", { name: /Atlas release notes/ });
+  const row = within(header.closest("article")!);
+  await userEvent.click(row.getByRole("button", { name: "+1" }));
+  await userEvent.click(await row.findByRole("button", { name: "Preview app.ts" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByTitle("/work/app.ts")).toBeVisible();
+  expect(header).toHaveAttribute("aria-expanded", "true");
 });
