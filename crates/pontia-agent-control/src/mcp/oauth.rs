@@ -1,4 +1,6 @@
 mod discovery;
+mod github;
+pub use github::DeviceLogin;
 mod storage;
 mod tokens;
 use super::{McpServer, McpService, SecretChanges, vault};
@@ -39,6 +41,7 @@ struct Pending {
 
 pub(super) struct Engine {
     http: Client,
+    devices: Mutex<HashMap<String, github::PendingDevice>>,
     pending: Mutex<HashMap<String, Pending>>,
     locks: Mutex<HashMap<String, Weak<AsyncMutex<()>>>>,
 }
@@ -51,6 +54,7 @@ impl Engine {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("build OAuth HTTP client"),
+            devices: Mutex::default(),
             pending: Mutex::default(),
             locks: Mutex::default(),
         }
@@ -66,6 +70,7 @@ impl Engine {
         lock.lock_owned().await
     }
     pub(super) fn cancel(&self, id: &str) {
+        self.devices.lock().unwrap().remove(id);
         self.pending.lock().unwrap().retain(|_, p| p.server != id)
     }
     fn remember(&self, state: String, item: Pending) -> Result<()> {
@@ -179,7 +184,7 @@ impl McpService {
         if code.is_empty() {
             return Err(error("Missing OAuth authorization code"));
         }
-        let mut r = self.record(id).await?;
+        let r = self.record(id).await?;
         let token = self
             .request_token(
                 &r,
@@ -192,14 +197,25 @@ impl McpService {
             )
             .await
             .map_err(|_| error("OAuth code exchange failed"))?;
+        self.finish_login(id, r, token, pending.scope).await?;
+        self.get(id).await
+    }
+
+    async fn finish_login(
+        &self,
+        id: &str,
+        mut r: Record,
+        token: tokens::Token,
+        scope: String,
+    ) -> Result<()> {
         let mut changes = SecretChanges::new(&self.dir);
         r.clear_tokens(&mut changes)?;
-        r.granted_scope = (!pending.scope.is_empty()).then_some(pending.scope);
+        r.granted_scope = (!scope.is_empty()).then_some(scope);
         r.authorized_at = Some(now());
         r.apply_token(token, &mut changes)?;
         self.persist(id, &r, changes).await?;
         self.oauth.cancel(id);
-        self.get(id).await
+        Ok(())
     }
 }
 

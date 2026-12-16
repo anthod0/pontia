@@ -46,6 +46,14 @@ test("creates OAuth presets for all workspaces and supported clients with free n
   expect(connect.mock.calls).toEqual([
     [{ ...defaults, name: "cloudflare-3", url: "https://mcp.cloudflare.com/mcp" }],
     [{ ...defaults, name: "notion", url: "https://mcp.notion.com/mcp" }],
+    [
+      {
+        ...defaults,
+        name: "github",
+        url: "https://api.githubcopilot.com/mcp/",
+        oauth: { client_id: "Iv23li3leWV0mYoLs0ES" },
+      },
+    ],
     [{ ...defaults, name: "linear", url: "https://mcp.linear.app/mcp" }],
     [{ ...defaults, name: "sentry", url: "https://mcp.sentry.dev/mcp" }],
     [{ ...defaults, name: "stripe", url: "https://mcp.stripe.com" }],
@@ -90,3 +98,30 @@ test("continues Stripe sign-in when the saved root URL has a trailing slash", as
   await fireEvent.click(screen.getByRole("button", { name: "Finish sign-in" }));
   expect(connect).toHaveBeenCalledWith("existing");
 });
+
+test.each(["unauthenticated", "connected"] as const)(
+  "GitHub %s uses only the public app and exact endpoint",
+  async (status) => {
+    const server = {
+      id: "official",
+      name: "source",
+      transport: "http",
+      auth_mode: "oauth",
+      url: "https://api.githubcopilot.com/mcp/",
+      oauth: { status, manual_client_id: "Iv23li3leWV0mYoLs0ES" } as McpOAuthView,
+    } as const;
+    const { connect, edit } = grid(
+      { ...server, id: "custom", oauth: { ...server.oauth, manual_client_id: "another" } },
+      { ...server, id: "secret", oauth: { ...server.oauth, manual_client_secret_is_set: true } },
+      { ...server, id: "url", url: server.url + "other" },
+      server,
+    );
+    if (status === "connected") {
+      await fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+      expect(edit).toHaveBeenCalledWith(server);
+    } else {
+      await fireEvent.click(screen.getByRole("button", { name: "Finish sign-in" }));
+      expect(connect).toHaveBeenCalledWith("official");
+    }
+  },
+);

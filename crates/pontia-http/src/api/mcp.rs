@@ -19,6 +19,14 @@ pub(crate) fn router(state: AppState) -> Router<AppState> {
             "/api/v1/mcp-servers/{id}",
             get(detail).put(update).patch(set_enabled).delete(delete),
         )
+        .route(
+            "/api/v1/mcp-servers/{id}/oauth/device/start",
+            post(device_start),
+        )
+        .route(
+            "/api/v1/mcp-servers/{id}/oauth/device/poll",
+            post(device_poll),
+        )
         .route("/api/v1/mcp-servers/{id}/oauth/start", post(oauth_start))
         .route(
             "/api/v1/mcp-servers/{id}/oauth/callback",
@@ -137,4 +145,31 @@ async fn oauth_logout(
 ) -> Result<Response, ApiError> {
     let server = app.control().mcp_servers().oauth_logout(&id).await?;
     Ok(ok(json!({"mcp_server":server})).into_response())
+}
+
+async fn device_start(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let login = app.control().mcp_servers().oauth_device_start(&id).await?;
+    Ok(ok(json!(login)).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DevicePoll {
+    state: String,
+}
+
+async fn device_poll(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    body: Body<DevicePoll>,
+) -> Result<Response, ApiError> {
+    let interval = app
+        .control()
+        .mcp_servers()
+        .oauth_device_poll(&id, &parse(body)?.state)
+        .await?;
+    Ok(ok(json!({"interval":interval})).into_response())
 }

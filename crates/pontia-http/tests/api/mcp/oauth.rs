@@ -278,7 +278,7 @@ async fn manual_legacy_oidc_logout_and_url_change() {
 #[tokio::test]
 async fn oauth_guards() {
     let app = TestApp::new().await;
-    for action in ["start", "callback", "logout"] {
+    for action in ["start", "callback", "logout", "device/start", "device/poll"] {
         let response = app
             .router()
             .oneshot(
@@ -351,5 +351,32 @@ async fn refresh_respects_concrete_and_legacy_acp_scopes() {
             .unwrap();
         assert!(result.servers[0].headers["Authorization"] == "Bearer private-token-new");
         assert_eq!(p.refreshes.load(SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn device_login_requires_the_exact_github_preset_and_pending_state() {
+    let app = TestApp::new().await;
+    for (name, url, client) in [
+        ("other", "https://example.org/mcp/", "Iv23li3leWV0mYoLs0ES"),
+        ("custom", "https://api.githubcopilot.com/mcp/", "custom"),
+    ] {
+        let server = create(&app,json!({"name":name,"transport":"http","auth_mode":"oauth","url":url,"oauth":{"client_id":client}})).await;
+        call(
+            &app,
+            "POST",
+            &format!("{server}/oauth/device/start"),
+            json!({}),
+            400,
+        )
+        .await;
+        call(
+            &app,
+            "POST",
+            &format!("{server}/oauth/device/poll"),
+            json!({"state":"unknown"}),
+            400,
+        )
+        .await;
     }
 }

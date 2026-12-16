@@ -80,36 +80,21 @@ impl McpService {
         fields: &[(&str, &str)],
     ) -> std::result::Result<Token, Failure> {
         let mut fields = fields.to_vec();
-        fields.push(("resource", r.resource()?));
+        let github = github::is_preset(r);
+        if !github {
+            fields.push(("resource", r.resource()?));
+        }
         let response = self
             .post(r, r.token_endpoint.as_deref().unwrap_or_default(), &fields)?
+            .header("Accept", "application/json")
             .send()
             .await
             .map_err(|_| Failure::Transient)?;
-        if !response.status().is_success() {
-            if response.status().is_client_error() {
-                #[derive(Deserialize)]
-                struct Rejection {
-                    error: String,
-                }
-                let rejection: Rejection = body(response).await?;
-                for reason in ["invalid_grant", "invalid_client", "unauthorized_client"] {
-                    if rejection.error == reason {
-                        return Err(Failure::Rejected(reason));
-                    }
-                }
-            }
+        let success = response.status().is_success();
+        if !success && !response.status().is_client_error() {
             return Err(Failure::Transient);
         }
-        let token: Token = body(response).await?;
-        if !token.token_type.eq_ignore_ascii_case("bearer")
-            || token.access_token.is_empty()
-            || !token.access_token.bytes().all(|b| b.is_ascii_graphic())
-            || token.refresh_token.as_deref() == Some("")
-        {
-            return Err(Failure::Transient);
-        }
-        Ok(token)
+        body::<Reply>(response).await?.validate(success, github)
     }
 
     pub(in crate::mcp) async fn refresh(&self, id: &str, revision: &str) -> Result<()> {
@@ -170,5 +155,65 @@ impl McpService {
         r.clear_tokens(&mut c)?;
         self.persist(id, &r, c).await?;
         self.get(id).await
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Reply {
+    Error { error: String },
+    Token(Token),
+}
+impl Reply {
+    fn validate(self, success: bool, github: bool) -> std::result::Result<Token, Failure> {
+        let token = match self {
+            Reply::Token(token) if success => token,
+            Reply::Error { error } if github => return Err(github::failure(&error)),
+            Reply::Error { error } if !success => {
+                for reason in ["invalid_grant", "invalid_client", "unauthorized_client"] {
+                    if error == reason {
+                        return Err(Failure::Rejected(reason));
+                    }
+                }
+                return Err(Failure::Transient);
+            }
+            _ => return Err(Failure::Transient),
+        };
+        if !token.token_type.eq_ignore_ascii_case("bearer")
+            || token.access_token.is_empty()
+            || !token.access_token.bytes().all(|b| b.is_ascii_graphic())
+            || token.refresh_token.as_deref() == Some("")
+        {
+            return Err(Failure::Transient);
+        }
+        Ok(token)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn github_token_and_error_responses_use_http_success() {
+        for (reason, expected) in [
+            ("authorization_pending", "authorization_pending"),
+            ("slow_down", "slow_down"),
+            ("access_denied", "access_denied"),
+            ("bad_refresh_token", "invalid_grant"),
+            ("expired_token", "invalid_grant"),
+        ] {
+            let reply: Reply = serde_json::from_value(json!({"error":reason})).unwrap();
+            assert!(
+                matches!(reply.validate(true,true), Err(Failure::Rejected(actual)) if actual == expected)
+            );
+        }
+        let reply: Reply = serde_json::from_value(json!({"access_token":"access","refresh_token":"refresh","token_type":"bearer","expires_in":28800,"scope":""})).unwrap();
+        let Ok(token) = reply.validate(true, true) else {
+            panic!("expected a token")
+        };
+        assert_eq!(token.refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(token.expires_in, Some(28800));
     }
 }

@@ -5,6 +5,7 @@
   import { Badge } from '$lib/components/ui/badge'
   import type { McpServerInput, McpServerView } from '../../api/types'
   import cloudflare from '../../assets/mcp-icons/cloudflare.svg?raw'
+  import github from '../../assets/mcp-icons/github.svg?raw'
   import notion from '../../assets/mcp-icons/notion.svg?raw'
   import linear from '../../assets/mcp-icons/linear.svg?raw'
   import sentry from '../../assets/mcp-icons/sentry.svg?raw'
@@ -22,19 +23,19 @@
   } = $props()
 
   const id = $props.id()
-  const icons = { cloudflare, notion, linear, sentry, stripe, atlassian, neon, posthog }
+  const icons = { cloudflare, notion, github, linear, sentry, stripe, atlassian, neon, posthog }
 </script>
 
 <h3 class="mb-2 text-sm font-medium">{$t('mcp.quickConnect')}</h3>
-<div class="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3">
+<div class="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3">
   {#each presets as preset (preset.name)}
     {@const server = findServer(preset, servers)}
     {@const status = server?.oauth?.status}
     {@const connected = isConnected(status)}
     {@const prefix = id + '-' + preset.name}
     {@const icon = icons[preset.name].replace(/\bid="([^"]+)"/g, `id="${prefix}-$1"`).replace(/url\(#([^)]+)\)/g, `url(#${prefix}-$1)`)}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border bg-card p-4">
-      <span aria-hidden="true" class="size-9 [&>svg]:size-full">{@html icon}</span>
+    <div class="flex flex-wrap items-center gap-2 rounded-panel border bg-card p-3">
+      <span aria-hidden="true" class="size-8 [&>svg]:size-full">{@html icon}</span>
       <div class="grid flex-1 gap-1">
         <span class="text-sm font-medium">{preset.title}</span>
         {#if connected}

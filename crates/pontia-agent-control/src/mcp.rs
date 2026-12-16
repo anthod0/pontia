@@ -1,5 +1,5 @@
 mod oauth;
-pub use oauth::{AuthMode, OAuthInput, OAuthView};
+pub use oauth::{AuthMode, DeviceLogin, OAuthInput, OAuthView};
 mod resolve;
 mod vault;
 

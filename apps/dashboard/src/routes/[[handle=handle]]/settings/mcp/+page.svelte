@@ -5,6 +5,8 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
+  import GithubLogin from '../../../../pages/mcp/GithubLogin.svelte'
+  import { usesGithubDevice } from '../../../../pages/mcp/presets'
   import PresetGrid from '../../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -108,16 +110,23 @@
     return () => channel.close()
   })
 
+  let githubLogin = $state.raw<{ id: string, state: string, user_code: string, interval: number }>()
+  async function authorize(server: McpServerView | McpServerInput, target: string | (() => Promise<string>)) {
+    if (!usesGithubDevice(server)) return startLogin(host, device, target)
+    const id = typeof target === 'string' ? target : await target()
+    githubLogin = { id, ...await device.api.startMcpDeviceLogin(id) }
+  }
   function connect(target: McpServerInput | string) {
-    if (typeof target === 'string') return void mutate(() => login(target))
-    void mutate(() => startLogin(host, device, async () => {
+    if (typeof target === 'string') {
+      const server = rows.find(row => row.id === target)
+      if (server) void mutate(() => authorize(server, target))
+      return
+    }
+    void mutate(() => authorize(target, async () => {
       const { mcp_server } = await device.api.createMcpServer(target)
       void servers.refetch()
       return mcp_server.id
     }))
-  }
-  function login(id: string) {
-    return startLogin(host, device, id)
   }
   function save(body: McpServerInput, signIn: boolean) {
     const current = editing
@@ -127,7 +136,7 @@
       return mcp_server.id
     }
     if (!signIn) return void mutate(persist)
-    void mutate(() => startLogin(host, device, async () => {
+    void mutate(() => authorize(body, async () => {
       const id = await persist()
       close()
       void servers.refetch()
@@ -175,7 +184,7 @@
       {busy}
       error={deleting ? '' : error}
       {save}
-      login={() => server && void mutate(() => login(server.id))}
+      login={() => server && connect(server.id)}
       logout={() => server && logout(server)}
       cancel={close}
       remove={() => server && confirm(server)}
@@ -218,7 +227,7 @@
     </Item.Content>
     <Item.Actions>
       {#if server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
-        <Button variant="outline" size="sm" disabled={busy} onclick={() => void mutate(() => login(server.id))}>
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => connect(server.id)}>
           {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
         </Button>
       {/if}
@@ -336,3 +345,10 @@
     </AlertDialog.Footer>
   </AlertDialog.Content>
 </AlertDialog.Root>
+
+{#if githubLogin}
+  <GithubLogin login={githubLogin} poll={device.api.pollMcpDeviceLogin} dismiss={() => {
+    githubLogin = undefined
+    void servers.refetch()
+  }} />
+{/if}

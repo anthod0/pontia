@@ -1574,6 +1574,25 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
         idempotency: false,
       }),
+    startMcpDeviceLogin: (id: string) =>
+      request<{ state: string; user_code: string; interval: number }>(
+        `/mcp-servers/${encodeURIComponent(id)}/oauth/device/start`,
+        {
+          method: "POST",
+          retryNetworkErrors: false,
+          idempotency: false,
+        },
+      ),
+    pollMcpDeviceLogin: (id: string, state: string) =>
+      request<{ interval: number | null }>(
+        `/mcp-servers/${encodeURIComponent(id)}/oauth/device/poll`,
+        {
+          method: "POST",
+          body: { state },
+          retryNetworkErrors: false,
+          idempotency: false,
+        },
+      ),
     startMcpOAuth: (id: string, body: { redirect_uri: string }) =>
       request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
         method: "POST",
