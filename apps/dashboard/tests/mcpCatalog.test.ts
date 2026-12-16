@@ -127,3 +127,34 @@ test("publishing and email apps use automatic OAuth except for Brevo’s MCP tok
     expect(copy.guided.tokens.instructions.brevo).toBeTruthy();
   }
 });
+
+test("Google Workspace apps use guided OAuth with product-specific endpoints", async () => {
+  const apps = {
+    gmail: "gmail",
+    "google-drive": "drive",
+    "google-calendar": "calendar",
+    "google-docs": "docs",
+  };
+  for (const [id, product] of Object.entries(apps)) {
+    const card = cards.find((entry) => entry.name === id)!;
+    expect(card).toMatchObject({
+      region: "global",
+      category: "productivity",
+      url: `https://${product}mcp.googleapis.com/mcp/v1`,
+      setup: {
+        kind: "guided_secret",
+        instructions: "googleWorkspace",
+        keyUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+      },
+    });
+    expect(presetInput(card, []).auth_mode).toBe("oauth");
+  }
+  for (const { value } of languages) {
+    const copy = await loadCatalog(value);
+    expect(copy.guided.googleWorkspace).toContain("Use this client for an AI-powered agent");
+    for (const id of Object.keys(apps) as (keyof typeof apps)[]) {
+      expect(copy.titles[id]).toBeTruthy();
+      expect(copy.keywords[id]).toBeTruthy();
+    }
+  }
+});

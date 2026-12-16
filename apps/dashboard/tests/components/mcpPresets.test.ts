@@ -112,7 +112,7 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(button("2")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByText("Atlassian")).toBeNull();
   expect(screen.getByText("Neon")).toBeTruthy();
-  expect(screen.getByText("ElevenLabs")).toBeTruthy();
+  expect(screen.getByText("Gmail")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
@@ -125,7 +125,7 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(apps()).toHaveLength(12);
   await fireEvent.click(button("Next"));
   expect(button("5")).toHaveAttribute("aria-current", "page");
-  expect(apps()).toHaveLength(2);
+  expect(apps()).toHaveLength(6);
   expect(button("Next")).toBeDisabled();
 });
 

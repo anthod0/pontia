@@ -15,7 +15,7 @@ export type SetupStrategy =
   | { kind: "none" }
   | { kind: "oauth_auto" }
   | { kind: "oauth_device"; clientId: string }
-  | { kind: "guided_secret"; keyUrl: string; instructions: "canva" | "slack" }
+  | { kind: "guided_secret"; keyUrl: string; instructions: "canva" | "slack" | "googleWorkspace" }
   | { kind: "guided_secret"; keyUrl: string; header: string; tenantHeader?: string; prefix: string }
   | { kind: "guided_secret"; keyUrl: string; query: string };
 
@@ -28,6 +28,12 @@ type Preset = {
   url: string;
   setup: SetupStrategy;
 };
+
+const googleWorkspaceSetup = {
+  kind: "guided_secret",
+  keyUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  instructions: "googleWorkspace",
+} as const;
 
 const presets = [
   {
@@ -173,6 +179,42 @@ const presets = [
       header: "Authorization",
       prefix: "Bearer ",
     },
+  },
+  {
+    name: "gmail",
+    region: "global",
+    title: "Gmail",
+    category: "productivity",
+    icon: "color",
+    url: "https://gmailmcp.googleapis.com/mcp/v1",
+    setup: googleWorkspaceSetup,
+  },
+  {
+    name: "google-drive",
+    region: "global",
+    title: "Google Drive",
+    category: "productivity",
+    icon: "color",
+    url: "https://drivemcp.googleapis.com/mcp/v1",
+    setup: googleWorkspaceSetup,
+  },
+  {
+    name: "google-calendar",
+    region: "global",
+    title: "Google Calendar",
+    category: "productivity",
+    icon: "color",
+    url: "https://calendarmcp.googleapis.com/mcp/v1",
+    setup: googleWorkspaceSetup,
+  },
+  {
+    name: "google-docs",
+    region: "global",
+    title: "Google Docs",
+    category: "productivity",
+    icon: "color",
+    url: "https://docsmcp.googleapis.com/mcp/v1",
+    setup: googleWorkspaceSetup,
   },
   {
     name: "fal",
