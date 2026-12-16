@@ -54,6 +54,7 @@
   const stdio = $derived(form.transport === 'stdio')
   const oauth = $derived(!stdio && form.auth === 'oauth')
   const status = $derived(server?.oauth)
+  const grantedScopes = $derived(status?.granted_scope?.match(/\S+/g))
   const changed = $derived(!server || JSON.stringify(input(form)) !== JSON.stringify(input(draft(server))))
   const options = $derived(
     workspaces.map((w) => ({
@@ -230,8 +231,17 @@
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">
             <dt class={hint}>{$t('mcp.authorized')}</dt><dd>{new Date(status.authorized_at * 1000).toLocaleString($currentLocale)}</dd>
             {#if status.expires_at}<dt class={hint}>{$t('mcp.expires')}</dt><dd>{new Date(status.expires_at * 1000).toLocaleString($currentLocale)}</dd>{/if}
-            {#if status.granted_scope}<dt class={hint}>{$t('mcp.granted')}</dt><dd class="font-mono">{status.granted_scope}</dd>{/if}
           </dl>
+          {#if grantedScopes}
+            <Collapsible.Root class="border-t pt-3">
+              <Collapsible.Trigger class="group flex w-full items-center justify-between gap-2 text-left font-medium">
+                {$t('mcp.granted', { count: grantedScopes.length })}<CaretDownIcon class="shrink-0 group-data-[state=open]:rotate-180" />
+              </Collapsible.Trigger>
+              <Collapsible.Content class="pt-3 font-mono text-xs wrap-anywhere">
+                {grantedScopes.join(' ')}
+              </Collapsible.Content>
+            </Collapsible.Root>
+          {/if}
         {/if}
         <Collapsible.Root class="border-t pt-3">
           <Collapsible.Trigger class="group flex w-full items-center justify-between gap-2 text-left font-medium">

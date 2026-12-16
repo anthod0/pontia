@@ -1827,7 +1827,7 @@
   "mcp.refresh": "自動更新",
   "mcp.authorized": "認証日時",
   "mcp.expires": "有効期限",
-  "mcp.granted": "許可されたスコープ",
+  "mcp.granted": "許可されたスコープ ({count})",
   "mcp.custom": "カスタム OAuth クライアント（任意）",
   "mcp.scopesHint": "スペース区切りで入力",
   "mcp.authorization": "Authorization ヘッダーは OAuth が設定するため、削除してください。",

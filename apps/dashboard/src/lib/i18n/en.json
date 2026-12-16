@@ -1827,7 +1827,7 @@
   "mcp.refresh": "Automatic renewal",
   "mcp.authorized": "Authorized",
   "mcp.expires": "Expires",
-  "mcp.granted": "Granted scopes",
+  "mcp.granted": "Granted scopes ({count})",
   "mcp.custom": "Custom OAuth client (optional)",
   "mcp.scopesHint": "Separate scopes with spaces",
   "mcp.authorization": "Remove the Authorization header. OAuth sets it automatically.",

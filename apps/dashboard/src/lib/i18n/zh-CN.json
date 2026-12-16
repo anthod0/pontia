@@ -1827,7 +1827,7 @@
   "mcp.refresh": "自动续期",
   "mcp.authorized": "授权时间",
   "mcp.expires": "过期时间",
-  "mcp.granted": "已授予的权限",
+  "mcp.granted": "已授予的权限 ({count})",
   "mcp.custom": "自定义 OAuth 客户端（可选）",
   "mcp.scopesHint": "多个 scope 用空格分隔",
   "mcp.authorization": "OAuth 会自动设置 Authorization，请移除此请求头。",

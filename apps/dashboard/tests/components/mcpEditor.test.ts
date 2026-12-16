@@ -163,7 +163,7 @@ test("OAuth excludes manual Authorization headers and is never sent on stdio", a
   expect(save.mock.lastCall?.[0].oauth).toBeUndefined();
 });
 
-test("OAuth client secret can be preserved, replaced, or explicitly cleared", async () => {
+test("OAuth granted scopes toggle independently of client secret edits", async () => {
   const save = editor({
     ...server,
     transport: "http",
@@ -174,7 +174,7 @@ test("OAuth client secret can be preserved, replaced, or explicitly cleared", as
       authorized_at: 123,
       expires_at: 456,
       has_refresh_token: true,
-      granted_scope: "read",
+      granted_scope: " read   write ",
       scopes: ["read"],
       client_mode: "manual",
       manual_client_id: "app",
@@ -182,6 +182,15 @@ test("OAuth client secret can be preserved, replaced, or explicitly cleared", as
       last_error: null,
     },
   });
+  const granted = screen.getByRole("button", { name: "Granted scopes (2)" });
+  expect(granted).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("read write")).not.toBeVisible();
+  await fireEvent.click(granted);
+  expect(screen.getByText("read write")).toBeVisible();
+  expect(granted).toHaveAttribute("aria-expanded", "true");
+  await fireEvent.click(granted);
+  expect(granted).toHaveAttribute("aria-expanded", "false");
+  expect(save).not.toHaveBeenCalled();
   expect(screen.getByText("Automatic renewal")).toBeVisible();
   expect(screen.getByText("Custom OAuth client (optional)")).toHaveAttribute(
     "aria-expanded",
