@@ -150,55 +150,7 @@
     </div>
   {:else}
     <label class={label}>URL<Input type="url" class="font-mono" required bind:value={form.url} /></label>
-    <div class={label}>
-      {$t('mcp.auth')}
-      <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label={$t('mcp.auth')} class="max-md:w-full"
-        bind:value={() => form.auth, v => { if (v === 'none' || v === 'oauth') form.auth = v }}>
-        <ToggleGroup.Item value="none" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.none')}</ToggleGroup.Item>
-        <ToggleGroup.Item value="oauth" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.oauth')}</ToggleGroup.Item>
-      </ToggleGroup.Root>
-    </div>
-    {#if oauth}
-      <section class="space-y-3 rounded-item border p-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <OAuthStatus oauth={status} />
-          <div class="flex flex-wrap gap-2">
-            {#if status && status.status !== 'unauthenticated'}
-              <Button variant="outline" disabled={busy} onclick={logout}>{$t('mcp.logout')}</Button>
-            {/if}
-            <Button type="submit" name="login" disabled={busy || invalid || !!problem}>
-              {$t(changed ? 'mcp.saveLogin' : status?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
-            </Button>
-          </div>
-        </div>
-        {#if status?.authorized_at}
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">
-            <dt class={hint}>{$t('mcp.authorized')}</dt><dd>{new Date(status.authorized_at * 1000).toLocaleString($currentLocale)}</dd>
-            {#if status.expires_at}<dt class={hint}>{$t('mcp.expires')}</dt><dd>{new Date(status.expires_at * 1000).toLocaleString($currentLocale)}</dd>{/if}
-            {#if status.granted_scope}<dt class={hint}>{$t('mcp.granted')}</dt><dd class="font-mono">{status.granted_scope}</dd>{/if}
-          </dl>
-        {/if}
-        <Collapsible.Root class="border-t pt-3">
-          <Collapsible.Trigger class="group flex w-full items-center justify-between gap-2 text-left font-medium">
-            {$t('mcp.custom')}<CaretDownIcon class="shrink-0 group-data-[state=open]:rotate-180" />
-          </Collapsible.Trigger>
-          <Collapsible.Content class="grid gap-3 pt-3">
-            <label class={label}>Client ID<Input autocomplete="off" bind:value={form.clientId} /></label>
-            <div class={label}>Client Secret
-              <FieldValue row={form.secret} label="Client Secret" clear={() => {
-                form.secret.saved = undefined
-                form.clearSecret = true
-              }} />
-            </div>
-            <label class={label}>Scopes<Input placeholder={$t('mcp.scopesHint')} bind:value={form.scopes} /></label>
-            <CallbackUrl />
-          </Collapsible.Content>
-        </Collapsible.Root>
-      </section>
-    {/if}
   {/if}
-  <hr />
-  <Fields rows={stdio ? form.env : form.headers} {stdio} {mobile} />
   <hr />
   <section>
     <h3 class="font-semibold">{$t('mcp.scope')}</h3>
@@ -251,6 +203,57 @@
       </ResponsiveMultiSelect>
     </div>
   </section>
+  <hr />
+  {#if !stdio}
+    <div class={label}>
+      {$t('mcp.auth')}
+      <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label={$t('mcp.auth')} class="max-md:w-full"
+        bind:value={() => form.auth, v => { if (v === 'none' || v === 'oauth') form.auth = v }}>
+        <ToggleGroup.Item value="none" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.none')}</ToggleGroup.Item>
+        <ToggleGroup.Item value="oauth" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.oauth')}</ToggleGroup.Item>
+      </ToggleGroup.Root>
+    </div>
+    {#if oauth}
+      <section class="space-y-3 rounded-item border p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <OAuthStatus oauth={status} />
+          <div class="flex flex-wrap gap-2">
+            {#if status && status.status !== 'unauthenticated'}
+              <Button variant="outline" disabled={busy} onclick={logout}>{$t('mcp.logout')}</Button>
+            {/if}
+            <Button type="submit" name="login" disabled={busy || invalid || !!problem}>
+              {$t(changed ? 'mcp.saveLogin' : status?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
+            </Button>
+          </div>
+        </div>
+        {#if status?.authorized_at}
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">
+            <dt class={hint}>{$t('mcp.authorized')}</dt><dd>{new Date(status.authorized_at * 1000).toLocaleString($currentLocale)}</dd>
+            {#if status.expires_at}<dt class={hint}>{$t('mcp.expires')}</dt><dd>{new Date(status.expires_at * 1000).toLocaleString($currentLocale)}</dd>{/if}
+            {#if status.granted_scope}<dt class={hint}>{$t('mcp.granted')}</dt><dd class="font-mono">{status.granted_scope}</dd>{/if}
+          </dl>
+        {/if}
+        <Collapsible.Root class="border-t pt-3">
+          <Collapsible.Trigger class="group flex w-full items-center justify-between gap-2 text-left font-medium">
+            {$t('mcp.custom')}<CaretDownIcon class="shrink-0 group-data-[state=open]:rotate-180" />
+          </Collapsible.Trigger>
+          <Collapsible.Content class="grid gap-3 pt-3">
+            <label class={label}>Client ID<Input autocomplete="off" bind:value={form.clientId} /></label>
+            <div class={label}>Client Secret
+              <FieldValue row={form.secret} label="Client Secret" clear={() => {
+                form.secret.saved = undefined
+                form.clearSecret = true
+              }} />
+            </div>
+            <label class={label}>Scopes<Input placeholder={$t('mcp.scopesHint')} bind:value={form.scopes} /></label>
+            <CallbackUrl />
+          </Collapsible.Content>
+        </Collapsible.Root>
+      </section>
+    {/if}
+    <hr />
+  {/if}
+  <Fields rows={stdio ? form.env : form.headers} {stdio} {mobile} />
   <hr />
   {#if oauth}<p class={hint}>{$t('mcp.oauthEffective')}</p>{/if}
   {#if server && mobile}{@render deleteButton()}{/if}
