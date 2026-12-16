@@ -7,13 +7,15 @@
   import * as Select from '$lib/components/ui/select'
   import { useTranslator } from '$lib/i18n/context'
 
-  let { label, placeholder, items, value = $bindable() }: {
+  let { label, optional, placeholder, items, value = $bindable() }: {
     label: string
+    optional?: string
     placeholder: string
     items: string[]
     value: string[]
   } = $props()
   const t = useTranslator()
+  const accessibleLabel = $derived(optional ? label + ' ' + optional : label)
   let input = $state<HTMLInputElement | null>(null)
   let open = $state(false)
   let search = $state('')
@@ -22,7 +24,10 @@
 </script>
 
 <div class="grid min-w-0 gap-1.5">
-  <span class="font-medium">{label}</span>
+  <span class="font-medium text-heading">
+    {label}
+    {#if optional}<small class="font-normal text-muted-foreground">{optional}</small>{/if}
+  </span>
   {#if value.length}
     <div class="flex min-w-0 flex-wrap gap-1.5">
       {#each value as item (item)}
@@ -54,7 +59,7 @@
     <div class="relative">
       <Combobox.Input
         bind:ref={input}
-        aria-label={label}
+        aria-label={accessibleLabel}
         autocomplete="off"
         placeholder={open || value.length ? $t('common.searchOptions') : placeholder}
         onclick={() => (open = true)}
@@ -73,7 +78,7 @@
           <Input {...props} value={search} class="truncate pr-9 pointer-coarse:h-11" />
         {/snippet}
       </Combobox.Input>
-      <Combobox.Trigger aria-label={label} class="absolute inset-y-0 right-0 px-2">
+      <Combobox.Trigger aria-label={accessibleLabel} class="absolute inset-y-0 right-0 px-2">
         <CaretDownIcon class="size-4 text-muted-foreground" />
       </Combobox.Trigger>
     </div>

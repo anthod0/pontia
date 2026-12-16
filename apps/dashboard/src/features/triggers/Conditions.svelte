@@ -7,6 +7,7 @@
   import Select from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import * as Toggle from '$lib/components/ui/toggle-group'
   import * as Collapsible from '$lib/components/ui/collapsible'
+  import Info from 'phosphor-svelte/lib/InfoIcon'
   import Caret from 'phosphor-svelte/lib/CaretDownIcon'
   import type { LoadInput, Snapshot } from '../../api/triggers'
   import { metrics, selected, reading, duration, capacity, rule } from './model'
@@ -28,7 +29,7 @@
 
 {#snippet timing(key: keyof typeof times, n: number, set: (v: number) => void)}
   <div class="grid gap-1.5">
-    {$t(`trigger.${key}`)}
+    <span class="font-medium text-heading">{$t(`trigger.${key}`)}</span>
     <Select
       label={$t(`trigger.${key}`)}
       triggerClass="w-full"
@@ -44,13 +45,16 @@
     {#if key !== 'poll'}<p class="text-xs text-muted-foreground">{$t(`trigger.${key}Hint`)}</p>{/if}
   </div>
 {/snippet}
-<div>{$t('trigger.metrics')} <small class="text-muted-foreground">{$t('trigger.combine')}</small></div>
-<div class="divide-y rounded-item border">
+<div>
+  <span class="font-medium text-heading">{$t('trigger.metrics')}</span>
+  <small class="text-muted-foreground">{$t('trigger.combine')}</small>
+</div>
+<div class="divide-y divide-border/70 border-y border-border/70">
   {#each metrics as m}
     {@const Icon = icons[m]}
     {@const v = reading(sample, m, c.disk_path)}
     {@const limit = c[m]}
-    <div class="px-3 py-2">
+    <div class="py-2.5">
       <label class="flex min-h-9 items-center gap-2">
         <Checkbox
           checked={limit !== null}
@@ -69,7 +73,7 @@
         </small>
       </label>
       {#if limit !== null}
-        <div class="flex items-center gap-2 pb-2 text-xs sm:gap-4 sm:pl-6">
+        <div class="flex items-center gap-2 pb-2 text-xs sm:gap-4 pl-[26px]">
           {$t('trigger.atLeast')}
           <div class="relative flex-1">
             <Slider
@@ -97,7 +101,7 @@
           />%
         </div>
         {#if m === 'disk_percent'}
-          <div class="flex items-center gap-2 pb-2 text-xs sm:pl-6">
+          <div class="flex items-center gap-2 pb-2 text-xs pl-[26px]">
             {$t('trigger.path')}
             <Select
               label={$t('trigger.path')}
@@ -153,10 +157,12 @@
     </div>
   </Collapsible.Content>
 </Collapsible.Root>
-<p class="rounded-item bg-muted p-3">
-  {$t(c.sustain_sec ? 'trigger.summary' : 'trigger.instant', {
-    rule: rule(c, $t),
-    time: duration(c.sustain_sec, $t),
-  })}
-  {draft.cooldown_sec ? $t('trigger.quiet', { time: duration(draft.cooldown_sec, $t) }) : ''}
+<p class="flex gap-2 text-13">
+  <Info class="mt-0.5 shrink-0 text-primary" /><span>
+    {$t(c.sustain_sec ? 'trigger.summary' : 'trigger.instant', {
+      rule: rule(c, $t),
+      time: duration(c.sustain_sec, $t),
+    })}
+    {draft.cooldown_sec ? $t('trigger.quiet', { time: duration(draft.cooldown_sec, $t) }) : ''}
+  </span>
 </p>

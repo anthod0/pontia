@@ -55,17 +55,21 @@
     </small>
     {#if confirmRotate}
       <p class="w-full text-destructive">{$t('hook.confirm')}</p>
-      <Button variant="ghost" disabled={busy} onclick={() => (confirmRotate = false)}>
-        {$t('common.cancel')}
-      </Button>
-      <Button variant="destructive" disabled={busy} onclick={() => replace('rotate')}>
-        {$t('hook.rotate')}
-      </Button>
+      <div class="ml-auto flex gap-2">
+        <Button variant="ghost" disabled={busy} onclick={() => (confirmRotate = false)}>
+          {$t('common.cancel')}
+        </Button>
+        <Button variant="destructive" disabled={busy} onclick={() => replace('rotate')}>
+          {$t('hook.rotate')}
+        </Button>
+      </div>
     {:else}
-      <Button variant="outline" disabled={busy} onclick={() => replace('renew')}>{$t('hook.renew')}</Button>
-      <Button variant="outline" disabled={busy} onclick={() => (confirmRotate = true)}>
-        {$t('hook.rotate')}
-      </Button>
+      <div class="ml-auto flex gap-2">
+        <Button variant="outline" disabled={busy} onclick={() => replace('renew')}>{$t('hook.renew')}</Button>
+        <Button variant="outline" disabled={busy} onclick={() => (confirmRotate = true)}>
+          {$t('hook.rotate')}
+        </Button>
+      </div>
     {/if}
   </div>
   {#if info.last_auth_error}<small class="text-destructive">

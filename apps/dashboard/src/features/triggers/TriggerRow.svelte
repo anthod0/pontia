@@ -212,11 +212,12 @@
       sending = false
     }
   }
+  const attention = $derived(invalid || warning || (token && token !== 'active'))
 </script>
 
 {#snippet badge()}
   <Badge
-    variant={invalid || warning || (token && token !== 'active')
+    variant={attention
       ? 'warning'
       : status === 'error'
         ? 'destructive'
@@ -229,16 +230,15 @@
     {label}
   </Badge>
 {/snippet}
-{#snippet destinationBadge()}
-  <Badge
-    variant="outline"
+{#snippet destinationLabel()}
+  <span
     class={[
-      'h-[22px] max-w-full rounded-full',
-      invalid && 'border-warning/45 bg-warning/10 text-warning-foreground',
+      'inline-flex max-w-full items-center gap-1 text-13',
+      invalid ? 'text-warning-foreground' : 'text-muted-foreground',
     ]}
   >
-    <TargetIcon /><span class="truncate">{target}{reason ? ' · ' + reason : ''}</span>
-  </Badge>
+    <TargetIcon class="shrink-0" /><span class="truncate">{target}{reason ? ' · ' + reason : ''}</span>
+  </span>
 {/snippet}
 {#snippet toggle()}
   <span class="relative flex h-11 items-center gap-2 px-2" title={invalid ? $t('trigger.brokenBody') : ''}>
@@ -299,12 +299,12 @@
     )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
-    class="relative flex flex-wrap items-center gap-3 border-b py-3 md:flex-nowrap md:px-2 md:hover:bg-muted/60"
+    class="relative flex flex-wrap items-center gap-3 border-b border-border/70 py-3 md:flex-nowrap md:px-2 md:hover:rounded-item md:hover:border-transparent md:hover:bg-muted/60"
   >
     <div
       class={[
-        'grid size-9 shrink-0 place-items-center self-start rounded-item',
-        warning ? 'bg-warning/10 text-warning' : status === 'cooling' ? 'bg-selected text-primary' : 'bg-muted',
+        'mt-0.5 shrink-0 self-start',
+        warning ? 'text-warning' : status === 'cooling' ? 'text-primary' : 'text-muted-foreground',
       ]}
     >
       <Icon size={20} />
@@ -316,11 +316,26 @@
           onclick={() => navigate('/triggers', { id })}
         >
           {row.name}
-        </button>{@render badge()}
+        </button><span
+          class={[
+            'inline-flex items-center gap-1 text-xs',
+            attention
+              ? 'font-medium text-warning-foreground'
+              : status === 'error'
+                ? 'text-destructive'
+                : status === 'ok'
+                  ? 'text-success'
+                  : status === 'cooling'
+                    ? 'text-primary'
+                    : 'text-muted-foreground',
+          ]}
+        >
+          {#if invalid}<Warning />{:else}<span class="size-1.5 rounded-full bg-current"></span>{/if}{label}
+        </span>
       </div>
       <p class="text-13 wrap-anywhere text-muted-foreground">{@render condition()}</p>
       <div class="flex flex-wrap items-center gap-2">
-        {@render destinationBadge()}
+        {@render destinationLabel()}
         <small class="text-muted-foreground">
           {last
             ? $t(`trigger.event.${last.event_kind}`) +
@@ -333,7 +348,7 @@
       </div>
     </div>
     {#if c}<div
-        class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-12 md:w-[132px]"
+        class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-8 md:w-[132px]"
       >
         {#each active as metric}<Meter
             {metric}
@@ -362,7 +377,12 @@
       <h1 class="w-full text-[22px] font-semibold wrap-anywhere md:w-auto md:text-2xl">{row.name}</h1>
       {@render badge()}
     </div>
-    {#if mobile}<Button variant="outline" class="h-11 flex-1" disabled={busy} onclick={() => (dialog = 'test')}>
+    {#if mobile}<Button
+        variant="outline"
+        class="h-11 flex-1"
+        disabled={busy}
+        onclick={() => (dialog = 'test')}
+      >
         {@render testTitle()}
       </Button>
     {:else}
@@ -379,23 +399,35 @@
     {/if}
     {@render toggle()}{#if !mobile}{@render menu()}{/if}
   </header>
-  <div class="mb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
-    <span class="inline-flex items-center gap-1">
-      {#if gh}<Github />{:else if hook}<Hook />{:else}<Gauge />{$t('trigger.load')}{/if}
-    </span><span class="wrap-anywhere">
-      {@render condition()}
+  <div class="border-b pb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
+    <span class="inline-flex min-w-0 items-start gap-1">
+      {#if gh}<Github class="mt-0.5 shrink-0" />{:else if hook}<Hook class="mt-0.5 shrink-0" />{:else}<Gauge
+          class="mt-0.5 shrink-0"
+        />{/if}
+      <span class="wrap-anywhere">
+        {#if c}{$t('trigger.load')} ·
+        {/if}{@render condition()}
+      </span>
     </span><span class="hidden md:inline">→</span>
-    {@render destinationBadge()}
+    {@render destinationLabel()}
   </div>
   {#if invalid && !disconnected}<div
-      class="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-item bg-warning/10 p-3 text-warning-foreground"
+      class="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-item bg-warning/10 p-3 text-warning-foreground"
     >
       {reason} · {$t('trigger.brokenBody')}<Button variant="outline" onclick={transfer}>
         {$t('trigger.transfer')}
       </Button>
     </div>{/if}
-  <h2 class="mb-3 text-base font-semibold">{$t('trigger.status')}</h2>
-  <div class="mb-6 space-y-4 rounded-panel border bg-card p-4">
+  <div class="mt-8 mb-3 flex flex-wrap items-center justify-between gap-2 md:mt-10">
+    <h2 class="text-base font-semibold">{$t('trigger.status')}</h2>
+    {#if c}
+      <p class="text-xs text-muted-foreground">
+        {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
+          time: date(row.last_checked_at, $currentLocale),
+        })}
+      </p>{/if}
+  </div>
+  <div class="mb-8 space-y-4 md:mb-10">
     <div class="flex flex-wrap items-center gap-3">
       <Icon size={20} /><strong>{status === 'disabled' ? $t('trigger.disabled') : label}</strong>
       {#if status === 'pending' || status === 'cooling'}
@@ -404,7 +436,7 @@
             100,
             100 * (status === 'pending' && c ? elapsed / c.sustain_sec : 1 - left / row.cooldown_sec),
           )}
-          class={['h-2 min-w-20 flex-1', warning && '[&>div]:bg-warning']}
+          class={['h-2 min-w-20 max-w-[360px] flex-1', warning && '[&>div]:bg-warning']}
         />
         <small>{status === 'pending' ? sustain : $t('trigger.remaining', { time: clock(left) })}</small>
       {:else if status === 'error'}<span class="text-destructive">
@@ -413,28 +445,26 @@
       {:else if status === 'alerting' && c?.notify_on_recovery}{$t('trigger.recoverHint')}
       {:else if status === 'ok' && c}{rule(c, $t)} · {sustain}{/if}
     </div>
-    {#if app}{#key app.app_record_id}<GithubAppCard {app} />{/key}{:else if gh && apps}<p>
-        {$t('github.missing')}
-      </p>{:else if row.webhook}<WebhookUrl {id} info={row.webhook} />{:else if c}
-      {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
-      <div class="grid gap-5 border-t pt-4 md:grid-flow-col md:auto-cols-fr">
-        {#each active as metric}<Meter
-            large
-            {metric}
-            limit={c[metric]}
-            path={c.disk_path}
-            sample={row.last_sample}
-            disabled={!row.enabled}
-          />{/each}
-      </div>
-      <p class="text-xs text-muted-foreground">
-        {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
-          time: date(row.last_checked_at, $currentLocale),
-        })}
-      </p>{/if}
+    <div class="space-y-3 border-t border-border/70 pt-4">
+      {#if app}{#key app.app_record_id}<GithubAppCard {app} />{/key}{:else if gh && apps}<p>
+          {$t('github.missing')}
+        </p>{:else if row.webhook}<WebhookUrl {id} info={row.webhook} />{:else if c}
+        {#if active.length > 1}<small>{$t(`trigger.${c.match_mode}`)}</small>{/if}
+        <div class="grid gap-5 md:grid-flow-col md:auto-cols-fr">
+          {#each active as metric}<Meter
+              large
+              {metric}
+              limit={c[metric]}
+              path={c.disk_path}
+              sample={row.last_sample}
+              disabled={!row.enabled}
+            />{/each}
+        </div>
+      {/if}
+    </div>
   </div>
   <h2 class="mb-3 text-base font-semibold">{$t('schedule.summary')}</h2>
-  <dl class="mb-6 grid grid-cols-2 gap-4 rounded-panel border bg-card p-4 md:grid-cols-4">
+  <dl class="mb-8 grid grid-cols-2 gap-4 text-13 md:mb-10 md:grid-cols-4">
     {#each summary as [key, value]}<div>
         <dt class="mb-1 text-xs text-muted-foreground">{key}</dt>
         <dd class="wrap-anywhere" class:text-warning={invalid && key === $t('schedule.deliver')}>{value}</dd>
@@ -475,7 +505,11 @@
       if (!open) close()
     }}
   >
-    <ResponsiveDialog mode="sheet" dismiss={close} class={dialog === 'preview' ? 'sm:max-w-2xl' : 'sm:max-w-md'}>
+    <ResponsiveDialog
+      mode="sheet"
+      dismiss={close}
+      class={dialog === 'preview' ? 'sm:max-w-2xl' : 'sm:max-w-md'}
+    >
       <Dialog.Title>{dialog === 'more' ? row.name : $t(`trigger.${dialog}`)}</Dialog.Title>
       <div class="grid min-w-0 gap-3 py-3 text-sm">
         {#if dialog === 'test'}

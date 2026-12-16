@@ -29,14 +29,14 @@
 <div
   class={[
     'min-w-0 tabular-nums',
-    large ? 'space-y-2 text-sm' : 'text-xs',
-    compact && 'rounded-item border bg-card p-2 md:w-24 md:border-0 md:bg-transparent',
+    large ? 'space-y-2 text-sm md:not-first:border-l md:border-border/70 md:not-first:pl-5' : 'text-xs',
+    compact && 'md:w-24',
   ]}
 >
   <div class="flex items-center gap-1">
     {#if large}<Icon size={18} />{/if}
     <span class="truncate">{$t(`trigger.${metric}`)}{metric === 'disk_percent' ? ' ' + path : ''}</span>
-    {#if !large}<strong class={['ml-auto', warning && 'text-warning']}>
+    {#if !large}<strong class={['ml-auto', warning && 'text-warning-foreground']}>
         {value == null ? '—' : Math.round(value) + '%'}
       </strong>{/if}
   </div>
@@ -52,7 +52,7 @@
               ? capacity(sample.disk.used_bytes, sample.disk.total_bytes)
               : '—'}
     </div>
-    <strong class={['block text-[28px]', warning && 'text-warning']}>
+    <strong class={['block text-[28px]', warning && 'text-warning-foreground']}>
       {value == null ? '—' : Math.round(value) + '%'}
     </strong>
   {/if}

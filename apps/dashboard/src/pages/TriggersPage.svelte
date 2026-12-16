@@ -82,7 +82,7 @@
         <p class="text-muted-foreground">{$t('trigger.emptyHint')}</p>
         <Button onclick={add}><Plus />{$t('trigger.new')}</Button>
         <h2 class="mt-6 justify-self-start font-medium">{$t('trigger.starters')}</h2>
-        <div class="w-full divide-y rounded-panel border bg-card">
+        <div class="w-full divide-y divide-border/70 border-y border-border/70">
           {#each presets as p}
             {@const Icon = icons[p.metric]}
             <button

@@ -186,19 +186,17 @@
 </script>
 
 {#snippet heading(n: number, title: string, done = true)}
-  <h2 class="flex items-center gap-2 text-base font-semibold">
+  <h2 class="flex items-center gap-2.5 text-base font-semibold text-heading">
     <span
-      class={[
-        'grid size-[22px] place-items-center rounded-full text-xs',
-        done ? 'bg-primary text-primary-foreground' : 'border',
-      ]}
+      class={['grid w-[18px] place-items-center text-sm', done ? 'text-primary' : 'text-muted-foreground']}
     >
       {#if done}<Check weight="bold" />{:else}{n}{/if}
     </span>{title}
   </h2>
 {/snippet}
 {#snippet actions()}
-  {@const disabled = busy || !valid || !target || !draft.delivery_target_id || !name.trim() || name.length > 120}
+  {@const disabled =
+    busy || !valid || !target || !draft.delivery_target_id || !name.trim() || name.length > 120}
   {#if !mobile}<Button variant="outline" onclick={back}>{$t('common.cancel')}</Button>{/if}
   <Button class="max-md:h-11 max-md:flex-1" variant="outline" {disabled} onclick={() => save(true)}>
     <Send />{$t(row ? 'trigger.saveTest' : 'trigger.createTest')}
@@ -220,84 +218,101 @@
     </header>
   {/if}
   {#if error || (!github && !webhook && snapshot.error)}<ErrorToast message={error ?? snapshot.error} />{/if}
-  <div class="grid items-start gap-5 @min-[900px]:grid-cols-[minmax(0,1fr)_340px]">
-    <div class="grid min-w-0 gap-4">
-      <section class="grid gap-3 rounded-panel border bg-card p-4">
+  <div class="grid items-start gap-x-8 @min-[900px]:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="min-w-0">
+      <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(1, $t('trigger.source'))}
-        <SourcePicker
-          value={github ? 'github' : webhook ? 'webhook' : 'system_load'}
-          readonly={!!row}
-          disabled={busy}
-          onchange={(kind) => {
-            pendingReturn = undefined
-            github = kind === 'github'
-            webhook = kind === 'webhook'
-            adding = false
-            error = undefined
-          }}
-        />
+        <div class="grid min-w-0 gap-[18px] md:pl-7">
+          <SourcePicker
+            value={github ? 'github' : webhook ? 'webhook' : 'system_load'}
+            readonly={!!row}
+            disabled={busy}
+            onchange={(kind) => {
+              pendingReturn = undefined
+              github = kind === 'github'
+              webhook = kind === 'webhook'
+              adding = false
+              error = undefined
+            }}
+          />
+        </div>
       </section>
-      <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
+      <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(
           2,
           $t(github ? 'github.setup' : webhook ? 'hook.setup' : 'trigger.condition'),
           valid,
-        )}{#if github}<GithubFields
-            bind:config={gh}
-            bind:cooldown={ghCooldown}
-            bind:ready
-            {depart}
-            returned={pendingReturn}
-            onpreset={(title) => {
-              if (!custom || !draft.name) {
-                draft.name = title
-                custom = false
-              }
-            }}
-          />{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
-            bind:draft
-            {sample}
-          />{/if}
+        )}
+        <div class="grid min-w-0 gap-[18px] md:pl-7">
+          {#if github}<GithubFields
+              bind:config={gh}
+              bind:cooldown={ghCooldown}
+              bind:ready
+              {depart}
+              returned={pendingReturn}
+              onpreset={(title) => {
+                if (!custom || !draft.name) {
+                  draft.name = title
+                  custom = false
+                }
+              }}
+            />{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
+              bind:draft
+              {sample}
+            />{/if}
+        </div>
       </section>
-      <section class="grid min-w-0 gap-3 rounded-panel border bg-card p-4">
-        {@render heading(3, $t('schedule.deliver'), !!target)}<Target
-          {row}
-          bind:target={draft}
-          bind:label={target}
-        />
+      <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
+        {@render heading(3, $t('schedule.deliver'), !!target)}
+        <div class="grid min-w-0 gap-[18px] md:pl-7">
+          <Target {row} bind:target={draft} bind:label={target} />
+        </div>
       </section>
-      <section class="grid min-w-0 gap-2 rounded-panel border bg-card p-4">
+      <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(4, $t('trigger.nameNote'), !!name.trim())}
-        <label for="trigger-name">{$t('trigger.name')}</label><Input
-          id="trigger-name"
-          required
-          maxlength={120}
-          value={name}
-          oninput={(e) => {
-            custom = true
-            draft.name = e.currentTarget.value
-          }}
-        />
-        {#if !github && !webhook}<small class="text-muted-foreground">{$t('trigger.nameHint')}</small>{/if}
-        <label for="trigger-note">{$t('trigger.note')}</label><Textarea
-          id="trigger-note"
-          maxlength={1000}
-          placeholder={github || webhook ? '' : $t('trigger.example')}
-          value={draft.action_config.note ?? ''}
-          oninput={(e) => (draft.action_config.note = e.currentTarget.value || null)}
-        />
-        <small class="text-muted-foreground">{$t('trigger.noteHint')}</small>
+        <div class="grid min-w-0 gap-[18px] md:pl-7">
+          <div class="grid gap-1.5">
+            <label class="font-medium text-heading" for="trigger-name">{$t('trigger.name')}</label><Input
+              id="trigger-name"
+              required
+              maxlength={120}
+              value={name}
+              oninput={(e) => {
+                custom = true
+                draft.name = e.currentTarget.value
+              }}
+            />
+            {#if !github && !webhook}<small class="text-muted-foreground">
+                {$t('trigger.nameHint')}
+              </small>{/if}
+          </div>
+          <div class="grid gap-1.5">
+            <label class="font-medium text-heading" for="trigger-note">
+              {$t('trigger.note')}
+              <small class="font-normal text-muted-foreground">{$t('trigger.optional')}</small>
+            </label><Textarea
+              id="trigger-note"
+              maxlength={1000}
+              placeholder={github || webhook ? '' : $t('trigger.example')}
+              value={draft.action_config.note ?? ''}
+              oninput={(e) => (draft.action_config.note = e.currentTarget.value || null)}
+            />
+            <small class="text-muted-foreground">{$t('trigger.noteHint')}</small>
+          </div>
+        </div>
       </section>
     </div>
-    <aside class="grid min-w-0 gap-3 wrap-anywhere @min-[900px]:sticky @min-[900px]:top-24">
+    <aside
+      class="grid min-w-0 gap-[22px] border-t pt-[22px] text-13 wrap-anywhere @min-[900px]:border-t-0 @min-[900px]:border-l @min-[900px]:pl-6 @min-[900px]:pt-0 @min-[900px]:sticky @min-[900px]:top-24"
+    >
       {#if webhook}
-        <div class="grid gap-2 rounded-panel border bg-card p-4">
+        <div class="grid gap-2">
           {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}
             <strong class="flex items-center gap-2"><Hook />Webhook URL</strong>
             <p class="text-muted-foreground">{$t('hook.urlHint')}</p>{/if}
         </div>
       {:else if !github}
-        <div class="grid gap-3 rounded-panel border bg-card p-4">
+        <div class="grid gap-3">
           <h2 class="font-semibold">{$t('trigger.live')}</h2>
           <div class={['rounded-item p-3', matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted']}>
             {#if sample}<strong>{$t(matched ? 'trigger.yes' : 'trigger.no')}</strong>
@@ -310,11 +325,11 @@
               </p>{:else}—{/if}
           </div>
           <h3 class="font-medium">{$t('trigger.sample')}</h3>
-          <div class="rounded-item border">
-            <div class="flex items-center gap-1 border-b bg-muted p-2 text-xs">
+          <div class="border-l-2 pl-3">
+            <div class="flex items-center gap-1 text-muted-foreground text-xs">
               <Lightning />{$t('trigger.title')} → {target || '—'}
             </div>
-            <div class="space-y-1 p-3">
+            <div class="space-y-1 pt-2">
               <strong>{name}</strong>
               <p>{rule(c, $t)}</p>
               <p>{sample?.hostname} · {duration(c.sustain_sec, $t)}</p>
@@ -324,7 +339,7 @@
           <small class="text-muted-foreground">{$t('trigger.sampleHint')}</small>
         </div>
       {/if}
-      <div class="rounded-panel border bg-card p-4">
+      <div>
         <strong class="flex items-center gap-2">
           <Send />{$t(row ? 'trigger.saveTest' : 'trigger.createTest')}
         </strong>

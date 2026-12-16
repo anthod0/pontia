@@ -3,6 +3,8 @@
   import { createQuery } from '@tanstack/svelte-query'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import SearchableMultiSelect from '$lib/components/ui/overlay/SearchableMultiSelect.svelte'
+  import Github from 'phosphor-svelte/lib/GithubLogoIcon'
+  import Plus from 'phosphor-svelte/lib/PlusIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import { toast } from 'svelte-sonner'
   import { Button } from '$lib/components/ui/button'
@@ -64,6 +66,7 @@
   )
   const subscribed = $derived(app?.subscribed_events)
   const choices = $derived([...new Set([...(subscribed ?? Object.keys(eventActions)), ...config.events])])
+  let connecting = $state(false)
   let org = $state('')
   let error = $state('')
   let focus = $state(untrack(() => !!returned?.app))
@@ -126,6 +129,18 @@
     ),
   )
   const actions = $derived([...new Set(config.events.flatMap((e) => eventActions[e] ?? []))])
+  const ignoreBots = $derived(filters.ignore_bots ?? !(workflow && config.events.length === 1))
+  const ignoreDrafts = $derived(filters.ignore_drafts ?? true)
+  const settings = $derived(
+    [
+      ignoreBots && $t('github.bots'),
+      ignoreDrafts && $t('github.drafts'),
+      $t('trigger.cooldown') + ' ' + $t('trigger.seconds', { n: cooldown }),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  )
+  const failureConclusions = ['failure', 'timed_out']
   function select(events: string[], preset?: string) {
     const addWorkflow = !workflow && events.includes('workflow_run')
     config.events = events
@@ -133,7 +148,7 @@
       actions: preset ? [preset] : filters.actions?.filter((a) => actions.includes(a)),
       conclusions: workflow
         ? preset || addWorkflow
-          ? ['failure', 'timed_out']
+          ? [...failureConclusions]
           : filters.conclusions
         : undefined,
       branches: branching ? filters.branches : undefined,
@@ -163,11 +178,15 @@
     <summary class="cursor-pointer text-primary">{$t('github.org')}</summary>
     <Input class="mt-2" aria-label={$t('github.org')} placeholder={$t('github.orgName')} bind:value={org} />
   </details>
-  <Button disabled={busy || !probe.data?.remote_ready} class="h-auto min-h-9 justify-self-start whitespace-normal" onclick={connect}>
+  <Button
+    disabled={busy || !probe.data?.remote_ready}
+    class="h-auto min-h-9 justify-self-start whitespace-normal"
+    onclick={connect}
+  >
     {$t('github.connect')} ↗
   </Button>
 {/snippet}
-<div class="grid min-w-0 gap-3 rounded-item border bg-muted/30 p-3">
+<div class="grid min-w-0 gap-3">
   {#if error || probe.error || apps.error}<p role="alert" class="text-destructive wrap-anywhere">
       {error || triggerError(probe.error ?? apps.error, $t)}
     </p>{/if}
@@ -208,175 +227,251 @@
     </p>{/if}
   {#if busy || apps.isPending}<p role="status">{$t('github.loading')}</p>
   {:else}
-    <ol class="grid min-w-0 gap-1" aria-label={$t('github.setup')}>
+    <ol class="min-w-0" aria-label={$t('github.setup')}>
       {#each [$t('github.createApp'), $t('github.installApp'), $t('github.configure')] as title, index}
         {@const number = index + 1}
         {@const active = step === number}
-        <li aria-current={active ? 'step' : undefined}
-          class={['grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-2 rounded-item p-2',
-            active ? 'bg-card ring-1 ring-primary/40' : 'text-muted-foreground']}>
-          <span class={['grid size-6 place-items-center rounded-full text-xs font-semibold',
-            active ? 'bg-primary text-primary-foreground' : number < step ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'border']}>
+        <li
+          aria-current={active ? 'step' : undefined}
+          class="relative grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 not-last:pb-5"
+        >
+          {#if number < 3}<span class="absolute top-[26px] bottom-1 left-[10px] border-l"></span>{/if}
+          <span
+            class={[
+              'grid size-[22px] place-items-center rounded-full text-xs font-semibold',
+              active
+                ? 'bg-primary-solid text-primary-foreground'
+                : number < step
+                  ? 'bg-success/16 text-success'
+                  : 'border text-muted-foreground',
+            ]}
+          >
             {#if number < step}
               <Check weight="bold" aria-hidden="true" />
               <span class="sr-only">{$t('github.done')}</span>
             {:else}{number}{/if}
           </span>
-          <h3 class="min-w-0 font-medium">{title}</h3>
+          <h3
+            class={[
+              'leading-[22px] wrap-anywhere',
+              active ? 'font-medium text-heading' : 'text-muted-foreground',
+            ]}
+          >
+            {title}
+            {#if number < step && app}
+              · {number === 1 ? app.name : $t('github.installed', { n: app.installed_repos.length })}{/if}
+          </h3>
           {#if active}
-            <div class="col-span-2 mt-2 grid min-w-0 gap-2 sm:pl-8">
-              {#if app}
-                <p class="text-muted-foreground">{$t(step === 2 ? 'github.installExplain' : 'github.connected')}</p>
-                {#key app.app_record_id}<GithubAppCard
-                    {app}
-                    removed={() => (config.app_id = '')}
-                    install={() => depart(() => location.assign(app.install_url))}
-                  />{/key}
+            <div class="col-start-2 mt-3 grid min-w-0 gap-3">
+              {#if step === 2}<p class="text-13 text-muted-foreground">{$t('github.installExplain')}</p>{/if}
+              {#if config.app_id && !app}<p>{$t('github.missing')}</p>{/if}
+              {#if apps.data?.length}
                 <div class="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="outline" disabled={live.isFetching} onclick={() => void live.refetch()}>
-                    {$t('common.refresh')}
-                  </Button>
-                  {#if live.isFetching}<span role="status">{$t('github.refreshing')}</span>{/if}
+                  <ResponsiveSelect
+                    label={$t('github.switchApp')}
+                    options={[...apps.data, null]}
+                    keyOf={(item) => item?.app_record_id ?? 'connect'}
+                    labelOf={(item) => item?.name ?? $t('github.connectAnother')}
+                    bind:value={
+                      () => config.app_id,
+                      (id) => {
+                        connecting = id === 'connect'
+                        if (!connecting) config.app_id = id
+                      }
+                    }
+                    triggerClass="min-w-0 max-w-full bg-background"
+                    side="bottom"
+                  >
+                    {#snippet trigger()}
+                      <Github />
+                      {#if app}<span
+                          class={[
+                            'size-2 shrink-0 rounded-full',
+                            app.installation_count ? 'bg-emerald-500' : 'bg-warning',
+                          ]}
+                        ></span>{/if}
+                      <strong class="truncate">{app?.name ?? $t('github.switchApp')}</strong>
+                    {/snippet}
+                    {#snippet option(item)}
+                      {#if item}<span class="wrap-anywhere">{item.name}</span>
+                      {:else}<span class="flex w-full items-center gap-2 border-t pt-2 text-primary">
+                          <Plus />{$t('github.connectAnother')}
+                        </span>{/if}
+                    {/snippet}
+                  </ResponsiveSelect>
+                  {#if app}
+                    {#if app.installation_count}
+                      <Button
+                        size="sm"
+                        variant="link"
+                        onclick={() => depart(() => location.assign(app.install_url))}
+                      >
+                        {$t('github.choose')} ↗
+                      </Button>
+                    {:else}<span class="text-13 text-muted-foreground">{$t('github.pending')}</span>{/if}
+                    <Button
+                      class="ml-auto"
+                      size="sm"
+                      variant="ghost"
+                      disabled={live.isFetching}
+                      onclick={() => void live.refetch()}
+                    >
+                      {$t('common.refresh')}
+                    </Button>
+                    {#key app.app_record_id}<GithubAppCard {app} removed={() => (config.app_id = '')} />{/key}
+                  {/if}
                 </div>
-                {#if live.isError}<p class="text-warning-foreground" role="status">{$t('github.refreshFailed')}</p>{/if}
-                {#if subscribed}
-                  <p class="text-muted-foreground wrap-anywhere">
-                    {$t('github.subscribed', { events: subscribed.join(', ') || '—' })}
-                  </p>
-                {/if}
-
-                {#if step === 3}
-                  <Button class="justify-self-start" onclick={() => {
-                    eventsPanel?.focus()
-                    eventsPanel?.scrollIntoView({ block: 'start' })
-                  }}>{$t('github.chooseEvents')} ↓</Button>
-                {/if}
+              {/if}
+              {#if !app}{@render connectButton()}
               {:else}
-                {#if config.app_id}<p>{$t('github.missing')}</p>{/if}
-                {@render connectButton()}
+                {#if connecting}
+                  <div class="grid gap-2 border-l-2 pl-3.5">
+                    {@render connectButton()}
+                    <Button class="justify-self-start" variant="ghost" onclick={() => (connecting = false)}>
+                      {$t('common.cancel')}
+                    </Button>
+                  </div>
+                {/if}
+                {#if live.isFetching}<span role="status">{$t('github.refreshing')}</span>{/if}
+                {#if live.isError}<p class="text-warning-foreground" role="status">
+                    {$t('github.refreshFailed')}
+                  </p>{/if}
+                {#if subscribed}<p class="text-13 text-muted-foreground wrap-anywhere">
+                    {$t('github.subscribed', { events: subscribed.join(', ') || '—' })}
+                  </p>{/if}
+                {#if step === 2}<Button
+                    class="h-auto min-h-9 justify-self-start whitespace-normal"
+                    onclick={() => depart(() => location.assign(app.install_url))}
+                  >
+                    {$t('github.install')} ↗
+                  </Button>{/if}
+                {#if ready}{@render configuration()}{/if}
               {/if}
             </div>
           {:else if number === 2 && step === 1}
-            <p class="col-start-2 text-sm">{$t('github.installExplain')}</p>
+            <p class="col-start-2 text-13 text-muted-foreground">{$t('github.installExplain')}</p>
           {/if}
         </li>
       {/each}
     </ol>
-    {#if apps.data?.length}
-      <details open={!app}>
-        <summary class="cursor-pointer text-primary">{$t('github.switch')}</summary>
-        <div class="mt-2 grid min-w-0 gap-2">
-          <ResponsiveSelect
-            label={$t('github.switchApp')}
-            options={apps.data}
-            keyOf={(item) => item.app_record_id}
-            labelOf={(item) => item.name}
-            bind:value={config.app_id}
-            triggerClass="w-full min-w-0"
-            side="bottom"
-          >
-            {#snippet trigger()}<span class="truncate">{app?.name ?? $t('github.switchApp')}</span>{/snippet}
-            {#snippet option(item)}<span class="wrap-anywhere">{item.name}</span>{/snippet}
-          </ResponsiveSelect>
-          {#if app}{@render connectButton()}{/if}
-        </div>
-      </details>
-    {/if}
   {/if}
 </div>
-<fieldset class="grid min-w-0 gap-3" bind:this={eventsPanel} tabindex="-1">
-  <legend class="mb-2 font-medium">{$t('github.scenarios')}</legend>
-  <div class="flex flex-wrap gap-2">
-    {#each Object.keys(scenarios).filter((key) => !subscribed || subscribed.includes(key)) as key}
-      {@const event = key as keyof typeof scenarios}
-      <Button
-        size="sm"
-        variant="outline"
-        onclick={() => {
-          select([event], scenarios[event])
-          onpreset($t(`github.${event}`))
-        }}
-      >
-        {$t(`github.${event}`)}
-      </Button>
-    {/each}
-  </div>
-  <SearchableMultiSelect
-    label={$t('github.events')}
-    placeholder={$t('github.selectEvents')}
-    items={choices}
-    bind:value={() => config.events, select}
-  />
-  {#snippet list(key: 'branches' | 'labels')}
-    <label class="grid min-w-0 gap-1.5">
-      {$t(`github.${key}`)}
-      <Input
-        placeholder={$t('github.listHint')}
-        value={filters[key]?.join(', ') ?? ''}
-        onchange={(e) => update({ [key]: split(e.currentTarget.value) })}
-      />
-    </label>
-  {/snippet}
-  {#if app?.installed_repos.length || filters.repos?.length}
-    <SearchableMultiSelect
-      label={$t('github.repos')}
-      placeholder={$t('github.any')}
-      items={app?.installed_repos ?? []}
-      bind:value={() => filters.repos ?? [], (repos) => update({ repos })}
-    />
-  {/if}
-  {#if app && !app.installed_repos.length}
-    <p class="text-muted-foreground">{$t('github.noRepos')}</p>
-  {/if}
-  {#if workflow}
-    <div class="grid min-w-0 gap-1.5">
-      <span class="font-medium">{$t('github.results')}</span>
-      <Select.Root type="multiple" bind:value={() => filters.conclusions ?? [], chooseConclusion}>
-        <Select.Trigger class="w-full min-w-0 pointer-coarse:data-[size=default]:h-11" aria-label={$t('github.results')}>
-          <span class="truncate">{filters.conclusions?.join(', ') || $t('github.any')}</span>
-          {#if filters.conclusions && filters.conclusions.length > 1}
-            <span class="ml-auto text-muted-foreground tabular-nums">{filters.conclusions.length}</span>
-          {/if}
-        </Select.Trigger>
-        <Select.Content
-          side="bottom"
-          class="w-(--bits-select-anchor-width) max-h-[min(12rem,var(--bits-select-content-available-height))]"
+{#snippet configuration()}
+  <fieldset class="mt-1 grid min-w-0 gap-[18px] outline-none" bind:this={eventsPanel} tabindex="-1">
+    <legend class="mb-2 font-medium text-heading">{$t('github.scenarios')}</legend>
+    <div class="flex flex-wrap gap-2">
+      {#each Object.keys(scenarios).filter((key) => !subscribed || subscribed.includes(key)) as key}
+        {@const event = key as keyof typeof scenarios}
+        {@const selected =
+          config.events.length === 1 &&
+          config.events[0] === event &&
+          filters.actions?.length === 1 &&
+          filters.actions[0] === scenarios[event] &&
+          (!workflow ||
+            (filters.conclusions?.length === failureConclusions.length &&
+              failureConclusions.every((value) => filters.conclusions?.includes(value))))}
+        <Button
+          aria-pressed={selected}
+          class={selected ? 'border-primary bg-selected text-primary' : ''}
+          size="sm"
+          variant="outline"
+          onclick={() => {
+            select([event], scenarios[event])
+            onpreset($t(`github.${event}`))
+          }}
         >
-          {#each conclusions as item (item)}
-            <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
-          {/each}
-        </Select.Content>
-      </Select.Root>
+          {$t(`github.${event}`)}
+        </Button>
+      {/each}
     </div>
-  {/if}
-  {#if branching}{@render list('branches')}{/if}
-  {#if actions.length}
     <SearchableMultiSelect
-      label={$t('github.actions')}
-      placeholder={$t('github.any')}
-      items={actions}
-      bind:value={() => filters.actions ?? [], chooseAction}
+      label={$t('github.events')}
+      placeholder={$t('github.selectEvents')}
+      items={choices}
+      bind:value={() => config.events, select}
     />
-  {/if}
-  <details>
-    <summary class="cursor-pointer font-medium">{$t('trigger.more')}</summary>
-    <div class="mt-3 grid gap-3">
-      {@render list('labels')}
-      <label class="flex items-center gap-2">
-        <Checkbox
-          checked={filters.ignore_bots ?? !(workflow && config.events.length === 1)}
-          onCheckedChange={(v) => update({ ignore_bots: v })}
-        />{$t('github.bots')}
+    {#snippet list(key: 'branches' | 'labels')}
+      <label class="grid min-w-0 gap-1.5">
+        <span class="font-medium text-heading">
+          {$t(`github.${key}`)}
+          <small class="font-normal text-muted-foreground">{$t('trigger.optional')}</small>
+        </span>
+        <Input
+          placeholder={$t('github.listHint')}
+          value={filters[key]?.join(', ') ?? ''}
+          onchange={(e) => update({ [key]: split(e.currentTarget.value) })}
+        />
       </label>
-      <label class="flex items-center gap-2">
-        <Checkbox
-          checked={filters.ignore_drafts ?? true}
-          onCheckedChange={(v) => update({ ignore_drafts: v })}
-        />{$t('github.drafts')}
-      </label>
-      <label class="grid gap-1">
-        {$t('github.cooldown')}<Input type="number" min="0" bind:value={cooldown} />
-      </label>
-    </div>
-  </details>
-</fieldset>
+    {/snippet}
+    {#if app?.installed_repos.length || filters.repos?.length}
+      <SearchableMultiSelect
+        label={$t('github.repos')}
+        optional={$t('trigger.optional')}
+        placeholder={$t('github.any')}
+        items={app?.installed_repos ?? []}
+        bind:value={() => filters.repos ?? [], (repos) => update({ repos })}
+      />
+    {/if}
+    {#if app && !app.installed_repos.length}
+      <p class="text-muted-foreground">{$t('github.noRepos')}</p>
+    {/if}
+    {#if branching}<div class={['grid min-w-0 gap-[18px]', workflow && 'sm:grid-cols-2']}>
+        {#if workflow}
+          <div class="grid min-w-0 gap-1.5">
+            <span class="font-medium text-heading">{$t('github.results')}</span>
+            <Select.Root type="multiple" bind:value={() => filters.conclusions ?? [], chooseConclusion}>
+              <Select.Trigger
+                class="w-full min-w-0 pointer-coarse:data-[size=default]:h-11"
+                aria-label={$t('github.results')}
+              >
+                <span class="truncate">{filters.conclusions?.join(', ') || $t('github.any')}</span>
+                {#if filters.conclusions && filters.conclusions.length > 1}
+                  <span class="ml-auto text-muted-foreground tabular-nums">{filters.conclusions.length}</span>
+                {/if}
+              </Select.Trigger>
+              <Select.Content
+                side="bottom"
+                class="w-(--bits-select-anchor-width) max-h-[min(12rem,var(--bits-select-content-available-height))]"
+              >
+                {#each conclusions as item (item)}
+                  <Select.Item value={item} label={item} class="break-all">{item}</Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
+          </div>
+        {/if}
+        {@render list('branches')}
+      </div>{/if}
+    {#if actions.length}
+      <SearchableMultiSelect
+        label={$t('github.actions')}
+        optional={$t('trigger.optional')}
+        placeholder={$t('github.any')}
+        items={actions}
+        bind:value={() => filters.actions ?? [], chooseAction}
+      />
+    {/if}
+    <details>
+      <summary class="cursor-pointer font-medium">
+        {$t('trigger.more')}
+        <span class="ml-2 text-xs font-normal text-muted-foreground sm:float-right">{settings}</span>
+      </summary>
+      <div class="mt-3 grid gap-3">
+        {@render list('labels')}
+        <label class="flex items-center gap-2">
+          <Checkbox checked={ignoreBots} onCheckedChange={(v) => update({ ignore_bots: v })} />{$t(
+            'github.bots',
+          )}
+        </label>
+        <label class="flex items-center gap-2">
+          <Checkbox checked={ignoreDrafts} onCheckedChange={(v) => update({ ignore_drafts: v })} />{$t(
+            'github.drafts',
+          )}
+        </label>
+        <label class="grid gap-1">
+          {$t('github.cooldown')}<Input type="number" min="0" bind:value={cooldown} />
+        </label>
+      </div>
+    </details>
+  </fieldset>
+{/snippet}

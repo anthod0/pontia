@@ -167,9 +167,10 @@
 {/snippet}
 
 {#if readonly}
-  <div class="flex flex-wrap items-center gap-3 rounded-field bg-muted/60 p-3">
-    {@render details(value)}
-    <span class="flex items-center gap-1 text-sm text-muted-foreground max-md:w-full max-md:pl-13">
+  {@const selected = sources[value]}
+  <div class="flex flex-wrap items-center gap-2">
+    <selected.icon size={20} /><strong>{selected.name}</strong>
+    <span class="flex items-center gap-1 text-13 text-muted-foreground">
       <Lock />{$t('trigger.typeLocked')}
     </span>
   </div>
