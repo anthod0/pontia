@@ -64,7 +64,7 @@
 <Tabs.Root bind:value={category} onValueChange={() => (page = 1)} class="gap-4">
   <Tabs.List
     variant="line"
-    class="max-w-full overflow-x-auto sm:flex-wrap justify-start gap-y-3 group-data-horizontal/tabs:h-auto"
+    class="max-w-full overflow-x-auto overflow-y-hidden pb-[5px] sm:flex-wrap justify-start gap-y-3 group-data-horizontal/tabs:h-auto"
     aria-label={title}
   >
     {#each filters as filter (filter.value)}
