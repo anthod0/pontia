@@ -86,6 +86,46 @@ async fn setup() -> (tempfile::TempDir, TriggerService, Rules) {
 }
 
 #[tokio::test]
+async fn idle_worker_waits_for_changes_and_shutdown() {
+    struct MissingSecrets(mpsc::UnboundedSender<()>);
+    impl TriggerSecretStore for MissingSecrets {
+        fn read_secret(&self, _: &str) -> Result<Vec<u8>> {
+            self.0.send(()).unwrap();
+            Ok(Vec::new())
+        }
+        fn exists(&self, _: &str) -> Result<bool> {
+            Ok(true)
+        }
+    }
+
+    let (_root, service, rules) = setup().await;
+    let (reads, mut scans) = mpsc::unbounded_channel();
+    let service = service.with_secrets(Arc::new(MissingSecrets(reads)));
+    let (shutdown, rx) = watch::channel(false);
+    let worker = tokio::spawn(service.clone().run_x_streams(rx));
+    let second = Duration::from_secs(1);
+    for _ in &rules {
+        timeout(second, scans.recv()).await.unwrap().unwrap();
+    }
+    assert!(
+        timeout(Duration::from_millis(2200), scans.recv())
+            .await
+            .is_err()
+    );
+    let id = rules.keys().next().unwrap();
+    service.disable(id).await.unwrap();
+    for _ in 1..rules.len() {
+        timeout(second, scans.recv()).await.unwrap().unwrap();
+    }
+    service.enable(id).await.unwrap();
+    for _ in &rules {
+        timeout(second, scans.recv()).await.unwrap().unwrap();
+    }
+    shutdown.send(true).unwrap();
+    timeout(second, worker).await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn stream_sync_routing_and_reconnect() {
     let (_root, service, rules) = setup().await;
     let ids: Vec<_> = rules.keys().cloned().collect();

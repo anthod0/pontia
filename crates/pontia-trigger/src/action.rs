@@ -124,9 +124,8 @@ impl TriggerService {
         .bind(event)
         .execute(&mut *tx)
         .await?;
-        if shutdown.is_some()
-            && let Some(reason) = invalid
-        {
+        let disable = invalid.filter(|_| shutdown.is_some());
+        if let Some(reason) = disable {
             sqlx::query(&format!(
                 "UPDATE triggers SET enabled=0, disabled_reason=?, next_check_at=NULL,
                  source_state={DISABLED_STATE}, updated_at=?
@@ -144,6 +143,9 @@ impl TriggerService {
             .await?;
         }
         tx.commit().await?;
+        if disable.is_some() {
+            self.runtime.invalidate(&row.trigger_id);
+        }
         Ok(())
     }
 }

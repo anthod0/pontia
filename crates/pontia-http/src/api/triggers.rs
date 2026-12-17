@@ -59,22 +59,24 @@ pub fn trigger_dashboard_router(
     bots: ConversationService,
     dispatcher: impl TargetDispatcher + Clone,
 ) -> Router {
-    Router::new().nest(
-        "/api/v1",
-        routes(dispatcher)
-            .merge(github::management(bound_port))
-            .route("/triggers/webhook/readiness", get(webhook_readiness))
-            .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
-            .layer(Extension(Api {
-                app,
-                service,
-                bots,
-                dashboard: true,
-            })),
-    )
+    Router::new()
+        .merge(secret_routes(app.clone(), service.clone()))
+        .nest(
+            "/api/v1",
+            routes(dispatcher)
+                .merge(github::management(bound_port))
+                .route("/triggers/webhook/readiness", get(webhook_readiness))
+                .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
+                .layer(Extension(Api {
+                    app,
+                    service,
+                    bots,
+                    dashboard: true,
+                })),
+        )
 }
 
-pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
+fn secret_routes(app: AppState, service: TriggerService) -> Router {
     Router::new()
         .route(
             "/api/v1/trigger-secrets",
@@ -84,7 +86,9 @@ pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
             "/api/v1/trigger-secrets/{name}",
             get(reveal_secret).delete(delete_secret),
         )
-        .route_layer(middleware::from_fn_with_state(app, authenticate))
+        .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
+        .layer(Extension(service))
+        .with_state(app)
         .route_layer(middleware::from_fn(require_loopback_or_e2e))
 }
 
@@ -110,7 +114,11 @@ async fn secret_names(State(app): State<AppState>) -> Reply {
     Ok(ok(json!(FileSecrets::new(app.pontia_home()).names()?)))
 }
 
-async fn delete_secret(State(app): State<AppState>, Path(name): Path<String>) -> Reply {
+async fn delete_secret(
+    Extension(service): Extension<TriggerService>,
+    State(app): State<AppState>,
+    Path(name): Path<String>,
+) -> Reply {
     let store = FileSecrets::new(app.pontia_home());
     if !store.exists(&name)? {
         return Err(ApiError::not_found("trigger secret not found"));
@@ -132,6 +140,7 @@ async fn delete_secret(State(app): State<AppState>, Path(name): Path<String>) ->
         .into());
     }
     store.remove(&name)?;
+    service.x_stream_wakeup().notify_waiters();
     Ok(ok(json!({"name":name})))
 }
 
@@ -163,6 +172,7 @@ struct Secret {
 }
 
 async fn create_secret(
+    Extension(service): Extension<TriggerService>,
     State(app): State<AppState>,
     input: Body<Secret>,
 ) -> Result<(StatusCode, Json<ApiResponse<Value>>), ApiError> {
@@ -175,6 +185,7 @@ async fn create_secret(
         (None, Some(value)) => store.import(&secret.name, value.as_bytes())?,
         _ => return Err(invalid()),
     }
+    service.x_stream_wakeup().notify_waiters();
     Ok((StatusCode::CREATED, ok(json!({"name":secret.name}))))
 }
 

@@ -341,6 +341,9 @@ impl ConversationService {
             topic_id: topic.id.clone(),
         });
         if archiving {
+            if status_changed && let Some(changes) = &self.target_changes {
+                changes.notify_waiters();
+            }
             activity.handoff_messages.lock().unwrap().take();
             activity.notify(ConversationUpdate::TopicActivity {
                 topic_id: topic.id.clone(),

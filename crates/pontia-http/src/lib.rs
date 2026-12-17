@@ -96,7 +96,6 @@ impl HttpEntrypoints {
                     .with_state(state.app().clone())
                     .layer(axum::Extension(bots.clone())),
             )
-            .merge(api::triggers::secret_routes(state.app().clone()).with_state(state.clone()))
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
             .merge(

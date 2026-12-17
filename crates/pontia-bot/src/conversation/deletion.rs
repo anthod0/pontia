@@ -90,6 +90,9 @@ impl ConversationService {
         self.records
             .delete(bot_id, self.on_target_invalidated)
             .await?;
+        if let Some(changes) = &self.target_changes {
+            changes.notify_waiters();
+        }
         activity.notify(ConversationUpdate::Reset);
         // Dropping the activity closes open chat streams for this Bot.
         self.activity.lock().unwrap().remove(bot_id);

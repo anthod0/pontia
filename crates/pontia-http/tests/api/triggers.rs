@@ -970,3 +970,49 @@ async fn only_chat_trigger_creation_notifies_the_origin() {
     );
     assert!(inputs[0].input.contains(id));
 }
+
+#[tokio::test]
+async fn secret_mutations_wake_x_streams() {
+    use crate::common::http::{TestDispatcher, conversations};
+    use axum::extract::ConnectInfo;
+    use std::{net::SocketAddr, time::Duration};
+
+    let app = TestApp::new().await;
+    let service = pontia_trigger::TriggerService::new(app.state.control().clone());
+    let wake = service.x_stream_wakeup();
+    let router = pontia_http::trigger_dashboard_router(
+        1234,
+        app.state.clone(),
+        service,
+        conversations(&app.state),
+        TestDispatcher,
+    );
+    for (method, path, body, status) in [
+        (
+            "POST",
+            "/api/v1/trigger-secrets",
+            json!({"name":"key","value":"test"}),
+            StatusCode::CREATED,
+        ),
+        (
+            "DELETE",
+            "/api/v1/trigger-secrets/key",
+            Value::Null,
+            StatusCode::OK,
+        ),
+    ] {
+        let changed = wake.notified();
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))))
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        assert_eq!(router.clone().oneshot(req).await.unwrap().status(), status);
+        tokio::time::timeout(Duration::from_secs(1), changed)
+            .await
+            .unwrap();
+    }
+}

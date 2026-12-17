@@ -24,6 +24,7 @@ struct LiveProbe {
 pub(crate) struct Runtime {
     pub wake: Notify,
     pub push: Notify,
+    pub x_stream: Arc<Notify>,
     probes: Mutex<HashMap<String, LiveProbe>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -31,7 +32,12 @@ pub(crate) struct Runtime {
 impl Runtime {
     pub fn invalidate(&self, id: &str) {
         self.probes.lock().unwrap().remove(id);
-        self.wake.notify_one()
+        self.notify_change()
+    }
+
+    pub fn notify_change(&self) {
+        self.wake.notify_one();
+        self.x_stream.notify_waiters();
     }
 
     pub fn overlay(&self, row: &mut TriggerRow) {
@@ -59,6 +65,10 @@ impl Runtime {
 }
 
 impl TriggerService {
+    pub fn x_stream_wakeup(&self) -> Arc<Notify> {
+        self.runtime.x_stream.clone()
+    }
+
     pub async fn run_engine(
         self,
         dispatcher: impl TargetDispatcher,

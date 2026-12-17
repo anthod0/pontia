@@ -144,7 +144,7 @@ impl TriggerService {
                 source::webhook::WebhookRoute::insert(&mut tx, &id, hook, route).await?;
             }
             tx.commit().await?;
-            self.runtime.wake.notify_one();
+            self.runtime.notify_change();
             Ok(id)
         };
         if matches!(kind, "webhook" | "paddle" | "stripe" | "linear") {

@@ -157,11 +157,13 @@ async fn serve(
     let workflow_queries = pontia_workflow::WorkflowQueryService::new(workflows.clone());
     let schedules = pontia_schedule::ScheduleService::new(app_state.control().clone())
         .with_workflows(workflows.clone());
+    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone());
     let bots = pontia_bot::conversation::ConversationService::new(
         app_state.control().clone(),
         std::env::home_dir(),
         app_state.workspace_browser().roots,
     )
+    .with_target_change_notify(triggers.x_stream_wakeup())
     .with_target_invalidation(|db, bot, topic| {
         Box::pin(async move {
             pontia_schedule::ScheduleService::disable_for_bot(db, bot, topic).await?;
@@ -201,7 +203,7 @@ async fn serve(
         origin: config.auth_origin.clone(),
         device,
     });
-    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone())
+    let triggers = triggers
         .with_secrets(std::sync::Arc::new(pontia_trigger::FileSecrets::new(
             &config.pontia_home,
         )))

@@ -124,6 +124,8 @@ impl TriggerService {
             .build()
             .unwrap();
         while !*shutdown.borrow() {
+            // Register before scanning so a commit during the scan triggers another pass.
+            let changed = self.runtime.x_stream.notified();
             let rows = sqlx::query_as::<_, (String, Json<Config>, bool)>(
                 "SELECT trigger_id, source_config, enabled FROM triggers
                  WHERE (enabled=1 OR ?) AND source_kind='x_stream'",
@@ -132,7 +134,13 @@ impl TriggerService {
             .fetch_all(&self.db)
             .await;
             match rows {
-                Err(e) => tracing::warn!(%e,"X trigger scan failed"),
+                Err(e) => {
+                    tracing::warn!(%e,"X trigger scan failed");
+                    tokio::select! {
+                        _ = shutdown.changed() => break,
+                        _ = sleep(Duration::from_secs(2)) => continue,
+                    }
+                }
                 Ok(rows) => {
                     let mut groups: HashMap<String, Rules> = HashMap::new();
                     let mut paused: HashMap<String, HashSet<String>> = HashMap::new();
@@ -190,14 +198,15 @@ impl TriggerService {
                     }
                 }
             }
-            while let Some(result) = jobs.try_join_next() {
-                if let Err(e) = result {
-                    tracing::warn!(%e,"X session failed")
-                }
-            }
             tokio::select! {
                 _ = shutdown.changed() => break,
-                _ = sleep(Duration::from_secs(2)) => {}
+                _ = changed => {},
+                // A rule may have been re-enabled while its old session was exiting.
+                result = jobs.join_next(), if !jobs.is_empty() => {
+                    if let Some(Err(e)) = result {
+                        tracing::warn!(%e,"X session failed")
+                    }
+                }
             }
         }
     }

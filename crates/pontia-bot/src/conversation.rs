@@ -228,6 +228,7 @@ pub type TargetInvalidationHook =
 pub struct ConversationService {
     control: AgentControl,
     on_target_invalidated: Option<TargetInvalidationHook>,
+    target_changes: Option<Arc<tokio::sync::Notify>>,
     notices: broadcast::Sender<crate::system_notices::BotNotice>,
     records: BotService,
     messages: MessageService,
@@ -262,6 +263,7 @@ impl ConversationService {
         let records = BotService::new(pool.clone(), control.pontia_home(), control.clients());
         Self {
             on_target_invalidated: None,
+            target_changes: None,
             notices: broadcast::channel(1024).0,
             records,
             messages: MessageService::new(pool.clone()),
@@ -277,6 +279,11 @@ impl ConversationService {
 
     pub fn with_target_invalidation(mut self, hook: TargetInvalidationHook) -> Self {
         self.on_target_invalidated = Some(hook);
+        self
+    }
+
+    pub fn with_target_change_notify(mut self, notify: Arc<tokio::sync::Notify>) -> Self {
+        self.target_changes = Some(notify);
         self
     }
 
