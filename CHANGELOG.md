@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-18
+
+### Added
+
+- Open cached Bot chats while your device is offline or reconnecting. The Dashboard keeps the Bot list visible and lets you retry if loading fails.
+- Start a trigger draft from Automation in the current Bot or Topic chat. You can create disabled Linear, Paddle Billing, and generic webhook triggers and add signing secrets later.
+- Bots and Sessions can list reusable trigger secret names and import secrets from files when creating or updating triggers.
+- New guides cover trigger setup and custom MCP servers. The CLI help now explains trigger sources and event delivery.
+
+### Changed
+
+- Secrets entered in chat are attached as temporary files by default. Choose vault storage to save them for reuse.
+- On mobile, the Bot list slides over the chat and slides back out when dismissed.
+- The Dashboard keeps pasted MCP configuration visible and confirms successful imports inline.
+
+### Fixed
+
+- Schedules and triggers stay in place in the Dashboard sidebar when you enable or disable them.
+- You can delete unused trigger secrets. The secret selector is disabled when there are no secrets to choose from.
+- Fixed OAuth discovery for Aliyun MCP servers using the OpenAPI gateway.
+
+### Removed
+
+- Removed the Buffer preset from the MCP catalog.
+
 ## [0.12.5] - 2026-12-17
 
 ### Added
@@ -2140,6 +2165,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.6]: https://github.com/anthod0/pontia/compare/v0.12.5...v0.12.6
 [0.12.5]: https://github.com/anthod0/pontia/compare/v0.12.4...v0.12.5
 [0.12.4]: https://github.com/anthod0/pontia/compare/v0.12.3...v0.12.4
 [0.12.3]: https://github.com/anthod0/pontia/compare/v0.12.2...v0.12.3
