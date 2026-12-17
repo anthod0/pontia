@@ -171,10 +171,6 @@
     "url": "https://mcp.typefully.com/mcp",
     "auth": "oauth"
   },
-  "wordpress": {
-    "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1",
-    "auth": "oauth"
-  },
   "webflow": {
     "url": "https://mcp.webflow.com/mcp",
     "auth": "oauth"

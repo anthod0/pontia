@@ -421,14 +421,6 @@ const presets = [
     title: "Typefully",
   },
   {
-    name: "wordpress",
-    region: "global",
-    category: "productivity",
-    icon: "color",
-    setup: { kind: "oauth_auto" },
-    title: "WordPress.com",
-  },
-  {
     name: "webflow",
     region: "global",
     category: "productivity",

@@ -49,7 +49,6 @@ test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s
     "icons8",
     "buffer",
     "typefully",
-    "wordpress",
     "webflow",
     "resend",
     "mailchimp",
@@ -136,15 +135,7 @@ test("cloud and development presets use automatic OAuth or guided bearer tokens"
 });
 
 test("publishing and email apps use automatic OAuth except for Brevo’s MCP token", async () => {
-  const ids = [
-    "typefully",
-    "wordpress",
-    "webflow",
-    "beehiiv",
-    "mailchimp",
-    "brevo",
-    "resend",
-  ] as const;
+  const ids = ["typefully", "webflow", "beehiiv", "mailchimp", "brevo", "resend"] as const;
   for (const id of ids) {
     const card = cards.find((entry) => entry.name === id)!;
     expect(card.region).toBe("global");
