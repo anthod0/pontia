@@ -444,13 +444,13 @@ async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
         .iter()
         .any(|app| app.installation_count() > 0);
     let entries = [
+        "system_load",
         "webhook",
-        "paddle",
         "github",
         "stripe",
         "linear",
+        "paddle",
         "x_stream",
-        "system_load",
     ]
     .map(|kind| {
         let count = rows

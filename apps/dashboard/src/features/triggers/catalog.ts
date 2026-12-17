@@ -74,7 +74,15 @@ const catalog = {
     keywords: "cpu memory disk load alert threshold 内存 磁盘 告警 阈值",
   },
 } as const satisfies { [K in Kind]: { kind: K } & Record<string, unknown> };
-export const sources = Object.values(catalog);
+export const sources = [
+  catalog.system_load,
+  catalog.webhook,
+  catalog.github,
+  catalog.stripe,
+  catalog.linear,
+  catalog.paddle,
+  catalog.x_stream,
+];
 export function sourceFor(kind: Kind, t: Translator) {
   const entry = catalog[kind];
   return {

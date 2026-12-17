@@ -280,7 +280,7 @@ const webhook: Trigger = {
     last_auth_error_at: null,
   },
 };
-test("catalog shows only implemented sources, pins generic webhooks and searches both languages", async () => {
+test("catalog shows only implemented sources, orders device load and generic webhooks first and searches both languages", async () => {
   githubMocks();
   render(TriggersPage, { props: { creating: true } });
   const input = screen.getByRole("searchbox", { name: "Search sources" });
@@ -289,13 +289,13 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   expect(
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
   ).toEqual([
+    "Add Device load",
     "Add Generic Webhook",
-    "Add Paddle",
     "Add GitHub",
     "Add Stripe",
     "Add Linear",
+    "Add Paddle",
     "Add X",
-    "Add Device load",
   ]);
   await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
   expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();

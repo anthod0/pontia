@@ -97,13 +97,13 @@ async fn sessions_only_manage_owned_triggers() {
         assert_eq!(
             catalog["data"],
             json!([
+                ["load", format!("triggers={count}")],
                 ["webhook", "available"],
-                ["paddle", "available"],
                 ["github", "available"],
                 ["stripe", "available"],
                 ["linear", "available"],
-                ["x_stream", "available"],
-                ["load", format!("triggers={count}")]
+                ["paddle", "available"],
+                ["x_stream", "available"]
             ])
         );
         let rows = call(&app, caller, "GET", LOCAL, Value::Null, ok).await;

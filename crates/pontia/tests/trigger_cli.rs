@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:x_stream available\ntrigger:load available\n");
+    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:x_stream available\n");
     let cli = async |topic: bool, args: &[&str]| -> Value {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
