@@ -212,7 +212,7 @@ async fn automatic_disable_keeps_only_the_last_load_sample() {
     assert!(!row.enabled && row.next_check_at.is_none());
     assert_eq!(row.source_state.0, json!({"last_sample":sample}));
     let view = f.s.describe(&f.id).await.unwrap();
-    assert_eq!(view.row.source_state.phase, source::Phase::Ok);
+    assert_eq!(view.load.unwrap().phase, source::Phase::Ok);
 }
 
 #[tokio::test]
@@ -226,8 +226,8 @@ async fn live_probe_and_sampling_errors() {
         f.s.describe(&f.id)
             .await
             .unwrap()
-            .row
-            .source_state
+            .load
+            .unwrap()
             .last_sample
             .as_ref()
             .unwrap()

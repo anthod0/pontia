@@ -2047,5 +2047,5 @@
   "github.results": "実行結果",
   "github.bots": "Bot を無視",
   "github.drafts": "下書きを無視",
-  "github.cooldown": "クールダウン（秒）"
+  "trigger.cooldownSeconds": "クールダウン（秒）"
 }

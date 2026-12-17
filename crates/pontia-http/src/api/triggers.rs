@@ -18,7 +18,7 @@ use axum::{
 use pontia_application::AppState;
 use pontia_bot::conversation::ConversationService;
 use pontia_core::delivery::{DeliveryTarget, TargetDispatcher};
-use pontia_trigger::source::webhook::FileSecrets;
+use pontia_trigger::FileSecrets;
 use pontia_trigger::{
     ActionConfig, CreateTrigger, TransferTrigger, TriggerEvent, TriggerSecretStore, TriggerService,
     TriggerView, UpdateTrigger,
@@ -277,7 +277,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
                 Some(Source::Github) => "github",
                 Some(Source::XStream) => "x_stream",
                 Some(Source::Webhook) => "webhook",
-                _ => "system_load",
+                Some(Source::SystemLoad) | None => "system_load",
             },
             CreateTrigger {
                 name: r.name,
@@ -604,7 +604,7 @@ impl Api {
         } else {
             Value::Null
         };
-        let load = (r.source_kind == "system_load").then_some(&r.source_state);
+        let load = view.load.as_ref();
         let mut result = json!({
             "webhook":webhook,
             "trigger_id": r.trigger_id,

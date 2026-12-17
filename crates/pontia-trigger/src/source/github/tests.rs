@@ -7,7 +7,6 @@ use std::{
     net::TcpListener,
     os::unix::fs::{PermissionsExt, symlink},
 };
-use webhook::FileSecrets;
 
 static KEY: std::sync::LazyLock<rsa::RsaPrivateKey> =
     std::sync::LazyLock::new(|| rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap());
@@ -36,11 +35,8 @@ async fn setup() -> (tempfile::TempDir, TriggerService) {
     .await
     .unwrap();
     let service = TriggerService::with_sampler(db, Arc::new(sampler::HostLoadSampler))
-        .with_webhooks(
-            Arc::new(FileSecrets::new(root.path())),
-            Arc::new(Routes),
-            tokio::sync::watch::channel(false).1,
-        );
+        .with_secrets(Arc::new(FileSecrets::new(root.path())))
+        .with_webhooks(Arc::new(Routes), tokio::sync::watch::channel(false).1);
     (root, service)
 }
 fn request() -> ManifestRequest {

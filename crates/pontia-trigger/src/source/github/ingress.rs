@@ -1,10 +1,11 @@
 use super::*;
+use crate::push::{PushStatus, record_push};
 use crate::source::verification::{self, Encoding, header};
 use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use webhook::ingress::{PushStatus, ack, record_push};
+use webhook::ingress::ack;
 
 fn update_repos(event: &str, j: &Value, installations: &mut Installations) {
     let Some(id) = j["installation"]["id"].as_u64() else {
@@ -173,7 +174,7 @@ impl TriggerService {
             status = status.max(result);
         }
         if status >= PushStatus::Suppressed {
-            self.runtime.webhook.notify_one()
+            self.runtime.push.notify_one()
         } else {
             sqlx::query("UPDATE github_apps SET ignored_count=ignored_count+1 WHERE hook_id=?")
                 .bind(hook)

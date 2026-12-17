@@ -62,13 +62,14 @@ pub(crate) fn entrypoints_with_workflows(
         bots = bots.with_workflows(pontia_workflow::WorkflowQueryService::new(state.clone()));
     }
     let bot = BotState::new(app.clone(), bots.clone());
-    let triggers = pontia_trigger::TriggerService::new(app.control().clone()).with_webhooks(
-        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+    let triggers = pontia_trigger::TriggerService::new(app.control().clone())
+        .with_secrets(std::sync::Arc::new(pontia_trigger::FileSecrets::new(
             app.pontia_home(),
-        )),
-        std::sync::Arc::new(TestRoutes),
-        tokio::sync::watch::channel(false).1,
-    );
+        )))
+        .with_webhooks(
+            std::sync::Arc::new(TestRoutes),
+            tokio::sync::watch::channel(false).1,
+        );
     let mut local_api = bot_local_router(bot.clone()).merge(pontia_http::trigger_local_router(
         app.clone(),
         triggers.clone(),

@@ -10,8 +10,8 @@ use pontia_core::{
     delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
 };
 use pontia_trigger::{
+    FileSecrets,
     sampler::{HostLoadSampler, Task},
-    source::webhook::FileSecrets,
     *,
 };
 use serde_json::{Value, json};
@@ -125,7 +125,8 @@ impl Setup {
         let (edge, rx) = watch::channel(true);
         let routes = Arc::new(Routes::default());
         let service = TriggerService::with_sampler(db.clone(), Arc::new(HostLoadSampler))
-            .with_webhooks(Arc::new(store), routes.clone(), rx);
+            .with_secrets(Arc::new(store))
+            .with_webhooks(routes.clone(), rx);
         Self {
             root,
             service,

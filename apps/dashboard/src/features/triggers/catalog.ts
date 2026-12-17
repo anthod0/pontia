@@ -2,8 +2,8 @@ import type { Translator } from "$lib/i18n";
 import type { Trigger } from "../../api/triggers";
 
 export type Kind = Trigger["source_kind"];
-export const sources = [
-  {
+const catalog = {
+  webhook: {
     name: "webhook",
     kind: "webhook",
     category: null,
@@ -13,7 +13,7 @@ export const sources = [
     hint: "hook.hint",
     keywords: "http hmac callback custom standard 回调 推送 自定义",
   },
-  {
+  github: {
     name: "github",
     kind: "github",
     category: "codeGroup",
@@ -23,7 +23,7 @@ export const sources = [
     hint: "github.hint",
     keywords: "git issue pr pull request release actions ci workflow push 仓库 部署",
   },
-  {
+  x_stream: {
     name: "x_stream",
     kind: "x_stream",
     category: "socialGroup",
@@ -33,7 +33,7 @@ export const sources = [
     hint: "trigger.xHint",
     keywords: "twitter tweet posts",
   },
-  {
+  system_load: {
     name: "load",
     kind: "system_load",
     category: "deviceGroup",
@@ -43,9 +43,10 @@ export const sources = [
     hint: "trigger.loadHint",
     keywords: "cpu memory disk load alert threshold 内存 磁盘 告警 阈值",
   },
-] as const;
+} as const satisfies { [K in Kind]: { kind: K } & Record<string, unknown> };
+export const sources = Object.values(catalog);
 export function sourceFor(kind: Kind, t: Translator) {
-  const entry = sources.find((s) => s.kind === kind)!;
+  const entry = catalog[kind];
   return {
     ...entry,
     title: t(entry.title),

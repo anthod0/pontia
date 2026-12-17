@@ -30,7 +30,7 @@ impl TriggerService {
             })
             .await?;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let current = get::<Value>(&mut tx, id).await?;
+        let current = get(&mut tx, id).await?;
         if current.target_version != row.target_version
             || current.source_config != row.source_config
         {
@@ -127,13 +127,12 @@ impl TriggerService {
         if shutdown.is_some()
             && let Some(reason) = invalid
         {
-            sqlx::query(
+            sqlx::query(&format!(
                 "UPDATE triggers SET enabled=0, disabled_reason=?, next_check_at=NULL,
-                 source_state=CASE WHEN source_kind='system_load' THEN json_remove(source_state, '$.phase', '$.breach_since',
-                 '$.alerted_at', '$.notified_in_cycle') ELSE '{}' END, updated_at=?
+                 source_state={DISABLED_STATE}, updated_at=?
                  WHERE trigger_id=? AND enabled AND target_version=? AND target_kind=? AND
-                 target_application_id IS ? AND target_id=?",
-            )
+                 target_application_id IS ? AND target_id=?"
+            ))
             .bind(reason)
             .bind(stamp(Timestamp::now()))
             .bind(&row.trigger_id)

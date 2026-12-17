@@ -483,7 +483,7 @@
           )}
         </label>
         <label class="grid gap-1">
-          {$t('github.cooldown')}<Input type="number" min="0" bind:value={cooldown} />
+          {$t('trigger.cooldownSeconds')}<Input type="number" min="0" bind:value={cooldown} />
         </label>
       </div>
     </details>

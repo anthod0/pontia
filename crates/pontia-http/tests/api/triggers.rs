@@ -539,7 +539,7 @@ async fn github_manifest_requires_remote_access() {
 
 #[tokio::test]
 async fn github_apps_fan_out_and_unlink_without_losing_history() {
-    use pontia_trigger::source::webhook::FileSecrets;
+    use pontia_trigger::FileSecrets;
     use std::sync::Arc;
     let app = TestApp::new().await;
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('solo','pi','idle'),('other','pi','idle')").execute(&app.db).await.unwrap();
@@ -705,11 +705,12 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         StatusCode::NOT_FOUND,
     )
     .await;
-    let service = pontia_trigger::TriggerService::new(app.state.control().clone()).with_webhooks(
-        Arc::new(FileSecrets::new(app.state.pontia_home())),
-        Arc::new(crate::common::http::TestRoutes),
-        tokio::sync::watch::channel(false).1,
-    );
+    let service = pontia_trigger::TriggerService::new(app.state.control().clone())
+        .with_secrets(Arc::new(FileSecrets::new(app.state.pontia_home())))
+        .with_webhooks(
+            Arc::new(crate::common::http::TestRoutes),
+            tokio::sync::watch::channel(false).1,
+        );
     let hook = service
         .github_app("demo")
         .await

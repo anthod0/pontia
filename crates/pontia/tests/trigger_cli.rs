@@ -34,13 +34,14 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         Some(root.path().into()),
         vec![],
     );
-    let service = pontia_trigger::TriggerService::new(control.clone()).with_webhooks(
-        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+    let service = pontia_trigger::TriggerService::new(control.clone())
+        .with_secrets(std::sync::Arc::new(pontia_trigger::FileSecrets::new(
             root.path(),
-        )),
-        std::sync::Arc::new(TestRoutes),
-        tokio::sync::watch::channel(false).1,
-    );
+        )))
+        .with_webhooks(
+            std::sync::Arc::new(TestRoutes),
+            tokio::sync::watch::channel(false).1,
+        );
     let router = pontia_http::HttpEntrypoints::new(
         app.clone().into(),
         pontia_http::trigger_dashboard_router(
@@ -142,6 +143,17 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     assert_eq!(row["source_config"]["memory_percent"], 80.);
     assert_eq!(row["source_config"]["cpu_percent"], 95.);
     assert_eq!(row["source_config"]["notify_on_recovery"], false);
+    sqlx::query(
+        "UPDATE triggers SET source_state=json_object('phase','pending') WHERE trigger_id=?",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    cli(true, &["update", id, "--interval", "30"]).await;
+    let updated = cli(true, &["show", id]).await;
+    assert_eq!(updated["phase"], "pending");
+    assert_eq!(updated["poll_interval_sec"], 30);
     cli(true, &["disable", id]).await;
     assert_eq!(cli(true, &["test", id]).await["dry_run"], true);
     assert_eq!(cli(true, &["events", id]).await, json!([]));
@@ -248,7 +260,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,hook_url)
         VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,'https://cloud.test/api/hooks/route-secret')")
         .bind(uuid::Uuid::now_v7().to_string()).execute(&db).await.unwrap();
-    let store = pontia_trigger::source::webhook::FileSecrets::github_apps(root.path());
+    let store = pontia_trigger::FileSecrets::github_apps(root.path());
     store.import("demo", b"hook").unwrap();
     store.import("demo.pem", b"test-key").unwrap();
     let apps = cli(true, &["github", "apps"]).await;

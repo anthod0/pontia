@@ -2,6 +2,10 @@ use crate::{source::EmittedEvent, *};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
+pub(crate) const DISABLED_STATE: &str = "CASE WHEN source_kind='system_load'
+    THEN json_remove(source_state,'$.phase','$.breach_since','$.alerted_at','$.notified_in_cycle')
+    ELSE '{}' END";
+
 pub fn columns(target: &DeliveryTarget) -> (&'static str, Option<&str>, &str) {
     match target {
         DeliveryTarget::Session { session_id } => ("session", None, session_id),
@@ -66,10 +70,7 @@ pub async fn require_target(db: &mut SqliteConnection, target: &DeliveryTarget) 
     Ok(())
 }
 
-pub async fn get<S: serde::de::DeserializeOwned + Send + Unpin + 'static>(
-    db: &mut SqliteConnection,
-    id: &str,
-) -> Result<TriggerRow<S>> {
+pub async fn get(db: &mut SqliteConnection, id: &str) -> Result<TriggerRow> {
     sqlx::query_as("SELECT * FROM triggers WHERE trigger_id=?")
         .bind(id)
         .fetch_optional(db)
@@ -97,7 +98,7 @@ impl TriggerService {
         };
         let sql = format!(
             "UPDATE triggers SET enabled=0, disabled_reason=?1, next_check_at=NULL,
-             source_state=CASE WHEN source_kind='system_load' THEN json_remove(source_state,'$.phase','$.breach_since','$.alerted_at','$.notified_in_cycle') ELSE '{{}}' END,
+             source_state={DISABLED_STATE},
              updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
              WHERE target_kind='application' AND (enabled OR disabled_reason='manual') AND {filter}");
         let query = sqlx::query(&sql).bind(reason);

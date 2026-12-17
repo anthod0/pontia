@@ -1,5 +1,5 @@
 use super::*;
-use webhook::{FileSecrets, WebhookRoute};
+use webhook::WebhookRoute;
 
 #[derive(Debug)]
 pub enum UnlinkError {

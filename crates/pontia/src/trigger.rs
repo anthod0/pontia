@@ -16,6 +16,17 @@ pub(crate) struct TriggerCommand {
     json: bool,
 }
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    SystemLoad,
+    Webhook,
+    Github,
+    XStream,
+}
+
 #[derive(Debug, Subcommand)]
 enum Action {
     /// List built-in trigger apps and visible trigger counts
@@ -24,10 +35,14 @@ enum Action {
     Create {
         #[arg(long)]
         name: String,
-        #[arg(long, value_parser = ["system-load", "webhook", "github", "x-stream"], default_value = "system-load")]
-        source: String,
+        #[arg(long, value_enum, default_value = "system-load")]
+        source: Source,
         #[command(flatten)]
         webhook: WebhookFields,
+        /// Name of an existing trigger secret
+        #[arg(long, conflicts_with = "generate_secret")]
+        secret: Option<String>,
+
         #[command(flatten)]
         github: GithubFields,
         /// X Filtered Stream expression
@@ -44,8 +59,8 @@ enum Action {
     List {
         #[arg(long)]
         topic_id: Option<String>,
-        #[arg(long, value_parser = ["system-load", "webhook", "github", "x-stream"])]
-        source: Option<String>,
+        #[arg(long, value_enum)]
+        source: Option<Source>,
     },
     /// Show the rule and latest sample
     Show {
@@ -122,20 +137,16 @@ struct WebhookFields {
     preset: Option<String>,
     #[arg(long, value_parser=["hmac-sha256","standard-webhooks"])]
     auth_mode: Option<String>,
-    /// Name of an existing trigger secret
-    #[arg(long, conflicts_with = "generate_secret")]
-    secret: Option<String>,
     /// Generate a named secret on this device (local administrator only)
     #[arg(long)]
     generate_secret: Option<String>,
 }
 
 impl WebhookFields {
-    fn config(&self) -> Result<Value, String> {
+    fn config(&self, secret: Option<String>) -> Result<Value, String> {
         let preset = self.preset.as_deref().unwrap_or("generic");
         let mode = self.auth_mode.as_deref().unwrap_or("hmac-sha256");
-        let name = self
-            .secret
+        let name = secret
             .as_ref()
             .or(self.generate_secret.as_ref())
             .ok_or("Specify --secret or --generate-secret")?;
@@ -252,74 +263,78 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             name,
             source,
             webhook,
+            secret,
             mut github,
             rule,
             mut fields,
             notify_on_recovery,
             disabled,
         } => {
-            let mut data =
-                json!({"name":name,"source_kind":source.replace('-',"_"),"disabled":disabled});
-            if source != "github" && github != GithubFields::default() {
+            let mut data = json!({"name":name,"source_kind":source,"disabled":disabled});
+            if source != Source::Github && github != GithubFields::default() {
                 return Err("GitHub options require --source github".into());
             }
-            if source != "x-stream" && rule.is_some() {
+            if source != Source::XStream && rule.is_some() {
                 return Err("--rule requires --source x-stream".into());
             }
-            if source != "webhook" && source != "x-stream" && webhook != WebhookFields::default() {
+            if source != Source::Webhook && webhook != WebhookFields::default() {
                 return Err("Webhook options require --source webhook".into());
             }
-            if source == "github" {
-                let mode = fields.match_mode.take();
-                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
-                if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
-                    return Err("Load options cannot be used with GitHub triggers".into());
-                }
-                if github.event.is_empty() {
-                    return Err("Specify at least one --event".into());
-                }
-                if github.app_id.is_none() {
-                    github.select(&send(request(Method::GET, &["github", "apps"])).await?)?;
-                }
-                github.apply(&mut data["source_config"], mode);
-            } else if source == "x-stream" {
-                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
-                if data["source_config"] != json!({})
-                    || data.get("poll_interval_sec").is_some()
-                    || webhook.preset.is_some()
-                    || webhook.auth_mode.is_some()
-                    || webhook.generate_secret.is_some()
-                {
-                    return Err("Load and webhook options cannot be used with X triggers".into());
-                }
-                let secret = webhook.secret.ok_or("Specify --secret")?;
-                let rule = rule.ok_or("Specify --rule")?;
-                data["source_config"] = json!({"secret_name":secret,"rule":rule});
-            } else if source == "webhook" {
-                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
-                if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
-                    return Err("Load options cannot be used with webhook triggers".into());
-                }
-                data["source_config"] = webhook.config()?;
-                if let Some(name) = webhook.generate_secret {
-                    if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
-                        return Err("--generate-secret requires a local administrator".into());
+            if secret.is_some() && !matches!(source, Source::Webhook | Source::XStream) {
+                return Err("--secret requires --source webhook or x-stream".into());
+            }
+            match source {
+                Source::Github => {
+                    let mode = fields.match_mode.take();
+                    fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                    if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
+                    {
+                        return Err("Load options cannot be used with GitHub triggers".into());
                     }
-                    let created = send(
-                        client
-                            .post(format!("http://{addr}/api/v1/trigger-secrets"))
-                            .bearer_auth(&token)
-                            .json(&json!({"name":name,"generate":true})),
-                    )
-                    .await?;
-                    data["source_config"]["auth"]["secret_name"] = json!(
-                        created["name"]
-                            .as_str()
-                            .ok_or("Missing trigger secret name")?
-                    );
+                    if github.event.is_empty() {
+                        return Err("Specify at least one --event".into());
+                    }
+                    if github.app_id.is_none() {
+                        github.select(&send(request(Method::GET, &["github", "apps"])).await?)?;
+                    }
+                    github.apply(&mut data["source_config"], mode);
                 }
-            } else {
-                fields.apply(&mut data, true, Some(notify_on_recovery))?;
+                Source::XStream => {
+                    fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                    if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
+                    {
+                        return Err("Load options cannot be used with X triggers".into());
+                    }
+                    let secret = secret.ok_or("Specify --secret")?;
+                    let rule = rule.ok_or("Specify --rule")?;
+                    data["source_config"] = json!({"secret_name":secret,"rule":rule});
+                }
+                Source::Webhook => {
+                    fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                    if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
+                    {
+                        return Err("Load options cannot be used with webhook triggers".into());
+                    }
+                    data["source_config"] = webhook.config(secret)?;
+                    if let Some(name) = webhook.generate_secret {
+                        if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
+                            return Err("--generate-secret requires a local administrator".into());
+                        }
+                        let created = send(
+                            client
+                                .post(format!("http://{addr}/api/v1/trigger-secrets"))
+                                .bearer_auth(&token)
+                                .json(&json!({"name":name,"generate":true})),
+                        )
+                        .await?;
+                        data["source_config"]["auth"]["secret_name"] = json!(
+                            created["name"]
+                                .as_str()
+                                .ok_or("Missing trigger secret name")?
+                        );
+                    }
+                }
+                Source::SystemLoad => fields.apply(&mut data, true, Some(notify_on_recovery))?,
             }
             request(Method::POST, &[]).json(&data)
         }
@@ -335,10 +350,9 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             return Ok(());
         }
-        Action::List { topic_id, source } => request(Method::GET, &[]).query(&[
-            ("topic_id", topic_id),
-            ("source_kind", source.map(|s| s.replace('-', "_"))),
-        ]),
+        Action::List { topic_id, source } => request(Method::GET, &[])
+            .query(&[("topic_id", topic_id)])
+            .query(&[("source_kind", source)]),
         Action::Show { id } => {
             let row = send(request(Method::GET, &[&id])).await?;
             print_data(&row, cmd.json)?;
@@ -402,36 +416,51 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             let mode = fields.match_mode.take();
             fields.apply(&mut data, false, notify_on_recovery)?;
-            if let Some(rule) = rule {
-                data["source_config"]["rule"] = json!(rule);
-            }
-            if let Some(secret) = secret {
-                data["source_config"]["secret_name"] = json!(secret);
-            }
-            if github != GithubFields::default()
-                || mode.is_some()
-                || data.get("source_config").is_some()
-            {
+            let x_options = rule.is_some() || secret.is_some();
+            let github_options = github != GithubFields::default();
+            let load_options = data.get("source_config").is_some();
+            if x_options || github_options || mode.is_some() || load_options {
                 let mut current = send(request(Method::GET, &[&id])).await?;
-                if current["source_kind"] == "github" {
-                    if data.get("source_config").is_some()
-                        || data.get("poll_interval_sec").is_some()
-                    {
-                        return Err("Load options cannot be used with GitHub triggers".into());
+                let source: Source = serde_json::from_value(current["source_kind"].take())
+                    .map_err(|e| e.to_string())?;
+                if x_options && source != Source::XStream {
+                    return Err("--rule and --secret require an X trigger".into());
+                }
+                if github_options && source != Source::Github {
+                    return Err("GitHub options require a GitHub trigger".into());
+                }
+                if (load_options || data.get("poll_interval_sec").is_some())
+                    && source != Source::SystemLoad
+                {
+                    return Err("Load options require a system load trigger".into());
+                }
+                if mode.is_some() && !matches!(source, Source::SystemLoad | Source::Github) {
+                    return Err("--match requires a system load or GitHub trigger".into());
+                }
+                let config = &mut current["source_config"];
+                match source {
+                    Source::Github => github.apply(config, mode),
+                    Source::XStream => {
+                        if let Some(rule) = rule {
+                            config["rule"] = json!(rule)
+                        }
+                        if let Some(secret) = secret {
+                            config["secret_name"] = json!(secret)
+                        }
                     }
-                    github.apply(&mut current["source_config"], mode);
-                } else {
-                    if github != GithubFields::default() {
-                        return Err("GitHub options require a GitHub trigger".into());
+                    Source::SystemLoad => {
+                        if let Some(mode) = mode {
+                            config["match_mode"] = json!(mode)
+                        }
+                        if let Some(Value::Object(changes)) = data.get_mut("source_config") {
+                            config
+                                .as_object_mut()
+                                .ok_or("Missing source configuration")?
+                                .append(changes);
+                        }
                     }
-                    if let Some(mode) = mode {
-                        data["source_config"]["match_mode"] = json!(mode);
-                    }
-                    if let Some(Value::Object(changes)) = data.get_mut("source_config") {
-                        current["source_config"]
-                            .as_object_mut()
-                            .ok_or("Missing source configuration")?
-                            .append(changes);
+                    Source::Webhook => {
+                        return Err("Cannot edit webhook configuration with these options".into());
                     }
                 }
                 data["source_config"] = current["source_config"].take();

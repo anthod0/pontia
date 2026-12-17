@@ -2,15 +2,11 @@ use super::*;
 use reqwest::{Client, Response};
 use serde_json::json;
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, Weak},
     time::Duration,
 };
-use tokio::{
-    sync::watch,
-    task::JoinSet,
-    time::{Instant, sleep},
-};
+use tokio::{sync::watch, task::JoinSet, time::sleep};
 
 #[cfg(test)]
 mod tests;
@@ -262,7 +258,6 @@ impl TriggerService {
     }
 
     async fn listen(&self, api: &Api<'_>, rx: watch::Receiver<Rules>) {
-        let mut recent = VecDeque::new();
         let mut retry = Backoff::default();
         loop {
             let reason = match api
@@ -303,15 +298,6 @@ impl TriggerService {
                             else {
                                 continue;
                             };
-                            let now = Instant::now();
-                            while recent.front().is_some_and(|(at, _)| {
-                                now.duration_since(*at) > Duration::from_secs(600)
-                            }) {
-                                recent.pop_front();
-                            }
-                            if recent.iter().any(|(_, id)| id == &post.id) {
-                                continue;
-                            }
                             let rules = rx.borrow().clone();
                             for rule in msg["matching_rules"].as_array().into_iter().flatten() {
                                 if let Some(id) = rule["tag"].as_str()
@@ -321,10 +307,6 @@ impl TriggerService {
                                     tracing::warn!(%e,%id,"X post ingestion failed")
                                 }
                             }
-                            if recent.len() == 4096 {
-                                recent.pop_front();
-                            }
-                            recent.push_back((now, post.id));
                         }
                     }
                 }
@@ -337,7 +319,7 @@ impl TriggerService {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let row: TriggerRow = repository::get(&mut tx, id).await?;
         if row.enabled && row.source_kind == "x_stream" && row.source_config.0 == json!(cfg) {
-            webhook::ingress::record_push(
+            let status = push::record_push(
                 &mut tx,
                 &row,
                 Timestamp::now(),
@@ -347,7 +329,9 @@ impl TriggerService {
             )
             .await?;
             tx.commit().await?;
-            self.runtime.webhook.notify_one();
+            if status == push::PushStatus::Accepted {
+                self.runtime.push.notify_one();
+            }
         }
         Ok(())
     }

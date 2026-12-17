@@ -59,13 +59,15 @@ impl TriggerService {
         }
     }
 
+    pub fn with_secrets(mut self, secrets: Arc<dyn TriggerSecretStore>) -> Self {
+        self.secrets = Some(secrets);
+        self
+    }
     pub fn with_webhooks(
         mut self,
-        secrets: Arc<dyn TriggerSecretStore>,
         routes: Arc<dyn WebhookRoutes>,
         edge: tokio::sync::watch::Receiver<bool>,
     ) -> Self {
-        self.secrets = Some(secrets);
         self.routes = Some(routes);
         self.edge_online = Some(edge);
         self
@@ -77,7 +79,7 @@ impl TriggerService {
         self
     }
 
-    pub(crate) fn check_target<S>(&self, row: &TriggerRow<S>) -> Result<()> {
+    pub(crate) fn check_target(&self, row: &TriggerRow) -> Result<()> {
         if let Some((id, version)) = &self.expected_target
             && (id != &row.trigger_id || *version != row.target_version)
         {
@@ -156,10 +158,13 @@ impl TriggerService {
     }
 
     pub async fn describe(&self, id: &str) -> Result<TriggerView> {
-        let mut row = get(&mut *self.db.acquire().await?, id).await?;
-        self.check_target(&row)?;
-        self.runtime.overlay(&mut row)?;
+        let mut row = self.get(id).await?;
+        self.runtime.overlay(&mut row);
+        let load = (row.source_kind == "system_load")
+            .then(|| serde_json::from_value(row.source_state.0.clone()))
+            .transpose()?;
         Ok(TriggerView {
+            load,
             row,
             latest_event: self.events(id, 1, None).await?.pop(),
         })
@@ -215,7 +220,7 @@ impl TriggerService {
         }
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let row = get::<Value>(&mut tx, id).await?;
+        let row = get(&mut tx, id).await?;
         self.check_target(&row)?;
         let reset = patch.transfer.is_some() || patch.source_config.is_some();
         let name = patch.name.unwrap_or_else(|| row.name.clone());
@@ -300,7 +305,7 @@ impl TriggerService {
     async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let _guard = self.runtime.lock(id).lock_owned().await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let row = get::<Value>(&mut tx, id).await?;
+        let row = get(&mut tx, id).await?;
         self.check_target(&row)?;
         if enabled {
             source::github::require_app(&mut tx, &row.source_kind, &row.source_config).await?;

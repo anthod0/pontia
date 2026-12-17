@@ -6,7 +6,11 @@ use axum::{
     routing::get,
 };
 use futures_util::{StreamExt, stream};
-use tokio::{net::TcpListener, sync::mpsc, time::timeout};
+use tokio::{
+    net::TcpListener,
+    sync::mpsc,
+    time::{Instant, timeout},
+};
 
 #[test]
 fn disconnect_delays() {
@@ -50,11 +54,11 @@ async fn setup() -> (tempfile::TempDir, TriggerService, Rules) {
     .await
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let secrets = webhook::FileSecrets::new(root.path());
+    let secrets = FileSecrets::new(root.path());
     secrets.import("key", b"mock-token").unwrap();
     secrets.import("alias", b"mock-token").unwrap();
-    let mut service = TriggerService::with_sampler(db, Arc::new(sampler::HostLoadSampler));
-    service.secrets = Some(Arc::new(secrets));
+    let service = TriggerService::with_sampler(db, Arc::new(sampler::HostLoadSampler))
+        .with_secrets(Arc::new(secrets));
     let mut rules = Rules::new();
     for rule in ["pontia", "lang:en", "from:someone"] {
         let cfg = Config {
@@ -239,4 +243,78 @@ fn rate_limit_headers_set_minimum_retry_delay() {
         .into();
     let delay = Backoff::default().next(http_error(&response));
     assert!((299..=300).contains(&delay.as_secs()));
+}
+
+#[tokio::test]
+async fn replay_repairs_partial_failure() {
+    replay(true).await;
+}
+
+#[tokio::test]
+async fn replay_matches_additional_tag() {
+    replay(false).await;
+}
+
+async fn replay(fail_first: bool) {
+    let (_root, service, rules) = setup().await;
+    let ids: Vec<_> = rules.keys().cloned().collect();
+    let data = service.dry_run(&ids[0]).await.unwrap().evaluation["data"].clone();
+    let replay = json!({"data":data,"matching_rules":[{"tag":ids[1]},{"tag":ids[0]}]});
+    let first = if fail_first {
+        sqlx::query(&format!(
+            "CREATE TRIGGER fail_first BEFORE INSERT ON trigger_events
+            WHEN NEW.trigger_id='{}' AND NOT EXISTS(SELECT 1 FROM trigger_events)
+            BEGIN SELECT RAISE(ABORT,'temporary failure'); END",
+            ids[0]
+        ))
+        .execute(&service.db)
+        .await
+        .unwrap();
+        json!({"data":data,"matching_rules":[{"tag":ids[0]},{"tag":ids[1]}]})
+    } else {
+        json!({"data":data,"matching_rules":[{"tag":ids[1]}]})
+    };
+    let body = format!("{first}\n{replay}\n");
+    let url = server(Router::new().route("/stream", get(move || async move { body }))).await;
+    let api = Api {
+        client: Client::new(),
+        url: &url,
+        token: "test",
+    };
+    let (_tx, rx) = watch::channel(rules);
+    let check = async {
+        loop {
+            if !service.events(&ids[0], 1, None).await.unwrap().is_empty() {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        for id in &ids[..2] {
+            let events = service.events(id, 10, None).await.unwrap();
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].occurrence_count, 1);
+            assert_eq!(events[0].event_kind, "fired");
+        }
+    };
+    tokio::select! {
+        _ = service.listen(&api,rx) => panic!("stream stopped"),
+        result = timeout(Duration::from_secs(3),check) => result.unwrap(),
+    }
+}
+
+#[tokio::test]
+async fn list_and_detail_leave_push_state_opaque() {
+    let (_root, service, rules) = setup().await;
+    let id = rules.keys().next().unwrap();
+    sqlx::query(
+        "UPDATE triggers SET source_state=json_object('phase','streaming') WHERE trigger_id=?",
+    )
+    .bind(id)
+    .execute(&service.db)
+    .await
+    .unwrap();
+    let view = service.describe(id).await.unwrap();
+    assert_eq!(view.row.source_state["phase"], "streaming");
+    assert!(view.load.is_none());
+    assert_eq!(service.list().await.unwrap().len(), rules.len());
 }

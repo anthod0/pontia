@@ -201,13 +201,11 @@ async fn serve(
         origin: config.auth_origin.clone(),
         device,
     });
-    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone()).with_webhooks(
-        std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
+    let triggers = pontia_trigger::TriggerService::new(app_state.control().clone())
+        .with_secrets(std::sync::Arc::new(pontia_trigger::FileSecrets::new(
             &config.pontia_home,
-        )),
-        routes,
-        edge_rx,
-    );
+        )))
+        .with_webhooks(routes, edge_rx);
     background.spawn(
         triggers
             .clone()

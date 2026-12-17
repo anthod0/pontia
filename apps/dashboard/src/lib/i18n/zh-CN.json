@@ -2047,5 +2047,5 @@
   "github.results": "运行结果",
   "github.bots": "忽略 Bot 账号",
   "github.drafts": "忽略草稿",
-  "github.cooldown": "冷却时间（秒）"
+  "trigger.cooldownSeconds": "冷却时间（秒）"
 }

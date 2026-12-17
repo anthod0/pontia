@@ -2,15 +2,13 @@ mod auth;
 pub(crate) mod ingress;
 mod render;
 mod routes;
-mod secrets;
-mod worker;
 
 use super::verification::header;
 use super::*;
 use auth::Auth;
 use axum::http::HeaderMap;
 pub use routes::WebhookRoute;
-pub use secrets::FileSecrets;
+
 use serde_json::json;
 use sha2::{Digest, Sha256};
 

@@ -1,6 +1,9 @@
 mod action;
 mod engine;
 mod format;
+mod push;
+mod secrets;
+pub use secrets::FileSecrets;
 mod repository;
 pub mod sampler;
 mod service;
@@ -57,7 +60,7 @@ pub struct TransferTrigger {
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow, Serialize)]
-pub struct TriggerRow<S = Value> {
+pub struct TriggerRow {
     pub trigger_id: String,
     pub name: String,
     pub source_kind: String,
@@ -72,7 +75,7 @@ pub struct TriggerRow<S = Value> {
     pub disabled_reason: Option<String>,
     pub poll_interval_sec: Option<u32>,
     pub cooldown_sec: u32,
-    pub source_state: Json<S>,
+    pub source_state: Json<Value>,
     pub last_checked_at: Option<String>,
     pub next_check_at: Option<String>,
     pub last_triggered_at: Option<String>,
@@ -83,7 +86,7 @@ pub struct TriggerRow<S = Value> {
     pub updated_at: String,
 }
 
-impl<S> TriggerRow<S> {
+impl TriggerRow {
     pub fn delivery_target(&self) -> DeliveryTarget {
         match &self.target_application_id {
             Some(app) => DeliveryTarget::Application {
@@ -118,7 +121,9 @@ pub struct TriggerEvent {
 #[derive(Serialize)]
 pub struct TriggerView {
     #[serde(flatten)]
-    pub row: TriggerRow<source::LoadState>,
+    pub row: TriggerRow,
+    #[serde(skip)]
+    pub load: Option<source::LoadState>,
     pub latest_event: Option<TriggerEvent>,
 }
 

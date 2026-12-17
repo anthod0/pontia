@@ -23,7 +23,7 @@ struct LiveProbe {
 #[derive(Default)]
 pub(crate) struct Runtime {
     pub wake: Notify,
-    pub webhook: Notify,
+    pub push: Notify,
     probes: Mutex<HashMap<String, LiveProbe>>,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -34,7 +34,7 @@ impl Runtime {
         self.wake.notify_one()
     }
 
-    pub fn overlay<S: serde::de::DeserializeOwned>(&self, row: &mut TriggerRow<S>) -> Result<()> {
+    pub fn overlay(&self, row: &mut TriggerRow) {
         if let Some(p) = self.probes.lock().unwrap().get(&row.trigger_id)
             && row.enabled
             && row.poll_interval_sec.is_some()
@@ -47,9 +47,8 @@ impl Runtime {
         {
             row.last_checked_at = Some(p.checked.clone());
             row.next_check_at = Some(p.next.clone());
-            row.source_state = Json(serde_json::from_value(p.live_state.clone())?);
+            row.source_state = Json(p.live_state.clone());
         }
-        Ok(())
     }
 
     pub fn lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -70,7 +69,7 @@ impl TriggerService {
         let service = self.clone();
         let sender = dispatcher.clone();
         let rx = shutdown.clone();
-        workers.spawn(async move { service.webhook_worker(sender, rx).await });
+        workers.spawn(async move { service.push_worker(sender, rx).await });
         let service = self.clone();
         let rx = shutdown.clone();
         workers.spawn(async move { service.run_x_streams(rx).await });
@@ -135,7 +134,7 @@ impl TriggerService {
             return Ok(());
         };
         let persisted = row.last_checked_at.clone();
-        self.runtime.overlay(&mut row)?;
+        self.runtime.overlay(&mut row);
         let checked = stamp(now);
         if !row.enabled || row.next_check_at.as_ref().is_some_and(|t| t > &checked) {
             return Ok(());
@@ -154,7 +153,7 @@ impl TriggerService {
         // the lock so edits made during sampling win.
         let guard = lock.lock_owned().await;
         let mut current = self.get(id).await?;
-        self.runtime.overlay(&mut current)?;
+        self.runtime.overlay(&mut current);
         if current != row {
             return Ok(());
         }
@@ -179,7 +178,7 @@ impl TriggerService {
         }
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         // Bot deletion and Topic archival run in an external transaction.
-        if !repository::get::<Value>(&mut tx, id).await?.enabled {
+        if !repository::get(&mut tx, id).await?.enabled {
             return Ok(());
         }
         let d = match decision {

@@ -5,9 +5,16 @@
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import type { Kind } from './catalog'
   let { kind }: { kind: Kind } = $props()
+  const icons = { webhook: Hook, system_load: Gauge, x_stream: XLogo } satisfies Record<
+    Exclude<Kind, 'github'>,
+    typeof Hook
+  >
 </script>
 
 {#if kind === 'github'}<CatalogIcon name="github" icon="mono" />
-{:else if kind === 'x_stream'}<XLogo size={32} />{:else}<span class="grid size-8 shrink-0 place-items-center rounded-item bg-muted">
-    {#if kind === 'webhook'}<Hook size={20} />{:else}<Gauge size={20} />{/if}
-  </span>{/if}
+{:else}
+  {@const Icon = icons[kind]}
+  {#if kind === 'x_stream'}<Icon size={32} />{:else}
+    <span class="grid size-8 shrink-0 place-items-center rounded-item bg-muted"><Icon size={20} /></span>
+  {/if}
+{/if}

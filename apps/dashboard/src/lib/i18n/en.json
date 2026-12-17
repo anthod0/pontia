@@ -2047,5 +2047,5 @@
   "github.results": "Run conclusions",
   "github.bots": "Ignore bots",
   "github.drafts": "Ignore drafts",
-  "github.cooldown": "Cooldown (seconds)"
+  "trigger.cooldownSeconds": "Cooldown (seconds)"
 }

@@ -3,14 +3,14 @@ use pontia_core::delivery::TargetDispatcher;
 use tokio::{sync::watch, task::JoinSet, time::Duration};
 
 impl TriggerService {
-    pub(crate) async fn webhook_worker(
+    pub(crate) async fn push_worker(
         &self,
         dispatcher: Arc<impl TargetDispatcher>,
         mut shutdown: watch::Receiver<bool>,
     ) {
         let mut jobs = JoinSet::new();
         let mut active = std::collections::HashMap::new();
-        self.runtime.webhook.notify_one();
+        self.runtime.push.notify_one();
         while !*shutdown.borrow() {
             tokio::select! {
                 _ = shutdown.changed() => break,
@@ -18,13 +18,13 @@ impl TriggerService {
                     let task = match result {
                         Ok((task,())) => task,
                         Err(e) => {
-                            tracing::error!(%e,"webhook delivery task failed");
+                            tracing::error!(%e,"push delivery task failed");
                             e.id()
                         }
                     };
                     active.remove(&task);
                 },
-                _ = self.runtime.webhook.notified() => {},
+                _ = self.runtime.push.notified() => {},
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {}
             }
             if jobs.len() >= 16 {
@@ -38,7 +38,7 @@ impl TriggerService {
             .fetch_all(&self.db)
             .await;
             match pending {
-                Err(e) => tracing::error!(%e,"webhook queue scan failed"),
+                Err(e) => tracing::error!(%e,"push queue scan failed"),
                 Ok(events) => {
                     for event in events {
                         if jobs.len() == 16 {
@@ -53,7 +53,7 @@ impl TriggerService {
                         let id = event.event_id.clone();
                         let task = jobs.spawn(async move {
                             if let Err(e) = service.send_pending(&event, &*dispatcher, rx).await {
-                                tracing::error!(%e,"webhook delivery failed")
+                                tracing::error!(%e,"push delivery failed")
                             }
                         });
                         active.insert(task.id(), id);

@@ -84,7 +84,7 @@ impl TriggerService {
         let hook = Uuid::now_v7();
         self.with_new_route(hook, async |url| {
             let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-            self.check_target(&repository::get::<Value>(&mut tx, id).await?)?;
+            self.check_target(&repository::get(&mut tx, id).await?)?;
             sqlx::query(
                 "UPDATE webhook_hooks SET hook_id=?,hook_url=?,rotated_at=? WHERE trigger_id=?",
             )

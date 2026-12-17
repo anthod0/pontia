@@ -1,10 +1,8 @@
 import { ApiError } from "../../api/errors";
 import type {
   GithubConfig,
-  GithubInput,
   Destination,
   LoadInput,
-  WebhookInput,
   WebhookConfig,
   LoadConfig,
   Sample,
@@ -18,7 +16,17 @@ export const presets = [
   { name: "cpu", metric: "cpu_percent", threshold: 90, sustain: 300, cooldown: 1800 },
   { name: "disk", metric: "disk_percent", threshold: 90, sustain: 600, cooldown: 21600 },
 ] as const;
-export function initialInput(row?: Trigger): LoadInput {
+export function commonInput(row?: Trigger, origin?: App.PageState["triggerOrigin"]) {
+  return {
+    name: row?.name ?? "",
+    action_config: { note: row?.action_config.note ?? null },
+    ...destination(row?.delivery_target_kind === "bot" ? row : undefined),
+    ...(origin
+      ? { delivery_target_id: origin.bot_id, delivery_topic_id: origin.topic_id ?? null }
+      : {}),
+  };
+}
+export function initialInput(row?: Trigger, origin?: App.PageState["triggerOrigin"]): LoadInput {
   const source: LoadConfig = {
     cpu_percent: 90,
     memory_percent: null,
@@ -29,27 +37,11 @@ export function initialInput(row?: Trigger): LoadInput {
     notify_on_recovery: false,
   };
   return {
-    name: row?.name ?? "",
+    ...commonInput(row, origin),
     source_kind: "system_load",
     source_config: row?.source_kind === "system_load" ? { ...row.source_config } : source,
-    action_config: { note: row?.action_config.note ?? null },
     poll_interval_sec: row?.poll_interval_sec ?? 15,
     cooldown_sec: row?.cooldown_sec ?? 300,
-    ...destination(row?.delivery_target_kind === "bot" ? row : undefined),
-  };
-}
-export function webhookInput(
-  draft: LoadInput,
-  { preset, auth, dedup, format }: WebhookConfig,
-  cooldown: number,
-): WebhookInput {
-  return {
-    ...destination(draft),
-    name: draft.name,
-    action_config: draft.action_config,
-    source_kind: "webhook",
-    source_config: { preset, auth, dedup, format },
-    cooldown_sec: cooldown,
   };
 }
 export function destination(row?: Destination): Destination {
@@ -161,20 +153,6 @@ export function triggerError(error: unknown, t: Translator) {
   return String(error);
 }
 
-export function githubInput(
-  draft: LoadInput,
-  source_config: GithubConfig,
-  cooldown_sec: number,
-): GithubInput {
-  return {
-    ...destination(draft),
-    name: draft.name,
-    action_config: draft.action_config,
-    source_kind: "github",
-    source_config,
-    cooldown_sec,
-  };
-}
 export function githubSummary({ events, filters }: GithubConfig) {
   return [
     events

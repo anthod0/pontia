@@ -295,9 +295,17 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if x}X · {x.rule}{:else if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(
-      hook.auth.mode,
-    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet condition()}
+  {#if x}
+    X · {x.rule}
+  {:else if gh}
+    {$t('github.name')} · {githubSummary(gh)}
+  {:else if hook}
+    Webhook · {authLabel(hook.auth.mode)}
+  {:else if c}
+    {rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}
+  {/if}
+{/snippet}
 {#snippet listRow()}
   {@const waiting = status === 'ok' && !!(row.webhook || app) && !received}
   <Item.Root class={['relative flex-nowrap px-0 hover:bg-muted/50 md:px-2', created && 'bg-selected']}>
