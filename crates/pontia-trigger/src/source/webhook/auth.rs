@@ -28,11 +28,6 @@ pub enum Auth {
         secret_name: String,
         tolerance_sec: Option<u32>,
     },
-    StaticToken {
-        secret_name: String,
-        header: Option<String>,
-    },
-    None {},
 }
 
 type Verified<T> = std::result::Result<T, &'static str>;
@@ -55,11 +50,9 @@ fn standard_key(secret: &[u8]) -> Verified<Vec<u8>> {
 impl Auth {
     fn secret(&self, store: Option<&dyn TriggerSecretStore>) -> Verified<Vec<u8>> {
         let name = match self {
-            Self::None {} => return Ok(vec![]),
             Self::GithubHmacSha256 { secret_name }
             | Self::HmacSha256 { secret_name, .. }
-            | Self::StandardWebhooks { secret_name, .. }
-            | Self::StaticToken { secret_name, .. } => secret_name,
+            | Self::StandardWebhooks { secret_name, .. } => secret_name,
         };
         let mut key = store
             .ok_or("missing secret store")?
@@ -80,9 +73,6 @@ impl Auth {
     }
     pub(super) fn validate(&self, store: Option<&dyn TriggerSecretStore>) -> Result<()> {
         let valid = match self {
-            Self::StaticToken {
-                header: Some(h), ..
-            } => matches!(h.as_str(), "x-webhook-secret" | "x-gitlab-token"),
             Self::HmacSha256 {
                 header: Some(h), ..
             } => matches!(
@@ -106,13 +96,6 @@ impl Auth {
     ) -> Verified<()> {
         let key = self.secret(store)?;
         let valid = match self {
-            Self::None {} => true,
-            Self::StaticToken { header, .. } => {
-                let value = required(headers, header.as_deref().unwrap_or("x-webhook-secret"))?;
-                Sha256::digest(value.as_bytes())
-                    .ct_eq(&Sha256::digest(key))
-                    .into()
-            }
             Self::StandardWebhooks { tolerance_sec, .. } => {
                 let id = required(headers, "webhook-id")?;
                 let time = required(headers, "webhook-timestamp")?;

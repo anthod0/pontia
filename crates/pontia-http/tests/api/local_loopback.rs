@@ -47,7 +47,6 @@ pub(super) fn local_routes() -> Vec<(Method, String)> {
         (Method::POST, "/local/shutdown".into()),
         (Method::POST, "/local/profiles".into()),
         (Method::GET, "/local/triggers".into()),
-        (Method::POST, "/local/triggers/missing/webhook/renew".into()),
         (
             Method::POST,
             "/local/triggers/missing/webhook/rotate".into(),

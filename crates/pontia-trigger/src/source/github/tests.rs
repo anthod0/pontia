@@ -6,28 +6,19 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     os::unix::fs::{PermissionsExt, symlink},
-    time::Duration,
 };
 use webhook::FileSecrets;
 
 static KEY: std::sync::LazyLock<rsa::RsaPrivateKey> =
     std::sync::LazyLock::new(|| rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap());
 
-struct Signer;
-impl WebhookTokenSigner for Signer {
-    fn sign_webhook_token(&self, hook: Uuid, ttl: u64) -> Task<'_, SignedWebhookRoute> {
-        Box::pin(async move {
-            assert_eq!(ttl, 31536000);
-            let token = format!("{hook}{}", "a".repeat(360));
-            Ok(SignedWebhookRoute {
-                hook_url: format!("https://edge.test/hooks/{token}"),
-                token,
-                edge_id: Uuid::now_v7(),
-                edge_origin: "https://edge.test".into(),
-                bearer_url: String::new(),
-                expires_at: stamp(Timestamp::now() + Duration::from_secs(ttl)),
-            })
-        })
+struct Routes;
+impl WebhookRoutes for Routes {
+    fn create_route(&self, hook: uuid::Uuid) -> Task<'_, String> {
+        Box::pin(async move { Ok(format!("https://cloud.test/api/hooks/route-{hook}")) })
+    }
+    fn delete_route(&self, _: uuid::Uuid) -> Task<'_, ()> {
+        Box::pin(async { Ok(()) })
     }
 }
 async fn setup() -> (tempfile::TempDir, TriggerService) {
@@ -47,8 +38,8 @@ async fn setup() -> (tempfile::TempDir, TriggerService) {
     let service = TriggerService::with_sampler(db, Arc::new(sampler::HostLoadSampler))
         .with_webhooks(
             Arc::new(FileSecrets::new(root.path())),
-            Arc::new(Signer),
-            tokio::sync::watch::channel(None).1,
+            Arc::new(Routes),
+            tokio::sync::watch::channel(false).1,
         );
     (root, service)
 }
@@ -117,7 +108,7 @@ async fn connect(s: &TriggerService) -> GithubApp {
     mock.join().unwrap();
     assert_eq!(
         session.manifest["hook_attributes"]["url"],
-        format!("https://edge.test/hooks/{}", app.webhook.routing_token)
+        app.webhook.hook_url
     );
     assert_eq!(
         s.convert_manifest(&session.state, "code_1-A", &api)
@@ -261,12 +252,7 @@ async fn lifecycle_before_rules_and_rotation() {
         s.github_app(id).await.unwrap().webhook.auth_failure_count,
         1
     );
-    s.renew_github_route(id, false).await.unwrap();
-    assert_eq!(
-        s.github_app(id).await.unwrap().webhook.hook_id,
-        hook.to_string()
-    );
-    s.renew_github_route(id, true).await.unwrap();
+    s.rotate_github_route(id).await.unwrap();
     assert_eq!(post(&s, hook, "ping", "p", json!({})).await, 404);
 }
 #[tokio::test]
@@ -504,29 +490,6 @@ async fn rejects_unsafe_rules_and_unknown_fields() {
                 .normalize_config(&json!({"app_id":"a","events":["issues"],"filters":f}), &ctx)
                 .await
                 .is_err()
-        );
-    }
-}
-#[tokio::test]
-async fn reminders_once_per_bot_and_threshold() {
-    let (_root, s) = setup().await;
-    let app = connect(&s).await;
-    for _ in 0..2 {
-        rule(&s, &app.app_record_id, 0, json!(["push"])).await;
-    }
-    let expiry = parse(&app.webhook.token_expires_at).unwrap();
-    for (days, count) in [(31, 0), (30, 1), (29, 1), (7, 2), (1, 2)] {
-        s.github_reminders(expiry - Duration::from_secs(days * 86400))
-            .await
-            .unwrap();
-        assert_eq!(
-            sqlx::query_scalar::<_, i64>(
-                "SELECT count(*) FROM trigger_events WHERE delivery_status='pending'"
-            )
-            .fetch_one(&s.db)
-            .await
-            .unwrap(),
-            count
         );
     }
 }

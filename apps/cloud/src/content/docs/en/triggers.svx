@@ -47,7 +47,7 @@ pontia trigger create --name "Deploy" --source webhook \
 
 Here `deploy` is the secret’s name. A local administrator can replace `--secret deploy` with `--generate-secret deploy` to create it. Copy the trigger URL from the Dashboard into the sending service and use the same secret value to sign requests.
 
-Use `pontia trigger webhook renew TRIGGER_ID` to extend the URL’s validity while keeping the hook ID. Use `pontia trigger webhook rotate TRIGGER_ID` to revoke the old URL immediately. After either command, copy the updated URL to the sender.
+New webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` to revoke the old URL immediately, then copy the new URL to the sender.
 
 ## Preview and send a test
 

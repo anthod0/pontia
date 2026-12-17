@@ -8,7 +8,7 @@ mod worker;
 use super::*;
 pub(crate) use auth::Auth;
 use axum::http::HeaderMap;
-pub use routes::{ActiveEdge, WebhookRoute};
+pub use routes::WebhookRoute;
 pub use secrets::FileSecrets;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -174,8 +174,10 @@ mod tests {
     #[test]
     fn missing_delivery_falls_back_to_a_time_bucket() {
         let mut headers = HeaderMap::new();
-        let cfg: Config =
-            serde_json::from_value(json!({"preset":"generic","auth":{"mode":"none"}})).unwrap();
+        let cfg: Config = serde_json::from_value(
+            json!({"preset":"generic","auth":{"mode":"hmac_sha256","secret_name":"key"}}),
+        )
+        .unwrap();
         assert_eq!(cfg.key(&headers, b"{}", 60), cfg.key(&headers, b"{}", 119));
         assert_ne!(cfg.key(&headers, b"{}", 119), cfg.key(&headers, b"{}", 120));
         headers.insert("webhook-id", "stable".parse().unwrap());

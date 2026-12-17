@@ -15,9 +15,8 @@ pub struct TriggerService {
     pub(crate) expected_target: Option<(String, i64)>,
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) secrets: Option<Arc<dyn TriggerSecretStore>>,
-    pub(crate) signer: Option<Arc<dyn WebhookTokenSigner>>,
-    pub(crate) active_edge:
-        Option<tokio::sync::watch::Receiver<Option<source::webhook::ActiveEdge>>>,
+    pub(crate) routes: Option<Arc<dyn WebhookRoutes>>,
+    pub(crate) edge_online: Option<tokio::sync::watch::Receiver<bool>>,
     pub(crate) sources: Arc<SourceRegistry>,
 }
 
@@ -49,8 +48,8 @@ impl TriggerService {
             expected_target: None,
             runtime: Arc::default(),
             secrets: None,
-            signer: None,
-            active_edge: None,
+            routes: None,
+            edge_online: None,
             sources: Arc::new(SourceRegistry::new(vec![
                 Arc::new(source::webhook::Webhook),
                 Arc::new(source::github::GithubProvider),
@@ -62,12 +61,12 @@ impl TriggerService {
     pub fn with_webhooks(
         mut self,
         secrets: Arc<dyn TriggerSecretStore>,
-        signer: Arc<dyn WebhookTokenSigner>,
-        edge: tokio::sync::watch::Receiver<Option<source::webhook::ActiveEdge>>,
+        routes: Arc<dyn WebhookRoutes>,
+        edge: tokio::sync::watch::Receiver<bool>,
     ) -> Self {
         self.secrets = Some(secrets);
-        self.signer = Some(signer);
-        self.active_edge = Some(edge);
+        self.routes = Some(routes);
+        self.edge_online = Some(edge);
         self
     }
 
@@ -105,45 +104,48 @@ impl TriggerService {
                 },
             )
             .await?;
-        let route = if kind == "webhook" {
+        let insert = async |route| {
+            let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+            require_target(&mut tx, &r.target).await?;
+            source::github::require_app(&mut tx, kind, &cfg).await?;
+            let id = format!("trg_{}", Uuid::now_v7());
+            let (kind, app, target) = columns(&r.target);
+            sqlx::query(
+                "INSERT INTO triggers (trigger_id, name, source_kind, source_config,
+                 action_config, target_kind, target_application_id, target_id,
+                 enabled, disabled_reason, poll_interval_sec, cooldown_sec, next_check_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&id)
+            .bind(r.name)
+            .bind(source.kind())
+            .bind(Json(cfg))
+            .bind(Json(r.action_config))
+            .bind(kind)
+            .bind(app)
+            .bind(target)
+            .bind(!r.disabled)
+            .bind(r.disabled.then_some("manual"))
+            .bind(poll)
+            .bind(cooldown)
+            .bind(next_check(!r.disabled, poll))
+            .execute(&mut *tx)
+            .await?;
+            if let Some((hook, route)) = route {
+                source::webhook::WebhookRoute::insert(&mut tx, &id, hook, route).await?;
+            }
+            tx.commit().await?;
+            self.runtime.wake.notify_one();
+            Ok(id)
+        };
+        if kind == "webhook" {
             require_target(&mut *self.db.acquire().await?, &r.target).await?;
             let hook = Uuid::now_v7();
-            Some((hook, self.sign_route(hook).await?))
+            self.with_new_route(hook, async |url| insert(Some((hook, url))).await)
+                .await
         } else {
-            None
-        };
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        require_target(&mut tx, &r.target).await?;
-        source::github::require_app(&mut tx, kind, &cfg).await?;
-        let id = format!("trg_{}", Uuid::now_v7());
-        let (kind, app, target) = columns(&r.target);
-        sqlx::query(
-            "INSERT INTO triggers (trigger_id, name, source_kind, source_config,
-             action_config, target_kind, target_application_id, target_id,
-             enabled, disabled_reason, poll_interval_sec, cooldown_sec, next_check_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(r.name)
-        .bind(source.kind())
-        .bind(Json(cfg))
-        .bind(Json(r.action_config))
-        .bind(kind)
-        .bind(app)
-        .bind(target)
-        .bind(!r.disabled)
-        .bind(r.disabled.then_some("manual"))
-        .bind(poll)
-        .bind(cooldown)
-        .bind(next_check(!r.disabled, poll))
-        .execute(&mut *tx)
-        .await?;
-        if let Some((hook, route)) = route {
-            source::webhook::WebhookRoute::insert(&mut tx, &id, hook, route).await?;
+            insert(None).await
         }
-        tx.commit().await?;
-        self.runtime.wake.notify_one();
-        Ok(id)
     }
 
     pub async fn get(&self, id: &str) -> Result<TriggerRow> {
@@ -328,6 +330,11 @@ impl TriggerService {
             Some(_) => return Err(Error::NotFound(id.into())),
             None => None,
         };
+        let hook: Option<String> =
+            sqlx::query_scalar("SELECT hook_id FROM webhook_hooks WHERE trigger_id=?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
         if sqlx::query(
             "DELETE FROM triggers WHERE trigger_id=?1 AND (?2 IS NULL OR target_version=?2)",
         )
@@ -341,6 +348,9 @@ impl TriggerService {
             return Err(Error::NotFound(id.into()));
         }
         self.runtime.invalidate(id);
+        if let Some(hook) = hook {
+            self.remove_route(&hook).await;
+        }
         Ok(())
     }
 

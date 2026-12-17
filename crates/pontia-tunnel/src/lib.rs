@@ -7,7 +7,7 @@ mod transport;
 pub mod ws_frame;
 pub use ws_frame::WsTunnelFrame;
 
-pub use client::{ActiveEdge, RemoteClient};
+pub use client::RemoteClient;
 pub use transport::{
     DeviceRequestHandler, TunnelConnection, TunnelError, TunnelRuntime, connect_edge, serve_device,
 };

@@ -33,10 +33,8 @@ export interface Snapshot extends Sample {
   disks: Disk[];
 }
 export type WebhookAuth =
-  | { mode: "none" }
   | { mode: "github_hmac_sha256"; secret_name: string }
   | { mode: "standard_webhooks"; secret_name: string; tolerance_sec?: number }
-  | { mode: "static_token"; secret_name: string; header?: string }
   | {
       mode: "hmac_sha256";
       secret_name: string;
@@ -53,8 +51,6 @@ export interface WebhookConfig {
 export interface WebhookInfo {
   hook_url?: string;
   masked_url?: string;
-  token_status: "active" | "expired" | "expiring_soon" | "edge_changed";
-  token_expires_at: string;
   last_received_at: string | null;
   last_auth_error: string | null;
   last_auth_error_at: string | null;

@@ -15,21 +15,13 @@ pub trait TriggerSecretStore: Send + Sync {
     fn exists(&self, name: &str) -> Result<bool>;
 }
 
-pub struct SignedWebhookRoute {
-    pub token: String,
-    pub edge_id: Uuid,
-    pub edge_origin: String,
-    pub hook_url: String,
-    pub bearer_url: String,
-    pub expires_at: String,
-}
-
-pub trait WebhookTokenSigner: Send + Sync {
+pub trait WebhookRoutes: Send + Sync {
     fn remote_ready(&self) -> bool {
         true
     }
 
-    fn sign_webhook_token(&self, hook_id: Uuid, ttl_sec: u64) -> Task<'_, SignedWebhookRoute>;
+    fn create_route(&self, hook_id: Uuid) -> Task<'_, String>;
+    fn delete_route(&self, hook_id: Uuid) -> Task<'_, ()>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

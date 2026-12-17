@@ -61,8 +61,8 @@ pub(crate) fn entrypoints_with_workflows(
         std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
             app.pontia_home(),
         )),
-        std::sync::Arc::new(TestSigner),
-        tokio::sync::watch::channel(None).1,
+        std::sync::Arc::new(TestRoutes),
+        tokio::sync::watch::channel(false).1,
     );
     let mut local_api = bot_local_router(bot.clone()).merge(pontia_http::trigger_local_router(
         app.clone(),
@@ -121,23 +121,12 @@ pub(crate) fn with_peer(mut request: Request, peer: SocketAddr) -> Request {
     request
 }
 
-pub(crate) struct TestSigner;
-impl pontia_trigger::WebhookTokenSigner for TestSigner {
-    fn sign_webhook_token(
-        &self,
-        _: uuid::Uuid,
-        _: u64,
-    ) -> pontia_trigger::sampler::Task<'_, pontia_trigger::SignedWebhookRoute> {
-        Box::pin(async {
-            let token = format!("route-{}", uuid::Uuid::now_v7());
-            Ok(pontia_trigger::SignedWebhookRoute {
-                hook_url: format!("https://edge.test/hooks/{token}"),
-                bearer_url: "https://edge.test/hooks".into(),
-                token,
-                edge_id: uuid::Uuid::nil(),
-                edge_origin: "https://edge.test".into(),
-                expires_at: "2099-01-01T00:00:00Z".into(),
-            })
-        })
+pub(crate) struct TestRoutes;
+impl pontia_trigger::WebhookRoutes for TestRoutes {
+    fn create_route(&self, hook: uuid::Uuid) -> pontia_trigger::sampler::Task<'_, String> {
+        Box::pin(async move { Ok(format!("https://cloud.test/api/hooks/route-{hook}")) })
+    }
+    fn delete_route(&self, _: uuid::Uuid) -> pontia_trigger::sampler::Task<'_, ()> {
+        Box::pin(async { Ok(()) })
     }
 }

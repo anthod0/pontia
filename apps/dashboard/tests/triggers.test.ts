@@ -265,8 +265,6 @@ const webhook: Trigger = {
   },
   webhook: {
     hook_url: "https://example.org/hooks/token",
-    token_status: "active",
-    token_expires_at: "2027-01-01T00:00:00Z",
     last_received_at: null,
     last_auth_error: null,
     last_auth_error_at: null,
@@ -436,7 +434,7 @@ test("preserves the GitHub preset when changing the secret", async () => {
 test("copies the detail URL and confirms rotation before replacing it", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const replace = vi.spyOn(testDevice.api, "replaceWebhookUrl").mockResolvedValue(webhook);
+  const replace = vi.spyOn(testDevice.api, "rotateWebhookUrl").mockResolvedValue(webhook);
   render(WebhookUrl, { props: { id: "hook", info: webhook.webhook! } });
   await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
   expect(writeText).toHaveBeenCalledWith(webhook.webhook!.hook_url);
@@ -444,7 +442,7 @@ test("copies the detail URL and confirms rotation before replacing it", async ()
   await rotate();
   expect(replace).not.toHaveBeenCalled();
   await rotate();
-  expect(replace).toHaveBeenCalledWith("hook", "rotate");
+  expect(replace).toHaveBeenCalledWith("hook");
 });
 test("keeps dashboard credentials when trigger secret access is denied", async () => {
   const auth = vi.spyOn(testDevice.access, "handleApiAuthenticationFailure");
@@ -459,13 +457,11 @@ test("keeps dashboard credentials when trigger secret access is denied", async (
 test("posts to the webhook URL endpoints without sending the trigger configuration", async () => {
   const fetch = vi.fn(async () => Response.json({ data: webhook }));
   vi.stubGlobal("fetch", fetch);
-  for (const action of ["renew", "rotate"] as const) {
-    await testDevice.api.replaceWebhookUrl("a/b", action);
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/v1/triggers/a%2Fb/webhook/" + action,
-      expect.objectContaining({ method: "POST", body: undefined }),
-    );
-  }
+  await testDevice.api.rotateWebhookUrl("a/b");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/triggers/a%2Fb/webhook/rotate",
+    expect.objectContaining({ method: "POST", body: undefined }),
+  );
 });
 
 const app = {
@@ -477,8 +473,6 @@ const app = {
   install_url: "https://github.com/apps/example/installations/new",
   settings_url: "https://github.com/settings/apps/example",
   webhook: {
-    token_status: "active" as const,
-    token_expires_at: "2027-12-01",
     trigger_count: 3,
     last_ping_at: null,
     last_received_at: null,
@@ -709,10 +703,10 @@ test("restores the installed app, limits filters by event and saves only selecte
     }),
   );
 });
-test("shows renewed URLs, confirms rotation and requires separate consent for forced unlink", async () => {
+test("shows rotated URLs, confirms rotation and requires separate consent for forced unlink", async () => {
   githubMocks();
   const sign = vi
-    .spyOn(testDevice.api, "signGithub")
+    .spyOn(testDevice.api, "rotateGithubUrl")
     .mockResolvedValue({ ...app, webhook: { ...app.webhook, hook_url: "new-url" } });
   const unlink = vi
     .spyOn(testDevice.api, "unlinkGithub")
@@ -725,15 +719,15 @@ test("shows renewed URLs, confirms rotation and requires separate consent for fo
     });
     await fireEvent.click(await screen.findByRole("menuitem", { name }));
   }
-  await manage("Renew URL");
-  await screen.findByDisplayValue("new-url");
-  await fireEvent.click(screen.getByText("Close"));
   await manage("Rotate URL");
   await screen.findByText(/all 3 linked triggers/);
-  expect(sign).toHaveBeenCalledTimes(1);
+  expect(sign).not.toHaveBeenCalled();
   await fireEvent.click(
-    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Rotate URL" }),
   );
+  expect(sign).toHaveBeenCalledWith(app.app_record_id);
+  await screen.findByDisplayValue("new-url");
+  await fireEvent.click(screen.getByText("Close"));
   for (const confirm of [false, true]) {
     await manage("Disconnect app");
     await screen.findByText(/Remove this app/);
@@ -764,9 +758,8 @@ test("uses GitHub app management endpoints and accepts empty success envelopes",
     expect.objectContaining({ method: "DELETE" }),
   );
 });
-test("joins GitHub trigger summaries with the app token status", async () => {
-  const { apps } = githubMocks();
-  apps.mockResolvedValue([{ ...app, webhook: { ...app.webhook, token_status: "edge_changed" } }]);
+test("shows GitHub trigger filters", async () => {
+  githubMocks();
   vi.mocked(testDevice.api.listTriggers).mockResolvedValue([
     {
       ...row,
@@ -780,8 +773,9 @@ test("joins GitHub trigger summaries with the app token status", async () => {
     },
   ]);
   render(TriggersPage);
-  await screen.findByText(/Endpoint changed/);
-  expect(screen.getByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/)).toBeTruthy();
+  expect(
+    await screen.findByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/),
+  ).toBeTruthy();
 });
 
 test("uses cached GitHub permissions until manual refresh and retains them after failure", async () => {

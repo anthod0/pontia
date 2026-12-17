@@ -18,13 +18,12 @@
   let { app, removed }: { app: GithubApp; removed?: () => void } = $props()
   const stack = useMobileStack()
   let managing = $state(false)
-  const actions = ['renew', 'rotate', 'secret'] as const
+  const actions = ['rotate', 'secret'] as const
   type Action = (typeof actions)[number] | 'unlink'
   function choose(action: Action) {
     function apply() {
       managing = false
-      if (action === 'renew') void run(action)
-      else dialog = action
+      dialog = action
     }
     if (stack && managing) stack.back(apply)
     else apply()
@@ -41,13 +40,13 @@
     value = ''
     url = ''
   }
-  async function run(action: 'renew' | 'rotate' | 'unlink' | 'force' | 'secret') {
+  async function run(action: 'rotate' | 'unlink' | 'force' | 'secret') {
     busy = true
     const id = app.app_record_id
     try {
-      if (action === 'renew' || action === 'rotate') {
-        const signed = await device.api.signGithub(id, action)
-        url = signed.webhook.hook_url!
+      if (action === 'rotate') {
+        const rotated = await device.api.rotateGithubUrl(id)
+        url = rotated.webhook.hook_url!
         dialog = 'url'
       } else if (action === 'secret') {
         await device.api.githubSecret(id, value)
@@ -86,10 +85,7 @@
 {/snippet}
 {#snippet info()}
   <p class="text-13 text-muted-foreground wrap-anywhere">
-    {$t(`hook.${hook.token_status}`)} · {$t('hook.expiry')} · {new Date(hook.token_expires_at).toLocaleString(
-      $currentLocale,
-    )}
-    · {$t('hook.received')} · {date(hook.last_received_at, $currentLocale)} · {$t('github.ping')} · {date(
+    {$t('hook.received')} · {date(hook.last_received_at, $currentLocale)} · {$t('github.ping')} · {date(
       hook.last_ping_at,
       $currentLocale,
     )}
@@ -119,9 +115,6 @@
   </Button>
 {/snippet}
 {#if removed}
-  {#if hook.token_status !== 'active'}<span class="text-13 text-warning-foreground">
-      {$t(`hook.${hook.token_status}`)}
-    </span>{/if}
   {#if isMobileShell()}
     <Button aria-label={$t('github.manage')} size="icon" variant="ghost" onclick={() => (managing = true)}>
       <More />

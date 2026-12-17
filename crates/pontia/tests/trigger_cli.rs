@@ -38,8 +38,8 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(
             root.path(),
         )),
-        std::sync::Arc::new(TestSigner),
-        tokio::sync::watch::channel(None).1,
+        std::sync::Arc::new(TestRoutes),
+        tokio::sync::watch::channel(false).1,
     );
     let router = pontia_http::HttpEntrypoints::new(
         app.clone().into(),
@@ -209,8 +209,6 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
     );
-    let renewed = cli(true, &["webhook", "renew", id]).await;
-    assert_eq!(renewed["webhook"]["hook_id"], row["webhook"]["hook_id"]);
     let rotated = cli(true, &["webhook", "rotate", id]).await;
     assert_ne!(rotated["webhook"]["hook_id"], row["webhook"]["hook_id"]);
     let gh = cli(
@@ -224,9 +222,9 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     let gh = cli(true, &["show", gh.as_str().unwrap()]).await;
     assert_eq!(gh["source_config"]["auth"]["mode"], "github_hmac_sha256");
     assert_eq!(cli(true, &["github", "apps"]).await, json!([]));
-    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
-        VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,?,'https://edge.test','route-secret','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z')")
-        .bind(uuid::Uuid::now_v7().to_string()).bind(uuid::Uuid::nil().to_string()).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,hook_url)
+        VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,'https://cloud.test/api/hooks/route-secret')")
+        .bind(uuid::Uuid::now_v7().to_string()).execute(&db).await.unwrap();
     let store = pontia_trigger::source::webhook::FileSecrets::github_apps(root.path());
     store.import("demo", b"hook").unwrap();
     store.import("demo.pem", b"test-key").unwrap();
@@ -289,9 +287,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     )
     .await;
     assert_eq!(preview["preview"]["evaluation"]["matched"], false);
-    for action in ["renew", "rotate"] {
-        assert!(cli(false, &["github", action, "demo"]).await["webhook"]["hook_url"].is_string());
-    }
+    assert!(cli(false, &["github", "rotate", "demo"]).await["webhook"]["hook_url"].is_string());
     for (args, reason) in [
         (vec!["github", "unlink", "demo"], "app_in_use"),
         (vec!["github", "rotate", "demo"], "administrator"),
@@ -348,23 +344,12 @@ fn invalid_thresholds_are_rejected_before_sending_a_partial_rule() {
     }
 }
 
-struct TestSigner;
-impl pontia_trigger::WebhookTokenSigner for TestSigner {
-    fn sign_webhook_token(
-        &self,
-        _: uuid::Uuid,
-        _: u64,
-    ) -> pontia_trigger::sampler::Task<'_, pontia_trigger::SignedWebhookRoute> {
-        Box::pin(async {
-            let token = format!("route-{}", uuid::Uuid::now_v7());
-            Ok(pontia_trigger::SignedWebhookRoute {
-                hook_url: format!("https://edge.test/hooks/{token}"),
-                bearer_url: "https://edge.test/hooks".into(),
-                token,
-                edge_id: uuid::Uuid::nil(),
-                edge_origin: "https://edge.test".into(),
-                expires_at: "2099-01-01T00:00:00Z".into(),
-            })
-        })
+struct TestRoutes;
+impl pontia_trigger::WebhookRoutes for TestRoutes {
+    fn create_route(&self, hook: uuid::Uuid) -> pontia_trigger::sampler::Task<'_, String> {
+        Box::pin(async move { Ok(format!("https://cloud.test/api/hooks/route-{hook}")) })
+    }
+    fn delete_route(&self, _: uuid::Uuid) -> pontia_trigger::sampler::Task<'_, ()> {
+        Box::pin(async { Ok(()) })
     }
 }

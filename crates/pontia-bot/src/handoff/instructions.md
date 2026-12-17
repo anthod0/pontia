@@ -55,7 +55,7 @@ Use `pontia trigger` for CPU, memory, disk, GitHub, and webhook alerts. Scope de
 
 For GitHub, list connected Apps with `pontia trigger github apps`. If none are connected, ask the user to connect one in Dashboard at `/triggers/new`.
 
-For webhooks, ask the local administrator to provision the named secret. Never request or print its value. Keep routing tokens and full webhook URLs private. Renew with `pontia trigger webhook renew <id>`. Rotate only with explicit user approval because rotation immediately revokes the old URL.
+For webhooks, ask the local administrator to provision the named secret. Never request or print its value. Keep routing tokens and full webhook URLs private. Rotate only with explicit user approval because rotation immediately revokes the old URL.
 
 ## Workspaces
 

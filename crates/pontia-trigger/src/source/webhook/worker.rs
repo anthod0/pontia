@@ -1,10 +1,6 @@
 use super::*;
 use pontia_core::delivery::TargetDispatcher;
-use tokio::{
-    sync::watch,
-    task::JoinSet,
-    time::{Duration, interval},
-};
+use tokio::{sync::watch, task::JoinSet, time::Duration};
 
 impl TriggerService {
     pub(crate) async fn webhook_worker(
@@ -12,17 +8,12 @@ impl TriggerService {
         dispatcher: Arc<impl TargetDispatcher>,
         mut shutdown: watch::Receiver<bool>,
     ) {
-        let mut daily = interval(Duration::from_secs(86400));
         let mut jobs = JoinSet::new();
         let mut active = std::collections::HashMap::new();
+        self.runtime.webhook.notify_one();
         while !*shutdown.borrow() {
             tokio::select! {
                 _ = shutdown.changed() => break,
-                _ = daily.tick() => {
-                    if let Err(e) = self.reminders(Timestamp::now()).await {
-                        tracing::error!(%e,"webhook reminder failed")
-                    }
-                },
                 Some(result) = jobs.join_next_with_id(), if !jobs.is_empty() => {
                     let task = match result {
                         Ok((task,())) => task,
@@ -97,65 +88,5 @@ impl TriggerService {
                 .await?;
         }
         repository::trim_history(&mut *self.db.acquire().await?, &row).await
-    }
-
-    async fn reminders(&self, now: Timestamp) -> Result<()> {
-        self.github_reminders(now).await?;
-        let ids=sqlx::query_scalar::<_,String>(
-            "SELECT trigger_id FROM triggers JOIN webhook_hooks USING(trigger_id)
-             WHERE enabled AND target_kind='application' AND token_expires_at>? AND token_expires_at<=?",
-        )
-            .bind(stamp(now)).bind(stamp(now+Duration::from_secs(30*86400))).fetch_all(&self.db).await?;
-        for id in ids {
-            let _guard = self.runtime.lock(&id).lock_owned().await;
-            let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-            let row = repository::get::<Value>(&mut tx, &id).await?;
-            let expires: String =
-                sqlx::query_scalar("SELECT token_expires_at FROM webhook_hooks WHERE trigger_id=?")
-                    .bind(&id)
-                    .fetch_one(&mut *tx)
-                    .await?;
-            let remaining = parse(&expires)?.as_second() - now.as_second();
-            if !row.enabled
-                || row.target_kind != "application"
-                || !(1..=30 * 86400).contains(&remaining)
-            {
-                continue;
-            }
-            let days = if remaining <= 7 * 86400 { 7 } else { 30 };
-            if row.source_state["reminded_days"]
-                .as_i64()
-                .is_some_and(|d| d <= days)
-            {
-                continue;
-            }
-            let text = format!(
-                "Webhook URL expires on {expires}. Renew with pontia trigger webhook renew {id} and update the sender URL."
-            );
-            repository::record(
-                &mut tx,
-                &row,
-                now,
-                &EmittedEvent {
-                    kind: "fired",
-                    dedup_key: Some(format!("expiry:{expires}:{days}")),
-                    summary: "Webhook URL expiring".into(),
-                    payload: json!({"text":text,"version":row.target_version}),
-                    raw_body: text,
-                    starts_cooldown: false,
-                },
-            )
-            .await?;
-            sqlx::query(
-                "UPDATE triggers SET source_state=json_set(source_state,'$.reminded_days',?)
-                 WHERE trigger_id=?",
-            )
-            .bind(days)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-            tx.commit().await?;
-        }
-        Ok(())
     }
 }

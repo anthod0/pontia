@@ -13,15 +13,13 @@ pub(super) fn management(bound_port: u16) -> Router {
             post(complete),
         )
         .route("/triggers/github/apps/{app_id}/refresh", post(refresh))
-        .route("/triggers/github/apps/{app_id}/renew", post(renew))
         .route("/triggers/github/apps/{app_id}/rotate", post(rotate))
         .route("/triggers/github/apps/{app_id}/secret", post(secret))
         .route("/triggers/github/apps/{app_id}", delete(unlink))
 }
 
-fn view(api: &Api, app: GithubApp) -> Result<Value, ApiError> {
+fn view(api: &Api, app: GithubApp) -> Value {
     let route = &app.webhook;
-    let status = api.service.token_status(route)?;
     let mut data = json!({
         "app_record_id":app.app_record_id, "slug":app.slug, "name":app.name,
         "installed_repos":app.installed_repos(),
@@ -35,14 +33,11 @@ fn view(api: &Api, app: GithubApp) -> Result<Value, ApiError> {
         data["settings_url"] = json!(app.settings_url());
         data["installation_count"] = json!(app.installation_count());
         data["webhook"] = json!({
-            "token_status":status, "token_expires_at":route.token_expires_at,
             "last_received_at":route.last_received_at, "last_ping_at":route.last_ping_at,
             "last_auth_error":route.last_auth_error, "trigger_count":app.trigger_count,
         });
-    } else {
-        data["token_status"] = json!(status);
     }
-    Ok(data)
+    data
 }
 
 pub(super) async fn apps(Extension(api): Extension<Api>) -> Reply {
@@ -52,7 +47,7 @@ pub(super) async fn apps(Extension(api): Extension<Api>) -> Reply {
         .await?
         .into_iter()
         .map(|app| view(&api, app))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
     Ok(ok(Value::Array(apps)))
 }
 
@@ -82,25 +77,17 @@ async fn complete(Extension(api): Extension<Api>, input: Body<Callback>) -> Repl
         .service
         .complete_github_manifest(&callback.state, &callback.code)
         .await?;
-    Ok(ok(view(&api, app)?))
+    Ok(ok(view(&api, app)))
 }
 
 async fn refresh(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
     let app = api.service.refresh_github_app(&id).await?;
-    Ok(ok(view(&api, app)?))
-}
-
-async fn renew(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
-    sign(api, id, false).await
+    Ok(ok(view(&api, app)))
 }
 
 async fn rotate(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
-    sign(api, id, true).await
-}
-
-async fn sign(api: Api, id: String, rotate: bool) -> Reply {
-    let url = api.service.renew_github_route(&id, rotate).await?;
-    let mut data = view(&api, api.service.github_app(&id).await?)?;
+    let url = api.service.rotate_github_route(&id).await?;
+    let mut data = view(&api, api.service.github_app(&id).await?);
     data["webhook"]["hook_url"] = json!(url);
     Ok(ok(data))
 }

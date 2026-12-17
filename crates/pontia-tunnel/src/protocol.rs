@@ -20,9 +20,7 @@ const WEBHOOK_HEADERS: &[&str] = &[
     "x-github-delivery",
     "x-gitlab-event",
     "x-gitlab-event-uuid",
-    "x-gitlab-token",
     "x-webhook-signature-256",
-    "x-webhook-secret",
     "x-webhook-event",
     "x-webhook-delivery",
     "stripe-signature",
@@ -240,10 +238,8 @@ mod tests {
         let mut allowed = HeaderMap::new();
         for name in [
             "x-webhook-signature-256",
-            "x-webhook-secret",
             "x-webhook-event",
             "x-webhook-delivery",
-            "x-gitlab-token",
         ] {
             allowed.insert(name, "value".parse().unwrap());
         }

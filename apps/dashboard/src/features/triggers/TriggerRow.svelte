@@ -66,7 +66,6 @@
   const id = $derived(row.trigger_id)
   const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
-  const token = $derived(app?.webhook.token_status ?? row.webhook?.token_status)
   const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const provider = $derived(hook?.preset === 'github' ? 'GitHub Webhook' : 'Webhook')
@@ -97,15 +96,13 @@
   const left = $derived(Math.ceil((Date.parse(row.cooldown_until ?? '') - now) / 1000))
   const warning = $derived(status === 'alerting' || status === 'pending')
   const label = $derived(
-    token && (status === 'ok' || (gh && token !== 'active' && status === 'cooling'))
-      ? $t(`hook.${token}`)
-      : status === 'disabled'
-        ? $t('schedule.disabled')
-        : $t(`trigger.${status}`, {
-            elapsed: clock(elapsed),
-            total: clock(c?.sustain_sec ?? 0),
-            time: date(status === 'alerting' ? row.alerted_at : row.cooldown_until, $currentLocale, true),
-          }),
+    status === 'disabled'
+      ? $t('schedule.disabled')
+      : $t(`trigger.${status}`, {
+          elapsed: clock(elapsed),
+          total: clock(c?.sustain_sec ?? 0),
+          time: date(status === 'alerting' ? row.alerted_at : row.cooldown_until, $currentLocale, true),
+        }),
   )
   const targetState = $derived(
     typeof row.target_state === 'object' && row.target_state
@@ -126,8 +123,8 @@
       : hook && row.webhook
         ? [
             [$t('trigger.source'), provider],
-            [$t('hook.auth'), authLabel(hook.auth.mode, $t)],
-            [$t('hook.secret'), hook.auth.mode === 'none' ? '—' : hook.auth.secret_name],
+            [$t('hook.auth'), authLabel(hook.auth.mode)],
+            [$t('hook.secret'), hook.auth.secret_name],
             [$t('trigger.cooldown'), cooldown],
             [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
             [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
@@ -211,7 +208,7 @@
       sending = false
     }
   }
-  const attention = $derived(invalid || warning || (token && token !== 'active'))
+  const attention = $derived(invalid || warning)
 </script>
 
 {#snippet badge()}
@@ -292,10 +289,7 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}{provider} · {authLabel(
-      hook.auth.mode,
-      $t,
-    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}{provider} · {authLabel(hook.auth.mode)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
     class="relative flex flex-wrap items-center gap-3 border-b border-border/70 py-3 md:flex-nowrap md:px-2 md:hover:rounded-item md:hover:border-transparent md:hover:bg-muted/60"

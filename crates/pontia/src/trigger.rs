@@ -101,8 +101,6 @@ enum Action {
 
 #[derive(Debug, Subcommand)]
 enum WebhookCommand {
-    /// Extend the URL lifetime while retaining the hook ID
-    Renew { id: String },
     /// Immediately revoke the old URL and issue a new one
     Rotate { id: String },
 }
@@ -111,7 +109,7 @@ enum WebhookCommand {
 struct WebhookFields {
     #[arg(long, value_parser=["github","generic"])]
     preset: Option<String>,
-    #[arg(long, value_parser=["github-hmac-sha256","hmac-sha256","standard-webhooks","static-token","none"])]
+    #[arg(long, value_parser=["github-hmac-sha256","hmac-sha256","standard-webhooks"])]
     auth_mode: Option<String>,
     /// Name of an existing trigger secret
     #[arg(long, conflicts_with = "generate_secret")]
@@ -130,14 +128,12 @@ impl WebhookFields {
         } else {
             "hmac-sha256"
         });
-        let mut auth = json!({"mode":mode.replace('-',"_")});
-        match (mode, self.secret.as_ref().or(self.generate_secret.as_ref())) {
-            ("none", None) => {}
-            ("none", Some(_)) => return Err("--auth-mode none cannot use a secret".into()),
-            (_, Some(name)) => auth["secret_name"] = json!(name),
-            (_, None) => return Err("Specify --secret or --generate-secret".into()),
-        }
-        Ok(json!({"preset": preset, "auth": auth}))
+        let name = self
+            .secret
+            .as_ref()
+            .or(self.generate_secret.as_ref())
+            .ok_or("Specify --secret or --generate-secret")?;
+        Ok(json!({"preset":preset,"auth":{"mode":mode.replace('-',"_"),"secret_name":name}}))
     }
 }
 
@@ -314,9 +310,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             if !cmd.json
                 && let Some(url) = row["webhook"]["hook_url"].as_str()
             {
-                if row["source_config"]["auth"]["mode"] != "none" {
-                    println!("This unsigned probe should fail webhook authentication.");
-                }
+                println!("This unsigned probe should fail webhook authentication.");
                 println!("curl -i --json '{{}}' '{}'", url.replace('\'', "'\\''"));
             }
             return Ok(());
@@ -343,7 +337,6 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     return print_data(&apps, cmd.json);
                 }
                 GithubCommand::Refresh { app_id } => admin(Method::POST, &[&app_id, "refresh"]),
-                GithubCommand::Renew { app_id } => admin(Method::POST, &[&app_id, "renew"]),
                 GithubCommand::Rotate { app_id } => admin(Method::POST, &[&app_id, "rotate"]),
                 GithubCommand::Unlink { app_id, force } => {
                     send_optional(admin(Method::DELETE, &[&app_id]).query(&[("force", force)]))
@@ -353,7 +346,6 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
         }
         Action::Webhook { command } => match command {
-            WebhookCommand::Renew { id } => request(Method::POST, &[&id, "webhook", "renew"]),
             WebhookCommand::Rotate { id } => request(Method::POST, &[&id, "webhook", "rotate"]),
         },
         Action::Update {

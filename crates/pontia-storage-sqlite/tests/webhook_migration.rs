@@ -61,10 +61,9 @@ async fn github_schema_accepts_new_sources_and_enforces_app_constraints() {
     );
     sqlx::query(
         "INSERT INTO github_apps(app_record_id, github_app_id, slug, name, owner_login,
-             owner_type, html_url, secret_name, hook_id, edge_id, edge_origin, routing_token,
-             token_issued_at, token_expires_at)
+             owner_type, html_url, secret_name, hook_id, hook_url)
                  VALUES('a', 1, 'app', 'App', 'user', 'User', 'https://github.com/apps/app', 'a',
-             hex(randomblob(18)), hex(randomblob(18)), 'https://edge', 'token', 'now', 'later')",
+             hex(randomblob(18)), 'https://cloud/api/hooks/token')",
     )
     .execute(&pool)
     .await
@@ -111,11 +110,11 @@ async fn github_rebuild_preserves_existing_webhook_routes() {
         INSERT INTO triggers(trigger_id,name,source_kind,source_config,target_kind,target_id)
         VALUES('hook','name','webhook','{}','session','s');
         INSERT INTO webhook_hooks(trigger_id,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
-        VALUES('hook',hex(randomblob(18)),hex(randomblob(18)),'https://edge','signed','now','later');")
+        VALUES('hook','019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d',hex(randomblob(18)),'https://edge','signed','now','later');")
         .execute(&mut *db).await.unwrap();
     drop(db);
     run_migrations(&pool).await.unwrap();
-    assert_eq!(sqlx::query_scalar::<_,String>("SELECT routing_token FROM webhook_hooks JOIN triggers USING(trigger_id) WHERE source_kind='webhook'").fetch_one(&pool).await.unwrap(),"signed");
+    assert_eq!(sqlx::query_scalar::<_,String>("SELECT hook_url FROM webhook_hooks JOIN triggers USING(trigger_id) WHERE source_kind='webhook' AND hook_id='019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d'").fetch_one(&pool).await.unwrap(),"https://edge/hooks/signed");
     sqlx::query("DELETE FROM triggers WHERE trigger_id='hook'")
         .execute(&pool)
         .await
@@ -127,4 +126,53 @@ async fn github_rebuild_preserves_existing_webhook_routes() {
             .unwrap(),
         0
     );
+}
+
+#[tokio::test]
+async fn cloud_cutover_preserves_app_routes_and_pauses_rules_without_signatures() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    let mut old = sqlx::migrate!("./migrations");
+    old.migrations.to_mut().retain(|m| m.version < 132);
+    sqlx::query("PRAGMA foreign_keys=OFF")
+        .execute(&pool)
+        .await
+        .unwrap();
+    old.run(&pool).await.unwrap();
+    sqlx::query("PRAGMA foreign_keys=ON")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(r#"INSERT INTO github_apps(app_record_id, github_app_id, slug, name, owner_login,
+        owner_type, html_url, secret_name, hook_id, edge_id, edge_origin, routing_token, token_issued_at, token_expires_at)
+        VALUES('app', 1, 'demo', 'Demo', 'user', 'User', 'https://github.com/apps/demo', 'key',
+        '019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d', hex(randomblob(18)), 'https://edge', 'signed', 'now', 'later');
+        INSERT INTO triggers(trigger_id,name,source_kind,source_config,target_kind,target_id)
+        VALUES('t','name','webhook','{"preset":"generic","auth":{"mode":"none"}}','session','s');"#)
+        .execute(&pool).await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let app = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT hook_id,hook_url,secret_name FROM github_apps",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        app,
+        (
+            "019b2c3d-4e5f-7a6b-8c9d-0e1f2a3b4c5d".into(),
+            "https://edge/hooks/signed".into(),
+            "key".into()
+        )
+    );
+    let rule = sqlx::query_as::<_, (bool, String)>(
+        "SELECT enabled,json_extract(source_config,'$.auth.mode') FROM triggers",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rule, (false, "hmac_sha256".into()));
 }

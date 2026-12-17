@@ -47,7 +47,7 @@ pontia trigger create --name "Deploy" --source webhook \
 
 这里的 `deploy` 是密钥名称。本地管理员可以把 `--secret deploy` 换成 `--generate-secret deploy` 来生成新密钥。创建触发器后，从 Dashboard 复制 Webhook URL，填到发送方的配置中，并让发送方用相同的密钥值为请求签名。
 
-要延长 URL 的有效期并保留原来的 Hook ID，使用 `pontia trigger webhook renew TRIGGER_ID`。要让旧 URL 立即失效，使用 `pontia trigger webhook rotate TRIGGER_ID`。续签或轮换后，记得把新 URL 填回发送方。
+切换 Edge 节点时，新建的 Webhook URL 保持不变。使用 `pontia trigger webhook rotate TRIGGER_ID` 使旧 URL 立即失效，然后将新 URL 填入发送方。
 
 ## 预览和发送测试通知
 

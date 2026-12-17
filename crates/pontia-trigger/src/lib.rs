@@ -11,7 +11,7 @@ use pontia_core::{Error, Result, delivery::DeliveryTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use service::TriggerService;
-pub use source::{SignedWebhookRoute, TriggerSecretStore, WebhookTokenSigner};
+pub use source::{TriggerSecretStore, WebhookRoutes};
 use sqlx::types::Json;
 
 pub const APPLICATION_ID: &str = "trigger";

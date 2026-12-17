@@ -21,7 +21,6 @@
   const names = createQuery(
     () => ({
       queryKey: [device.id, 'trigger-secrets'],
-      enabled: config.auth.mode !== 'none',
       queryFn: ({ signal }) => device.api.triggerSecrets(signal),
     }),
     () => device.queryClient,
@@ -36,12 +35,10 @@
     'hmac_sha256',
     'github_hmac_sha256',
     'standard_webhooks',
-    'static_token',
-    'none',
   ]
-  const secret = $derived(config.auth.mode === 'none' ? '' : config.auth.secret_name)
+  const secret = $derived(config.auth.secret_name)
   function changeMode(mode: WebhookAuth['mode']) {
-    config.auth = mode === 'none' ? { mode } : { mode, secret_name: secret }
+    config.auth = { mode, secret_name: secret }
     hide()
     adding = false
     value = ''
@@ -77,7 +74,7 @@
       revealed = random
       value = ''
       name = ''
-      if (config.auth.mode !== 'none') config.auth.secret_name = result.name
+      config.auth.secret_name = result.name
       adding = false
       await names.refetch()
     } catch (e) {
@@ -121,110 +118,108 @@
   config.auth.mode,
   (v) => changeMode(v as WebhookAuth['mode']),
   false,
-  (v) => authLabel(v as WebhookAuth['mode'], $t),
+  (v) => authLabel(v as WebhookAuth['mode']),
 )}
-{#if config.auth.mode !== 'none'}
-  {#if names.data}
-    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-      {@render select(
-        $t('hook.secret'),
-        names.data,
-        secret,
-        (v) => {
-          if (v !== secret) hide()
-          if (config.auth.mode !== 'none') config.auth.secret_name = v
-        },
-        adding,
-      )}
-      <Button
-        variant="outline"
-        disabled={adding}
-        onclick={() => {
-          hide()
-          adding = true
-        }}
-      >
-        <Plus />{$t('hook.add')}
-      </Button>
-    </div>
-    {#if adding}
-      <div class="grid gap-2 border-l-2 pl-3.5">
-        <Input
-          aria-label={$t('hook.secret')}
-          placeholder={$t('hook.secret')}
-          bind:value={name}
-          disabled={busy}
-        />
-        <Input
-          type="password"
-          autocomplete="new-password"
-          aria-label={$t('hook.value')}
-          placeholder={$t('hook.value')}
-          bind:value
-          disabled={busy}
-        />
-        <small class="text-muted-foreground">{$t('hook.generate')}</small>
-        {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
-        <div class="flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onclick={() => {
-              adding = false
-              value = ''
-              error = ''
-            }}
-          >
-            {$t('common.cancel')}
-          </Button>
-          <Button disabled={busy || !name.trim()} onclick={add}>{$t('common.add')}</Button>
-        </div>
-      </div>
-    {/if}
-  {:else}
-    <label class="grid gap-1.5">{$t('hook.secret')}<Input bind:value={config.auth.secret_name} /></label>
-    {#if names.isError}
-      <small role="alert" class="text-destructive">
-        {names.error instanceof ApiError && names.error.status === 403
-          ? $t('hook.denied')
-          : $t('hook.loadFailed')}
-      </small>
-    {/if}
-  {/if}
-  {#if names.data && secret && !adding}
-    <div
-      class={[
-        'flex min-w-0 items-center gap-1 rounded-item px-2 py-1',
-        revealed ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
-      ]}
+{#if names.data}
+  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+    {@render select(
+      $t('hook.secret'),
+      names.data,
+      secret,
+      (v) => {
+        if (v !== secret) hide()
+        config.auth.secret_name = v
+      },
+      adding,
+    )}
+    <Button
+      variant="outline"
+      disabled={adding}
+      onclick={() => {
+        hide()
+        adding = true
+      }}
     >
-      <Key class="mx-1 shrink-0 text-muted-foreground" />
-      <code class="min-w-0 flex-1 select-all whitespace-pre-wrap break-all text-xs">
-        {revealed || '••••••••'}
-      </code>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        disabled={!!pending}
-        title={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
-        aria-label={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
-        onclick={() => (revealed ? hide() : read('reveal'))}
-      >
-        {#if revealed}<EyeSlashIcon />{:else}<EyeIcon />{/if}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        disabled={!!pending}
-        title={$t('hook.copySecret')}
-        aria-label={$t('hook.copySecret')}
-        onclick={() => read('copy')}
-      >
-        <CopyIcon />
-      </Button>
+      <Plus />{$t('hook.add')}
+    </Button>
+  </div>
+  {#if adding}
+    <div class="grid gap-2 border-l-2 pl-3.5">
+      <Input
+        aria-label={$t('hook.secret')}
+        placeholder={$t('hook.secret')}
+        bind:value={name}
+        disabled={busy}
+      />
+      <Input
+        type="password"
+        autocomplete="new-password"
+        aria-label={$t('hook.value')}
+        placeholder={$t('hook.value')}
+        bind:value
+        disabled={busy}
+      />
+      <small class="text-muted-foreground">{$t('hook.generate')}</small>
+      {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+      <div class="flex justify-end gap-2">
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onclick={() => {
+            adding = false
+            value = ''
+            error = ''
+          }}
+        >
+          {$t('common.cancel')}
+        </Button>
+        <Button disabled={busy || !name.trim()} onclick={add}>{$t('common.add')}</Button>
+      </div>
     </div>
   {/if}
-  {#if config.auth.mode === 'standard_webhooks'}<small class="text-muted-foreground">
-      {$t('hook.standard')}
-    </small>{/if}
-{:else}<small class="text-warning-foreground">{$t('hook.unsigned')}</small>{/if}
+{:else}
+  <label class="grid gap-1.5">{$t('hook.secret')}<Input bind:value={config.auth.secret_name} /></label>
+  {#if names.isError}
+    <small role="alert" class="text-destructive">
+      {names.error instanceof ApiError && names.error.status === 403
+        ? $t('hook.denied')
+        : $t('hook.loadFailed')}
+    </small>
+  {/if}
+{/if}
+{#if names.data && secret && !adding}
+  <div
+    class={[
+      'flex min-w-0 items-center gap-1 rounded-item px-2 py-1',
+      revealed ? 'bg-warning/10 text-warning-foreground' : 'bg-muted',
+    ]}
+  >
+    <Key class="mx-1 shrink-0 text-muted-foreground" />
+    <code class="min-w-0 flex-1 select-all whitespace-pre-wrap break-all text-xs">
+      {revealed || '••••••••'}
+    </code>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      disabled={!!pending}
+      title={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
+      aria-label={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
+      onclick={() => (revealed ? hide() : read('reveal'))}
+    >
+      {#if revealed}<EyeSlashIcon />{:else}<EyeIcon />{/if}
+    </Button>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      disabled={!!pending}
+      title={$t('hook.copySecret')}
+      aria-label={$t('hook.copySecret')}
+      onclick={() => read('copy')}
+    >
+      <CopyIcon />
+    </Button>
+  </div>
+{/if}
+{#if config.auth.mode === 'standard_webhooks'}<small class="text-muted-foreground">
+    {$t('hook.standard')}
+  </small>{/if}

@@ -42,12 +42,6 @@ const CREDENTIAL_WATCH_INTERVAL: Duration = Duration::from_secs(5);
 const CREDENTIAL_WATCH_INTERVAL: Duration = Duration::from_millis(10);
 const STABLE_CONNECTION: Duration = Duration::from_secs(60);
 
-#[derive(Clone)]
-pub struct ActiveEdge {
-    pub id: Option<Uuid>,
-    pub origin: String,
-}
-
 pub struct RemoteClient {
     cloud_origin: Url,
     device_id: Uuid,
@@ -57,7 +51,6 @@ pub struct RemoteClient {
     handler: DeviceRequestHandler,
     public_endpoints_only: bool,
     connected: watch::Sender<bool>,
-    active_edge: watch::Sender<Option<ActiveEdge>>,
 }
 
 #[derive(Deserialize)]
@@ -174,12 +167,7 @@ impl RemoteClient {
             handler,
             public_endpoints_only: false,
             connected: watch::Sender::new(false),
-            active_edge: watch::Sender::new(None),
         })
-    }
-
-    pub fn active_edge(&self) -> watch::Receiver<Option<ActiveEdge>> {
-        self.active_edge.subscribe()
     }
 
     pub fn connection_state(&self) -> watch::Receiver<bool> {
@@ -238,7 +226,6 @@ impl RemoteClient {
         self.connected.send_replace(true);
         let started = Instant::now();
         let result = serve_device(socket, self.handler.clone(), shutdown.clone()).await;
-        self.active_edge.send_replace(None);
         self.connected.send_replace(false);
         info!(
             device_id = %self.device_id,
@@ -256,7 +243,7 @@ impl RemoteClient {
             .ticket_request(&credential, fingerprint, "auto")
             .await?
         {
-            TicketReply::Ticket(ticket) => return self.connect_ticket(ticket, None).await,
+            TicketReply::Ticket(ticket) => return self.connect_ticket(ticket).await,
             TicketReply::Candidates { candidates } => candidates,
         };
         let mut reachable: Vec<_> = stream::iter(candidates)
@@ -274,7 +261,7 @@ impl RemoteClient {
             else {
                 return Err(AttemptError::Temporary("invalid ticket response"));
             };
-            match self.connect_ticket(ticket, Some(id)).await {
+            match self.connect_ticket(ticket).await {
                 Err(error @ AttemptError::Temporary(_)) => failure = error,
                 outcome => return outcome,
             }
@@ -332,7 +319,6 @@ impl RemoteClient {
     async fn connect_ticket(
         &self,
         response: TicketResponse,
-        id: Option<Uuid>,
     ) -> std::result::Result<DeviceSocket, AttemptError> {
         let expires_at = OffsetDateTime::parse(&response.expires_at, &Rfc3339)
             .map_err(|_| AttemptError::Temporary("invalid ticket response"))?;
@@ -341,15 +327,7 @@ impl RemoteClient {
         }
         let tunnel_url = validate_tunnel_url(&response.tunnel_url, self.public_endpoints_only)
             .map_err(|_| AttemptError::Temporary("invalid ticket response"))?;
-        let socket = self.connection(&tunnel_url, &response.ticket).await?;
-        // Fixed-route tickets carry only a URL. Automatic selection also knows the Edge ID.
-        let origin = format!(
-            "https://{}",
-            &tunnel_url[url::Position::BeforeHost..url::Position::AfterPort]
-        );
-        self.active_edge
-            .send_replace(Some(ActiveEdge { id, origin }));
-        Ok(socket)
+        self.connection(&tunnel_url, &response.ticket).await
     }
 
     async fn connection(

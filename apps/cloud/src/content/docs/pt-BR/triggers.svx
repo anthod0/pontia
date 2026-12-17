@@ -47,7 +47,7 @@ pontia trigger create --name "Deploy" --source webhook \
 
 Aqui, `deploy` é o nome do segredo. Um administrador local pode substituir `--secret deploy` por `--generate-secret deploy` para criar o segredo. Copie a URL do webhook do Dashboard para o serviço de origem e configure o serviço para assinar as requisições com o mesmo valor do segredo.
 
-Use `pontia trigger webhook renew TRIGGER_ID` para estender a validade da URL e manter o ID do webhook. Use `pontia trigger webhook rotate TRIGGER_ID` para revogar a URL antiga imediatamente. Nos dois casos, atualize a URL no serviço de origem.
+As novas URLs de webhook permanecem iguais ao trocar de nó Edge. Use `pontia trigger webhook rotate TRIGGER_ID` para revogar a URL antiga imediatamente e configure a nova URL no serviço de origem.
 
 ## Visualizar e enviar uma notificação de teste
 

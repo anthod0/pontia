@@ -6,8 +6,6 @@ pub(super) enum GithubCommand {
     Apps,
     /// Refresh authorized repositories and subscribed events from GitHub
     Refresh { app_id: String },
-    /// Extend the URL lifetime while retaining the hook ID
-    Renew { app_id: String },
     /// Revoke the old URL for every rule using this App
     Rotate { app_id: String },
     /// Disconnect a GitHub App from this device

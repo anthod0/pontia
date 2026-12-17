@@ -47,7 +47,7 @@ pontia trigger create --name "Deploy" --source webhook \
 
 `deploy` はシークレットの名前です。ローカル管理者は `--secret deploy` の代わりに `--generate-secret deploy` を指定して新規作成できます。Dashboard から Webhook URL をコピーして送信元に設定し、同じシークレットの値でリクエストに署名します。
 
-`pontia trigger webhook renew TRIGGER_ID` はフック ID を維持して URL の有効期限を延長します。`pontia trigger webhook rotate TRIGGER_ID` は古い URL を直ちに無効にします。どちらの場合も送信元に新しい URL を設定します。
+新しい Webhook URL は Edge を切り替えても変わりません。`pontia trigger webhook rotate TRIGGER_ID` で古い URL を直ちに無効にし、新しい URL を送信元に設定します。
 
 ## 通知をプレビューしてテスト送信する
 

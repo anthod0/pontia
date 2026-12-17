@@ -195,7 +195,7 @@ async fn serve(
                 })
         })
         .transpose()?;
-    let (edge_tx, edge_rx) = tokio::sync::watch::channel(None);
+    let (edge_tx, edge_rx) = tokio::sync::watch::channel(false);
     let routes = std::sync::Arc::new(webhook::CloudRoutes {
         home: config.pontia_home.clone(),
         origin: config.auth_origin.clone(),
@@ -347,7 +347,7 @@ async fn serve(
             key: "PONTIA_AUTH_ORIGIN",
             message: error.to_string(),
         })?;
-        background.spawn(webhook::track(remote.active_edge(), edge_tx));
+        background.spawn(webhook::track(remote.connection_state(), edge_tx));
         background.spawn(heartbeat::run(
             remote.connection_state(),
             cowork_enabled,

@@ -1429,8 +1429,8 @@ export function createApi(device: DeviceRuntime) {
         body,
         retryNetworkErrors: false,
       }),
-    signGithub: (id: string, action: "renew" | "rotate") =>
-      request<GithubApp>(githubPath(id) + "/" + action, {
+    rotateGithubUrl: (id: string) =>
+      request<GithubApp>(githubPath(id) + "/rotate", {
         method: "POST",
         retryNetworkErrors: false,
       }),
@@ -1460,8 +1460,8 @@ export function createApi(device: DeviceRuntime) {
         body,
         retryNetworkErrors: false,
       }),
-    replaceWebhookUrl: (id: string, action: "renew" | "rotate") =>
-      request<Trigger>(triggerPath(id) + "/webhook/" + action, {
+    rotateWebhookUrl: (id: string) =>
+      request<Trigger>(triggerPath(id) + "/webhook/rotate", {
         method: "POST",
         retryNetworkErrors: false,
       }),

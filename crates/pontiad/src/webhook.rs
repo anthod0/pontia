@@ -1,6 +1,6 @@
 use pontia_cloud_client::{CloudClient, RequestError, saved_token};
 use pontia_core::{Error, Result};
-use pontia_trigger::{SignedWebhookRoute, WebhookTokenSigner, sampler::Task};
+use pontia_trigger::{WebhookRoutes, sampler::Task};
 use std::path::PathBuf;
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -35,43 +35,40 @@ impl CloudRoutes {
         ))
     }
 }
-pub async fn track(
-    mut connected: watch::Receiver<Option<pontia_tunnel::ActiveEdge>>,
-    edge: watch::Sender<Option<pontia_trigger::source::webhook::ActiveEdge>>,
-) {
-    use pontia_trigger::source::webhook::ActiveEdge;
+pub async fn track(mut connected: watch::Receiver<bool>, edge: watch::Sender<bool>) {
     while connected.changed().await.is_ok() {
-        edge.send_replace(connected.borrow_and_update().as_ref().map(|e| ActiveEdge {
-            id: e.id,
-            origin: e.origin.clone(),
-        }));
+        edge.send_replace(*connected.borrow_and_update());
     }
-    edge.send_replace(None);
+    edge.send_replace(false);
 }
-impl WebhookTokenSigner for CloudRoutes {
+impl WebhookRoutes for CloudRoutes {
     fn remote_ready(&self) -> bool {
         self.credentials().is_ok()
     }
 
-    fn sign_webhook_token(&self, hook: Uuid, ttl: u64) -> Task<'_, SignedWebhookRoute> {
+    fn create_route(&self, hook: Uuid) -> Task<'_, String> {
         Box::pin(async move {
             let (client, device) = self.client()?;
-            let r = client
-                .issue_webhook_token(device, hook, Some(ttl))
+            client
+                .create_webhook_route(device, hook)
                 .await
-                .map_err(|e| match e {
-                    RequestError::Unauthorized(_) | RequestError::NotFound(_) => remote_required(),
-                    _ => Error::Unavailable("webhook token issuance failed".into()),
-                })?;
-            Ok(SignedWebhookRoute {
-                token: r.token,
-                edge_id: r.edge_id,
-                edge_origin: r.edge_origin,
-                hook_url: r.hook_url,
-                bearer_url: r.bearer_url,
-                expires_at: r.expires_at,
-            })
+                .map_err(route_error)
         })
+    }
+    fn delete_route(&self, hook: Uuid) -> Task<'_, ()> {
+        Box::pin(async move {
+            let (client, device) = self.client()?;
+            client
+                .delete_webhook_route(device, hook)
+                .await
+                .map_err(route_error)
+        })
+    }
+}
+fn route_error(e: RequestError) -> Error {
+    match e {
+        RequestError::Unauthorized(_) | RequestError::NotFound(_) => remote_required(),
+        _ => Error::Unavailable("Cloud webhook route request failed".into()),
     }
 }
 
@@ -81,19 +78,15 @@ mod tests {
 
     #[tokio::test]
     async fn forwards_active_tunnel_and_clears_on_disconnect() {
-        let (tunnel, rx) = watch::channel(None);
-        let (tx, mut observed) = watch::channel(None);
+        let (tunnel, rx) = watch::channel(false);
+        let (tx, mut observed) = watch::channel(false);
         let task = tokio::spawn(track(rx, tx));
-        let id = Uuid::now_v7();
-        tunnel.send_replace(Some(pontia_tunnel::ActiveEdge {
-            id: Some(id),
-            origin: "https://edge.test".into(),
-        }));
+        tunnel.send_replace(true);
         observed.changed().await.unwrap();
-        assert_eq!(observed.borrow().as_ref().unwrap().id, Some(id));
-        tunnel.send_replace(None);
+        assert!(*observed.borrow());
+        tunnel.send_replace(false);
         observed.changed().await.unwrap();
-        assert!(observed.borrow().is_none());
+        assert!(!*observed.borrow());
         drop(tunnel);
         task.await.unwrap();
     }
@@ -117,7 +110,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn missing_login_prevents_signing() {
+    async fn missing_login_prevents_route_creation() {
         let home = tempfile::tempdir().unwrap();
         let routes = CloudRoutes {
             home: home.path().into(),
@@ -125,7 +118,7 @@ mod tests {
             device: Some(Uuid::now_v7()),
         };
         assert!(matches!(
-            routes.sign_webhook_token(Uuid::now_v7(), 31536000).await,
+            routes.create_route(Uuid::now_v7()).await,
             Err(Error::Conflict {
                 code: "remote_access_required",
                 ..

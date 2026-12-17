@@ -116,29 +116,35 @@ impl TriggerService {
         setup
             .query_pairs_mut()
             .append_pair("app", &format!("ghapp_{hook}"));
-        let route = self.sign_route(hook).await?;
         let now = Timestamp::now();
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        sqlx::query("DELETE FROM github_manifest_sessions WHERE expires_at<?")
-            .bind(stamp(now))
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query(
-            "INSERT INTO github_manifest_sessions(state, hook_id, edge_id, edge_origin,
-             routing_token, token_expires_at, redirect_url, expires_at) VALUES(?, ?, ?, ?, ?, ?, ?,
-             ?)",
+        let expired = sqlx::query_as::<_, (String, Option<String>)>(
+            "DELETE FROM github_manifest_sessions WHERE expires_at<?
+             RETURNING hook_id, completed_app_record_id",
         )
-        .bind(&state)
-        .bind(hook.to_string())
-        .bind(route.edge_id.to_string())
-        .bind(route.edge_origin)
-        .bind(route.token)
-        .bind(stamp(parse(&route.expires_at)?))
-        .bind(&r.redirect_url)
-        .bind(stamp(now + Duration::from_secs(3600)))
-        .execute(&mut *tx)
+        .bind(stamp(now))
+        .fetch_all(&self.db)
         .await?;
-        tx.commit().await?;
+        for (id, completed) in expired {
+            if completed.is_none() {
+                self.remove_route(&id).await;
+            }
+        }
+        let route = self
+            .with_new_route(hook, async |route| {
+                sqlx::query(
+                    "INSERT INTO github_manifest_sessions(state, hook_id, hook_url, redirect_url, expires_at)
+                         VALUES(?, ?, ?, ?, ?)",
+                )
+                .bind(&state)
+                .bind(hook.to_string())
+                .bind(&route)
+                .bind(&r.redirect_url)
+                .bind(stamp(now + Duration::from_secs(3600)))
+                .execute(&self.db)
+                .await?;
+                Ok(route)
+            })
+            .await?;
         let description = if host.is_empty() {
             "Delivers GitHub webhook events to Pontia triggers.".to_owned()
         } else {
@@ -151,7 +157,7 @@ impl TriggerService {
                 "name": name,
                 "description": description,
                 "url": "https://pontia.dev",
-                "hook_attributes": {"url":route.hook_url,"active":true},
+                "hook_attributes": {"url":route,"active":true},
                 "redirect_url": r.redirect_url,
                 "setup_url": setup.as_str(),
                 "setup_on_update": true,
@@ -223,10 +229,8 @@ impl TriggerService {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let inserted = sqlx::query(
             "INSERT INTO github_apps(app_record_id, github_app_id, slug, name, owner_login,
-             owner_type, html_url, secret_name, hook_id, edge_id, edge_origin, routing_token,
-             token_issued_at, token_expires_at)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?1, hook_id, edge_id, edge_origin, routing_token,
-             created_at, token_expires_at
+             owner_type, html_url, secret_name, hook_id, hook_url)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?1, hook_id, hook_url
              FROM github_manifest_sessions
              WHERE state=?8
              AND expires_at>?9

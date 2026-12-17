@@ -113,7 +113,7 @@
     github
       ? ready && gh.events.length > 0 && Number.isInteger(ghCooldown) && ghCooldown >= 0
       : webhook
-        ? !adding && (config.auth.mode === 'none' || !!config.auth.secret_name.trim())
+        ? !adding && !!config.auth.secret_name.trim()
         : selected(c).length > 0 && selected(c).every((m) => c[m]! >= 1 && c[m]! <= 100),
   )
   let target = $state('')

@@ -205,3 +205,18 @@ export const deviceRateLimits = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.key] })],
 );
+
+export const webhookRoutes = sqliteTable(
+  "webhook_routes",
+  {
+    tokenHash: text("token_hash").notNull(),
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    hookId: text("hook_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tokenHash] }),
+    uniqueIndex("idx_webhook_routes_device_hook").on(table.deviceId, table.hookId),
+  ],
+);

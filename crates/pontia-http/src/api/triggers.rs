@@ -154,7 +154,6 @@ fn routes<D: TargetDispatcher + Clone>(dispatcher: D) -> Router {
         .route("/triggers", get(list).post(create))
         .route("/triggers/system-load/snapshot", get(snapshot))
         .route("/triggers/{id}", get(show).patch(update).delete(delete))
-        .route("/triggers/{id}/webhook/renew", post(renew))
         .route("/triggers/{id}/webhook/rotate", post(rotate))
         .route("/triggers/{id}/transfer", post(transfer))
         .route("/triggers/{id}/enable", post(enable))
@@ -402,11 +401,6 @@ async fn list(Extension(api): Extension<Api>, owner: Owner, Query(q): Query<Filt
     Ok(ok(Value::Array(rows)))
 }
 
-async fn renew(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
-    api.service.renew_webhook(&id).await?;
-    show(Extension(api), Path(id)).await
-}
-
 async fn rotate(Extension(api): Extension<Api>, Path(id): Path<String>) -> Reply {
     api.service.rotate_webhook(&id).await?;
     show(Extension(api), Path(id)).await
@@ -543,20 +537,17 @@ impl Api {
         let (kind, id, topic) = destination(r.target_application_id.as_deref(), &r.target_id);
         let webhook = if r.source_kind == "webhook" {
             let route = self.service.webhook_route(&r.trigger_id).await?;
-            let base = format!("{}/hooks", route.edge_origin.trim_end_matches('/'));
             let mut info = json!({
-                "hook_id":route.hook_id, "edge_id":route.edge_id, "edge_origin":route.edge_origin,
-                "token_expires_at":route.token_expires_at, "token_status":self.service.token_status(&route)?,
+                "hook_id":route.hook_id,
                 "last_received_at":route.last_received_at, "last_ping_at":route.last_ping_at,
                 "last_auth_error":route.last_auth_error, "last_auth_error_at":route.last_auth_error_at,
                 "auth_failure_count":route.auth_failure_count,
             });
             if summary {
+                let base = route.hook_url.rsplit_once('/').map_or("", |(base, _)| base);
                 info["masked_url"] = json!(format!("{base}/***"));
             } else {
-                info["hook_url"] = json!(format!("{base}/{}", route.routing_token));
-                info["bearer_url"] = json!(base);
-                info["routing_token"] = json!(route.routing_token);
+                info["hook_url"] = json!(route.hook_url);
             }
             info
         } else {

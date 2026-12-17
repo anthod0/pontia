@@ -863,11 +863,7 @@ CREATE TABLE github_apps (
         AND instr(secret_name, '\') = 0
     ),
     hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
-    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
-    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
-    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
-    token_issued_at TEXT NOT NULL,
-    token_expires_at TEXT NOT NULL,
+    hook_url TEXT NOT NULL CHECK (length(hook_url) > 0),
     rotated_at TEXT,
     installations TEXT NOT NULL DEFAULT '{}' CHECK (
         json_valid(installations) AND json_type(installations) = 'object'
@@ -881,7 +877,6 @@ CREATE TABLE github_apps (
     last_auth_error_at TEXT,
     ignored_count INTEGER NOT NULL DEFAULT 0 CHECK (ignored_count >= 0),
     auth_failure_count INTEGER NOT NULL DEFAULT 0 CHECK (auth_failure_count >= 0),
-    reminded_days INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -889,10 +884,7 @@ CREATE TABLE github_apps (
 CREATE TABLE github_manifest_sessions (
     state TEXT PRIMARY KEY NOT NULL,
     hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
-    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
-    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
-    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
-    token_expires_at TEXT NOT NULL,
+    hook_url TEXT NOT NULL CHECK (length(hook_url) > 0),
     redirect_url TEXT NOT NULL,
     completed_app_record_id TEXT REFERENCES github_apps(app_record_id) ON DELETE SET NULL,
     expires_at TEXT NOT NULL,
@@ -902,11 +894,7 @@ CREATE TABLE github_manifest_sessions (
 CREATE TABLE webhook_hooks (
     trigger_id TEXT PRIMARY KEY NOT NULL REFERENCES triggers(trigger_id) ON DELETE CASCADE,
     hook_id TEXT NOT NULL UNIQUE CHECK (length(hook_id) = 36),
-    edge_id TEXT NOT NULL CHECK (length(edge_id) = 36),
-    edge_origin TEXT NOT NULL CHECK (edge_origin LIKE 'https://%'),
-    routing_token TEXT NOT NULL CHECK (length(routing_token) > 0),
-    token_issued_at TEXT NOT NULL,
-    token_expires_at TEXT NOT NULL,
+    hook_url TEXT NOT NULL CHECK (length(hook_url) > 0),
     rotated_at TEXT,
     last_received_at TEXT,
     last_ping_at TEXT,

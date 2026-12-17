@@ -422,12 +422,7 @@ async fn webhook_credentials_and_routes_are_scoped() {
         assert!(row["phase"].is_null() && row["poll_interval_sec"].is_null());
         let hook = &row["webhook"];
         let path = format!("{LOCAL}/{}", row["trigger_id"].as_str().unwrap());
-        for (method, suffix) in [
-            ("GET", ""),
-            ("POST", "/webhook/rotate"),
-            ("POST", "/webhook/renew"),
-            ("PATCH", ""),
-        ] {
+        for (method, suffix) in [("GET", ""), ("POST", "/webhook/rotate"), ("PATCH", "")] {
             call(
                 &app,
                 other,
@@ -450,12 +445,12 @@ async fn webhook_credentials_and_routes_are_scoped() {
         assert_eq!(rows["data"].as_array().unwrap().len(), 1);
         assert_eq!(
             rows["data"][0]["webhook"]["masked_url"],
-            "https://edge.test/hooks/***"
+            "https://cloud.test/api/hooks/***"
         );
         assert!(
             !rows
                 .to_string()
-                .contains(hook["routing_token"].as_str().unwrap())
+                .contains(hook["hook_url"].as_str().unwrap())
         );
         data["source_config"]["dedup"] = json!({"mode":"header"});
         call(
@@ -487,17 +482,6 @@ async fn webhook_credentials_and_routes_are_scoped() {
             call(&app, caller, "GET", &path, Value::Null, ok).await["data"]["webhook"],
             *hook
         );
-        let renewed = call(
-            &app,
-            caller,
-            "POST",
-            &format!("{path}/webhook/renew"),
-            Value::Null,
-            ok,
-        )
-        .await;
-        assert_eq!(renewed["data"]["webhook"]["hook_id"], hook["hook_id"]);
-        assert_ne!(renewed["data"]["webhook"]["hook_url"], hook["hook_url"]);
         let rotated = call(
             &app,
             caller,
@@ -552,7 +536,6 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         ("POST", complete.clone()),
         ("POST", format!("{path}/refresh")),
         ("POST", format!("{path}/secret")),
-        ("POST", format!("{path}/renew")),
         ("POST", format!("{path}/rotate")),
         ("DELETE", format!("{path}?force=true")),
     ] {
@@ -604,8 +587,8 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
     )
     .await;
     // Replay an already converted session. The provider tests exercise the initial exchange against a loopback GitHub stub.
-    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,edge_id,edge_origin,routing_token,token_issued_at,token_expires_at)
-        SELECT 'demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',hook_id,edge_id,edge_origin,routing_token,created_at,token_expires_at FROM github_manifest_sessions WHERE state=?")
+    sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,hook_url)
+        SELECT 'demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',hook_id,hook_url FROM github_manifest_sessions WHERE state=?")
         .bind(state.as_str().unwrap()).execute(&app.db).await.unwrap();
     sqlx::query("UPDATE github_manifest_sessions SET completed_app_record_id='demo'")
         .execute(&app.db)
@@ -638,7 +621,7 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
     .await;
     assert_eq!(
         local["data"],
-        json!([{"app_record_id":"demo","name":"Demo","slug":"demo","installed_repos":[],"token_status":"active"}])
+        json!([{"app_record_id":"demo","name":"Demo","slug":"demo","installed_repos":[]}])
     );
     FileSecrets::github_apps(app.state.pontia_home())
         .import("demo.pem", b"test-key")
@@ -706,8 +689,8 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
     .await;
     let service = pontia_trigger::TriggerService::new(app.state.control().clone()).with_webhooks(
         Arc::new(FileSecrets::new(app.state.pontia_home())),
-        Arc::new(crate::common::http::TestSigner),
-        tokio::sync::watch::channel(None).1,
+        Arc::new(crate::common::http::TestRoutes),
+        tokio::sync::watch::channel(false).1,
     );
     let hook = service
         .github_app("demo")
@@ -717,22 +700,6 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         .hook_id
         .parse()
         .unwrap();
-    let renewed = call(
-        &app,
-        "admin",
-        "POST",
-        &format!("{path}/renew"),
-        Value::Null,
-        ok,
-    )
-    .await;
-    assert_eq!(renewed["data"]["webhook"]["trigger_count"], 2);
-    assert!(
-        renewed["data"]["webhook"]["hook_url"]
-            .as_str()
-            .unwrap()
-            .starts_with("https://edge.test/hooks/")
-    );
     let request = Request::post("/")
         .header("x-github-event", "push")
         .header("x-github-delivery", "delivery")
@@ -755,9 +722,12 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         ok,
     )
     .await;
-    assert_ne!(
-        renewed["data"]["webhook"]["hook_url"],
+    assert_eq!(rotated["data"]["webhook"]["trigger_count"], 2);
+    assert!(
         rotated["data"]["webhook"]["hook_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://cloud.test/api/hooks/")
     );
     assert_eq!(
         service
