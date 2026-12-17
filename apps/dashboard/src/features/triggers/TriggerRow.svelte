@@ -67,7 +67,13 @@
   const x = $derived(row.source_kind === 'x_stream' ? row.source_config : null)
   const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
-  const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
+  const hook = $derived(
+    row.source_kind === 'webhook'
+      ? { name: 'Webhook', auth: authLabel(row.source_config.auth.mode), secret: row.source_config.auth.secret_name }
+      : row.source_kind === 'paddle'
+        ? { name: 'Paddle', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
+        : null,
+  )
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const active = $derived(c ? selected(c) : [])
   const invalid = $derived(broken(row))
@@ -125,9 +131,9 @@
         ]
       : hook && row.webhook
         ? [
-            [$t('trigger.source'), 'Webhook'],
-            [$t('hook.auth'), authLabel(hook.auth.mode)],
-            [$t('hook.secret'), hook.auth.secret_name],
+            [$t('trigger.source'), hook.name],
+            [$t('hook.auth'), hook.auth],
+            [$t('hook.secret'), hook.secret],
             [$t('trigger.cooldown'), cooldown],
             [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
             [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
@@ -301,7 +307,7 @@
   {:else if gh}
     {$t('github.name')} · {githubSummary(gh)}
   {:else if hook}
-    Webhook · {authLabel(hook.auth.mode)}
+    {hook.name} · {hook.auth}
   {:else if c}
     {rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}
   {/if}

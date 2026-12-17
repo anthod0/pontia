@@ -1,4 +1,5 @@
 pub mod github;
+pub(crate) mod paddle;
 mod rules;
 mod system_load;
 mod verification;

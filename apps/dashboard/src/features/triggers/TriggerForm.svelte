@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PaddleForm from './PaddleForm.svelte'
   import LoadForm from './LoadForm.svelte'
   import WebhookForm from './WebhookForm.svelte'
   import GithubForm from './GithubForm.svelte'
@@ -20,6 +21,7 @@
   const forms = {
     system_load: LoadForm,
     webhook: WebhookForm,
+    paddle: PaddleForm,
     github: GithubForm,
     x_stream: XStreamForm,
   } satisfies Record<Kind, unknown>

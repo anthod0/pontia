@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:github available\ntrigger:x_stream available\ntrigger:load available\n");
+    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:x_stream available\ntrigger:load available\n");
     let cli = async |topic: bool, args: &[&str]| -> Value {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -230,6 +230,62 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
     );
+    let paddle = cli(
+        true,
+        &[
+            "create", "--name", "Billing", "--source", "paddle", "--secret", "deploy",
+        ],
+    )
+    .await;
+    let pid = paddle.as_str().unwrap();
+    assert!(cli(true, &["show", pid]).await["webhook"]["hook_url"].is_string());
+    pontia_trigger::FileSecrets::new(root.path())
+        .import("billing", b"test")
+        .unwrap();
+    cli(true, &["update", pid, "--secret", "billing"]).await;
+    assert_eq!(
+        cli(true, &["list", "--source", "paddle"]).await[0]["source_config"],
+        json!({"secret_name":"billing"})
+    );
+    let preview = cli(true, &["test", pid]).await;
+    let text = preview["preview"]["evaluation"]["text"].as_str().unwrap();
+    for field in [
+        "transaction.completed",
+        "evt_example",
+        "occurred_at",
+        "txn_example",
+        "completed",
+        "2500",
+        "USD",
+        "ctm_example",
+    ] {
+        assert!(text.contains(field));
+    }
+    let paddle_sample = root.path().join("paddle.json");
+    std::fs::write(
+        &paddle_sample,
+        r#"{"event_type":"customer.created","data":{"id":"ctm_123"}}"#,
+    )
+    .unwrap();
+    let sent = cli(
+        true,
+        &[
+            "test",
+            pid,
+            "--payload-file",
+            paddle_sample.to_str().unwrap(),
+            "--send",
+        ],
+    )
+    .await;
+    assert_eq!(sent["event"]["delivery_status"], "delivered");
+    assert!(
+        sent["event"]["payload"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("ctm_123")
+    );
+    cli(true, &["delete", pid]).await;
     let stream = cli(
         true,
         &[

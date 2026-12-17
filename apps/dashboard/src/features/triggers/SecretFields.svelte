@@ -15,7 +15,7 @@
   import Select from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { useDeviceRuntime } from '../../device/context'
   import { triggerError } from './model'
-  let { secret = $bindable(), bearer = false, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; busy?: boolean; adding: boolean } = $props()
+  let { secret = $bindable(), bearer = false, paddle = false, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; paddle?: boolean; busy?: boolean; adding: boolean } = $props()
   const device = useDeviceRuntime()
   const names = createQuery(
     () => ({
@@ -116,12 +116,12 @@
       <Input
         type="password"
         autocomplete="new-password"
-        aria-label={$t(bearer ? 'trigger.xToken' : 'hook.value')}
-        placeholder={$t(bearer ? 'trigger.xToken' : 'hook.value')}
+        aria-label={$t(bearer ? 'trigger.xToken' : paddle ? 'trigger.paddleSecret' : 'hook.value')}
+        placeholder={$t(bearer ? 'trigger.xToken' : paddle ? 'trigger.paddleSecret' : 'hook.value')}
         bind:value
         disabled={busy}
       />
-      {#if !bearer}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
+      {#if !bearer && !paddle}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
       {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button
@@ -135,7 +135,7 @@
         >
           {$t('common.cancel')}
         </Button>
-        <Button disabled={busy || !name.trim() || (bearer && !value.trim())} onclick={add}>{$t('common.add')}</Button>
+        <Button disabled={busy || !name.trim() || ((bearer || paddle) && !value.trim())} onclick={add}>{$t('common.add')}</Button>
       </div>
     </div>
   {/if}

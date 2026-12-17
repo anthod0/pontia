@@ -98,6 +98,7 @@ async fn sessions_only_manage_owned_triggers() {
             catalog["data"],
             json!([
                 ["webhook", "available"],
+                ["paddle", "available"],
                 ["github", "available"],
                 ["x_stream", "available"],
                 ["load", format!("triggers={count}")]
@@ -425,6 +426,22 @@ async fn webhook_credentials_and_routes_are_scoped() {
         )
         .await;
     }
+    let mut paddle = rule("bot", "owner");
+    paddle["source_kind"] = json!("paddle");
+    paddle["source_config"] = json!({"secret_name":"gh","events":["transaction.completed"]});
+    call(
+        &app,
+        "admin",
+        "POST",
+        DASH,
+        paddle.clone(),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    paddle["source_config"] = json!({"secret_name":"gh"});
+    let created = call(&app, "admin", "POST", DASH, paddle, ok).await;
+    assert!(created["data"]["webhook"]["hook_url"].is_string());
+    assert!(!created.to_string().contains("private-value"));
     for (kind, target, caller, other) in [
         ("bot", "owner", "main", "solo"),
         ("session", "solo", "solo", "main"),

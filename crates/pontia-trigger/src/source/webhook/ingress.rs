@@ -15,6 +15,11 @@ pub(crate) fn ack(status: PushStatus) -> Response {
     (code, axum::Json(json!({"status":status}))).into_response()
 }
 
+enum HookConfig {
+    Generic(Config),
+    Paddle(paddle::Config),
+}
+
 impl TriggerService {
     pub async fn handle_webhook(&self, hook: Uuid, request: Request<Body>) -> Response {
         match self.ingest(&hook.to_string(), request).await {
@@ -74,13 +79,19 @@ impl TriggerService {
         else {
             return Ok(StatusCode::NOT_FOUND.into_response());
         };
-        let cfg: Config = serde_json::from_value(row.source_config.0.clone())?;
+        let config = match row.source_kind.as_str() {
+            "webhook" => HookConfig::Generic(serde_json::from_value(row.source_config.0.clone())?),
+            "paddle" => HookConfig::Paddle(serde_json::from_value(row.source_config.0.clone())?),
+            _ => return Ok(StatusCode::NOT_FOUND.into_response()),
+        };
         let now = Timestamp::now();
         let at = stamp(now);
-        if let Err(reason) = cfg
-            .auth
-            .verify(self.secrets.as_deref(), h, &body, now.as_second())
-        {
+        let store = self.secrets.as_deref();
+        let verified = match &config {
+            HookConfig::Generic(cfg) => cfg.auth.verify(store, h, &body, now.as_second()),
+            HookConfig::Paddle(cfg) => cfg.verify(store, h, &body, now.as_second()),
+        };
+        if let Err(reason) = verified {
             sqlx::query(
                 "UPDATE webhook_hooks SET auth_failure_count=auth_failure_count+1,
                  last_auth_error=?,last_auth_error_at=? WHERE hook_id=?
@@ -97,12 +108,7 @@ impl TriggerService {
             )
                 .into_response());
         }
-        let Ok(metadata) = cfg.metadata(h) else {
-            return Ok(StatusCode::BAD_REQUEST.into_response());
-        };
-        let event = metadata.event;
         let json = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        let key = cfg.key(&metadata, &body, now.as_second());
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if sqlx::query(
             "UPDATE webhook_hooks SET last_received_at=? WHERE hook_id=? AND EXISTS(
@@ -119,15 +125,36 @@ impl TriggerService {
         {
             return Ok(StatusCode::NOT_FOUND.into_response());
         }
-        let status = record_push(
-            &mut tx,
-            &row,
-            now,
-            key,
-            format!("Webhook {}", event.chars().take(120).collect::<String>()),
-            || cfg.render(&metadata, &body, &json),
-        )
-        .await?;
+        let status = match config {
+            HookConfig::Generic(cfg) => {
+                let Ok(metadata) = cfg.metadata(h) else {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                };
+                record_push(
+                    &mut tx,
+                    &row,
+                    now,
+                    cfg.key(&metadata, &body, now.as_second()),
+                    format!("Webhook {:.120}", metadata.event),
+                    || cfg.render(&metadata, &body, &json),
+                )
+                .await?
+            }
+            HookConfig::Paddle(_) => {
+                let Ok(event) = paddle::Event::parse(json) else {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                };
+                record_push(
+                    &mut tx,
+                    &row,
+                    now,
+                    Some(event.key(&body)),
+                    format!("Paddle {:.120}", event.event_type),
+                    || event.render(),
+                )
+                .await?
+            }
+        };
         tx.commit().await?;
         if status == PushStatus::Accepted {
             self.runtime.push.notify_one();

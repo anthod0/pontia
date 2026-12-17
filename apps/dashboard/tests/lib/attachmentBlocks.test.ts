@@ -137,11 +137,12 @@ test("keeps mixed app order and skips unknown trigger sources", async () => {
   const { splitBotReply } = await import("../../src/lib/attachmentBlocks");
   expect(
     splitBotReply(
-      "```connect-app\nmcp:github\ntrigger:load | CPU\ntrigger:unknown\nmcp:linear\n```",
+      "```connect-app\nmcp:github\ntrigger:load | CPU\ntrigger:paddle\ntrigger:unknown\nmcp:linear\n```",
     ),
   ).toMatchObject([
     { kind: "apps", entries: [{ id: "github" }] },
     { kind: "trigger", source: { kind: "system_load" }, note: "CPU" },
+    { kind: "trigger", source: { kind: "paddle" } },
     { kind: "apps", entries: [{ id: "linear" }] },
   ]);
 });

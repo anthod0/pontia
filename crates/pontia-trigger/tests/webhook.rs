@@ -136,10 +136,13 @@ impl Setup {
         }
     }
     async fn create(&self, cfg: Value, cooldown: Option<u32>) -> (String, Uuid) {
+        self.create_hook("webhook", cfg, cooldown).await
+    }
+    async fn create_hook(&self, kind: &str, cfg: Value, cooldown: Option<u32>) -> (String, Uuid) {
         let id = self
             .service
             .create_source(
-                "webhook",
+                kind,
                 CreateTrigger {
                     name: "hook".into(),
                     source_config: cfg,
@@ -573,4 +576,60 @@ async fn failed_rotation_keeps_only_the_original_cloud_route() {
         std::collections::HashSet::from([hook])
     );
     assert_eq!(f.signed_post(hook, &[], "{}").await.0, 202);
+}
+
+#[tokio::test]
+async fn paddle_authenticates_raw_body_and_deduplicates_all_event_types() {
+    let setup = Setup::new().await;
+    let (_, hook) = setup
+        .create_hook("paddle", json!({"secret_name":"key"}), None)
+        .await;
+    let signed = async |body: &str, offset: i64| {
+        let ts = Timestamp::now().as_second() + offset;
+        let sig = signature(format!("{ts}:{body}").as_bytes());
+        let header = format!("ts={ts};h1=00;h1={}", sig.strip_prefix("sha256=").unwrap());
+        setup
+            .post(hook, &[("Paddle-Signature", &header)], body)
+            .await
+    };
+    let body =
+        r#"{ "event_type":"subscription.updated","event_id":"evt_1","data":{"id":"sub_1"} }"#;
+    assert_eq!(setup.post(hook, &[], body).await.0, 401);
+    for offset in [-60, 60] {
+        assert_eq!(signed(body, offset).await.0, 401);
+    }
+    let ts = Timestamp::now().as_second();
+    let sig = signature(format!("{ts}:{body}").as_bytes());
+    let header = format!("ts={ts};h1={}", sig.strip_prefix("sha256=").unwrap());
+    assert_eq!(
+        setup
+            .post(
+                hook,
+                &[("Paddle-Signature", &header)],
+                body.trim_end_matches('}')
+            )
+            .await
+            .0,
+        401
+    );
+    for malformed in [
+        "{",
+        "{}",
+        r#"{"event_type":"x","data":null}"#,
+        r#"{"event_type":"","data":{}}"#,
+    ] {
+        assert_eq!(signed(malformed, 0).await.0, 400);
+    }
+    assert_eq!(signed(body, 0).await, (202, "accepted".into()));
+    assert_eq!(
+        signed(&body.replace("sub_1", "sub_2"), 0).await.1,
+        "duplicate"
+    );
+    for body in [
+        r#"{"event_type":"future.event","notification_id":"ntf_1","data":{}}"#,
+        r#"{"event_type":"future.event","data":{}}"#,
+    ] {
+        assert_eq!(signed(body, 0).await.1, "accepted");
+        assert_eq!(signed(body, 0).await.1, "duplicate");
+    }
 }

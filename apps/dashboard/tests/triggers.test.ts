@@ -274,7 +274,7 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   expect(screen.queryByText("Common scenarios")).toBeNull();
   expect(
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
-  ).toEqual(["Add Generic Webhook", "Add GitHub", "Add X", "Add Device load"]);
+  ).toEqual(["Add Generic Webhook", "Add Paddle", "Add GitHub", "Add X", "Add Device load"]);
   await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
   expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add Generic Webhook" })).toBeTruthy();
@@ -357,6 +357,31 @@ test("applies GitHub signature fields to a generic webhook", async () => {
   await fireEvent.click(screen.getByText("Use GitHub repository signature format"));
   expect(screen.getByLabelText("Signature header")).toHaveValue("x-hub-signature-256");
   expect(screen.getByLabelText("Prefix")).toHaveValue("sha256=");
+});
+test("Paddle imports the destination secret without event filters", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "createTriggerSecret").mockResolvedValue({ name: "billing" });
+  const create = vi
+    .spyOn(testDevice.api, "createTrigger")
+    .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
+  render(TriggerForm, { props: { kind: "paddle" } });
+  await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
+  await fireEvent.input(screen.getByRole("textbox", { name: "Trigger secret name" }), {
+    target: { value: "billing" },
+  });
+  const add = screen.getByRole("button", { name: "Add" });
+  expect(add).toBeDisabled();
+  await fireEvent.input(screen.getByLabelText("Paddle signing secret"), {
+    target: { value: "example" },
+  });
+  await fireEvent.click(add);
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ source_kind: "paddle", source_config: { secret_name: "billing" } }),
+  );
 });
 test("creates a webhook with a separate secret", async () => {
   mockTargets();

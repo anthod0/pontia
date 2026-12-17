@@ -13,6 +13,16 @@ const catalog = {
     hint: "hook.hint",
     keywords: "http hmac callback custom standard 回调 推送 自定义",
   },
+  paddle: {
+    name: "paddle",
+    kind: "paddle",
+    category: "paymentsGroup",
+    method: "trigger.paddleMethod",
+    localKeywords: null,
+    title: "trigger.paddleName",
+    hint: "trigger.paddleHint",
+    keywords: "payments subscriptions billing webhook transactions 支付 訂閱 订阅 決済",
+  },
   github: {
     name: "github",
     kind: "github",

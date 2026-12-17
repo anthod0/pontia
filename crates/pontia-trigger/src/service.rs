@@ -52,6 +52,7 @@ impl TriggerService {
             edge_online: None,
             sources: Arc::new(SourceRegistry::new(vec![
                 Arc::new(source::x_stream::Provider),
+                Arc::new(source::paddle::Paddle),
                 Arc::new(source::webhook::Webhook),
                 Arc::new(source::github::GithubProvider),
                 Arc::new(SystemLoadProvider(sampler)),
@@ -141,7 +142,7 @@ impl TriggerService {
             self.runtime.wake.notify_one();
             Ok(id)
         };
-        if kind == "webhook" {
+        if matches!(kind, "webhook" | "paddle") {
             require_target(&mut *self.db.acquire().await?, &r.target).await?;
             let hook = Uuid::now_v7();
             self.with_new_route(hook, async |url| insert(Some((hook, url))).await)

@@ -1,11 +1,12 @@
 <script lang="ts">
   import CatalogIcon from '$lib/components/catalog/CatalogIcon.svelte'
+  import Card from 'phosphor-svelte/lib/CreditCardIcon'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import XLogo from 'phosphor-svelte/lib/XLogoIcon'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import type { Kind } from './catalog'
   let { kind }: { kind: Kind } = $props()
-  const icons = { webhook: Hook, system_load: Gauge, x_stream: XLogo } satisfies Record<
+  const icons = { webhook: Hook, paddle: Card, system_load: Gauge, x_stream: XLogo } satisfies Record<
     Exclude<Kind, 'github'>,
     typeof Hook
   >
