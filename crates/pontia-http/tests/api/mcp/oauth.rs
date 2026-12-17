@@ -197,7 +197,7 @@ impl Provider {
         .await;
         let input = json!({"state":q["state"],"code":"private-token-code"});
         let result = call(app, "POST", &cb, input.clone(), 200).await;
-        assert_eq!(result["data"]["mcp_server"]["oauth"]["status"], "expiring");
+        assert_eq!(result["data"]["mcp_server"]["oauth"]["status"], "connected");
         call(app, "POST", &cb, input, 400).await;
     }
 }
@@ -208,6 +208,40 @@ async fn expire(app: &TestApp, seconds: i64) {
         .execute(&app.db)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn expired_access_token_keeps_refreshable_preset_connected() {
+    let app = TestApp::new().await;
+    let p = Provider::serve().await;
+    let input = json!({
+        "name":"tools","preset_id":"aliyun","transport":"http",
+        "auth_mode":"oauth","url":format!("{}/mcp",p.origin)
+    });
+    let url = create(&app, input).await;
+    p.login(&app, &url, false).await;
+    expire(&app, -1).await;
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "connected");
+    let (status, catalog) = get_json(app.state.clone(), "/local/mcp/catalog").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        catalog["data"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["aliyun", "connected"]))
+    );
+    assert_eq!(p.refreshes.load(SeqCst), 0);
+
+    sqlx::query("UPDATE mcp_server_oauth SET refresh_token_secret_id=NULL")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "expired");
+    expire(&app, 60).await;
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "expiring");
 }
 
 #[tokio::test]
@@ -234,6 +268,20 @@ async fn discovery_rotation_and_failure_recovery() {
     let result = resolve().await.unwrap();
     assert!(result.servers.is_empty() && !result.warnings.is_empty());
     assert!(!result.warnings.join("").contains("private-token"));
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    let view = &detail["data"]["mcp_server"]["oauth"];
+    assert_eq!(view["status"], "expired");
+    assert_eq!(view["last_error"], "OAuth refresh failed");
+    assert_eq!(view["has_refresh_token"], true);
+
+    p.failure.store(0, SeqCst);
+    assert_eq!(resolve().await.unwrap().servers.len(), 1);
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    let view = &detail["data"]["mcp_server"]["oauth"];
+    assert_eq!(view["status"], "connected");
+    assert!(view["last_error"].is_null());
+
+    expire(&app, -1).await;
     p.failure.store(2, SeqCst);
     assert!(resolve().await.unwrap().servers.is_empty());
     let detail = call(&app, "GET", &url, Value::Null, 200).await;

@@ -85,6 +85,8 @@ impl McpServer {
                     } else {
                         "unauthenticated"
                     }
+                } else if r.refresh_token_secret_id.is_some() && r.last_refresh_error.is_none() {
+                    "connected"
                 } else if r.access_token_expires_at.is_some_and(|e| e <= now) {
                     "expired"
                 } else if r.access_token_expires_at.is_some_and(|e| e <= now + 120) {
