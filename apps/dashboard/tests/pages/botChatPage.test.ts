@@ -1224,6 +1224,7 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
     "Workflows",
   ]);
   expect(screen.queryByText("Wrong bot")).toBeNull();
+  expect(screen.queryByText(/^Deliver to /)).toBeNull();
   expect(filters.getByRole("tab", { name: "Schedules", selected: true })).toBeVisible();
   expect(await screen.findByText("Topic report")).toBeVisible();
   await fireEvent.click(control);

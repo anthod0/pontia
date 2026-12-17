@@ -220,7 +220,6 @@
             </Button>
           {/if}
         </div>
-        <p class="truncate px-2 text-xs text-muted-foreground" title={scope}>{scope}</p>
         {#if !online}<p class="flex items-center gap-1 px-2 text-xs text-muted-foreground">
             <WifiSlash class="shrink-0" />{$t('automation.offline')}
           </p>{/if}
