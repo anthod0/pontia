@@ -6,44 +6,23 @@
   import { Badge } from '$lib/components/ui/badge'
   import Shield from 'phosphor-svelte/lib/ShieldCheckIcon'
   import SourceIcon from './SourceIcon.svelte'
-  import { recipes, sources, sourceFor } from './catalog'
+  import { sources, sourceFor } from './catalog'
   import type { Trigger } from '../../api/triggers'
   let { rows, connected, creating }: { rows: Trigger[]; connected: boolean; creating: boolean } = $props()
-  const starters = $derived(creating || !rows.length)
   const cards = $derived(sources.map((s) => sourceFor(s.kind, $t)))
   const categories = [...new Set(sources.map((s) => s.category).filter((c) => c !== null))]
   const filters = $derived([
     { value: 'all', label: $t('schedule.all') },
     ...categories.map((value) => ({ value, label: $t(`trigger.${value}`) })),
   ])
-  const open = (app: string, recipe?: number) =>
-    navigate('/triggers/new', { app, recipe: recipe?.toString() })
+  const open = (app: string) => navigate('/triggers/new', { app })
 </script>
 
-{#if starters}
-  <h2 class="mb-3 font-medium">{$t('trigger.starters')}</h2>
-  <div class="mb-7 grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
-    {#each recipes($t) as recipe, i}
-      <button
-        class="flex min-w-0 items-center gap-3 rounded-item bg-muted/60 p-3 text-left hover:bg-muted"
-        onclick={() => open(sourceFor(recipe.kind, $t).name, i)}
-      >
-        <SourceIcon kind={recipe.kind} /><span class="min-w-0">
-          <span class="block font-medium">{recipe.title}</span><span
-            class="block truncate text-xs text-muted-foreground"
-          >
-            {recipe.condition}
-          </span>
-        </span>
-      </button>
-    {/each}
-  </div>
-{/if}
 <CatalogGrid
   {cards}
   {filters}
   focus={creating}
-  title={$t(starters ? 'trigger.chooseSource' : 'trigger.add')}
+  title={$t(creating || !rows.length ? 'trigger.chooseSource' : 'trigger.add')}
   copy={{
     search: $t('trigger.searchSources'),
     pagination: $t('trigger.pagination'),

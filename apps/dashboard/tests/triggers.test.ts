@@ -11,8 +11,6 @@ import {
   matches,
   stateOf,
 } from "../src/features/triggers/model";
-import { recipes } from "../src/features/triggers/catalog";
-import { translate } from "../src/lib/i18n";
 import TriggerForm from "../src/features/triggers/TriggerForm.svelte";
 import type { Bot, BotTopicSummary } from "../src/api/types";
 import Target from "../src/features/triggers/Target.svelte";
@@ -57,18 +55,10 @@ const row: Trigger = {
   consecutive_errors: 0,
   last_event: null,
 };
-test("uses inclusive thresholds, combines readings and presets disk monitoring", () => {
+test("uses inclusive thresholds and combines readings", () => {
   const config = { ...row.source_config, memory_percent: 85 };
   expect(matches(config, sample)).toBe(true);
   expect(matches({ ...config, match_mode: "all" }, sample)).toBe(false);
-  const disk = initialInput(undefined, "disk");
-  expect(disk.source_config).toMatchObject({
-    cpu_percent: null,
-    disk_percent: 90,
-    disk_path: "/",
-    sustain_sec: 600,
-  });
-  expect(disk.cooldown_sec).toBe(21600);
 });
 test("prioritizes invalidation, errors and breaches over cooldown", () => {
   const cooling = { ...row, cooldown_until: new Date(1000).toISOString() };
@@ -281,6 +271,7 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   render(TriggersPage, { props: { creating: true } });
   const input = screen.getByRole("searchbox", { name: "Search sources" });
   expect(input).toHaveFocus();
+  expect(screen.queryByText("Common scenarios")).toBeNull();
   expect(
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
   ).toEqual(["Add Generic Webhook", "Add GitHub", "Add X", "Add Device load"]);
@@ -293,17 +284,62 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   expect(screen.getByRole("status")).toHaveTextContent("missing");
   expect(screen.getByRole("button", { name: "Use Webhook instead" })).toBeTruthy();
 });
-test("empty list offers recipes and the catalog", async () => {
+test("empty list offers the source catalog without templates", async () => {
   githubMocks();
   render(TriggersPage);
-  expect(await screen.findByText("Common scenarios")).toBeTruthy();
-  expect(screen.getByText("CI failure")).toBeTruthy();
-  expect(screen.getByText("High CPU usage")).toBeTruthy();
-  expect(screen.getByText("Choose a source")).toBeTruthy();
+  expect(await screen.findByText("Choose a source")).toBeTruthy();
+  expect(screen.queryByText("CI failure")).toBeNull();
+  expect(screen.queryByText("High CPU usage")).toBeNull();
 });
-test("preselects CI failures and a connected app for a GitHub recipe", async () => {
+test("switches load presets without overwriting a custom name", async () => {
   githubMocks();
-  render(TriggerForm, { props: { kind: "github", recipe: recipes(translate)[0] } });
+  render(TriggerForm, { props: { kind: "system_load" } });
+  await fireEvent.click(screen.getByText("Low disk space"));
+  expect(screen.getByDisplayValue("Low disk space")).toBeTruthy();
+  expect(screen.getByRole("spinbutton", { name: "Disk %" })).toHaveValue(90);
+  expect(screen.getByRole("combobox", { name: "Sustain for" })).toHaveTextContent("10 min");
+  expect(screen.getByRole("combobox", { name: "Cooldown" })).toHaveTextContent("6 h");
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "My device" } });
+  await fireEvent.click(screen.getByText("High CPU usage"));
+  expect(screen.getByDisplayValue("My device")).toBeTruthy();
+  expect(screen.getByRole("spinbutton", { name: "CPU %" })).toHaveValue(90);
+  expect(screen.queryByRole("spinbutton", { name: "Disk %" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Sustain for" })).toHaveTextContent("5 min");
+});
+test("hides load presets when editing", () => {
+  githubMocks();
+  render(TriggerForm, { props: { row } });
+  expect(screen.queryByText("Quick presets")).toBeNull();
+});
+test("switches X rules and default names", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  render(TriggerForm, { props: { kind: "x_stream" } });
+  for (const [title, rule] of [
+    ["Brand or keyword mention", '"Pontia" -is:retweet'],
+    ["Track account posts", "from:github -is:retweet"],
+  ] as const) {
+    await fireEvent.click(screen.getByText(title));
+    expect(screen.getByDisplayValue(title)).toBeTruthy();
+    expect(screen.getByPlaceholderText("from:username -is:retweet")).toHaveValue(rule);
+  }
+});
+test.each([
+  ["New issue", "issues", "opened"],
+  ["New PR", "pull_request", "opened"],
+  ["New release", "release", "published"],
+])("applies GitHub preset %s", async (title, event, action) => {
+  githubMocks();
+  render(TriggerForm, { props: { kind: "github" } });
+  await fireEvent.click(await screen.findByText(title));
+  expect(screen.getByDisplayValue(title)).toBeTruthy();
+  expect(screen.getByRole("button", { name: `Remove ${event}` })).toBeVisible();
+  expect(screen.getByRole("button", { name: `Remove ${action}` })).toBeVisible();
+});
+test("applies CI filters and retains the connected GitHub app", async () => {
+  githubMocks();
+  render(TriggerForm, { props: { kind: "github" } });
+  await fireEvent.click(await screen.findByText("CI failure"));
   expect(await screen.findByText("CI failure", { selector: "button" })).toHaveAttribute(
     "aria-pressed",
     "true",

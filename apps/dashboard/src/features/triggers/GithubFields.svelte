@@ -15,7 +15,6 @@
   import { dashboardPath } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
   import type { GithubApp, GithubConfig } from '../../api/triggers'
-  import { failureConclusions } from './catalog'
   import { githubApps } from './queries'
   import { triggerError } from './model'
   import GithubAppCard from './GithubAppCard.svelte'
@@ -148,6 +147,7 @@
       .filter(Boolean)
       .join(' · '),
   )
+  const failureConclusions = ['failure', 'timed_out']
   function select(events: string[], preset?: keyof typeof scenarios) {
     const addWorkflow = !workflow && events.includes('workflow_run')
     config.events = events
@@ -368,7 +368,7 @@
   {@render eventsHeading()}
 
   <fieldset class="mt-1 grid min-w-0 gap-[18px] outline-none" bind:this={eventsPanel} tabindex="-1">
-    <legend class="mb-2 font-medium text-heading">{$t('github.scenarios')}</legend>
+    <legend class="mb-2 font-medium text-heading">{$t('trigger.presets')}</legend>
     <div class="flex flex-wrap gap-2">
       {#each Object.keys(scenarios).filter((key) => !subscribed || subscribed.includes(key)) as key}
         {@const event = key as keyof typeof scenarios}

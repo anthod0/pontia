@@ -1,7 +1,5 @@
 import type { Translator } from "$lib/i18n";
 import type { Trigger } from "../../api/triggers";
-import { scenarios } from "./github";
-import { presets, duration } from "./model";
 
 export type Kind = Trigger["source_kind"];
 export const sources = [
@@ -55,30 +53,4 @@ export function sourceFor(kind: Kind, t: Translator) {
     method: entry.method ? t(entry.method) : "HMAC-SHA256 · Standard Webhooks",
     keywords: [entry.keywords, entry.localKeywords ? t(entry.localKeywords) : ""].join(" "),
   };
-}
-
-export const failureConclusions = ["failure", "timed_out"];
-export function recipes(t: Translator) {
-  return [
-    ...Object.entries(scenarios).map(([event, action]) => ({
-      kind: "github" as const,
-      title: t(`github.${event as keyof typeof scenarios}`),
-      condition: [event, action, ...(event === "workflow_run" ? failureConclusions : [])].join(
-        " · ",
-      ),
-      config: {
-        events: [event],
-        filters: {
-          actions: [action],
-          conclusions: event === "workflow_run" ? [...failureConclusions] : undefined,
-        },
-      },
-    })),
-    ...presets.map((p) => ({
-      kind: "system_load" as const,
-      title: t(`trigger.${p.name}`),
-      condition: `${t(`trigger.${p.metric}`)} ≥ ${p.threshold}% · ${duration(p.sustain, t)}`,
-      preset: p.name,
-    })),
-  ];
 }

@@ -16,7 +16,7 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import { sourceFor, type Kind, type recipes } from './catalog'
+  import { sourceFor, type Kind } from './catalog'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
@@ -33,6 +33,8 @@
     webhookInput,
     triggerError,
     initialInput,
+    presets,
+    metrics,
     changedFields,
     selected,
     reading,
@@ -47,28 +49,22 @@
   let {
     row,
     kind,
-    recipe,
     returned,
   }: {
     returned?: ReturnType<typeof githubReturn>
     row?: Trigger
     kind?: Kind
-    recipe?: ReturnType<typeof recipes>[number]
   } = $props()
   const device = useDeviceRuntime()
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const source = $derived(sourceFor(row?.source_kind ?? kind!, $t))
-  const starter = untrack(() => recipe)
-  const initial = untrack(() =>
-    initialInput(row, starter?.kind === 'system_load' ? starter.preset : undefined),
-  )
-  if (starter?.kind === 'github') initial.name = starter.title
+  const initial = untrack(() => initialInput(row))
   const restored = untrack(() => returned?.draft)
   const previous = untrack(() => (row?.source_kind === 'github' ? row : undefined))
   const originalGithub = previous?.source_config ?? {
     app_id: '',
-    ...(starter?.kind === 'github' ? starter.config : { events: [] }),
+    events: [],
   }
   const github = $derived(source.kind === 'github')
   let gh = $state(structuredClone(restored?.input.source_config ?? originalGithub))
@@ -127,17 +123,29 @@
   let adding = $state(false)
   let custom = $state(restored?.custom ?? untrack(() => !!row))
   const c = $derived(draft.source_config)
+  function presetName(title: string) {
+    if (!custom || !draft.name) {
+      draft.name = title
+      custom = false
+    }
+  }
   const name = $derived(
-    custom
+    custom || draft.name
       ? draft.name
       : github
-        ? draft.name || [$t('github.name'), githubSummary(gh)].filter(Boolean).join(' · ').slice(0, 120)
-        : x ? 'X' : webhook
-          ? 'Webhook'
-          : starter
-            ? starter.title
-            : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
+        ? [$t('github.name'), githubSummary(gh)].filter(Boolean).join(' · ').slice(0, 120)
+        : x ? 'X' : webhook ? 'Webhook' : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
   )
+  const xPresets = [
+    { name: 'xMention', rule: '"Pontia" -is:retweet' },
+    { name: 'xAccount', rule: 'from:github -is:retweet' },
+  ] as const
+  function applyLoadPreset(preset: typeof presets[number]) {
+    for (const metric of metrics) c[metric] = metric === preset.metric ? preset.threshold : null
+    c.sustain_sec = preset.sustain
+    draft.cooldown_sec = preset.cooldown
+    presetName($t(`trigger.${preset.name}`))
+  }
   const xValid = $derived(
     !adding && !!xConfig.secret_name.trim() && !!xConfig.rule.trim() &&
       Number.isInteger(xCooldown) && xCooldown >= 0 && xCooldown <= 86400,
@@ -286,6 +294,34 @@
           github ? ready : valid,
         )}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
+          {#if !row && (load || x)}
+            <fieldset>
+              <legend class="mb-2 font-medium text-heading">{$t('trigger.presets')}</legend>
+              <div class="flex flex-wrap gap-2">
+                {#if load}
+                  {#each presets as preset}
+                    <Button size="sm" variant="outline" onclick={() => applyLoadPreset(preset)}>
+                      {$t(`trigger.${preset.name}`)}
+                    </Button>
+                  {/each}
+                {:else}
+                  {#each xPresets as preset}
+                    {@const title = $t(`trigger.${preset.name}`)}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onclick={() => {
+                        xConfig.rule = preset.rule
+                        presetName(title)
+                      }}
+                    >
+                      {title}
+                    </Button>
+                  {/each}
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
           {#if github}<GithubFields
               bind:config={gh}
               bind:cooldown={ghCooldown}
@@ -295,12 +331,7 @@
               ondefault={(id) => {
                 if (!previous && !originalGithub.app_id) originalGithub.app_id = id
               }}
-              onpreset={(title) => {
-                if (!custom || !draft.name) {
-                  draft.name = title
-                  custom = false
-                }
-              }}
+              onpreset={presetName}
             >
               {#snippet eventsHeading()}
                 <div class="mt-3 border-t pt-7 md:-ml-7">

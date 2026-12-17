@@ -7,7 +7,7 @@
   import Plus from 'phosphor-svelte/lib/PlusIcon'
   import * as Item from '$lib/components/ui/item'
   import TriggerCatalog from '../features/triggers/TriggerCatalog.svelte'
-  import { sources, recipes } from '../features/triggers/catalog'
+  import { sources } from '../features/triggers/catalog'
   import { Button } from '$lib/components/ui/button'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
@@ -50,8 +50,6 @@
   const app = $derived(
     creating ? sources.find((s) => s.name === page.url.searchParams.get('app')) : undefined,
   )
-  const recipe = $derived(page.url.searchParams.get('recipe'))
-  const starter = $derived(recipe && /^\d+$/.test(recipe) ? recipes($t)[Number(recipe)] : undefined)
   const apps = githubApps(device, () => (id ? detail.data?.source_kind === 'github' : !app))
   const filters = ['all', 'enabled', 'disabled'] as const
   let filter = $state<(typeof filters)[number]>('all')
@@ -65,7 +63,6 @@
       <TriggerForm
         {returned}
         kind={returned ? 'github' : app?.kind}
-        recipe={starter?.kind === app?.kind ? starter : undefined}
       />
     {/key}
   {:else if id}

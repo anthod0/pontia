@@ -18,25 +18,23 @@ export const presets = [
   { name: "cpu", metric: "cpu_percent", threshold: 90, sustain: 300, cooldown: 1800 },
   { name: "disk", metric: "disk_percent", threshold: 90, sustain: 600, cooldown: 21600 },
 ] as const;
-export function initialInput(row?: Trigger, preset?: string): LoadInput {
-  const starter = presets.find((p) => p.name === preset);
+export function initialInput(row?: Trigger): LoadInput {
   const source: LoadConfig = {
-    cpu_percent: null,
+    cpu_percent: 90,
     memory_percent: null,
     disk_percent: null,
     disk_path: "/",
     match_mode: "any",
-    sustain_sec: starter?.sustain ?? 60,
+    sustain_sec: 60,
     notify_on_recovery: false,
   };
-  source[starter?.metric ?? "cpu_percent"] = starter?.threshold ?? 90;
   return {
     name: row?.name ?? "",
     source_kind: "system_load",
     source_config: row?.source_kind === "system_load" ? { ...row.source_config } : source,
     action_config: { note: row?.action_config.note ?? null },
     poll_interval_sec: row?.poll_interval_sec ?? 15,
-    cooldown_sec: row?.cooldown_sec ?? starter?.cooldown ?? 300,
+    cooldown_sec: row?.cooldown_sec ?? 300,
     ...destination(row?.delivery_target_kind === "bot" ? row : undefined),
   };
 }
