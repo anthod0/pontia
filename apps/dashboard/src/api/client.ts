@@ -1449,6 +1449,11 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
       }),
     triggerSecrets: (signal?: AbortSignal) => request<string[]>("/trigger-secrets", { signal }),
+    deleteTriggerSecret: (name: string) =>
+      request<{ name: string }>(`/trigger-secrets/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+        retryNetworkErrors: false,
+      }),
     revealTriggerSecret: (name: string, signal: AbortSignal) =>
       request<{ name: string; value: string }>(`/trigger-secrets/${encodeURIComponent(name)}`, {
         signal,

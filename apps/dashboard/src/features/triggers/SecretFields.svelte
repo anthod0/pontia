@@ -5,6 +5,8 @@
   import Key from 'phosphor-svelte/lib/KeyIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon'
+  import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
+  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import { toast } from 'svelte-sonner'
   import { copyText } from '$lib/copyText'
@@ -54,6 +56,25 @@
       if (pending === controller) pending = undefined
     }
   }
+  let deleting = $state(false)
+  let deleteError = $state('')
+  async function remove() {
+    busy = true
+    deleteError = ''
+    try {
+      await device.api.deleteTriggerSecret(secret)
+      secret = ''
+      deleting = false
+      await names.refetch()
+    } catch (e) {
+      deleteError = e instanceof ApiError && e.code === 'secret_in_use'
+        ? $t('hook.secretInUse')
+        : $t('hook.deleteFailed')
+    } finally {
+      busy = false
+    }
+  }
+
   async function add() {
     busy = true
     error = ''
@@ -89,15 +110,15 @@
           secret = v
         }}
         triggerClass="w-full"
-        disabled={busy || adding}
+        disabled={busy || adding || !names.data.length}
       >
-        {#snippet trigger()}<span class="truncate">{secret || $t('hook.choose')}</span>{/snippet}
+        {#snippet trigger()}<span class="truncate">{secret || $t(names.data.length ? 'hook.choose' : 'hook.noSecrets')}</span>{/snippet}
         {#snippet option(v)}{v}{/snippet}
       </Select>
     </div>
     <Button
       variant="outline"
-      disabled={adding}
+      disabled={adding || busy}
       onclick={() => {
         hide()
         adding = true
@@ -164,7 +185,7 @@
     <Button
       variant="ghost"
       size="icon-sm"
-      disabled={!!pending}
+      disabled={!!pending || busy}
       title={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
       aria-label={$t(revealed ? 'hook.hideSecret' : 'hook.revealSecret')}
       onclick={() => (revealed ? hide() : read('reveal'))}
@@ -174,12 +195,39 @@
     <Button
       variant="ghost"
       size="icon-sm"
-      disabled={!!pending}
+      disabled={!!pending || busy}
       title={$t('hook.copySecret')}
       aria-label={$t('hook.copySecret')}
       onclick={() => read('copy')}
     >
       <CopyIcon />
     </Button>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      disabled={busy}
+      title={$t('hook.deleteSecret')}
+      aria-label={$t('hook.deleteSecret')}
+      onclick={() => {
+        hide()
+        deleteError = ''
+        deleting = true
+      }}
+    >
+      <TrashIcon />
+    </Button>
   </div>
+  <AlertDialog.Root open={deleting} onOpenChange={(open) => { if (!busy) deleting = open }}>
+    <AlertDialog.Content>
+      <AlertDialog.Header>
+        <AlertDialog.Title class="wrap-anywhere">{$t('secrets.confirmDelete', { name: secret })}</AlertDialog.Title>
+        <AlertDialog.Description>{$t('hook.deleteDescription')}</AlertDialog.Description>
+      </AlertDialog.Header>
+      {#if deleteError}<p role="alert" class="text-sm text-destructive">{deleteError}</p>{/if}
+      <AlertDialog.Footer>
+        <AlertDialog.Cancel disabled={busy}>{$t('common.cancel')}</AlertDialog.Cancel>
+        <AlertDialog.Action disabled={busy} onclick={remove} variant="destructive">{$t('common.delete')}</AlertDialog.Action>
+      </AlertDialog.Footer>
+    </AlertDialog.Content>
+  </AlertDialog.Root>
 {/if}

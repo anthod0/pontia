@@ -428,6 +428,19 @@ async fn webhook_credentials_and_routes_are_scoped() {
         )
         .await;
     }
+    call(
+        &app,
+        "admin",
+        "DELETE",
+        &format!("{secrets}/generated"),
+        Value::Null,
+        ok,
+    )
+    .await;
+    assert_eq!(
+        call(&app, "admin", "GET", secrets, Value::Null, ok).await["data"],
+        json!(["gh"])
+    );
     let mut stripe = rule("bot", "owner");
     stripe["source_kind"] = json!("stripe");
     stripe["source_config"] = json!({"secret_name":"gh","events":["payment_intent.succeeded"]});
@@ -472,6 +485,16 @@ async fn webhook_credentials_and_routes_are_scoped() {
     assert_eq!(created["data"]["source_config"], linear["source_config"]);
     assert!(created["data"]["webhook"]["hook_url"].is_string());
     assert!(!created.to_string().contains("private-value"));
+    let conflict = call(
+        &app,
+        "admin",
+        "DELETE",
+        &format!("{secrets}/gh"),
+        Value::Null,
+        StatusCode::CONFLICT,
+    )
+    .await;
+    assert_eq!(conflict["error"]["code"], "secret_in_use");
     linear["source_config"]["events"] = json!(["Issue"]);
     call(&app, "admin", "POST", DASH, linear, StatusCode::BAD_REQUEST).await;
     let mut paddle = rule("bot", "owner");

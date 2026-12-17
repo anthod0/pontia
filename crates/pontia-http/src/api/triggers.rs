@@ -80,7 +80,10 @@ pub(crate) fn secret_routes(app: AppState) -> Router<crate::HttpState> {
             "/api/v1/trigger-secrets",
             get(secret_names).post(create_secret),
         )
-        .route("/api/v1/trigger-secrets/{name}", get(reveal_secret))
+        .route(
+            "/api/v1/trigger-secrets/{name}",
+            get(reveal_secret).delete(delete_secret),
+        )
         .route_layer(middleware::from_fn_with_state(app, authenticate))
         .route_layer(middleware::from_fn(require_loopback_or_e2e))
 }
@@ -105,6 +108,31 @@ async fn webhook_readiness(Extension(api): Extension<Api>) -> Reply {
 
 async fn secret_names(State(app): State<AppState>) -> Reply {
     Ok(ok(json!(FileSecrets::new(app.pontia_home()).names()?)))
+}
+
+async fn delete_secret(State(app): State<AppState>, Path(name): Path<String>) -> Reply {
+    let store = FileSecrets::new(app.pontia_home());
+    if !store.exists(&name)? {
+        return Err(ApiError::not_found("trigger secret not found"));
+    }
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM triggers
+         WHERE json_extract(source_config, '$.secret_name') = ?1
+            OR json_extract(source_config, '$.auth.secret_name') = ?1)",
+    )
+    .bind(&name)
+    .fetch_one(&app.db())
+    .await
+    .map_err(pontia_core::Error::from)?;
+    if used {
+        return Err(pontia_core::Error::Conflict {
+            code: "secret_in_use",
+            message: "trigger secret is in use".into(),
+        }
+        .into());
+    }
+    store.remove(&name)?;
+    Ok(ok(json!({"name":name})))
 }
 
 async fn reveal_secret(

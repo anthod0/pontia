@@ -141,6 +141,7 @@ async fn non_loopback_peer_is_forbidden_on_every_local_route() {
     for (method, path) in local_routes().into_iter().chain([
         (Method::GET, "/api/v1/trigger-secrets".into()),
         (Method::GET, "/api/v1/trigger-secrets/gh".into()),
+        (Method::DELETE, "/api/v1/trigger-secrets/gh".into()),
         (Method::POST, "/api/v1/trigger-secrets".into()),
     ]) {
         let request = Request::builder()
