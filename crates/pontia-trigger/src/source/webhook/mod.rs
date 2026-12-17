@@ -116,6 +116,28 @@ impl Config {
     }
 }
 
+pub(crate) fn missing_secret(kind: &str, cfg: &Value) -> bool {
+    let name = match kind {
+        "webhook" => &cfg["auth"]["secret_name"],
+        "linear" | "paddle" | "stripe" => &cfg["secret_name"],
+        _ => return false,
+    };
+    name == ""
+}
+
+pub(crate) fn require_secret(kind: &str, cfg: &Value) -> Result<()> {
+    if missing_secret(kind, cfg) {
+        let label = match kind {
+            "stripe" => "Stripe",
+            "linear" => "Linear",
+            "paddle" => "Paddle",
+            _ => "Webhook",
+        };
+        return Err(Error::Domain(format!("{label} signing secret required")));
+    }
+    Ok(())
+}
+
 pub(crate) struct Webhook;
 impl SourceProvider for Webhook {
     fn kind(&self) -> &'static str {

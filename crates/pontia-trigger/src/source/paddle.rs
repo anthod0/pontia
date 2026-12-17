@@ -139,7 +139,9 @@ impl SourceProvider for Paddle {
         Box::pin(async move {
             let cfg: Config = serde_json::from_value(raw.clone())
                 .map_err(|_| Error::Domain("invalid Paddle configuration".into()))?;
-            cfg.key(ctx.secrets).map_err(|e| Error::Domain(e.into()))?;
+            if !cfg.secret_name.is_empty() {
+                cfg.key(ctx.secrets).map_err(|e| Error::Domain(e.into()))?;
+            }
             Ok(raw.clone())
         })
     }

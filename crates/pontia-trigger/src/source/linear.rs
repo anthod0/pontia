@@ -106,9 +106,11 @@ impl SourceProvider for Linear {
         Box::pin(async move {
             let config: Config = serde_json::from_value(raw.clone())
                 .map_err(|_| Error::Domain("invalid Linear configuration".into()))?;
-            config
-                .secret(ctx.secrets)
-                .map_err(|e| Error::Domain(e.into()))?;
+            if !config.secret_name.is_empty() {
+                config
+                    .secret(ctx.secrets)
+                    .map_err(|e| Error::Domain(e.into()))?;
+            }
             Ok(raw.clone())
         })
     }

@@ -46,8 +46,10 @@ Use signing secret names from 'pontia trigger secret list' for incoming webhooks
   pontia trigger create --name Orders --source paddle --secret paddle-key
   pontia trigger create --name Deploy --source webhook --secret deploy-key
 
-Only Stripe can defer its signing secret. Register the URL from show with Stripe,
-then have a local administrator import the endpoint secret before enabling:
+Linear, Paddle and generic webhook triggers start disabled if you omit the
+signing secret. For Stripe, pass --disabled to omit the secret.
+Register the URL from show with the provider, then have a local administrator
+import the signing secret and enable the trigger:
   pontia trigger create --name Payments --source stripe --disabled
   pontia trigger show <id>
   pontia trigger update <id> --secret-file <path>
@@ -64,7 +66,7 @@ Examples:
   pontia trigger update <id> --rule 'from:example -is:retweet' --secret x-token
   pontia trigger update <id> --bot-id <bot> --topic-id <topic>
 
-Finish a disabled Stripe trigger after registering its URL (local administrator):
+Finish a disabled webhook trigger after registering its URL (local administrator):
   pontia trigger update <id> --secret-file <path>
   pontia trigger enable <id>";
 
@@ -143,7 +145,7 @@ enum Action {
         /// Notify when load returns to normal
         #[arg(long, help_heading = "System load")]
         notify_on_recovery: bool,
-        /// Create paused. Stripe alone may omit its signing secret until setup is complete
+        /// Create paused. Required for Stripe when omitting the signing secret
         #[arg(long)]
         disabled: bool,
     },
@@ -345,14 +347,14 @@ struct WebhookFields {
 }
 
 impl WebhookFields {
-    fn config(&self, secret: Option<String>) -> Result<Value, String> {
+    fn config(&self, secret: Option<String>) -> Value {
         let preset = self.preset.as_deref().unwrap_or("generic");
         let mode = self.auth_mode.as_deref().unwrap_or("hmac-sha256");
         let name = secret
-            .as_ref()
-            .or(self.generate_secret.as_ref())
-            .ok_or("Specify --secret, --secret-file or --generate-secret")?;
-        Ok(json!({"preset":preset,"auth":{"mode":mode.replace('-',"_"),"secret_name":name}}))
+            .as_deref()
+            .or(self.generate_secret.as_deref())
+            .unwrap_or_default();
+        json!({"preset":preset,"auth":{"mode":mode.replace('-',"_"),"secret_name":name}})
     }
 }
 
@@ -542,8 +544,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         ));
                     }
                     let secret = secrets.resolve(source, create_secret).await?;
-                    data["source_config"] =
-                        json!({"secret_name":secret.ok_or("Specify --secret or --secret-file")?});
+                    data["source_config"] = json!({"secret_name":secret.unwrap_or_default()});
                 }
                 Source::Stripe => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
@@ -564,7 +565,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         return Err("Load options cannot be used with webhook triggers".into());
                     }
                     let secret = secrets.resolve(source, create_secret).await?;
-                    data["source_config"] = webhook.config(secret)?;
+                    data["source_config"] = webhook.config(secret);
                     if let Some(name) = webhook.generate_secret {
                         if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
                             return Err("--generate-secret requires a local administrator".into());

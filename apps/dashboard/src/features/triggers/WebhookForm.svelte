@@ -28,7 +28,6 @@
   const auth = $derived(draft.source_config.auth)
   const valid = $derived(
     !adding &&
-      !!auth.secret_name.trim() &&
       (auth.mode !== 'hmac_sha256' || auth.header === undefined || !!auth.header.trim()),
   )
   const probe = createQuery(
@@ -54,9 +53,9 @@
   testHint={(target) => $t('hook.test', { target })}
 >
   <SetupGuide steps={[
-    { text: $t('hook.sign') },
+    { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
     { text: $t('hook.sender') },
-    { text: $t('hook.post') },
+    { text: $t('hook.finish') },
   ]} />
   <WebhookFields bind:config={draft.source_config} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">

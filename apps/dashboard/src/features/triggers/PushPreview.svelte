@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t, currentLocale } from '$lib/i18n'
-  import { date } from './model'
+  import { date, missingSigningSecret } from './model'
   import type { Trigger, TriggerInput } from '../../api/triggers'
   import { sourceFor } from './catalog'
   let {
@@ -17,7 +17,9 @@
 <div class="grid gap-2">
   <h2 class="font-semibold">{$t('trigger.status')}</h2>
   <p class="text-muted-foreground">
-    {received
+    {missingSigningSecret(draft)
+      ? $t('hook.pending')
+      : received
       ? $t(row?.webhook ? 'hook.received' : 'trigger.last') + ' · ' + date(received, $currentLocale)
       : row
         ? $t('trigger.waiting')

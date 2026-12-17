@@ -1016,22 +1016,44 @@ test.each([{ bot_id: "ops" }, { bot_id: "ops", topic_id: "review" }])(
   },
 );
 
-test("creates a disabled Stripe endpoint without event filters", async () => {
-  mockTargets();
-  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
-  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
-  render(TriggerForm, { props: { kind: "stripe" } });
-  await screen.findByRole("combobox", { name: "Stripe signing secret" });
-  await openPicker();
-  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
-  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
-  expect(create).toHaveBeenCalledWith(
-    expect.objectContaining({
-      source_kind: "stripe",
-      source_config: { secret_name: "" },
-      disabled: true,
-    }),
-  );
+test.each(["stripe", "linear", "paddle", "webhook"] as const)(
+  "creates a disabled %s endpoint without a secret",
+  async (kind) => {
+    mockTargets();
+    vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+    const create = vi
+      .spyOn(testDevice.api, "createTrigger")
+      .mockRejectedValue(new Error("offline"));
+    render(TriggerForm, { props: { kind } });
+    expect(await screen.findByText(/Leave the secret blank/)).toBeTruthy();
+    expect(screen.getByText("Awaiting signing secret")).toBeTruthy();
+    await openPicker();
+    await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source_kind: kind,
+        source_config:
+          kind === "webhook"
+            ? { preset: "generic", auth: { mode: "hmac_sha256", secret_name: "" } }
+            : { secret_name: "" },
+        disabled: true,
+      }),
+    );
+  },
+);
+test("shows a pending webhook and locks its enable switch", async () => {
+  vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([
+    {
+      ...webhook,
+      enabled: false,
+      source_config: { preset: "generic", auth: { mode: "hmac_sha256", secret_name: "" } },
+    },
+  ]);
+  render(TriggersPage);
+  expect(await screen.findByText("Awaiting signing secret")).toBeTruthy();
+  expect(screen.getByRole("switch", { name: /Releases/ })).toBeDisabled();
 });
 test("Stripe exposes the endpoint and requires importing a signing secret", async () => {
   mockTargets();

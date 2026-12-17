@@ -11,7 +11,7 @@
   import type { Trigger } from '../../api/triggers'
   import { useDeviceRuntime } from '../../device/context'
   import { cadence, runPath, runStatus, scheduleTitle, slot } from '../schedules/format'
-  import { broken, clock, date, githubSummary, rule, stateOf } from '../triggers/model'
+  import { broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
   import SourceIcon from '../triggers/SourceIcon.svelte'
 
   let {
@@ -45,13 +45,14 @@
   const run = $derived(task?.last_run)
   const running = $derived(run?.status === 'running')
   const path = $derived(task && running && run?.workflow_id ? runPath(task, run) : null)
+  const missingSecret = $derived(!!event && missingSigningSecret(event))
   const eventState = $derived(event ? stateOf(event, now) : null)
   const warning = $derived(eventState === 'pending' || eventState === 'alerting')
   const status = $derived(
     !event || !eventState
       ? ''
       : eventState === 'disabled'
-        ? $t('schedule.disabled')
+        ? $t(missingSecret ? 'hook.pending' : 'schedule.disabled')
         : $t(`trigger.${eventState}`, {
             elapsed: clock(Math.max(0, Math.floor((now - Date.parse(event.breach_since ?? '')) / 1000) || 0)),
             total: clock(event.source_kind === 'system_load' ? event.source_config.sustain_sec : 0),
@@ -92,7 +93,7 @@
   let pending = $state<boolean | null>(null)
   let failure = $state('')
   async function toggle(value: boolean) {
-    if (!online || invalid || pending !== null || value === row.enabled) return
+    if (!online || invalid || missingSecret || pending !== null || value === row.enabled) return
     pending = value
     failure = ''
     try {
@@ -166,7 +167,7 @@
       size={mobile ? 'default' : 'sm'}
       class={mobile ? 'scale-[1.38] after:inset-x-0!' : ''}
       bind:checked={() => pending ?? row.enabled, toggle}
-      disabled={!online || invalid || pending !== null}
+      disabled={!online || invalid || missingSecret || pending !== null}
       aria-label={$t(row.enabled ? 'schedule.disable' : 'schedule.enable') + ' ' + name}
     />
   </div>

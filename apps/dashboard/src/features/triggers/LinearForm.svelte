@@ -19,7 +19,6 @@
   let draft = $state(structuredClone(baseline))
   let custom = $state(untrack(() => !!row))
   let adding = $state(false)
-  const valid = $derived(!adding && !!draft.source_config.secret_name.trim())
 </script>
 
 <FormShell
@@ -28,7 +27,7 @@
   {baseline}
   bind:draft
   bind:custom
-  {valid}
+  valid={!adding}
   {adding}
   setupTitle={$t('trigger.linearSetup')}
   fallback="Linear"

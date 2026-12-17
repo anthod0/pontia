@@ -448,6 +448,16 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             .contains("ctm_123")
     );
     cli(true, &["delete", pid]).await;
+    for source in ["webhook", "linear", "paddle"] {
+        let pending = cli(true, &["create", "--name", "Pending", "--source", source]).await;
+        let id = pending.as_str().unwrap();
+        let row = cli(true, &["show", id]).await;
+        assert_eq!(row["enabled"], false);
+        assert!(row["webhook"]["hook_url"].is_string());
+        cli(true, &["update", id, "--secret", "deploy", "--enable"]).await;
+        assert_eq!(cli(true, &["show", id]).await["enabled"], true);
+        cli(true, &["delete", id]).await;
+    }
     let stripe = cli(
         true,
         &[

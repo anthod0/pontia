@@ -459,40 +459,66 @@ async fn webhook_credentials_and_routes_are_scoped() {
     let mut stripe = rule("bot", "owner");
     stripe["source_kind"] = json!("stripe");
     stripe["source_config"] = json!({"secret_name":"gh","events":["payment_intent.succeeded"]});
-    call(
-        &app,
-        "admin",
-        "POST",
-        DASH,
-        stripe.clone(),
-        StatusCode::BAD_REQUEST,
-    )
-    .await;
-    stripe["source_config"] = json!({"secret_name":""});
-    stripe["disabled"] = json!(true);
-    let created = call(&app, "admin", "POST", DASH, stripe, ok).await;
-    let id = created["data"]["trigger_id"].as_str().unwrap();
-    assert!(created["data"]["webhook"]["hook_url"].is_string());
-    call(
-        &app,
-        "admin",
-        "POST",
-        &format!("{DASH}/{id}/enable"),
-        json!({}),
-        StatusCode::BAD_REQUEST,
-    )
-    .await;
-    let saved = call(
-        &app,
-        "admin",
-        "PATCH",
-        &format!("{DASH}/{id}"),
-        json!({"source_config":{"secret_name":"gh"},"enable":true}),
-        ok,
-    )
-    .await;
-    assert_eq!(saved["data"]["enabled"], true);
-    assert!(!saved.to_string().contains("private-value"));
+    call(&app, "admin", "POST", DASH, stripe, StatusCode::BAD_REQUEST).await;
+    for kind in ["stripe", "linear", "paddle", "webhook"] {
+        let mut pending = rule("bot", "owner");
+        pending["source_kind"] = json!(kind);
+        pending["disabled"] = json!(kind == "stripe");
+        let config = |name: &str| {
+            if kind == "webhook" {
+                json!({"preset":"generic","auth":{"mode":"hmac_sha256","secret_name":name}})
+            } else {
+                json!({"secret_name":name})
+            }
+        };
+        pending["source_config"] = config("");
+        let created = call(&app, "admin", "POST", DASH, pending, ok).await;
+        assert_eq!(created["data"]["enabled"], false);
+        let id = created["data"]["trigger_id"].as_str().unwrap();
+        assert!(created["data"]["webhook"]["hook_url"].is_string());
+        call(
+            &app,
+            "admin",
+            "POST",
+            &format!("{DASH}/{id}/enable"),
+            json!({}),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        call(
+            &app,
+            "admin",
+            "PATCH",
+            &format!("{DASH}/{id}"),
+            json!({"enable":true}),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        let saved = call(
+            &app,
+            "admin",
+            "PATCH",
+            &format!("{DASH}/{id}"),
+            json!({"source_config":config("gh"),"enable":true}),
+            ok,
+        )
+        .await;
+        assert_eq!(saved["data"]["enabled"], true);
+        assert!(!saved.to_string().contains("private-value"));
+        assert_eq!(
+            created["data"]["webhook"]["hook_url"],
+            saved["data"]["webhook"]["hook_url"]
+        );
+        call(
+            &app,
+            "admin",
+            "DELETE",
+            &format!("{DASH}/{id}"),
+            Value::Null,
+            ok,
+        )
+        .await;
+    }
     let mut linear = rule("bot", "owner");
     linear["source_kind"] = json!("linear");
     linear["source_config"] = json!({"secret_name":"gh"});

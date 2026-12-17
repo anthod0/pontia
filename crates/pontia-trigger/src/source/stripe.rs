@@ -12,14 +12,6 @@ pub(super) struct Config {
     secret_name: String,
 }
 
-// Stripe assigns the signing secret after the user registers the URL.
-pub(crate) fn require_secret(kind: &str, cfg: &Value) -> Result<()> {
-    if kind == "stripe" && cfg["secret_name"] == "" {
-        return Err(Error::Domain("Stripe signing secret required".into()));
-    }
-    Ok(())
-}
-
 impl Config {
     fn key(&self, store: Option<&dyn TriggerSecretStore>) -> Verified<Vec<u8>> {
         verification::secret(store.ok_or("missing secret store")?, &self.secret_name)

@@ -16,6 +16,19 @@ export const presets = [
   { name: "cpu", metric: "cpu_percent", threshold: 90, sustain: 300, cooldown: 1800 },
   { name: "disk", metric: "disk_percent", threshold: 90, sustain: 600, cooldown: 21600 },
 ] as const;
+export function missingSigningSecret(input: TriggerInput) {
+  switch (input.source_kind) {
+    case "webhook":
+      return !input.source_config.auth.secret_name.trim();
+    case "stripe":
+    case "linear":
+    case "paddle":
+      return !input.source_config.secret_name.trim();
+    default:
+      return false;
+  }
+}
+
 export function commonInput(row?: Trigger, origin?: App.PageState["triggerOrigin"]) {
   return {
     name: row?.name ?? "",

@@ -17,13 +17,15 @@ pub(super) enum Auth {
 }
 
 impl Auth {
-    fn secret(&self, store: Option<&dyn TriggerSecretStore>) -> Verified<Vec<u8>> {
-        let name = match self {
+    fn secret_name(&self) -> &str {
+        match self {
             Self::HmacSha256 { secret_name, .. } | Self::StandardWebhooks { secret_name, .. } => {
                 secret_name
             }
-        };
-        let key = verification::secret(store.ok_or("missing secret store")?, name)?;
+        }
+    }
+    fn secret(&self, store: Option<&dyn TriggerSecretStore>) -> Verified<Vec<u8>> {
+        let key = verification::secret(store.ok_or("missing secret store")?, self.secret_name())?;
         if matches!(self, Self::StandardWebhooks { .. }) {
             return standard_key(&key);
         }
@@ -40,7 +42,9 @@ impl Auth {
         if !valid {
             return Err(Error::Domain("invalid authentication header".into()));
         }
-        self.secret(store).map_err(|e| Error::Domain(e.into()))?;
+        if !self.secret_name().is_empty() {
+            self.secret(store).map_err(|e| Error::Domain(e.into()))?;
+        }
         Ok(())
     }
     pub(crate) fn verify(

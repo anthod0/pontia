@@ -635,6 +635,19 @@ async fn paddle_authenticates_raw_body_and_deduplicates_all_event_types() {
 }
 
 #[tokio::test]
+async fn standard_webhooks_can_wait_for_a_signing_secret() {
+    let s = Setup::new().await;
+    let (id, _) = s
+        .create(
+            json!({"preset":"generic","auth":{"mode":"standard_webhooks","secret_name":""}}),
+            None,
+        )
+        .await;
+    assert!(!s.service.get(&id).await.unwrap().enabled);
+    assert!(matches!(s.service.enable(&id).await, Err(Error::Domain(_))));
+}
+
+#[tokio::test]
 async fn stripe_authenticates_raw_bytes_and_deduplicates_by_event_id() {
     let s = Setup::new().await;
     let (_, hook) = s

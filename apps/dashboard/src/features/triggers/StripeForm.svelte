@@ -14,7 +14,6 @@
   const baseline = untrack((): StripeInput => ({
     ...commonInput(row, origin),
     source_kind: 'stripe',
-    ...(!row && { disabled: true }),
     source_config: row?.source_kind === 'stripe' ? row.source_config : { secret_name: '' },
     cooldown_sec: row?.cooldown_sec ?? 0,
   }))
@@ -22,10 +21,6 @@
   let custom = $state(untrack(() => !!row))
   const device = useDeviceRuntime()
   let adding = $state(false)
-  const valid = $derived(!adding && (!row || !!draft.source_config.secret_name.trim()))
-  $effect(() => {
-    if (!row) draft.disabled = !draft.source_config.secret_name
-  })
   const probe = createQuery(
     () => ({
       enabled: !row,
@@ -42,14 +37,14 @@
   {baseline}
   bind:draft
   bind:custom
-  {valid}
+  valid={!adding}
   {adding}
   setupTitle={$t('stripe.secret')}
   fallback="Stripe"
   testHint={(target) => $t('hook.test', { target })}
 >
   <SetupGuide steps={[
-    { text: $t(row ? 'hook.copyUrl' : 'stripe.create') },
+    { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
     { text: $t('stripe.destination'), link: { href: 'https://dashboard.stripe.com/webhooks', label: $t('stripe.destinationLink') } },
     { text: $t('stripe.setup') },
   ]} />

@@ -71,16 +71,19 @@ export interface StripeInput extends BaseInput {
   disabled?: boolean;
 }
 export interface LinearInput extends BaseInput {
+  disabled?: boolean;
   source_kind: "linear";
   source_config: { secret_name: string };
   poll_interval_sec?: null;
 }
 export interface PaddleInput extends BaseInput {
+  disabled?: boolean;
   source_kind: "paddle";
   source_config: { secret_name: string };
   poll_interval_sec?: null;
 }
 export interface WebhookInput extends BaseInput {
+  disabled?: boolean;
   source_kind: "webhook";
   source_config: WebhookConfig;
   poll_interval_sec?: null;

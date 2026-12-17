@@ -18,7 +18,7 @@
   import Target from './Target.svelte'
   import type { Snippet } from 'svelte'
   import type { Trigger, TriggerInput } from '../../api/triggers'
-  import { changedFields, triggerError } from './model'
+  import { changedFields, missingSigningSecret, triggerError } from './model'
   import TriggerAction from './TriggerAction.svelte'
   let {
     row,
@@ -75,6 +75,7 @@
   let saved = $state(false)
   let error = $state<string>()
   let pending = $state<(() => void) | null>(null)
+  const missingSecret = $derived(missingSigningSecret(draft))
   const dirty = $derived(!saved && (adding || JSON.stringify(baseline) !== JSON.stringify(draft)))
   beforeNavigate((event) => {
     if (leaving || !dirty) return
@@ -104,7 +105,7 @@
       const body = { ...draft, name: name.trim() }
       const result = row
         ? await device.api.updateTrigger(row.trigger_id, changedFields(baseline, body))
-        : await device.api.createTrigger({ ...body, notify_target: origin })
+        : await device.api.createTrigger({ ...body, ...(missingSecret && { disabled: true }), notify_target: origin })
       saved = true
       toast.success($t(row ? 'trigger.saved' : 'trigger.created', { name: result.name }))
       device.queryClient.setQueryData([device.id, 'triggers', result.trigger_id], result)
@@ -133,7 +134,7 @@
 {/snippet}
 {#snippet actions()}
   {@const disabled =
-    busy || !valid || !target || !draft.delivery_target_id || !name.trim() || name.length > 120}
+    busy || !valid || (row && missingSecret) || !target || !draft.delivery_target_id || !name.trim() || name.length > 120}
   {#if !mobile}<Button variant="outline" onclick={back}>{$t('common.cancel')}</Button>{/if}
   <Button class="max-md:h-11 max-md:flex-1" variant="outline" {disabled} onclick={() => save(true)}>
     <Send />{$t(row ? 'trigger.saveTest' : 'trigger.createTest')}
@@ -161,7 +162,7 @@
   <div class="grid items-start gap-x-8 @min-[900px]:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0">
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(1, setupTitle, ready ?? valid)}
+        {@render heading(1, setupTitle, ready ?? (valid && !missingSecret))}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           {@render children(presetName)}
         </div>

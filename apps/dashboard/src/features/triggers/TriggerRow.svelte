@@ -44,6 +44,7 @@
     sameTarget,
     broken,
     stateOf,
+    missingSigningSecret,
     clock,
     rule,
     date,
@@ -72,13 +73,14 @@
     row.source_kind === 'webhook'
       ? { name: 'Webhook', auth: authLabel(row.source_config.auth.mode), secret: row.source_config.auth.secret_name }
       : row.source_kind === 'stripe'
-        ? { name: 'Stripe', auth: 'Stripe-Signature', secret: row.source_config.secret_name || '—' }
+        ? { name: 'Stripe', auth: 'Stripe-Signature', secret: row.source_config.secret_name }
       : row.source_kind === 'linear'
         ? { name: 'Linear', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
       : row.source_kind === 'paddle'
         ? { name: 'Paddle', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
         : null,
   )
+  const missingSecret = $derived(missingSigningSecret(row))
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const active = $derived(c ? selected(c) : [])
   const invalid = $derived(broken(row))
@@ -114,7 +116,7 @@
   const warning = $derived(status === 'alerting' || status === 'pending')
   const label = $derived(
     status === 'disabled'
-      ? $t('schedule.disabled')
+      ? $t(missingSecret ? 'hook.pending' : 'schedule.disabled')
       : $t(`trigger.${status}`, {
           elapsed: clock(elapsed),
           total: clock(c?.sustain_sec ?? 0),
@@ -141,7 +143,7 @@
         ? [
             [$t('trigger.source'), hook.name],
             [$t('hook.auth'), hook.auth],
-            [$t('hook.secret'), hook.secret],
+            [$t('hook.secret'), hook.secret || '—'],
             [$t('trigger.cooldown'), cooldown],
             [$t('schedule.deliver'), target + ' (' + (reason || targetState) + ')'],
             [$t('hook.received'), date(row.webhook.last_received_at, $currentLocale)],
@@ -182,7 +184,7 @@
   }
   function transfer() {
     next = destination()
-    enable = true
+    enable = !missingSecret
     dialog = 'transfer'
   }
   async function run(action: 'delete' | 'transfer' | 'toggle' | 'preview' | 'send') {
@@ -266,7 +268,7 @@
     <Switch
       class={mobile ? 'ml-1 scale-125' : ''}
       aria-label={$t(row.enabled ? 'schedule.disable' : 'schedule.enable') + ' ' + row.name}
-      disabled={invalid || busy}
+      disabled={invalid || missingSecret || busy}
       bind:checked={() => row.enabled, () => void run('toggle')}
     />
   </span>
@@ -462,7 +464,7 @@
   <div class="mb-8 space-y-4 md:mb-10">
     <div class="flex flex-wrap items-center gap-3">
       <SourceIcon kind={row.source_kind} /><strong>
-        {status === 'disabled' ? $t('trigger.disabled') : label}
+        {status === 'disabled' && !missingSecret ? $t('trigger.disabled') : label}
       </strong>
       {#if status === 'pending' || status === 'cooling'}
         <Progress
@@ -592,7 +594,7 @@
         {:else if dialog === 'transfer'}
           <Dialog.Description>{$t('trigger.transferHint')}</Dialog.Description>
           <TransferTarget bind:target={next} />
-          {#if !row.enabled}<label class="flex items-center gap-2">
+          {#if !row.enabled && !missingSecret}<label class="flex items-center gap-2">
               <Checkbox bind:checked={enable} />{$t('trigger.enableAfter')}
             </label>{/if}
           <Button

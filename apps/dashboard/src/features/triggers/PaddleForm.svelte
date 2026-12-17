@@ -25,7 +25,6 @@
   let custom = $state(untrack(() => !!row))
   const device = useDeviceRuntime()
   let adding = $state(false)
-  const valid = $derived(!adding && !!draft.source_config.secret_name.trim())
   const probe = createQuery(
     () => ({
       enabled: !row,
@@ -42,7 +41,7 @@
   {baseline}
   bind:draft
   bind:custom
-  {valid}
+  valid={!adding}
   {adding}
   setupTitle={$t('hook.setup')}
   fallback="Paddle"
