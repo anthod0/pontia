@@ -127,7 +127,7 @@
   }
   let focus = $state<string | null>(null)
   function openWorkflow(id: string | null, filter: string | null = null) {
-    focus = filter
+    focus = id ? 'workflows' : filter
     workflowId = id
     stack.open({ title: $t('schedule.automation'), content: automation })
   }

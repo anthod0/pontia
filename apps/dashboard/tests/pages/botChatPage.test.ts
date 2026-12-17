@@ -1179,7 +1179,8 @@ test("a legacy workflow link is replaced and clears when the user returns to the
     workflow: "wf_mobile",
   });
   await fireEvent.click(screen.getByRole("tab", { name: /Automation/ }));
-  await waitFor(() => expect(location.search).toBe("?panel=automation"));
+  await waitFor(() => expect(location.search).toBe("?panel=automation&focus=workflows"));
+  expect(screen.getByRole("tab", { name: "Workflows", selected: true })).toBeVisible();
   expect(history.length).toBe(entries);
 });
 
@@ -1218,13 +1219,13 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
   const control = await screen.findByRole("switch", { name: "Disable Report" });
   const filters = within(screen.getByRole("tablist", { name: "Automation" }));
   expect(filters.getAllByRole("tab").map((el) => el.textContent?.trim())).toEqual([
-    "All",
     "Schedules",
     "Triggers",
     "Workflows",
   ]);
   expect(screen.queryByText("Wrong bot")).toBeNull();
-  expect(screen.queryByRole("link", { name: "Open Topic report" })).toBeNull();
+  expect(filters.getByRole("tab", { name: "Schedules", selected: true })).toBeVisible();
+  expect(await screen.findByText("Topic report")).toBeVisible();
   await fireEvent.click(control);
   expect(toggle).toHaveBeenCalledWith("daily", false);
   expect(control).toHaveAttribute("aria-checked", "false");
@@ -1232,7 +1233,8 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
   request.reject(new Error("Unavailable"));
   expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
   expect(control).toHaveAttribute("aria-checked", "true");
+  await fireEvent.click(filters.getByRole("tab", { name: "Triggers" }));
+  expect(screen.queryByText("Report")).toBeNull();
   await fireEvent.click(filters.getByRole("tab", { name: "Schedules" }));
-  expect(await screen.findByText("Topic report")).toBeVisible();
   await waitFor(() => expect(location.search).toBe("?panel=automation&focus=schedules"));
 });

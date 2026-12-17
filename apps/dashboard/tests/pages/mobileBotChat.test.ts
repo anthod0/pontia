@@ -219,6 +219,7 @@ test("opens a workflow from the mobile Bot menu", async () => {
   await fireEvent.click(
     within(await screen.findByRole("dialog")).getByRole("button", { name: /Automation/ }),
   );
+  await fireEvent.click(await screen.findByRole("tab", { name: "Workflows" }));
   await fireEvent.click(await screen.findByRole("button", { name: /Mobile release/ }));
 
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
@@ -409,6 +410,8 @@ test("opens a linked mobile workflow once and leaves a clean history entry under
   const entries = history.length;
   openChat();
   await screen.findByRole("heading", { name: "Mobile release" });
+  await fireEvent.click(screen.getByRole("button", { name: "Automation" }));
+  expect(await screen.findByRole("tab", { name: "Workflows", selected: true })).toBeVisible();
   expect(location.search).toBe("?keep=1");
   expect(history.length).toBe(entries + 1);
   history.back();

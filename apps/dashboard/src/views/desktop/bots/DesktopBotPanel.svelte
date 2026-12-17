@@ -84,7 +84,7 @@
   // The Bot chat page's URL says whether the panel is open and on which tab.
   let list = $state('todo')
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo', () => ({
-    list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, focus, workflow: selectedWorkflowId, workspace, context: selected,
+    list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, focus: selectedWorkflowId ? null : focus, workflow: selectedWorkflowId, workspace, context: selected,
   }))
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
@@ -153,6 +153,7 @@
   }
 
   export function viewWorkflow(workflowId: string) {
+    focus = 'workflows'
     selectedWorkflowId = workflowId
     void panel.show('automation')
   }
@@ -197,7 +198,7 @@
     else if (tab === 'git') workspace = params.get('workspace')
     else if (tab === 'automation') {
       selectedWorkflowId = params.get('workflow')
-      focus = params.get('focus')
+      focus = selectedWorkflowId ? 'workflows' : params.get('focus')
     }
   }, id => void onjump(id))
 </script>
