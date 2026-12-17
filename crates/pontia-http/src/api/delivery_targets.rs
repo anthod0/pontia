@@ -3,7 +3,7 @@ use pontia_application::AppState;
 use pontia_bot::conversation::{ConversationService, WorkStatus};
 use pontia_core::Error;
 use pontia_core::delivery::DeliveryTarget;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
 pub(crate) struct TargetOwner(DeliveryTarget);
@@ -40,6 +40,18 @@ impl TargetOwner {
             || target
                 .as_bot_topic()
                 .is_some_and(|(bot, _)| self.0.as_bot() == Some(bot))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NotifyTarget {
+    bot_id: String,
+    topic_id: Option<String>,
+}
+impl NotifyTarget {
+    pub(super) fn target(self) -> DeliveryTarget {
+        bot_target(&self.bot_id, self.topic_id.as_deref())
     }
 }
 

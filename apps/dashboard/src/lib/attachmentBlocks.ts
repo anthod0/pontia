@@ -1,3 +1,4 @@
+import { sources } from "../features/triggers/catalog";
 import { Lexer, type Tokens } from "marked";
 import type { AttachedFile } from "../api/types";
 
@@ -21,7 +22,10 @@ export function splitAttachments(content: string, streaming = false): MessagePar
 }
 
 export type AppEntry = { id: string; note?: string };
-type BotPart = MessagePart | { kind: "apps"; entries: AppEntry[] };
+type BotPart =
+  | MessagePart
+  | { kind: "trigger"; source: (typeof sources)[number]; note?: string }
+  | { kind: "apps"; entries: AppEntry[] };
 
 export function splitBotReply(content: string): BotPart[] {
   return splitBlocks(content, false, true);
@@ -58,13 +62,23 @@ function splitBlocks(content: string, streaming: boolean, apps: boolean): BotPar
         (code.lang === LANGUAGE ||
           (!code.raw.includes("\n") && LANGUAGE.startsWith(code.lang ?? "")));
       if (apps && closed && code.lang === "connect-app") {
-        const entries = code.text.split("\n").flatMap((line) => {
-          const match = /^mcp:([a-z0-9_-]+)(?:\s*\|\s*(.*))?$/.exec(line.trim());
-          return match ? [{ id: match[1], note: match[2] || undefined }] : [];
-        });
         changed = true;
         flush();
-        if (entries.length) parts.push({ kind: "apps", entries });
+        let entries: AppEntry[] = [];
+        for (const line of code.text.split("\n")) {
+          const match = /^(mcp|trigger):([a-z0-9_-]+)(?:\s*\|\s*(.*))?$/.exec(line.trim());
+          if (!match) continue;
+          const [, prefix, id, note] = match;
+          if (prefix === "mcp") {
+            if (!entries.length) parts.push({ kind: "apps", entries });
+            entries.push({ id, note: note || undefined });
+          } else {
+            const source = sources.find((s) => s.name === id);
+            if (!source) continue;
+            entries = [];
+            parts.push({ kind: "trigger", source, note: note || undefined });
+          }
+        }
         return;
       }
       const paths = closed && code.lang === LANGUAGE ? blockPaths(code.text) : null;

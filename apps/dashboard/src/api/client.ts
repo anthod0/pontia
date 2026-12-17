@@ -1472,7 +1472,7 @@ export function createApi(device: DeviceRuntime) {
       request<Snapshot>("/triggers/system-load/snapshot?disk_path=" + encodeURIComponent(path), {
         signal,
       }),
-    createTrigger: (body: TriggerInput) =>
+    createTrigger: (body: TriggerInput & { notify_target?: McpNotifyTarget }) =>
       request<Trigger>("/triggers", { method: "POST", body, retryNetworkErrors: false }),
     updateTrigger: (id: string, body: Partial<TriggerInput>) =>
       request<Trigger>(triggerPath(id), { method: "PATCH", body, retryNetworkErrors: false }),

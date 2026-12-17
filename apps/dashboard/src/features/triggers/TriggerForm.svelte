@@ -50,7 +50,9 @@
     row,
     kind,
     returned,
+    origin,
   }: {
+    origin?: App.PageState['triggerOrigin']
     returned?: ReturnType<typeof githubReturn>
     row?: Trigger
     kind?: Kind
@@ -59,7 +61,14 @@
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const source = $derived(sourceFor(row?.source_kind ?? kind!, $t))
-  const initial = untrack(() => initialInput(row))
+  const initial = untrack(() => {
+    const input = initialInput(row)
+    if (origin) {
+      input.delivery_target_id = origin.bot_id
+      input.delivery_topic_id = origin.topic_id ?? null
+    }
+    return input
+  })
   const restored = untrack(() => returned?.draft)
   const previous = untrack(() => (row?.source_kind === 'github' ? row : undefined))
   const originalGithub = previous?.source_config ?? {
@@ -86,7 +95,7 @@
   function depart(go: () => void) {
     sessionStorage.setItem(
       githubKey(device.id),
-      JSON.stringify({ input: githubInput(draft, gh, ghCooldown), edit: row?.trigger_id, custom }),
+      JSON.stringify({ input: githubInput(draft, gh, ghCooldown), edit: row?.trigger_id, custom, origin }),
     )
     leaving = true
     try {
@@ -231,7 +240,7 @@
       const body = { ...input, name: name.trim() }
       const result = row
         ? await device.api.updateTrigger(row.trigger_id, changedFields(baseline, body))
-        : await device.api.createTrigger(body)
+        : await device.api.createTrigger({ ...body, notify_target: origin })
       saved = true
       toast.success($t(row ? 'trigger.saved' : 'trigger.created', { name: result.name }))
       device.queryClient.setQueryData([device.id, 'triggers', result.trigger_id], result)

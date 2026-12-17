@@ -85,6 +85,24 @@ async fn sessions_only_manage_owned_triggers() {
     call(&app, "topic", "POST", LOCAL, topic, ok).await;
     call(&app, "solo", "POST", LOCAL, solo, ok).await;
     for (caller, count) in [("admin", 3), ("main", 2), ("topic", 1), ("solo", 1)] {
+        let catalog = call(
+            &app,
+            caller,
+            "GET",
+            "/local/triggers/catalog",
+            Value::Null,
+            ok,
+        )
+        .await;
+        assert_eq!(
+            catalog["data"],
+            json!([
+                ["webhook", "available"],
+                ["github", "available"],
+                ["x_stream", "available"],
+                ["load", format!("triggers={count}")]
+            ])
+        );
         let rows = call(&app, caller, "GET", LOCAL, Value::Null, ok).await;
         assert_eq!(rows["data"].as_array().unwrap().len(), count);
     }
@@ -814,4 +832,52 @@ async fn x_stream_preview_uses_only_a_secret_reference() {
             .unwrap()
             .contains("https://x.com/i/status/")
     );
+}
+
+#[tokio::test]
+async fn only_chat_trigger_creation_notifies_the_origin() {
+    use super::common::generic_client::GenericClientTestScope;
+    use pontia_agent_control::{client_contract, clients::ClientRegistry};
+    let scope = GenericClientTestScope::new().await;
+    let mut generic = client_contract::test_registration();
+    let pi = pontia_client_pi::registration();
+    generic.configuration = pi.configuration;
+    generic.instructions = pi.instructions;
+    let mut clients = ClientRegistry::default();
+    clients.register(generic);
+    let app = TestApp::builder().clients(clients).build().await;
+    client_contract::seed_model_catalog(&app.db, "generic", "default", &["test"]).await;
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('ops','Ops','generic','default','test')")
+        .execute(&app.db).await.unwrap();
+
+    let mut input = rule("bot", "ops");
+    call(&app, "admin", "POST", DASH, input.clone(), StatusCode::OK).await;
+    input["notify_target"] = json!({"bot_id":"ops"});
+    call(
+        &app,
+        "admin",
+        "POST",
+        LOCAL,
+        input.clone(),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    let created = call(&app, "admin", "POST", DASH, input, StatusCode::OK).await;
+    let id = created["data"]["trigger_id"].as_str().unwrap();
+    assert!(created["data"].get("notify_target").is_none());
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while scope.recorded_inputs().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let inputs = scope.recorded_inputs();
+    assert_eq!(inputs.len(), 1);
+    assert!(
+        inputs[0]
+            .input
+            .starts_with("<source type=\"system_notification\" />\n\n")
+    );
+    assert!(inputs[0].input.contains(id));
 }

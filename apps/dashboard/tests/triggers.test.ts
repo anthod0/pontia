@@ -949,3 +949,22 @@ test("creates an X stream with a device secret reference and no polling interval
     delivery_topic_id: null,
   });
 });
+
+test.each([{ bot_id: "ops" }, { bot_id: "ops", topic_id: "review" }])(
+  "prefills delivery and requests a creation notification for %o",
+  async (origin) => {
+    mockTargets();
+    vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+    const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("stop"));
+    render(TriggerForm, { props: { kind: "system_load", origin } });
+    await fireEvent.click(screen.getByText("Low disk space"));
+    await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        delivery_target_id: "ops",
+        delivery_topic_id: origin.topic_id ?? null,
+        notify_target: origin,
+      }),
+    );
+  },
+);

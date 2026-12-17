@@ -62,6 +62,7 @@
     {#key page.url.search}
       <TriggerForm
         {returned}
+        origin={returned ? returned.draft?.origin : page.state.triggerOrigin}
         kind={returned ? 'github' : app?.kind}
       />
     {/key}

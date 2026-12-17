@@ -1,4 +1,5 @@
 mod catalog;
+use super::delivery_targets::NotifyTarget;
 use super::response::{ApiError, ok};
 use axum::Extension;
 use axum::{
@@ -57,21 +58,6 @@ async fn list(State(app): State<AppState>) -> Result<Response, ApiError> {
 async fn detail(State(app): State<AppState>, Path(id): Path<String>) -> Result<Response, ApiError> {
     let server = app.control().mcp_servers().get(&id).await?;
     Ok(ok(json!({"mcp_server":server})).into_response())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NotifyTarget {
-    bot_id: String,
-    topic_id: Option<String>,
-}
-impl NotifyTarget {
-    fn target(self) -> DeliveryTarget {
-        match self.topic_id {
-            Some(topic) => DeliveryTarget::bot_topic(&self.bot_id, &topic),
-            None => DeliveryTarget::bot(&self.bot_id),
-        }
-    }
 }
 
 fn notify(

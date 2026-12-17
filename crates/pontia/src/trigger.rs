@@ -18,6 +18,8 @@ pub(crate) struct TriggerCommand {
 
 #[derive(Debug, Subcommand)]
 enum Action {
+    /// List built-in trigger apps and visible trigger counts
+    Catalog,
     /// Create a system load, GitHub, X or webhook trigger
     Create {
         #[arg(long)]
@@ -320,6 +322,18 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 fields.apply(&mut data, true, Some(notify_on_recovery))?;
             }
             request(Method::POST, &[]).json(&data)
+        }
+        Action::Catalog => {
+            let data = send(request(Method::GET, &["catalog"])).await?;
+            if cmd.json {
+                return print_data(&data, true);
+            }
+            let rows: Vec<(String, String)> =
+                serde_json::from_value(data).map_err(|e| e.to_string())?;
+            for (id, status) in rows {
+                println!("trigger:{id} {status}");
+            }
+            return Ok(());
         }
         Action::List { topic_id, source } => request(Method::GET, &[]).query(&[
             ("topic_id", topic_id),

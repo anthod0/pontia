@@ -132,3 +132,16 @@ test("Bot replies keep app entries between prose and files and ignore unsupporte
     { kind: "text", text: "```connect-app\nmcp:github" },
   ]);
 });
+
+test("keeps mixed app order and skips unknown trigger sources", async () => {
+  const { splitBotReply } = await import("../../src/lib/attachmentBlocks");
+  expect(
+    splitBotReply(
+      "```connect-app\nmcp:github\ntrigger:load | CPU\ntrigger:unknown\nmcp:linear\n```",
+    ),
+  ).toMatchObject([
+    { kind: "apps", entries: [{ id: "github" }] },
+    { kind: "trigger", source: { kind: "system_load" }, note: "CPU" },
+    { kind: "apps", entries: [{ id: "linear" }] },
+  ]);
+});

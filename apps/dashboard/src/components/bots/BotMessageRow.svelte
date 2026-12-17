@@ -21,6 +21,7 @@
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import { replyThreshold, swipeReply } from '$lib/mobile/gestures'
   import { entryQuote, parseUserInput } from '$lib/botQuote'
+  import TriggerCard from '../../features/triggers/TriggerCard.svelte'
   import ConnectApps from '../../pages/mcp/ConnectApps.svelte'
   import { splitBotReply } from '$lib/attachmentBlocks'
   import { openBotView } from '../../features/bots/topicRoute'
@@ -52,6 +53,7 @@
     onhideraw: () => void
     workflows: WorkflowListItemView[] | undefined
   } = $props()
+  const origin = $derived({ bot_id: chat.botId, topic_id: chat.view.topic ?? undefined })
   const timeline = $derived(chat.timeline)
   async function copyRaw(content: string) {
     if (await copyText(content)) toast.success($t('common.copied'))
@@ -199,8 +201,10 @@
             {...quotableProps}
             data-bot-quote-source
           />
+        {:else if part.kind === 'trigger'}
+          <TriggerCard kind={part.source.kind} note={part.note} {origin} />
         {:else if part.kind === 'apps'}
-          <ConnectApps entries={part.entries} origin={{bot_id:chat.botId,topic_id:chat.view.topic ?? undefined}} />
+          <ConnectApps entries={part.entries} {origin} />
         {:else if fileSession}
           <SharedFiles
             paths={part.paths}

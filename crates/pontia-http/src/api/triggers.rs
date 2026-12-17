@@ -1,7 +1,7 @@
 mod github;
 use super::{
     authentication::{authenticate, forbidden},
-    delivery_targets::{TargetOwner, bot_target, target_summary},
+    delivery_targets::{NotifyTarget, TargetOwner, bot_target, target_summary},
     response::{ApiError, ApiResponse, ok, ok_with_meta},
 };
 use axum::http::StatusCode;
@@ -47,7 +47,9 @@ pub fn trigger_local_router(
         bots,
         dashboard: false,
     };
-    routes(dispatcher).route_layer(middleware::from_fn_with_state(api, authenticate_trigger))
+    routes(dispatcher)
+        .route("/triggers/catalog", get(catalog))
+        .route_layer(middleware::from_fn_with_state(api, authenticate_trigger))
 }
 
 pub fn trigger_dashboard_router(
@@ -246,6 +248,7 @@ enum Action {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Create {
+    notify_target: Option<NotifyTarget>,
     name: String,
     #[serde(rename = "source_kind")]
     source: Option<Source>,
@@ -264,6 +267,9 @@ struct Create {
 
 async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create>) -> Reply {
     let r = body(input)?;
+    if r.notify_target.is_some() && !api.dashboard {
+        return Err(forbidden());
+    }
     let id = api
         .service
         .create_source(
@@ -284,6 +290,18 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
             },
         )
         .await?;
+    if let Some(origin) = r.notify_target {
+        let bots = api.bots.clone();
+        let message = format!("Trigger {id} created.");
+        tokio::spawn(async move {
+            if let Err(error) = bots
+                .deliver_system_notification(origin.target(), &message)
+                .await
+            {
+                tracing::warn!(%error, "Trigger creation notification failed");
+            }
+        });
+    }
     api.saved(&id).await
 }
 
@@ -381,6 +399,37 @@ struct Filters {
     topic_id: Option<String>,
     source_kind: Option<String>,
     enabled: Option<bool>,
+}
+
+async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
+    let rows = api.service.list().await?;
+    let connected = api
+        .service
+        .github_apps()
+        .await?
+        .iter()
+        .any(|app| app.installation_count() > 0);
+    let entries = ["webhook", "github", "x_stream", "system_load"].map(|kind| {
+        let count = rows
+            .iter()
+            .filter(|v| {
+                v.row.source_kind == kind
+                    && owner
+                        .as_ref()
+                        .is_none_or(|o| o.owns(&v.row.delivery_target()))
+            })
+            .count();
+        let id = if kind == "system_load" { "load" } else { kind };
+        let status = if kind == "github" && connected {
+            format!("connected triggers={count}")
+        } else if count == 0 {
+            "available".into()
+        } else {
+            format!("triggers={count}")
+        };
+        (id, status)
+    });
+    Ok(ok(json!(entries)))
 }
 
 async fn list(Extension(api): Extension<Api>, owner: Owner, Query(q): Query<Filters>) -> Reply {

@@ -3,6 +3,7 @@ import type { GithubManifest, GithubInput } from "../../api/triggers";
 export const githubKey = (device: string) => "github-trigger:" + device;
 export interface GithubDraft {
   input: GithubInput;
+  origin?: App.PageState["triggerOrigin"];
   edit?: string;
   custom: boolean;
 }

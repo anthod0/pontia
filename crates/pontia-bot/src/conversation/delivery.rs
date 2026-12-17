@@ -198,17 +198,22 @@ impl ConversationService {
         target: DeliveryTarget,
         preset_id: &str,
     ) -> Result<()> {
-        let input = source_message(
-            "system_notification",
-            &[],
-            &format!("mcp:{preset_id} connected."),
-        );
+        self.deliver_system_notification(target, &format!("mcp:{preset_id} connected."))
+            .await
+    }
+
+    pub async fn deliver_system_notification(
+        &self,
+        target: DeliveryTarget,
+        message: &str,
+    ) -> Result<()> {
+        let input = source_message("system_notification", &[], message);
         if let Some((bot, topic)) = target.as_bot_topic() {
             self.deliver_topic_input(bot, topic, &input).await?;
         } else if let Some(bot) = target.as_bot() {
             self.deliver_input(bot, &input).await?;
         } else {
-            return Err(Error::Domain("Invalid MCP notification target".into()));
+            return Err(Error::Domain("Invalid system notification target".into()));
         }
         Ok(())
     }

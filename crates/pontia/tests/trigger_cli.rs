@@ -70,6 +70,15 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .await
         .unwrap()
     });
+    let catalog = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+        .args(["trigger", "catalog"])
+        .env("PONTIA_HOME", root.path())
+        .env("PONTIA_SESSION_TOKEN", "pst_v1_topic")
+        .env("PONTIA_BOT_API_ADDR", addr.to_string())
+        .output()
+        .await
+        .unwrap();
+    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:github available\ntrigger:x_stream available\ntrigger:load available\n");
     let cli = async |topic: bool, args: &[&str]| -> Value {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -303,6 +312,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     assert_eq!(preview["preview"]["evaluation"]["matched"], false);
     assert!(cli(false, &["github", "rotate", "demo"]).await["webhook"]["hook_url"].is_string());
     for (args, reason) in [
+        (vec!["catalog", "--query", "github"], "unexpected argument"),
         (vec!["github", "unlink", "demo"], "app_in_use"),
         (vec!["github", "rotate", "demo"], "administrator"),
         (vec!["github", "refresh", "demo"], "administrator"),
