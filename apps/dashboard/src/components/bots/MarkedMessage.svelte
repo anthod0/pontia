@@ -176,7 +176,7 @@
       {:else}
         {#each splitAttachments(item.content) as part}
           {#if part.kind === 'text'}
-            <MessageResponse class={!overview ? "flow-root overflow-visible" : undefined} content={part.text} markdown={part.markdown ?? true} variant="context" sessionId={fileLinkSession?.session_id} {linkBase} />
+            <MessageResponse class={!overview ? "flow-root h-auto overflow-visible" : undefined} content={part.text} markdown={part.markdown ?? true} variant="context" sessionId={fileLinkSession?.session_id} {linkBase} />
           {/if}
         {/each}
       {/if}

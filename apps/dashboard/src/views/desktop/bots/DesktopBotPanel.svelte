@@ -287,7 +287,7 @@
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
-    <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain px-2 py-3">
+    <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain">
       <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />
     </Tabs.Content>
     {#if showTeam}
