@@ -1049,11 +1049,15 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .await
         .unwrap()
         .message;
-    let topic = TopicService::new(pool)
+    let topic = TopicService::new(pool.clone())
         .create_topic(&bot, create(&root.id, "Release", true))
         .await
         .unwrap()
         .topic;
+    sqlx::query("INSERT INTO bot_peer_messages(id,thread_id,from_bot_id,to_bot_id,to_topic_id,content,hop,delivery_status,last_user_message_id)
+        VALUES ('coordination','private-thread',?,?,?,?,1,'accepted','')")
+        .bind(&bot).bind(&bot).bind(&topic.id).bind(format!("check\n{}", "x".repeat(200)))
+        .execute(&pool).await.unwrap();
     messages
         .append(&bot, MessageKind::UserInput, "main private history")
         .await
@@ -1118,6 +1122,19 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         assert!(!handoff.contains(body), "{body}");
     }
 
+    assert!(handoff.contains(&format!("`{bot}` to `{}` (`coordination`)", topic.id)));
+    assert!(handoff.contains(&format!("check {}…", "x".repeat(194))));
+    assert!(!handoff.contains("private-thread"));
+    let todos = handoff
+        .split_once("## Open todos\n")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    assert!(todos.contains(&root.id));
+    assert!(!todos.contains("release scope"));
+
     let quote = format!(
         "<user_quote message_id=\"{}\" speaker=\"Bot\">{}</user_quote>\nExplain",
         root.id, root.content
@@ -1146,14 +1163,10 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
         .split("\n## ")
         .next()
         .unwrap();
-    for field in [
-        &topic.id,
-        "Release",
-        &latest.message.created_at,
-        "| summary: `release note 25`",
-    ] {
+    for field in [&topic.id, "Release", &latest.message.created_at] {
         assert!(topics.contains(field), "{field}");
     }
+    assert!(!topics.contains("summary:") && !topics.contains("release note 25"));
     assert!(main.contains("main private history"));
     assert!(!main.contains("release note 24") && !main.contains("current topic input"));
 }
@@ -1233,7 +1246,8 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
     }
     let successor = successor.unwrap();
     let handoff = instructions(&control, &successor).await;
-    assert!(handoff.contains("  - Latest reply:") && handoff.contains("`Findings`"));
+    assert!(handoff.contains(&sources[0]));
+    assert!(!handoff.contains("Findings"));
     assert!(!handoff.contains(&main_helper));
     report_exit(&control, &successor, "client_exit").await;
     conversation

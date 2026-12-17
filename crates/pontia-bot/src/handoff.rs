@@ -172,7 +172,11 @@ impl HandoffService {
             FROM bot_topic_messages tm JOIN bot_todos t USING(message_id) JOIN bot_messages m ON m.id=t.message_id
             WHERE tm.topic_id=? AND t.state='open' ORDER BY t.opened_at DESC,m.id DESC LIMIT 20")
             .bind(topic).fetch_all(&self.pool).await?;
-        render::open_todos(&mut text, &todos);
+        let (chat, included) = render::chat_section(
+            "## Topic history\n\nHistorical conversation only. Current input is delivered separately.\n\n",
+            &history,
+        );
+        render::open_todos(&mut text, &todos, &included);
         let helpers: Vec<_> = helpers
             .iter()
             .filter(|h| h.state != SessionState::Exited)
@@ -195,11 +199,7 @@ impl HandoffService {
             None,
         )
         .await?;
-        render::topic_coordination(&mut text, &recent);
-        let (chat, included) = render::chat_section(
-            "## Topic history\n\nHistorical conversation only. Current input is delivered separately.\n\n",
-            &history,
-        );
+        render::peer_context(&mut text, &recent, false);
         text.push_str(&chat);
         Ok((text, included))
     }
@@ -310,7 +310,7 @@ impl HandoffService {
         );
         let topics = crate::conversation::topics::load_active_topics(&self.pool, bot_id).await?;
         render::active_topics(&mut text, &topics);
-        render::peer_context(&mut text, &recent);
+        render::peer_context(&mut text, &recent, true);
         Ok((text, included))
     }
 }

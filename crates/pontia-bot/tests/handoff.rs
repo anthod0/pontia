@@ -389,24 +389,16 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
         "- `retrieval`\n  - Type: Read\\-only retrieval\\; closes after replying\n  - State: idle"
     ));
     let section_helpers = section(&doc, "Helpers");
-    assert_eq!(
-        ids(section_helpers, "  - Initial instruction summary: "),
-        ["diagnose the failure", "start with the release checklist"]
-    );
-    assert_eq!(
-        ids(section_helpers, "  - Last instruction summary: "),
-        ["also verify deployment notes"]
-    );
-    assert!(section_helpers.contains("  - Last instruction at: `2026-11-30T12:30:00.456Z`"));
-    for entry in section_helpers.split("\n- `").skip(1) {
-        let session = entry.split_once('`').unwrap().0;
-        if session == "idle" {
-            assert!(!entry.contains("Latest reply"));
-        } else {
-            assert!(entry.contains(&format!(
-                "  - Latest reply: [`2026-11-30T12:40:00Z`] `{session} report`"
-            )));
-        }
+    for omitted in [
+        "instruction summary",
+        "Last instruction at",
+        "Latest reply",
+        "release checklist",
+        "deployment notes",
+        "running report",
+        "2026-11-30T12:",
+    ] {
+        assert!(!section_helpers.contains(omitted), "{omitted}");
     }
     assert!(!doc.contains("exited report"));
     assert!(!doc.contains("foreign report"));
@@ -425,7 +417,7 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
 }
 
 #[tokio::test]
-async fn unfinished_workflows_include_progress_and_node_status_for_this_bot() {
+async fn unfinished_workflows_show_progress_without_node_details() {
     let f = Fixture::new().await;
     sqlx::raw_sql(
         "INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
@@ -448,7 +440,7 @@ async fn unfinished_workflows_include_progress_and_node_status_for_this_bot() {
              ('run-active','wf-running','build','[\"plan\"]',1,'Build','Compile','Do it','run-session',NULL,NULL,NULL),
              ('pause-active','wf-paused','review','[]',0,'Review','Inspect','Do it','pause-session',NULL,NULL,NULL),
              ('blocked-active','wf-blocked','deploy','[]',0,'Deploy','Ship','Do it',NULL,NULL,NULL,'needs production approval'),
-             ('legacy-active','wf-legacy','legacy','[]',0,'Legacy','Continue','Do it',NULL,NULL,NULL,NULL),
+             ('legacy-active','wf-legacy','legacy','[]',0,'Legacy','Continue legacy task','Do it',NULL,NULL,NULL,NULL),
              ('complete-done','wf-complete','done','[]',0,'Done','Done','Do it',NULL,'2026-11-29T13:00:30Z','done',NULL),
              ('foreign-active','wf-foreign','other','[]',0,'Other','Other','Do it',NULL,NULL,NULL,NULL);",
     )
@@ -463,21 +455,24 @@ async fn unfinished_workflows_include_progress_and_node_status_for_this_bot() {
         ["wf-legacy", "wf-blocked", "wf-paused", "wf-running"]
     );
     for value in [
-        "1/2",
-        "build",
-        "Compile",
-        "running",
-        "review",
-        "Inspect",
-        "paused",
-        "deploy",
-        "Ship",
-        "blocked",
-        "needs production approval",
-        "legacy",
-        "Continue",
+        "2026-11-29T10:01:00Z",
+        "Title: Release",
+        "Progress: 1/2",
+        "State: running",
+        "State: paused",
+        "State: blocked",
     ] {
-        assert!(workflows.contains(value));
+        assert!(workflows.contains(value), "{value}");
+    }
+    for detail in [
+        "Prepare",
+        "Compile",
+        "Inspect",
+        "Ship",
+        "needs production approval",
+        "Continue legacy task",
+    ] {
+        assert!(!workflows.contains(detail), "{detail}");
     }
     assert!(!workflows.contains("wf-complete"));
     assert!(!workflows.contains("wf-foreign"));
@@ -640,6 +635,49 @@ async fn open_todos_include_the_latest_twenty_even_outside_recent_chat() {
     );
     assert!(todos.contains("20 of 22"));
     assert!(todos.contains("Release item 43"));
+}
+
+#[tokio::test]
+async fn open_todos_only_repeat_content_when_chat_omits_the_body() {
+    let f = Fixture::new().await;
+    f.message("a", 1, "approve deployment").await;
+    f.message("a", 3, &format!("review draft {}", "界".repeat(5000)))
+        .await;
+    sqlx::query("INSERT INTO bot_todos(message_id,state,opened_by,opened_at) SELECT id,'open','bot',created_at FROM bot_messages")
+        .execute(&f.pool).await.unwrap();
+    let doc = f.generate().await;
+    let chat = section(&doc, "Recent Chat");
+    let todos = section(&doc, "Open todos");
+    assert!(chat.contains("approve deployment") && chat.contains("Body omitted"));
+    assert_eq!(ids(todos, "- ["), ["msg-a-03", "msg-a-01"]);
+    assert!(todos.contains("marked by bot") && !todos.contains("approve deployment"));
+    assert!(todos.contains("review draft"));
+}
+
+#[tokio::test]
+async fn peer_history_limits_successful_exchanges_and_compacts_unicode() {
+    let f = Fixture::new().await;
+    for i in 0..9 {
+        let status = match i {
+            8 => "failed",
+            7 => "unknown",
+            6 => "queued",
+            _ => "accepted",
+        };
+        let body = if i == 6 {
+            format!("a\n  b {}", "界".repeat(197))
+        } else {
+            format!("message {i}")
+        };
+        sqlx::query("INSERT INTO bot_peer_messages(id,thread_id,from_bot_id,to_bot_id,content,hop,delivery_status,last_user_message_id) VALUES (?,?,'b','a',?,1,?,'')")
+            .bind(format!("peer{i}")).bind(format!("thread{i}")).bind(body).bind(status).execute(&f.pool).await.unwrap();
+    }
+    let doc = f.generate().await;
+    let recent = section(&doc, "Recent Bot Messages");
+    assert_eq!(recent.matches("- [").count(), 6);
+    assert!(recent.contains("`b` to `a` (`peer6`) thread `thread6`"));
+    assert!(recent.contains(&format!("a b {}…", "界".repeat(196))));
+    assert!(!recent.contains("peer0") && !recent.contains("peer7") && !recent.contains("peer8"));
 }
 
 #[tokio::test]

@@ -45,14 +45,13 @@ pub(crate) async fn load_active_topics(
     pool: &sqlx::SqlitePool,
     bot_id: &str,
 ) -> sqlx::Result<Vec<ActiveTopic>> {
-    let rows = active_topic_query(bot_id)
-        .push(" WHERE t.bot_id=")
-        .push_bind(bot_id)
-        .push(" AND t.status='open' ORDER BY t.last_activity_ms DESC,t.id DESC")
-        .build_query_as::<ActiveTopicRow>()
-        .fetch_all(pool)
-        .await?;
-    Ok(rows.into_iter().map(Into::into).collect())
+    sqlx::query_as(
+        "SELECT id,title,last_activity_at,summary,summary_updated_at FROM bot_topics
+         WHERE bot_id=? AND status='open' ORDER BY last_activity_ms DESC,id DESC",
+    )
+    .bind(bot_id)
+    .fetch_all(pool)
+    .await
 }
 
 impl From<ActiveTopicRow> for ActiveTopic {

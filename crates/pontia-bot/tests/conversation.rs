@@ -1301,14 +1301,15 @@ async fn helpers_are_isolated_reusable_and_reply_to_the_current_bot() {
         let latest = inputs.last().unwrap();
         assert_eq!(latest.session_id, current);
         assert!(latest.input.contains(&second));
+        assert!(latest.input.contains("new generation report"));
         assert!(inputs.iter().any(|input| input.session_id == first
             && input.input == "<source type=\"bot\" />\n\nsecond assignment"));
     }
     let handoff = instructions(&control, &current).await;
     assert!(handoff.contains(&first));
     assert!(handoff.contains(&second));
-    assert!(handoff.contains("report wakes idle Bot"));
-    assert!(handoff.contains("new generation report"));
+    assert!(!handoff.contains("report wakes idle Bot"));
+    assert!(!handoff.contains("new generation report"));
     helpers
         .execute(HelperRequest {
             session_id: current,

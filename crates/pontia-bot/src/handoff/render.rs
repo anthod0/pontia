@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use pontia_agent_control::{LaunchableAgentProfile, WorkspaceView};
-use pontia_workflow::{WorkflowAgentStatus, WorkflowDetailView};
+use pontia_workflow::WorkflowDetailView;
 
 use super::{HelperContext, HistoryMessage, OpenTodo};
 use crate::{
@@ -227,7 +227,7 @@ pub(super) fn active_topics(
                 inline_data(&topic.last_activity_at),
             );
             let mut entry = format!("- {metadata}");
-            if let Some(summary) = topic.summary.as_ref().or(topic.latest_snippet.as_ref()) {
+            if let Some(summary) = topic.summary.as_deref().filter(|s| !s.trim().is_empty()) {
                 entry.push_str(&format!(" | summary: {}", inline_data(summary)));
             }
             entry.push_str("\n\n");
@@ -264,8 +264,8 @@ pub(super) fn document(
     );
     helper_section(&mut output, helpers);
     output.push_str(&unfinished_workflows(workflows));
-    open_todos(&mut output, todos);
     let (chat, included) = recent_chat(messages);
+    open_todos(&mut output, todos, &included);
     output.push_str(&chat);
     (output, included)
 }
@@ -294,44 +294,11 @@ pub(super) fn helper_section(output: &mut String, helpers: &[&HelperContext]) {
             "Task description",
             helper.description.as_deref().unwrap_or("None yet."),
         ));
-        let description = helper.description.as_deref().map(str::trim);
-        let initial_instruction = helper
-            .initial_instruction_summary
-            .as_deref()
-            .map(str::trim)
-            .filter(|summary| {
-                !summary.is_empty() && description.is_none_or(|description| *summary != description)
-            });
-        if let Some(summary) = initial_instruction {
-            output.push_str(&field("Initial instruction summary", summary));
-        }
-        let last_instruction = helper
-            .last_instruction_summary
-            .as_deref()
-            .map(str::trim)
-            .filter(|summary| {
-                !summary.is_empty()
-                    && description.is_none_or(|description| *summary != description)
-                    && initial_instruction != Some(*summary)
-            });
-        if let Some(summary) = last_instruction {
-            if let Some(at) = &helper.last_instruction_at {
-                output.push_str(&format!("  - Last instruction at: {}\n", inline_data(at)));
-            }
-            output.push_str(&field("Last instruction summary", summary));
-        }
-        if let (Some(at), Some(summary)) = (&helper.last_reply_at, &helper.last_reply_summary) {
-            output.push_str(&format!(
-                "  - Latest reply: [{}] {}\n",
-                inline_data(at),
-                inline_data(summary)
-            ));
-        }
         output.push('\n');
     }
 }
 
-pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo]) {
+pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo], included: &HashSet<String>) {
     output.push_str("## Open todos\n\n");
     if let Some(first) = todos.first() {
         if first.total > todos.len() as i64 {
@@ -342,73 +309,59 @@ pub(super) fn open_todos(output: &mut String, todos: &[OpenTodo]) {
             ));
         }
         for todo in todos {
-            output.push_str(&record(
-                &format!(
-                    "[{}] {} ({}, marked by {})",
-                    todo.created_at,
-                    inline_data(&todo.id),
-                    todo.kind.speaker(),
-                    todo.opened_by
-                ),
-                &crate::messages::summary(todo.kind, &todo.content, 160),
-            ));
+            let metadata = format!(
+                "[{}] {} ({}, marked by {})",
+                todo.created_at,
+                inline_data(&todo.id),
+                todo.kind.speaker(),
+                todo.opened_by
+            );
+            if included.contains(&todo.id) {
+                output.push_str(&format!("- {metadata}\n\n"));
+            } else {
+                output.push_str(&record(
+                    &metadata,
+                    &crate::messages::summary(todo.kind, &todo.content, 160),
+                ));
+            }
         }
     } else {
         output.push_str(NONE);
     }
 }
 
-pub(super) fn peer_context(output: &mut String, recent: &[crate::conversation::peer::PeerMessage]) {
-    let entries = recent
-        .iter()
-        .filter(|message| message.delivery_status != "pending")
-        .map(|message| {
-            let metadata = format!(
-                "[{}] {} to {} ({}, thread {}, hop {}, {})",
-                message.created_at,
-                message
-                    .from_topic_id
-                    .as_ref()
-                    .unwrap_or(&message.from_bot_id),
-                message.to_topic_id.as_ref().unwrap_or(&message.to_bot_id),
-                message.id,
-                message.thread_id,
-                message.hop,
-                message.delivery_status
-            );
-            (record(&metadata, &message.content), metadata)
-        });
-    output.push_str(&bounded_section(
-        "## Recent Bot Messages\n\nHistorical peer exchanges. Current input is delivered separately.\n\n",
-        2000,
-        entries,
-        true,
-    ));
-}
-
-pub(super) fn topic_coordination(
+pub(super) fn peer_context(
     output: &mut String,
     recent: &[crate::conversation::peer::PeerMessage],
+    include_thread: bool,
 ) {
-    output.push_str(&bounded_section(
-        "## Recent Topic Coordination\n\n",
-        2000,
-        recent
-            .iter()
-            .filter(|m| m.delivery_status != "pending")
-            .map(|m| {
-                let metadata = format!(
-                    "[{}] {} to {} ({}) [{}]",
-                    m.created_at,
-                    inline_data(m.from_topic_id.as_ref().unwrap_or(&m.from_bot_id)),
-                    inline_data(m.to_topic_id.as_ref().unwrap_or(&m.to_bot_id)),
-                    inline_data(&m.id),
-                    m.delivery_status
-                );
-                (record(&metadata, &m.content), metadata)
-            }),
-        true,
-    ));
+    let header = if include_thread {
+        "## Recent Bot Messages\n\nHistorical peer exchanges. Current input is delivered separately.\n\n"
+    } else {
+        "## Recent Topic Coordination\n\n"
+    };
+    let entries = recent
+        .iter()
+        .filter(|m| matches!(m.delivery_status.as_str(), "accepted" | "queued"))
+        .take(6)
+        .map(|m| {
+            let mut metadata = format!(
+                "[{}] {} to {} ({})",
+                m.created_at,
+                inline_data(m.from_topic_id.as_ref().unwrap_or(&m.from_bot_id)),
+                inline_data(m.to_topic_id.as_ref().unwrap_or(&m.to_bot_id)),
+                inline_data(&m.id),
+            );
+            if include_thread {
+                metadata.push_str(&format!(" thread {}", inline_data(&m.thread_id)));
+            }
+            let mut summary = crate::messages::summary(MessageKind::BotReply, &m.content, 201);
+            if let Some((end, _)) = summary.char_indices().nth(200) {
+                summary.replace_range(end.., "…");
+            }
+            (record(&metadata, &summary), metadata)
+        });
+    output.push_str(&bounded_section(header, 800, entries, true));
 }
 
 fn chat_metadata(history: &HistoryMessage) -> String {
@@ -508,7 +461,7 @@ pub(super) fn chat_section(header: &str, messages: &[HistoryMessage]) -> (String
 pub(super) fn unfinished_workflows(workflows: &[WorkflowDetailView]) -> String {
     bounded_section(
         WORKFLOWS,
-        6_000,
+        1_200,
         workflows.iter().map(|workflow| {
             let metadata = format!(
                 "[{}] {}",
@@ -522,43 +475,11 @@ pub(super) fn unfinished_workflows(workflows: &[WorkflowDetailView]) -> String {
 }
 
 fn workflow_record(metadata: &str, workflow: &WorkflowDetailView) -> String {
-    let mut body = format!(
-        "Title: {}\nState: {}\nProgress: {}/{} nodes completed\nNodes:",
+    let body = format!(
+        "Title: {}\nState: {}\nProgress: {}/{} nodes completed",
         workflow.title, workflow.state, workflow.agent_completed_count, workflow.agent_total_count
     );
-    for node in &workflow.nodes {
-        body.push_str(&format!(
-            "\n- {} | {} | {} | {}",
-            node.id,
-            node.phase,
-            node.title,
-            workflow_status(node.status)
-        ));
-        if let Some(reason) = &node.blocked_reason {
-            body.push_str("\n  Blocked: ");
-            body.push_str(reason);
-        }
-        if let Some(failure) = &node.failure_message {
-            body.push_str("\n  Failure: ");
-            body.push_str(failure);
-        }
-    }
     record(metadata, &body)
-}
-
-fn workflow_status(status: WorkflowAgentStatus) -> &'static str {
-    match status {
-        WorkflowAgentStatus::Pending => "pending",
-        WorkflowAgentStatus::Starting => "starting",
-        WorkflowAgentStatus::Running => "running",
-        WorkflowAgentStatus::WaitingForInteraction => "waiting_for_interaction",
-        WorkflowAgentStatus::Paused => "paused",
-        WorkflowAgentStatus::Blocked => "blocked",
-        WorkflowAgentStatus::Cancelled => "cancelled",
-        WorkflowAgentStatus::Completed => "completed",
-        WorkflowAgentStatus::Failed => "failed",
-        WorkflowAgentStatus::Unknown => "unknown",
-    }
 }
 
 struct SectionBudget {
