@@ -1,3 +1,4 @@
+import type { Translator } from "$lib/i18n";
 import type {
   WorkflowDetailView,
   WorkflowListItemView,
@@ -94,4 +95,19 @@ export function elapsedLabel(elapsedMs: number): string {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
   return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+}
+
+export function workflowTone(state: WorkflowState): string {
+  if (state === "running") return "text-busy";
+  if (state === "blocked") return "text-interrupted";
+  if (state === "failed") return "text-destructive";
+  if (state === "completed") return "text-success";
+  return "text-inactive";
+}
+export function workflowTimeAgo(value: string, t: Translator, now = Date.now()): string {
+  const minutes = Math.max(0, Math.round((now - new Date(value).getTime()) / 60_000));
+  if (minutes < 60) return t("workflows.minutesAgo", { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return t("workflows.hoursAgo", { count: hours });
+  return t("workflows.daysAgo", { count: Math.round(hours / 24) });
 }

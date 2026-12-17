@@ -63,19 +63,26 @@ export class SidePanelRoute<Tab extends string> {
     });
   }
 
+  #selection() {
+    return panelTab(
+      page.url.searchParams,
+      this.#tabs.some((tab) => tab === "automation"),
+    );
+  }
+
   /** Whether the panel sits beside the page instead of covering it. */
   get wide(): boolean {
     return this.#wide.current;
   }
 
   get open(): boolean {
-    const value = panelTab(page.url.searchParams);
+    const value = this.#selection();
     return this.#tabs.some((tab) => tab === value);
   }
 
   /** The tab in the URL; the last chosen tab is used when reopening. */
   get tab(): Tab {
-    const value = panelTab(page.url.searchParams);
+    const value = this.#selection();
     return this.#tabs.find((tab) => tab === value) ?? this.#last;
   }
 

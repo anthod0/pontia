@@ -7,6 +7,7 @@ export type PanelItems = {
   file?: string | null;
   fileSession?: string | null;
   workspace?: string | null;
+  focus?: string | null;
   workflow?: string | null;
   context?: string | null;
   preview?: string | null;
@@ -16,14 +17,17 @@ const itemKeys = new Map<string, readonly (keyof PanelItems)[]>([
   ["todo", ["list"]],
   ["files", ["file", "fileSession"]],
   ["git", ["workspace"]],
+  ["automation", ["workflow", "focus"]],
   ["workflows", ["workflow"]],
   ["context", ["context"]],
   ["preview", ["preview"]],
 ]);
 const panelKeys = ["panel", ...Array.from(itemKeys.values()).flat()];
 
-export function panelTab(params: URLSearchParams) {
-  return params.get("panel") ?? (params.get("workflow") ? "workflows" : null);
+export function panelTab(params: URLSearchParams, bot = false) {
+  return (
+    params.get("panel") ?? (params.get("workflow") ? (bot ? "automation" : "workflows") : null)
+  );
 }
 
 export function supportedPanelTab(path: string, value: string | null) {

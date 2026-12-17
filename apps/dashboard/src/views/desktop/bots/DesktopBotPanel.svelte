@@ -21,7 +21,7 @@
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
-  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
   import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
@@ -50,12 +50,14 @@
   import { SidePanelRoute } from '$lib/sidePanelRoute.svelte'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
   import { adjacentValue } from '$lib/shortcuts/sessionNavigation'
-  import WorkflowPanel from '../../../features/workflows/WorkflowPanel.svelte'
+  import BotAutomation from '../../../features/automation/BotAutomation.svelte'
   import { navigate } from '$lib/navigation'
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
-  let { bot, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
+  let { bot, topicTitle, ondraft, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
+    topicTitle?: string
+    ondraft: (text: string, hint: string) => void
     bot: Bot
     count: number
     /** The Session that reads the Bot's shared files and resolves their relative links. */
@@ -82,7 +84,7 @@
   // The Bot chat page's URL says whether the panel is open and on which tab.
   let list = $state('todo')
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo', () => ({
-    list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, workflow: selectedWorkflowId, workspace, context: selected,
+    list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, focus, workflow: selectedWorkflowId, workspace, context: selected,
   }))
   const cowork = tryUseCowork()
   const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
@@ -123,6 +125,7 @@
   const workflows = createQuery(() => ({
     ...botWorkflowsQuery(device, bot.bot_id, topicId),
   }), () => device.queryClient)
+  let focus = $state<string | null>(null)
   let selectedWorkflowId = $state<string | null>(null)
   const activeWorkflows = $derived(activeWorkflowCount(workflows.data))
   const sidebarBadgeCount = $derived(count + activeWorkflows)
@@ -151,7 +154,7 @@
 
   export function viewWorkflow(workflowId: string) {
     selectedWorkflowId = workflowId
-    void panel.show('workflows')
+    void panel.show('automation')
   }
 
   function openWorkflowSession(sessionId: string): void {
@@ -192,7 +195,10 @@
     } else if (tab === 'preview') preview = linkedPreview(params, preview)
     else if (tab === 'context') selected = params.get('context')
     else if (tab === 'git') workspace = params.get('workspace')
-    else if (tab === 'workflows') selectedWorkflowId = params.get('workflow')
+    else if (tab === 'automation') {
+      selectedWorkflowId = params.get('workflow')
+      focus = params.get('focus')
+    }
   }, id => void onjump(id))
 </script>
 
@@ -232,7 +238,7 @@
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="context" icon={ChatsTeardropIcon} label={$t('bots.context')} />
       <SidePanelTab value="todo" icon={ChatTeardropDotsIcon} onbadgeclick={viewTodos} label={$t('bots.messagesPanel')} {count} detail={$t('interaction.count', { n: count })} />
-      <SidePanelTab value="workflows" icon={TreeStructureIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') selectedWorkflowId = null }} />
+      <SidePanelTab value="automation" icon={ArrowsClockwiseIcon} label={$t('schedule.automation')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'automation') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if cowork && showTeam}
@@ -284,8 +290,10 @@
     <Tabs.Content value="git" class="flex min-h-0 flex-col">
       {#if panel.tab === 'git'}<BotGitTab workspaceId={workspace} onchoose={id => { savedWorkspace.current = workspace = id }} />{/if}
     </Tabs.Content>
-    <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
-      <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} bind:selectedId={selectedWorkflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
+    <Tabs.Content value="automation" class="flex min-h-0 flex-col">
+      {#if panel.open && panel.tab === 'automation'}
+        <BotAutomation {bot} {topicId} {topicTitle} bind:focus bind:selectedId={selectedWorkflowId} ondraft={async (text, hint) => { await closeOverlay(); ondraft(text, hint) }} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
+      {/if}
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain">
       <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />

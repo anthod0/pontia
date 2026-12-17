@@ -217,7 +217,7 @@ test("opens a workflow from the mobile Bot menu", async () => {
 
   await fireEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
   await fireEvent.click(
-    within(await screen.findByRole("dialog")).getByRole("button", { name: "Workflows" }),
+    within(await screen.findByRole("dialog")).getByRole("button", { name: /Automation/ }),
   );
   await fireEvent.click(await screen.findByRole("button", { name: /Mobile release/ }));
 

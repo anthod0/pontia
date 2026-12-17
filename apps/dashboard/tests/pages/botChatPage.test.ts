@@ -1,4 +1,8 @@
 import "../shallowRouting";
+vi.mock("../../src/device/hostContext", async (original) => ({
+  ...(await original<typeof import("../../src/device/hostContext")>()),
+  useDashboardHost: () => ({ activeDevice: { state: "online" } }),
+}));
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -648,7 +652,10 @@ test("Bot panel shortcut opens the panel and cycles its tabs in both directions"
 
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true });
   await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "Workflows" })).toHaveAttribute("aria-selected", "true"),
+    expect(screen.getByRole("tab", { name: "Automation" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
   );
   await fireEvent.keyDown(window, { code: "KeyP", altKey: true, shiftKey: true });
   await waitFor(() =>
@@ -686,7 +693,7 @@ test("opens a workflow reference from the desktop Bot conversation", async () =>
   );
 
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Automation/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("opens an inline workflow entry with live workflow data", async () => {
@@ -720,7 +727,7 @@ test("opens an inline workflow entry with live workflow data", async () => {
   await fireEvent.click(card);
 
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Automation/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("falls back to an inline workflow entry snapshot", async () => {
@@ -1168,10 +1175,64 @@ test("a legacy workflow link is replaced and clears when the user returns to the
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findByRole("heading", { name: "Mobile release" });
   expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
-    panel: "workflows",
+    panel: "automation",
     workflow: "wf_mobile",
   });
-  await fireEvent.click(screen.getByRole("tab", { name: /Workflows/ }));
-  await waitFor(() => expect(location.search).toBe("?panel=workflows"));
+  await fireEvent.click(screen.getByRole("tab", { name: /Automation/ }));
+  await waitFor(() => expect(location.search).toBe("?panel=automation"));
   expect(history.length).toBe(entries);
+});
+
+test("automation scopes schedules, keeps filters text-only, and rolls back a failed toggle", async () => {
+  attachments(["notes.md"]);
+  history.replaceState({}, "", "/bots/a?panel=automation");
+  const task = {
+    schedule_id: "daily",
+    kind: "session",
+    workflow: null,
+    prompt: "Report",
+    enabled: true,
+    delivery_target_kind: "bot",
+    delivery_target_id: "a",
+    delivery_topic_id: null,
+    cron_expr: "0 9 * * *",
+    device_timezone: "UTC",
+    next_run_at: null,
+  } as Extract<import("../../src/api/types").Schedule, { kind: "session" }>;
+  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([
+    task,
+    { ...task, schedule_id: "hidden", delivery_target_id: "b", prompt: "Wrong bot" },
+    {
+      ...task,
+      schedule_id: "topic",
+      delivery_topic_id: "one",
+      topic_title: "Review",
+      topic_status: "open",
+      prompt: "Topic report",
+    },
+  ]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  const request = Promise.withResolvers<string>();
+  const toggle = vi.spyOn(testDevice.api, "setScheduleEnabled").mockReturnValue(request.promise);
+  render(BotChatPage, { botId: bot.bot_id });
+  const control = await screen.findByRole("switch", { name: "Disable Report" });
+  const filters = within(screen.getByRole("tablist", { name: "Automation" }));
+  expect(filters.getAllByRole("tab").map((el) => el.textContent?.trim())).toEqual([
+    "All",
+    "Schedules",
+    "Triggers",
+    "Workflows",
+  ]);
+  expect(screen.queryByText("Wrong bot")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open Topic report" })).toBeNull();
+  await fireEvent.click(control);
+  expect(toggle).toHaveBeenCalledWith("daily", false);
+  expect(control).toHaveAttribute("aria-checked", "false");
+  expect(control).toBeDisabled();
+  request.reject(new Error("Unavailable"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");
+  expect(control).toHaveAttribute("aria-checked", "true");
+  await fireEvent.click(filters.getByRole("tab", { name: "Schedules" }));
+  expect(await screen.findByText("Topic report")).toBeVisible();
+  await waitFor(() => expect(location.search).toBe("?panel=automation&focus=schedules"));
 });

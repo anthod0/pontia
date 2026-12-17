@@ -88,6 +88,7 @@ export function createBotChat(botId: string) {
       if (view.topic === id) composer?.focusInput();
     },
   );
+  let draftHint = $state<{ scope: string; text: string; hint: string }>();
   let drafts = $state<Record<string, string>>({});
   let typing = $state(false);
   const retries = new SvelteMap<string, { count: number; failure?: FailureInfo }>();
@@ -604,6 +605,17 @@ export function createBotChat(botId: string) {
     },
     get view() {
       return view;
+    },
+    async automationDraft(text: string, hint: string) {
+      drafts[scope] = [drafts[scope], text].filter(Boolean).join("\n");
+      draftHint = { scope, text, hint };
+      await tick();
+      composer?.focusInput();
+    },
+    get automationHint() {
+      return draftHint?.scope === scope && drafts[scope]?.includes(draftHint.text)
+        ? draftHint.hint
+        : "";
     },
     get draftId() {
       return draftId;

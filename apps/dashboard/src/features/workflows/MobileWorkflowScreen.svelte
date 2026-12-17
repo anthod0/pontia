@@ -8,22 +8,21 @@
   import type { WorkflowReference } from './reference'
   import { workflowListQuery } from './queries'
 
-  type Target =
-    | { kind: 'bot'; botId: string; topicId: string | null; workflowId?: string | null }
-    | {
-        kind: 'session'
-        sessionId: string
-        workflowId: string | null
-        currentSessionNodeId: string | null
-      }
+  type Target = {
+    kind: 'session'
+    sessionId: string
+    workflowId: string | null
+    currentSessionNodeId: string | null
+  }
 
   let { target, onquote }: { target: Target; onquote: (workflow: WorkflowReference) => void } = $props()
 
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
-  const workflows = createQuery(() => workflowListQuery(device, target.kind === 'bot'
-    ? { kind: 'bot', id: target.botId, topicId: target.topicId }
-    : { kind: 'session', id: target.sessionId }), () => device.queryClient)
+  const workflows = createQuery(
+    () => workflowListQuery(device, { kind: 'session', id: target.sessionId }),
+    () => device.queryClient,
+  )
   let selectedId = $state<string | null>(untrack(() => target.workflowId ?? null))
 
   function openSession(nodeSessionId: string): void {
@@ -42,8 +41,8 @@
     listLoading={workflows.isPending}
     listError={workflows.error}
     active
-    currentSessionId={target.kind === 'session' ? target.sessionId : null}
-    currentSessionNodeId={target.kind === 'session' ? target.currentSessionNodeId : null}
+    currentSessionId={target.sessionId}
+    currentSessionNodeId={target.currentSessionNodeId}
     bind:selectedId
     onretry={() => void workflows.refetch()}
     onopensession={openSession}

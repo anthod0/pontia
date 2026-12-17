@@ -46,7 +46,7 @@
 {/snippet}
 
 {#if timeline.bot}
-  <DesktopBotPanel bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
+  <DesktopBotPanel topicTitle={chat.detail.topic?.title} ondraft={chat.automationDraft} bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
   <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
     {#if chat.view.mode === "list"}
@@ -66,6 +66,7 @@
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}
       <ProfileHint {chat} name={timeline.bot.name} />
+      {#if chat.automationHint}<p class="px-3 py-1 text-xs text-muted-foreground">{chat.automationHint}</p>{/if}
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics} mentions={chat.mentions}
         topicsLoading={chat.topicsLoading} onCreateTopic={chat.createTopic}
         onSelectTopic={id => void openBotView(chat.botId, { topic: id })} placeholder={chat.composerPlaceholders($t)} fullscreen

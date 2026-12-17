@@ -1,4 +1,8 @@
 import "../shallowRouting";
+vi.mock("../../src/device/hostContext", async (original) => ({
+  ...(await original<typeof import("../../src/device/hostContext")>()),
+  useDashboardHost: () => ({ activeDevice: { state: "online" } }),
+}));
 import { goto } from "$app/navigation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEventBase from "@testing-library/user-event";
@@ -1424,7 +1428,7 @@ test("a new topic workflow appears live and opens its detail from the conversati
     await screen.findByRole("button", { name: "Open workflow Mobile release" }),
   );
   expect(await screen.findByRole("heading", { name: "Mobile release" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: /Workflows/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: /Automation/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("archiving a topic removes its sidebar shortcut without a notification", async () => {

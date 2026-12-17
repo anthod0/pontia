@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { panelTab, supportedPanelTab, writePanel } from "../../src/lib/sidePanelQuery";
 
 test("the explicit tab takes precedence over a legacy workflow link", () => {
+  expect(panelTab(new URLSearchParams("workflow=one"), true)).toBe("automation");
   expect(panelTab(new URLSearchParams("workflow=one"))).toBe("workflows");
   expect(panelTab(new URLSearchParams("panel=git&workflow=one"))).toBe("git");
 });
@@ -16,6 +17,9 @@ test("only the active selection is serialized and preview links round-trip intac
 });
 
 test.each([
+  ["/bots/a", "automation", "automation"],
+  ["/bots/a", "workflows", null],
+  ["/chat/b", "workflows", "workflows"],
   ["/bots/a", "context", "context"],
   ["/chat/b", "files", "files"],
   ["/chat/b", "context", null],

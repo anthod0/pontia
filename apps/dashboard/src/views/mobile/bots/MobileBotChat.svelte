@@ -43,7 +43,10 @@
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
   import BotGitTab from '../../../components/bots/BotGitTab.svelte'
   import MobileBotSearchScreen from './MobileBotSearchScreen.svelte'
-  import MobileWorkflowScreen from '../../../features/workflows/MobileWorkflowScreen.svelte'
+  import BotAutomation from '../../../features/automation/BotAutomation.svelte'
+  import AutomationSummary from '../../../features/automation/AutomationSummary.svelte'
+  import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
+  import { navigate } from '$lib/navigation'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
@@ -122,9 +125,11 @@
     contextId = id
     context = true
   }
-  function openWorkflow(id: string) {
+  let focus = $state<string | null>(null)
+  function openWorkflow(id: string | null, filter: string | null = null) {
+    focus = filter
     workflowId = id
-    stack.open({ title: $t('workflows.title'), content: workflows })
+    stack.open({ title: $t('schedule.automation'), content: automation })
   }
   function remember({ sessionId, path }: RecentFile) {
     recent.current = withRecentFile(recent.current, { sessionId, path })
@@ -152,7 +157,7 @@
     list = 'todo'
     todos = true
   }
-  function select(key: 'todos' | 'search' | 'files' | 'git' | 'workflows') {
+  function select(key: 'todos' | 'search' | 'files' | 'git' | 'automation') {
     if (key === 'todos') {
       todos = true
       return
@@ -164,8 +169,7 @@
     if (key === 'files') stack.open({ title: $t('files.title'), content: files })
     else if (key === 'git') stack.open({ title: $t('git.title'), content: git })
     else {
-      workflowId = null
-      stack.open({ title: $t('workflows.title'), content: workflows })
+      openWorkflow(null)
     }
   }
   onMount(() => {
@@ -194,10 +198,8 @@
     } else if (tab === 'git') {
       workspace = params.get('workspace')
       select('git')
-    } else if (tab === 'workflows') {
-      const id = params.get('workflow')
-      if (id) openWorkflow(id)
-      else select('workflows')
+    } else if (tab === 'automation') {
+      openWorkflow(params.get('workflow'), params.get('focus'))
     } else if (tab === 'context') viewContext(params.get('context') ?? '')
     else if (tab === 'todo') {
       list = params.get('list') === 'bookmarks' ? 'bookmarks' : 'todo'
@@ -269,7 +271,16 @@
 {#snippet git()}
   <div class="mobile-bot-screen flex h-full flex-col"><BotGitTab workspaceId={workspace} onchoose={id => { savedWorkspace.current = workspace = id }} /></div>
 {/snippet}
-{#snippet workflows()}<MobileWorkflowScreen target={{ kind: 'bot', botId: chat.botId, topicId: chat.view.topic, workflowId }} onquote={chat.addWorkflowReference} />{/snippet}
+{#snippet automation()}
+  {#if timeline.bot}
+    <div class="flex h-full min-h-0 flex-col">
+      <BotAutomation mobile bot={timeline.bot} topicId={chat.view.topic} topicTitle={chat.detail.topic?.title} bind:focus bind:selectedId={workflowId}
+        onopensession={id => void navigate('/chat/' + encodeURIComponent(id))}
+        onquote={workflow => stack.back(() => chat.addWorkflowReference(workflow))}
+        ondraft={(text, hint) => stack.back(() => chat.automationDraft(text, hint))} />
+    </div>
+  {/if}
+{/snippet}
 {#snippet search()}{#if timeline.bot}<MobileBotSearchScreen bot={timeline.bot} fileSessionId={timeline.fileLinkSession?.session_id ?? null} onselect={jump} />{/if}{/snippet}
 <section class="mobile-bot-chat relative flex h-full min-h-0 flex-col">
   {#if timeline.bot}
@@ -297,6 +308,7 @@
       {#if chat.detail.topic?.status === 'archived'}
         <BotArchivedTopicBar {chat} topic={chat.detail.topic} />
       {:else if !chat.view.topic || chat.detail.topic}
+      {#if chat.automationHint}<p class="px-3 py-1 text-xs text-muted-foreground">{chat.automationHint}</p>{/if}
       {#key chat.draftId}<MobileMessageComposer
         bind:this={chat.composer}
         bind:value={chat.draft}
@@ -315,6 +327,7 @@
     </div>
     {#if chat.detail.topic}
       <MobileBotSheet bind:open={topicMenu} title={'#\u00a0' + chat.detail.topic.title}>
+        <button class="mobile-row" onclick={()=>stack.back(()=>openWorkflow(null))}><ArrowsClockwiseIcon class="size-5"/>{$t('schedule.automation')}{#if topicMenu}<AutomationSummary botId={chat.botId} topicId={chat.view.topic}/>{/if}</button>
         <BotTopicActions {chat} topic={chat.detail.topic} mobile />
         <div class="my-2 h-px bg-border"></div>
         <button class="mobile-row w-full" onclick={() => stack.back(() => (menu = true))}>
@@ -324,7 +337,7 @@
         </button>
       </MobileBotSheet>
     {/if}
-    <MobileBotMenuSheet bind:open={menu} bot={timeline.bot} count={chat.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
+    <MobileBotMenuSheet topicId={chat.view.topic} bind:open={menu} bot={timeline.bot} count={chat.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
     <MobileBotTodoSheet bind:list bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}

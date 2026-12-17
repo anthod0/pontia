@@ -4,7 +4,7 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
-  import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
+  import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
   import type { Bot } from '../../../api/types'
   import { useDeviceRuntime } from '../../../device/context'
@@ -15,19 +15,22 @@
   import BotDeleteDialog from '../../../components/bots/BotDeleteDialog.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotActionItems from '../../../components/bots/BotActionItems.svelte'
+  import AutomationSummary from '../../../features/automation/AutomationSummary.svelte'
   import MobileBotSheet from './MobileBotSheet.svelte'
   let {
     bot,
+    topicId = null,
     count = 0,
     open = $bindable(false),
     onselect,
 
     onsaved,
   }: {
+    topicId?: string | null
     count?: number
     bot: Bot
     open: boolean
-    onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'workflows') => void
+    onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'automation') => void
     onsaved?: () => void
   } = $props()
   const device = useDeviceRuntime()
@@ -61,10 +64,10 @@
       ['search', 'bots.search', MagnifyingGlassIcon],
       ['files', 'files.title', FileTextIcon],
       ['git', 'git.title', GitBranchIcon],
-      ['workflows', 'workflows.title', TreeStructureIcon],
+      ['automation', 'schedule.automation', ArrowsClockwiseIcon],
     ] as const as [key, label, Icon]}
       <button class="mobile-row" onclick={() => stack.back(() => onselect?.(key))}>
-        <Icon class="size-5 shrink-0" />{$t(label)}{#if key === 'todos'}<span class="ml-auto text-muted-foreground tabular-nums">{count}</span>{/if}
+        <Icon class="size-5 shrink-0" />{$t(label)}{#if key === 'todos'}<span class="ml-auto text-muted-foreground tabular-nums">{count}</span>{:else if key==='automation' && open}<AutomationSummary botId={bot.bot_id} {topicId}/>{/if}
       </button>
     {/each}
   {/if}

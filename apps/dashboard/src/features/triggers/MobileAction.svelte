@@ -4,7 +4,7 @@
   import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { useMobileHeader } from '../../shell/mobile/header'
   import { t } from '$lib/i18n'
-  let { onclick, detail = false }: { onclick: () => void; detail?: boolean } = $props()
+  let { onclick, detail = false, label }: { label?: string; onclick: () => void; detail?: boolean } = $props()
   const header = useMobileHeader()
   onMount(() => {
     header.action.set(action)
@@ -13,7 +13,7 @@
 </script>
 
 {#snippet action()}
-  <button class="mobile-icon mobile-glass" aria-label={$t(detail ? 'bots.moreActions' : 'trigger.new')} {onclick}>
+  <button class="mobile-icon mobile-glass" aria-label={label ?? $t(detail ? 'bots.moreActions' : 'trigger.new')} {onclick}>
     {#if detail}<More />{:else}<Plus />{/if}
   </button>
 {/snippet}

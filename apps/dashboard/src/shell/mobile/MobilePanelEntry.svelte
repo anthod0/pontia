@@ -24,7 +24,7 @@
   onMount(() => {
     const url = new URL(location.href)
     const params = new URLSearchParams(url.search)
-    const tab = panelTab(params)
+    const tab = panelTab(params, !!botId)
     const message = onmessage && !params.has('topic') && params.get('message')
     writePanel(url, null)
     if (message) url.searchParams.delete('message')

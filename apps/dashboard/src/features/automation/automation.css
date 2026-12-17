@@ -1,0 +1,18 @@
+@reference "../../app.css";
+.automations .automation-row {
+  @apply relative grid w-full grid-cols-[16px_minmax(0,1fr)_auto] gap-x-2.5 rounded-item px-2 py-2 text-left text-[13.5px] text-muted-foreground hover:bg-muted pointer-coarse:px-[11px] pointer-coarse:py-2.5 pointer-coarse:text-[15px];
+}
+.automations .automation-row + .automation-row::before {
+  content: "";
+  @apply absolute inset-x-2 top-0 h-px bg-border;
+}
+.automations .automation-row:hover::before,
+.automations .automation-row:hover + .automation-row::before {
+  opacity: 0;
+}
+.automations .automation-meta {
+  @apply mt-0.5 text-xs pointer-coarse:text-13;
+}
+.automations .line {
+  @apply flex min-h-7 w-full items-center gap-1 rounded-item px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted pointer-coarse:min-h-11 pointer-coarse:text-13;
+}

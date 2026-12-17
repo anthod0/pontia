@@ -1,6 +1,9 @@
 <script lang="ts">
   import { t } from '$lib/i18n'
-  import { navigate } from '$lib/navigation'
+  import { goto } from '$app/navigation'
+  import { page } from '$app/state'
+  import { dashboardPath } from '$lib/navigation'
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import CatalogGrid from '$lib/components/catalog/CatalogGrid.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
@@ -15,7 +18,9 @@
     { value: 'all', label: $t('schedule.all') },
     ...categories.map((value) => ({ value, label: $t(`trigger.${value}`) })),
   ])
-  const open = (app: string) => navigate('/triggers/new', { app })
+  const open = (app: string) => goto(dashboardPath('/triggers/new') + '?' + new URLSearchParams({ app }), {
+    state: { triggerOrigin: page.state.triggerOrigin, mobileBack: isMobileShell() },
+  })
 </script>
 
 <CatalogGrid

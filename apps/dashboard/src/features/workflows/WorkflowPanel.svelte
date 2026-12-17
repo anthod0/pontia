@@ -38,13 +38,14 @@
   import WorkflowProgress from './WorkflowProgress.svelte'
   import WorkflowStatusIcon from './WorkflowStatusIcon.svelte'
   import type { WorkflowReference } from './reference'
-  import { activeNode, cancellableWorkflowStates, elapsedLabel, triggeringNode, waitingOn, workflowGroups, workflowStages } from './model'
+  import { workflowTone, workflowTimeAgo, activeNode, cancellableWorkflowStates, elapsedLabel, triggeringNode, waitingOn, workflowGroups, workflowStages } from './model'
 
   let {
     device,
     items,
     listLoading,
     listError,
+    backLabel,
     active,
     currentSessionId = null,
     currentSessionNodeId = null,
@@ -57,6 +58,7 @@
     items: WorkflowListItemView[] | undefined
     listLoading: boolean
     listError: Error | null
+    backLabel?: string
     active: boolean
     currentSessionId?: string | null
     currentSessionNodeId?: string | null
@@ -105,14 +107,6 @@
     if (trigger && expandedNodeId === null) expandedNodeId = trigger.id
   })
 
-  function workflowTone(state: WorkflowState): string {
-    if (state === 'running') return 'text-busy'
-    if (state === 'blocked') return 'text-interrupted'
-    if (state === 'failed') return 'text-destructive'
-    if (state === 'completed') return 'text-success'
-    return 'text-inactive'
-  }
-
   function nodeTone(status: WorkflowNodeStatus): string {
     if (status === 'running' || status === 'starting') return 'text-busy'
     if (status === 'waiting_for_interaction' || status === 'blocked') return 'text-interrupted'
@@ -131,14 +125,6 @@
       if (workflow && waitingOn(node, workflow).length) return $t('workflows.node.waiting')
     }
     return $t(`workflows.node.${node.status}` as 'workflows.node.running')
-  }
-
-  function timeAgo(value: string): string {
-    const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60_000))
-    if (minutes < 60) return $t('workflows.minutesAgo', { count: minutes })
-    const hours = Math.round(minutes / 60)
-    if (hours < 24) return $t('workflows.hoursAgo', { count: hours })
-    return $t('workflows.daysAgo', { count: Math.round(hours / 24) })
   }
 
   function selectWorkflow(id: string): void {
@@ -235,7 +221,7 @@
 </script>
 
 {#snippet detailNavigation()}
-  <div class="flex h-11 shrink-0 items-center px-2 max-lg:h-14"><Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{$t('workflows.back')}</Button></div>
+  <div class="flex h-11 shrink-0 items-center px-2 max-lg:h-14"><Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{backLabel ?? $t('workflows.back')}</Button></div>
 {/snippet}
 
 <Tooltip.Provider>
@@ -269,7 +255,7 @@
               <button type="button" class="block min-w-0 rounded-l-item px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => selectWorkflow(item.workflow_id)}>
                 <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-medium text-heading">{item.title}</span><span class={['inline-flex items-center gap-1.5 text-xs font-medium', workflowTone(item.state)]}><span class="size-1.5 rounded-full bg-current"></span>{workflowLabel(item.state)}</span></span>
                 {#if section.key === 'active'}<span class="mt-1.5 block"><WorkflowProgress statuses={item.node_statuses.map(node => node.status)} label={$t('workflows.progress', { completed: item.agent_completed_count, total: item.agent_total_count })} /></span>{/if}
-                <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"><span>{item.agent_completed_count}/{item.agent_total_count} {section.key === 'active' ? $t('workflows.done') : $t('workflows.nodes')}</span>{#if item.agent_active_count}<span>·</span><span>{$t('workflows.activeCount', { count: item.agent_active_count })}</span>{/if}{#if item.current_phase_name}<span>·</span><span>{item.current_phase_name}</span>{/if}<span>·</span><span>{elapsedLabel(item.elapsed_ms)}</span>{#if section.key === 'finished'}<span>·</span><span>{timeAgo(item.updated_at)}</span>{/if}</span>
+                <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"><span>{item.agent_completed_count}/{item.agent_total_count} {section.key === 'active' ? $t('workflows.done') : $t('workflows.nodes')}</span>{#if item.agent_active_count}<span>·</span><span>{$t('workflows.activeCount', { count: item.agent_active_count })}</span>{/if}{#if item.current_phase_name}<span>·</span><span>{item.current_phase_name}</span>{/if}<span>·</span><span>{elapsedLabel(item.elapsed_ms)}</span>{#if section.key === 'finished'}<span>·</span><span>{workflowTimeAgo(item.updated_at,$t)}</span>{/if}</span>
                 {#if item.failure_message}<span class="mt-1.5 line-clamp-2 flex items-start gap-1.5 text-xs text-destructive"><XCircleIcon class="mt-0.5 size-3.5 shrink-0" weight="fill" />{item.failure_message}</span>{/if}
               </button>
               <span class="flex items-center justify-center"><Button variant="ghost" size="icon-sm" class="touch-target:size-11" aria-label={$t('bots.quote')} title={item.title} onclick={() => onquote(item)}><QuotesIcon /></Button></span>
@@ -304,7 +290,7 @@
       </a>
     {/if}
     <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-1 px-2 max-lg:min-h-14">
-      <Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{$t('workflows.back')}</Button>
+      <Button variant="ghost" size="sm" class="h-7 pl-2 pr-3 text-13 text-heading touch-target:h-11" onclick={showWorkflowList}><ArrowLeftIcon class="size-4 touch-target:size-5" />{backLabel ?? $t('workflows.back')}</Button>
       <div class="ml-auto flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="sm" class="touch-target:h-11" onclick={() => onquote(workflow)}><QuotesIcon />{$t('bots.quote')}</Button>
         {#if workflow.state === 'running'}
