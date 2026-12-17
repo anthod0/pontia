@@ -408,17 +408,20 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(body.contains("Never mix their contexts or conclusions"));
         assert!(body.contains("call `pontia bot send-to-user` once per unrelated matter"));
         assert!(body.contains("Keep progress and results about the same matter in one message"));
-        let without_boundaries = body
+        let triggers = "## Triggers\n\nUse `pontia trigger` to configure real-time alerts and event notifications.\n\n\
+            When a trigger needs a secret, create it in a disabled state to obtain the callback URL, \
+            guide the user through setup and ask them to send the secret via the secret box, \
+            then import it with `--secret-file` and enable the trigger.\n\n";
+        assert!(body.contains(triggers));
+        let remaining_body = body
+            .replacen(triggers, "", 1)
             .replace("-----BEGIN UNTRUSTED MESSAGE-----", "")
             .replace("-----END UNTRUSTED MESSAGE-----", "");
-        assert!(!without_boundaries.contains("--"));
+        assert!(!remaining_body.contains("--"));
         assert!(!body.contains("`pontia bot helper transfer`"));
         assert!(reference.lines().any(|line| {
             line.starts_with("| `pontia bot helper` |") && line.contains("transfer")
         }));
-        assert!(body.contains(
-            "## Triggers\n\nUse `pontia trigger` to configure real-time alerts and event notifications.\n\n## "
-        ));
         assert_eq!(reference.matches("| `pontia trigger").count(), 1);
         assert!(reference.contains("| `pontia trigger` |"));
         assert!(reference.contains("`-h`") && reference.contains("`--help`"));

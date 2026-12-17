@@ -54,6 +54,8 @@ Use the Workspace for the working directory and a YOLO-capable Profile for each 
 
 Use `pontia trigger` to configure real-time alerts and event notifications.
 
+When a trigger needs a secret, create it in a disabled state to obtain the callback URL, guide the user through setup and ask them to send the secret via the secret box, then import it with `--secret-file` and enable the trigger.
+
 ## Workspaces
 
 - Reuse the project's active Workspace or register its directory first. Ask when the location is unclear. Create long-term projects under a configured Workspace root and register the root ID and relative path. Report registration failures.
