@@ -98,6 +98,11 @@ enum Action {
         #[command(subcommand)]
         command: GithubCommand,
     },
+    /// Discover reusable trigger secrets
+    Secret {
+        #[command(subcommand)]
+        command: SecretCommand,
+    },
     /// Manage webhook URLs
     Webhook {
         #[command(subcommand)]
@@ -124,6 +129,12 @@ enum Action {
     Delete {
         id: String,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum SecretCommand {
+    /// List secret names for --secret without revealing values
+    List,
 }
 
 #[derive(Debug, Subcommand)]
@@ -317,6 +328,10 @@ impl Fields {
     }
 }
 
+fn secret_names(data: Value) -> Result<Vec<String>, String> {
+    serde_json::from_value(data).map_err(|_| "Invalid trigger secret names".into())
+}
+
 pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
     let config = AppConfig::from_env().map_err(|e| e.to_string())?;
     let (addr, token) = local_credentials(&config)?;
@@ -433,6 +448,18 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 Source::SystemLoad => fields.apply(&mut data, true, Some(notify_on_recovery))?,
             }
             request(Method::POST, &[]).json(&data)
+        }
+        Action::Secret {
+            command: SecretCommand::List,
+        } => {
+            let names = secret_names(send(request(Method::GET, &["secrets"])).await?)?;
+            if cmd.json {
+                return print_data(&json!(names), true);
+            }
+            for name in names {
+                println!("{name}");
+            }
+            return Ok(());
         }
         Action::Catalog => {
             let data = send(request(Method::GET, &["catalog"])).await?;
@@ -635,6 +662,15 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use clap::Parser;
+
+    #[test]
+    fn secret_listing_rejects_value_bearing_responses_without_echoing_them() {
+        let data = serde_json::json!([{"name":"deploy","value":"private-token"}]);
+        assert_eq!(
+            super::secret_names(data).unwrap_err(),
+            "Invalid trigger secret names"
+        );
+    }
 
     #[test]
     fn generating_a_webhook_secret_conflicts_with_import_and_reference() {

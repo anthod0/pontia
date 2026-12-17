@@ -177,6 +177,21 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     cli(false, &["enable", id]).await;
     cli(false, &["delete", id]).await;
     assert_eq!(cli(false, &["list"]).await, json!([]));
+    let list_names = async || {
+        let result = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+            .args(["trigger", "secret", "list"])
+            .env("PONTIA_HOME", root.path())
+            .env("PONTIA_SESSION_TOKEN", "pst_v1_s")
+            .env("PONTIA_BOT_API_ADDR", addr.to_string())
+            .output()
+            .await
+            .unwrap();
+        assert!(result.status.success());
+        assert!(result.stderr.is_empty());
+        String::from_utf8(result.stdout).unwrap()
+    };
+    assert_eq!(list_names().await, "");
+    assert_eq!(cli(true, &["secret", "list"]).await, json!([]));
     let file = root.path().join("X_Bearer.secret.txt");
     std::fs::write(&file, "private-file-token \r\n\n").unwrap();
     let path = file.to_str().unwrap();
@@ -216,6 +231,11 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     assert_eq!(
         std::fs::read_to_string(store.join("manual")).unwrap(),
         "private-file-token "
+    );
+    assert_eq!(list_names().await, format!("manual\n{name}\n"));
+    assert_eq!(
+        cli(true, &["secret", "list"]).await,
+        json!(["manual", name])
     );
     for invalid in [
         None,

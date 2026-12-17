@@ -49,6 +49,10 @@ pub fn trigger_local_router(
     };
     routes(dispatcher)
         .route("/triggers/catalog", get(catalog))
+        .route(
+            "/triggers/secrets",
+            get(secret_names).with_state(api.app.clone()),
+        )
         .route_layer(middleware::from_fn_with_state(api, authenticate_trigger))
 }
 

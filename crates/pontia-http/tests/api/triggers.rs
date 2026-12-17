@@ -349,6 +349,16 @@ async fn webhook_credentials_and_routes_are_scoped() {
  ('main','pi','busy','bot','main:owner:00000000-0000-0000-0000-000000000001'),
  ('solo','pi','idle',NULL,NULL);
  INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES ('owner','Owner','pi','default','test','main');").execute(&app.db).await.unwrap();
+    let names = "/local/triggers/secrets";
+    call(
+        &app,
+        "invalid",
+        "GET",
+        names,
+        Value::Null,
+        StatusCode::UNAUTHORIZED,
+    )
+    .await;
     let secrets = "/api/v1/trigger-secrets";
     let ok = StatusCode::OK;
     let imported = json!({"name":"gh","value":"private-value"});
@@ -398,6 +408,11 @@ async fn webhook_credentials_and_routes_are_scoped() {
         StatusCode::CONFLICT,
     )
     .await;
+    for caller in ["solo", "main", "admin"] {
+        let reply = call(&app, caller, "GET", names, Value::Null, ok).await;
+        assert_eq!(reply["data"], json!(["generated", "gh"]));
+        assert!(!reply.to_string().contains("private-value"));
+    }
     assert_eq!(
         call(&app, "admin", "GET", secrets, Value::Null, ok).await["data"],
         json!(["generated", "gh"])
