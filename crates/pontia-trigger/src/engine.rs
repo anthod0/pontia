@@ -71,6 +71,9 @@ impl TriggerService {
         let sender = dispatcher.clone();
         let rx = shutdown.clone();
         workers.spawn(async move { service.webhook_worker(sender, rx).await });
+        let service = self.clone();
+        let rx = shutdown.clone();
+        workers.spawn(async move { service.run_x_streams(rx).await });
         while !*shutdown.borrow() {
             let now = Timestamp::now();
             let ids = sqlx::query_scalar::<_, String>(

@@ -51,6 +51,7 @@ impl TriggerService {
             routes: None,
             edge_online: None,
             sources: Arc::new(SourceRegistry::new(vec![
+                Arc::new(source::x_stream::Provider),
                 Arc::new(source::webhook::Webhook),
                 Arc::new(source::github::GithubProvider),
                 Arc::new(SystemLoadProvider(sampler)),

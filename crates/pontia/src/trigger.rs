@@ -18,16 +18,19 @@ pub(crate) struct TriggerCommand {
 
 #[derive(Debug, Subcommand)]
 enum Action {
-    /// Create a system load, GitHub or webhook trigger
+    /// Create a system load, GitHub, X or webhook trigger
     Create {
         #[arg(long)]
         name: String,
-        #[arg(long, value_parser = ["system-load", "webhook", "github"], default_value = "system-load")]
+        #[arg(long, value_parser = ["system-load", "webhook", "github", "x-stream"], default_value = "system-load")]
         source: String,
         #[command(flatten)]
         webhook: WebhookFields,
         #[command(flatten)]
         github: GithubFields,
+        /// X Filtered Stream expression
+        #[arg(long)]
+        rule: Option<String>,
         #[command(flatten)]
         fields: Fields,
         #[arg(long)]
@@ -39,7 +42,7 @@ enum Action {
     List {
         #[arg(long)]
         topic_id: Option<String>,
-        #[arg(long, value_parser = ["system-load", "webhook", "github"])]
+        #[arg(long, value_parser = ["system-load", "webhook", "github", "x-stream"])]
         source: Option<String>,
     },
     /// Show the rule and latest sample
@@ -48,11 +51,17 @@ enum Action {
     },
     /// Edit a rule or transfer its notifications
     Update {
+        /// Existing device secret for the X Bearer Token
+        #[arg(long)]
+        secret: Option<String>,
         id: String,
         #[arg(long)]
         name: Option<String>,
         #[command(flatten)]
         github: GithubFields,
+        /// X Filtered Stream expression
+        #[arg(long)]
+        rule: Option<String>,
         #[command(flatten)]
         fields: Fields,
         #[arg(long, action = clap::ArgAction::Set)]
@@ -242,6 +251,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             source,
             webhook,
             mut github,
+            rule,
             mut fields,
             notify_on_recovery,
             disabled,
@@ -251,7 +261,10 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             if source != "github" && github != GithubFields::default() {
                 return Err("GitHub options require --source github".into());
             }
-            if source != "webhook" && webhook != WebhookFields::default() {
+            if source != "x-stream" && rule.is_some() {
+                return Err("--rule requires --source x-stream".into());
+            }
+            if source != "webhook" && source != "x-stream" && webhook != WebhookFields::default() {
                 return Err("Webhook options require --source webhook".into());
             }
             if source == "github" {
@@ -267,6 +280,19 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     github.select(&send(request(Method::GET, &["github", "apps"])).await?)?;
                 }
                 github.apply(&mut data["source_config"], mode);
+            } else if source == "x-stream" {
+                fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                if data["source_config"] != json!({})
+                    || data.get("poll_interval_sec").is_some()
+                    || webhook.preset.is_some()
+                    || webhook.auth_mode.is_some()
+                    || webhook.generate_secret.is_some()
+                {
+                    return Err("Load and webhook options cannot be used with X triggers".into());
+                }
+                let secret = webhook.secret.ok_or("Specify --secret")?;
+                let rule = rule.ok_or("Specify --rule")?;
+                data["source_config"] = json!({"secret_name":secret,"rule":rule});
             } else if source == "webhook" {
                 fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
                 if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some() {
@@ -347,6 +373,8 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             id,
             name,
             github,
+            rule,
+            secret,
             mut fields,
             notify_on_recovery,
             enable,
@@ -360,6 +388,12 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             let mode = fields.match_mode.take();
             fields.apply(&mut data, false, notify_on_recovery)?;
+            if let Some(rule) = rule {
+                data["source_config"]["rule"] = json!(rule);
+            }
+            if let Some(secret) = secret {
+                data["source_config"]["secret_name"] = json!(secret);
+            }
             if github != GithubFields::default()
                 || mode.is_some()
                 || data.get("source_config").is_some()

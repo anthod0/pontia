@@ -26,6 +26,16 @@ export const sources = [
     keywords: "git issue pr pull request release actions ci workflow push 仓库 部署",
   },
   {
+    name: "x_stream",
+    kind: "x_stream",
+    category: "socialGroup",
+    method: "trigger.xMethod",
+    localKeywords: null,
+    title: "trigger.xName",
+    hint: "trigger.xHint",
+    keywords: "twitter tweet posts",
+  },
+  {
     name: "load",
     kind: "system_load",
     category: "deviceGroup",

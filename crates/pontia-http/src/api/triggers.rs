@@ -233,6 +233,7 @@ impl Destination {
 enum Source {
     SystemLoad,
     Github,
+    XStream,
     Webhook,
 }
 
@@ -268,6 +269,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
         .create_source(
             match r.source {
                 Some(Source::Github) => "github",
+                Some(Source::XStream) => "x_stream",
                 Some(Source::Webhook) => "webhook",
                 _ => "system_load",
             },

@@ -283,7 +283,7 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   expect(input).toHaveFocus();
   expect(
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
-  ).toEqual(["Add Generic Webhook", "Add GitHub", "Add Device load"]);
+  ).toEqual(["Add Generic Webhook", "Add GitHub", "Add X", "Add Device load"]);
   await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
   expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add Generic Webhook" })).toBeTruthy();
@@ -884,4 +884,32 @@ test("refreshes the edited app and ignores late results after switching", async 
   await githubOption("Repositories optional", "org/current");
   expect(screen.getByRole("button", { name: "Remove issues" })).toBeVisible();
   expect(screen.queryByText("org/old")).toBeNull();
+});
+
+test("creates an X stream with a device secret reference and no polling interval", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["x-key"]);
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
+  render(TriggerForm, { props: { kind: "x_stream" } });
+  await fireEvent.click(await screen.findByRole("combobox", { name: "App-only Bearer Token" }));
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "x-key" }), {
+    pointerType: "mouse",
+  });
+  await fireEvent.input(screen.getByPlaceholderText("from:username -is:retweet"), {
+    target: { value: "pontia lang:en" },
+  });
+  await fireEvent.input(screen.getByRole("spinbutton"), { target: { value: "30" } });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith({
+    name: "X",
+    source_kind: "x_stream",
+    source_config: { secret_name: "x-key", rule: "pontia lang:en" },
+    cooldown_sec: 30,
+    action_config: { note: null },
+    delivery_target_kind: "bot",
+    delivery_target_id: "writer",
+    delivery_topic_id: null,
+  });
 });

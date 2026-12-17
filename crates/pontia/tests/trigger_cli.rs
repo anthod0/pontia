@@ -209,6 +209,30 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
     );
+    let stream = cli(
+        true,
+        &[
+            "create", "--name", "X", "--source", "x-stream", "--secret", "deploy", "--rule",
+            "pontia",
+        ],
+    )
+    .await;
+    let stream_id = stream.as_str().unwrap();
+    cli(
+        true,
+        &["update", stream_id, "--rule", "from:username -is:retweet"],
+    )
+    .await;
+    let streams = cli(true, &["list", "--source", "x-stream"]).await;
+    assert_eq!(
+        streams[0]["source_config"],
+        json!({"secret_name":"deploy","rule":"from:username -is:retweet"})
+    );
+    assert_eq!(
+        cli(true, &["test", stream_id, "--send"]).await["event"]["delivery_status"],
+        "delivered"
+    );
+    cli(true, &["delete", stream_id]).await;
     let rotated = cli(true, &["webhook", "rotate", id]).await;
     assert_ne!(rotated["webhook"]["hook_id"], row["webhook"]["hook_id"]);
     assert_eq!(cli(true, &["github", "apps"]).await, json!([]));

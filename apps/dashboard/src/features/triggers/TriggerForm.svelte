@@ -22,6 +22,7 @@
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import WebhookUrl from './WebhookUrl.svelte'
+  import SecretFields from './SecretFields.svelte'
   import WebhookFields from './WebhookFields.svelte'
   import type { Trigger, WebhookConfig } from '../../api/triggers'
   import { useDeviceRuntime } from '../../device/context'
@@ -99,6 +100,22 @@
       throw e
     }
   }
+  const load = $derived(source.kind === 'system_load')
+  const x = $derived(source.kind === 'x_stream')
+  const existingX = untrack(() => row?.source_kind === 'x_stream' ? row : undefined)
+  const originalX = existingX?.source_config ?? { secret_name: '', rule: '' }
+  let xConfig = $state(structuredClone(originalX))
+  let xCooldown = $state(existingX?.cooldown_sec ?? 0)
+  function xInput(base: typeof initial, source_config: typeof originalX, cooldown_sec: number) {
+    return {
+      ...destination(base),
+      name: base.name,
+      action_config: base.action_config,
+      source_kind: 'x_stream' as const,
+      source_config,
+      cooldown_sec,
+    }
+  }
   const existing = untrack(() => (row?.source_kind === 'webhook' ? row : undefined))
   const webhook = $derived(source.kind === 'webhook')
   const original: WebhookConfig = existing?.source_config ?? {
@@ -115,16 +132,20 @@
       ? draft.name
       : github
         ? draft.name || [$t('github.name'), githubSummary(gh)].filter(Boolean).join(' · ').slice(0, 120)
-        : webhook
+        : x ? 'X' : webhook
           ? 'Webhook'
           : starter
             ? starter.title
             : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
   )
+  const xValid = $derived(
+    !adding && !!xConfig.secret_name.trim() && !!xConfig.rule.trim() &&
+      Number.isInteger(xCooldown) && xCooldown >= 0 && xCooldown <= 86400,
+  )
   const valid = $derived(
     github
       ? ready && gh.events.length > 0 && Number.isInteger(ghCooldown) && ghCooldown >= 0
-      : webhook
+      : x ? xValid : webhook
         ? !adding &&
           !!config.auth.secret_name.trim() &&
           (config.auth.mode !== 'hmac_sha256' ||
@@ -140,17 +161,23 @@
   const baseline = untrack(() =>
     github
       ? githubInput(initial, originalGithub, previous?.cooldown_sec ?? 0)
-      : webhook
+      : x ? xInput(initial, originalX, existingX?.cooldown_sec ?? 0) : webhook
         ? webhookInput(initial, original, cooldown)
         : initial,
   )
   const input = $derived(
-    github ? githubInput(draft, gh, ghCooldown) : webhook ? webhookInput(draft, config, cooldown) : draft,
+    github
+      ? githubInput(draft, gh, ghCooldown)
+      : x
+        ? xInput(draft, xConfig, xCooldown)
+        : webhook
+          ? webhookInput(draft, config, cooldown)
+          : draft,
   )
   const dirty = $derived(!saved && (adding || JSON.stringify(baseline) !== JSON.stringify(input)))
   const snapshot = createQuery(
     () => ({
-      enabled: !github && !webhook,
+      enabled: load,
       queryKey: [device.id, 'load', c.disk_path],
       queryFn: ({ signal }) => device.api.loadSnapshot(c.disk_path, signal),
       refetchInterval: draft.poll_interval_sec * 1000,
@@ -166,7 +193,7 @@
     () => device.queryClient,
   )
   const sample = $derived(snapshot.data)
-  const received = $derived(row?.webhook?.last_received_at ?? (github ? row?.last_triggered_at : null))
+  const received = $derived(row?.webhook?.last_received_at ?? (github || x ? row?.last_triggered_at : null))
   const matched = $derived(sample && matches(c, sample))
   beforeNavigate((event) => {
     if (leaving || !dirty) return
@@ -249,13 +276,13 @@
       <div class="flex gap-2">{@render actions()}</div>
     </header>
   {/if}
-  {#if error || (!github && !webhook && snapshot.error)}<ErrorToast message={error ?? snapshot.error} />{/if}
+  {#if error || (load && snapshot.error)}<ErrorToast message={error ?? snapshot.error} />{/if}
   <div class="grid items-start gap-x-8 @min-[900px]:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0">
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(
           1,
-          $t(github ? 'github.setup' : webhook ? 'hook.setup' : 'trigger.condition'),
+          $t(x ? 'trigger.xSetup' : github ? 'github.setup' : webhook ? 'hook.setup' : 'trigger.condition'),
           github ? ready : valid,
         )}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
@@ -280,7 +307,14 @@
                   {@render heading(2, $t('trigger.events'), valid)}
                 </div>
               {/snippet}
-            </GithubFields>{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
+            </GithubFields> {:else if x}
+              <SecretFields bearer bind:secret={xConfig.secret_name} bind:adding />
+              <label class="grid gap-1.5">{$t('trigger.xRule')}
+                <Input placeholder="from:username -is:retweet" bind:value={xConfig.rule} />
+                <small class="text-muted-foreground">from:username -is:retweet · "pontia" lang:en</small>
+              </label>
+              <label class="grid gap-1.5">{$t('github.cooldown')}<Input type="number" min="0" max="86400" bind:value={xCooldown} /></label>
+              {:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
               bind:draft
               {sample}
             />{/if}
@@ -306,7 +340,7 @@
                 draft.name = e.currentTarget.value
               }}
             />
-            {#if !github && !webhook}<small class="text-muted-foreground">
+            {#if load}<small class="text-muted-foreground">
                 {$t('trigger.nameHint')}
               </small>{/if}
           </div>
@@ -317,7 +351,7 @@
             </label><Textarea
               id="trigger-note"
               maxlength={1000}
-              placeholder={github || webhook ? '' : $t('trigger.example')}
+              placeholder={!load ? '' : $t('trigger.example')}
               value={draft.action_config.note ?? ''}
               oninput={(e) => (draft.action_config.note = e.currentTarget.value || null)}
             />
@@ -338,12 +372,12 @@
             </p>{/if}
         </div>
       {/if}
-      {#if github || webhook}
+      {#if !load}
         <div class="grid gap-2">
           <h2 class="font-semibold">{$t('trigger.status')}</h2>
           <p class="text-muted-foreground">
             {received
-              ? $t(github ? 'trigger.last' : 'hook.received') + ' · ' + date(received, $currentLocale)
+              ? $t(github || x ? 'trigger.last' : 'hook.received') + ' · ' + date(received, $currentLocale)
               : row
                 ? $t('trigger.waiting')
                 : $t('trigger.afterCreate')}
@@ -390,7 +424,7 @@
           <Send />{$t(row ? 'trigger.saveTest' : 'trigger.createTest')}
         </strong>
         <p class="mt-2 text-muted-foreground">
-          {$t(github || webhook ? 'hook.test' : 'trigger.testHint', { target: target || '—' })}
+          {$t(x ? 'trigger.xTest' : github || webhook ? 'hook.test' : 'trigger.testHint', { target: target || '—' })}
         </p>
       </div>
     </aside>

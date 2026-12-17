@@ -104,7 +104,12 @@ export interface GithubInput extends BaseInput {
   source_config: GithubConfig;
   poll_interval_sec?: null;
 }
-export type TriggerInput = LoadInput | WebhookInput | GithubInput;
+export interface XStreamInput extends BaseInput {
+  source_kind: "x_stream";
+  poll_interval_sec?: null;
+  source_config: { secret_name: string; rule: string };
+}
+export type TriggerInput = XStreamInput | LoadInput | WebhookInput | GithubInput;
 
 export interface TriggerEvent extends Destination {
   event_id: string;
@@ -123,6 +128,7 @@ export interface TriggerEvent extends Destination {
   occurred_at: string;
 }
 export type Trigger = (
+  | (XStreamInput & { webhook?: null })
   | (GithubInput & { webhook?: null })
   | (LoadInput & { webhook?: null })
   | (WebhookInput & { webhook: WebhookInfo })

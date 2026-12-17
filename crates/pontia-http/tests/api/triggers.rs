@@ -777,3 +777,41 @@ async fn github_apps_fan_out_and_unlink_without_losing_history() {
         assert_eq!(service.events(id, 10, None).await.unwrap().len(), 1);
     }
 }
+
+#[tokio::test]
+async fn x_stream_preview_uses_only_a_secret_reference() {
+    let app = TestApp::new().await;
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','B','pi','default','test')").execute(&app.db).await.unwrap();
+    call(
+        &app,
+        "admin",
+        "POST",
+        "/api/v1/trigger-secrets",
+        json!({"name":"x-app","value":"private-token"}),
+        StatusCode::CREATED,
+    )
+    .await;
+    let mut input = rule("bot", "b");
+    input["source_kind"] = json!("x_stream");
+    input["source_config"] = json!({"secret_name":"x-app","rule":"pontia lang:en"});
+    let created = call(&app, "admin", "POST", DASH, input.clone(), StatusCode::OK).await;
+    let row = &created["data"];
+    assert_eq!(row["source_config"], input["source_config"]);
+    assert!(!created.to_string().contains("private-token"));
+    let path = format!("{LOCAL}/{}/test", row["trigger_id"].as_str().unwrap());
+    let reply = call(
+        &app,
+        "admin",
+        "POST",
+        &path,
+        json!({"dry_run":true}),
+        StatusCode::OK,
+    )
+    .await;
+    assert!(
+        reply["data"]["preview"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("https://x.com/i/status/")
+    );
+}

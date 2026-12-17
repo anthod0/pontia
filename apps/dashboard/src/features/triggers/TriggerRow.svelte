@@ -64,6 +64,7 @@
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const id = $derived(row.trigger_id)
+  const x = $derived(row.source_kind === 'x_stream' ? row.source_config : null)
   const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
   const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
@@ -114,10 +115,10 @@
       : statusLabel(row.target_state ?? '—', $t),
   )
   const summary = $derived(
-    gh
+    gh || x
       ? [
-          [$t('trigger.source'), $t('github.name')],
-          [$t('trigger.condition'), githubSummary(gh)],
+          [$t('trigger.source'), gh ? $t('github.name') : 'X'],
+          [$t('trigger.condition'), gh ? githubSummary(gh) : x!.rule],
           [$t('trigger.cooldown'), cooldown],
           [$t('schedule.deliver'), target],
           [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
@@ -294,7 +295,7 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(
+{#snippet condition()}{#if x}X · {x.rule}{:else if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(
       hook.auth.mode,
     )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#snippet listRow()}
