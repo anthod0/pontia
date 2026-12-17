@@ -1,61 +1,117 @@
 <svelte:head>
 	<title>触发器 — Pontia</title>
-	<meta name="description" content="在 Pontia 中将设备负载告警、GitHub 事件和 Webhook 消息发送到 Bot 的主对话或指定话题。" />
+	<meta name="description" content="在设备负载超标、GitHub 事件到达、签名 Webhook 触发或 X Filtered Stream 命中规则时，自动通知 Bot 或指定话题。" />
 </svelte:head>
 
 # 触发器
 
-在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**。选好事件来源后，选择接收通知的 [Bot](/docs/bots)，再指定主对话或一个仍在进行的话题。例如，设备负载告警可以发到主对话，CI 失败的消息则集中发到项目话题。
+触发器把三件事串成一条规则：**什么情况发生 → 通知谁 → 希望收到后做什么**。选定事件来源、指定接收通知的 [Bot](/docs/bots) 主对话或活跃话题，再附上一句说明，事件到达时 Bot 就能直接按你的要求跟进。
 
-在命令行中，把 `BOT_ID` 换成实际的 Bot ID。使用 `--bot-id BOT_ID` 将通知发到主对话，加上 `--topic-id TOPIC_ID` 则发到指定话题。
+例如，你可以为仓库配置一条 GitHub 触发器，在 `main` 分支 CI 失败时自动通知项目话题；收到通知后，Bot 可以把排查交给有权限的 [Helper](/docs/bots/helpers)，通过 [MCP](/docs/mcp) 查阅关联的 PR 和 Issue。
+
+## 两种创建方式
+
+### 在聊天中直接创建
+
+直接在 Bot 对话里提出需求——例如“主分支 CI 失败时通知这个话题”或“这台机器 CPU 持续过高时提醒我”。Bot 会在回复中附带一张触发器创建卡片；点击**添加**即可打开已选好来源的 Dashboard 配置页。保存完成后，原对话会收到一条创建成功的回执。
+
+### 在 Dashboard `/triggers` 新建
+
+打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 7 种来源：
+
+- **设备负载** — 监控本机 CPU、内存或磁盘使用率；
+- **GitHub** — 订阅 Issue、PR、Release 和 Actions 工作流事件；
+- **通用 Webhook** — 接收任意外部服务的签名 HTTP 回调；
+- **Stripe** — 接收经过签名校验的付款、发票与订阅事件；
+- **Paddle Billing** — 接收经过签名校验的交易与订阅计费事件；
+- **Linear** — 接收经过签名校验的任务、评论与项目更新；
+- **X Filtered Stream** — 实时关注命中过滤规则的公开帖子。
+
+配置时，先选好投递目标（Bot 的主对话或活跃话题），再按需填写**附加说明**，告诉 Bot 收到通知后要做什么。在命令行中，使用 `--bot-id BOT_ID` 发到主对话，加上 `--topic-id TOPIC_ID` 发到指定话题，用 `--note "..."` 附带处理说明。
 
 ## 监控设备负载
 
-下面的规则每 15 秒检查一次 CPU、内存和磁盘使用率。只要任一指标达到阈值并持续 60 秒，Bot 就会收到告警。负载恢复正常后，Bot 还会收到一条恢复通知。
+设备负载触发器完全在本地运行。你可以按需组合 **CPU**、**内存**和**磁盘**阈值，并配置以下选项：
+
+- **触发方式**：选择**任一指标超过**（`--match any`）或**全部同时超过**（`--match all`）。
+- **持续时间**：要求超标持续达到指定时长（如 60 秒）才告警，过滤短暂抖动。
+- **冷却时间**：告警后在冷却期内（默认 300 秒）不再重复通知，期间再次超标会在触发记录中合并。
+- **恢复正常时也通知**：勾选或传入 `--notify-on-recovery` 后，当所有监控指标回落至阈值以下，会补发一条恢复通知。
 
 ```bash
 pontia trigger create --name "Device load" --bot-id BOT_ID \
   --cpu 90 --memory 85 --disk 90 --disk-path / \
-  --match any --interval 15 --sustain 60 --notify-on-recovery
+  --match any --interval 15 --sustain 60 --cooldown 300 \
+  --notify-on-recovery \
+  --note "检查占用资源最高的进程并汇总情况。"
 ```
 
-`--disk-path` 接受绝对路径，监控的是该路径所在的文件系统。要在所有指标同时达到阈值时才告警，改用 `--match all`。
+`--disk-path` 接受绝对路径，用于指定要监控的文件系统。
 
-## 筛选 GitHub 事件
+## 接入外部事件来源
 
-使用 GitHub 或 Webhook 前，先在设备上启用[远程访问](/docs/remote-access)。选择**新建触发器 → GitHub**，连接 GitHub App，并将它安装到要关注的仓库。先在 GitHub App 设置中订阅事件，再到 Pontia 筛选需要通知 Bot 的事件。
+### GitHub
 
-例如，要把 `main` 分支上 GitHub Actions 运行失败的消息发到项目话题，先用第一条命令查出 `app_record_id`，填入第二条命令的 `APP_ID`，再将 `owner/repo` 换成实际仓库名。
+在设备上启用[远程访问](/docs/remote-access)后，在 Dashboard 中选择**新建触发器 → GitHub**。Pontia 提供 Manifest 模板帮你创建私有 GitHub App，并将 App 密钥保存在本机。将 App 安装到需要关注的仓库、在 GitHub 端订阅事件后，即可在 Pontia 中按仓库、分支、操作类型、运行结论或标签做精细筛选。
+
+例如，要把 `main` 分支上 CI 运行失败的消息发到项目话题，先用第一条命令查询 `app_record_id`，替换第二条命令中的 `APP_ID` 和 `owner/repo`：
 
 ```bash
 pontia trigger github apps
-pontia trigger create --name "CI" --source github --app-id APP_ID \
+pontia trigger create --name "Main CI failure" --source github --app-id APP_ID \
   --event workflow_run --repo owner/repo --branch main --conclusion failure \
-  --bot-id BOT_ID --topic-id TOPIC_ID
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "排查失败的工作流并查阅关联的 PR。"
 ```
 
-对于拉取请求，`--branch` 匹配目标分支。要关注新建时就带有 `review` 标签的拉取请求，可以组合使用 `--event pull_request`、`--action opened` 和 `--label review`。
+对于拉取请求，`--branch` 匹配目标分支。将 `--event pull_request`、`--action opened` 与 `--label review` 组合使用，即可跟踪新建且带有 `review` 标签的 PR。
 
-## 接收 Webhook
+### Webhook（通用 Webhook、Stripe、Paddle Billing、Linear）
 
-选择 **Webhook**，新建或选用已有的密钥。验签方式可选 HMAC-SHA256（默认）或 Standard Webhooks。如需自定义 HMAC 签名头，请通过触发器 API 设置 `source_config.auth.header`。
+Webhook 类来源同样需要先启用[远程访问](/docs/remote-access)。签名密钥只保存在本机：Pontia Cloud 仅按 URL 转发请求，由你的设备在本地完成验签。
+
+- **通用 Webhook**：支持 HMAC-SHA256（默认，可自定义签名请求头、前缀及 hex/base64 编码）和 Standard Webhooks。选择或新建本地密钥并保存后，将 Dashboard 中的 Webhook URL 填入发送方即可。
+- **Stripe、Paddle Billing、Linear**：各自提供独立的新建引导、原生签名校验（`Stripe-Signature`、`Paddle-Signature`、`Linear-Signature`）与事件去重，按页面步骤填入对方生成的签名密钥即可启用。
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \
   --preset generic --secret deploy --bot-id BOT_ID
 ```
 
-这里的 `deploy` 是密钥名称。本地管理员可以把 `--secret deploy` 换成 `--generate-secret deploy` 来生成新密钥。创建触发器后，从 Dashboard 复制 Webhook URL，填到发送方的配置中，并让发送方用相同的密钥值为请求签名。
+这里的 `deploy` 是本机触发器密钥名称。本地管理员可将 `--secret deploy` 替换为 `--generate-secret deploy` 自动生成新密钥。
 
-切换 Edge 节点时，新建的 Webhook URL 保持不变。使用 `pontia trigger webhook rotate TRIGGER_ID` 使旧 URL 立即失效，然后将新 URL 填入发送方。
+切换 Edge 节点时，Webhook URL 保持不变。如需更换地址，在详情页点击**轮换 URL** 或运行 `pontia trigger webhook rotate TRIGGER_ID`，旧 URL 会立即失效，随后将新 URL 更新到发送方。
 
-## 预览和发送测试通知
+### X Filtered Stream
 
-用 `list` 查到触发器 ID，替换下面的 `TRIGGER_ID`。`test` 默认只预览通知。要验证上面的 CI 筛选条件，可以把 GitHub 事件的请求体保存为 `run.json`，查看预览结果中的 `matched`。运行 `pontia trigger test TRIGGER_ID --send` 即可实际发送测试通知。用 `events` 查看最近的事件。
+X Filtered Stream 由设备直连 X API 数据流，无需对外暴露 Webhook URL。将 X 应用的 Bearer Token 保存为本机触发器密钥，并填写过滤流规则（例如 `from:github -is:retweet` 或 `"Pontia" -is:retweet`）即可实时接收匹配帖子：
+
+```bash
+pontia trigger create --name "X mentions" --source x-stream \
+  --secret x-bearer --rule 'from:github -is:retweet' \
+  --bot-id BOT_ID
+```
+
+## 测试投递与管理触发器
+
+可以通过 Dashboard 打开任意触发器，或在命令行先运行 `pontia trigger list` 获取 `TRIGGER_ID`。
+
+- **预览触发消息**：在 Dashboard 点击**预览触发消息**，或运行 `pontia trigger test TRIGGER_ID` 查看实际生成的通知内容。对于 GitHub、通用 Webhook、Stripe、Paddle Billing 和 Linear 触发器，可传入 `--payload-file FILE`（GitHub 和通用 Webhook 还可指定 `--event EVENT`）检验解析和过滤匹配结果。
+- **发送测试消息**：在 Dashboard 点击**发送测试消息**（新建时可直接点击**创建并测试**），或运行 `pontia trigger test TRIGGER_ID --send`。测试通知会带有明确的测试标记；设备负载触发器发送测试时会跳过当前阈值检查，也不会开始冷却；X Filtered Stream 会使用示例帖子测试，不消耗 X API 额度。
 
 ```bash
 pontia trigger list
 pontia trigger test TRIGGER_ID
 pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger test TRIGGER_ID --send
 pontia trigger events TRIGGER_ID --limit 10
 ```
+
+在触发器详情页可以查看**触发记录**（触发时间、事件类型、读数、投递状态以及直达目标消息的链接），并随时管理触发器：
+
+- **编辑**阈值、筛选条件、密钥或附加说明；
+- **启用或停用**触发器（`pontia trigger enable` / `disable`）；
+- **转移触发器**到其他 Bot 或话题，后续通知发往新目标，已有触发记录完整保留（Dashboard 点击**转移触发器**，或使用 `pontia trigger update` 指定新目标）；
+- **删除**触发器及其全部触发记录（`pontia trigger delete`）。
+
+完整的命令行参数见 [CLI 参考](/docs/cli#触发器)。

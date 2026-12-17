@@ -1,27 +1,71 @@
 <svelte:head>
 	<title>MCP — Pontia</title>
-	<meta name="description" content="通过 MCP 为 Agent Client 接入外部工具，凭据保存在本机。" />
+	<meta name="description" content="通过快捷连接、聊天卡片或自定义服务器为 Agent Client 和 Helper 接入外部 MCP 应用，凭据保存在本机。" />
 </svelte:head>
 
 # MCP
 
-通过 MCP（模型上下文协议），[Agent Client](/docs/agent-clients) 可以调用外部服务提供的工具。比如，接入 GitHub 后，Agent 就能在处理项目时查阅相关 Issue。你也可以让 Bot 把这项工作交给有权使用该服务器的 [Helper](/docs/bots/helpers)。
+当你让 Agent“帮我汇总这个仓库未关闭的 Issue”时，MCP（模型上下文协议）让 [Agent Client](/docs/agent-clients) 能够直接调用外部服务提供的工具。配合[触发器](/docs/triggers)使用时，`main` 分支 CI 失败可以自动通知项目话题，再由拥有权限的 [Helper](/docs/bots/helpers) 通过 MCP 查阅关联的 PR 和 Issue。
 
-## 快速连接官方远程服务器
+## 两种连接方式
 
-在 Dashboard 的**设置 → MCP 服务器**中选择 GitHub 等服务，Pontia 会自动填入该服务官方提供的远程 MCP 服务器地址。按提示通过 OAuth 登录，或填写服务商要求的 API 密钥。
+### 在聊天中通过卡片连接
 
-使用 OAuth 时，选择希望 Agent 使用的账号，核对服务请求的权限后确认授权。
+直接在 [Bot](/docs/bots) 对话里提出需求——例如汇总 GitHub 仓库的未关闭 Issue，或检索 Notion 页面。如果目标应用尚未连接，Bot 会在聊天中返回一张应用连接卡片；点击**连接**完成授权或填写凭据后，原对话会收到一条连接成功的回执，Bot 即可继续执行任务。
 
-## 添加自定义服务器
+### 在 Dashboard `/apps` 快捷连接
 
-选择**添加服务器**，为服务器命名，然后按照服务器文档填写连接信息。
+从 Dashboard 侧边栏进入**应用**，打开[连接应用](https://app.pontia.dev/apps)页面，在**快捷连接**中按分类浏览或搜索服务并点击**连接**。Pontia 会自动填入该服务的官方远程 MCP 地址，并引导完成授权。
 
-- 远程服务器使用 Streamable HTTP 时，填写 MCP 端点地址和所需的请求头。
-- 本地服务器使用 stdio 时，填写启动命令、参数和所需的环境变量。
+### 设置生效范围并验证
 
-将敏感值标记为**密钥**，选择可以使用这台服务器的 Workspace 和 Agent Client，然后保存。配置会在新建的 Session 中生效。要试用 GitHub 连接，可以在选定的 Workspace 中新建 Session，让 Agent 汇总仓库里尚未关闭的 Issue。
+每台 MCP 服务器都可以指定生效的 **Workspace** 和 **Agent Client**。通过快捷连接接入的应用默认对全部 Workspace 和受支持的 Client 生效，后续随时可在对应条目点击**管理**调整范围。配置修改对新建的 Session 生效；OAuth 授权与自动续期会在下次启动或恢复 Session 时生效。
 
-## 凭据保存在本机
+连接完成后，在匹配的 Workspace 中新建 Session，或让 Bot 把任务交给有权限的 [Helper](/docs/bots/helpers)，让它帮你汇总仓库里未关闭的 Issue，即可验证工具调用是否正常。
 
-Pontia 将 OAuth 令牌和 MCP 密钥保存在你的设备上。设备直接向服务商认证，凭据无需经过 Pontia 的中转服务器。Agent 调用工具时，服务商会收到该次请求携带的数据。
+## 内置应用目录
+
+**快捷连接**按场景收录了常用服务的官方远程 MCP 接入，例如：
+
+- **开发与基础设施**：GitHub、Vercel、Cloudflare、Sentry
+- **效率与文档**：Notion、Linear、Slack、Google Workspace（Gmail、Google 云端硬盘、Google 日历、Google 文档）、飞书
+- **支付与分析**：Stripe、Paddle、PostHog
+- **云服务、设计、科研与地图**：阿里云 OpenAPI、Supabase、Canva、Firecrawl、高德地图
+
+在 Dashboard 的[连接应用](https://app.pontia.dev/apps)页面或终端运行 `pontia mcp catalog`，可以随时查看最新的完整内置目录与本机连接状态。
+
+## 自定义服务器与配置导入
+
+在[连接应用](https://app.pontia.dev/apps)点击**添加自定义 MCP 服务器**，即可接入内部服务、本地工具或其他第三方 MCP 服务器。
+
+### 粘贴配置快速导入
+
+表单顶部的**粘贴配置快速导入**支持直接解析常见配置格式并自动填充表单：
+
+- `mcpServers` JSON（同时兼容 VS Code 和 OpenCode 的 JSON 格式）；
+- `claude mcp add`、`codex mcp add` 命令；
+- `npx`、`uvx` 启动命令；
+- 远程 HTTPS MCP 端点地址。
+
+导入后核对识别出的字段，如有占位符请先替换为实际值再保存。
+
+### 手动配置
+
+你也可以按服务器文档手动填写连接参数：
+
+- **本地服务（`stdio`）**：填写在本机启动进程的命令、参数以及所需环境变量。
+- **远程服务（`Streamable HTTP` 或 `SSE`）**：填写 MCP 端点 URL，按需选择 **OAuth 2.1 登录**或配置自定义请求头。
+
+将令牌、API Key 等敏感字段的类型设为**密钥**，Pontia 会将其单独保存在本机并在保存后掩码显示。选好生效的 Workspace 与 Agent Client 后保存即可。
+
+## 授权方式与本地凭据
+
+针对不同服务商的认证要求，Pontia 支持以下授权方式：
+
+- **设备码**：复制一次性验证码并在服务商页面确认授权（如 GitHub）。
+- **OAuth 2.1 / CIMD**：在浏览器中通过 PKCE 完成授权，自动使用 Client ID Metadata Document（CIMD）或动态客户端注册，并支持令牌自动续期（如 Notion、Linear、Stripe）。
+- **客户端 ID / 密钥**：按引导填入回调地址与自建 OAuth 应用的客户端 ID 和密钥（如 Google Workspace、Slack、Canva）。
+- **飞书用户 / 租户令牌**：支持按需选用用户访问令牌（UAT）或租户访问令牌（TAT）。
+- **API Key / 访问令牌**：填写服务商签发的 Key 或访问令牌，作为本机密钥通过请求头或查询参数发送（如高德地图、Supabase、Hugging Face、Tavily）。
+
+所有 OAuth 令牌、客户端密钥、API Key 与 MCP 密钥都保存在你的本地设备上。设备直接向对应服务商完成认证，凭据不会经由 Pontia 中转服务器传输。当 Agent 调用 MCP 工具时，外部服务会收到该次工具请求所携带的数据。完整的信任边界说明请参阅[安全](/docs/security)。

@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>CLI reference — Pontia</title>
-	<meta name="description" content="Reference for Pontia local service, remote access, update, and Workflow commands." />
+	<meta name="description" content="Reference for Pontia local service, remote access, update, trigger, MCP, and Workflow commands." />
 </svelte:head>
 
 # CLI reference
@@ -135,7 +135,40 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ## Agent tools
 
-`pontia --help` lists `workflow` and `bot` under Agent tools.
+`pontia --help` lists `trigger`, `workflow`, `bot`, `profile`, `schedule`, `cowork`, and `mcp` under Agent tools.
+
+### Triggers
+
+Manage device load, GitHub, webhook, Stripe, Paddle Billing, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
+
+| Command | Purpose |
+| --- | --- |
+| `pontia trigger catalog` | List built-in trigger sources and visible trigger counts |
+| `pontia trigger create` | Create a trigger (`--source system-load`, `github`, `webhook`, `stripe`, `paddle`, `linear`, or `x-stream`) |
+| `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | List visible triggers, optionally filtered by topic or source |
+| `pontia trigger show TRIGGER_ID` | Show a trigger’s rule, latest sample, and webhook URL when applicable |
+| `pontia trigger update TRIGGER_ID` | Edit trigger settings, instructions (`--note`), or transfer notifications to a new target (`--enable` to re-enable) |
+| `pontia trigger enable TRIGGER_ID` | Enable a trigger |
+| `pontia trigger disable TRIGGER_ID` | Disable a trigger while keeping its rule and history |
+| `pontia trigger test TRIGGER_ID [--event EVENT] [--payload-file FILE]` | Preview a notification without sending it, optionally with a sample event and JSON payload file |
+| `pontia trigger test TRIGGER_ID --send` | Deliver a real test notification marked as test |
+| `pontia trigger events TRIGGER_ID [--limit N]` | Show recent trigger events, newest first (default 20) |
+| `pontia trigger delete TRIGGER_ID` | Delete a trigger and its event history |
+| `pontia trigger github apps` | List connected GitHub Apps and their `app_record_id` |
+| `pontia trigger github refresh APP_ID` | Refresh authorized repositories and subscribed events from GitHub (local administrator) |
+| `pontia trigger github rotate APP_ID` | Immediately revoke the old webhook URL for every trigger using this GitHub App (local administrator) |
+| `pontia trigger github unlink APP_ID [--force]` | Disconnect a GitHub App from this device; `--force` disables referencing triggers while preserving their history (local administrator) |
+| `pontia trigger webhook rotate TRIGGER_ID` | Immediately revoke the old webhook URL and issue a new one |
+
+See [Triggers](/docs/triggers) for examples covering device load, GitHub, webhooks, and X Filtered Stream.
+
+### MCP
+
+| Command | Purpose |
+| --- | --- |
+| `pontia mcp catalog` | List built-in MCP apps and their connection status (`connected` or `available`) on this device |
+
+See [MCP](/docs/mcp) to connect built-in or custom MCP servers.
 
 ### Workflows
 

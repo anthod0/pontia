@@ -1,27 +1,71 @@
 <svelte:head>
 	<title>MCP — Pontia</title>
-	<meta name="description" content="Connect Agent Clients to external tools through MCP and keep credentials on your device." />
+	<meta name="description" content="Connect Agent Clients and Helpers to external apps via MCP quick connect, chat cards, or custom servers while keeping credentials on your device." />
 </svelte:head>
 
 # MCP
 
-The Model Context Protocol (MCP) lets an [Agent Client](/docs/agent-clients) use tools provided by an external service. For example, connect GitHub to let an agent look up issues while it works on your project. You can also ask a Bot to delegate that work to a [Helper](/docs/bots/helpers) with access to the same server.
+Ask an agent to “summarize the open issues in this repository,” and the Model Context Protocol (MCP) gives your [Agent Client](/docs/agent-clients) direct access to the external tools needed to answer. Paired with [Triggers](/docs/triggers), a CI failure on `main` can notify your project topic and let an authorized [Helper](/docs/bots/helpers) inspect the related pull requests and issues automatically.
 
-## Connect an official remote server
+## Two ways to connect an app
 
-Open **Settings → MCP servers** in the Dashboard and choose a service such as GitHub. Pontia fills in the address of the service’s official remote MCP server. Follow the prompts to sign in with OAuth or enter the API key the service requires.
+### Connect from a Bot chat
 
-For OAuth, review the permissions requested by the service and approve access with the account you want the agent to use.
+Ask your [Bot](/docs/bots) to work with an external app—for example, summarizing open GitHub issues or searching Notion pages. When the app is not connected yet, the Bot replies with a connection card right inside the chat. Click **Connect** to complete sign-in or enter your credentials; once connected, Pontia sends a confirmation receipt back to the original conversation so the Bot can continue.
 
-## Add a custom server
+### Quick connect from Dashboard `/apps`
 
-Choose **Add server**, give the server a name, and use the connection details from its documentation.
+Open **Apps** in the Dashboard sidebar to visit [Connect apps](https://app.pontia.dev/apps). Under **Quick connect**, browse by category or search for a service, then click **Connect**. Pontia fills in the service’s official remote MCP endpoint and guides you through authorization.
 
-- For a remote server that uses Streamable HTTP, enter the MCP endpoint URL and any required request headers.
-- For a local server that uses stdio, enter the command and arguments to start it on your device, along with any required environment variables.
+### Choose scope and verify
 
-Mark sensitive values as **Secret**. Choose which Workspaces and Agent Clients can use the server, then save. Changes apply to new Sessions. To try the GitHub connection, start a Session in a selected Workspace and ask the agent to summarize the open issues in your repository.
+Each MCP server defines which **Workspaces** and **Agent Clients** can load it. Quick-connect apps default to all Workspaces and all supported Clients, and you can narrow or update their scope anytime via **Manage**. Configuration changes apply to new Sessions, while OAuth authorization and token renewal take effect the next time you start or resume a Session.
 
-## Where credentials are stored
+To verify a connection, start a new Session in a matching Workspace—or ask a Bot to delegate the task to an authorized [Helper](/docs/bots/helpers)—and ask it to summarize the open issues in your repository.
 
-Pontia stores OAuth tokens and MCP secrets on your device. Your device authenticates directly with the service, bypassing Pontia’s relay servers. When an agent calls a tool, the service receives the data sent with that request.
+## Built-in app catalog
+
+**Quick connect** includes curated remote MCP integrations across categories, for example:
+
+- **Development & Infrastructure**: GitHub, Vercel, Cloudflare, Sentry
+- **Productivity & Docs**: Notion, Linear, Slack, Google Workspace (Gmail, Google Drive, Google Calendar, Google Docs), Feishu
+- **Payments & Analytics**: Stripe, Paddle, PostHog
+- **Cloud, Design, Research & Maps**: Alibaba Cloud OpenAPI, Supabase, Canva, Firecrawl, Amap
+
+Open [Connect apps](https://app.pontia.dev/apps) in the Dashboard or run `pontia mcp catalog` to see the complete live catalog and each app’s connection status on your device.
+
+## Custom servers and import
+
+Click **Add custom MCP server** on [Connect apps](https://app.pontia.dev/apps) to connect internal, local, or third-party MCP servers.
+
+### Paste configuration to import
+
+Use **Paste Configuration to Import** at the top of the form to populate fields automatically from existing setups:
+
+- `mcpServers` JSON (as well as VS Code and OpenCode JSON configs);
+- `claude mcp add` and `codex mcp add` CLI commands;
+- `npx` and `uvx` launch commands;
+- a remote HTTPS MCP endpoint URL.
+
+Review the detected fields and replace any placeholder values before saving.
+
+### Configure manually
+
+You can also fill in the transport settings directly:
+
+- **Local (`stdio`)**: specify the command, arguments, and any required environment variables to launch a local process on your device.
+- **Remote (`Streamable HTTP` or `SSE`)**: enter the MCP endpoint URL, choose **OAuth 2.1 sign-in** or custom request headers, and configure any required headers.
+
+Mark sensitive environment variables, headers, or query parameters as **Secret** so Pontia stores them separately on your device and masks their values after saving. Select the target Workspaces and Agent Clients, then save.
+
+## Authorization methods and local credentials
+
+Pontia supports the authorization flows used across built-in and custom MCP servers:
+
+- **Device code**: copy a one-time verification code and approve access on the provider’s page (for example, GitHub).
+- **OAuth 2.1 / CIMD**: sign in through the browser with PKCE, using Client ID Metadata Document (CIMD) or dynamic client registration, with automatic token renewal (for example, Notion, Linear, and Stripe).
+- **Client ID & Client Secret**: guided OAuth setup with Pontia’s callback URL and your own OAuth app credentials (for example, Google Workspace, Slack, and Canva).
+- **Feishu user / tenant access token**: connect Feishu using either a user access token (UAT) or a tenant access token (TAT).
+- **API key / access token**: paste a provider key or token stored as a local secret header or query parameter (for example, Amap, Supabase, Hugging Face, and Tavily).
+
+All OAuth tokens, client secrets, API keys, and MCP secrets are stored locally on your device. Your device authenticates directly with each service provider rather than routing credentials through Pontia’s relay servers. When an agent invokes an MCP tool, the external service receives the data sent with that request. See [Security](/docs/security) for the full trust-boundary model.

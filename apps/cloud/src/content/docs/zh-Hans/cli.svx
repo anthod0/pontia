@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>CLI 参考 — Pontia</title>
-	<meta name="description" content="Pontia 本地服务、远程访问、更新和 Workflow 命令参考。" />
+	<meta name="description" content="Pontia 本地服务、远程访问、更新、触发器、MCP 和 Workflow 命令参考。" />
 </svelte:head>
 
 # CLI 参考
@@ -115,7 +115,40 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ## Agent 工具
 
-`pontia --help` 在 Agent tools 下列出 `workflow` 和 `bot`。
+`pontia --help` 在 Agent tools 下列出 `trigger`、`workflow`、`bot`、`profile`、`schedule`、`cowork` 和 `mcp`。
+
+### 触发器
+
+管理设备负载、GitHub、通用 Webhook、Stripe、Paddle Billing、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
+
+| 命令 | 用途 |
+| --- | --- |
+| `pontia trigger catalog` | 列出内置触发器来源及可见触发器数量 |
+| `pontia trigger create` | 创建触发器（`--source` 可选 `system-load`、`github`、`webhook`、`stripe`、`paddle`、`linear`、`x-stream`） |
+| `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | 列出可见触发器，可按话题或来源筛选 |
+| `pontia trigger show TRIGGER_ID` | 查看触发器规则、最近采样以及对应的 Webhook URL |
+| `pontia trigger update TRIGGER_ID` | 编辑规则、附加说明（`--note`）或转移通知目标（可用 `--enable` 同时重新启用） |
+| `pontia trigger enable TRIGGER_ID` | 启用触发器 |
+| `pontia trigger disable TRIGGER_ID` | 停用触发器，保留规则和历史记录 |
+| `pontia trigger test TRIGGER_ID [--event EVENT] [--payload-file FILE]` | 仅预览通知内容而不发送，可传入示例事件名与 JSON 请求体文件 |
+| `pontia trigger test TRIGGER_ID --send` | 实际发送一条带测试标记的测试通知 |
+| `pontia trigger events TRIGGER_ID [--limit N]` | 查看最近触发记录，按时间倒序（默认 20 条） |
+| `pontia trigger delete TRIGGER_ID` | 删除触发器及其全部触发记录 |
+| `pontia trigger github apps` | 列出已连接的 GitHub App 及其 `app_record_id` |
+| `pontia trigger github refresh APP_ID` | 从 GitHub 刷新已授权仓库和订阅事件（需本地管理员） |
+| `pontia trigger github rotate APP_ID` | 立即吊销该 GitHub App 下所有关联触发器的旧 Webhook URL（需本地管理员） |
+| `pontia trigger github unlink APP_ID [--force]` | 断开此设备上的 GitHub App；`--force` 会停用关联触发器并保留其历史记录（需本地管理员） |
+| `pontia trigger webhook rotate TRIGGER_ID` | 立即使旧 Webhook URL 失效并签发新 URL |
+
+设备负载、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
+
+### MCP
+
+| 命令 | 用途 |
+| --- | --- |
+| `pontia mcp catalog` | 列出内置 MCP 应用及其在本机上的连接状态（`connected` 或 `available`） |
+
+接入内置或自定义 MCP 服务器请参阅 [MCP](/docs/mcp)。
 
 ### Workflow
 

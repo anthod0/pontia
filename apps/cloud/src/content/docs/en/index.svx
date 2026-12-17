@@ -27,8 +27,8 @@ Pontia turns your device into an agent cloud. Coding agents run with the tools a
 - [Agent Clients](/docs/agent-clients) — configure Pi, Codex, OpenCode, Claude Code, and Grok Build and understand their capability differences.
 - [Workspaces](/docs/workspaces) — configure project directories and file discovery.
 - [Workflows](/docs/workflows) — run a sequence of Agent Nodes, passing each final reply to the next Node.
-- [MCP](/docs/mcp) — connect Agent Clients to external tools and services.
-- [Triggers](/docs/triggers) — route device alerts, GitHub events, and webhooks to a Bot.
+- [MCP](/docs/mcp) — connect Agent Clients and Helpers to external apps via quick connect, chat cards, or custom servers, with credentials kept on your device.
+- [Triggers](/docs/triggers) — notify a Bot or topic when device load spikes, GitHub events arrive, signed webhooks fire, or X Filtered Stream matches posts.
 
 ## Reference
 

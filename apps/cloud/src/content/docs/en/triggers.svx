@@ -1,61 +1,117 @@
 <svelte:head>
 	<title>Triggers — Pontia</title>
-	<meta name="description" content="Send device alerts, GitHub events, and webhooks to a Bot’s main chat or a topic in Pontia." />
+	<meta name="description" content="Notify a Bot or topic when device load spikes, GitHub events arrive, signed webhooks fire, or X Filtered Stream matches posts." />
 </svelte:head>
 
 # Triggers
 
-Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and select **New trigger**. Choose a source, then select a [Bot](/docs/bots) and its main chat or an open topic. For example, send device alerts to the main chat and keep failed CI runs in a project topic.
+A trigger connects **what happens**, **who gets notified**, and **what you want done next**. Pick an event source, route it to a [Bot](/docs/bots) main chat or an active topic, and add optional instructions telling the Bot how to respond when the event arrives.
 
-In the CLI, replace `BOT_ID` with the Bot’s ID. Use `--bot-id BOT_ID` for the main chat or add `--topic-id TOPIC_ID` for a topic.
+For example, set a GitHub trigger to notify your project topic whenever CI fails on `main`. When a failure comes in, the Bot can delegate investigation to an authorized [Helper](/docs/bots/helpers) that uses [MCP](/docs/mcp) to inspect the related pull requests and issues.
+
+## Two ways to create a trigger
+
+### Start from a Bot chat
+
+Describe what you want to watch directly in a Bot conversation—for example, alert this topic when CI fails on `main`, or watch for high CPU usage on this machine. The Bot replies with a trigger creation card. Click **Add** to open the pre-selected setup form in the Dashboard. Once you save the trigger, Pontia posts a confirmation receipt back to that conversation.
+
+### Create from the Dashboard
+
+Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or browse the source catalog directly). Search or filter across all seven built-in sources:
+
+- **Device load** — watch CPU, memory, or disk usage on your device;
+- **GitHub** — follow issues, pull requests, releases, and workflow runs;
+- **Generic Webhook** — receive signed HTTP callbacks from your own services;
+- **Stripe** — receive signed payment, invoice, and subscription events;
+- **Paddle Billing** — receive signed billing and transaction events;
+- **Linear** — receive signed issue, comment, and project updates;
+- **X Filtered Stream** — follow public X posts that match a stream rule.
+
+For each trigger, choose a destination (a Bot’s main chat or an open topic) and optionally fill in **Instructions** to tell the Bot what action to take when notified. In the CLI, pass `--bot-id BOT_ID` for a Bot’s main chat, add `--topic-id TOPIC_ID` for a topic, and add `--note "..."` for instructions.
 
 ## Monitor device load
 
-This rule checks usage every 15 seconds. It alerts the Bot when any threshold is met for 60 seconds and sends another notification when the device recovers.
+Device load triggers run locally on your device. Choose any combination of **CPU**, **Memory**, and **Disk** thresholds, then configure:
+
+- **Match mode**: alert when **Any metric** (`--match any`) or **All metrics** (`--match all`) meet their thresholds.
+- **Sustain**: require the condition to hold continuously (for example, 60 seconds) so brief spikes stay quiet.
+- **Cooldown**: wait a set period after alerting (300 seconds by default) before sending another alert; repeat breaches during cooldown are grouped in event history.
+- **Notify on recovery**: send a follow-up message once all monitored metrics drop back below threshold.
 
 ```bash
 pontia trigger create --name "Device load" --bot-id BOT_ID \
   --cpu 90 --memory 85 --disk 90 --disk-path / \
-  --match any --interval 15 --sustain 60 --notify-on-recovery
+  --match any --interval 15 --sustain 60 --cooldown 300 \
+  --notify-on-recovery \
+  --note "Check the top resource-consuming processes and summarize."
 ```
 
-Use `--disk-path` to select the filesystem containing an absolute path. Switch to `--match all` to require all thresholds at once.
+Use `--disk-path` to point at an absolute path on the filesystem you want to watch.
 
-## Filter GitHub events
+## Connect external sources
 
-Enable [remote access](/docs/remote-access) on the device for GitHub and webhooks. Under **New trigger → GitHub**, connect a GitHub App and install it on the repositories you want to monitor. Subscribe to events in the App settings, then filter them in Pontia.
+### GitHub
 
-For example, use the `app_record_id` from the first command as `APP_ID` and replace `owner/repo` with your repository. This rule sends failed workflow runs on `main` to the selected topic.
+Enable [remote access](/docs/remote-access) on your device, then choose **New trigger → GitHub** in the Dashboard. Pontia provides a Manifest template to create a private GitHub App and stores the app keys locally. Install the app on the repositories you want to watch, subscribe to events in the app settings, and filter by repository, branch, action, conclusion, or label in Pontia.
+
+For example, send failed GitHub Actions runs on `main` to a project topic. Run the first command to find `app_record_id`, then substitute `APP_ID` and `owner/repo`:
 
 ```bash
 pontia trigger github apps
-pontia trigger create --name "CI" --source github --app-id APP_ID \
+pontia trigger create --name "Main CI failure" --source github --app-id APP_ID \
   --event workflow_run --repo owner/repo --branch main --conclusion failure \
-  --bot-id BOT_ID --topic-id TOPIC_ID
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "Inspect the failed workflow run and related PRs."
 ```
 
-For pull requests, `--branch` matches the base branch. Combine `--event pull_request` with `--action opened` and `--label review` to follow new pull requests labeled `review`.
+For pull requests, `--branch` matches the base branch. Combine `--event pull_request`, `--action opened`, and `--label review` to follow newly opened pull requests labeled `review`.
 
-## Receive webhooks
+### Webhooks (Generic, Stripe, Paddle Billing, and Linear)
 
-Choose **Webhook** and create or select a secret. Use HMAC-SHA256 (default) or Standard Webhooks. For a custom HMAC signature header, set `source_config.auth.header` in the trigger API.
+Webhook sources also use [remote access](/docs/remote-access). Signing secrets stay on your device: Pontia Cloud forwards requests by URL, and your device verifies every signature locally.
+
+- **Generic Webhook**: supports HMAC-SHA256 (default, with customizable signature header, prefix, and hex or base64 encoding) and Standard Webhooks. Create or select a local secret, save the trigger, and copy its Webhook URL into the sending service.
+- **Stripe, Paddle Billing, and Linear**: dedicated sources with guided Dashboard setup, native signature verification (`Stripe-Signature`, `Paddle-Signature`, and `Linear-Signature`), and event deduplication.
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \
   --preset generic --secret deploy --bot-id BOT_ID
 ```
 
-Here `deploy` is the secret’s name. A local administrator can replace `--secret deploy` with `--generate-secret deploy` to create it. Copy the trigger URL from the Dashboard into the sending service and use the same secret value to sign requests.
+Here `deploy` is a local trigger secret name. A local administrator can replace `--secret deploy` with `--generate-secret deploy` to generate a new secret automatically.
 
-New webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` to revoke the old URL immediately, then copy the new URL to the sender.
+Webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` (or choose **Rotate URL** in trigger details) to revoke the old URL immediately and issue a new one, then update the sender.
 
-## Preview and send a test
+### X Filtered Stream
 
-Find `TRIGGER_ID` with `list`. By default, `test` previews the notification. To check the CI filter above, save a GitHub event body as `run.json` and inspect `matched` in the preview. Run `pontia trigger test TRIGGER_ID --send` to deliver a test notification. Use `events` to review recent activity.
+X Filtered Stream connects directly from your device to the X API—no inbound webhook URL is required. Store your app-only Bearer Token as a local trigger secret and enter a stream filter rule such as `from:github -is:retweet` or `"Pontia" -is:retweet`:
+
+```bash
+pontia trigger create --name "X mentions" --source x-stream \
+  --secret x-bearer --rule 'from:github -is:retweet' \
+  --bot-id BOT_ID
+```
+
+## Test delivery and manage triggers
+
+Find `TRIGGER_ID` with `pontia trigger list`, or open any trigger in the Dashboard.
+
+- **Preview without sending**: select **Preview message** or run `pontia trigger test TRIGGER_ID` to inspect the formatted message. For GitHub, generic webhook, Stripe, Paddle Billing, or Linear triggers, pass `--payload-file FILE` (and `--event EVENT` for GitHub or generic webhooks) to verify event parsing and filter matching.
+- **Send a test notification**: select **Send test message** (or **Create & test** when saving) or run `pontia trigger test TRIGGER_ID --send`. Test deliveries carry a test marker so the Bot recognizes them as tests. For device load triggers, sending a test bypasses thresholds and leaves cooldown unchanged; for X Filtered Stream, testing uses a sample post without consuming X API credits.
 
 ```bash
 pontia trigger list
 pontia trigger test TRIGGER_ID
 pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
+pontia trigger test TRIGGER_ID --send
 pontia trigger events TRIGGER_ID --limit 10
 ```
+
+Open a trigger’s detail page to review **Event history** (timestamps, event types, readings, delivery status, and direct links to the delivered chat message) and manage its lifecycle:
+
+- **Edit** thresholds, filters, secrets, or instructions;
+- **Enable or disable** a trigger at any time (`pontia trigger enable` / `disable`);
+- **Transfer** future notifications to another Bot or topic while keeping existing event history (`Transfer trigger` in the Dashboard or `pontia trigger update` with a new target);
+- **Delete** the trigger along with its event history (`pontia trigger delete`).
+
+See the [CLI reference](/docs/cli#triggers) for the full list of `pontia trigger` commands.
