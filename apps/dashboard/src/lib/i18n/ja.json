@@ -176,6 +176,7 @@
   "bots.title": "Bot",
   "bots.createMenu": "Bot またはトピックを作成",
   "bots.createTopic": "トピックを作成",
+  "bots.loadFailed": "Bot 一覧を読み込めませんでした",
   "bots.create": "Bot を作成",
   "bots.edit": "Bot を編集",
   "bots.delete": "Bot を削除",

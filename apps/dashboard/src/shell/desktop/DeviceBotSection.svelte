@@ -6,6 +6,7 @@
   import { navigate } from '$lib/navigation'
   import { t } from '$lib/i18n'
   import { useDashboardHost, type HostDevice } from '../../device/hostContext'
+  import CachedBotRows from '../../components/bots/CachedBotRows.svelte'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
   import DeviceBotList from '../../components/bots/DeviceBotList.svelte'
   import DeviceSectionLabel from './DeviceSectionLabel.svelte'
@@ -32,7 +33,15 @@
       </DropdownMenu.Root>
     {/snippet}
   </DeviceSectionLabel>
-  {#if device.state === 'online' && device.runtime}
-    {#key device.runtime}<DeviceProvider device={device.runtime}><DeviceBotList grouped bind:collapsedBot handle={device.handle} bind:this={list}/></DeviceProvider>{/key}
+  {#if device.runtime}
+    {#key device.runtime}
+      <DeviceProvider device={device.runtime}>
+        {#if device.state === 'online'}
+          <DeviceBotList grouped bind:collapsedBot handle={device.handle} bind:this={list}/>
+        {:else}
+          <CachedBotRows connecting={device.state === 'connecting'} />
+        {/if}
+      </DeviceProvider>
+    {/key}
   {:else if device.state === 'connecting'}<Sidebar.MenuSkeleton />{/if}
 </section>

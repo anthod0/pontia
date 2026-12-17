@@ -1,10 +1,11 @@
+import * as shellMode from "$lib/hooks/shellMode.svelte";
 import { scopedKey } from "$lib/storage";
 import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
 import { toast } from "svelte-sonner";
 import { File } from "node:buffer";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import MultiDeviceDashboardHarness from "../components/MultiDeviceDashboardHarness.svelte";
 import { createRemoteAccessFixture } from "./fixtures/remoteConnections";
 import { loadUploadRecords, removeUploadRecord } from "../../src/lib/uploads/records";
@@ -26,7 +27,7 @@ const goto = vi.hoisted(() =>
     window.history[method](options.state ?? {}, "", url);
   }),
 );
-vi.mock("$app/navigation", () => ({ goto }));
+vi.mock("$app/navigation", () => ({ goto, afterNavigate: vi.fn() }));
 const getCoworkEnabled = vi.hoisted(() => vi.fn(async () => true));
 const redirectToSignIn = vi.hoisted(() => vi.fn());
 vi.mock("../../src/modes/public/signInRedirect", () => ({ redirectToSignIn }));
@@ -175,8 +176,8 @@ beforeEach(async () => {
 
 const sidebar = () => within(document.querySelector<HTMLElement>('[data-slot="sidebar-inner"]')!);
 
-async function chooseSidebarDevice(name: string) {
-  await userEvent.click(screen.getByRole("button", { name: "Sidebar device" }));
+async function chooseSidebarDevice(name: string, label = "Sidebar device") {
+  await userEvent.click(screen.getByRole("button", { name: label }));
   const items = await screen.findAllByRole("menuitemradio", { hidden: true });
   await userEvent.click(items.find((item) => item.textContent?.includes(name))!);
   document.body.style.pointerEvents = "";
@@ -246,6 +247,80 @@ test("all-device sessions can browse another device and open its chat without le
   render(MultiDeviceDashboardHarness);
   expect(await sidebar().findByRole("button", { name: "All devices" })).toBeInTheDocument();
 });
+
+test("a cold Bot group loads, retries failure and shows rows before summaries resolve", async () => {
+  const request = fixture.request.getMockImplementation()!;
+  const first = Promise.withResolvers<Response>();
+  const bot = botFixture("travel", "Travel Bot");
+  let attempts = 0;
+  fixture.request.mockImplementation(async (handle, path, init) => {
+    if (handle === "travel-laptop" && path.endsWith("/bots")) {
+      attempts++;
+      if (attempts === 1) return first.promise;
+      if (attempts === 2) return response({ bots: [bot] });
+      return new Promise<Response>(() => {});
+    }
+    if (path.includes("/bots/travel/messages?")) return new Promise<Response>(() => {});
+    return request(handle, path, init);
+  });
+  window.history.replaceState({}, "", "/office-mac/chat/same");
+  localStorage.setItem("pontia.sidebarDeviceLayout", "multi");
+  render(MultiDeviceDashboardHarness);
+  const group = within(await sidebar().findByRole("region", { name: "Travel Laptop" }));
+  await waitFor(() => expect(attempts).toBe(1));
+  expect(group.getByRole("status")).toBeInTheDocument();
+  expect(await sidebar().findByText("No Bots yet", { exact: false })).toBeInTheDocument();
+  first.resolve(new Response("error", { status: 500 }));
+  await group.findByText("Could not load Bots");
+  await userEvent.click(group.getByRole("button", { name: "Retry" }));
+  await group.findByRole("link", { name: "Travel Bot" });
+  expect(group.queryByRole("status")).toBeNull();
+
+  await chooseSidebarDevice("Office Mac", "All devices");
+  expect(sidebar().queryByText("Travel Bot")).toBeNull();
+  await chooseSidebarDevice("All devices");
+  await waitFor(() => expect(attempts).toBe(3));
+  expect(sidebar().getByRole("link", { name: "Travel Bot" })).toBeInTheDocument();
+});
+
+test.each([false, true])(
+  "keeps cached Bot rows through offline and reconnect (mobile=%s)",
+  async (mobile) => {
+    const shell = vi.spyOn(shellMode, "isMobileShell").mockReturnValue(mobile);
+    onTestFinished(() => shell.mockRestore());
+    const request = fixture.request.getMockImplementation()!;
+    const bot = botFixture("travel", "Travel Bot");
+    let attempts = 0;
+    fixture.request.mockImplementation(async (handle, path, init) => {
+      if (handle === "travel-laptop" && path.endsWith("/bots"))
+        return ++attempts === 1 ? response({ bots: [bot] }) : new Promise<Response>(() => {});
+      if (path.includes("/bots/travel/messages?")) return emptyBotConversation(bot);
+      return request(handle, path, init);
+    });
+    window.history.replaceState(
+      {},
+      "",
+      mobile ? "/office-mac/bots?view=list" : "/office-mac/chat/same",
+    );
+    localStorage.setItem("pontia.sidebarDeviceLayout", "multi");
+    localStorage.setItem("pontia.mobileAllDevices", "true");
+    render(MultiDeviceDashboardHarness);
+    const group = within(await screen.findByRole("region", { name: "Travel Laptop" }));
+    const online = () => group.findByRole(mobile ? "button" : "link", { name: "Travel Bot" });
+    await online();
+    fixture.connectionFailures.get("travel-laptop")!(new Error("offline"));
+    const retry = await group.findByRole("button", { name: "Retry connection" });
+    expect(group.getByRole("button", { name: "Travel Bot" })).toBeDisabled();
+    const reconnect = Promise.withResolvers<ReturnType<typeof fixture.target>>();
+    fixture.connect.mockReturnValueOnce(reconnect.promise);
+    await userEvent.click(retry);
+    await group.findByText(/Connecting/);
+    expect(group.getByRole("button", { name: "Travel Bot" })).toBeDisabled();
+    reconnect.resolve(fixture.target("travel-laptop"));
+    await waitFor(() => expect(attempts).toBeGreaterThan(1));
+    expect(await online()).toBeEnabled();
+  },
+);
 
 test("an offline device group retries its own connection without changing the page", async () => {
   window.history.replaceState({}, "", "/office-mac/chat/same");

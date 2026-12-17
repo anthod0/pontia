@@ -112,7 +112,16 @@
   {#if !grouped}<BotListHeading {activeBotId} {scope} oncreate={createBot} oncreateTopic={(id) => topicBotId = id}/>{/if}
 
   <Sidebar.GroupContent>
-    {#if directory.bots?.length === 0}
+    {#if !directory.bots}
+      {#if directory.listError}
+        <div class="px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:px-0" role="alert">
+          <span class="group-data-[collapsible=icon]:sr-only">{$t('bots.loadFailed')}</span>
+          <button class="text-primary" onclick={directory.retry}>{$t('common.retry')}</button>
+        </div>
+      {:else}
+        <Sidebar.MenuSkeleton showIcon role="status" aria-label={$t('common.loading')} />
+      {/if}
+    {:else if directory.bots.length === 0}
       {#if rail}
         <Sidebar.Menu>
           <Sidebar.MenuItem>

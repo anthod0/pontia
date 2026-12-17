@@ -8,6 +8,7 @@
   import { useMobileDirectory } from '../../features/bots/mobileDirectory'
   import { useDeviceRuntime } from '../../device/context'
   import { useDashboardHost } from '../../device/hostContext'
+  import CachedBotRows from '../../components/bots/CachedBotRows.svelte'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
   import { deviceStateLabel, deviceStateDotClass } from '../../components/devices/deviceState'
   import MobileBotRows from './MobileBotRows.svelte'
@@ -28,7 +29,7 @@
     }}
   />{/snippet}
 {#snippet createAction()}
-  {#if allDevices || directory.error || directory.bots?.length !== 0}
+  {#if (!allDevices || host.activeDevice?.state === 'online') && (allDevices || directory.error || directory.bots?.length !== 0)}
     <button
       class="mobile-icon mobile-glass"
       aria-label={$t('bots.create')}
@@ -51,10 +52,14 @@
           {/if}
         {/if}
       </div>
-      {#if item.state === 'online' && item.runtime}
+      {#if item.runtime}
         {#key item.runtime}
           <DeviceProvider device={item.runtime}>
-            <MobileBotRows {active} scope={'/' + item.handle} remote={!current} />
+            {#if item.state === 'online'}
+              <MobileBotRows {active} scope={'/' + item.handle} remote={!current} />
+            {:else}
+              <CachedBotRows mobile connecting={item.state === 'connecting'} />
+            {/if}
           </DeviceProvider>
         {/key}
       {/if}

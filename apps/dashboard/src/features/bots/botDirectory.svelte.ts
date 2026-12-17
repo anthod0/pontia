@@ -80,6 +80,9 @@ export function createBotDirectory(
   }
   const data = $derived(summaries.map((query) => query.data));
   return {
+    get listError() {
+      return bots.error;
+    },
     get error() {
       return bots.error ?? summaries.find((query) => query.error)?.error;
     },

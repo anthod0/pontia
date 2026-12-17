@@ -176,6 +176,7 @@
   "bots.title": "Bots",
   "bots.createMenu": "Create Bot or topic",
   "bots.createTopic": "Create topic",
+  "bots.loadFailed": "Could not load Bots",
   "bots.create": "Create Bot",
   "bots.edit": "Edit Bot",
   "bots.delete": "Delete Bot",
