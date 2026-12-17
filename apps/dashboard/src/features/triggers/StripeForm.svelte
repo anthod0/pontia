@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
+  import SetupGuide from './SetupGuide.svelte'
   import FormShell from './FormShell.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import WebhookUrl from './WebhookUrl.svelte'
@@ -47,7 +48,11 @@
   fallback="Stripe"
   testHint={(target) => $t('hook.test', { target })}
 >
-  <p class="text-muted-foreground">{$t(row || draft.source_config.secret_name ? 'stripe.setup' : 'stripe.create')}</p>
+  <SetupGuide steps={[
+    { text: $t(row ? 'hook.copyUrl' : 'stripe.create') },
+    { text: $t('stripe.destination'), link: { href: 'https://dashboard.stripe.com/webhooks', label: $t('stripe.destinationLink') } },
+    { text: $t('stripe.setup') },
+  ]} />
   <SecretFields stripe bind:secret={draft.source_config.secret_name} bind:adding />
   {#snippet preview(target, name)}
     {#if row?.webhook}

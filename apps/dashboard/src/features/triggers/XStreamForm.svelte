@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
+  import SetupGuide from './SetupGuide.svelte'
   import FormShell from './FormShell.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -45,6 +46,11 @@
   testHint={(target) => $t('trigger.xTest', { target })}
 >
   {#snippet children(presetName)}
+    <SetupGuide steps={[
+      { text: $t('trigger.xGet'), link: { href: 'https://developer.x.com/en/portal/dashboard', label: $t('trigger.xGetLink') } },
+      { text: $t('trigger.xStore') },
+      { text: $t('trigger.xFilter') },
+    ]} />
     {#if !row}
       <fieldset>
         <legend class="mb-2 font-medium text-heading">{$t('trigger.presets')}</legend>

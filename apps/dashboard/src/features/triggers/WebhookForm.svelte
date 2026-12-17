@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
+  import SetupGuide from './SetupGuide.svelte'
   import FormShell from './FormShell.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
@@ -52,6 +53,11 @@
   fallback="Webhook"
   testHint={(target) => $t('hook.test', { target })}
 >
+  <SetupGuide steps={[
+    { text: $t('hook.sign') },
+    { text: $t('hook.sender') },
+    { text: $t('hook.post') },
+  ]} />
   <WebhookFields bind:config={draft.source_config} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">
       {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}

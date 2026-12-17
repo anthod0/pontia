@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
   import type { LinearInput, Trigger } from '../../api/triggers'
+  import SetupGuide from './SetupGuide.svelte'
   import FormShell from './FormShell.svelte'
   import SecretFields from './SecretFields.svelte'
   import PushPreview from './PushPreview.svelte'
@@ -33,8 +34,12 @@
   fallback="Linear"
   testHint={(target) => $t('hook.test', { target })}
 >
+  <SetupGuide steps={[
+    { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
+    { text: $t('trigger.linearGuide'), link: { href: 'https://linear.app/settings/api', label: $t('trigger.linearGuideLink') } },
+    { text: $t('trigger.linearFinish') },
+  ]} />
   <SecretFields bind:secret={draft.source_config.secret_name} bind:adding />
-  <p class="text-muted-foreground">{$t('trigger.linearGuide')}</p>
   {#snippet preview(target, name)}
     {#if row?.webhook}
       <WebhookUrl id={row.trigger_id} info={row.webhook} />

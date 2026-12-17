@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { t } from '$lib/i18n'
+  import SetupGuide from './SetupGuide.svelte'
   import FormShell from './FormShell.svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
@@ -47,7 +48,11 @@
   fallback="Paddle"
   testHint={(target) => $t('hook.test', { target })}
 >
-  <p class="text-muted-foreground">{$t('trigger.paddleSetup')}</p>
+  <SetupGuide steps={[
+    { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
+    { text: $t('trigger.paddleSetup'), link: { href: 'https://vendors.paddle.com/notifications-v2', label: $t('trigger.paddleSetupLink') } },
+    { text: $t('trigger.paddleFinish') },
+  ]} />
   <SecretFields paddle bind:secret={draft.source_config.secret_name} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">
       {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}
