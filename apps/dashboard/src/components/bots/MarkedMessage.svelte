@@ -37,10 +37,11 @@
   import BotAvatar from './BotAvatar.svelte'
   import BotTopicTag from './BotTopicTag.svelte'
 
-  let { bot, item, mark, showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, inlineReply, onremovebookmark }: {
+  let { bot, item, mark, expandedRowId = $bindable(null), showTopics = true, overview = false, fileLinkSession, onstate, onjump, onreply, onquote, oncontext, inlineReply, onremovebookmark }: {
     bot: Bot
     item: BotMessage
     mark: Mark
+    expandedRowId?: string | null
     showTopics?: boolean
     overview?: boolean
     fileLinkSession?: FileLinkSession
@@ -53,7 +54,7 @@
     onremovebookmark?: () => void | Promise<void>
   } = $props()
   const id = $props.id()
-  let expanded = $state(false)
+  const expanded = $derived(expandedRowId === id)
   let viewerOpen = $state(false)
   let viewerIndex = $state<number>()
   let footerMounted = $state(false)
@@ -96,7 +97,7 @@
 
   async function toggle() {
     if (!expanded && document.getSelection()?.toString()) return
-    expanded = !expanded
+    expandedRowId = expanded ? null : id
     if (!overview && expanded) footerMounted = true
     if (!expanded) {
       await tick()

@@ -813,6 +813,32 @@ async function openBookmark(message = reply) {
   return within(await within(await screen.findByRole("complementary")).findByRole("article"));
 }
 
+test.each(["todo", "bookmarks"])("expands at most one message in the %s panel", async (list) => {
+  const second = message(2, "bot_reply", "Review the release notes");
+  serve([todo, second]);
+  vi.spyOn(testDevice.api, "getBotTodos").mockResolvedValue({
+    open: [todo],
+    recently_resolved: [{ ...second, todo: { state: "done", by: "user", at: second.created_at } }],
+  });
+  vi.spyOn(testDevice.api, "getBotBookmarks").mockResolvedValue(
+    [todo, second].map((item) => ({ ...item, bookmarked_at: item.created_at })),
+  );
+  history.replaceState({}, "", `/bots/${bot.bot_id}?panel=todo&list=${list}`);
+  render(BotChatPage, { botId: bot.bot_id });
+  const panel = within(await screen.findByRole("complementary"));
+  if (list === "todo")
+    await fireEvent.click(await panel.findByRole("button", { name: "Resolved 1" }));
+
+  const [first, next] = await panel.findAllByRole("article");
+  await fireEvent.click(within(first).getByRole("button", { name: "Show more" }));
+  expect(within(first).getByRole("textbox")).toBeVisible();
+  await fireEvent.click(within(next).getByRole("button", { name: "Show more" }));
+  expect(within(first).getByRole("button", { name: "Show more" })).toBeVisible();
+  expect(within(next).getByRole("textbox")).toBeVisible();
+  await fireEvent.click(within(next).getAllByRole("button", { name: "Show less" })[1]);
+  expect(panel.queryByRole("textbox")).toBeNull();
+});
+
 test("keeps an inline bookmark reply across collapse and sends it as a quote", async () => {
   const item = await openBookmark();
   const send = sent();

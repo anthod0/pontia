@@ -35,6 +35,7 @@
     bookmarkOrderTime: (item: BotMessage) => string
     onbookmarkchange: (id: string, marked: boolean, undo: boolean) => Promise<void>
   } = $props()
+  let expandedRowId = $state<string | null>(null)
   let bookmarkTopic = $derived(active ? topicId : null)
   const device = useDeviceRuntime()
   const todos = createQuery(() => ({ ...panelTodosQuery(device, bot.bot_id, topicId), enabled: active }), () => device.queryClient)
@@ -48,7 +49,7 @@
 </script>
 
 {#snippet messageRow(item: BotMessage, mark: Mark)}
-  <MarkedMessage {fileLinkSession} {bot} {item} {mark} showTopics={mark === 'bookmark' ? !bookmarkTopic : !topicId}
+  <MarkedMessage bind:expandedRowId {fileLinkSession} {bot} {item} {mark} showTopics={mark === 'bookmark' ? !bookmarkTopic : !topicId}
     onstate={() => ontodochange(item.id, mark === 'resolved' || (mark === 'bookmark' && item.todo?.state !== 'open'))}
     onjump={() => onjump(item, mark === 'bookmark')} oncontext={() => oncontext(item.id)}
     onremovebookmark={mark === 'bookmark' ? () => onbookmarkchange(item.id, false, true) : undefined} onquote={() => onquote(item)}>
