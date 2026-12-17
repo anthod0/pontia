@@ -196,22 +196,20 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     std::fs::write(&file, "private-file-token \r\n\n").unwrap();
     let path = file.to_str().unwrap();
     let created = cli(
-        false,
+        true,
         &[
             "create",
             "--source",
             "webhook",
             "--name",
             "Imported",
-            "--bot-id",
-            "b",
             "--secret-file",
             path,
         ],
     )
     .await;
     let id = created.as_str().unwrap();
-    let row = cli(false, &["show", id]).await;
+    let row = cli(true, &["show", id]).await;
     let name = row["source_config"]["auth"]["secret_name"]
         .as_str()
         .unwrap();
@@ -222,11 +220,11 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         "private-file-token "
     );
     cli(
-        false,
+        true,
         &["update", id, "--secret-file", path, "--secret", "manual"],
     )
     .await;
-    let row = cli(false, &["show", id]).await;
+    let row = cli(true, &["show", id]).await;
     assert_eq!(row["source_config"]["auth"]["secret_name"], "manual");
     assert_eq!(
         std::fs::read_to_string(store.join("manual")).unwrap(),
@@ -247,7 +245,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             std::fs::write(&bad, bytes).unwrap();
         }
         let result = run(
-            false,
+            true,
             &[
                 "update",
                 id,
@@ -262,16 +260,19 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         assert!(!store.join("bad").exists());
     }
     assert!(
-        !run(true, &["update", id, "--secret-file", path])
-            .await
-            .status
-            .success()
+        !run(
+            true,
+            &["update", id, "--secret-file", path, "--secret", "manual"]
+        )
+        .await
+        .status
+        .success()
     );
     assert_eq!(
-        cli(false, &["show", id]).await["source_config"],
+        cli(true, &["show", id]).await["source_config"],
         row["source_config"]
     );
-    cli(false, &["delete", id]).await;
+    cli(true, &["delete", id]).await;
     let created = cli(
         false,
         &[

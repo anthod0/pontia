@@ -48,7 +48,7 @@ Use signing secret names from 'pontia trigger secret list' for incoming webhooks
 
 Linear, Paddle and generic webhook triggers start disabled if you omit the
 signing secret. For Stripe, pass --disabled to omit the secret.
-Register the URL from show with the provider, then have a local administrator
+Register the URL from show with the provider, then
 import the signing secret and enable the trigger:
   pontia trigger create --name Payments --source stripe --disabled
   pontia trigger show <id>
@@ -66,7 +66,7 @@ Examples:
   pontia trigger update <id> --rule 'from:example -is:retweet' --secret x-token
   pontia trigger update <id> --bot-id <bot> --topic-id <topic>
 
-Finish a disabled webhook trigger after registering its URL (local administrator):
+Finish a disabled webhook trigger after registering its URL:
   pontia trigger update <id> --secret-file <path>
   pontia trigger enable <id>";
 
@@ -87,7 +87,7 @@ const SECRET_HELP: &str =
   pontia trigger secret list
   pontia trigger create --name Deploy --source webhook --secret deploy-key
 
-A local administrator can import a UTF-8 file during create or update.
+You can import a UTF-8 file during create or update.
 Pair --secret-file with --secret to choose a new name, or omit --secret for an automatic name.
   pontia trigger update <id> --secret deploy-key-v2 --secret-file <path>";
 
@@ -270,7 +270,7 @@ struct SecretFields {
     /// Existing secret name, or a new name for --secret-file
     #[arg(long)]
     secret: Option<String>,
-    /// Import a UTF-8 file under a new or automatic name (local administrator only)
+    /// Import a UTF-8 file under a new or automatic name
     #[arg(long, value_name = "PATH")]
     secret_file: Option<PathBuf>,
 }
@@ -298,9 +298,6 @@ impl SecretFields {
         let Some(path) = self.secret_file else {
             return Ok(self.secret);
         };
-        if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
-            return Err("--secret-file requires a local administrator".into());
-        }
         let contents = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read secret file {}: {e}", path.display()))?;
         let value = contents.trim_end_matches(['\r', '\n']);

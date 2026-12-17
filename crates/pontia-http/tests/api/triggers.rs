@@ -362,27 +362,49 @@ async fn webhook_credentials_and_routes_are_scoped() {
     let secrets = "/api/v1/trigger-secrets";
     let ok = StatusCode::OK;
     let imported = json!({"name":"gh","value":"private-value"});
+    call(
+        &app,
+        "invalid",
+        "POST",
+        secrets,
+        imported.clone(),
+        StatusCode::UNAUTHORIZED,
+    )
+    .await;
     for caller in ["solo", "main"] {
+        let path = format!("{secrets}/{caller}");
+        let created = call(
+            &app,
+            caller,
+            "POST",
+            secrets,
+            json!({"name":caller,"value":"original"}),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(created["data"], json!({"name":caller}));
         call(
             &app,
             caller,
-            "GET",
-            &format!("{secrets}/gh"),
-            Value::Null,
-            StatusCode::FORBIDDEN,
+            "POST",
+            secrets,
+            json!({"name":caller,"value":"replacement"}),
+            StatusCode::CONFLICT,
         )
         .await;
-        for method in ["GET", "POST"] {
-            call(
-                &app,
-                caller,
-                method,
-                secrets,
-                imported.clone(),
-                StatusCode::FORBIDDEN,
-            )
-            .await;
+        for (method, endpoint, body) in [
+            ("GET", secrets, Value::Null),
+            ("GET", path.as_str(), Value::Null),
+            ("DELETE", path.as_str(), Value::Null),
+            ("POST", secrets, json!({"name":"generated","generate":true})),
+        ] {
+            call(&app, caller, method, endpoint, body, StatusCode::FORBIDDEN).await;
         }
+        assert_eq!(
+            call(&app, "admin", "GET", &path, Value::Null, ok).await["data"]["value"],
+            "original"
+        );
+        call(&app, "admin", "DELETE", &path, Value::Null, ok).await;
     }
     for data in [
         imported.clone(),

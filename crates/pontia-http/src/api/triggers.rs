@@ -1,6 +1,6 @@
 mod github;
 use super::{
-    authentication::{authenticate, forbidden},
+    authentication::{Principal, authenticate, forbidden, principal},
     delivery_targets::{NotifyTarget, TargetOwner, bot_target, target_summary},
     response::{ApiError, ApiResponse, ok, ok_with_meta},
 };
@@ -82,15 +82,13 @@ pub fn trigger_dashboard_router(
 
 fn secret_routes(app: AppState, service: TriggerService) -> Router {
     Router::new()
-        .route(
-            "/api/v1/trigger-secrets",
-            get(secret_names).post(create_secret),
-        )
+        .route("/api/v1/trigger-secrets", get(secret_names))
         .route(
             "/api/v1/trigger-secrets/{name}",
             get(reveal_secret).delete(delete_secret),
         )
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticate))
+        .route("/api/v1/trigger-secrets", post(create_secret))
         .layer(Extension(service))
         .with_state(app)
         .route_layer(middleware::from_fn(require_loopback_or_e2e))
@@ -178,13 +176,21 @@ struct Secret {
 async fn create_secret(
     Extension(service): Extension<TriggerService>,
     State(app): State<AppState>,
+    e2e: Option<Extension<crate::e2e::AuthenticatedE2eRequest>>,
+    headers: axum::http::HeaderMap,
     input: Body<Secret>,
 ) -> Result<(StatusCode, Json<ApiResponse<Value>>), ApiError> {
+    let caller = if e2e.is_some() {
+        Principal::LocalAdmin
+    } else {
+        principal(&app, &headers).await?
+    };
     let invalid =
         || ApiError::invalid_request("expected a name and either generate=true or a value");
     let Json(secret) = input.map_err(|_| invalid())?;
     let store = FileSecrets::new(app.pontia_home());
     match (secret.generate, secret.value) {
+        (Some(true), None) if matches!(caller, Principal::Session(_)) => return Err(forbidden()),
         (Some(true), None) => store.generate(&secret.name)?,
         (None, Some(value)) => store.import(&secret.name, value.as_bytes())?,
         _ => return Err(invalid()),
