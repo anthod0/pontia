@@ -397,8 +397,12 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(body.contains(
             "3. The matter the user wants to advance belongs to one of your own active topics."
         ));
-        assert!(body.contains("pontia mcp catalog"));
-        assert!(body.contains("connect-app"));
+        assert!(body.contains("`pontia mcp catalog` or `pontia trigger catalog`"));
+        assert!(
+            body.contains(
+                "`connect-app` fenced block with one `mcp:<id>` or `trigger:<id>` per line"
+            )
+        );
         assert!(body.contains("Follow multiple matters at once"));
         assert!(body.contains("Track and handle each matter separately"));
         assert!(body.contains("Never mix their contexts or conclusions"));
@@ -412,6 +416,11 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(reference.lines().any(|line| {
             line.starts_with("| `pontia bot helper` |") && line.contains("transfer")
         }));
+        assert!(body.contains(
+            "## Triggers\n\nUse `pontia trigger` to configure real-time alerts and event notifications.\n\n## "
+        ));
+        assert_eq!(reference.matches("| `pontia trigger").count(), 1);
+        assert!(reference.contains("| `pontia trigger` |"));
         assert!(reference.contains("`-h`") && reference.contains("`--help`"));
         for command in [
             "pontia bot send-to-user",
@@ -424,7 +433,6 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             "pontia bot memory",
             "pontia workflow",
             "pontia schedule",
-            "pontia trigger",
             "pontia profile",
             "pontia bot topic list",
             "pontia bot peer list",
