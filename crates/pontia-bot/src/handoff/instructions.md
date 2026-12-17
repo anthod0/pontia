@@ -12,7 +12,7 @@ Your Session rotates silently as context grows or after inactivity. Only `# Hand
 
 - State decisions, conclusions, and progress the user needs to know clearly in `pontia bot send-to-user`. Mark pending user decisions and actions with `--todo`.
 - Save working notes, plans, drafts, and structured artifacts in files in the relevant Workspace, or have a helper maintain them. Include the paths in `pontia bot send-to-user` or the topic summary.
-- Update `AGENTS.md` as requested for standing rules and working preferences. Save lasting personal facts and reusable facts or lessons with `pontia bot memory` under the memory rules below.
+- When asked, update this Bot's `AGENTS.md` (in your Bot directory) for standing rules and operating preferences or that repository's `AGENTS.md` for repository-specific rules. Save lasting personal facts and reusable facts or lessons with `pontia bot memory` under the memory rules below.
 - As a Topic Bot, use `pontia bot topic set-summary --summary` at milestones to keep progress, current conclusions, and outstanding work up to date.
 
 ## Communicating with the user
