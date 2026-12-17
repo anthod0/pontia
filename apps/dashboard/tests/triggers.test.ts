@@ -11,6 +11,8 @@ import {
   matches,
   stateOf,
 } from "../src/features/triggers/model";
+import { recipes } from "../src/features/triggers/catalog";
+import { translate } from "../src/lib/i18n";
 import TriggerForm from "../src/features/triggers/TriggerForm.svelte";
 import type { Bot, BotTopicSummary } from "../src/api/types";
 import Target from "../src/features/triggers/Target.svelte";
@@ -232,7 +234,8 @@ test("separates preview and delivery and uses the server event cursor", async ()
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/v1/triggers/t1/events?limit=5&before=next");
 });
 test("filters device triggers and locks the switch on invalid targets", async () => {
-  vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
+  vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([]);
+  const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
   vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([
     row,
     {
@@ -245,6 +248,8 @@ test("filters device triggers and locks the switch on invalid targets", async ()
   ]);
   render(TriggersPage);
   expect(await screen.findByText("Watch load")).toBeInTheDocument();
+  expect(snapshot).not.toHaveBeenCalled();
+  expect(screen.getByText("2 triggers")).toBeTruthy();
   expect(screen.getByRole("switch", { name: /Archived/ })).toBeDisabled();
   await fireEvent.click(screen.getByRole("button", { name: /Disabled 1/ }));
   expect(screen.queryByText("Watch load")).not.toBeInTheDocument();
@@ -270,36 +275,51 @@ const webhook: Trigger = {
     last_auth_error_at: null,
   },
 };
-test("lists GitHub first, defaults to device load and searches types", async () => {
-  mockTargets();
-  vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
-  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
-  render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
-  const input = await screen.findByRole("combobox", { name: "Search types" });
-  const options = within(screen.getByRole("listbox", { name: "Type" })).getAllByRole("option");
-  expect(options).toHaveLength(3);
-  expect(options[0]).toHaveTextContent("GitHub");
-  expect(options[1]).toHaveTextContent("Device load");
-  expect(options[1]).toHaveAttribute("aria-selected", "true");
-  expect(options[2]).toHaveTextContent("Webhook");
-  for (const value of ["interfaces", "external services", " HMAC ", "webhook"]) {
-    await fireEvent.input(input, { target: { value } });
-    expect(screen.getByRole("option")).toHaveTextContent("Webhook");
-  }
-  await fireEvent.input(input, { target: { value: "unknown" } });
-  expect(screen.getByText("No matching types")).toBeTruthy();
-  await fireEvent.click(screen.getByRole("option", { name: "Use Webhook instead" }));
-  expect(await screen.findByRole("button", { name: /Webhook.*Change type/ })).toBeTruthy();
-  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
-  const reopened = await screen.findByRole("combobox", { name: "Search types" });
-  expect(screen.getAllByRole("option")).toHaveLength(3);
-  await fireEvent.keyDown(reopened, { key: "ArrowUp" });
-  await fireEvent.keyDown(reopened, { key: "Enter" });
-  expect(screen.getByRole("button", { name: /Device load.*Change type/ })).toBeTruthy();
+test("catalog shows only implemented sources, pins generic webhooks and searches both languages", async () => {
+  githubMocks();
+  render(TriggersPage, { props: { creating: true } });
+  const input = screen.getByRole("searchbox", { name: "Search sources" });
+  expect(input).toHaveFocus();
+  expect(
+    screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
+  ).toEqual(["Add Generic Webhook", "Add GitHub", "Add Device load"]);
+  await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
+  expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add Generic Webhook" })).toBeTruthy();
+  await fireEvent.input(input, { target: { value: "磁盘" } });
+  expect(screen.getAllByRole("button", { name: /^Add / })).toHaveLength(1);
+  await fireEvent.input(input, { target: { value: "missing" } });
+  expect(screen.getByRole("status")).toHaveTextContent("missing");
+  expect(screen.getByRole("button", { name: "Use Webhook instead" })).toBeTruthy();
 });
-
-test("switches sources inline and creates a webhook with a separate secret", async () => {
+test("empty list offers recipes and the catalog", async () => {
+  githubMocks();
+  render(TriggersPage);
+  expect(await screen.findByText("Common scenarios")).toBeTruthy();
+  expect(screen.getByText("CI failure")).toBeTruthy();
+  expect(screen.getByText("High CPU usage")).toBeTruthy();
+  expect(screen.getByText("Choose a source")).toBeTruthy();
+});
+test("preselects CI failures and a connected app for a GitHub recipe", async () => {
+  githubMocks();
+  render(TriggerForm, { props: { kind: "github", recipe: recipes(translate)[0] } });
+  expect(await screen.findByText("CI failure", { selector: "button" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByDisplayValue("CI failure")).toBeTruthy();
+  expect(screen.getByLabelText("Run conclusions")).toHaveTextContent("failure, timed_out");
+  expect(screen.getByRole("combobox", { name: "Switch GitHub App" })).toHaveTextContent(app.name);
+});
+test("applies GitHub signature fields to a generic webhook", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  render(TriggerForm, { props: { kind: "webhook" } });
+  await fireEvent.click(screen.getByText("Use GitHub repository signature format"));
+  expect(screen.getByLabelText("Signature header")).toHaveValue("x-hub-signature-256");
+  expect(screen.getByLabelText("Prefix")).toHaveValue("sha256=");
+});
+test("creates a webhook with a separate secret", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
@@ -307,9 +327,7 @@ test("switches sources inline and creates a webhook with a separate secret", asy
   const create = vi
     .spyOn(testDevice.api, "createTrigger")
     .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
-  render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
-  await fireEvent.click(await screen.findByRole("option", { name: /Webhook/ }));
+  render(TriggerForm, { props: { kind: "webhook" } });
   expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
   expect(screen.getByRole("combobox", { name: "Trigger secret name" })).toBeDisabled();
@@ -414,7 +432,7 @@ test("preserves HMAC authentication when changing the secret", async () => {
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
   expect(screen.getByText("Can't be changed after creation")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Change type/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
   expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
   await fireEvent.pointerUp(await screen.findByRole("option", { name: "rotated" }), {
@@ -491,13 +509,7 @@ function githubMocks() {
   return { apps, probe, refresh };
 }
 async function githubForm() {
-  const form = render(TriggerForm);
-  await fireEvent.click(screen.getByRole("button", { name: /Change type/ }));
-  await fireEvent.input(await screen.findByRole("combobox", { name: "Search types" }), {
-    target: { value: "workflow" },
-  });
-  await fireEvent.click(screen.getByRole("option", { name: /GitHub/ }));
-  return form;
+  return render(TriggerForm, { props: { kind: "github" } });
 }
 function expectGithubStep(current: number) {
   const list = screen.getByRole("list", { name: "GitHub settings" });
@@ -678,6 +690,9 @@ test("restores the installed app, limits filters by event and saves only selecte
   await fireEvent.click(screen.getByText("More settings"));
   await fireEvent.click(screen.getByLabelText("Ignore bots"));
   await fireEvent.click(screen.getByText("New PR"));
+  expect(screen.getByLabelText("Run conclusions")).toBeVisible();
+  expect(screen.getByText("CI failure")).toHaveAttribute("aria-pressed", "true");
+  await fireEvent.click(screen.getByText("CI failure"));
   expect(screen.queryByLabelText("Run conclusions")).toBeNull();
   await chooseGithubOption("Actions optional", "merged");
   expect(screen.queryByText("Enter repositories manually")).toBeNull();
@@ -773,9 +788,7 @@ test("shows GitHub trigger filters", async () => {
     },
   ]);
   render(TriggersPage);
-  expect(
-    await screen.findByText(/GitHub · workflow_run \(failure\) · main · acme\/ui/),
-  ).toBeTruthy();
+  expect(await screen.findByText(/workflow_run \(failure\) · main · acme\/ui/)).toBeTruthy();
 });
 
 test("uses cached GitHub permissions until manual refresh and retains them after failure", async () => {

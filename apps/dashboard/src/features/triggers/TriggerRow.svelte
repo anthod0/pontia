@@ -16,13 +16,14 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import Github from 'phosphor-svelte/lib/GithubLogoIcon'
+  import SourceIcon from './SourceIcon.svelte'
+  import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
+  import * as Item from '$lib/components/ui/item'
+  import Clock from 'phosphor-svelte/lib/ClockCounterClockwiseIcon'
   import GithubAppCard from './GithubAppCard.svelte'
   import type { GithubApp } from '../../api/triggers'
   import { githubSummary } from './model'
-  import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import WebhookUrl from './WebhookUrl.svelte'
-  import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import Stack from 'phosphor-svelte/lib/StackIcon'
   import Robot from 'phosphor-svelte/lib/RobotIcon'
   import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
@@ -34,8 +35,7 @@
   import Move from 'phosphor-svelte/lib/ArrowsLeftRightIcon'
   import Trash from 'phosphor-svelte/lib/TrashIcon'
   import { useDeviceRuntime } from '../../device/context'
-  import type { Trigger, Sample, Preview } from '../../api/triggers'
-  import { icons } from './icons'
+  import type { Trigger, Preview } from '../../api/triggers'
   import {
     authLabel,
     destination,
@@ -57,9 +57,9 @@
   let {
     row,
     detail = false,
-    sample,
+    created = false,
     apps,
-  }: { apps?: GithubApp[]; row: Trigger; detail?: boolean; sample?: Sample } = $props()
+  }: { apps?: GithubApp[]; row: Trigger; detail?: boolean; created?: boolean } = $props()
   const device = useDeviceRuntime()
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
@@ -69,7 +69,6 @@
   const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const active = $derived(c ? selected(c) : [])
-  const Icon = $derived(gh ? Github : hook ? Hook : active.length > 1 ? Gauge : icons[active[0]])
   const invalid = $derived(broken(row))
   const TargetIcon = $derived(invalid ? Warning : row.delivery_target_kind === 'bot' ? Robot : Stack)
   const target = $derived(targetLabel(row, $t))
@@ -84,7 +83,11 @@
   const sustain = $derived(c ? duration(c.sustain_sec, $t) : '')
   const cooldown = $derived(row.cooldown_sec ? duration(row.cooldown_sec, $t) : $t('trigger.none'))
   const poll = $derived(row.poll_interval_sec ? duration(row.poll_interval_sec, $t) : '')
-  const last = $derived(row.last_event)
+  const received = $derived(row.webhook?.last_received_at ?? app?.webhook.last_received_at)
+  let historySection = $state<HTMLDivElement>()
+  onMount(() => {
+    if (detail && new URLSearchParams(location.search).has('history')) historySection?.scrollIntoView()
+  })
   let now = $state(Date.now())
   onMount(() => {
     const timer = setInterval(() => (now = Date.now()), 1000)
@@ -255,11 +258,14 @@
       <More size={18} />
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max">
-      {#if !detail}<Menu.Item onSelect={edit}><Edit />{$t('common.edit')}</Menu.Item><Menu.Item
-          disabled={invalid || busy}
-          onSelect={() => run('send')}
-        >
+      {#if !detail}{#if mobile}<Menu.Item onSelect={edit}>
+            <Edit />{$t('common.edit')}
+          </Menu.Item>{/if}<Menu.Item disabled={invalid || busy} onSelect={() => run('send')}>
           <Send />{$t('trigger.send')}
+        </Menu.Item>
+        <Menu.Item disabled={busy} onSelect={() => run('preview')}><Eye />{$t('trigger.preview')}</Menu.Item>
+        <Menu.Item onSelect={() => navigate('/triggers', { id, history: '' })}>
+          <Clock />{$t('trigger.history')}
         </Menu.Item>{/if}
       <Menu.Item onSelect={transfer}><Move />{$t('trigger.transfer')}…</Menu.Item>
       <Menu.Separator /><Menu.Item variant="destructive" onSelect={() => (dialog = 'delete')}>
@@ -288,75 +294,81 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(hook.auth.mode)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
-{#if !detail}
-  <article
-    class="relative flex flex-wrap items-center gap-3 border-b border-border/70 py-3 md:flex-nowrap md:px-2 md:hover:rounded-item md:hover:border-transparent md:hover:bg-muted/60"
-  >
-    <div
-      class={[
-        'mt-0.5 shrink-0 self-start',
-        warning ? 'text-warning' : status === 'cooling' ? 'text-primary' : 'text-muted-foreground',
-      ]}
-    >
-      <Icon size={20} />
-    </div>
-    <div class="min-w-0 flex-1 space-y-1.5">
+{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(
+      hook.auth.mode,
+    )}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet listRow()}
+  {@const waiting = status === 'ok' && !!(row.webhook || app) && !received}
+  <Item.Root class={['relative flex-nowrap px-0 hover:bg-muted/50 md:px-2', created && 'bg-selected']}>
+    <SourceIcon kind={row.source_kind} />
+    <Item.Content class="min-w-0 gap-1">
+      <button
+        class="truncate text-left font-medium after:absolute after:inset-0"
+        onclick={() => navigate('/triggers', { id })}
+      >
+        {row.name}
+      </button>
+      <p class="truncate font-mono text-xs text-muted-foreground">
+        {#if gh}{githubSummary(gh)}{:else}{@render condition()}{/if}
+      </p>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          class="truncate text-left font-semibold after:absolute after:inset-0"
-          onclick={() => navigate('/triggers', { id })}
-        >
-          {row.name}
-        </button><span
+        <span
           class={[
             'inline-flex items-center gap-1 text-xs',
-            attention
-              ? 'font-medium text-warning-foreground'
-              : status === 'error'
-                ? 'text-destructive'
-                : status === 'ok'
-                  ? 'text-success'
-                  : status === 'cooling'
-                    ? 'text-primary'
-                    : 'text-muted-foreground',
+            invalid
+              ? 'text-destructive'
+              : waiting
+                ? 'text-muted-foreground'
+                : warning
+                  ? 'font-medium text-warning-foreground'
+                  : status === 'error'
+                    ? 'text-destructive'
+                    : status === 'ok'
+                      ? 'text-success'
+                      : status === 'cooling'
+                        ? 'text-primary'
+                        : 'text-muted-foreground',
           ]}
         >
-          {#if invalid}<Warning />{:else}<span class="size-1.5 rounded-full bg-current"></span>{/if}{label}
+          <span class="size-1.5 rounded-full bg-current"></span>{waiting
+            ? $t('trigger.waiting')
+            : status === 'ok' && received
+              ? $t('hook.received') + ' ' + date(received, $currentLocale)
+              : label}
         </span>
-      </div>
-      <p class="text-13 wrap-anywhere text-muted-foreground">{@render condition()}</p>
-      <div class="flex flex-wrap items-center gap-2">
         {@render destinationLabel()}
         <small class="text-muted-foreground">
-          {last
-            ? $t(`trigger.event.${last.event_kind}`) +
-              ' ' +
-              date(last.occurred_at, $currentLocale) +
-              ' · ' +
-              $t(`trigger.delivery.${last.delivery_status}`)
+          {row.last_triggered_at
+            ? $t('trigger.last') + ' ' + date(row.last_triggered_at, $currentLocale)
             : $t('trigger.never')}
         </small>
       </div>
-    </div>
-    {#if c}<div
-        class="pointer-events-none grid gap-2 max-md:order-last max-md:w-full max-md:pl-8 md:w-[132px]"
-      >
-        {#each active as metric}<Meter
-            {metric}
-            sample={sample && (!c.disk_percent || sample.disk?.path === c.disk_path)
-              ? sample
-              : row.last_sample}
-            path={c.disk_path}
-            limit={c[metric]}
-            disabled={!row.enabled}
-          />{/each}
-      </div>
-    {/if}
-    <div class="flex items-center gap-2 max-md:self-start">
-      {@render toggle()}{#if !mobile}{@render menu()}{/if}
-    </div>
-  </article>
+    </Item.Content>
+    <Item.Actions class="relative gap-1">
+      {@render toggle()}{#if !mobile}<Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={$t('common.edit')}
+          onclick={edit}
+        >
+          <Edit />
+        </Button>{/if}{@render menu()}
+    </Item.Actions>
+  </Item.Root>
+{/snippet}
+{#if !detail}
+  {#if mobile}
+    <MobileSwipeRow width={88} onhold={() => (dialog = 'delete')}>
+      {#snippet actions()}<button
+          class="flex-1 bg-destructive text-destructive-foreground"
+          disabled={busy}
+          onclick={() => (dialog = 'delete')}
+        >
+          {$t('common.delete')}
+        </button>{/snippet}
+      {@render listRow()}
+    </MobileSwipeRow>
+  {:else}{@render listRow()}{/if}
 {:else}
   {#if mobile}<MobileAction detail onclick={() => (dialog = 'more')} />{:else}<button
       class="mb-2 text-muted-foreground"
@@ -393,9 +405,7 @@
   </header>
   <div class="border-b pb-5 flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
     <span class="inline-flex min-w-0 items-start gap-1">
-      {#if gh}<Github class="mt-0.5 shrink-0" />{:else if hook}<Hook class="mt-0.5 shrink-0" />{:else}<Gauge
-          class="mt-0.5 shrink-0"
-        />{/if}
+      <SourceIcon kind={row.source_kind} />
       <span class="wrap-anywhere">
         {#if c}{$t('trigger.load')} ·
         {/if}{@render condition()}
@@ -421,7 +431,9 @@
   </div>
   <div class="mb-8 space-y-4 md:mb-10">
     <div class="flex flex-wrap items-center gap-3">
-      <Icon size={20} /><strong>{status === 'disabled' ? $t('trigger.disabled') : label}</strong>
+      <SourceIcon kind={row.source_kind} /><strong>
+        {status === 'disabled' ? $t('trigger.disabled') : label}
+      </strong>
       {#if status === 'pending' || status === 'cooling'}
         <Progress
           value={Math.min(
@@ -465,7 +477,7 @@
         {row.action_config.note}
       </div>{/if}
   </dl>
-  <History {row} {highlight} />
+  <div bind:this={historySection}><History {row} {highlight} /></div>
 {/if}
 {#if error}<ErrorToast message={error} />{/if}
 {#if dialog === 'delete' && !mobile}

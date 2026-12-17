@@ -16,7 +16,6 @@ export const metrics = ["cpu_percent", "memory_percent", "disk_percent"] as cons
 export type Metric = (typeof metrics)[number];
 export const presets = [
   { name: "cpu", metric: "cpu_percent", threshold: 90, sustain: 300, cooldown: 1800 },
-  { name: "memory", metric: "memory_percent", threshold: 85, sustain: 180, cooldown: 3600 },
   { name: "disk", metric: "disk_percent", threshold: 90, sustain: 600, cooldown: 21600 },
 ] as const;
 export function initialInput(row?: Trigger, preset?: string): LoadInput {

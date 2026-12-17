@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Checkbox } from '$lib/components/ui/checkbox'
   import CallbackUrl from './CallbackUrl.svelte'
-  import PresetMonogram from './PresetMonogram.svelte'
+  import PresetMonogram from '$lib/components/catalog/PresetMonogram.svelte'
   import { base } from '$app/paths'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'

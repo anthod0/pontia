@@ -31,10 +31,7 @@
   let pending = $state<AbortController>()
   let busy = $state(false)
   let error = $state('')
-  const modes: WebhookAuth['mode'][] = [
-    'hmac_sha256',
-    'standard_webhooks',
-  ]
+  const modes: WebhookAuth['mode'][] = ['hmac_sha256', 'standard_webhooks']
   const secret = $derived(config.auth.secret_name)
   function changeMode(mode: WebhookAuth['mode']) {
     config.auth = { mode, secret_name: secret }
@@ -111,14 +108,50 @@
     </Select>
   </div>
 {/snippet}
-{@render select(
-  $t('hook.auth'),
-  modes,
-  config.auth.mode,
-  (v) => changeMode(v as WebhookAuth['mode']),
-  false,
-  (v) => authLabel(v as WebhookAuth['mode']),
-)}
+<div class="flex flex-wrap gap-1 rounded-action bg-muted p-1">
+  {#each modes as mode}
+    <Button
+      class="flex-1"
+      variant={config.auth.mode === mode ? 'outline' : 'ghost'}
+      aria-pressed={config.auth.mode === mode}
+      disabled={busy}
+      onclick={() => {
+        if (mode !== config.auth.mode) changeMode(mode)
+      }}
+    >
+      {authLabel(mode)}
+    </Button>
+  {/each}
+</div>
+{#if config.auth.mode === 'hmac_sha256'}
+  <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+    <label class="grid gap-1.5 font-medium">
+      {$t('trigger.signatureHeader')}<Input
+        placeholder="x-webhook-signature-256"
+        bind:value={config.auth.header}
+      />
+    </label>
+    <label class="grid gap-1.5 font-medium">
+      {$t('trigger.prefix')}<Input placeholder="sha256=" bind:value={config.auth.prefix} />
+    </label>
+    {@render select($t('trigger.encoding'), ['hex', 'base64'], config.auth.encoding ?? 'hex', (v) => {
+      if (config.auth.mode === 'hmac_sha256') config.auth.encoding = v as 'hex' | 'base64'
+    })}
+  </div>
+  <button
+    class="justify-self-start text-13 text-primary hover:underline"
+    onclick={() =>
+      (config.auth = {
+        mode: 'hmac_sha256',
+        secret_name: secret,
+        header: 'x-hub-signature-256',
+        prefix: 'sha256=',
+        encoding: 'hex',
+      })}
+  >
+    {$t('trigger.githubFormat')}
+  </button>
+{/if}
 {#if names.data}
   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
     {@render select(

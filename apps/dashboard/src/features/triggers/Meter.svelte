@@ -11,7 +11,6 @@
     limit,
     large = false,
     disabled = false,
-    compact = false,
   }: {
     metric: Metric
     sample?: Sample | null
@@ -19,7 +18,6 @@
     limit?: number | null
     large?: boolean
     disabled?: boolean
-    compact?: boolean
   } = $props()
   const Icon = $derived(icons[metric])
   const value = $derived(reading(sample, metric, path))
@@ -30,7 +28,6 @@
   class={[
     'min-w-0 tabular-nums',
     large ? 'space-y-2 text-sm md:not-first:border-l md:border-border/70 md:not-first:pl-5' : 'text-xs',
-    compact && 'md:w-24',
   ]}
 >
   <div class="flex items-center gap-1">

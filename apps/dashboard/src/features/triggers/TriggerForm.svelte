@@ -5,7 +5,7 @@
   import { beforeNavigate, goto } from '$app/navigation'
   import { createQuery } from '@tanstack/svelte-query'
   import { toast } from 'svelte-sonner'
-  import { t } from '$lib/i18n'
+  import { t, currentLocale } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -16,7 +16,10 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import SourcePicker from './SourcePicker.svelte'
+  import SourceIcon from './SourceIcon.svelte'
+  import { sourceFor, type Kind, type recipes } from './catalog'
+  import { Badge } from '$lib/components/ui/badge'
+  import Lock from 'phosphor-svelte/lib/LockIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
@@ -38,26 +41,38 @@
     matches,
     rule,
     duration,
-    presets,
+    date,
   } from './model'
   import { refresh, sendTest } from './queries'
   import Target from './Target.svelte'
   import Conditions from './Conditions.svelte'
   let {
     row,
-    preset,
+    kind,
+    recipe,
     returned,
-  }: { returned?: ReturnType<typeof githubReturn>; row?: Trigger; preset?: string } = $props()
+  }: {
+    returned?: ReturnType<typeof githubReturn>
+    row?: Trigger
+    kind?: Kind
+    recipe?: ReturnType<typeof recipes>[number]
+  } = $props()
   const device = useDeviceRuntime()
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
-  const initial = untrack(() => initialInput(row, preset))
-  const starter = untrack(() => presets.find((p) => p.name === preset))
+  const source = $derived(sourceFor(row?.source_kind ?? kind!, $t))
+  const starter = untrack(() => recipe)
+  const initial = untrack(() =>
+    initialInput(row, starter?.kind === 'system_load' ? starter.preset : undefined),
+  )
+  if (starter?.kind === 'github') initial.name = starter.title
   const restored = untrack(() => returned?.draft)
   const previous = untrack(() => (row?.source_kind === 'github' ? row : undefined))
-  const originalGithub = previous?.source_config ?? { app_id: '', events: [] }
-  let pendingReturn = $state.raw(untrack(() => returned))
-  let github = $state(!!previous || untrack(() => !!returned))
+  const originalGithub = previous?.source_config ?? {
+    app_id: '',
+    ...(starter?.kind === 'github' ? starter.config : { events: [] }),
+  }
+  const github = $derived(source.kind === 'github')
   let gh = $state(structuredClone(restored?.input.source_config ?? originalGithub))
   let ghCooldown = $state(restored?.input.cooldown_sec ?? previous?.cooldown_sec ?? 0)
   let ready = $state(false)
@@ -88,7 +103,7 @@
     }
   }
   const existing = untrack(() => (row?.source_kind === 'webhook' ? row : undefined))
-  let webhook = $state(!!existing)
+  const webhook = $derived(source.kind === 'webhook')
   const original: WebhookConfig = existing?.source_config ?? {
     preset: 'generic',
     auth: { mode: 'hmac_sha256', secret_name: '' },
@@ -106,14 +121,18 @@
         : webhook
           ? 'Webhook'
           : starter
-            ? $t(`trigger.${starter.name}`)
+            ? starter.title
             : rule(c, $t) + ' · ' + duration(c.sustain_sec, $t),
   )
   const valid = $derived(
     github
       ? ready && gh.events.length > 0 && Number.isInteger(ghCooldown) && ghCooldown >= 0
       : webhook
-        ? !adding && !!config.auth.secret_name.trim()
+        ? !adding &&
+          !!config.auth.secret_name.trim() &&
+          (config.auth.mode !== 'hmac_sha256' ||
+            config.auth.header === undefined ||
+            !!config.auth.header.trim())
         : selected(c).length > 0 && selected(c).every((m) => c[m]! >= 1 && c[m]! <= 100),
   )
   let target = $state('')
@@ -121,11 +140,13 @@
   let saved = $state(false)
   let error = $state<string>()
   let pending = $state<(() => void) | null>(null)
-  const baseline = previous
-    ? githubInput(initial, originalGithub, previous.cooldown_sec)
-    : existing
-      ? webhookInput(initial, original, existing.cooldown_sec)
-      : initial
+  const baseline = untrack(() =>
+    github
+      ? githubInput(initial, originalGithub, previous?.cooldown_sec ?? 0)
+      : webhook
+        ? webhookInput(initial, original, cooldown)
+        : initial,
+  )
   const input = $derived(
     github ? githubInput(draft, gh, ghCooldown) : webhook ? webhookInput(draft, config, cooldown) : draft,
   )
@@ -139,7 +160,16 @@
     }),
     () => device.queryClient,
   )
+  const probe = createQuery(
+    () => ({
+      enabled: webhook && !row,
+      queryKey: [device.id, 'webhookReadiness'],
+      queryFn: ({ signal }) => device.api.webhookReadiness(signal),
+    }),
+    () => device.queryClient,
+  )
   const sample = $derived(snapshot.data)
+  const received = $derived(row?.webhook?.last_received_at ?? (github ? row?.last_triggered_at : null))
   const matched = $derived(sample && matches(c, sample))
   beforeNavigate((event) => {
     if (leaving || !dirty) return
@@ -161,7 +191,7 @@
     if (stack) stack.back(leave)
     else leave()
   }
-  const back = () => navigate('/triggers', { id: row?.trigger_id })
+  const back = () => (row ? navigate('/triggers', { id: row.trigger_id }) : navigate('/triggers/new'))
   async function save(test: boolean) {
     busy = true
     error = undefined
@@ -174,7 +204,9 @@
       toast.success($t(row ? 'trigger.saved' : 'trigger.created', { name: result.name }))
       device.queryClient.setQueryData([device.id, 'triggers', result.trigger_id], result)
       void refresh(device)
-      await navigate('/triggers', { id: result.trigger_id }, { replaceState: true })
+      await navigate('/triggers', row ? { id: result.trigger_id } : { created: result.trigger_id }, {
+        replaceState: true,
+      })
       if (test) await sendTest(device, result)
     } catch (e) {
       if (saved) toast.error(String(e))
@@ -210,9 +242,12 @@
     <header class="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 bg-surface py-3">
       <div>
         <button class="max-w-64 truncate text-muted-foreground" onclick={back}>
-          ← {row?.name ?? $t('trigger.title')}
+          ← {row?.name ?? $t('trigger.chooseSource')}
         </button>
-        <h1 class="text-2xl font-semibold">{$t(row ? 'trigger.edit' : 'trigger.new')}</h1>
+        <h1 class="text-2xl font-semibold">
+          {$t(row ? 'trigger.edit' : 'trigger.new')}{#if !row}
+            · {source.title}{/if}
+        </h1>
       </div>
       <div class="flex gap-2">{@render actions()}</div>
     </header>
@@ -223,25 +258,28 @@
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(1, $t('trigger.source'))}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
-          <SourcePicker
-            value={github ? 'github' : webhook ? 'webhook' : 'system_load'}
-            readonly={!!row}
-            disabled={busy}
-            onchange={(kind) => {
-              pendingReturn = undefined
-              github = kind === 'github'
-              webhook = kind === 'webhook'
-              adding = false
-              error = undefined
-            }}
-          />
+          <div class="flex flex-wrap items-center gap-3">
+            <SourceIcon kind={source.kind} />
+            <div class="min-w-0 flex-1 basis-48 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <strong>{source.title}</strong><Badge variant="secondary">{source.method}</Badge>
+              </div>
+              <p class="text-13 text-muted-foreground">{source.hint}</p>
+            </div>
+            {#if row}<span class="flex items-center gap-1 text-13 text-muted-foreground">
+                <Lock />{$t('trigger.typeLocked')}
+              </span>
+            {:else}<Button size="sm" variant="outline" disabled={busy} onclick={back}>
+                {$t('trigger.changeSource')}
+              </Button>{/if}
+          </div>
         </div>
       </section>
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(
           2,
           $t(github ? 'github.setup' : webhook ? 'hook.setup' : 'trigger.condition'),
-          valid,
+          github ? ready : valid,
         )}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           {#if github}<GithubFields
@@ -249,27 +287,36 @@
               bind:cooldown={ghCooldown}
               bind:ready
               {depart}
-              returned={pendingReturn}
+              {returned}
+              ondefault={(id) => {
+                if (!previous && !originalGithub.app_id) originalGithub.app_id = id
+              }}
               onpreset={(title) => {
                 if (!custom || !draft.name) {
                   draft.name = title
                   custom = false
                 }
               }}
-            />{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
+            >
+              {#snippet eventsHeading()}
+                <div class="mt-3 border-t pt-7 md:-ml-7">
+                  {@render heading(3, $t('trigger.events'), valid)}
+                </div>
+              {/snippet}
+            </GithubFields>{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
               bind:draft
               {sample}
             />{/if}
         </div>
       </section>
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(3, $t('schedule.deliver'), !!target)}
+        {@render heading(github ? 4 : 3, $t('schedule.deliver'), !!target)}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           <Target {row} bind:target={draft} bind:label={target} />
         </div>
       </section>
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(4, $t('trigger.nameNote'), !!name.trim())}
+        {@render heading(github ? 5 : 4, $t('trigger.nameNote'), !!name.trim())}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           <div class="grid gap-1.5">
             <label class="font-medium text-heading" for="trigger-name">{$t('trigger.name')}</label><Input
@@ -309,9 +356,31 @@
         <div class="grid gap-2">
           {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}
             <strong class="flex items-center gap-2"><Hook />Webhook URL</strong>
-            <p class="text-muted-foreground">{$t('hook.urlHint')}</p>{/if}
+            <p class="text-muted-foreground">
+              {$t(probe.data?.remote_ready === false ? 'hook.remote' : 'hook.urlHint')}
+            </p>{/if}
         </div>
-      {:else if !github}
+      {/if}
+      {#if github || webhook}
+        <div class="grid gap-2">
+          <h2 class="font-semibold">{$t('trigger.status')}</h2>
+          <p class="text-muted-foreground">
+            {received
+              ? $t(github ? 'trigger.last' : 'hook.received') + ' · ' + date(received, $currentLocale)
+              : row
+                ? $t('trigger.waiting')
+                : $t('trigger.afterCreate')}
+          </p>
+          <h3 class="mt-2 font-medium">{$t('trigger.sample')}</h3>
+          <div class="space-y-1 border-l-2 pl-3">
+            <div class="text-xs text-muted-foreground">{source.title} → {target || '—'}</div>
+            <strong>{name}</strong>
+            <p>{github ? githubSummary(gh) : source.hint}</p>
+            <p class="whitespace-pre-wrap">{draft.action_config.note}</p>
+          </div>
+          <small class="text-muted-foreground">{$t('trigger.sampleHint')}</small>
+        </div>
+      {:else}
         <div class="grid gap-3">
           <h2 class="font-semibold">{$t('trigger.live')}</h2>
           <div class={['rounded-item p-3', matched ? 'bg-warning/10 text-warning-foreground' : 'bg-muted']}>

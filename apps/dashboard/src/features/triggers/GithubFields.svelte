@@ -15,6 +15,7 @@
   import { dashboardPath } from '$lib/navigation'
   import { useDeviceRuntime } from '../../device/context'
   import type { GithubApp, GithubConfig } from '../../api/triggers'
+  import { failureConclusions } from './catalog'
   import { githubApps } from './queries'
   import { triggerError } from './model'
   import GithubAppCard from './GithubAppCard.svelte'
@@ -26,12 +27,16 @@
     returned,
     depart,
     onpreset,
+    ondefault,
+    eventsHeading,
   }: {
     config: GithubConfig
     cooldown: number
     ready: boolean
     returned?: ReturnType<typeof githubReturn>
     depart: (go: () => void) => void
+    eventsHeading: import('svelte').Snippet
+    ondefault: (id: string) => void
     onpreset: (name: string) => void
   } = $props()
   const device = useDeviceRuntime()
@@ -72,7 +77,10 @@
   let focus = $state(untrack(() => !!returned?.app))
   let eventsPanel = $state<HTMLFieldSetElement>()
   $effect(() => {
-    if (!busy && !config.app_id && apps.data?.length) config.app_id = apps.data[0].app_record_id
+    if (!busy && !config.app_id && apps.data?.length) {
+      config.app_id = (apps.data.find((a) => a.installation_count) ?? apps.data[0]).app_record_id
+      ondefault(config.app_id)
+    }
     ready = !busy && !!app && (!!app.installation_count || live.isError)
     if (ready && focus && eventsPanel) {
       focus = false
@@ -140,14 +148,15 @@
       .filter(Boolean)
       .join(' · '),
   )
-  const failureConclusions = ['failure', 'timed_out']
-  function select(events: string[], preset?: string) {
+  function select(events: string[], preset?: keyof typeof scenarios) {
     const addWorkflow = !workflow && events.includes('workflow_run')
     config.events = events
     update({
-      actions: preset ? [preset] : filters.actions?.filter((a) => actions.includes(a)),
+      actions: preset
+        ? [...new Set([...(filters.actions ?? []), scenarios[preset]])]
+        : filters.actions?.filter((a) => actions.includes(a)),
       conclusions: workflow
-        ? preset || addWorkflow
+        ? preset === 'workflow_run' || addWorkflow
           ? [...failureConclusions]
           : filters.conclusions
         : undefined,
@@ -345,7 +354,6 @@
                   >
                     {$t('github.install')} ↗
                   </Button>{/if}
-                {#if ready}{@render configuration()}{/if}
               {/if}
             </div>
           {:else if number === 2 && step === 1}
@@ -356,28 +364,34 @@
     </ol>
   {/if}
 </div>
-{#snippet configuration()}
+{#if ready}
+  {@render eventsHeading()}
+
   <fieldset class="mt-1 grid min-w-0 gap-[18px] outline-none" bind:this={eventsPanel} tabindex="-1">
     <legend class="mb-2 font-medium text-heading">{$t('github.scenarios')}</legend>
     <div class="flex flex-wrap gap-2">
       {#each Object.keys(scenarios).filter((key) => !subscribed || subscribed.includes(key)) as key}
         {@const event = key as keyof typeof scenarios}
         {@const selected =
-          config.events.length === 1 &&
-          config.events[0] === event &&
-          filters.actions?.length === 1 &&
-          filters.actions[0] === scenarios[event] &&
-          (!workflow ||
+          config.events.includes(event) &&
+          filters.actions?.includes(scenarios[event]) &&
+          (event !== 'workflow_run' ||
             (filters.conclusions?.length === failureConclusions.length &&
               failureConclusions.every((value) => filters.conclusions?.includes(value))))}
         <Button
-          aria-pressed={selected}
+          aria-pressed={!!selected}
           class={selected ? 'border-primary bg-selected text-primary' : ''}
           size="sm"
           variant="outline"
           onclick={() => {
-            select([event], scenarios[event])
-            onpreset($t(`github.${event}`))
+            if (selected) select(config.events.filter((e) => e !== event))
+            else select([...new Set([...config.events, event])], event)
+            onpreset(
+              config.events
+                .filter((e) => Object.hasOwn(scenarios, e))
+                .map((e) => $t(`github.${e as keyof typeof scenarios}`))
+                .join(' · '),
+            )
           }}
         >
           {$t(`github.${event}`)}
@@ -474,4 +488,4 @@
       </div>
     </details>
   </fieldset>
-{/snippet}
+{/if}
