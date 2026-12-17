@@ -80,7 +80,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .await
         .unwrap();
     assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:x_stream available\n");
-    let cli = async |topic: bool, args: &[&str]| -> Value {
+    let run = async |topic: bool, args: &[&str]| {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
             .args(args)
@@ -97,6 +97,13 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
                 .env("PONTIA_BOT_TOPIC_ID", "t");
         }
         let result = cmd.output().await.unwrap();
+        for output in [&result.stdout, &result.stderr] {
+            assert!(!String::from_utf8_lossy(output).contains("private-file-token"));
+        }
+        result
+    };
+    let cli = async |topic: bool, args: &[&str]| -> Value {
+        let result = run(topic, args).await;
         assert!(
             result.status.success(),
             "{args:?}: {}",
@@ -170,6 +177,81 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     cli(false, &["enable", id]).await;
     cli(false, &["delete", id]).await;
     assert_eq!(cli(false, &["list"]).await, json!([]));
+    let file = root.path().join("X_Bearer.secret.txt");
+    std::fs::write(&file, "private-file-token \r\n\n").unwrap();
+    let path = file.to_str().unwrap();
+    let created = cli(
+        false,
+        &[
+            "create",
+            "--source",
+            "webhook",
+            "--name",
+            "Imported",
+            "--bot-id",
+            "b",
+            "--secret-file",
+            path,
+        ],
+    )
+    .await;
+    let id = created.as_str().unwrap();
+    let row = cli(false, &["show", id]).await;
+    let name = row["source_config"]["auth"]["secret_name"]
+        .as_str()
+        .unwrap();
+    assert_generated_name(name, "x-bearer");
+    let store = root.path().join("trigger-secrets");
+    assert_eq!(
+        std::fs::read_to_string(store.join(name)).unwrap(),
+        "private-file-token "
+    );
+    cli(
+        false,
+        &["update", id, "--secret-file", path, "--secret", "manual"],
+    )
+    .await;
+    let row = cli(false, &["show", id]).await;
+    assert_eq!(row["source_config"]["auth"]["secret_name"], "manual");
+    assert_eq!(
+        std::fs::read_to_string(store.join("manual")).unwrap(),
+        "private-file-token "
+    );
+    for invalid in [
+        None,
+        Some(&b"\r\n"[..]),
+        Some(&b"private-file-token\xff"[..]),
+    ] {
+        let bad = root.path().join("invalid");
+        if let Some(bytes) = invalid {
+            std::fs::write(&bad, bytes).unwrap();
+        }
+        let result = run(
+            false,
+            &[
+                "update",
+                id,
+                "--secret-file",
+                bad.to_str().unwrap(),
+                "--secret",
+                "bad",
+            ],
+        )
+        .await;
+        assert!(!result.status.success());
+        assert!(!store.join("bad").exists());
+    }
+    assert!(
+        !run(true, &["update", id, "--secret-file", path])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        cli(false, &["show", id]).await["source_config"],
+        row["source_config"]
+    );
+    cli(false, &["delete", id]).await;
     let created = cli(
         false,
         &[
@@ -231,6 +313,27 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             .unwrap()
             .contains("ENG-42")
     );
+    for (filename, prefix) in [
+        ("secret.txt", "linear"),
+        ("my_token", "my-token"),
+        ("X_API.Key", "x-api-key"),
+        ("apisecret.txt", "api"),
+    ] {
+        let file = root.path().join(filename);
+        std::fs::write(&file, "private-file-token").unwrap();
+        cli(
+            false,
+            &["update", linear_id, "--secret-file", file.to_str().unwrap()],
+        )
+        .await;
+        let row = cli(false, &["show", linear_id]).await;
+        let name = row["source_config"]["secret_name"].as_str().unwrap();
+        assert_generated_name(name, prefix);
+        assert_eq!(
+            std::fs::read_to_string(store.join(name)).unwrap(),
+            "private-file-token"
+        );
+    }
     cli(false, &["delete", linear_id]).await;
     let plain = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
         .args(["trigger", "show", id])
@@ -389,6 +492,18 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", stream_id, "--send"]).await["event"]["delivery_status"],
         "delivered"
     );
+    let file = root.path().join("secret.txt");
+    cli(
+        false,
+        &["update", stream_id, "--secret-file", file.to_str().unwrap()],
+    )
+    .await;
+    let stream = cli(false, &["show", stream_id]).await;
+    assert_generated_name(
+        stream["source_config"]["secret_name"].as_str().unwrap(),
+        "x-stream",
+    );
+    assert_eq!(stream["source_config"]["rule"], "from:username -is:retweet");
     cli(true, &["delete", stream_id]).await;
     let rotated = cli(true, &["webhook", "rotate", id]).await;
     assert_ne!(rotated["webhook"]["hook_id"], row["webhook"]["hook_id"]);
@@ -524,4 +639,15 @@ impl pontia_trigger::WebhookRoutes for TestRoutes {
     fn delete_route(&self, _: uuid::Uuid) -> pontia_trigger::sampler::Task<'_, ()> {
         Box::pin(async { Ok(()) })
     }
+}
+
+fn assert_generated_name(name: &str, prefix: &str) {
+    let (stem, suffix) = name.rsplit_once('-').unwrap();
+    assert_eq!(stem, prefix);
+    assert_eq!(suffix.len(), 4);
+    assert!(
+        suffix
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    );
 }

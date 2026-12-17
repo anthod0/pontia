@@ -1,12 +1,12 @@
 mod github;
 use crate::command_output::{local_credentials, print_data, send, send_optional};
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use github::{GithubCommand, GithubFields};
 use pontia_config::AppConfig;
 use pontia_trigger::ActionConfig;
 use reqwest::{Client, Method, Url};
 use serde_json::{Value, json};
-use std::{env, num::NonZeroU32};
+use std::{env, num::NonZeroU32, path::PathBuf};
 
 #[derive(Debug, Args)]
 pub(crate) struct TriggerCommand {
@@ -42,9 +42,8 @@ enum Action {
         source: Source,
         #[command(flatten)]
         webhook: WebhookFields,
-        /// Name of an existing trigger secret
-        #[arg(long, conflicts_with = "generate_secret")]
-        secret: Option<String>,
+        #[command(flatten)]
+        secrets: SecretFields,
 
         #[command(flatten)]
         github: GithubFields,
@@ -71,9 +70,8 @@ enum Action {
     },
     /// Edit a rule or transfer its notifications
     Update {
-        /// Name of an existing Linear, Paddle or Stripe signing secret or X bearer token
-        #[arg(long)]
-        secret: Option<String>,
+        #[command(flatten)]
+        secrets: SecretFields,
         id: String,
         #[arg(long)]
         name: Option<String>,
@@ -134,6 +132,74 @@ enum WebhookCommand {
     Rotate { id: String },
 }
 
+#[derive(Debug, Args)]
+struct SecretFields {
+    /// Existing secret name, or a new name for --secret-file
+    #[arg(long)]
+    secret: Option<String>,
+    /// Import a UTF-8 secret under a new name (local administrator only)
+    #[arg(long, value_name = "PATH")]
+    secret_file: Option<PathBuf>,
+}
+
+impl SecretFields {
+    fn specified(&self) -> bool {
+        self.secret.is_some() || self.secret_file.is_some()
+    }
+
+    fn validate_source(&self, source: Source) -> Result<(), String> {
+        if self.specified() && matches!(source, Source::SystemLoad | Source::Github) {
+            return Err(
+                "--secret or --secret-file requires a webhook, Linear, Paddle, Stripe or X trigger"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
+    async fn resolve(
+        self,
+        source: Source,
+        request: impl FnOnce() -> reqwest::RequestBuilder,
+    ) -> Result<Option<String>, String> {
+        let Some(path) = self.secret_file else {
+            return Ok(self.secret);
+        };
+        if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
+            return Err("--secret-file requires a local administrator".into());
+        }
+        let contents = std::fs::read_to_string(&path)
+            .map_err(|e| format!("Cannot read secret file {}: {e}", path.display()))?;
+        let value = contents.trim_end_matches(['\r', '\n']);
+        if value.trim().is_empty() {
+            return Err("Secret file is empty".into());
+        }
+        let name = match self.secret {
+            Some(name) => name,
+            None => {
+                let filename = path.file_name().unwrap_or_default().to_string_lossy();
+                let stem = filename
+                    .strip_suffix(".secret.txt")
+                    .or_else(|| filename.strip_suffix("secret.txt"))
+                    .unwrap_or(&filename);
+                let mut prefix = stem
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("-")
+                    .to_ascii_lowercase();
+                if prefix.is_empty() {
+                    prefix = source.to_possible_value().unwrap().get_name().to_owned();
+                }
+                let suffix = getrandom::u32().map_err(|e| e.to_string())? as u16;
+                format!("{prefix}-{suffix:04x}")
+            }
+        };
+        send(request().json(&json!({"name":name,"value":value}))).await?;
+        Ok(Some(name))
+    }
+}
+
 #[derive(Debug, Args, Default, PartialEq)]
 struct WebhookFields {
     #[arg(long, value_parser=["generic"])]
@@ -141,7 +207,7 @@ struct WebhookFields {
     #[arg(long, value_parser=["hmac-sha256","standard-webhooks"])]
     auth_mode: Option<String>,
     /// Generate a named secret on this device (local administrator only)
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["secret", "secret_file"])]
     generate_secret: Option<String>,
 }
 
@@ -152,7 +218,7 @@ impl WebhookFields {
         let name = secret
             .as_ref()
             .or(self.generate_secret.as_ref())
-            .ok_or("Specify --secret or --generate-secret")?;
+            .ok_or("Specify --secret, --secret-file or --generate-secret")?;
         Ok(json!({"preset":preset,"auth":{"mode":mode.replace('-',"_"),"secret_name":name}}))
     }
 }
@@ -261,12 +327,17 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
         url.path_segments_mut().expect("HTTP URL").extend(segments);
         client.request(method, url).bearer_auth(&token)
     };
+    let create_secret = || {
+        client
+            .post(format!("http://{addr}/api/v1/trigger-secrets"))
+            .bearer_auth(&token)
+    };
     let req = match cmd.command {
         Action::Create {
             name,
             source,
             webhook,
-            secret,
+            secrets,
             mut github,
             rule,
             mut fields,
@@ -283,20 +354,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             if source != Source::Webhook && webhook != WebhookFields::default() {
                 return Err("Webhook options require --source webhook".into());
             }
-            if secret.is_some()
-                && !matches!(
-                    source,
-                    Source::Webhook
-                        | Source::Linear
-                        | Source::Paddle
-                        | Source::Stripe
-                        | Source::XStream
-                )
-            {
-                return Err(
-                    "--secret requires --source webhook, linear, paddle, stripe or x-stream".into(),
-                );
-            }
+            secrets.validate_source(source)?;
             match source {
                 Source::Github => {
                     let mode = fields.match_mode.take();
@@ -319,8 +377,11 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     {
                         return Err("Load options cannot be used with X triggers".into());
                     }
-                    let secret = secret.ok_or("Specify --secret")?;
                     let rule = rule.ok_or("Specify --rule")?;
+                    let secret = secrets
+                        .resolve(source, create_secret)
+                        .await?
+                        .ok_or("Specify --secret or --secret-file")?;
                     data["source_config"] = json!({"secret_name":secret,"rule":rule});
                 }
                 Source::Linear | Source::Paddle => {
@@ -331,8 +392,9 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                             "Load options cannot be used with {source:?} triggers"
                         ));
                     }
+                    let secret = secrets.resolve(source, create_secret).await?;
                     data["source_config"] =
-                        json!({"secret_name":secret.ok_or("Specify --secret")?});
+                        json!({"secret_name":secret.ok_or("Specify --secret or --secret-file")?});
                 }
                 Source::Stripe => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
@@ -340,8 +402,9 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     {
                         return Err("Load options cannot be used with Stripe triggers".into());
                     }
+                    let secret = secrets.resolve(source, create_secret).await?;
                     let name = secret.or_else(|| disabled.then(String::new)).ok_or(
-                        "Specify --secret or use --disabled to get the Stripe endpoint URL",
+                        "Specify --secret, --secret-file or use --disabled to get the Stripe endpoint URL",
                     )?;
                     data["source_config"] = json!({"secret_name":name});
                 }
@@ -351,18 +414,15 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     {
                         return Err("Load options cannot be used with webhook triggers".into());
                     }
+                    let secret = secrets.resolve(source, create_secret).await?;
                     data["source_config"] = webhook.config(secret)?;
                     if let Some(name) = webhook.generate_secret {
                         if env::var_os("PONTIA_SESSION_TOKEN").is_some() {
                             return Err("--generate-secret requires a local administrator".into());
                         }
-                        let created = send(
-                            client
-                                .post(format!("http://{addr}/api/v1/trigger-secrets"))
-                                .bearer_auth(&token)
-                                .json(&json!({"name":name,"generate":true})),
-                        )
-                        .await?;
+                        let created =
+                            send(create_secret().json(&json!({"name":name,"generate":true})))
+                                .await?;
                         data["source_config"]["auth"]["secret_name"] = json!(
                             created["name"]
                                 .as_str()
@@ -438,7 +498,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             name,
             github,
             rule,
-            secret,
+            secrets,
             mut fields,
             notify_on_recovery,
             enable,
@@ -456,7 +516,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             let github_options = github != GithubFields::default();
             let load_options = data.get("source_config").is_some();
             if rule.is_some()
-                || secret.is_some()
+                || secrets.specified()
                 || github_options
                 || mode.is_some()
                 || load_options
@@ -464,14 +524,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let mut current = send(request(Method::GET, &[&id])).await?;
                 let source: Source = serde_json::from_value(current["source_kind"].take())
                     .map_err(|e| e.to_string())?;
-                if secret.is_some()
-                    && !matches!(
-                        source,
-                        Source::Linear | Source::Paddle | Source::Stripe | Source::XStream
-                    )
-                {
-                    return Err("--secret requires a Linear, Paddle, Stripe or X trigger".into());
-                }
+                secrets.validate_source(source)?;
                 if rule.is_some() && source != Source::XStream {
                     return Err("--rule requires an X trigger".into());
                 }
@@ -486,6 +539,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 if mode.is_some() && !matches!(source, Source::SystemLoad | Source::Github) {
                     return Err("--match requires a system load or GitHub trigger".into());
                 }
+                let secret = secrets.resolve(source, create_secret).await?;
                 let config = &mut current["source_config"];
                 match source {
                     Source::Github => github.apply(config, mode),
@@ -509,7 +563,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         }
                     }
                     Source::Webhook => {
-                        return Err("Cannot edit webhook configuration with these options".into());
+                        config["auth"]["secret_name"] = json!(secret);
                     }
                 }
                 data["source_config"] = current["source_config"].take();
@@ -576,4 +630,30 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
         }
     };
     print_data(&send(req).await?, cmd.json)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    #[test]
+    fn generating_a_webhook_secret_conflicts_with_import_and_reference() {
+        for flag in ["--secret-file", "--secret"] {
+            let error = crate::Cli::try_parse_from([
+                "pontia",
+                "trigger",
+                "create",
+                "--name",
+                "Deploy",
+                "--source",
+                "webhook",
+                "--generate-secret",
+                "generated",
+                flag,
+                "provided",
+            ])
+            .unwrap_err();
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+    }
 }
