@@ -25,7 +25,8 @@
   import { githubSummary } from './model'
   import WebhookUrl from './WebhookUrl.svelte'
   import Stack from 'phosphor-svelte/lib/StackIcon'
-  import Robot from 'phosphor-svelte/lib/RobotIcon'
+  import BotAvatar from '../../components/bots/BotAvatar.svelte'
+  import { createBotList } from '../bots/botDirectory.svelte'
   import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
   import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import Down from 'phosphor-svelte/lib/CaretDownIcon'
@@ -81,7 +82,10 @@
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const active = $derived(c ? selected(c) : [])
   const invalid = $derived(broken(row))
-  const TargetIcon = $derived(invalid ? Warning : row.delivery_target_kind === 'bot' ? Robot : Stack)
+  const isBot = $derived(row.delivery_target_kind === 'bot')
+  const bots = createBotList(device, () => isBot && !invalid)
+  const bot = $derived(bots.data?.find((b) => b.bot_id === row.delivery_target_id))
+  const topic = $derived(isBot && row.delivery_topic_id ? row.topic_title || row.delivery_topic_id : null)
   const target = $derived(targetLabel(row, $t))
   const disconnected = $derived(!!gh && !!apps && !app)
   const reason = $derived(
@@ -246,7 +250,14 @@
       invalid ? 'text-warning-foreground' : 'text-muted-foreground',
     ]}
   >
-    <TargetIcon class="shrink-0" /><span class="truncate">{target}{reason ? ' · ' + reason : ''}</span>
+    {#if invalid}
+      <Warning class="shrink-0" />
+    {:else if !isBot}
+      <Stack class="shrink-0" />
+    {:else if bot}
+      <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-4" />
+    {/if}
+    <span class="truncate">{row.target_name || row.delivery_target_id}{topic ? ' #' + topic : ''}{reason ? ' · ' + reason : ''}</span>
   </span>
 {/snippet}
 {#snippet toggle()}

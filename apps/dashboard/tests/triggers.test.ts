@@ -1,7 +1,7 @@
 import { deviceContext } from "../src/device/context";
 import WebhookUrl from "../src/features/triggers/WebhookUrl.svelte";
 import { ApiError } from "../src/api/errors";
-import { render, screen, fireEvent, within } from "@testing-library/svelte";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Trigger, Snapshot } from "../src/api/triggers";
 import {
@@ -224,6 +224,20 @@ test("separates preview and delivery and uses the server event cursor", async ()
   await testDevice.api.triggerEvents("t1", page.meta.next_before);
   expect(fetch.mock.calls.at(-1)?.[0]).toBe("/api/v1/triggers/t1/events?limit=5&before=next");
 });
+test("shows bot avatars with a topic suffix only for topic destinations", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([
+    row,
+    { ...row, trigger_id: "t2", delivery_topic_id: "release", topic_title: "Release notes" },
+  ]);
+  render(TriggersPage);
+  for (const label of ["Operations", "Operations #Release notes"]) {
+    const target = await screen.findByText(label);
+    await waitFor(() => expect(target.previousElementSibling?.querySelector(".eyes")).toBeTruthy());
+  }
+});
+
 test("filters device triggers and locks the switch on invalid targets", async () => {
   vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([]);
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
