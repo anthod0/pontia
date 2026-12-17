@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import { createSampleData } from "../../mock/data";
+import en from "../../src/lib/i18n/en.json";
 import type { Bot, BotMessagePage } from "../../src/api/types";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
 import BotChatPage from "../../src/pages/BotChatPage.svelte";
@@ -1239,3 +1240,24 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
   await fireEvent.click(filters.getByRole("tab", { name: "Schedules" }));
   await waitFor(() => expect(location.search).toBe("?panel=automation&focus=schedules"));
 });
+
+test.each(["header", "empty state"])(
+  "New trigger from the %s drafts in the current chat",
+  async (entry) => {
+    attachments();
+    history.replaceState({}, "", "/bots/a?panel=automation&focus=triggers");
+    vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+    vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+    vi.mocked(testDevice.api.listWorkflows).mockResolvedValue([workflowListItem]);
+    render(BotChatPage, { botId: bot.bot_id });
+    const panel = within(await screen.findByRole("tabpanel", { name: "Triggers" }));
+    const button =
+      entry === "header"
+        ? screen.getByTitle(/^New trigger/)
+        : await panel.findByRole("button", { name: "New" });
+    await fireEvent.click(button);
+    const composer = screen.getByRole("textbox");
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(composer).toHaveTextContent(en["automation.triggerDraft"].trim());
+  },
+);

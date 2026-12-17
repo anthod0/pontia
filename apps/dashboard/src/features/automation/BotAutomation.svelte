@@ -1,6 +1,5 @@
 <script lang="ts">
   import './automation.css'
-  import { goto } from '$app/navigation'
   import { dashboardPath } from '$lib/navigation'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -74,17 +73,13 @@
   const labels = { schedules: 'automation.schedule', triggers: 'trigger.new', workflows: 'automation.workflow' } as const
   let expanded = $derived(filter !== 'workflows')
   let older = $state(false)
+  const drafts = {
+    schedules: 'automation.schedule',
+    triggers: 'automation.trigger',
+    workflows: 'automation.workflow',
+  } as const
   function create(kind: Kind) {
-    if (kind === 'triggers') {
-      void goto(dashboardPath('/triggers/new'), {
-        state: { triggerOrigin: { bot_id: bot.bot_id, topic_id: topicId ?? undefined }, mobileBack: mobile },
-      })
-    } else {
-      ondraft(
-        $t(kind === 'schedules' ? 'automation.scheduleDraft' : 'automation.workflowDraft'),
-        $t(kind === 'schedules' ? 'automation.scheduleHint' : 'automation.workflowHint', target),
-      )
-    }
+    ondraft($t(`${drafts[kind]}Draft`), $t(`${drafts[kind]}Hint`, target))
   }
   function open(id: string) {
     selectedId = id
@@ -189,7 +184,7 @@
               <span class="automation-meta block font-normal text-muted-foreground">{examples[kind]}</span>
             </span>
             <span class="flex items-center gap-1 text-xs text-primary">
-              {$t(kind === 'triggers' ? 'trigger.chooseSource' : 'automation.draftInChat')}<Caret />
+              {$t('automation.draftInChat')}<Caret />
             </span>
           </button>
         {/each}
