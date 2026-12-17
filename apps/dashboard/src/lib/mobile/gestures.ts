@@ -84,9 +84,24 @@ export function swipeReply(node: HTMLElement, actions: SwipeReply) {
   };
 }
 
-type BackLayers = { foreground: HTMLElement; list: HTMLElement; shade: HTMLElement };
+type BackLayers = { list: HTMLElement; shade: HTMLElement };
 
-function botBackTransition({ foreground, list, shade }: BackLayers) {
+const dimOpacity = 0.2;
+
+function slideOptions() {
+  return {
+    duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220,
+    easing: "cubic-bezier(0.2, 0, 0, 1)",
+  };
+}
+
+export function closeBotList({ list, shade }: BackLayers) {
+  const options = slideOptions();
+  list.animate({ translate: ["0%", "-100%"] }, options);
+  shade.animate({ opacity: [dimOpacity, 0] }, options);
+}
+
+function botBackTransition({ list, shade }: BackLayers) {
   let animations: Animation[] = [];
 
   function reset() {
@@ -95,7 +110,6 @@ function botBackTransition({ foreground, list, shade }: BackLayers) {
       animation.cancel();
     }
     animations = [];
-    foreground.style.removeProperty("translate");
     list.style.removeProperty("translate");
     shade.style.removeProperty("opacity");
   }
@@ -106,20 +120,14 @@ function botBackTransition({ foreground, list, shade }: BackLayers) {
     },
     move(distance: number) {
       const progress = Math.min(1, Math.max(0, distance / window.innerWidth));
-      foreground.style.translate = progress * 100 + "%";
-      list.style.translate = (progress - 1) * 25 + "%";
-      shade.style.opacity = String((1 - progress) * 0.2);
+      list.style.translate = (progress - 1) * 100 + "%";
+      shade.style.opacity = String(progress * dimOpacity);
     },
     settle(commit?: () => void) {
-      const options = {
-        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220,
-        easing: "cubic-bezier(0.2, 0, 0, 1)",
-        fill: "forwards",
-      } as const;
+      const options = { ...slideOptions(), fill: "forwards" } as const;
       animations = [
-        foreground.animate({ translate: commit ? "100%" : "0%" }, options),
-        list.animate({ translate: commit ? "0%" : "-25%" }, options),
-        shade.animate({ opacity: commit ? 0 : 0.2 }, options),
+        list.animate({ translate: commit ? "0%" : "-100%" }, options),
+        shade.animate({ opacity: commit ? dimOpacity : 0 }, options),
       ];
       animations[0].onfinish = () => {
         if (commit && !blocked()) commit();

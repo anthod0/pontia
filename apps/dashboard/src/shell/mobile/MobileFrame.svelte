@@ -11,7 +11,7 @@
   import { dashboardRelativePath, navigate } from '$lib/navigation'
   import { keyboardOpen } from '$lib/visualViewport'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
-  import { chatSwipe, edgeSwipeBack } from '$lib/mobile/gestures'
+  import { chatSwipe, closeBotList, edgeSwipeBack } from '$lib/mobile/gestures'
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
@@ -34,7 +34,6 @@
   const sessionDetail = $derived(device?.sessions.sessionDetail ?? readable(null))
   const sessionTitle = $derived($sessionDetail && $sessionDetail.session.session_id === page.params.sessionId ? sessionChatTitle($sessionDetail.session,$t) : undefined)
   const { title: heading, action } = provideMobileHeader(() => switchOpen = true)
-  let foreground: HTMLElement
   let list = $state<HTMLElement>()
   let shade = $state<HTMLElement>()
   let bots = $state<ReturnType<typeof MobileBotsPage>>()
@@ -67,11 +66,14 @@
   const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/apps' ? 'mcp.title' : path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
-      const layers = botChat && !topic && list && shade ? { foreground, list, shade } : undefined
+      const layers = botChat && !topic && list && shade ? { list, shade } : undefined
       return chatSwipe(scroller, $keyboardOpen ? undefined : back, layers)
     }
   })
-  afterNavigate(() => {
+  afterNavigate(({ from }) => {
+    if (botChat && list && shade && from && dashboardRelativePath(from.url.pathname) === '/bots' && from.url.searchParams.get('view') === 'list') {
+      closeBotList({ list, shade })
+    }
     scroller?.scrollTo({top: 0})
   })
   function back() {
@@ -101,7 +103,7 @@
 
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
   {#if directory && (showList || botChat)}
-    <div bind:this={list} inert={!showList || covered} class="absolute inset-0 isolate flex flex-col bg-surface"
+    <div bind:this={list} inert={!showList || covered} class="absolute inset-0 z-10 isolate flex flex-col bg-surface" class:-translate-x-full={!showList}
       style:--mobile-header-h={listHeaderHeight + 'px'} style:--mobile-footer-h="var(--mobile-tab-h)">
       <div class="mobile-chrome" data-scrolled={listScrolled} bind:clientHeight={listHeaderHeight}>
         <MobileHeader title={$t('mobile.chats')} device={host.activeDevice} {allDevices} action={bots?.createAction}
@@ -113,16 +115,18 @@
       {#if !showList || hasTabs}
         {@render tabBar('/bots', listScroller)}
       {/if}
-      <div bind:this={shade} class="pointer-events-none absolute inset-0 z-10 bg-black opacity-0"></div>
     </div>
   {/if}
-  <div bind:this={foreground} inert={showList || covered} hidden={showList} class="relative isolate flex h-full flex-col bg-surface" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
+  <div inert={showList || covered} hidden={showList} class="relative isolate flex h-full flex-col bg-surface" use:edgeSwipeBack={!chat && !tab && !newChat && !stack.layers.length ? back : undefined}>
     <div class="mobile-chrome" data-scrolled={scrolled} use:chromeMetrics={'--mobile-header-h'}>
       <MobileHeader customTitle={$heading ?? (titlePending ? pendingTitle : null)} {title} device={tab ? host.activeDevice : null} back={tab ? undefined : back}
         modal={newChat || triggerForm}
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
     </div>
     <main bind:this={scroller} onscroll={event => scrolled = event.currentTarget.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
+    {#if botChat}
+      <div bind:this={shade} class="pointer-events-none absolute inset-0 z-10 bg-black opacity-0"></div>
+    {/if}
     {#if hasTabs && !showList}
       {@render tabBar(path, scroller)}
     {/if}
