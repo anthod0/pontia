@@ -58,6 +58,18 @@ struct Resource {
     #[serde(default)]
     scopes_supported: Vec<String>,
 }
+
+impl Resource {
+    fn matches(&self, target: &Url, preset: Option<&str>) -> Result<bool> {
+        let resource = endpoint(&self.resource)?;
+        // Aliyun publishes origin-wide metadata for its default /mcp endpoint.
+        Ok(resource == *target
+            || (preset == Some("aliyun")
+                && target.as_str() == "https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp"
+                && resource.as_str() == "https://openapi-mcp.cn-hangzhou.aliyuncs.com/"))
+    }
+}
+
 #[derive(Deserialize)]
 struct Metadata {
     issuer: String,
@@ -156,8 +168,7 @@ impl Engine {
         drop(probe);
         let (resource, issuer) = if let Some(prm) = self.discover_document::<Resource>(urls).await?
         {
-            let resource = endpoint(&prm.resource)?;
-            if resource != target {
+            if !prm.matches(&target, preset)? {
                 return Err(error("MCP resource mismatch"));
             }
             if scope.is_none() {
@@ -332,5 +343,30 @@ impl Engine {
         r.dcr_redirect_uri = Some(redirect.into());
         r.dcr_client_secret_expires_at = reg.client_secret_expires_at;
         c.replace(&mut r.dcr_client_secret_id, reg.client_secret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aliyun_origin_metadata_is_limited_to_the_default_preset_endpoint() {
+        let mut prm: Resource = serde_json::from_value(serde_json::json!({
+            "resource": "https://openapi-mcp.cn-hangzhou.aliyuncs.com",
+            "authorization_servers": ["https://openapi-mcp.cn-hangzhou.aliyuncs.com"],
+            "scopes_supported": ["openid", "/internal/acs/openapi"]
+        }))
+        .unwrap();
+        let target = endpoint("https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp").unwrap();
+        let preset = Some("aliyun");
+        assert!(prm.matches(&target, preset).unwrap());
+        assert!(!prm.matches(&target, None).unwrap());
+        assert!(
+            !prm.matches(&target.join("/other").unwrap(), preset)
+                .unwrap()
+        );
+        prm.resource = "https://example.com".into();
+        assert!(!prm.matches(&target, preset).unwrap());
     }
 }

@@ -19,7 +19,7 @@
     "query": "key"
   },
   "aliyun": {
-    "url": "https://api.aliyun.com/mcp",
+    "url": "https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp",
     "auth": "oauth"
   },
   "edgeone": {

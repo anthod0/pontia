@@ -200,3 +200,12 @@ test("the CLI matches Dashboard authentication for every catalog app", async () 
     });
   }
 });
+
+test("Aliyun connects to the OpenAPI MCP gateway with OAuth", () => {
+  const aliyun = cards.find((card) => card.name === "aliyun")!;
+  expect(presetInput(aliyun, [])).toMatchObject({
+    preset_id: "aliyun",
+    url: "https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp",
+    auth_mode: "oauth",
+  });
+});
