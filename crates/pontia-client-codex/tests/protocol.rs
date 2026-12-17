@@ -103,6 +103,7 @@ async fn reasoning_effort_waits_for_the_native_settings_confirmation() {
     let root = tempfile::tempdir().unwrap();
     let socket = root.path().join("server.sock");
     let listener = UnixListener::bind(&socket).unwrap();
+    let (confirm, confirmed) = tokio::sync::oneshot::channel();
     let server = tokio::spawn(async move {
         let (stream, _) = listener.accept().await.unwrap();
         let mut wire = accept_async(stream).await.unwrap();
@@ -126,7 +127,7 @@ async fn reasoning_effort_waits_for_the_native_settings_confirmation() {
         ))
         .await
         .unwrap();
-        tokio::time::sleep(Duration::from_millis(80)).await;
+        confirmed.await.unwrap();
         wire.send(Message::Text(
             json!({"method":"thread/settings/updated","params":{"threadId":"thread","threadSettings":{"model":"model","effort":"low"}}}).to_string().into(),
         ))
@@ -142,11 +143,11 @@ async fn reasoning_effort_waits_for_the_native_settings_confirmation() {
         )
         .await
         .unwrap();
-    assert!(
-        timeout(Duration::from_millis(30), events.recv())
-            .await
-            .is_err()
-    );
+    assert!(matches!(
+        events.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    confirm.send(()).unwrap();
     let confirmation = timeout(Duration::from_secs(1), events.recv())
         .await
         .unwrap()

@@ -48,6 +48,33 @@ impl Harness {
     }
 }
 
+async fn watch_disk_full_rollback(pool: &sqlx::SqlitePool) -> Arc<tokio::sync::Notify> {
+    let failed = Arc::new(tokio::sync::Notify::new());
+    // The permission writer can borrow any connection from this test's pool.
+    let mut connections = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        let mut connection = pool.acquire().await.unwrap();
+        {
+            let mut handle = connection.lock_handle().await.unwrap();
+            let attempted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let marker = attempted.clone();
+            handle.set_update_hook(move |update| {
+                if update.table == "full_disk" {
+                    marker.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+            let failed = failed.clone();
+            handle.set_rollback_hook(move || {
+                if attempted.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    failed.notify_one();
+                }
+            });
+        }
+        connections.push(connection);
+    }
+    failed
+}
+
 #[tokio::test]
 async fn registration_retries_atomically_and_unblock_retries_without_replaying_delivery() {
     for failing_kind in ["interaction.blocked", "interaction.unblocked"] {
@@ -62,17 +89,27 @@ async fn registration_retries_atomically_and_unblock_retries_without_replaying_d
             .unwrap();
         // AUTOINCREMENT cannot allocate a row after i64::MAX and reports SQLITE_FULL.
         sqlx::query("CREATE TABLE full_disk (id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT); INSERT INTO full_disk VALUES (9223372036854775807, 'last')").execute(&h.app.db()).await.unwrap();
-        if failing_kind == "interaction.blocked" {
-            sqlx::query("CREATE TRIGGER fail_permission_fact BEFORE INSERT ON events WHEN NEW.event_type='interaction.blocked' BEGIN INSERT INTO full_disk(value) VALUES ('full'); END").execute(&h.app.db()).await.unwrap();
-        }
+        let failed = watch_disk_full_rollback(&h.app.db()).await;
+        sqlx::query(&format!(
+            "CREATE TRIGGER fail_permission_fact BEFORE INSERT ON events
+             WHEN NEW.event_type='{failing_kind}' BEGIN
+                 INSERT INTO full_disk VALUES (1, 'attempt');
+                 INSERT INTO full_disk(value) VALUES ('full');
+             END"
+        ))
+        .execute(&h.app.db())
+        .await
+        .unwrap();
         let mut changed = h.app.interactions().subscribe();
         h.release("update-1");
         if failing_kind == "interaction.blocked" {
-            assert!(
-                tokio::time::timeout(Duration::from_millis(300), changed.recv())
-                    .await
-                    .is_err()
-            );
+            tokio::time::timeout(Duration::from_secs(5), failed.notified())
+                .await
+                .expect("permission registration did not roll back");
+            assert!(matches!(
+                changed.try_recv(),
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+            ));
             assert!(
                 h.app
                     .interactions()
@@ -91,7 +128,6 @@ async fn registration_retries_atomically_and_unblock_retries_without_replaying_d
         let record = h.wait_interactions(&session, 1).await.remove(0);
         if failing_kind == "interaction.unblocked" {
             h.wait_permission_facts(&session, 1).await;
-            sqlx::query("CREATE TRIGGER fail_permission_fact BEFORE INSERT ON events WHEN NEW.event_type='interaction.unblocked' BEGIN INSERT INTO full_disk(value) VALUES ('full'); END").execute(&h.app.db()).await.unwrap();
         }
         h.release("backpressure-1");
         let result = tokio::time::timeout(
@@ -108,6 +144,9 @@ async fn registration_retries_atomically_and_unblock_retries_without_replaying_d
         .unwrap();
         assert_eq!(result.state, InteractionState::Resolved);
         if failing_kind == "interaction.unblocked" {
+            tokio::time::timeout(Duration::from_secs(5), failed.notified())
+                .await
+                .expect("permission unblock did not roll back");
             assert_eq!(h.events(&session, failing_kind).await, 0);
             sqlx::query("DROP TRIGGER fail_permission_fact")
                 .execute(&h.app.db())

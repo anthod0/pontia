@@ -31,7 +31,7 @@ use std::{
     },
     time::Duration,
 };
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
 #[derive(Clone)]
@@ -52,6 +52,8 @@ struct FakeState {
 #[derive(Default)]
 struct FakeData {
     sessions: HashMap<String, Value>,
+    replay_gate: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
+    replay_requests: Vec<(String, u64)>,
     logs: HashMap<String, Vec<Value>>,
     messages: HashMap<String, Vec<Value>>,
     active: HashSet<String>,
@@ -248,6 +250,30 @@ impl FakeState {
         drop(inner);
         self.emit(native, "session.execution.succeeded", json!({}))
             .await;
+    }
+
+    async fn pause_replay_on_reconnect(&self) -> oneshot::Sender<()> {
+        let (ready, snapshot) = oneshot::channel();
+        let (resume, gate) = oneshot::channel();
+        self.inner.lock().await.replay_gate = Some((ready, gate));
+        self.disconnect().await;
+        tokio::time::timeout(Duration::from_secs(10), snapshot)
+            .await
+            .expect("missing replay request")
+            .unwrap();
+        resume
+    }
+
+    async fn wait_for_subscription(&self) {
+        wait_until(|| async {
+            self.inner
+                .lock()
+                .await
+                .subscribers
+                .iter()
+                .any(|sender| !sender.is_closed())
+        })
+        .await;
     }
 
     async fn disconnect(&self) {
@@ -897,7 +923,8 @@ async fn log_events(
         .get("after")
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    let inner = state.inner.lock().await;
+    let mut inner = state.inner.lock().await;
+    inner.replay_requests.push((native.clone(), after));
     let mut values = inner
         .logs
         .get(&native)
@@ -913,6 +940,12 @@ async fn log_events(
         .cloned()
         .collect::<Vec<_>>();
     values.push(json!({"type":"log.synced","aggregateID":native,"seq":inner.seq.get(&native).copied().unwrap_or(0)}));
+    let gate = inner.replay_gate.take();
+    drop(inner);
+    if let Some((ready, resume)) = gate {
+        ready.send(()).unwrap();
+        resume.await.unwrap();
+    }
     Sse::new(stream::iter(
         values
             .into_iter()
@@ -1030,11 +1063,7 @@ impl Harness {
             .await
             .unwrap();
         if enabled {
-            wait_until(|| {
-                let fake = fake.clone();
-                async move { !fake.inner.lock().await.subscribers.is_empty() }
-            })
-            .await;
+            fake.wait_for_subscription().await;
         }
         Self {
             root,
@@ -1564,7 +1593,20 @@ async fn reconnect_backfills_log_once_and_advances_cursor_monotonically() {
         .as_u64()
         .unwrap();
     harness.fake.disconnect().await;
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    harness.fake.wait_for_subscription().await;
+    // Live processing starts only after log.synced.
+    let mut history = harness.app.agent_events().subscribe_history();
+    harness
+        .fake
+        .emit_ephemeral(native, "session.revert.committed", json!({}))
+        .await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), history.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        binding.session_id
+    );
     let second = harness
         .app
         .queries()
@@ -1856,7 +1898,9 @@ async fn discovery_adopts_only_active_workspace_root_sessions_without_overrides(
         .create_tui("ses_archived", &harness.workspace, None, true)
         .await;
     assert!(harness.wait_binding("ses_root").await.is_some());
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // EOF drains every session processor before the next subscription.
+    harness.fake.disconnect().await;
+    harness.fake.wait_for_subscription().await;
     for native in ["ses_outside", "ses_child", "ses_archived"] {
         assert!(
             harness
@@ -2382,33 +2426,69 @@ async fn daemon_restart_rehydrates_an_active_execution_until_its_terminal_event(
 #[tokio::test]
 async fn slow_event_consumer_disconnects_and_recovers_every_durable_sequence() {
     let harness = Harness::new().await;
+    let native = "ses_slow";
     harness
         .fake
-        .create_tui("ses_slow", &harness.workspace, None, false)
+        .create_tui(native, &harness.workspace, None, false)
         .await;
-    let binding = harness.wait_binding("ses_slow").await.unwrap();
-    for index in 0..400 {
+    let binding = harness.wait_binding(native).await.unwrap();
+    // Hold the log snapshot so the live reader queues events without draining.
+    let resume = harness.fake.pause_replay_on_reconnect().await;
+    let subscriber = harness
+        .fake
+        .inner
+        .lock()
+        .await
+        .subscribers
+        .last()
+        .unwrap()
+        .clone();
+    let mut history = harness.app.agent_events().subscribe_history();
+    const REPLAY_EVENTS: usize = 256;
+    for index in 0..REPLAY_EVENTS {
+        if index == 129 {
+            tokio::time::timeout(Duration::from_secs(10), subscriber.closed())
+                .await
+                .expect("full live queue did not disconnect");
+        }
         harness
             .fake
             .emit(
-                "ses_slow",
-                "session.metadata.updated",
-                json!({"metadata":{"index":index}}),
+                native,
+                "session.revert.committed",
+                json!({"messageID":format!("msg_{index}")}),
             )
             .await;
     }
-    let expected = harness.fake.inner.lock().await.seq["ses_slow"];
-    wait_until(|| async {
+    let expected = harness.fake.inner.lock().await.seq[native];
+    resume.send(()).unwrap();
+    harness.fake.wait_for_subscription().await;
+    // This live notification follows all 256 replay effects and log.synced.
+    harness
+        .fake
+        .emit_ephemeral(native, "session.revert.committed", json!({}))
+        .await;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        for _ in 0..=REPLAY_EVENTS {
+            assert_eq!(history.recv().await.unwrap(), binding.session_id);
+        }
+    })
+    .await
+    .expect("missing replay or live notification");
+    assert_eq!(
+        harness.fake.inner.lock().await.replay_requests,
+        [(native.to_owned(), 1), (native.to_owned(), 1)]
+    );
+    assert_eq!(
         harness
             .app
             .queries()
             .session_metadata(&binding.session_id)
             .await
             .unwrap()
-            .and_then(|metadata| metadata["opencode_log_seq"].as_u64())
-            == Some(expected)
-    })
-    .await;
+            .unwrap()["opencode_log_seq"],
+        expected
+    );
     harness.stop().await;
 }
 

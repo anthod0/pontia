@@ -21,8 +21,9 @@ pub(super) async fn pump_sse(
                 continue;
             };
             sender
-                .try_send(event)
-                .map_err(|_| Error::Unavailable("OpenCode event consumer fell behind".into()))?;
+                .send(event)
+                .await
+                .map_err(|_| Error::Unavailable("OpenCode replay consumer stopped".into()))?;
         }
     }
     Ok(())
