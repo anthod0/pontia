@@ -2,14 +2,21 @@ use super::*;
 
 #[derive(Debug, Subcommand)]
 pub(super) enum GithubCommand {
-    /// List connected GitHub Apps
+    /// List connected Apps and their app_record_id values
     Apps,
-    /// Refresh authorized repositories and subscribed events from GitHub
-    Refresh { app_id: String },
-    /// Revoke the old URL for every rule using this App
-    Rotate { app_id: String },
-    /// Disconnect a GitHub App from this device
+    /// Refresh authorized repositories and subscribed events from GitHub (local administrator only)
+    Refresh {
+        /// app_record_id from pontia trigger github apps
+        app_id: String,
+    },
+    /// Replace the webhook URL for every rule using this App (local administrator only)
+    Rotate {
+        /// app_record_id from pontia trigger github apps
+        app_id: String,
+    },
+    /// Disconnect a GitHub App from this device (local administrator only)
     Unlink {
+        /// app_record_id from pontia trigger github apps
         app_id: String,
         /// Disable all referencing triggers and preserve their history
         #[arg(long)]
@@ -21,27 +28,38 @@ pub(super) const CONNECT: &str = "Connect a GitHub App in Dashboard at /triggers
 
 #[derive(Debug, Args, Default, PartialEq)]
 pub(super) struct GithubFields {
+    /// app_record_id from pontia trigger github apps (omit on create with one App)
     #[arg(long)]
     pub app_id: Option<String>,
+    /// Subscribed event name, e.g. workflow_run (repeatable, required on create)
     #[arg(long)]
     pub event: Vec<String>,
+    /// Repository in owner/repo form (repeatable)
     #[arg(long)]
     repo: Vec<String>,
+    /// Event action, e.g. opened or merged for pull requests (repeatable)
     #[arg(long)]
     action: Vec<String>,
+    /// Push branch, PR base, release target or workflow head branch (repeatable)
     #[arg(long)]
     branch: Vec<String>,
+    /// Completed workflow_run conclusion, e.g. failure (repeatable)
     #[arg(long)]
     conclusion: Vec<String>,
+    /// Issue, issue comment or pull request label (repeatable)
     #[arg(long)]
     label: Vec<String>,
+    /// Skip Bot senders (default true unless all events are workflow_run)
     #[arg(long, num_args=0..=1, default_missing_value="true")]
     ignore_bots: Option<bool>,
+    /// Skip draft pull requests and releases (default true)
     #[arg(long, num_args=0..=1, default_missing_value="true")]
     ignore_drafts: Option<bool>,
+    /// Skip prereleases (default false)
     #[arg(long, num_args=0..=1, default_missing_value="true")]
     ignore_prereleases: Option<bool>,
-    /// Advanced GitHub filter rules as a JSON array
+    /// JSON array of payload filters, e.g. [{"path":"sender.login","op":"eq","value":"alice"}].
+    /// Operators are eq, ne, in, not_in, prefix, contains and exists (omit value for exists)
     #[arg(long, value_parser = parse_rules)]
     rules: Option<Value>,
 }

@@ -8,10 +8,93 @@ use reqwest::{Client, Method, Url};
 use serde_json::{Value, json};
 use std::{env, num::NonZeroU32, path::PathBuf};
 
+const TRIGGER_HELP: &str =
+    "Start with 'pontia trigger catalog' to see sources and 'pontia trigger list' for trigger IDs.
+Create returns a trigger ID. Use 'pontia trigger create --help' for source requirements.
+A Bot can manage its own triggers and topics. A topic or standalone Session
+can only manage its own triggers.
+
+Examples:
+  pontia trigger create --name CPU --cpu 90
+  pontia trigger github apps
+  pontia trigger secret list
+  pontia trigger show <id>
+  pontia trigger test <id>
+  pontia trigger test <id> --send
+  pontia trigger events <id> --limit 5
+
+Renew a webhook URL and update the sender immediately:
+  pontia trigger webhook rotate <id>
+  pontia trigger show <id>";
+
+const CREATE_HELP: &str = "Delivery defaults to the current Bot and topic or Session. Outside a Session,
+add --bot-id <bot> or --session-id <session> to each create command.
+
+System load requires at least one threshold (percentage above 0 and at most 100):
+  pontia trigger create --name Load --source system-load --cpu 90 --memory 85 --sustain 60
+
+GitHub requires at least one subscribed event. Connect an App in Dashboard at
+/triggers/new if needed. With one App, omit --app-id. With several, pass its app_record_id.
+  pontia trigger github apps
+  pontia trigger create --name CI --source github --event workflow_run --repo owner/repo --branch main --conclusion failure
+
+X requires a Filtered Stream rule and a bearer token stored as a secret:
+  pontia trigger create --name Posts --source x-stream --rule 'from:example' --secret x-token
+
+Use signing secret names from 'pontia trigger secret list' for incoming webhooks:
+  pontia trigger create --name Issues --source linear --secret linear-key
+  pontia trigger create --name Orders --source paddle --secret paddle-key
+  pontia trigger create --name Deploy --source webhook --secret deploy-key
+
+Only Stripe can defer its signing secret. Register the URL from show with Stripe,
+then have a local administrator import the endpoint secret before enabling:
+  pontia trigger create --name Payments --source stripe --disabled
+  pontia trigger show <id>
+  pontia trigger update <id> --secret-file <path>
+  pontia trigger enable <id>";
+
+const UPDATE_HELP: &str = "Use 'pontia trigger show <id>' to check the source and current settings.
+Omitted options keep their settings. Each supplied GitHub list replaces that list.
+To move delivery, specify the new target. A Bot can target its own topics.
+Moving between Bots or Sessions requires a local administrator.
+
+Examples:
+  pontia trigger update <id> --cpu 95 --notify-on-recovery false
+  pontia trigger update <id> --event push --event pull_request --branch main
+  pontia trigger update <id> --rule 'from:example -is:retweet' --secret x-token
+  pontia trigger update <id> --bot-id <bot> --topic-id <topic>
+
+Finish a disabled Stripe trigger after registering its URL (local administrator):
+  pontia trigger update <id> --secret-file <path>
+  pontia trigger enable <id>";
+
+const TEST_HELP: &str =
+    "Preview by default. Add --send to deliver a real test to the configured target.
+  pontia trigger test <id>
+  pontia trigger test <id> --send
+
+For a custom GitHub sample, supply both event and JSON body:
+  pontia trigger test <id> --event workflow_run --payload-file run.json
+
+For Linear and Stripe, include type in the JSON event. For Paddle, include
+event_type. Omit --event for all three:
+  pontia trigger test <id> --payload-file stripe.json";
+
+const SECRET_HELP: &str =
+    "List names only. Use --secret with a stored name. Never pass a secret value.
+  pontia trigger secret list
+  pontia trigger create --name Deploy --source webhook --secret deploy-key
+
+A local administrator can import a UTF-8 file during create or update.
+Pair --secret-file with --secret to choose a new name, or omit --secret for an automatic name.
+  pontia trigger update <id> --secret deploy-key-v2 --secret-file <path>";
+
 #[derive(Debug, Args)]
+#[command(after_help = TRIGGER_HELP)]
 pub(crate) struct TriggerCommand {
     #[command(subcommand)]
     command: Action,
+    /// Print results as JSON
     #[arg(long, global = true)]
     json: bool,
 }
@@ -34,63 +117,85 @@ enum Source {
 enum Action {
     /// List built-in trigger apps and visible trigger counts
     Catalog,
-    /// Create a system load, GitHub, Linear, Paddle, Stripe, X or webhook trigger
+    /// Create a trigger and print its ID
+    #[command(after_help = CREATE_HELP)]
     Create {
+        /// Trigger name (1-120 characters)
         #[arg(long)]
         name: String,
+        /// Choose the source and use its options below
         #[arg(long, value_enum, default_value = "system-load")]
         source: Source,
-        #[command(flatten)]
+        #[command(flatten, next_help_heading = "Generic webhook (--source webhook)")]
         webhook: WebhookFields,
-        #[command(flatten)]
+        #[command(
+            flatten,
+            next_help_heading = "Secrets (webhook, linear, paddle, stripe, x-stream)"
+        )]
         secrets: SecretFields,
-
-        #[command(flatten)]
+        #[command(flatten, next_help_heading = "GitHub")]
         github: GithubFields,
-        /// X Filtered Stream expression
-        #[arg(long)]
+        /// Stream expression (required on creation)
+        #[arg(long, help_heading = "X Filtered Stream (x-stream)")]
         rule: Option<String>,
-        #[command(flatten)]
+        #[command(flatten, next_help_heading = None)]
         fields: Fields,
-        #[arg(long)]
+        /// Notify when load returns to normal
+        #[arg(long, help_heading = "System load")]
         notify_on_recovery: bool,
+        /// Create paused. Stripe alone may omit its signing secret until setup is complete
         #[arg(long)]
         disabled: bool,
     },
     /// List visible triggers
     List {
+        /// Only list triggers targeting this Bot topic
         #[arg(long)]
         topic_id: Option<String>,
+        /// Only list triggers of this source
         #[arg(long, value_enum)]
         source: Option<Source>,
     },
-    /// Show the rule and latest sample
+    /// Show configuration, latest event and webhook URL when applicable
     Show {
+        /// Trigger ID from pontia trigger list
         id: String,
     },
     /// Edit a rule or transfer its notifications
+    #[command(after_help = UPDATE_HELP)]
     Update {
-        #[command(flatten)]
-        secrets: SecretFields,
+        /// Trigger ID from pontia trigger list
         id: String,
+        /// New trigger name (1-120 characters)
         #[arg(long)]
         name: Option<String>,
-        #[command(flatten)]
+        #[command(
+            flatten,
+            next_help_heading = "Secrets (webhook, linear, paddle, stripe, x-stream)"
+        )]
+        secrets: SecretFields,
+        #[command(flatten, next_help_heading = "GitHub")]
         github: GithubFields,
-        /// X Filtered Stream expression
-        #[arg(long)]
+        /// Stream expression (required on creation)
+        #[arg(long, help_heading = "X Filtered Stream (x-stream)")]
         rule: Option<String>,
-        #[command(flatten)]
+        #[command(flatten, next_help_heading = None)]
         fields: Fields,
-        #[arg(long, action = clap::ArgAction::Set)]
+        /// Turn recovery notifications on or off
+        #[arg(long, help_heading = "System load", action = clap::ArgAction::Set)]
         notify_on_recovery: Option<bool>,
+        /// Enable the trigger as part of this update
         #[arg(long)]
         enable: bool,
     },
+    /// Start or resume trigger notifications
     Enable {
+        /// Trigger ID from pontia trigger list
         id: String,
     },
+    /// Pause notifications while retaining the rule and history
     Disable {
+        /// Trigger ID from pontia trigger list
         id: String,
     },
     /// Manage connected GitHub Apps
@@ -98,21 +203,26 @@ enum Action {
         #[command(subcommand)]
         command: GithubCommand,
     },
-    /// Discover reusable trigger secrets
+    /// Find reusable secret names for create and update
+    #[command(after_help = SECRET_HELP)]
     Secret {
         #[command(subcommand)]
         command: SecretCommand,
     },
-    /// Manage webhook URLs
+    /// Renew webhook URLs for webhook, Linear, Paddle or Stripe
     Webhook {
         #[command(subcommand)]
         command: WebhookCommand,
     },
-    /// Preview a notification without sending it
+    /// Preview a notification or send a real test with --send
+    #[command(after_help = TEST_HELP)]
     Test {
+        /// Trigger ID from pontia trigger list
         id: String,
+        /// GitHub or generic webhook event header value
         #[arg(long)]
         event: Option<String>,
+        /// JSON body for GitHub, webhook, Linear, Paddle or Stripe
         #[arg(long)]
         payload_file: Option<std::path::PathBuf>,
         /// Deliver a real test notification
@@ -121,12 +231,15 @@ enum Action {
     },
     /// Show recent events, newest first
     Events {
+        /// Trigger ID from pontia trigger list
         id: String,
+        /// Maximum number of events to return (positive integer)
         #[arg(long, default_value = "20")]
         limit: NonZeroU32,
     },
     /// Delete the trigger and its event history
     Delete {
+        /// Trigger ID from pontia trigger list
         id: String,
     },
 }
@@ -140,7 +253,14 @@ enum SecretCommand {
 #[derive(Debug, Subcommand)]
 enum WebhookCommand {
     /// Immediately revoke the old URL and issue a new one
-    Rotate { id: String },
+    #[command(after_help = "Renew the URL for webhook, Linear, Paddle or Stripe:
+  pontia trigger webhook rotate <id>
+  pontia trigger show <id>
+Update the sender with the new URL. For GitHub use 'pontia trigger github rotate <app_id>'.")]
+    Rotate {
+        /// Trigger ID from pontia trigger list
+        id: String,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -148,7 +268,7 @@ struct SecretFields {
     /// Existing secret name, or a new name for --secret-file
     #[arg(long)]
     secret: Option<String>,
-    /// Import a UTF-8 secret under a new name (local administrator only)
+    /// Import a UTF-8 file under a new or automatic name (local administrator only)
     #[arg(long, value_name = "PATH")]
     secret_file: Option<PathBuf>,
 }
@@ -213,8 +333,10 @@ impl SecretFields {
 
 #[derive(Debug, Args, Default, PartialEq)]
 struct WebhookFields {
+    /// Webhook preset (default generic)
     #[arg(long, value_parser=["generic"])]
     preset: Option<String>,
+    /// Signature verification method (default hmac-sha256)
     #[arg(long, value_parser=["hmac-sha256","standard-webhooks"])]
     auth_mode: Option<String>,
     /// Generate a named secret on this device (local administrator only)
@@ -236,28 +358,40 @@ impl WebhookFields {
 
 #[derive(Debug, Args)]
 struct Fields {
-    #[arg(long, value_parser = percent)]
+    /// CPU usage threshold (%)
+    #[arg(help_heading = "System load", long, value_parser = percent)]
     cpu: Option<f64>,
-    #[arg(long, value_parser = percent)]
+    /// Memory usage threshold (%)
+    #[arg(help_heading = "System load", long, value_parser = percent)]
     memory: Option<f64>,
-    #[arg(long, value_parser = percent)]
+    /// Disk usage threshold (%)
+    #[arg(help_heading = "System load", long, value_parser = percent)]
     disk: Option<f64>,
-    #[arg(long)]
+    /// Absolute path on the filesystem to monitor (default /)
+    #[arg(help_heading = "System load", long)]
     disk_path: Option<String>,
+    /// Combine system load thresholds (default any) or GitHub --rules (default all)
     #[arg(long = "match", value_parser = ["any", "all"])]
     match_mode: Option<String>,
-    #[arg(long)]
+    /// Seconds thresholds must remain met (0-3600, default 60)
+    #[arg(help_heading = "System load", long)]
     sustain: Option<u32>,
-    #[arg(long)]
+    /// Seconds between load checks (5-3600, default 15)
+    #[arg(help_heading = "System load", long)]
     interval: Option<u32>,
+    /// Seconds to suppress repeat alerts (0-86400, default 300 for load, 0 otherwise)
     #[arg(long)]
     cooldown: Option<u32>,
+    /// Text to include with notifications (up to 1000 characters)
     #[arg(long)]
     note: Option<String>,
+    /// Deliver to this Bot, optionally with --topic-id
     #[arg(long, conflicts_with = "session_id")]
     bot_id: Option<String>,
+    /// Target a topic of the specified or current Bot
     #[arg(long, conflicts_with = "session_id")]
     topic_id: Option<String>,
+    /// Deliver to a Session instead of a Bot or topic
     #[arg(long)]
     session_id: Option<String>,
 }
@@ -661,7 +795,48 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
+
+    #[test]
+    fn trigger_help_documents_every_command_and_argument() {
+        fn check(command: &clap::Command) {
+            assert!(command.get_about().is_some(), "{}", command.get_name());
+            for arg in command.get_arguments() {
+                assert!(
+                    arg.get_help().is_some(),
+                    "{} {}",
+                    command.get_name(),
+                    arg.get_id()
+                );
+            }
+            for child in command.get_subcommands() {
+                check(child);
+            }
+        }
+
+        let cli = crate::Cli::command();
+        let trigger = cli.find_subcommand("trigger").unwrap();
+        check(trigger);
+    }
+
+    #[test]
+    fn trigger_help_shows_setup_and_delivery_examples() {
+        for (path, example) in [
+            ("trigger", "webhook rotate <id>"),
+            ("trigger create", "--source stripe --disabled"),
+            ("trigger update", "--secret-file <path>"),
+            ("trigger test", "test <id> --send"),
+            ("trigger secret", "secret list"),
+        ] {
+            let args = ["pontia"]
+                .into_iter()
+                .chain(path.split_whitespace())
+                .chain(["--help"]);
+            let help = crate::Cli::try_parse_from(args).unwrap_err();
+            assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
+            assert!(help.to_string().contains(example), "{path}");
+        }
+    }
 
     #[test]
     fn secret_listing_rejects_value_bearing_responses_without_echoing_them() {

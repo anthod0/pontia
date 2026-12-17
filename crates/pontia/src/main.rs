@@ -175,7 +175,7 @@ enum Command {
     Profile(profile::ProfileArgs),
     /// Manage local cron schedules
     Schedule(schedule::ScheduleCommand),
-    /// Manage system load, GitHub and webhook triggers
+    /// Manage triggers that notify a Bot, topic or Session
     Trigger(Box<trigger::TriggerCommand>),
     /// Run and interact with Workflows
     Workflow(workflow::WorkflowCommand),
