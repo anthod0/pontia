@@ -83,7 +83,7 @@ async fn authenticates_before_offline_lookup_and_rejects_ambiguous_credentials()
 }
 
 #[tokio::test]
-async fn forwards_only_signed_route_raw_bytes_and_platform_headers() {
+async fn forwards_signed_route_raw_bytes_and_custom_headers() {
     let server = TestEdge::start().await;
     let device = Uuid::now_v7();
     let hook = Uuid::now_v7();
@@ -94,11 +94,12 @@ async fn forwards_only_signed_route_raw_bytes_and_platform_headers() {
             assert_eq!(req.uri().to_string(), format!("/webhook/v1/{hook}"));
             assert_eq!(req.headers()["x-hub-signature-256"], "sha256=test");
             assert_eq!(req.headers()["x-github-event"], "push");
+            assert_eq!(req.headers()["custom-signature"], "signed");
             for key in [
                 "authorization",
                 "cookie",
                 "x-pontia-preview-token",
-                "x-other",
+                "x-webhook-secret",
             ] {
                 assert!(!req.headers().contains_key(key));
             }
@@ -122,7 +123,8 @@ async fn forwards_only_signed_route_raw_bytes_and_platform_headers() {
             .header("x-github-event", "push")
             .header("cookie", "bad")
             .header("x-pontia-preview-token", "bad")
-            .header("x-other", "bad")
+            .header("x-webhook-secret", "bad")
+            .header("custom-signature", "signed")
             .body(&b"\xff\x00\r\n"[..])
             .send()
             .await

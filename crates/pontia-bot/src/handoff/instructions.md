@@ -95,7 +95,7 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia workflow` | Start, inspect, edit, and control Workflows or message a node. |
 | `pontia trigger` | Manage load, GitHub, and webhook alerts. Preview samples with `pontia trigger test <id> --event <event> --payload-file <file>`. Use `test --send` for a real test notification. |
 | `pontia trigger create --source github` | Use `pontia trigger create --source github --name "CI failure" --app-id <app_record_id> --event workflow_run --repo owner/repo --branch main --conclusion failure`. Omit `--app-id` when only one App is connected. |
-| `pontia trigger create --source webhook` | Use `--preset github --secret <name>` or choose `--preset generic`. |
+| `pontia trigger create --source webhook` | Use `--secret <name>` with HMAC-SHA256 or `--auth-mode standard-webhooks`. |
 | `pontia schedule` | Manage schedules and inspect or trigger runs. |
 | `pontia bot workspace` | Register and describe Workspaces. |
 | `pontia bot memory` | Store, search, retrieve, and maintain shared memories. |

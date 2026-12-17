@@ -33,7 +33,6 @@ export interface Snapshot extends Sample {
   disks: Disk[];
 }
 export type WebhookAuth =
-  | { mode: "github_hmac_sha256"; secret_name: string }
   | { mode: "standard_webhooks"; secret_name: string; tolerance_sec?: number }
   | {
       mode: "hmac_sha256";
@@ -43,7 +42,7 @@ export type WebhookAuth =
       encoding?: "hex" | "base64";
     };
 export interface WebhookConfig {
-  preset: "github" | "generic";
+  preset: "generic";
   auth: WebhookAuth;
   dedup?: { mode?: "header" | "body_hash" | "none"; window_sec?: number };
   format?: { title_field?: string; summary_fields?: string[] };

@@ -68,7 +68,6 @@
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
   const hook = $derived(row.source_kind === 'webhook' ? row.source_config : null)
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
-  const provider = $derived(hook?.preset === 'github' ? 'GitHub Webhook' : 'Webhook')
   const active = $derived(c ? selected(c) : [])
   const Icon = $derived(gh ? Github : hook ? Hook : active.length > 1 ? Gauge : icons[active[0]])
   const invalid = $derived(broken(row))
@@ -122,7 +121,7 @@
         ]
       : hook && row.webhook
         ? [
-            [$t('trigger.source'), provider],
+            [$t('trigger.source'), 'Webhook'],
             [$t('hook.auth'), authLabel(hook.auth.mode)],
             [$t('hook.secret'), hook.auth.secret_name],
             [$t('trigger.cooldown'), cooldown],
@@ -289,7 +288,7 @@
     </small>
   </span>
 {/snippet}
-{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}{provider} · {authLabel(hook.auth.mode)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
+{#snippet condition()}{#if gh}{$t('github.name')} · {githubSummary(gh)}{:else if hook}Webhook · {authLabel(hook.auth.mode)}{:else if c}{rule(c, $t)} · {sustain} · {$t('trigger.cooldown')} {cooldown}{/if}{/snippet}
 {#if !detail}
   <article
     class="relative flex flex-wrap items-center gap-3 border-b border-border/70 py-3 md:flex-nowrap md:px-2 md:hover:rounded-item md:hover:border-transparent md:hover:bg-muted/60"

@@ -107,9 +107,9 @@ enum WebhookCommand {
 
 #[derive(Debug, Args, Default, PartialEq)]
 struct WebhookFields {
-    #[arg(long, value_parser=["github","generic"])]
+    #[arg(long, value_parser=["generic"])]
     preset: Option<String>,
-    #[arg(long, value_parser=["github-hmac-sha256","hmac-sha256","standard-webhooks"])]
+    #[arg(long, value_parser=["hmac-sha256","standard-webhooks"])]
     auth_mode: Option<String>,
     /// Name of an existing trigger secret
     #[arg(long, conflicts_with = "generate_secret")]
@@ -122,12 +122,7 @@ struct WebhookFields {
 impl WebhookFields {
     fn config(&self) -> Result<Value, String> {
         let preset = self.preset.as_deref().unwrap_or("generic");
-        let github = preset == "github";
-        let mode = self.auth_mode.as_deref().unwrap_or(if github {
-            "github-hmac-sha256"
-        } else {
-            "hmac-sha256"
-        });
+        let mode = self.auth_mode.as_deref().unwrap_or("hmac-sha256");
         let name = self
             .secret
             .as_ref()
@@ -417,9 +412,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 }
                 let mut sample = json!({});
                 if let Some(event) = event {
-                    let header = if row["source_kind"] == "github"
-                        || row["source_config"]["preset"] == "github"
-                    {
+                    let header = if row["source_kind"] == "github" {
                         "x-github-event"
                     } else {
                         "x-webhook-event"

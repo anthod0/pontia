@@ -191,6 +191,11 @@ impl TunnelConnection {
         if route != TunnelRoute::E2e {
             parts.headers =
                 protocol::tunnel_headers(&parts.headers, route, HeaderDirection::Request);
+            if matches!(route, TunnelRoute::Webhook { .. })
+                && !protocol::webhook_headers_fit(&parts.headers)
+            {
+                return Err(TunnelError::InvalidRequest);
+            }
         }
         let body_is_empty = body.is_end_stream();
         let invalid_body = Arc::new(AtomicBool::new(false));
@@ -508,6 +513,11 @@ async fn handle_device_request(
         .expect("validated tunnel URI is valid origin-form");
     parts.uri = origin;
     parts.headers = protocol::tunnel_headers(&parts.headers, route, HeaderDirection::Request);
+    if matches!(route, TunnelRoute::Webhook { .. })
+        && !protocol::webhook_headers_fit(&parts.headers)
+    {
+        return invalid_response();
+    }
     let response = handler
         .handle(Request::from_parts(
             parts,

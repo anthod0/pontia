@@ -150,7 +150,6 @@ export function capacity(used: number, total: number) {
 export function authLabel(mode: WebhookConfig["auth"]["mode"]) {
   return {
     standard_webhooks: "Standard Webhooks",
-    github_hmac_sha256: "GitHub HMAC-SHA256",
     hmac_sha256: "HMAC-SHA256",
   }[mode];
 }

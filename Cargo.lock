@@ -3215,6 +3215,7 @@ dependencies = [
  "pontia-agent-control",
  "pontia-core",
  "pontia-storage-sqlite",
+ "pontia-tunnel",
  "pontia-version",
  "reqwest",
  "rsa",

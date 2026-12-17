@@ -33,7 +33,6 @@
   let error = $state('')
   const modes: WebhookAuth['mode'][] = [
     'hmac_sha256',
-    'github_hmac_sha256',
     'standard_webhooks',
   ]
   const secret = $derived(config.auth.secret_name)

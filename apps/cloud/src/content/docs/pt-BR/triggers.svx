@@ -38,7 +38,7 @@ Para pull requests, `--branch` corresponde à branch de destino. Combine `--even
 
 ## Receber webhooks
 
-Selecione **Webhook** e crie ou escolha um segredo. A configuração genérica usa HMAC-SHA256 por padrão. Para um webhook configurado diretamente no GitHub, use `--preset github` para verificar a assinatura do GitHub.
+Selecione **Webhook** e crie ou escolha um segredo. Use HMAC-SHA256 (padrão) ou Standard Webhooks. Para personalizar o cabeçalho de assinatura HMAC, defina `source_config.auth.header` na API de gatilhos.
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \

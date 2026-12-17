@@ -5,8 +5,9 @@ mod routes;
 mod secrets;
 mod worker;
 
+use super::verification::header;
 use super::*;
-pub(crate) use auth::Auth;
+use auth::Auth;
 use axum::http::HeaderMap;
 pub use routes::WebhookRoute;
 pub use secrets::FileSecrets;
@@ -16,7 +17,8 @@ use sha2::{Digest, Sha256};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
-    preset: Preset,
+    #[serde(rename = "preset")]
+    _preset: Preset,
     auth: Auth,
     #[serde(default)]
     dedup: Dedup,
@@ -27,7 +29,6 @@ struct Config {
 #[serde(rename_all = "snake_case")]
 enum Preset {
     Generic,
-    Github,
 }
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -44,37 +45,40 @@ enum DedupMode {
     None,
 }
 
-pub(crate) fn header<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    h.get(name)?.to_str().ok().filter(|v| !v.is_empty())
+struct Metadata<'a> {
+    event: &'a str,
+    delivery: Option<(&'static str, &'a str)>,
+    content_type: Option<&'a str>,
 }
 impl Config {
-    fn github(&self) -> bool {
-        matches!(self.preset, Preset::Github)
-    }
-    fn event<'a>(&self, h: &'a HeaderMap) -> &'a str {
-        if self.github() {
-            header(h, "x-github-event")
+    fn metadata<'a>(&self, h: &'a HeaderMap) -> verification::Verified<Metadata<'a>> {
+        let event = match header(h, "x-webhook-event")? {
+            Some(event) => event,
+            None => header(h, "x-gitlab-event")?.unwrap_or(""),
+        };
+        let delivery = if matches!(self.auth, Auth::StandardWebhooks { .. }) {
+            header(h, "webhook-id")?.map(|id| ("sw", id))
         } else {
-            header(h, "x-webhook-event").or_else(|| header(h, "x-gitlab-event"))
-        }
-        .unwrap_or("")
+            let mut delivery = None;
+            for name in ["x-webhook-delivery", "webhook-id", "x-gitlab-event-uuid"] {
+                if let Some(id) = header(h, name)? {
+                    delivery = Some(("hdr", id));
+                    break;
+                }
+            }
+            delivery
+        };
+        Ok(Metadata {
+            event,
+            delivery,
+            content_type: verification::single_value(h, "content-type")?,
+        })
     }
-    fn delivery<'a>(&self, h: &'a HeaderMap) -> Option<(&'static str, &'a str)> {
-        if matches!(self.auth, Auth::StandardWebhooks { .. }) {
-            return Some(("sw", header(h, "webhook-id")?));
-        }
-        if self.github() {
-            return Some(("gh", header(h, "x-github-delivery")?));
-        }
-        ["x-webhook-delivery", "webhook-id", "x-gitlab-event-uuid"]
-            .iter()
-            .find_map(|name| Some(("hdr", header(h, name)?)))
-    }
-    fn key(&self, h: &HeaderMap, body: &[u8], now: i64) -> Option<String> {
+    fn key(&self, metadata: &Metadata, body: &[u8], now: i64) -> Option<String> {
         match self.dedup.mode {
             DedupMode::None => return None,
             DedupMode::Header => {
-                if let Some((prefix, id)) = self.delivery(h) {
+                if let Some((prefix, id)) = metadata.delivery {
                     return Some(format!("wh:{prefix}:{id}"));
                 }
             }
@@ -87,11 +91,9 @@ impl Config {
         ))
     }
     fn preview(&self, sample: Option<Value>) -> Result<DryRunResult> {
-        let sample=sample.unwrap_or_else(||if self.github(){
-            json!({"headers":{"x-github-event":"issues"},"body":{"action":"opened","issue":{"title":"Example issue"}}})
-        }else{
-            json!({"headers":{"x-webhook-event":"deploy.failed"},"body":{"env":"production"}})
-        });
+        let sample = sample.unwrap_or_else(
+            || json!({"headers":{"x-webhook-event":"deploy.failed"},"body":{"env":"production"}}),
+        );
         let mut h = HeaderMap::new();
         if let Some(headers) = sample["headers"].as_object() {
             for (name, value) in headers {
@@ -107,8 +109,8 @@ impl Config {
             }
         }
         let body = &sample["body"];
-        let event = self.event(&h);
-        let (metadata_len, raw_body) = self.render(&h, &[], body, event);
+        let metadata = self.metadata(&h).map_err(|e| Error::Domain(e.into()))?;
+        let (metadata_len, raw_body) = self.render(&metadata, &[], body);
         Ok(DryRunResult {
             evaluation: json!({"metadata_len":metadata_len,"text":raw_body}),
             raw_body,
@@ -178,12 +180,18 @@ mod tests {
             json!({"preset":"generic","auth":{"mode":"hmac_sha256","secret_name":"key"}}),
         )
         .unwrap();
-        assert_eq!(cfg.key(&headers, b"{}", 60), cfg.key(&headers, b"{}", 119));
-        assert_ne!(cfg.key(&headers, b"{}", 119), cfg.key(&headers, b"{}", 120));
+        assert_eq!(
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"{}", 60),
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"{}", 119)
+        );
+        assert_ne!(
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"{}", 119),
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"{}", 120)
+        );
         headers.insert("webhook-id", "stable".parse().unwrap());
         assert_eq!(
-            cfg.key(&headers, b"{}", 119),
-            cfg.key(&headers, b"other", 120)
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"{}", 119),
+            cfg.key(&cfg.metadata(&headers).unwrap(), b"other", 120)
         );
     }
 }

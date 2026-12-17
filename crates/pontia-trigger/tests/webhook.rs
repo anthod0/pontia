@@ -258,27 +258,30 @@ async fn lifecycle_and_shared_secret() {
 }
 
 #[tokio::test]
-async fn github_verifies_before_ping_and_aggregates_cooldown() {
+async fn custom_hmac_verifies_and_aggregates_cooldown() {
     let f = Setup::new().await;
     let (id, hook) = f
         .create(
             json!({
-                "preset": "github",
-                "auth": {"mode": "github_hmac_sha256", "secret_name": "key"}
+                "preset": "generic",
+                "auth": {"mode": "hmac_sha256","header":"Custom-Signature", "secret_name": "key"}
             }),
             Some(60),
         )
         .await;
-    let sig = (
-        "x-hub-signature-256",
-        "sha256=77325902caca812dc259733aacd046b73817372c777b8d95b402647474516e13",
+    let signature = signature(b"{}");
+    let sig = ("custom-signature", signature.as_str());
+    assert_eq!(f.post(hook, &[sig], "{} ").await.0, 401);
+    assert_eq!(f.post(hook, &[sig, sig], "{}").await.0, 401);
+    let event = ("x-webhook-event", "push");
+    assert_eq!(f.post(hook, &[sig, event, event], "{}").await.0, 400);
+    assert_eq!(
+        f.post(hook, &[sig, ("x-webhook-delivery", "a, b")], "{}")
+            .await
+            .0,
+        400
     );
-    let ping = ("x-github-event", "ping");
-    assert_eq!(f.post(hook, &[sig, ping], "{} ").await.0, 401);
-    assert_eq!(f.post(hook, &[sig, ping, sig], "{}").await.0, 401);
-    assert_eq!(f.post(hook, &[sig, ping], "{}").await, (200, "pong".into()));
     let route = f.service.webhook_route(&id).await.unwrap();
-    assert!(route.last_ping_at.is_some());
     assert_eq!(route.auth_failure_count, 2);
     assert!(f.service.events(&id, 10, None).await.unwrap().is_empty());
     for (delivery, status) in [
@@ -293,8 +296,10 @@ async fn github_verifies_before_ping_and_aggregates_cooldown() {
                 hook,
                 &[
                     sig,
-                    ("x-github-event", "Push"),
-                    ("x-github-delivery", delivery)
+                    event,
+                    ("unused", "1"),
+                    ("unused", "2"),
+                    ("x-webhook-delivery", delivery)
                 ],
                 "{}"
             )
@@ -464,6 +469,8 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         )
         .await;
     for bad in [
+        json!({"auth":{"mode":"hmac_sha256","secret_name":"key","header":"bad name"}}),
+        json!({"auth":{"mode":"hmac_sha256","secret_name":"key","header":"X-Pontia-Internal"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"key","secret":"inline"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"key","header":"authorization"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"missing"}}),
@@ -489,10 +496,7 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
                 .is_err()
         );
     }
-    let config = json!({
-        "preset": "github",
-        "auth": {"mode": "hmac_sha256", "secret_name": "key"}
-    });
+    let config = json!({"preset":"generic","auth":{"mode":"hmac_sha256","secret_name":"key","header":"custom-signature","prefix":"v1,"}});
     f.service
         .update(
             &id,
@@ -503,29 +507,14 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         )
         .await
         .unwrap();
-    let mut sample = json!({
-        "headers": {"x-github-event": "pull_request"},
-        "body": {"repository": {"full_name": "a/b"}, "action": "opened", "pull_request": {"base": {"ref": "refs/heads/main"}, "labels": [{"name": "ci"}], "html_url": "https://outside.example"}}
-    });
-    let preview = f
-        .service
-        .dry_run_sample(&id, Some(sample.clone()))
-        .await
-        .unwrap();
-    assert!(preview.message.contains(
-        "\n\nEvent: pull_request\nRule note: Summarize\n-----BEGIN UNTRUSTED MESSAGE-----\nrepository.full_name: a/b"
-    ));
-    assert!(!preview.message.contains("outside.example"));
-    sample["body"]["sender"] = json!({"type":"Bot"});
+    let signed = signature(b"{}").replace("sha256=", "v1,");
     assert_eq!(
-        f.signed_post(
-            hook,
-            &[("x-github-event", "pull_request")],
-            &sample["body"].to_string()
-        )
-        .await
-        .1,
-        "accepted"
+        f.post(hook, &[("custom-signature", &signed)], "{}").await.0,
+        202
+    );
+    assert_eq!(
+        f.service.webhook_route(&id).await.unwrap().hook_id,
+        hook.to_string()
     );
 }
 

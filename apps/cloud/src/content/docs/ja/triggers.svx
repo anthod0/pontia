@@ -38,7 +38,7 @@ pontia trigger create --name "CI" --source github --app-id APP_ID \
 
 ## Webhook を受け取る
 
-**Webhook** を選び、シークレットを作成するか既存のものを選びます。汎用プリセットでは既定で HMAC-SHA256 を使います。GitHub で直接 Webhook を設定する場合は、`--preset github` で GitHub の署名を検証できます。
+**Webhook** を選び、シークレットを作成するか既存のものを選びます。署名の検証には HMAC-SHA256（既定）または Standard Webhooks を使います。HMAC の署名ヘッダーを変更するには、トリガー API で `source_config.auth.header` を指定します。
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \

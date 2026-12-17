@@ -38,7 +38,7 @@ pontia trigger create --name "CI" --source github --app-id APP_ID \
 
 ## 接收 Webhook
 
-选择 **Webhook**，新建或选用已有的密钥。通用预设默认使用 HMAC-SHA256 验签。如果直接在 GitHub 中配置 Webhook，可用 `--preset github` 按 GitHub 的签名规则验签。
+选择 **Webhook**，新建或选用已有的密钥。验签方式可选 HMAC-SHA256（默认）或 Standard Webhooks。如需自定义 HMAC 签名头，请通过触发器 API 设置 `source_config.auth.header`。
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \

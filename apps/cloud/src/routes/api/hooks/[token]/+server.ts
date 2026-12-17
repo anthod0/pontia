@@ -7,25 +7,68 @@ import { edgeApiOrigin } from "$lib/server/edge-network";
 import { remoteDatabase } from "$lib/server/remote-access/http";
 import type { RequestHandler } from "./$types";
 
-// Match the tunnel's webhook allowlist. Never forward browser credentials.
-const webhookHeaders = [
-  "content-type",
-  "content-encoding",
-  "x-hub-signature-256",
-  "x-github-event",
-  "x-github-delivery",
-  "x-gitlab-event",
-  "x-gitlab-event-uuid",
-  "x-webhook-signature-256",
-  "x-webhook-event",
-  "x-webhook-delivery",
-  "stripe-signature",
-  "x-slack-signature",
-  "x-slack-request-timestamp",
-  "webhook-id",
-  "webhook-signature",
-  "webhook-timestamp",
-];
+// Keep the forwarding policy in sync with pontia-tunnel.
+const blocked = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "trailers",
+  "transfer-encoding",
+  "upgrade",
+  "http2-settings",
+  "content-length",
+  "expect",
+  "authorization",
+  "cookie",
+  "cookie2",
+  "set-cookie",
+  "host",
+  "forwarded",
+  "x-real-ip",
+  "true-client-ip",
+  "via",
+  "origin",
+  "referer",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+  "x-webhook-secret",
+  "x-gitlab-token",
+  "x-original-url",
+  "x-rewrite-url",
+]);
+const blockedPrefixes = ["x-forwarded-", "cf-", "x-pontia-", "sec-", "x-auth-request-"];
+
+function webhookHeaders(input: Headers) {
+  const connection = new Set(
+    input
+      .get("connection")
+      ?.toLowerCase()
+      .split(",")
+      .map((name) => name.trim()),
+  );
+  const headers = new Headers();
+  let count = 0;
+  let bytes = 0;
+  for (const [name, value] of input) {
+    if (
+      blocked.has(name) ||
+      connection.has(name) ||
+      blockedPrefixes.some((prefix) => name.startsWith(prefix))
+    )
+      continue;
+    // Fetch header names and values are byte strings.
+    bytes += name.length + value.length + 32;
+    if (++count > 64 || value.length > 8192 || bytes > 32 * 1024) return null;
+    headers.set(name, value);
+  }
+  return headers;
+}
 
 export const POST: RequestHandler = async (event) => {
   try {
@@ -53,11 +96,9 @@ export const POST: RequestHandler = async (event) => {
 
     const key = await capabilitySigningKey(environment(event).E2E_CAPABILITY_SIGNING_KEY);
     const token = await signWebhookToken(key, route);
-    const headers = new Headers({ authorization: "Bearer " + token });
-    for (const name of webhookHeaders) {
-      const value = event.request.headers.get(name);
-      if (value !== null) headers.set(name, value);
-    }
+    const headers = webhookHeaders(event.request.headers);
+    if (!headers) return new Response(null, { status: 431 });
+    headers.set("authorization", "Bearer " + token);
     const response = await event.fetch(origin + "/hooks", {
       method: "POST",
       headers,

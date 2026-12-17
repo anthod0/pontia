@@ -107,36 +107,18 @@ impl TriggerService {
             )
                 .into_response());
         }
-        if [
-            "x-github-delivery",
-            "webhook-id",
-            "x-gitlab-event-uuid",
-            "x-webhook-delivery",
-            "x-github-event",
-            "x-webhook-event",
-            "x-gitlab-event",
-        ]
-        .iter()
-        .any(|k| h.get_all(*k).iter().count() > 1)
-        {
+        let Ok(metadata) = cfg.metadata(h) else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
-        }
-        let event = cfg.event(h);
-        let ping = cfg.github() && event == "ping";
-        let json = if ping {
-            Value::Null
-        } else {
-            serde_json::from_slice(&body).unwrap_or(Value::Null)
         };
-        let key = cfg.key(h, &body, now.as_second());
+        let event = metadata.event;
+        let json = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        let key = cfg.key(&metadata, &body, now.as_second());
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if sqlx::query(
-            "UPDATE webhook_hooks SET last_received_at=?1,
-             last_ping_at=CASE WHEN ?2 THEN ?1 ELSE last_ping_at END WHERE hook_id=?3 AND EXISTS(
-             SELECT 1 FROM triggers WHERE trigger_id=?4 AND enabled AND target_version=?5)",
+            "UPDATE webhook_hooks SET last_received_at=? WHERE hook_id=? AND EXISTS(
+             SELECT 1 FROM triggers WHERE trigger_id=? AND enabled AND target_version=?)",
         )
         .bind(&at)
-        .bind(ping)
         .bind(hook)
         .bind(&id)
         .bind(row.target_version)
@@ -147,17 +129,13 @@ impl TriggerService {
         {
             return Ok(StatusCode::NOT_FOUND.into_response());
         }
-        if ping {
-            tx.commit().await?;
-            return Ok(ack(PushStatus::Pong));
-        }
         let status = record_push(
             &mut tx,
             &row,
             now,
             key,
             format!("Webhook {}", event.chars().take(120).collect::<String>()),
-            || cfg.render(h, &body, &json, event),
+            || cfg.render(&metadata, &body, &json),
         )
         .await?;
         tx.commit().await?;

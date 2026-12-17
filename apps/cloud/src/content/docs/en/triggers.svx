@@ -38,7 +38,7 @@ For pull requests, `--branch` matches the base branch. Combine `--event pull_req
 
 ## Receive webhooks
 
-Choose **Webhook** and create or select a secret. The generic preset uses HMAC-SHA256 by default. For a webhook configured directly in GitHub, use `--preset github` for GitHub signature verification.
+Choose **Webhook** and create or select a secret. Use HMAC-SHA256 (default) or Standard Webhooks. For a custom HMAC signature header, set `source_config.auth.header` in the trigger API.
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \

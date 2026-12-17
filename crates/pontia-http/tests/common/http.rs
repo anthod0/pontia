@@ -39,7 +39,9 @@ impl pontia_core::delivery::TargetDispatcher for TestDispatcher {
             assert!(input.contains("\n\n[TEST FIRE"));
             assert!(!input.contains("UNTRUSTED MESSAGE"));
         } else {
-            assert!(input.contains("\n\nEvent: issues\n-----BEGIN UNTRUSTED MESSAGE-----\n"));
+            assert!(
+                input.contains("\n\nEvent: deploy.failed\n-----BEGIN UNTRUSTED MESSAGE-----\n")
+            );
             assert!(input.ends_with("\n-----END UNTRUSTED MESSAGE-----"));
         }
         pontia_core::delivery::DeliveryOutcome::Delivered

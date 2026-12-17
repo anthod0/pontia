@@ -1,6 +1,6 @@
 use super::*;
 pub(super) fn render(event: &str, j: &Value) -> (usize, String) {
-    let text = |p: &str| match filters::field(j, p) {
+    let text = |p: &str| match crate::source::rules::field(j, p) {
         Some(Value::String(s)) => s.chars().take(256).collect::<String>(),
         Some(Value::Number(n)) => n.to_string(),
         _ => String::new(),
@@ -111,14 +111,14 @@ pub(super) fn render(event: &str, j: &Value) -> (usize, String) {
         _ => ("", ""),
     };
     add("Actor", text("sender.login"));
-    if let Some(link) = filters::field(j, url)
+    if let Some(link) = crate::source::rules::field(j, url)
         .and_then(Value::as_str)
         .filter(|u| u.starts_with("https://github.com/") && !u.contains(char::is_whitespace))
     {
         add("URL", link.chars().take(1024).collect())
     }
     if !body.is_empty()
-        && let Some(s) = filters::field(j, body).and_then(Value::as_str)
+        && let Some(s) = crate::source::rules::field(j, body).and_then(Value::as_str)
     {
         external("Body", s.chars().take(2000).collect())
     }

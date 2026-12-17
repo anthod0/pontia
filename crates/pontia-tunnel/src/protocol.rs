@@ -12,24 +12,70 @@ pub const MAX_FRAME_BYTES: u32 = 16 * 1024;
 pub const MAX_HEADER_LIST_BYTES: u32 = 32 * 1024;
 
 pub const MAX_WEBHOOK_BYTES: usize = 2 * 1024 * 1024;
-const WEBHOOK_HEADERS: &[&str] = &[
-    "content-type",
-    "content-encoding",
-    "x-hub-signature-256",
-    "x-github-event",
-    "x-github-delivery",
-    "x-gitlab-event",
-    "x-gitlab-event-uuid",
-    "x-webhook-signature-256",
-    "x-webhook-event",
-    "x-webhook-delivery",
-    "stripe-signature",
-    "x-slack-signature",
-    "x-slack-request-timestamp",
-    "webhook-id",
-    "webhook-signature",
-    "webhook-timestamp",
-];
+fn hop_by_hop(key: &str) -> bool {
+    matches!(
+        key,
+        "connection"
+            | "keep-alive"
+            | "proxy-connection"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "trailers"
+            | "transfer-encoding"
+            | "upgrade"
+    )
+}
+
+pub fn webhook_header_allowed(name: &HeaderName) -> bool {
+    let key = name.as_str();
+    !hop_by_hop(key)
+        && !matches!(
+            key,
+            "http2-settings"
+                | "content-length"
+                | "expect"
+                | "authorization"
+                | "cookie"
+                | "cookie2"
+                | "set-cookie"
+                | "host"
+                | "forwarded"
+                | "x-real-ip"
+                | "true-client-ip"
+                | "via"
+                | "origin"
+                | "referer"
+                | "x-api-key"
+                | "api-key"
+                | "x-auth-token"
+                | "x-access-token"
+                | "x-webhook-secret"
+                | "x-gitlab-token"
+                | "x-original-url"
+                | "x-rewrite-url"
+        )
+        && ![
+            "x-forwarded-",
+            "cf-",
+            "x-pontia-",
+            "sec-",
+            "x-auth-request-",
+        ]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
+pub(crate) fn webhook_headers_fit(headers: &HeaderMap) -> bool {
+    let mut bytes = 0;
+    headers.len() <= 64
+        && headers.iter().all(|(name, value)| {
+            // HTTP/2 charges 32 bytes per field in addition to the name and value.
+            bytes += name.as_str().len() + value.len() + 32;
+            value.len() <= 8192 && bytes <= MAX_HEADER_LIST_BYTES as usize
+        })
+}
 
 const REQUEST_HEADERS: &[&str] = &["accept", "content-type", "idempotency-key", "last-event-id"];
 pub const CORS_REQUEST_HEADERS: &str = "Accept, Content-Type, Idempotency-Key, Last-Event-ID";
@@ -143,11 +189,9 @@ fn filter_headers(
     direction: HeaderDirection,
     trusted: bool,
 ) -> HeaderMap {
-    if matches!(route, TunnelRoute::Webhook { .. }) {
-        return match direction {
-            HeaderDirection::Request => allowlisted_headers(headers, WEBHOOK_HEADERS),
-            HeaderDirection::Response => response_headers(headers),
-        };
+    let webhook = matches!(route, TunnelRoute::Webhook { .. });
+    if webhook && direction == HeaderDirection::Response {
+        return response_headers(headers);
     }
     if route == TunnelRoute::E2e {
         return match direction {
@@ -164,24 +208,12 @@ fn filter_headers(
     let mut filtered = HeaderMap::new();
     for (name, value) in headers {
         let key = name.as_str();
-        if connection_options.contains(name)
-            || matches!(
-                key,
-                "connection"
-                    | "keep-alive"
-                    | "proxy-connection"
-                    | "proxy-authenticate"
-                    | "proxy-authorization"
-                    | "te"
-                    | "trailer"
-                    | "trailers"
-                    | "transfer-encoding"
-                    | "upgrade"
-            )
-        {
+        if connection_options.contains(name) || (!webhook && hop_by_hop(key)) {
             continue;
         }
-        let allowed = if key.starts_with("x-pontia-") {
+        let allowed = if webhook {
+            webhook_header_allowed(name)
+        } else if key.starts_with("x-pontia-") {
             trusted
                 && matches!(
                     (direction, key),
@@ -237,6 +269,7 @@ mod tests {
         };
         let mut allowed = HeaderMap::new();
         for name in [
+            "custom-signature",
             "x-webhook-signature-256",
             "x-webhook-event",
             "x-webhook-delivery",
@@ -244,7 +277,15 @@ mod tests {
             allowed.insert(name, "value".parse().unwrap());
         }
         let mut incoming = allowed.clone();
+        incoming.insert("connection", "Foo, Bar".parse().unwrap());
         for name in [
+            "foo",
+            "bar",
+            "cf-ray",
+            "x-gitlab-token",
+            "x-webhook-secret",
+            "forwarded",
+            "x-real-ip",
             "authorization",
             "cookie",
             "host",
@@ -257,6 +298,24 @@ mod tests {
             preview_headers(&incoming, route, HeaderDirection::Request),
             allowed
         );
+    }
+
+    #[test]
+    fn webhook_limits_count_value_and_total_bytes() {
+        let mut headers = HeaderMap::new();
+        for _ in 0..64 {
+            headers.append("event", "a".parse().unwrap());
+        }
+        assert!(webhook_headers_fit(&headers));
+        headers.append("event", "a".parse().unwrap());
+        assert!(!webhook_headers_fit(&headers));
+        headers.insert("event", "a".repeat(8193).parse().unwrap());
+        assert!(!webhook_headers_fit(&headers));
+        headers.clear();
+        for _ in 0..4 {
+            headers.append("event", "a".repeat(8192).parse().unwrap());
+        }
+        assert!(!webhook_headers_fit(&headers));
     }
 
     #[test]

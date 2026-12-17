@@ -211,16 +211,6 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     );
     let rotated = cli(true, &["webhook", "rotate", id]).await;
     assert_ne!(rotated["webhook"]["hook_id"], row["webhook"]["hook_id"]);
-    let gh = cli(
-        true,
-        &[
-            "create", "--name", "CI", "--source", "webhook", "--preset", "github", "--secret",
-            "deploy",
-        ],
-    )
-    .await;
-    let gh = cli(true, &["show", gh.as_str().unwrap()]).await;
-    assert_eq!(gh["source_config"]["auth"]["mode"], "github_hmac_sha256");
     assert_eq!(cli(true, &["github", "apps"]).await, json!([]));
     sqlx::query("INSERT INTO github_apps(app_record_id,github_app_id,slug,name,owner_login,owner_type,html_url,secret_name,hook_id,hook_url)
         VALUES ('demo',1,'demo','Demo','org','Organization','https://github.com/apps/demo','demo',?,'https://cloud.test/api/hooks/route-secret')")

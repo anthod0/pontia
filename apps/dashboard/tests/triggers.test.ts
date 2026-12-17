@@ -260,8 +260,8 @@ const webhook: Trigger = {
   poll_interval_sec: null,
   cooldown_sec: 0,
   source_config: {
-    preset: "github",
-    auth: { mode: "github_hmac_sha256", secret_name: "gh" },
+    preset: "generic",
+    auth: { mode: "hmac_sha256", secret_name: "gh" },
   },
   webhook: {
     hook_url: "https://example.org/hooks/token",
@@ -407,7 +407,7 @@ test.each([
   expect(screen.getByLabelText("Trigger secret name")).toHaveValue("gh");
 });
 
-test("preserves the GitHub preset when changing the secret", async () => {
+test("preserves HMAC authentication when changing the secret", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
@@ -426,7 +426,7 @@ test("preserves the GitHub preset when changing the secret", async () => {
   expect(update).toHaveBeenCalledWith("hook", {
     source_config: {
       ...webhook.source_config,
-      auth: { mode: "github_hmac_sha256", secret_name: "rotated" },
+      auth: { mode: "hmac_sha256", secret_name: "rotated" },
     },
   });
   expect(snapshot).not.toHaveBeenCalled();

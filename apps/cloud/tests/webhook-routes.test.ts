@@ -96,19 +96,26 @@ test("a fixed URL follows the device and forwards signed bytes without browser c
     "x-github-event": "push",
     "x-github-delivery": "abc",
     "x-webhook-signature-256": "sha256=def",
+    "custom-signature": "abc",
     "webhook-signature": "v1,test",
   };
   let target = edgeId;
   let origin = "https://edge.example.com";
   const calls: Request[] = [];
   let redirect: RequestRedirect | undefined;
-  const send = () =>
+  const send = (extra: Record<string, string> = {}) =>
     forward({
       request: new Request(hook_url, {
         method: "POST",
         body,
         headers: {
           ...headers,
+          ...extra,
+          connection: "X-Remove",
+          "x-remove": "hop",
+          "cf-ray": "test",
+          "x-forwarded-host": "host",
+          "x-pontia-user": "test",
           "x-webhook-secret": "private",
           "x-gitlab-token": "private",
           authorization: "Bearer fake",
@@ -132,6 +139,8 @@ test("a fixed URL follows the device and forwards signed bytes without browser c
     for (const [key, value] of Object.entries(headers))
       expect(request.headers.get(key)).toBe(value);
     expect(request.headers.has("cookie")).toBe(false);
+    for (const name of ["connection", "x-remove", "cf-ray", "x-forwarded-host", "x-pontia-user"])
+      expect(request.headers.has(name)).toBe(false);
     const { payload } = await jwtVerify(
       request.headers.get("authorization")!.slice(7),
       pair.publicKey,
@@ -141,6 +150,17 @@ test("a fixed URL follows the device and forwards signed bytes without browser c
     expect(payload.device_id).toBe(deviceId);
     expect(payload.exp! - payload.iat!).toBe(60);
   }
+  for (const [count, size] of [
+    [65, 1],
+    [1, 8193],
+    [4, 8192],
+  ]) {
+    const extra = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => ["test-" + i, "a".repeat(size)]),
+    );
+    expect((await send(extra)).status).toBe(431);
+  }
+  expect(calls).toHaveLength(0);
   expect((await send()).status).toBe(503);
   await verify(calls[0]);
   target = v7();

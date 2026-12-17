@@ -1,12 +1,10 @@
 use super::*;
+use crate::source::verification::{self, Encoding, header};
 use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use webhook::{
-    Auth, header,
-    ingress::{PushStatus, ack, record_push},
-};
+use webhook::ingress::{PushStatus, ack, record_push};
 
 fn update_repos(event: &str, j: &Value, installations: &mut Installations) {
     let Some(id) = j["installation"]["id"].as_u64() else {
@@ -63,8 +61,24 @@ impl TriggerService {
             return Ok(StatusCode::NOT_FOUND.into_response());
         };
         let now = Timestamp::now();
-        let auth = Auth::GithubHmacSha256 { secret_name };
-        if let Err(reason) = auth.verify(Some(&self.github_store()?), h, body, now.as_second()) {
+        let verified =
+            verification::secret(&self.github_store()?, &secret_name).and_then(|mut key| {
+                while matches!(key.last(), Some(b'\r' | b'\n')) {
+                    key.pop();
+                }
+                if key.is_empty() {
+                    return Err("empty secret");
+                }
+                verification::hmac_sha256(
+                    &key,
+                    h,
+                    body,
+                    "x-hub-signature-256",
+                    "sha256=",
+                    &Encoding::Hex,
+                )
+            });
+        if let Err(reason) = verified {
             sqlx::query(
                 "UPDATE github_apps SET auth_failure_count=auth_failure_count+1, last_auth_error=?,
              last_auth_error_at=?
@@ -77,15 +91,12 @@ impl TriggerService {
             .await?;
             return Ok(StatusCode::UNAUTHORIZED.into_response());
         }
-        if ["x-github-event", "x-github-delivery"]
-            .iter()
-            .any(|k| h.get_all(*k).iter().count() > 1)
-        {
-            return Ok(StatusCode::BAD_REQUEST.into_response());
-        }
-        let Some(event) = header(h, "x-github-event").map(str::to_ascii_lowercase) else {
+        let (Ok(Some(event)), Ok(delivery)) =
+            (header(h, "x-github-event"), header(h, "x-github-delivery"))
+        else {
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
+        let event = event.to_ascii_lowercase();
         let ping = event == "ping";
         sqlx::query(
             "UPDATE github_apps SET last_received_at=?1, last_ping_at=CASE WHEN ?2 THEN ?1 ELSE
@@ -146,7 +157,7 @@ impl TriggerService {
             if !cfg.matches(&event, &j) {
                 continue;
             }
-            let Some(delivery) = header(h, "x-github-delivery") else {
+            let Some(delivery) = delivery else {
                 return Ok(StatusCode::BAD_REQUEST.into_response());
             };
             let result = record_push(
