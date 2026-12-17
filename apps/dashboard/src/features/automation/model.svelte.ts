@@ -17,12 +17,6 @@ export const titles = {
   workflows: "workflows.title",
 } as const;
 
-function scheduleRank(row: Schedule) {
-  if (row.topic_status === "archived") return 4;
-  if (row.last_run?.status === "running") return 0;
-  if (row.last_run?.status === "failed") return 1;
-  return row.enabled ? 2 : 3;
-}
 function split<T extends Schedule | Trigger>(
   rows: T[],
   botId: string,
@@ -56,11 +50,7 @@ export function automationLists(bot: () => string, topic: () => string | null) {
   });
   const tasks = $derived(
     split(
-      [...(schedules.data ?? [])].sort(
-        (a, b) =>
-          scheduleRank(a) - scheduleRank(b) ||
-          (a.next_run_at ?? "").localeCompare(b.next_run_at ?? ""),
-      ),
+      schedules.data ?? [],
       bot(),
       topic(),
       (r) => r.last_run?.status === "failed" || r.topic_status === "archived",

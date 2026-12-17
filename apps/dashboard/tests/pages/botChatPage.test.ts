@@ -1187,22 +1187,24 @@ test("a legacy workflow link is replaced and clears when the user returns to the
   expect(history.length).toBe(entries);
 });
 
+const dailySchedule = {
+  schedule_id: "daily",
+  kind: "session",
+  workflow: null,
+  prompt: "Report",
+  enabled: true,
+  delivery_target_kind: "bot",
+  delivery_target_id: "a",
+  delivery_topic_id: null,
+  cron_expr: "0 9 * * *",
+  device_timezone: "UTC",
+  next_run_at: null,
+} as Extract<import("../../src/api/types").Schedule, { kind: "session" }>;
+
 test("automation scopes schedules, keeps filters text-only, and rolls back a failed toggle", async () => {
   attachments(["notes.md"]);
   history.replaceState({}, "", "/bots/a?panel=automation");
-  const task = {
-    schedule_id: "daily",
-    kind: "session",
-    workflow: null,
-    prompt: "Report",
-    enabled: true,
-    delivery_target_kind: "bot",
-    delivery_target_id: "a",
-    delivery_topic_id: null,
-    cron_expr: "0 9 * * *",
-    device_timezone: "UTC",
-    next_run_at: null,
-  } as Extract<import("../../src/api/types").Schedule, { kind: "session" }>;
+  const task = dailySchedule;
   vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([
     task,
     { ...task, schedule_id: "hidden", delivery_target_id: "b", prompt: "Wrong bot" },
@@ -1241,6 +1243,24 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
   expect(screen.queryByText("Report")).toBeNull();
   await fireEvent.click(filters.getByRole("tab", { name: "Schedules" }));
   await waitFor(() => expect(location.search).toBe("?panel=automation&focus=schedules"));
+});
+
+test("disabling a schedule keeps its position in the automation panel", async () => {
+  attachments();
+  history.replaceState({}, "", "/bots/a?panel=automation&focus=schedules");
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  const second = { ...dailySchedule, schedule_id: "weekly", prompt: "Summary" };
+  vi.spyOn(testDevice.api, "listSchedules")
+    .mockResolvedValueOnce([dailySchedule, second])
+    .mockResolvedValue([{ ...dailySchedule, enabled: false }, second]);
+  vi.spyOn(testDevice.api, "setScheduleEnabled").mockResolvedValue("daily");
+  render(BotChatPage, { botId: bot.bot_id });
+  const control = await screen.findByRole("switch", { name: "Disable Report" });
+  expect(screen.getAllByRole("switch")[0]).toBe(control);
+  await fireEvent.click(control);
+  const updated = await screen.findByRole("switch", { name: "Enable Report" });
+  await waitFor(() => expect(updated).toBeEnabled());
+  expect(screen.getAllByRole("switch")[0]).toBe(updated);
 });
 
 test("disabling a trigger keeps its position in the automation panel", async () => {
