@@ -686,3 +686,64 @@ async fn stripe_authenticates_raw_bytes_and_deduplicates_by_event_id() {
         );
     }
 }
+
+#[tokio::test]
+async fn linear_verifies_raw_bytes_and_accepts_all_resources_once() {
+    let f = Setup::new().await;
+    let (id, hook) = f
+        .create_hook("linear", json!({"secret_name":"key"}), None)
+        .await;
+    let sign = |body: &str| signature(body.as_bytes())[7..].to_owned();
+    let body = r#"{ "type":"Project","action":"update","data":{"name":"Launch"} }"#;
+    let sig = sign(body);
+    let headers = [
+        ("Linear-Signature", sig.as_str()),
+        ("Linear-Delivery", "first"),
+    ];
+    assert_eq!(f.post(hook, &[], body).await.0, 401);
+    assert_eq!(f.post(hook, &headers, &format!("{body} ")).await.0, 401);
+    assert_eq!(f.post(hook, &headers, body).await.1, "accepted");
+    let now = jiff::Timestamp::now().as_millisecond();
+    let fresh =
+        json!({"type":"FutureResource","action":"create","webhookTimestamp":now}).to_string();
+    let sig = sign(&fresh);
+    assert_eq!(
+        f.post(
+            hook,
+            &[("linear-signature", &sig), ("linear-delivery", "first")],
+            &fresh
+        )
+        .await
+        .1,
+        "duplicate"
+    );
+    for expected in ["accepted", "duplicate"] {
+        assert_eq!(
+            f.post(hook, &[("linear-signature", &sig)], &fresh).await.1,
+            expected
+        );
+    }
+    for stamp in [
+        json!(now - 61_000),
+        json!(now + 120_000),
+        json!("invalid"),
+        Value::Null,
+    ] {
+        let body = json!({"type":"Comment","action":"remove","webhookTimestamp":stamp}).to_string();
+        assert_eq!(
+            f.post(hook, &[("linear-signature", &sign(&body))], &body)
+                .await
+                .0,
+            401
+        );
+    }
+    for body in ["{", "[]", "{}", r#"{"type":"Issue","action":false}"#] {
+        assert_eq!(
+            f.post(hook, &[("linear-signature", &sign(body))], body)
+                .await
+                .0,
+            400
+        );
+    }
+    assert_eq!(f.service.events(&id, 10, None).await.unwrap().len(), 2);
+}

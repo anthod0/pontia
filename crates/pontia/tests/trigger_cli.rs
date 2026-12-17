@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:stripe available\ntrigger:x_stream available\ntrigger:load available\n");
+    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:x_stream available\ntrigger:load available\n");
     let cli = async |topic: bool, args: &[&str]| -> Value {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -193,6 +193,45 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     .await;
     let id = created.as_str().unwrap();
     let secret = std::fs::read_to_string(root.path().join("trigger-secrets/deploy")).unwrap();
+    pontia_trigger::FileSecrets::new(root.path())
+        .generate("linear-key")
+        .unwrap();
+    let linear = cli(
+        false,
+        &[
+            "create", "--name", "Issues", "--source", "linear", "--secret", "deploy", "--bot-id",
+            "b",
+        ],
+    )
+    .await;
+    let linear_id = linear.as_str().unwrap();
+    assert_eq!(
+        cli(false, &["list", "--source", "linear"]).await[0]["trigger_id"],
+        linear_id
+    );
+    cli(
+        false,
+        &[
+            "update",
+            linear_id,
+            "--secret",
+            "linear-key",
+            "--name",
+            "Linear",
+        ],
+    )
+    .await;
+    let shown = cli(false, &["show", linear_id]).await;
+    assert_eq!(shown["name"], "Linear");
+    assert_eq!(shown["source_config"], json!({"secret_name":"linear-key"}));
+    assert!(shown["webhook"]["hook_url"].is_string());
+    assert!(
+        cli(false, &["test", linear_id]).await["preview"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ENG-42")
+    );
+    cli(false, &["delete", linear_id]).await;
     let plain = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
         .args(["trigger", "show", id])
         .env("PONTIA_HOME", root.path())

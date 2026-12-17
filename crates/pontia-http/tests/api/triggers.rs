@@ -101,6 +101,7 @@ async fn sessions_only_manage_owned_triggers() {
                 ["paddle", "available"],
                 ["github", "available"],
                 ["stripe", "available"],
+                ["linear", "available"],
                 ["x_stream", "available"],
                 ["load", format!("triggers={count}")]
             ])
@@ -464,6 +465,15 @@ async fn webhook_credentials_and_routes_are_scoped() {
     .await;
     assert_eq!(saved["data"]["enabled"], true);
     assert!(!saved.to_string().contains("private-value"));
+    let mut linear = rule("bot", "owner");
+    linear["source_kind"] = json!("linear");
+    linear["source_config"] = json!({"secret_name":"gh"});
+    let created = call(&app, "admin", "POST", DASH, linear.clone(), ok).await;
+    assert_eq!(created["data"]["source_config"], linear["source_config"]);
+    assert!(created["data"]["webhook"]["hook_url"].is_string());
+    assert!(!created.to_string().contains("private-value"));
+    linear["source_config"]["events"] = json!(["Issue"]);
+    call(&app, "admin", "POST", DASH, linear, StatusCode::BAD_REQUEST).await;
     let mut paddle = rule("bot", "owner");
     paddle["source_kind"] = json!("paddle");
     paddle["source_config"] = json!({"secret_name":"gh","events":["transaction.completed"]});

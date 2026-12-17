@@ -237,6 +237,7 @@ enum Source {
     Github,
     XStream,
     Webhook,
+    Linear,
     Paddle,
     Stripe,
 }
@@ -280,6 +281,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
                 Some(Source::XStream) => "x_stream",
                 Some(Source::Webhook) => "webhook",
                 Some(Source::Stripe) => "stripe",
+                Some(Source::Linear) => "linear",
                 Some(Source::Paddle) => "paddle",
                 Some(Source::SystemLoad) | None => "system_load",
             },
@@ -418,6 +420,7 @@ async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
         "paddle",
         "github",
         "stripe",
+        "linear",
         "x_stream",
         "system_load",
     ]
@@ -598,7 +601,10 @@ impl Api {
     async fn view(&self, view: TriggerView, summary: bool) -> Result<Value, ApiError> {
         let r = view.row;
         let (kind, id, topic) = destination(r.target_application_id.as_deref(), &r.target_id);
-        let webhook = if matches!(r.source_kind.as_str(), "webhook" | "paddle" | "stripe") {
+        let webhook = if matches!(
+            r.source_kind.as_str(),
+            "webhook" | "paddle" | "stripe" | "linear"
+        ) {
             let route = self.service.webhook_route(&r.trigger_id).await?;
             let mut info = json!({
                 "hook_id":route.hook_id,

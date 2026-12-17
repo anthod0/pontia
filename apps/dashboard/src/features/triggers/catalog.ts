@@ -43,6 +43,16 @@ const catalog = {
     hint: "stripe.hint",
     keywords: "payments invoices subscriptions checkout billing webhook 決済 支付 订阅",
   },
+  linear: {
+    name: "linear",
+    kind: "linear",
+    category: "codeGroup",
+    method: "trigger.linearMethod",
+    localKeywords: null,
+    title: "trigger.linearName",
+    hint: "trigger.linearHint",
+    keywords: "issue comment project webhook 任务 评论 项目",
+  },
   x_stream: {
     name: "x_stream",
     kind: "x_stream",

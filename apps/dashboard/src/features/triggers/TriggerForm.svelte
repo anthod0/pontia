@@ -3,6 +3,7 @@
   import PaddleForm from './PaddleForm.svelte'
   import LoadForm from './LoadForm.svelte'
   import WebhookForm from './WebhookForm.svelte'
+  import LinearForm from './LinearForm.svelte'
   import GithubForm from './GithubForm.svelte'
   import XStreamForm from './XStreamForm.svelte'
   import type { Trigger } from '../../api/triggers'
@@ -25,6 +26,7 @@
     paddle: PaddleForm,
     stripe: StripeForm,
     github: GithubForm,
+    linear: LinearForm,
     x_stream: XStreamForm,
   } satisfies Record<Kind, unknown>
   const Form = $derived(forms[row?.source_kind ?? kind!])

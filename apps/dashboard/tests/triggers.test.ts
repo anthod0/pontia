@@ -279,6 +279,7 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
     "Add Paddle",
     "Add GitHub",
     "Add Stripe",
+    "Add Linear",
     "Add X",
     "Add Device load",
   ]);
@@ -1034,4 +1035,28 @@ test("Stripe exposes the endpoint and requires importing a signing secret", asyn
     target: { value: "stripe" },
   });
   expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+});
+
+test("creates a Linear trigger with only a signing secret reference", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["linear-key"]);
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
+  render(TriggerForm, { props: { kind: "linear" } });
+  await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: "linear-key" }), {
+    pointerType: "mouse",
+  });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith({
+    name: "Linear",
+    source_kind: "linear",
+    source_config: { secret_name: "linear-key" },
+    cooldown_sec: 0,
+    action_config: { note: null },
+    delivery_target_kind: "bot",
+    delivery_target_id: "writer",
+    delivery_topic_id: null,
+  });
 });

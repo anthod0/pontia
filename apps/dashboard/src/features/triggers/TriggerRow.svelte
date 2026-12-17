@@ -72,6 +72,8 @@
       ? { name: 'Webhook', auth: authLabel(row.source_config.auth.mode), secret: row.source_config.auth.secret_name }
       : row.source_kind === 'stripe'
         ? { name: 'Stripe', auth: 'Stripe-Signature', secret: row.source_config.secret_name || '—' }
+      : row.source_kind === 'linear'
+        ? { name: 'Linear', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
       : row.source_kind === 'paddle'
         ? { name: 'Paddle', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
         : null,

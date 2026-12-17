@@ -17,6 +17,7 @@ pub(crate) fn ack(status: PushStatus) -> Response {
 
 enum HookConfig {
     Generic(Config),
+    Linear(linear::Config),
     Paddle(paddle::Config),
     Stripe(stripe::Config),
 }
@@ -82,6 +83,7 @@ impl TriggerService {
         };
         let config = match row.source_kind.as_str() {
             "webhook" => HookConfig::Generic(serde_json::from_value(row.source_config.0.clone())?),
+            "linear" => HookConfig::Linear(serde_json::from_value(row.source_config.0.clone())?),
             "paddle" => HookConfig::Paddle(serde_json::from_value(row.source_config.0.clone())?),
             "stripe" => HookConfig::Stripe(serde_json::from_value(row.source_config.0.clone())?),
             _ => return Ok(StatusCode::NOT_FOUND.into_response()),
@@ -91,27 +93,37 @@ impl TriggerService {
         let store = self.secrets.as_deref();
         let verified = match &config {
             HookConfig::Generic(cfg) => cfg.auth.verify(store, h, &body, now.as_second()),
+            HookConfig::Linear(cfg) => cfg.verify(store, h, &body),
             HookConfig::Paddle(cfg) => cfg.verify(store, h, &body, now.as_second()),
             HookConfig::Stripe(cfg) => cfg.verify(store, h, &body, now.as_second()),
         };
-        if let Err(reason) = verified {
-            sqlx::query(
-                "UPDATE webhook_hooks SET auth_failure_count=auth_failure_count+1,
+        let verified = verified.and_then(|()| {
+            let json = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            if matches!(config, HookConfig::Linear(_)) && !linear::fresh(&json, now) {
+                return Err("invalid Linear timestamp");
+            }
+            Ok(json)
+        });
+        let json = match verified {
+            Ok(json) => json,
+            Err(reason) => {
+                sqlx::query(
+                    "UPDATE webhook_hooks SET auth_failure_count=auth_failure_count+1,
                  last_auth_error=?,last_auth_error_at=? WHERE hook_id=?
                  AND trigger_id IN (SELECT trigger_id FROM triggers WHERE enabled)",
-            )
-            .bind(reason)
-            .bind(at)
-            .bind(hook)
-            .execute(&self.db)
-            .await?;
-            return Ok((
-                StatusCode::UNAUTHORIZED,
-                axum::Json(json!({"error":"unauthorized"})),
-            )
-                .into_response());
-        }
-        let json = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                )
+                .bind(reason)
+                .bind(at)
+                .bind(hook)
+                .execute(&self.db)
+                .await?;
+                return Ok((
+                    StatusCode::UNAUTHORIZED,
+                    axum::Json(json!({"error":"unauthorized"})),
+                )
+                    .into_response());
+            }
+        };
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if sqlx::query(
             "UPDATE webhook_hooks SET last_received_at=? WHERE hook_id=? AND EXISTS(
@@ -155,6 +167,16 @@ impl TriggerService {
                     event.summary(),
                     || event.render(),
                 )
+                .await?
+            }
+            HookConfig::Linear(_) => {
+                let (Some(event), Ok(key)) = (linear::Event::parse(&json), linear::key(h, &body))
+                else {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                };
+                record_push(&mut tx, &row, now, Some(key), event.summary(), || {
+                    event.render()
+                })
                 .await?
             }
             HookConfig::Paddle(_) => {

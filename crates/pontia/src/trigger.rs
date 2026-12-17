@@ -23,6 +23,7 @@ pub(crate) struct TriggerCommand {
 enum Source {
     SystemLoad,
     Webhook,
+    Linear,
     Paddle,
     Stripe,
     Github,
@@ -33,7 +34,7 @@ enum Source {
 enum Action {
     /// List built-in trigger apps and visible trigger counts
     Catalog,
-    /// Create a system load, GitHub, Paddle, Stripe, X or webhook trigger
+    /// Create a system load, GitHub, Linear, Paddle, Stripe, X or webhook trigger
     Create {
         #[arg(long)]
         name: String,
@@ -70,7 +71,7 @@ enum Action {
     },
     /// Edit a rule or transfer its notifications
     Update {
-        /// Name of an existing Paddle or Stripe signing secret or X bearer token
+        /// Name of an existing Linear, Paddle or Stripe signing secret or X bearer token
         #[arg(long)]
         secret: Option<String>,
         id: String,
@@ -285,11 +286,15 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             if secret.is_some()
                 && !matches!(
                     source,
-                    Source::Webhook | Source::Paddle | Source::Stripe | Source::XStream
+                    Source::Webhook
+                        | Source::Linear
+                        | Source::Paddle
+                        | Source::Stripe
+                        | Source::XStream
                 )
             {
                 return Err(
-                    "--secret requires --source webhook, paddle, stripe or x-stream".into(),
+                    "--secret requires --source webhook, linear, paddle, stripe or x-stream".into(),
                 );
             }
             match source {
@@ -318,11 +323,13 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     let rule = rule.ok_or("Specify --rule")?;
                     data["source_config"] = json!({"secret_name":secret,"rule":rule});
                 }
-                Source::Paddle => {
+                Source::Linear | Source::Paddle => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
                     if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
                     {
-                        return Err("Load options cannot be used with Paddle triggers".into());
+                        return Err(format!(
+                            "Load options cannot be used with {source:?} triggers"
+                        ));
                     }
                     data["source_config"] =
                         json!({"secret_name":secret.ok_or("Specify --secret")?});
@@ -458,9 +465,12 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let source: Source = serde_json::from_value(current["source_kind"].take())
                     .map_err(|e| e.to_string())?;
                 if secret.is_some()
-                    && !matches!(source, Source::Paddle | Source::Stripe | Source::XStream)
+                    && !matches!(
+                        source,
+                        Source::Linear | Source::Paddle | Source::Stripe | Source::XStream
+                    )
                 {
-                    return Err("--secret requires a Paddle, Stripe or X trigger".into());
+                    return Err("--secret requires a Linear, Paddle, Stripe or X trigger".into());
                 }
                 if rule.is_some() && source != Source::XStream {
                     return Err("--rule requires an X trigger".into());
@@ -479,7 +489,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let config = &mut current["source_config"];
                 match source {
                     Source::Github => github.apply(config, mode),
-                    Source::Paddle | Source::Stripe | Source::XStream => {
+                    Source::Linear | Source::Paddle | Source::Stripe | Source::XStream => {
                         if let Some(rule) = rule {
                             config["rule"] = json!(rule)
                         }
@@ -523,7 +533,11 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             let mut data = json!({"dry_run":!deliver});
             if event.is_some() || payload_file.is_some() {
                 let row = send(request(Method::GET, &[&id])).await?;
-                if row["source_kind"] == "paddle" {
+                if row["source_kind"] == "linear" {
+                    if event.is_some() {
+                        return Err("Provide type in the Linear payload file".into());
+                    }
+                } else if row["source_kind"] == "paddle" {
                     if event.is_some() {
                         return Err("Provide event_type in the Paddle payload file".into());
                     }
@@ -533,7 +547,8 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     }
                 } else if row["source_kind"] != "webhook" && row["source_kind"] != "github" {
                     return Err(
-                        "Samples require a webhook, Paddle, Stripe or GitHub trigger".into(),
+                        "Samples require a webhook, Linear, Paddle, Stripe or GitHub trigger"
+                            .into(),
                     );
                 }
                 let mut sample = json!({});

@@ -7,13 +7,14 @@
   import type { Kind } from './catalog'
   let { kind }: { kind: Kind } = $props()
   const icons = { webhook: Hook, paddle: Card, system_load: Gauge, x_stream: XLogo } satisfies Record<
-    Exclude<Kind, 'github' | 'stripe'>,
+    Exclude<Kind, 'github' | 'stripe' | 'linear'>,
     typeof Hook
   >
 </script>
 
 {#if kind === 'github'}<CatalogIcon name="github" icon="mono" />
 {:else if kind === 'stripe'}<CatalogIcon name="stripe" icon="color" />
+{:else if kind === 'linear'}<CatalogIcon name="linear" icon="color" />
 {:else}
   {@const Icon = icons[kind]}
   {#if kind === 'x_stream'}<Icon size={32} />{:else}
