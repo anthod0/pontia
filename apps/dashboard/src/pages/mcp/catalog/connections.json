@@ -163,10 +163,6 @@
     "url": "https://mcp.icons8.com/mcp/",
     "auth": "oauth"
   },
-  "buffer": {
-    "url": "https://mcp.buffer.com/mcp",
-    "auth": "oauth"
-  },
   "typefully": {
     "url": "https://mcp.typefully.com/mcp",
     "auth": "oauth"

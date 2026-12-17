@@ -47,7 +47,6 @@ test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s
     "runway",
     "lottiefiles",
     "icons8",
-    "buffer",
     "typefully",
     "webflow",
     "resend",

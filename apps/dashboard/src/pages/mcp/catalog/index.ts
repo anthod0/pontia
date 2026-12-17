@@ -405,14 +405,6 @@ const presets = [
     setup: { kind: "oauth_auto" },
   },
   {
-    name: "buffer",
-    region: "global",
-    category: "productivity",
-    icon: "mono",
-    setup: { kind: "oauth_auto" },
-    title: "Buffer",
-  },
-  {
     name: "typefully",
     region: "global",
     category: "productivity",

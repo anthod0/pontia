@@ -128,8 +128,8 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(apps()).toHaveLength(12);
   await fireEvent.click(button("Next"));
   expect(button("5")).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Feishu")).toBeTruthy();
-  expect(apps()).toHaveLength(8);
+  expect(screen.getByText("Amap")).toBeTruthy();
+  expect(apps()).toHaveLength(7);
   expect(button("Next")).toBeDisabled();
 });
 
