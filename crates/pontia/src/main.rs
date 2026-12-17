@@ -4,6 +4,7 @@ mod cowork;
 mod diagnostics;
 mod initialization;
 mod login;
+mod mcp;
 mod profile;
 mod remote;
 mod schedule;
@@ -36,8 +37,8 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 For documentation, see https://pontia.dev/llms.txt
 Source code: https://github.com/anthod0/pontia\n";
 
-const AGENT_TOOLS: [&str; 6] = [
-    "trigger", "workflow", "bot", "profile", "schedule", "cowork",
+const AGENT_TOOLS: [&str; 7] = [
+    "trigger", "workflow", "bot", "profile", "schedule", "cowork", "mcp",
 ];
 
 const INIT_HELP: &str = "\
@@ -167,6 +168,9 @@ enum Command {
     },
     /// Reply to Cowork requests
     Cowork(cowork::CoworkCommand),
+    /// Inspect built-in MCP apps
+    #[command(subcommand)]
+    Mcp(mcp::Command),
     /// Manage shared Agent Profiles
     Profile(profile::ProfileArgs),
     /// Manage local cron schedules
@@ -322,6 +326,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::Bot(command) => {
             bot::run(command).await?;
+            Ok(true)
+        }
+        Command::Mcp(mcp::Command::Catalog) => {
+            mcp::catalog().await?;
             Ok(true)
         }
         Command::Profile(args) => {

@@ -1,0 +1,35 @@
+use axum::{Json, Router, http::HeaderMap, routing::get};
+use serde_json::json;
+
+#[tokio::test]
+async fn bot_catalog_prints_only_prefixed_ids_and_status() {
+    let root = tempfile::tempdir().unwrap();
+    let app = Router::new().route(
+        "/local/mcp/catalog",
+        get(|headers: HeaderMap| async move {
+            assert_eq!(headers["authorization"], "Bearer bot-token");
+            Json(json!({"data":[["linear","connected"],["github","available"]]}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+        .args(["mcp", "catalog"])
+        .env("PONTIA_HOME", root.path())
+        .env("PONTIA_SESSION_TOKEN", "bot-token")
+        .env("PONTIA_BOT_API_ADDR", addr.to_string())
+        .output()
+        .await
+        .unwrap();
+    server.abort();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        output.stdout,
+        b"mcp:linear connected\nmcp:github available\n"
+    );
+}

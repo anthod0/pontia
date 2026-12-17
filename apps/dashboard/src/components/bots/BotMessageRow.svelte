@@ -21,7 +21,8 @@
   import ArrowBendUpLeftIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon'
   import { replyThreshold, swipeReply } from '$lib/mobile/gestures'
   import { entryQuote, parseUserInput } from '$lib/botQuote'
-  import { splitAttachments } from '$lib/attachmentBlocks'
+  import ConnectApps from '../../pages/mcp/ConnectApps.svelte'
+  import { splitBotReply } from '$lib/attachmentBlocks'
   import { openBotView } from '../../features/bots/topicRoute'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import WorkflowReferenceCard from '../../features/workflows/WorkflowReferenceCard.svelte'
@@ -185,7 +186,7 @@
       />
     {/if}
     {#if entry.kind === 'bot_reply'}
-      {#each splitAttachments(entry.content) as part}
+      {#each splitBotReply(entry.content) as part}
         {#if part.kind === 'text'}
           <MessageResponse
             content={part.text}
@@ -198,6 +199,8 @@
             {...quotableProps}
             data-bot-quote-source
           />
+        {:else if part.kind === 'apps'}
+          <ConnectApps entries={part.entries} origin={{bot_id:chat.botId,topic_id:chat.view.topic ?? undefined}} />
         {:else if fileSession}
           <SharedFiles
             paths={part.paths}

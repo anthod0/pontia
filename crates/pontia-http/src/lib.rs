@@ -91,6 +91,11 @@ impl HttpEntrypoints {
         bots: pontia_bot::conversation::ConversationService,
     ) -> Self {
         let external_api = external_api
+            .merge(
+                api::mcp::router(state.app().clone())
+                    .with_state(state.app().clone())
+                    .layer(axum::Extension(bots.clone())),
+            )
             .merge(api::triggers::secret_routes(state.app().clone()).with_state(state.clone()))
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
@@ -99,6 +104,10 @@ impl HttpEntrypoints {
                     .route(
                         "/profiles",
                         post(api::profile_command).with_state(bots.clone()),
+                    )
+                    .route(
+                        "/mcp/catalog",
+                        get(api::mcp::catalog).with_state(state.app().clone()),
                     )
                     .route_layer(middleware::from_fn_with_state(
                         state.app().clone(),
@@ -489,7 +498,6 @@ pub fn core_router(state: AppState) -> Router {
             state.clone(),
             api::authenticate,
         ))
-        .merge(api::mcp::router(state.clone()))
         .with_state(state)
 }
 

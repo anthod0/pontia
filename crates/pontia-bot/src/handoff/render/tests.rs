@@ -397,6 +397,8 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(body.contains(
             "3. The matter the user wants to advance belongs to one of your own active topics."
         ));
+        assert!(body.contains("pontia mcp catalog"));
+        assert!(body.contains("connect-app"));
         assert!(body.contains("Follow multiple matters at once"));
         assert!(body.contains("Track and handle each matter separately"));
         assert!(body.contains("Never mix their contexts or conclusions"));

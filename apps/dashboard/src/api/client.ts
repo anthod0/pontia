@@ -16,6 +16,7 @@ import { ApiError, isAbortError } from "./errors";
 import type {
   DeviceSecret,
   McpDeviceLogin,
+  McpNotifyTarget,
   McpServerInput,
   McpServerView,
   SystemSettings,
@@ -1554,7 +1555,7 @@ export function createApi(device: DeviceRuntime) {
       request<{ mcp_servers: McpServerView[] }>("/mcp-servers", { signal }),
     getMcpServer: (id: string, signal?: AbortSignal) =>
       request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, { signal }),
-    createMcpServer: (body: McpServerInput) =>
+    createMcpServer: (body: McpServerInput & { notify_target?: McpNotifyTarget }) =>
       request<{ mcp_server: McpServerView }>("/mcp-servers", {
         method: "POST",
         body,
@@ -1575,8 +1576,9 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
         idempotency: false,
       }),
-    startMcpDeviceLogin: (id: string) =>
+    startMcpDeviceLogin: (id: string, notify_target?: McpNotifyTarget) =>
       request<McpDeviceLogin>(`/mcp-servers/${encodeURIComponent(id)}/oauth/device/start`, {
+        body: { notify_target },
         method: "POST",
         retryNetworkErrors: false,
         idempotency: false,
@@ -1591,7 +1593,7 @@ export function createApi(device: DeviceRuntime) {
           idempotency: false,
         },
       ),
-    startMcpOAuth: (id: string, body: { redirect_uri: string }) =>
+    startMcpOAuth: (id: string, body: { redirect_uri: string; notify_target?: McpNotifyTarget }) =>
       request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
         method: "POST",
         body,

@@ -1257,6 +1257,7 @@ export type McpDeviceLogin = {
   interval: number;
 };
 
+export type McpNotifyTarget = { bot_id: string; topic_id?: string };
 export type McpServerInput = {
   preset_id?: string | null;
   auth_mode?: "none" | "oauth";

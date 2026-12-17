@@ -1,5 +1,8 @@
 use pontia_agent_control::{DeliveryError, InputPayload, SendMode};
-use pontia_core::{Error, Result, delivery::source_message};
+use pontia_core::{
+    Error, Result,
+    delivery::{DeliveryTarget, source_message},
+};
 
 use super::{Activity, ConversationService, ConversationUpdate, SentBotMessage};
 use crate::{
@@ -188,6 +191,26 @@ impl ConversationService {
                 })
             }
         }
+    }
+
+    pub async fn notify_mcp_connected(
+        &self,
+        target: DeliveryTarget,
+        preset_id: &str,
+    ) -> Result<()> {
+        let input = source_message(
+            "system_notification",
+            &[],
+            &format!("mcp:{preset_id} connected."),
+        );
+        if let Some((bot, topic)) = target.as_bot_topic() {
+            self.deliver_topic_input(bot, topic, &input).await?;
+        } else if let Some(bot) = target.as_bot() {
+            self.deliver_input(bot, &input).await?;
+        } else {
+            return Err(Error::Domain("Invalid MCP notification target".into()));
+        }
+        Ok(())
     }
 
     /// Routes input by stable Bot identity, resolving the current Session at delivery time.

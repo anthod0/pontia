@@ -1,4 +1,6 @@
+mod catalog;
 use super::response::{ApiError, ok};
+use axum::Extension;
 use axum::{
     Json, Router,
     extract::{Path, State, rejection::JsonRejection},
@@ -7,8 +9,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use pontia_agent_control::mcp::SaveMcpServer;
+pub(crate) use catalog::catalog;
+use pontia_agent_control::mcp::{AuthMode, DevicePollResult, SaveMcpServer};
 use pontia_application::AppState;
+use pontia_bot::conversation::ConversationService;
+use pontia_core::delivery::DeliveryTarget;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -54,11 +59,58 @@ async fn detail(State(app): State<AppState>, Path(id): Path<String>) -> Result<R
     Ok(ok(json!({"mcp_server":server})).into_response())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotifyTarget {
+    bot_id: String,
+    topic_id: Option<String>,
+}
+impl NotifyTarget {
+    fn target(self) -> DeliveryTarget {
+        match self.topic_id {
+            Some(topic) => DeliveryTarget::bot_topic(&self.bot_id, &topic),
+            None => DeliveryTarget::bot(&self.bot_id),
+        }
+    }
+}
+
+fn notify(
+    bots: ConversationService,
+    target: Option<DeliveryTarget>,
+    preset_id: Option<&'static str>,
+) {
+    let Some(target) = target else { return };
+    let Some(id) = preset_id else {
+        return;
+    };
+    tokio::spawn(async move {
+        if let Err(error) = bots.notify_mcp_connected(target, id).await {
+            tracing::warn!(%error,"MCP connection notification failed");
+        }
+    });
+}
+
+#[derive(Deserialize)]
+struct Create {
+    notify_target: Option<NotifyTarget>,
+    #[serde(flatten)]
+    server: SaveMcpServer,
+}
+
 async fn create(
+    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
-    body: Body<SaveMcpServer>,
+    body: Body<Create>,
 ) -> Result<Response, ApiError> {
-    let server = app.control().mcp_servers().save(None, parse(body)?).await?;
+    let input = parse(body)?;
+    let server = app.control().mcp_servers().save(None, input.server).await?;
+    if server.auth_mode == AuthMode::None {
+        notify(
+            bots,
+            input.notify_target.map(NotifyTarget::target),
+            catalog::preset_id(&server),
+        );
+    }
     Ok((StatusCode::CREATED, ok(json!({"mcp_server":server}))).into_response())
 }
 
@@ -102,6 +154,7 @@ async fn delete(State(app): State<AppState>, Path(id): Path<String>) -> Result<R
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Start {
+    notify_target: Option<NotifyTarget>,
     redirect_uri: String,
 }
 
@@ -110,10 +163,15 @@ async fn oauth_start(
     Path(id): Path<String>,
     body: Body<Start>,
 ) -> Result<Response, ApiError> {
+    let input = parse(body)?;
     let url = app
         .control()
         .mcp_servers()
-        .oauth_start(&id, parse(body)?.redirect_uri)
+        .oauth_start(
+            &id,
+            input.redirect_uri,
+            input.notify_target.map(NotifyTarget::target),
+        )
         .await?;
     Ok(ok(json!({"authorization_url":url})).into_response())
 }
@@ -126,16 +184,18 @@ struct Callback {
 }
 
 async fn oauth_callback(
+    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     Path(id): Path<String>,
     body: Body<Callback>,
 ) -> Result<Response, ApiError> {
     let input = parse(body)?;
-    let server = app
+    let (server, target) = app
         .control()
         .mcp_servers()
         .oauth_callback(&id, &input.state, &input.code)
         .await?;
+    notify(bots, target, catalog::preset_id(&server));
     Ok(ok(json!({"mcp_server":server})).into_response())
 }
 
@@ -147,11 +207,26 @@ async fn oauth_logout(
     Ok(ok(json!({"mcp_server":server})).into_response())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceStart {
+    notify_target: Option<NotifyTarget>,
+}
+
 async fn device_start(
     State(app): State<AppState>,
     Path(id): Path<String>,
+    body: Result<Option<Json<DeviceStart>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    let login = app.control().mcp_servers().oauth_device_start(&id).await?;
+    let target = body
+        .map_err(|_| ApiError::invalid_request("Invalid MCP request"))?
+        .and_then(|Json(b)| b.notify_target)
+        .map(NotifyTarget::target);
+    let login = app
+        .control()
+        .mcp_servers()
+        .oauth_device_start(&id, target)
+        .await?;
     Ok(ok(json!(login)).into_response())
 }
 
@@ -162,14 +237,25 @@ struct DevicePoll {
 }
 
 async fn device_poll(
+    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     Path(id): Path<String>,
     body: Body<DevicePoll>,
 ) -> Result<Response, ApiError> {
-    let interval = app
+    let result = app
         .control()
         .mcp_servers()
         .oauth_device_poll(&id, &parse(body)?.state)
         .await?;
+    let interval = match result {
+        DevicePollResult::Pending(delay) => Some(delay),
+        DevicePollResult::Connected {
+            preset_id,
+            notify_target,
+        } => {
+            notify(bots, notify_target, Some(preset_id));
+            None
+        }
+    };
     Ok(ok(json!({"interval":interval})).into_response())
 }

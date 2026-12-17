@@ -1,6 +1,7 @@
 import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import { base } from "$app/paths";
 import { translate } from "$lib/i18n";
+import type { McpNotifyTarget } from "../../api/types";
 import type { DashboardHost } from "../../device/hostContext";
 import type { DeviceRuntime } from "../../device/runtime";
 
@@ -27,6 +28,7 @@ export async function startLogin(
   host: DashboardHost,
   runtime: DeviceRuntime,
   target: string | (() => Promise<string>),
+  notify_target?: McpNotifyTarget,
 ) {
   const device = host.devices.find((d) => d.runtime === runtime);
   if (!device) throw new Error(translate("mcp.deviceUnavailable"));
@@ -36,6 +38,7 @@ export async function startLogin(
     const serverId = typeof target === "string" ? target : await target();
     const { authorization_url } = await runtime.api.startMcpOAuth(serverId, {
       redirect_uri: callbackUrl(),
+      notify_target,
     });
     const url = new URL(authorization_url);
     const state = url.searchParams.get("state");

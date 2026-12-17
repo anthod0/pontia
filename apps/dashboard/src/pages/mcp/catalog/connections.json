@@ -1,0 +1,234 @@
+{
+  "feishu": {
+    "url": "https://mcp.feishu.cn/mcp",
+    "auth": "none"
+  },
+  "amap": {
+    "url": "https://mcp.amap.com/mcp",
+    "auth": "none",
+    "query": "key"
+  },
+  "baidu-maps": {
+    "url": "https://mcp.map.baidu.com/mcp",
+    "auth": "none",
+    "query": "ak"
+  },
+  "tencent-location": {
+    "url": "https://mcp.map.qq.com/mcp?format=0",
+    "auth": "none",
+    "query": "key"
+  },
+  "aliyun": {
+    "url": "https://api.aliyun.com/mcp",
+    "auth": "oauth"
+  },
+  "edgeone": {
+    "url": "https://makers-mcp.edgeone.link",
+    "auth": "oauth"
+  },
+  "volcengine-ark": {
+    "url": "https://mcp.ark-doc-resources.cn/mcp/",
+    "auth": "none"
+  },
+  "pixso": {
+    "url": "https://pixso.cn/mcp",
+    "auth": "oauth"
+  },
+  "github": {
+    "url": "https://api.githubcopilot.com/mcp/",
+    "auth": "oauth",
+    "client": "Iv23li3leWV0mYoLs0ES"
+  },
+  "notion": {
+    "url": "https://mcp.notion.com/mcp",
+    "auth": "oauth"
+  },
+  "linear": {
+    "url": "https://mcp.linear.app/mcp",
+    "auth": "oauth"
+  },
+  "slack": {
+    "url": "https://mcp.slack.com/mcp",
+    "auth": "oauth"
+  },
+  "gmail": {
+    "url": "https://gmailmcp.googleapis.com/mcp/v1",
+    "auth": "oauth"
+  },
+  "google-drive": {
+    "url": "https://drivemcp.googleapis.com/mcp/v1",
+    "auth": "oauth"
+  },
+  "google-calendar": {
+    "url": "https://calendarmcp.googleapis.com/mcp/v1",
+    "auth": "oauth"
+  },
+  "google-docs": {
+    "url": "https://docsmcp.googleapis.com/mcp/v1",
+    "auth": "oauth"
+  },
+  "vercel": {
+    "url": "https://mcp.vercel.com",
+    "auth": "oauth"
+  },
+  "cloudflare": {
+    "url": "https://mcp.cloudflare.com/mcp",
+    "auth": "oauth"
+  },
+  "supabase": {
+    "url": "https://mcp.supabase.com/mcp",
+    "auth": "none"
+  },
+  "stripe": {
+    "url": "https://mcp.stripe.com",
+    "auth": "oauth"
+  },
+  "sentry": {
+    "url": "https://mcp.sentry.dev/mcp",
+    "auth": "oauth"
+  },
+  "atlassian": {
+    "url": "https://mcp.atlassian.com/v2/mcp",
+    "auth": "oauth"
+  },
+  "paypal": {
+    "url": "https://mcp.paypal.com/http",
+    "auth": "oauth"
+  },
+  "paddle": {
+    "url": "https://mcp.paddle.com/mcp",
+    "auth": "oauth"
+  },
+  "netlify": {
+    "url": "https://mcp.netlify.com/mcp",
+    "auth": "oauth"
+  },
+  "mongodb": {
+    "url": "https://mcp.mongodb.com",
+    "auth": "oauth"
+  },
+  "posthog": {
+    "url": "https://mcp.posthog.com/mcp",
+    "auth": "oauth"
+  },
+  "neon": {
+    "url": "https://mcp.neon.tech/mcp",
+    "auth": "oauth"
+  },
+  "huggingface": {
+    "url": "https://huggingface.co/mcp",
+    "auth": "none"
+  },
+  "fly": {
+    "url": "https://mcp.fly.io",
+    "auth": "oauth"
+  },
+  "firecrawl": {
+    "url": "https://mcp.firecrawl.dev/v2/mcp-oauth",
+    "auth": "oauth"
+  },
+  "tavily": {
+    "url": "https://mcp.tavily.com/mcp/",
+    "auth": "none"
+  },
+  "elevenlabs": {
+    "url": "https://api.elevenlabs.io/v1/mcp",
+    "auth": "oauth"
+  },
+  "suno": {
+    "url": "https://api.suno.com/mcp",
+    "auth": "oauth"
+  },
+  "heygen": {
+    "url": "https://mcp.heygen.com/mcp/v1/",
+    "auth": "oauth"
+  },
+  "canva": {
+    "url": "https://api.canva.com/connect/v1/mcp",
+    "auth": "oauth"
+  },
+  "framer": {
+    "url": "https://mcp.framer.com/mcp",
+    "auth": "oauth"
+  },
+  "runway": {
+    "url": "https://mcp.runwayml.com/mcp",
+    "auth": "oauth"
+  },
+  "lottiefiles": {
+    "url": "https://mcp.lottiefiles.com/mcp",
+    "auth": "oauth"
+  },
+  "icons8": {
+    "url": "https://mcp.icons8.com/mcp/",
+    "auth": "oauth"
+  },
+  "buffer": {
+    "url": "https://mcp.buffer.com/mcp",
+    "auth": "oauth"
+  },
+  "typefully": {
+    "url": "https://mcp.typefully.com/mcp",
+    "auth": "oauth"
+  },
+  "wordpress": {
+    "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1",
+    "auth": "oauth"
+  },
+  "webflow": {
+    "url": "https://mcp.webflow.com/mcp",
+    "auth": "oauth"
+  },
+  "resend": {
+    "url": "https://mcp.resend.com/mcp",
+    "auth": "oauth"
+  },
+  "mailchimp": {
+    "url": "https://mcp.mailchimp.com/mcp",
+    "auth": "oauth"
+  },
+  "beehiiv": {
+    "url": "https://mcp.beehiiv.com/mcp",
+    "auth": "oauth"
+  },
+  "brevo": {
+    "url": "https://mcp.brevo.com/v1/brevo/mcp",
+    "auth": "none"
+  },
+  "apify": {
+    "url": "https://mcp.apify.com",
+    "auth": "oauth"
+  },
+  "brightdata": {
+    "url": "https://mcp.brightdata.com/mcp",
+    "auth": "oauth"
+  },
+  "openalex": {
+    "url": "https://mcp.openalex.org/mcp",
+    "auth": "oauth"
+  },
+  "consensus": {
+    "url": "https://mcp.consensus.app/mcp",
+    "auth": "oauth"
+  },
+  "lovable": {
+    "url": "https://mcp.lovable.dev",
+    "auth": "oauth"
+  },
+  "mux": {
+    "url": "https://mcp.mux.com",
+    "auth": "oauth"
+  },
+  "spline": {
+    "url": "https://mcp.spline.design/mcp",
+    "auth": "oauth"
+  },
+  "vimeo": {
+    "url": "https://mcp.vimeo.com/mcp",
+    "auth": "oauth"
+  },
+  "fal": {
+    "url": "https://mcp.fal.ai/mcp-relay",
+    "auth": "oauth"
+  }
+}

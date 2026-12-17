@@ -1,11 +1,12 @@
 mod device;
 mod discovery;
-pub use device::DeviceLogin;
+pub use device::{DeviceLogin, DevicePollResult};
 mod storage;
 mod tokens;
 use super::{McpServer, McpService, SecretChanges, vault};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use discovery::{body, endpoint, redirect};
+use pontia_core::delivery::DeliveryTarget;
 use pontia_core::{Error, Result};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ fn now() -> i64 {
 }
 
 struct Pending {
+    notify_target: Option<DeliveryTarget>,
     server: String,
     created: Instant,
     verifier: String,
@@ -115,7 +117,12 @@ impl McpService {
         r.save(&mut tx, id).await?;
         changes.commit(tx).await
     }
-    pub async fn oauth_start(&self, id: &str, redirect_uri: String) -> Result<String> {
+    pub async fn oauth_start(
+        &self,
+        id: &str,
+        redirect_uri: String,
+        notify_target: Option<DeliveryTarget>,
+    ) -> Result<String> {
         redirect(&redirect_uri)?;
         let _guard = self.oauth.lock(id).await;
         let mut r = self.record(id).await?;
@@ -171,6 +178,7 @@ impl McpService {
         self.oauth.remember(
             state,
             Pending {
+                notify_target,
                 server: id.into(),
                 created: Instant::now(),
                 redirect: redirect_uri,
@@ -181,7 +189,12 @@ impl McpService {
         Ok(url.into())
     }
 
-    pub async fn oauth_callback(&self, id: &str, state: &str, code: &str) -> Result<McpServer> {
+    pub async fn oauth_callback(
+        &self,
+        id: &str,
+        state: &str,
+        code: &str,
+    ) -> Result<(McpServer, Option<DeliveryTarget>)> {
         let _guard = self.oauth.lock(id).await;
         let pending = self.oauth.consume(id, state)?;
         if code.is_empty() {
@@ -201,7 +214,7 @@ impl McpService {
             .await
             .map_err(|_| error("OAuth code exchange failed"))?;
         self.finish_login(id, r, token, pending.scope).await?;
-        self.get(id).await
+        Ok((self.get(id).await?, pending.notify_target))
     }
 
     async fn finish_login(
@@ -230,6 +243,7 @@ mod tests {
     fn pending_states_are_bounded_expiring_and_single_use() {
         let engine = Engine::new();
         let item = || Pending {
+            notify_target: Some(DeliveryTarget::bot("bot")),
             server: "a".into(),
             created: Instant::now(),
             verifier: String::new(),
@@ -252,7 +266,10 @@ mod tests {
         assert!(engine.remember("overflow".into(), item()).is_err());
         assert!(engine.consume("b", "0").is_err());
         assert!(engine.consume("a", "0").is_err());
-        assert!(engine.consume("a", "1").is_ok());
+        assert_eq!(
+            engine.consume("a", "1").unwrap().notify_target,
+            Some(DeliveryTarget::bot("bot"))
+        );
         assert!(engine.consume("a", "1").is_err());
     }
 

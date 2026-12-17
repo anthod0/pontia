@@ -1,5 +1,5 @@
 mod oauth;
-pub use oauth::{AuthMode, DeviceLogin, OAuthInput, OAuthView};
+pub use oauth::{AuthMode, DeviceLogin, DevicePollResult, OAuthInput, OAuthView};
 mod resolve;
 mod vault;
 
@@ -99,6 +99,14 @@ pub struct McpServer {
     pub clients: Option<Vec<String>>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl McpServer {
+    pub fn has_query_secret(&self, key: &str) -> bool {
+        self.query_secrets
+            .as_ref()
+            .is_some_and(|fields| fields.contains_key(key))
+    }
 }
 
 pub struct McpService {

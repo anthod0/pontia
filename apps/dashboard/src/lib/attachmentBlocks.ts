@@ -17,6 +17,17 @@ export type MessagePart =
  * attachments block is hidden until it closes. Blank text parts are left out.
  */
 export function splitAttachments(content: string, streaming = false): MessagePart[] {
+  return splitBlocks(content, streaming, false) as MessagePart[];
+}
+
+export type AppEntry = { id: string; note?: string };
+type BotPart = MessagePart | { kind: "apps"; entries: AppEntry[] };
+
+export function splitBotReply(content: string): BotPart[] {
+  return splitBlocks(content, false, true);
+}
+
+function splitBlocks(content: string, streaming: boolean, apps: boolean): BotPart[] {
   const whole = (): MessagePart[] => (content.trim() ? [{ kind: "text", text: content }] : []);
   if (!content.includes("```")) return whole();
   let tokens: ReturnType<typeof Lexer.lex>;
@@ -25,7 +36,7 @@ export function splitAttachments(content: string, streaming = false): MessagePar
   } catch {
     return [{ kind: "text", text: content, markdown: false }];
   }
-  const parts: MessagePart[] = [];
+  const parts: BotPart[] = [];
   let text = "";
   let changed = false;
   const flush = () => {
@@ -46,6 +57,16 @@ export function splitAttachments(content: string, streaming = false): MessagePar
         !closed &&
         (code.lang === LANGUAGE ||
           (!code.raw.includes("\n") && LANGUAGE.startsWith(code.lang ?? "")));
+      if (apps && closed && code.lang === "connect-app") {
+        const entries = code.text.split("\n").flatMap((line) => {
+          const match = /^mcp:([a-z0-9_-]+)(?:\s*\|\s*(.*))?$/.exec(line.trim());
+          return match ? [{ id: match[1], note: match[2] || undefined }] : [];
+        });
+        changed = true;
+        flush();
+        if (entries.length) parts.push({ kind: "apps", entries });
+        return;
+      }
       const paths = closed && code.lang === LANGUAGE ? blockPaths(code.text) : null;
       if (pending || paths) {
         changed = true;

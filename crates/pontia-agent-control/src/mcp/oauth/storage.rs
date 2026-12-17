@@ -58,6 +58,22 @@ impl SaveMcpServer {
 }
 
 impl McpServer {
+    pub fn is_connected(&self) -> bool {
+        self.auth_mode == AuthMode::None
+            || self
+                .oauth
+                .as_ref()
+                .is_some_and(|oauth| matches!(oauth.status, "connected" | "expiring"))
+    }
+
+    pub fn uses_device_client(&self, client_id: &str) -> bool {
+        self.oauth.as_ref().is_some_and(|oauth| {
+            oauth.manual_client_id.as_deref() == Some(client_id)
+                && !oauth.manual_client_secret_is_set
+                && oauth.scopes.is_empty()
+        })
+    }
+
     pub(in crate::mcp) async fn read_oauth(&mut self, conn: &mut SqliteConnection) -> Result<()> {
         if self.auth_mode == AuthMode::OAuth {
             let r = Record::load(conn, &self.id).await?;

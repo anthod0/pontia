@@ -396,3 +396,77 @@ async fn preset_survives_edits_without_exposing_the_header() {
         json!({"kind":"secret","is_set":true})
     );
 }
+
+#[tokio::test]
+async fn catalog_only_returns_preset_ids_and_connection_status() {
+    let app = TestApp::new().await;
+    let url = create(
+        &app,
+        json!({
+            "name":"private-name","preset_id":"amap","transport":"http",
+            "url":"https://mcp.amap.com/mcp","notify_target":{"bot_id":"absent","topic_id":"topic"}
+        }),
+    )
+    .await;
+    let (status, view) = get_json(app.state.clone(), &url).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["data"]["mcp_server"]["preset_id"], "amap");
+    assert!(view["data"]["mcp_server"].get("notify_target").is_none());
+    let (status, body) = get_json(app.state.clone(), "/local/mcp/catalog").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body["data"].as_array().unwrap();
+    assert!(rows.contains(&json!(["amap", "connected"])));
+    assert!(rows.contains(&json!(["github", "available"])));
+    assert!(rows.iter().all(|row| row.as_array().unwrap().len() == 2));
+    assert!(!body.to_string().contains("private-name"));
+}
+
+#[tokio::test]
+async fn only_chat_connections_notify_the_bot() {
+    use super::common::generic_client::GenericClientTestScope;
+    use pontia_agent_control::{client_contract, clients::ClientRegistry};
+    let scope = GenericClientTestScope::new().await;
+    let mut generic = client_contract::test_registration();
+    let pi = pontia_client_pi::registration();
+    generic.configuration = pi.configuration;
+    generic.instructions = pi.instructions;
+    let mut clients = ClientRegistry::default();
+    clients.register(generic);
+    let app = TestApp::builder().clients(clients).build().await;
+    client_contract::seed_model_catalog(&app.db, "generic", "default", &["test"]).await;
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('ops','Ops','generic','default','test')")
+        .execute(&app.db).await.unwrap();
+    create(&app,json!({
+       "name":"docs","transport":"http","preset_id":"volcengine-ark","url":"https://mcp.ark-doc-resources.cn/mcp/"
+    })).await;
+    create(&app,json!({
+       "name":"maps","transport":"http","preset_id":"amap","url":"https://mcp.amap.com/mcp",
+       "query_secrets":{"key":{"kind":"secret","value":"private-token"}},"notify_target":{"bot_id":"ops"}
+    })).await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while scope.recorded_inputs().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let inputs = scope.recorded_inputs();
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(
+        inputs[0].input,
+        "<source type=\"system_notification\" />\n\nmcp:amap connected."
+    );
+}
+
+#[tokio::test]
+async fn device_login_rejects_invalid_notification_data_without_echoing_it() {
+    let app = TestApp::new().await;
+    call(
+        &app,
+        "POST",
+        &format!("{URL}/unknown/oauth/device/start"),
+        json!({"notify_target":"private-token"}),
+        400,
+    )
+    .await;
+}

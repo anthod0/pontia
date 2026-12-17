@@ -118,3 +118,17 @@ test("keeps the markdown blocks around a block intact", () => {
     text("    more code"),
   ]);
 });
+
+test("Bot replies keep app entries between prose and files and ignore unsupported prefixes", async () => {
+  const { splitBotReply } = await import("../../src/lib/attachmentBlocks");
+  const content =
+    "Before\n```connect-app\nmcp:github | review | issues\nmail:other\nmcp:linear\n```\n```attachments\n/report\n```";
+  expect(splitBotReply(content)).toEqual([
+    { kind: "text", text: "Before" },
+    { kind: "apps", entries: [{ id: "github", note: "review | issues" }, { id: "linear" }] },
+    { kind: "files", paths: ["/report"] },
+  ]);
+  expect(splitBotReply("```connect-app\nmcp:github")).toEqual([
+    { kind: "text", text: "```connect-app\nmcp:github" },
+  ]);
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AppEntry } from '$lib/attachmentBlocks'
   import { isConnected } from './model'
   import { currentLocale, t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -9,12 +10,13 @@
   import GuidedSetupDialog from './GuidedSetupDialog.svelte'
   import { type Card, type GuidedCard, cardsForLocale, categories, indexServers, loadCatalog, presetInput } from './catalog'
 
-  let { servers, busy, connect, edit, saveSecret }: {
+  let { servers, busy, connect, edit, saveSecret, entries }: {
     servers: McpServerView[]
     busy: boolean
     saveSecret: (input: McpServerInput) => Promise<string>
     connect: (target: McpServerInput | string) => void
-    edit: (server: McpServerView) => void
+    entries?: AppEntry[]
+    edit?: (server: McpServerView) => void
   } = $props()
 
   let guided = $state.raw<GuidedCard>()
@@ -36,6 +38,26 @@
 
 {#await messages then copy}
   {@const keywords: Partial<Record<Card["name"], string>> = copy.keywords}
+  {#if entries}
+    {#each entries as entry}
+      {@const preset = orderedCards.find(card => card.name === entry.id)}
+      {#if preset}
+        {@const server = installed.get(preset.name)}
+        <div class="flex w-full max-w-md items-center gap-3 rounded-panel border bg-card p-3 text-card-foreground">
+          <CatalogIcon name={preset.name} icon={preset.icon}/>
+          <div class="grid min-w-0 flex-1 gap-0.5 [overflow-wrap:anywhere]">
+            <span class="text-sm font-medium">{cardTitle(preset, copy)}</span>
+            <span class="text-xs text-muted-foreground">{entry.note ?? copy.descriptions[preset.name]}</span>
+          </div>
+          {#if server?.auth_mode === 'none' || isConnected(server?.oauth?.status)}
+            <Badge variant="secondary">{$t('mcp.presetConnected')}</Badge>
+          {:else}
+            <Button size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset, copy)}>{$t('mcp.connect')}</Button>
+          {/if}
+        </div>
+      {/if}
+    {/each}
+  {:else}
   <CatalogGrid cards={orderedCards} title={$t('mcp.quickConnect')} {copy}
     filters={filters.map(value => ({value,label:copy[value]}))}
     fields={entry => [cardTitle(entry,copy),copy[entry.category],copy.descriptions[entry.name],keywords[entry.name] ?? '']}>
@@ -54,7 +76,7 @@
             {/if}
           </div>
           {#if server && connected}
-            <Button variant="outline" size="sm" disabled={busy} onclick={() => edit(server)}>{$t('mcp.manage')}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onclick={() => edit?.(server)}>{$t('mcp.manage')}</Button>
           {:else}
             <Button variant="outline" size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset, copy)}>
               {$t(!server ? 'mcp.connect' : !status || status === 'unauthenticated' ? 'mcp.finishLogin' : 'mcp.reconnect')}
@@ -65,6 +87,7 @@
     {/snippet}
     {#snippet empty()}<p role="status" class="text-sm text-muted-foreground">{copy.empty}</p>{/snippet}
   </CatalogGrid>
+  {/if}
   {#if guided}
     {@const preset = guided}
     <GuidedSetupDialog {preset} copy={copy.guided} {busy}

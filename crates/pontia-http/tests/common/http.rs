@@ -57,7 +57,10 @@ pub(crate) fn entrypoints_with_workflows(
     workflows: Option<pontia_workflow::WorkflowState>,
 ) -> HttpEntrypoints {
     let app = state.app();
-    let bots = conversations(app);
+    let mut bots = conversations(app);
+    if let Some(state) = &workflows {
+        bots = bots.with_workflows(pontia_workflow::WorkflowQueryService::new(state.clone()));
+    }
     let bot = BotState::new(app.clone(), bots.clone());
     let triggers = pontia_trigger::TriggerService::new(app.control().clone()).with_webhooks(
         std::sync::Arc::new(pontia_trigger::source::webhook::FileSecrets::new(

@@ -1,3 +1,4 @@
+import connections from "./connections.json";
 import type { McpServerInput, McpServerView } from "../../../api/types";
 import type { Locale } from "$lib/i18n";
 
@@ -44,7 +45,6 @@ const presets = [
     title: "Feishu",
     category: "productivity",
     icon: "color",
-    url: "https://mcp.feishu.cn/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl:
@@ -60,7 +60,6 @@ const presets = [
     title: "Amap",
     category: "maps",
     icon: "color",
-    url: "https://mcp.amap.com/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://console.amap.com/dev/key/app",
@@ -73,7 +72,6 @@ const presets = [
     title: "Baidu Maps",
     category: "maps",
     icon: "color",
-    url: "https://mcp.map.baidu.com/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://lbsyun.baidu.com/apiconsole/key",
@@ -86,7 +84,6 @@ const presets = [
     title: "Tencent Location Service",
     category: "maps",
     icon: { letter: "腾", colors: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200" },
-    url: "https://mcp.map.qq.com/mcp?format=0",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://lbs.qq.com/dev/console/application/mine",
@@ -103,7 +100,6 @@ const presets = [
     },
     setup: { kind: "oauth_auto" },
     title: "Alibaba Cloud OpenAPI",
-    url: "https://api.aliyun.com/mcp",
   },
   {
     name: "edgeone",
@@ -112,7 +108,6 @@ const presets = [
     icon: { letter: "E", colors: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
     setup: { kind: "oauth_auto" },
     title: "Tencent Cloud EdgeOne Makers (CN)",
-    url: "https://makers-mcp.edgeone.link",
   },
   {
     name: "volcengine-ark",
@@ -120,7 +115,6 @@ const presets = [
     title: "Volcengine Ark",
     category: "cloud",
     icon: { letter: "火", colors: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200" },
-    url: "https://mcp.ark-doc-resources.cn/mcp/",
     setup: { kind: "none" },
   },
   {
@@ -129,14 +123,12 @@ const presets = [
     title: "Pixso",
     category: "design",
     icon: "color",
-    url: "https://pixso.cn/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
     name: "github",
     region: "global",
     title: "GitHub",
-    url: "https://api.githubcopilot.com/mcp/",
     category: "development",
     icon: "mono",
     setup: { kind: "oauth_device", clientId: "Iv23li3leWV0mYoLs0ES" },
@@ -148,7 +140,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Notion",
-    url: "https://mcp.notion.com/mcp",
   },
   {
     name: "linear",
@@ -157,7 +148,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Linear",
-    url: "https://mcp.linear.app/mcp",
   },
   {
     name: "slack",
@@ -170,7 +160,6 @@ const presets = [
       instructions: "slack",
     },
     title: "Slack",
-    url: "https://mcp.slack.com/mcp",
   },
   {
     name: "gmail",
@@ -178,7 +167,6 @@ const presets = [
     title: "Gmail",
     category: "productivity",
     icon: "color",
-    url: "https://gmailmcp.googleapis.com/mcp/v1",
     setup: googleWorkspaceSetup,
   },
   {
@@ -187,7 +175,6 @@ const presets = [
     title: "Google Drive",
     category: "productivity",
     icon: "color",
-    url: "https://drivemcp.googleapis.com/mcp/v1",
     setup: googleWorkspaceSetup,
   },
   {
@@ -196,7 +183,6 @@ const presets = [
     title: "Google Calendar",
     category: "productivity",
     icon: "color",
-    url: "https://calendarmcp.googleapis.com/mcp/v1",
     setup: googleWorkspaceSetup,
   },
   {
@@ -205,7 +191,6 @@ const presets = [
     title: "Google Docs",
     category: "productivity",
     icon: "color",
-    url: "https://docsmcp.googleapis.com/mcp/v1",
     setup: googleWorkspaceSetup,
   },
   {
@@ -215,7 +200,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Vercel",
-    url: "https://mcp.vercel.com",
   },
   {
     name: "cloudflare",
@@ -224,7 +208,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Cloudflare",
-    url: "https://mcp.cloudflare.com/mcp",
   },
   {
     name: "supabase",
@@ -232,7 +215,6 @@ const presets = [
     title: "Supabase",
     category: "cloud",
     icon: "color",
-    url: "https://mcp.supabase.com/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://supabase.com/dashboard/account/tokens",
@@ -247,7 +229,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Stripe",
-    url: "https://mcp.stripe.com",
   },
   {
     name: "sentry",
@@ -256,7 +237,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Sentry",
-    url: "https://mcp.sentry.dev/mcp",
   },
   {
     name: "atlassian",
@@ -265,7 +245,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Atlassian",
-    url: "https://mcp.atlassian.com/v2/mcp",
   },
   {
     name: "paypal",
@@ -274,7 +253,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "PayPal",
-    url: "https://mcp.paypal.com/http",
   },
   {
     name: "paddle",
@@ -283,7 +261,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Paddle",
-    url: "https://mcp.paddle.com/mcp",
   },
   {
     name: "netlify",
@@ -292,7 +269,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Netlify",
-    url: "https://mcp.netlify.com/mcp",
   },
   {
     name: "mongodb",
@@ -300,7 +276,6 @@ const presets = [
     title: "MongoDB Atlas",
     category: "cloud",
     icon: "color",
-    url: "https://mcp.mongodb.com",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -310,7 +285,6 @@ const presets = [
     icon: "badge",
     setup: { kind: "oauth_auto" },
     title: "PostHog",
-    url: "https://mcp.posthog.com/mcp",
   },
   {
     name: "neon",
@@ -319,7 +293,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Neon",
-    url: "https://mcp.neon.tech/mcp",
   },
   {
     name: "huggingface",
@@ -327,7 +300,6 @@ const presets = [
     title: "Hugging Face",
     category: "development",
     icon: "color",
-    url: "https://huggingface.co/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://huggingface.co/settings/tokens",
@@ -341,7 +313,6 @@ const presets = [
     title: "Fly.io",
     category: "cloud",
     icon: "mono",
-    url: "https://mcp.fly.io",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -351,7 +322,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Firecrawl",
-    url: "https://mcp.firecrawl.dev/v2/mcp-oauth",
   },
   {
     name: "tavily",
@@ -359,7 +329,6 @@ const presets = [
     title: "Tavily",
     category: "productivity",
     icon: "color",
-    url: "https://mcp.tavily.com/mcp/",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://app.tavily.com/home",
@@ -373,7 +342,6 @@ const presets = [
     title: "ElevenLabs",
     category: "design",
     icon: "mono",
-    url: "https://api.elevenlabs.io/v1/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -382,7 +350,6 @@ const presets = [
     title: "Suno",
     category: "design",
     icon: "color",
-    url: "https://api.suno.com/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -391,7 +358,6 @@ const presets = [
     title: "HeyGen",
     category: "design",
     icon: "color",
-    url: "https://mcp.heygen.com/mcp/v1/",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -400,7 +366,6 @@ const presets = [
     title: "Canva",
     category: "design",
     icon: "color",
-    url: "https://api.canva.com/connect/v1/mcp",
     setup: {
       kind: "guided_secret",
       keyUrl: "https://www.canva.com/developers/apps",
@@ -413,7 +378,6 @@ const presets = [
     title: "Framer",
     category: "design",
     icon: "color",
-    url: "https://mcp.framer.com/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -422,7 +386,6 @@ const presets = [
     title: "Runway",
     category: "design",
     icon: "mono",
-    url: "https://mcp.runwayml.com/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -431,7 +394,6 @@ const presets = [
     title: "LottieFiles",
     category: "design",
     icon: "color",
-    url: "https://mcp.lottiefiles.com/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -440,7 +402,6 @@ const presets = [
     title: "Icons8",
     category: "design",
     icon: "color",
-    url: "https://mcp.icons8.com/mcp/",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -450,7 +411,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Buffer",
-    url: "https://mcp.buffer.com/mcp",
   },
   {
     name: "typefully",
@@ -459,7 +419,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Typefully",
-    url: "https://mcp.typefully.com/mcp",
   },
   {
     name: "wordpress",
@@ -468,7 +427,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "WordPress.com",
-    url: "https://public-api.wordpress.com/wpcom/v2/mcp/v1",
   },
   {
     name: "webflow",
@@ -477,7 +435,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Webflow",
-    url: "https://mcp.webflow.com/mcp",
   },
   {
     name: "resend",
@@ -486,7 +443,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Resend",
-    url: "https://mcp.resend.com/mcp",
   },
   {
     name: "mailchimp",
@@ -495,7 +451,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "Mailchimp",
-    url: "https://mcp.mailchimp.com/mcp",
   },
   {
     name: "beehiiv",
@@ -504,7 +459,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "beehiiv",
-    url: "https://mcp.beehiiv.com/mcp",
   },
   {
     name: "brevo",
@@ -518,7 +472,6 @@ const presets = [
       prefix: "Bearer ",
     },
     title: "Brevo",
-    url: "https://mcp.brevo.com/v1/brevo/mcp",
   },
   {
     name: "apify",
@@ -527,7 +480,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Apify",
-    url: "https://mcp.apify.com",
   },
   {
     name: "brightdata",
@@ -536,7 +488,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Bright Data",
-    url: "https://mcp.brightdata.com/mcp",
   },
   {
     name: "openalex",
@@ -545,7 +496,6 @@ const presets = [
     icon: "mono",
     setup: { kind: "oauth_auto" },
     title: "OpenAlex",
-    url: "https://mcp.openalex.org/mcp",
   },
   {
     name: "consensus",
@@ -554,7 +504,6 @@ const presets = [
     icon: "color",
     setup: { kind: "oauth_auto" },
     title: "Consensus",
-    url: "https://mcp.consensus.app/mcp",
   },
   {
     name: "lovable",
@@ -562,7 +511,6 @@ const presets = [
     title: "Lovable",
     category: "development",
     icon: "color",
-    url: "https://mcp.lovable.dev",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -571,7 +519,6 @@ const presets = [
     title: "Mux",
     category: "design",
     icon: "color",
-    url: "https://mcp.mux.com",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -580,7 +527,6 @@ const presets = [
     title: "Spline",
     category: "design",
     icon: "color",
-    url: "https://mcp.spline.design/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -589,7 +535,6 @@ const presets = [
     title: "Vimeo",
     category: "design",
     icon: "color",
-    url: "https://mcp.vimeo.com/mcp",
     setup: { kind: "oauth_auto" },
   },
   {
@@ -598,10 +543,9 @@ const presets = [
     title: "fal",
     category: "design",
     icon: "color",
-    url: "https://mcp.fal.ai/mcp-relay",
     setup: { kind: "oauth_auto" },
   },
-] as const satisfies readonly Preset[];
+] as const satisfies readonly Omit<Preset, "url">[];
 
 const locales = {
   en: () => import("./i18n/en.json"),
@@ -620,7 +564,8 @@ function normalizedUrl(url: string) {
 
 export const cards = presets.map((preset) => ({
   ...preset,
-  hostname: new URL(preset.url).hostname,
+  url: connections[preset.name].url,
+  hostname: new URL(connections[preset.name].url).hostname,
 }));
 
 export function cardsForLocale(locale: Locale) {

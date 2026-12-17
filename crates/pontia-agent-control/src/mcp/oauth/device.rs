@@ -41,7 +41,16 @@ pub struct DeviceLogin {
     interval: u64,
 }
 
+pub enum DevicePollResult {
+    Pending(u64),
+    Connected {
+        preset_id: &'static str,
+        notify_target: Option<DeliveryTarget>,
+    },
+}
+
 pub(super) struct PendingDevice {
+    notify_target: Option<DeliveryTarget>,
     state: String,
     code: String,
     expires: Instant,
@@ -92,7 +101,11 @@ impl McpService {
         Ok((r, provider))
     }
 
-    pub async fn oauth_device_start(&self, id: &str) -> Result<DeviceLogin> {
+    pub async fn oauth_device_start(
+        &self,
+        id: &str,
+        notify_target: Option<DeliveryTarget>,
+    ) -> Result<DeviceLogin> {
         let _guard = self.oauth.lock(id).await;
         let (_, provider) = self.device_record(id).await?;
         let response = self
@@ -115,6 +128,7 @@ impl McpService {
         devices.insert(
             id.into(),
             PendingDevice {
+                notify_target,
                 state: state.clone(),
                 code: challenge.device_code,
                 expires: now + Duration::from_secs(challenge.expires_in),
@@ -130,8 +144,7 @@ impl McpService {
         })
     }
 
-    // A delay means the dashboard should poll again. None means the tokens are saved.
-    pub async fn oauth_device_poll(&self, id: &str, state: &str) -> Result<Option<u64>> {
+    pub async fn oauth_device_poll(&self, id: &str, state: &str) -> Result<DevicePollResult> {
         let _guard = self.oauth.lock(id).await;
         let mut pending = {
             let mut devices = self.oauth.devices.lock().unwrap();
@@ -141,7 +154,7 @@ impl McpService {
                 .filter(|p| p.state == state && p.expires > now)
                 .ok_or_else(|| error("Invalid or expired device sign-in"))?;
             if now < p.next {
-                return Ok(Some(p.interval));
+                return Ok(DevicePollResult::Pending(p.interval));
             }
             devices.remove(id).unwrap()
         };
@@ -163,7 +176,10 @@ impl McpService {
         {
             Ok(token) => {
                 self.finish_login(id, r, token, String::new()).await?;
-                Ok(None)
+                Ok(DevicePollResult::Connected {
+                    preset_id: provider.preset_id,
+                    notify_target: pending.notify_target,
+                })
             }
             Err(Failure::Rejected(reason @ ("authorization_pending" | "slow_down"))) => {
                 if reason == "slow_down" {
@@ -176,7 +192,7 @@ impl McpService {
                     .lock()
                     .unwrap()
                     .insert(id.into(), pending);
-                Ok(Some(delay))
+                Ok(DevicePollResult::Pending(delay))
             }
             Err(Failure::Rejected("access_denied")) => Err(error("device sign-in denied")),
             Err(Failure::Rejected("invalid_grant")) => Err(error("device sign-in expired")),

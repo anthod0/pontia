@@ -196,3 +196,16 @@ test("Google Workspace apps use guided OAuth with product-specific endpoints", a
     }
   }
 });
+
+test("the CLI matches Dashboard authentication for every catalog app", async () => {
+  const { default: connections } = await import("../src/pages/mcp/catalog/connections.json");
+  expect(Object.keys(connections).sort()).toEqual(cards.map((c) => c.name).sort());
+  for (const card of cards) {
+    expect(connections[card.name]).toStrictEqual({
+      url: card.url,
+      auth: presetInput(card, []).auth_mode,
+      ...("query" in card.setup && { query: card.setup.query }),
+      ...("clientId" in card.setup && { client: card.setup.clientId }),
+    });
+  }
+});

@@ -1744,3 +1744,36 @@ async fn cowork_topic_previews_use_visible_message_or_upload_names() {
         assert_eq!(topic.root_summary.as_deref(), Some(expected));
     }
 }
+
+#[tokio::test]
+async fn mcp_connections_wake_only_the_originating_main_chat_or_topic() {
+    use pontia_core::delivery::DeliveryTarget;
+    let (_root, pool, client, _, service) = fixture().await;
+    let (bot, main) = bot(&service).await;
+    sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
+        .bind(&bot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    client.inputs.lock().unwrap().clear();
+    service
+        .notify_mcp_connected(DeliveryTarget::bot_topic(&bot, "review"), "github")
+        .await
+        .unwrap();
+    service
+        .notify_mcp_connected(DeliveryTarget::bot(&bot), "linear")
+        .await
+        .unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    assert_eq!(inputs.len(), 2);
+    assert_ne!(inputs[0].session_id, main);
+    assert_eq!(
+        inputs[0].input,
+        "<source type=\"system_notification\" />\n\nmcp:github connected."
+    );
+    assert_eq!(inputs[1].session_id, main);
+    assert_eq!(
+        inputs[1].input,
+        "<source type=\"system_notification\" />\n\nmcp:linear connected."
+    );
+}

@@ -6,7 +6,7 @@
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
   import DeviceLoginDialog from '../../../pages/mcp/DeviceLoginDialog.svelte'
-  import { devicePreset } from '../../../pages/mcp/catalog'
+
   import PresetGrid from '../../../pages/mcp/PresetGrid.svelte'
   import * as AlertDialog from '$lib/components/ui/alert-dialog'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
@@ -14,10 +14,10 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
   import { useDeviceRuntime } from '../../../device/context'
-  import { ApiError } from '../../../api/errors'
-  import type { McpDeviceLogin, McpServerView, McpServerInput } from '../../../api/types'
-  import { useDashboardHost } from '../../../device/hostContext'
-  import { oauthChannel, startLogin } from '../../../pages/mcp/oauth'
+
+  import type { McpServerView, McpServerInput } from '../../../api/types'
+
+
   import OAuthStatus from '../../../pages/mcp/OAuthStatus.svelte'
   import Editor from '../../../pages/mcp/Editor.svelte'
   import { clientScope, isConnected } from '../../../pages/mcp/model'
@@ -28,17 +28,10 @@
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
 
-  const host = useDashboardHost()
+  import { useMcpConnections } from '../../../pages/mcp/connections.svelte'
   const device = useDeviceRuntime()
   const stack = useMobileStack()
   const header = stack && useMobileHeader()
-  const servers = createQuery(
-    () => ({
-      queryKey: ['mcp-servers', device.id],
-      queryFn: ({ signal }) => device.api.listMcpServers(signal)
-    }),
-    () => device.queryClient
-  )
   const clients = createQuery(
     () => ({
       queryKey: ['agent-clients'],
@@ -46,13 +39,18 @@
     }),
     () => device.queryClient
   )
-  const rows = $derived(servers.data?.mcp_servers ?? [])
   const spaces = device.workspaceQueries.createWorkspacesQuery()
   const workspaces = $derived(spaces.data?.filter((w) => w.state === 'active') ?? [])
   let editing = $state.raw<McpServerView | 'new'>()
   let deleting = $state.raw<McpServerView>()
-  let busy = $state(false)
-  let error = $state('')
+  const flow = useMcpConnections({saved(keepOpen) {
+    deleting = undefined
+    if (editing && !keepOpen) close()
+  }})
+  const {servers, mutate, authorize, connect, saveSecret} = flow
+  const rows = $derived(flow.rows)
+  const busy = $derived(flow.busy)
+  const error = $derived(flow.error)
   let editorId = ''
   $effect(() => {
     header?.action.set(add)
@@ -60,7 +58,7 @@
   })
 
   function edit(server?: McpServerView) {
-    error = ''
+    flow.clearError()
     editing = server ?? 'new'
     if (stack)
       editorId = stack.open({
@@ -68,73 +66,18 @@
         content: editor,
         dismiss: () => {
           editing = undefined
-          error = ''
+          flow.clearError()
         }
       })
   }
   function close() {
     if (stack) stack.release(editorId)
     else editing = undefined
-    error = ''
+    flow.clearError()
   }
   function confirm(server: McpServerView) {
-    error = ''
+    flow.clearError()
     deleting = server
-  }
-  async function mutate(request: () => Promise<unknown>, keepOpen = false) {
-    if (busy) return
-    busy = true
-    error = ''
-    try {
-      await request()
-      deleting = undefined
-      if (editing && !keepOpen) close()
-      await servers.refetch()
-    } catch (e) {
-      error =
-        e instanceof ApiError && e.code === 'mcp_scope_conflict'
-          ? $t('mcp.conflict')
-          : e instanceof Error
-            ? e.message
-            : String(e)
-    } finally {
-      busy = false
-    }
-  }
-  $effect(() => {
-    if (typeof BroadcastChannel === 'undefined') return
-    const channel = new BroadcastChannel(oauthChannel)
-    channel.onmessage = ({ data }) => {
-      if (data === device.id) void servers.refetch()
-    }
-    return () => channel.close()
-  })
-
-  let deviceLogin = $state.raw<McpDeviceLogin & { id: string, name: string }>()
-  async function authorize(server: McpServerView | McpServerInput, target: string | (() => Promise<string>)) {
-    const preset = devicePreset(server)
-    if (!preset) return startLogin(host, device, target)
-    const id = typeof target === 'string' ? target : await target()
-    deviceLogin = { id, name: preset.title, ...await device.api.startMcpDeviceLogin(id) }
-  }
-  async function saveSecret(input: McpServerInput) {
-    await mutate(() => device.api.createMcpServer(input))
-    const message = error
-    error = ''
-    return message
-  }
-  function connect(target: McpServerInput | string) {
-    if (typeof target === 'string') {
-      const server = rows.find(row => row.id === target)
-      if (server) void mutate(() => authorize(server, target))
-      return
-    }
-    if (target.auth_mode === 'none') return void mutate(() => device.api.createMcpServer(target))
-    void mutate(() => authorize(target, async () => {
-      const { mcp_server } = await device.api.createMcpServer(target)
-      void servers.refetch()
-      return mcp_server.id
-    }))
   }
   function save(body: McpServerInput, signIn: boolean) {
     const current = editing
@@ -151,9 +94,6 @@
       return id
     }))
   }
-  function refresh() {
-    if (!document.hidden) void servers.refetch({ cancelRefetch: false })
-  }
   function logout(server: McpServerView) {
     void mutate(async () => {
       const { mcp_server } = await device.api.logoutMcpOAuth(server.id)
@@ -166,8 +106,6 @@
   }
 </script>
 
-<svelte:window onfocus={refresh} />
-<svelte:document onvisibilitychange={refresh} />
 
 {#snippet add()}
   <Button
@@ -326,7 +264,7 @@
   onOpenChange={(open) => {
     if (!open && !busy) {
       deleting = undefined
-      error = ''
+      flow.clearError()
     }
   }}
 >
@@ -355,9 +293,6 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-{#if deviceLogin}
-  <DeviceLoginDialog login={deviceLogin} poll={device.api.pollMcpDeviceLogin} dismiss={() => {
-    deviceLogin = undefined
-    void servers.refetch()
-  }} />
+{#if flow.deviceLogin}
+  <DeviceLoginDialog login={flow.deviceLogin} poll={device.api.pollMcpDeviceLogin} dismiss={flow.dismiss} />
 {/if}
