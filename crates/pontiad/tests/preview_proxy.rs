@@ -23,7 +23,7 @@ use pontia_tunnel::{
 use pontiad::LocalPreviewProxy;
 use serde_json::{Value, json};
 use tokio::{
-    net::TcpListener,
+    net::{TcpListener, TcpSocket},
     sync::{mpsc, watch},
     task::JoinSet,
     time::timeout,
@@ -353,12 +353,9 @@ async fn denies_daemon_and_bad_ports_and_classifies_refused_connections() {
     let listener = TcpListener::bind((V4, 0)).await.unwrap();
     let own_port = listener.local_addr().unwrap().port();
     let tunnel = Tunnel::start(own_port).await;
-    let unused = TcpListener::bind((V4, 0))
-        .await
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let reserved = TcpSocket::new_v4().unwrap();
+    reserved.bind((V4, 0).into()).unwrap();
+    let unused = reserved.local_addr().unwrap().port();
     let invalid_token = (StatusCode::UNAUTHORIZED, None);
     let forbidden = (StatusCode::FORBIDDEN, Some("port_forbidden"));
     let refused = (StatusCode::BAD_GATEWAY, Some("connection_refused"));

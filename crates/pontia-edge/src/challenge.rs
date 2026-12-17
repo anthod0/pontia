@@ -41,12 +41,14 @@ pub struct ChallengeServer {
 
 impl ChallengeServer {
     pub async fn start_acme(port: u16) -> Result<Self> {
-        Self::serve(bind_listener(port)?)
+        TcpListener::from_std(bind_listener(port)?)
+            .map(Self::serve)
             .with_context(|| format!("failed to listen for HTTP challenges on port {port}"))
     }
 
-    fn serve(listener: std::net::TcpListener) -> Result<Self> {
-        let listener = TcpListener::from_std(listener)?;
+    fn serve(
+        listener: impl axum::serve::Listener<Addr = std::net::SocketAddr, Io = tokio::net::TcpStream>,
+    ) -> Self {
         let responses = ChallengeResponses::default();
         let router = router(responses.clone());
         let (shutdown, done) = oneshot::channel();
@@ -58,11 +60,11 @@ impl ChallengeServer {
                 .await
                 .context("HTTP challenge server failed")
         });
-        Ok(Self {
+        Self {
             responses,
             shutdown: Some(shutdown),
             task: Some(task),
-        })
+        }
     }
 
     pub fn responses(&self) -> ChallengeResponses {
@@ -112,6 +114,8 @@ async fn acme_challenge(
 
 #[cfg(test)]
 mod tests {
+    use axum::serve::ListenerExt;
+
     use super::*;
 
     #[tokio::test]
@@ -119,7 +123,14 @@ mod tests {
         let listener = bind_listener(0).unwrap();
         let address =
             std::net::SocketAddr::from(([127, 0, 0, 1], listener.local_addr().unwrap().port()));
-        let server = ChallengeServer::serve(listener).unwrap();
+
+        let marker = Arc::new(());
+        let weak = Arc::downgrade(&marker);
+        let listener = TcpListener::from_std(listener).unwrap().tap_io(move |_| {
+            let _ = &marker;
+        });
+        let server = ChallengeServer::serve(listener);
+        let task = server.task.as_ref().unwrap().abort_handle();
         server
             .responses()
             .set("token".into(), "authorization".into())
@@ -153,8 +164,9 @@ mod tests {
                 "noindex, nofollow, noarchive, nosnippet"
             );
         }
+        assert!(weak.upgrade().is_some());
         server.stop().await.unwrap();
-        // The challenge listener fully releases the port before TLS starts on it.
-        drop(bind_listener(address.port()).unwrap());
+        assert!(task.is_finished());
+        assert!(weak.upgrade().is_none());
     }
 }

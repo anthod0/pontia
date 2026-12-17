@@ -39,7 +39,11 @@ pub(super) async fn init(args: InitArgs) -> Result<()> {
 }
 
 fn check_https_port(port: u16) -> Result<()> {
-    bind_listener(port).map(drop).with_context(|| format!(
+    check_https_port_with(port, bind_listener)
+}
+
+fn check_https_port_with<T>(port: u16, bind: impl FnOnce(u16) -> Result<T>) -> Result<()> {
+    bind(port).map(drop).with_context(|| format!(
         "HTTPS port {port} is unavailable. Run pontia-edge init with --port <PORT> to choose another port."
     ))
 }
@@ -472,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn https_port_preflight_rejects_an_occupied_port_and_releases_an_available_one() {
+    fn https_port_preflight_rejects_an_occupied_port() {
         let listener = bind_listener(0).unwrap();
         let port = listener.local_addr().unwrap().port();
         let error = check_https_port(port).unwrap_err();
@@ -480,8 +484,15 @@ mod tests {
             error.downcast_ref::<std::io::Error>().unwrap().kind(),
             std::io::ErrorKind::AddrInUse
         );
-        drop(listener);
-        check_https_port(port).unwrap();
-        assert!(bind_listener(port).is_ok());
+    }
+
+    #[test]
+    fn https_port_preflight_releases_the_listener_before_returning() {
+        check_https_port(0).unwrap();
+
+        let listener = std::sync::Arc::new(bind_listener(0).unwrap());
+        let weak = std::sync::Arc::downgrade(&listener);
+        check_https_port_with(0, |_| Ok(listener)).unwrap();
+        assert!(weak.upgrade().is_none());
     }
 }

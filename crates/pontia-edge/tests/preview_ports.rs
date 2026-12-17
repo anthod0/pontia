@@ -23,30 +23,12 @@ struct OpenedPreview {
     remapped: bool,
 }
 
-fn available_pair() -> (u16, std::net::TcpListener) {
-    for first in 20000..60000 {
-        let Ok(occupied) = bind_listener(first) else {
-            continue;
-        };
-        let Ok(second) = bind_listener(first + 1) else {
-            continue;
-        };
-        drop(second);
-        return (first, occupied);
-    }
-    panic!("no consecutive preview ports are available");
-}
-
-fn free_pair() -> (u16, u16) {
-    let first = bind_listener(0).unwrap();
-    let second = bind_listener(0).unwrap();
-    let mut ports = [
-        first.local_addr().unwrap().port(),
-        second.local_addr().unwrap().port(),
-    ];
-    ports.sort_unstable();
-    drop((first, second));
-    (ports[0], ports[1])
+async fn preview_server(max_listeners: usize) -> TestEdge {
+    TestEdge::start_with_preview(Some(PortPreviewConfig {
+        ranges: vec!["20000-20127".into()],
+        max_listeners,
+    }))
+    .await
 }
 
 fn preview_token(device: Uuid, target_port: u16) -> String {
@@ -83,13 +65,9 @@ async fn open_preview(server: &TestEdge, token: &str) -> OpenedPreview {
 }
 
 #[tokio::test]
-async fn prefers_the_target_port_and_isolates_two_devices_with_the_same_target() {
-    let (target_port, fallback_port) = free_pair();
-    let server = TestEdge::start_with_preview(Some(PortPreviewConfig {
-        ranges: vec![target_port.to_string(), fallback_port.to_string()],
-        max_listeners: 2,
-    }))
-    .await;
+async fn isolates_two_devices_with_the_same_target() {
+    let target_port = 20000;
+    let server = preview_server(2).await;
     let first = Uuid::now_v7();
     let second = Uuid::now_v7();
     let _first = server
@@ -103,21 +81,16 @@ async fn prefers_the_target_port_and_isolates_two_devices_with_the_same_target()
 
     let first_open = open_preview(&server, &first_token).await;
     let second_open = open_preview(&server, &second_token).await;
-    assert_eq!(first_open.listen_port, target_port);
-    assert!(!first_open.remapped);
-    assert_eq!(second_open.listen_port, fallback_port);
-    assert!(second_open.remapped);
+    assert_ne!(first_open.listen_port, second_open.listen_port);
+    assert_eq!(first_open.remapped, first_open.listen_port != target_port);
+    assert_eq!(second_open.remapped, second_open.listen_port != target_port);
     assert_ne!(first_open.preview_origin, second_open.preview_origin);
 }
 
 #[tokio::test]
 async fn an_open_preview_listener_uses_reloaded_main_tls_configuration() {
-    let (target_port, _) = free_pair();
-    let server = TestEdge::start_with_preview(Some(PortPreviewConfig {
-        ranges: vec![target_port.to_string()],
-        max_listeners: 1,
-    }))
-    .await;
+    let target_port = 5173;
+    let server = preview_server(1).await;
     let device = Uuid::now_v7();
     let _device = server
         .device(device, |_| async { Response::new(Body::from("preview")) })
@@ -164,12 +137,13 @@ async fn an_open_preview_listener_uses_reloaded_main_tls_configuration() {
 
 #[tokio::test]
 async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port() {
-    let (target_port, occupied) = available_pair();
-    let config = PortPreviewConfig {
-        ranges: vec![format!("{target_port}-{}", target_port + 1)],
+    let occupied = bind_listener(0).unwrap();
+    let target_port = occupied.local_addr().unwrap().port();
+    let server = TestEdge::start_with_preview(Some(PortPreviewConfig {
+        ranges: vec![target_port.to_string(), "20000-20127".into()],
         max_listeners: 2,
-    };
-    let server = TestEdge::start_with_preview(Some(config)).await;
+    }))
+    .await;
     let device = Uuid::now_v7();
     let _device = server
         .device(device, move |request| async move {
@@ -177,12 +151,13 @@ async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port(
                 request.uri().path(),
                 format!("/preview/v1/http/{target_port}/page")
             );
-            assert_eq!(
-                request.headers()["x-pontia-preview-host"],
-                format!("127.0.0.1:{}", target_port + 1)
-            );
             assert_eq!(request.headers()[header::COOKIE], "app=one");
-            Response::new(Body::from("preview"))
+            Response::new(Body::from(
+                request.headers()["x-pontia-preview-host"]
+                    .to_str()
+                    .unwrap()
+                    .to_owned(),
+            ))
         })
         .await;
     let now = jsonwebtoken::get_current_timestamp();
@@ -206,12 +181,13 @@ async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port(
         .unwrap();
     assert_eq!(response.status(), 200);
     let opened: OpenedPreview = response.json().await.unwrap();
-    assert_eq!(opened.listen_port, target_port + 1);
+    assert!((20000..=20127).contains(&opened.listen_port));
+    assert_ne!(opened.listen_port, target_port);
     assert_eq!(opened.target_port, target_port);
     assert!(opened.remapped);
     assert_eq!(
         opened.preview_origin,
-        format!("https://127.0.0.1:{}", target_port + 1)
+        format!("https://127.0.0.1:{}", opened.listen_port)
     );
     let reused: OpenedPreview = server
         .http
@@ -225,7 +201,6 @@ async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port(
         .await
         .unwrap();
     assert_eq!(reused.preview_origin, opened.preview_origin);
-    drop(occupied);
 
     let response = server
         .http
@@ -243,7 +218,7 @@ async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port(
         .unwrap()
         .0
         .to_owned();
-    assert!(cookie.starts_with(&format!("__Host-pontia_preview_{}=", target_port + 1)));
+    assert!(cookie.starts_with(&format!("__Host-pontia_preview_{}=", opened.listen_port)));
 
     let response = server
         .http
@@ -252,14 +227,17 @@ async fn opens_a_tls_preview_port_and_falls_back_from_an_occupied_matching_port(
             header::COOKIE,
             format!(
                 "app=one; __Host-pontia_preview_{}=other; {cookie}",
-                target_port + 2
+                target_port
             ),
         )
         .send()
         .await
         .unwrap();
     assert_eq!(response.status(), 200);
-    assert_eq!(response.text().await.unwrap(), "preview");
+    assert_eq!(
+        response.text().await.unwrap(),
+        format!("127.0.0.1:{}", opened.listen_port)
+    );
 }
 
 #[tokio::test]
@@ -281,14 +259,7 @@ async fn reports_port_preview_as_unavailable_when_it_is_disabled() {
 
 #[tokio::test]
 async fn open_requires_dashboard_origin_valid_token_and_online_device() {
-    let listener = bind_listener(0).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let server = TestEdge::start_with_preview(Some(PortPreviewConfig {
-        ranges: vec![port.to_string()],
-        max_listeners: 1,
-    }))
-    .await;
+    let server = preview_server(1).await;
     let device = Uuid::now_v7();
     let now = jsonwebtoken::get_current_timestamp();
     let token = signed_jwt(
@@ -344,15 +315,8 @@ async fn open_requires_dashboard_origin_valid_token_and_online_device() {
 }
 
 #[tokio::test]
-async fn capacity_evicts_the_idle_lru_binding_and_rejects_its_old_cookie() {
-    let listener = bind_listener(0).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let server = TestEdge::start_with_preview(Some(PortPreviewConfig {
-        ranges: vec![port.to_string()],
-        max_listeners: 1,
-    }))
-    .await;
+async fn capacity_protects_active_websockets_then_rejects_the_old_cookie() {
+    let server = preview_server(1).await;
     let first = Uuid::now_v7();
     let second = Uuid::now_v7();
     let _first_device = server
@@ -466,11 +430,10 @@ async fn capacity_evicts_the_idle_lru_binding_and_rejects_its_old_cookie() {
         .json()
         .await
         .unwrap();
-    assert_eq!(second_open.listen_port, first_open.listen_port);
     assert_eq!(
         server
             .http
-            .get(first_open.preview_origin)
+            .get(second_open.preview_origin)
             .header(header::COOKIE, old_cookie)
             .send()
             .await

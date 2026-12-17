@@ -129,71 +129,88 @@ impl PreviewPortManager {
             return Some(self.opened(port, key.target_port));
         }
 
-        if bindings.by_port.len() >= self.0.max_listeners {
+        let (listen_port, listener) = Self::bind_available(
+            &mut bindings,
+            &self.0.allowed_ports,
+            self.0.max_listeners,
+            key.target_port,
+            bind_listener,
+        )
+        .await?;
+        let handle = Handle::new();
+        let activity = Activity::new();
+        let max_exp_unix = Arc::new(AtomicU64::new(now.saturating_add(remaining_secs)));
+        let router = super::port_router(
+            self.0.edge.clone(),
+            &self.0.hostname,
+            listen_port,
+            Target {
+                device: key.device,
+                port: key.target_port,
+            },
+            activity.clone(),
+        );
+        let task = tokio::spawn(
+            axum_server::from_tcp_rustls(listener, self.0.tls.clone())
+                .expect("bound preview listener is usable")
+                .handle(handle.clone())
+                .serve(router.into_make_service()),
+        );
+        bindings.by_key.insert(key, listen_port);
+        bindings.by_port.insert(
+            listen_port,
+            ActiveListener {
+                key,
+                listen_port,
+                handle,
+                task,
+                max_exp_unix,
+                activity,
+                offline_since_unix: 0,
+            },
+        );
+        Some(self.opened(listen_port, key.target_port))
+    }
+
+    async fn bind_available<T>(
+        bindings: &mut Bindings,
+        allowed_ports: &[u16],
+        max_listeners: usize,
+        target_port: u16,
+        mut bind: impl FnMut(u16) -> anyhow::Result<T>,
+    ) -> Option<(u16, T)> {
+        if bindings.by_port.len() >= max_listeners {
             let evict = bindings
                 .by_port
                 .values()
                 .filter(|active| active.activity.websockets() == 0)
                 .min_by_key(|active| active.activity.last_activity())
                 .map(|active| active.listen_port)?;
-            Self::remove(&mut bindings, evict).await;
+            Self::remove(bindings, evict).await;
         }
 
-        let mut candidates = Vec::with_capacity(self.0.allowed_ports.len());
-        if self.0.allowed_ports.binary_search(&key.target_port).is_ok() {
-            candidates.push(key.target_port);
+        let mut candidates = Vec::with_capacity(allowed_ports.len());
+        if allowed_ports.binary_search(&target_port).is_ok() {
+            candidates.push(target_port);
         }
         candidates.extend(
-            self.0
-                .allowed_ports
+            allowed_ports
                 .iter()
                 .copied()
-                .filter(|port| *port != key.target_port),
+                .filter(|port| *port != target_port),
         );
         for listen_port in candidates {
             if bindings.by_port.contains_key(&listen_port) {
                 continue;
             }
-            let listener = match bind_listener(listen_port) {
+            let listener = match bind(listen_port) {
                 Ok(listener) => listener,
                 Err(error) => {
                     tracing::debug!(listen_port, %error, "preview port unavailable");
                     continue;
                 }
             };
-            let handle = Handle::new();
-            let activity = Activity::new();
-            let max_exp_unix = Arc::new(AtomicU64::new(now.saturating_add(remaining_secs)));
-            let router = super::port_router(
-                self.0.edge.clone(),
-                &self.0.hostname,
-                listen_port,
-                Target {
-                    device: key.device,
-                    port: key.target_port,
-                },
-                activity.clone(),
-            );
-            let task = tokio::spawn(
-                axum_server::from_tcp_rustls(listener, self.0.tls.clone())
-                    .expect("bound preview listener is usable")
-                    .handle(handle.clone())
-                    .serve(router.into_make_service()),
-            );
-            bindings.by_key.insert(key, listen_port);
-            bindings.by_port.insert(
-                listen_port,
-                ActiveListener {
-                    key,
-                    listen_port,
-                    handle,
-                    task,
-                    max_exp_unix,
-                    activity,
-                    offline_since_unix: 0,
-                },
-            );
-            return Some(self.opened(listen_port, key.target_port));
+            return Some((listen_port, listener));
         }
         None
     }
@@ -304,6 +321,49 @@ mod tests {
             activity,
             offline_since_unix,
         }
+    }
+
+    #[tokio::test]
+    async fn prefers_target_then_tries_unassigned_ports_in_order() {
+        let mut bindings = Bindings::default();
+        let ports = [20000, 20001, 20002, 20003];
+        let active = listener(0, 0, Activity::new());
+        bindings.by_key.insert(active.key, active.listen_port);
+        bindings.by_port.insert(active.listen_port, active);
+        let mut attempts = Vec::new();
+        let bound = PreviewPortManager::bind_available(&mut bindings, &ports, 2, 20003, |port| {
+            attempts.push(port);
+            anyhow::ensure!(port == 20002, "occupied");
+            Ok(())
+        })
+        .await;
+        assert_eq!(attempts, [20003, 20001, 20002]);
+        assert_eq!(bound, Some((20002, ())));
+    }
+
+    #[tokio::test]
+    async fn capacity_reuses_the_least_recently_used_idle_port() {
+        let mut bindings = Bindings::default();
+        let ports = [20000, 20001, 20002];
+        for (port, last_activity) in ports.into_iter().zip([1, 3, 2]) {
+            let activity = Activity::new();
+            if port == 20000 {
+                activity.websocket_opened();
+            }
+            activity
+                .last_activity_unix
+                .store(last_activity, Ordering::Relaxed);
+            let mut active = listener(0, 0, activity);
+            active.listen_port = port;
+            bindings.by_key.insert(active.key, port);
+            bindings.by_port.insert(port, active);
+        }
+        let evicted = bindings.by_port[&20002].key;
+        let bound =
+            PreviewPortManager::bind_available(&mut bindings, &ports, 3, 5173, |_| Ok(())).await;
+        assert_eq!(bound, Some((20002, ())));
+        assert!(!bindings.by_key.contains_key(&evicted));
+        assert_eq!(bindings.by_port.len(), 2);
     }
 
     #[tokio::test]
