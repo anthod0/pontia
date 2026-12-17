@@ -211,6 +211,7 @@ test.each([
     mockTargets();
     vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
     render(TriggerForm, { props: { row: original } });
+    expect(screen.getByRole("heading", { name: /^2\s*Deliver to$/ })).toBeTruthy();
     const save = screen.getByRole("button", { name: "Save" });
     await openPicker();
     expect(save).toBeDisabled();
@@ -315,6 +316,8 @@ test("applies GitHub signature fields to a generic webhook", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
   render(TriggerForm, { props: { kind: "webhook" } });
+  expect(screen.getByRole("heading", { name: /^1\s*Signature verification$/ })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /^2\s*Deliver to$/ })).toBeTruthy();
   await fireEvent.click(screen.getByText("Use GitHub repository signature format"));
   expect(screen.getByLabelText("Signature header")).toHaveValue("x-hub-signature-256");
   expect(screen.getByLabelText("Prefix")).toHaveValue("sha256=");
@@ -431,7 +434,7 @@ test("preserves HMAC authentication when changing the secret", async () => {
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh", "rotated"]);
   const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
   render(TriggerForm, { props: { row: webhook } });
-  expect(screen.getByText("Can't be changed after creation")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Source" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Change source/ })).toBeNull();
   expect(screen.queryByText("Preset")).toBeNull();
   await fireEvent.click(await screen.findByRole("combobox", { name: "Trigger secret name" }));
@@ -537,6 +540,8 @@ test("checks remote access, posts only the manifest and restores the draft on co
   const form = await githubForm();
   await screen.findByText("pontia login && pontia remote enable");
   expectGithubStep(1);
+  expect(screen.getByRole("heading", { name: /^1\s*GitHub settings$/ })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /^3\s*Deliver to$/ })).toBeTruthy();
   expect(screen.getByText(/Return to GitHub/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /Create on GitHub/ })).toBeDisabled();
   await fireEvent.click(screen.getByText("Retry"));

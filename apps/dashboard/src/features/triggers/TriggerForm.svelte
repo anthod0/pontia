@@ -16,10 +16,7 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import SourceIcon from './SourceIcon.svelte'
   import { sourceFor, type Kind, type recipes } from './catalog'
-  import { Badge } from '$lib/components/ui/badge'
-  import Lock from 'phosphor-svelte/lib/LockIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Check from 'phosphor-svelte/lib/CheckIcon'
   import Lightning from 'phosphor-svelte/lib/LightningIcon'
@@ -217,7 +214,7 @@
   }
 </script>
 
-{#snippet heading(n: number, title: string, done = true)}
+{#snippet heading(n: number, title: string, done: boolean)}
   <h2 class="flex items-center gap-2.5 text-base font-semibold text-heading">
     <span
       class={['grid w-[18px] place-items-center text-sm', done ? 'text-primary' : 'text-muted-foreground']}
@@ -256,28 +253,8 @@
   <div class="grid items-start gap-x-8 @min-[900px]:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0">
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(1, $t('trigger.source'))}
-        <div class="grid min-w-0 gap-[18px] md:pl-7">
-          <div class="flex flex-wrap items-center gap-3">
-            <SourceIcon kind={source.kind} />
-            <div class="min-w-0 flex-1 basis-48 space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <strong>{source.title}</strong><Badge variant="secondary">{source.method}</Badge>
-              </div>
-              <p class="text-13 text-muted-foreground">{source.hint}</p>
-            </div>
-            {#if row}<span class="flex items-center gap-1 text-13 text-muted-foreground">
-                <Lock />{$t('trigger.typeLocked')}
-              </span>
-            {:else}<Button size="sm" variant="outline" disabled={busy} onclick={back}>
-                {$t('trigger.changeSource')}
-              </Button>{/if}
-          </div>
-        </div>
-      </section>
-      <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
         {@render heading(
-          2,
+          1,
           $t(github ? 'github.setup' : webhook ? 'hook.setup' : 'trigger.condition'),
           github ? ready : valid,
         )}
@@ -300,7 +277,7 @@
             >
               {#snippet eventsHeading()}
                 <div class="mt-3 border-t pt-7 md:-ml-7">
-                  {@render heading(3, $t('trigger.events'), valid)}
+                  {@render heading(2, $t('trigger.events'), valid)}
                 </div>
               {/snippet}
             </GithubFields>{:else if webhook}<WebhookFields bind:config bind:adding />{:else}<Conditions
@@ -310,13 +287,13 @@
         </div>
       </section>
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(github ? 4 : 3, $t('schedule.deliver'), !!target)}
+        {@render heading(github ? 3 : 2, $t('schedule.deliver'), !!target)}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           <Target {row} bind:target={draft} bind:label={target} />
         </div>
       </section>
       <section class="grid min-w-0 gap-4 border-t py-7 first:border-0 first:pt-3">
-        {@render heading(github ? 5 : 4, $t('trigger.nameNote'), !!name.trim())}
+        {@render heading(github ? 4 : 3, $t('trigger.nameNote'), !!name.trim())}
         <div class="grid min-w-0 gap-[18px] md:pl-7">
           <div class="grid gap-1.5">
             <label class="font-medium text-heading" for="trigger-name">{$t('trigger.name')}</label><Input
