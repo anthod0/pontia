@@ -1,0 +1,119 @@
+<svelte:head>
+	<title>Webhook 触发器 — Pontia</title>
+	<meta name="description" content="在 Pontia 中接收通用 Webhook、Stripe、Paddle Billing 与 Linear 的签名回调，同时将签名密钥保存在本机。" />
+</svelte:head>
+
+# Webhook 触发器
+
+Webhook 触发器让外部服务在事件发生时第一时间通知你的 [Bot](/docs/bots) 主对话或活跃话题。Pontia 为每条触发器签发稳定的 Cloud URL 并转发入站请求，再由你设备上的 `pontiad` 在本地完成签名校验。签名密钥始终留在你的设备上，切换 Edge 节点时 Webhook URL 也会保持不变。
+
+## 开始之前
+
+先在设备上启用[远程访问](/docs/remote-access)，以便 Pontia Cloud 将收到的 Webhook 转发到本机：
+
+```bash
+pontia login
+pontia remote enable
+```
+
+在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**，按需选择**通用 Webhook**、**Stripe**、**Paddle** 或 **Linear**。
+
+## 通用 Webhook
+
+**通用 Webhook**适用于自有服务、CI 钩子以及任意支持 HTTP 签名回调的第三方工具。
+
+1. **选择签名方式并配置密钥**：
+   - **HMAC-SHA256**（默认）：可按发送方要求自定义**签名请求头**（默认 `x-webhook-signature-256`）、**前缀**（默认 `sha256=`）和**编码**（`hex` 或 `base64`）。也可以点击**使用 GitHub 仓库签名格式**一键填入 `x-hub-signature-256`、`sha256=` 与 `hex`。
+   - **Standard Webhooks**：使用 Base64 密钥（可带 `whsec_` 前缀）校验 `webhook-id`、`webhook-timestamp` 与 `webhook-signature`（`v1,<base64>`）请求头。
+   - 选择已有本机密钥，或点击**新建密钥**。留空密钥值时，Pontia 会在浏览器中生成随机密钥，方便直接复制到发送方；如果发送方只有在填入 URL 后才生成密钥，也可以先留空不选密钥，以停用状态创建触发器来先获取 URL。
+2. **选择投递目标并保存**：选好 Bot 主对话或活跃话题，按需填写**附加说明**，点击**创建**。
+3. **复制稳定 Webhook URL**：打开触发器详情，复制生成的 **Webhook URL**。
+4. **在发送方配置事件**：将 Webhook URL 填入发送方，勾选要推送的事件，并确保两端使用相同的签名方式和签名密钥。如果你先以停用状态创建了触发器，此时将发送方的签名密钥新增并保存到 Pontia，然后启用触发器。
+5. **发送真实样例并核对记录**：从发送方触发一次真实事件，打开触发器详情页的**触发记录**，确认请求已通过验签并正确送达。
+
+也可以通过 CLI 创建并查看 URL：
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --auth-mode hmac-sha256 --generate-secret deploy \
+  --bot-id BOT_ID \
+  --note "汇总部署事件并在出现异常时标出原因。"
+pontia trigger show TRIGGER_ID
+```
+
+如需在 CLI 中使用 Standard Webhooks，传入 `--auth-mode standard-webhooks` 并配合 `--secret NAME` 或 `--secret-file PATH`。
+
+## 内置服务专用表单
+
+Stripe、Paddle Billing 和 Linear 各自提供独立的 Dashboard 表单，内置原生签名校验与事件去重。按以下对应顺序操作，可保证 URL 与签名密钥一步对齐。
+
+### Stripe
+
+Stripe 只有在注册目标端点后才会生成 `whsec_…` 签名密钥，因此先在 Pontia 创建停用规则拿到稳定 URL：
+
+1. 打开**新建触发器 → Stripe**，先留空**Stripe 签名密钥**，选好投递目标与附加说明后点击**创建**。Pontia 会自动创建一条暂不启用的触发器并生成稳定的 Webhook URL。
+2. 在触发器详情页复制 **Webhook URL**，前往 [Stripe Webhooks](https://dashboard.stripe.com/webhooks) 添加端点并粘贴该 URL，勾选需要关注的事件（例如 `payment_intent.succeeded`、`invoice.payment_failed` 或订阅变更事件）。
+3. 复制 Stripe 生成的签名密钥（`whsec_…`），回到 Pontia 的该条触发器中点击**新建密钥**导入保存，随后保存并启用触发器。
+
+Pontia 会在本地校验 `Stripe-Signature` 请求头，并按 Stripe 事件 ID 去重。对应 CLI 流程如下：
+
+```bash
+pontia trigger create --name "Stripe payments" --source stripe --disabled --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+# 在 Stripe 注册 URL 并将 whsec_… 写入本地文件后执行：
+pontia trigger update TRIGGER_ID --secret stripe-whsec --secret-file ./stripe.secret.txt
+pontia trigger enable TRIGGER_ID
+```
+
+### Paddle Billing
+
+Paddle Billing 为每个通知目标签发独立的 Secret Key，并通过 `Paddle-Signature` 签名推送：
+
+1. 打开**新建触发器 → Paddle**，先留空密钥，选好投递目标与附加说明后点击**创建**，拿到稳定的 **Webhook URL**。
+2. 前往 [Paddle 通知设置](https://vendors.paddle.com/notifications-v2)添加通知目标，粘贴该 URL，并选择要接收的交易与订阅事件（例如 `transaction.completed`）。
+3. 复制该通知目标的 **Secret Key**，回到 Pontia 作为新密钥导入并保存，然后启用触发器。后续如果在 Pontia 中轮换了 Webhook URL，同步更新 Paddle 通知目标里的地址即可。
+
+对应 CLI 流程：
+
+```bash
+pontia trigger create --name "Paddle billing" --source paddle --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret paddle-key --secret-file ./paddle.secret.txt --enable
+```
+
+### Linear
+
+Linear 使用 `Linear-Signature`（HMAC-SHA256 hex）签名，并通过 `Linear-Delivery` 去重：
+
+1. 打开**新建触发器 → Linear**，在**Linear 签名密钥**中选择已有密钥或新建密钥（如果希望由 Linear 先生成密钥，也可以先留空创建停用规则来拿 URL），选好投递目标与附加说明并保存。
+2. 在触发器详情页复制 **Webhook URL**，前往 [Linear API 设置](https://linear.app/settings/api)创建 Webhook 并粘贴该 URL。
+3. 确保两边使用一致的签名密钥，勾选要关注的 Issue（任务）、评论或项目事件。如果前面是先停用创建的，把 Linear 生成的签名密钥新增填回 Pontia，保存并启用即可。
+
+对应 CLI 流程：
+
+```bash
+pontia trigger create --name "Linear issues" --source linear \
+  --secret linear-key --secret-file ./linear.secret.txt \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+pontia trigger show TRIGGER_ID
+```
+
+## Pontia 测试投递与上游真实验签的区别
+
+核对一条 Webhook 触发器时，可以将两种验证方式配合使用：
+
+- **Pontia 测试投递**：在 Dashboard 点击**预览触发消息**或**发送测试消息**（或在终端运行 `pontia trigger test TRIGGER_ID [--payload-file FILE] [--send]`）。这会在本地用示例数据或指定的 JSON 文件生成消息并投递到目标 Bot 或话题，适合验证消息排版、投递目标与附加说明，但不会经过公网 Webhook URL，也不执行 HTTP 签名校验。
+- **上游真实验签**：在发送方触发真实事件或使用服务商自带的测试发送功能，再查看**触发记录**（`pontia trigger events TRIGGER_ID`）。这会完整走通 Pontia Cloud 转发到本机以及本地验签的全链路。如果验签失败，Pontia 会返回 `401` 并在触发器详情的 Webhook URL 下方显示具体的鉴权错误。
+
+## 轮换 Webhook URL
+
+如果 Webhook URL 泄露或需要更换，打开触发器详情点击**轮换 URL**，或运行：
+
+```bash
+pontia trigger webhook rotate TRIGGER_ID
+pontia trigger show TRIGGER_ID
+```
+
+轮换后旧 URL 会立即失效，请及时将新 URL 更新到发送方配置中。
+
+全部触发器来源与管理方式见[触发器总览](/docs/triggers)，完整命令参数见 [CLI 参考](/docs/cli#触发器)。

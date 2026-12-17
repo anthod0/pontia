@@ -1,0 +1,101 @@
+<svelte:head>
+	<title>Custom MCP servers — Pontia</title>
+	<meta name="description" content="Import or manually configure local stdio and remote Streamable HTTP or SSE MCP servers in Pontia with per-Workspace and Agent Client scope." />
+</svelte:head>
+
+# Custom MCP servers
+
+Alongside the built-in **Quick connect** catalog, Pontia lets you add any local, internal, or third-party MCP server. Open **Apps** in the Dashboard sidebar to visit [Connect apps](https://app.pontia.dev/apps), then click **Add custom MCP server**.
+
+## Import by pasting a configuration
+
+Use **Paste Configuration to Import** at the top of the **Add server** form to fill in fields automatically from an existing configuration snippet. Pasting triggers parsing automatically (or click **Parse**).
+
+Pontia recognizes:
+
+- **`mcpServers` JSON** (including single-server JSON snippets, comments, and trailing commas);
+- **VS Code** JSON (`"servers": { ... }`);
+- **OpenCode** JSON (`"mcp": { ... }` or `"mcp": { "servers": { ... } }`);
+- **`claude mcp add`** and **`codex mcp add`** CLI commands (including `--transport`, `--url`, `--header`/`-H`, `--env`/`-e`, `--bearer-token-env-var`, and `-- <command> ...`);
+- **`npx`** and **`uvx`** launch commands (including `npx mcp-remote <https-url>`, which Pontia unwraps directly into a remote `Streamable HTTP` server);
+- a direct **HTTPS URL** to a remote MCP endpoint.
+
+If the pasted snippet defines multiple servers, use **Select a server** to pick which entry to populate into the form.
+
+For example, paste a standard `mcpServers` block:
+
+```json
+{
+  "mcpServers": {
+    "github-docs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/docs"],
+      "env": {
+        "DOCS_API_TOKEN": "your-token-here"
+      }
+    }
+  }
+}
+```
+
+Or paste a CLI command directly:
+
+```bash
+claude mcp add --transport http docs https://mcp.example.com/mcp --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Review detected fields, secrets, and scope
+
+Before saving an imported server:
+
+1. **Check the detected fields**: confirm the server name, transport, command and arguments (or endpoint URL), and any environment variables or headers. Replace placeholder values such as `${API_KEY}` or `{env:API_KEY}` with real values.
+2. **Verify Secret markers**: Pontia automatically marks fields whose names include `authorization`, `cookie`, `key`, `token`, `secret`, or `password` as **Secret**. Secret values are stored separately on your device and masked after saving. You can switch any field's **Type** between **Plain** and **Secret** at any time.
+3. **Choose Scope**:
+   - **Workspaces**: load the server in all Workspaces (including future ones) or restrict it to selected Workspaces.
+   - **Clients**: load the server in all supported Agent Clients or select specific Clients.
+   New Sessions load the server when both Workspace and Client selections match.
+4. Click **Save**. Configuration changes apply to new Sessions.
+
+## Configure manually
+
+You can also fill in the form directly without importing a snippet.
+
+### Local server (`stdio`)
+
+Use `stdio` to launch a local MCP process on your device and communicate over standard input and output.
+
+1. Enter a **Name** (this is the server name shown inside Agent Clients).
+2. Select **stdio** under **Transport**.
+3. Fill in **Command** and add each argument as a separate row under **Arguments**:
+   - **Name**: `postgres`
+   - **Command**: `npx`
+   - **Arguments**: `-y`, `@modelcontextprotocol/server-postgres`, `postgresql://localhost/mydb`
+4. Under **Environment variables**, click **Add variable** to add required variables—for example, `PGPASSWORD` with **Type** set to **Secret**.
+5. Choose the target **Workspaces** and **Clients** under **Scope**, then click **Save**.
+
+### Remote server (`Streamable HTTP`)
+
+Use **HTTP** (Streamable HTTP) to connect to a remote MCP endpoint over HTTP(S).
+
+1. Enter a **Name** (for example, `internal-api`).
+2. Select **HTTP** under **Transport** and enter the **URL** (for example, `https://mcp.example.com/mcp`).
+3. Choose an **Authentication** mode:
+   - **None / Custom headers**: click **Add header** under **Headers** to add credentials such as `Authorization` with value `Bearer <your-token>` and **Type** set to **Secret**, along with any non-secret headers set to **Plain**.
+   - **OAuth 2.1 sign-in**: Pontia discovers the server's OAuth 2.1 metadata automatically using PKCE (with Client ID Metadata Document or dynamic client registration) and renews tokens automatically. If your provider requires a pre-registered OAuth app, expand **Custom OAuth client (optional)**, fill in **Client ID**, **Client Secret**, and space-separated **Scopes**, and copy Pontia's **Callback URL** into your provider's OAuth settings. Click **Save and sign in** to complete browser authorization.
+4. Choose **Workspaces** and **Clients** under **Scope**, then save.
+
+OAuth authorization and token renewal take effect the next time you start or resume a Session.
+
+## `SSE` transport and Agent Client support
+
+Select **SSE** under **Transport** when connecting to a remote MCP server that exposes a Server-Sent Events endpoint. Its URL, headers, OAuth 2.1 sign-in, and scope settings work the same way as **HTTP**.
+
+Agent Clients support the following transports when loading Pontia MCP servers:
+
+| Transport | Supported Agent Clients |
+| --- | --- |
+| Local (`stdio`) | Claude Code, Codex, Pi, ACP |
+| Remote (`Streamable HTTP`) | Claude Code, Codex, Pi, ACP (when advertised by the ACP agent) |
+| Remote (`SSE`) | Claude Code, ACP (when advertised by the ACP agent) |
+
+All MCP secrets, tokens, and OAuth credentials stay on your device. See [MCP](/docs/mcp) for the built-in quick-connect catalog and chat cards, and [Security](/docs/security) for how Pontia handles local credentials.

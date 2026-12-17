@@ -1,0 +1,95 @@
+<svelte:head>
+	<title>GitHub 触发器 — Pontia</title>
+	<meta name="description" content="在 Pontia 中连接私有 GitHub App，按仓库、事件、动作、分支、运行结果与标签筛选通知到 Bot 或话题。" />
+</svelte:head>
+
+# GitHub 触发器
+
+GitHub 触发器将私有只读 GitHub App 直接接入你的设备，让 [Bot](/docs/bots) 主对话或项目话题实时接收 CI 工作流、Pull Request、Issue、评论、代码评审、Push 与 Release 等事件。
+
+## 开始之前
+
+先在设备上启用[远程访问](/docs/remote-access)，以便 GitHub 通过稳定的 Cloud URL 向本机推送签名事件：
+
+```bash
+pontia login
+pontia remote enable
+```
+
+## 连接并安装 GitHub App
+
+打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，选择**新建触发器 → GitHub**，按页面引导完成连接：
+
+1. **创建或选择 GitHub App**：
+   - 首次连接时，点击**前往 GitHub 创建**。Pontia 会通过 GitHub App Manifest 模板在你的个人账号下创建私有只读应用；如需归属于团队，可先展开**连接到 GitHub 组织**并填写组织登录名。创建完成后，App 私钥与 Webhook 密钥会保存在本机。
+   - 如果本机已连接过 GitHub App，可以直接在下拉菜单中选择，或点击**连接其他应用…**再接入一个。
+2. **安装到仓库**：点击**前往 GitHub 安装**，选择账号或组织并授权需要监控的仓库。GitHub 只会推送已授权仓库的事件。
+3. **检查订阅事件**：Manifest 模板默认订阅 `issues`、`issue_comment`、`pull_request`、`pull_request_review`、`release`、`workflow_run` 与 `push`。之后随时可以在 **GitHub App 设置**中调整订阅事件或仓库授权。
+4. **刷新授权数据**：在 GitHub 端增删授权仓库或修改订阅事件后，回到 Pontia 点击**刷新**（或运行 `pontia trigger github refresh APP_ID`），即可同步最新的仓库列表与已订阅事件。
+
+此外，在**管理应用**菜单中可以随时执行**轮换 URL**（`pontia trigger github rotate APP_ID`）、在 GitHub 端重置密钥后**更新密钥**，或**解绑应用**（`pontia trigger github unlink APP_ID`）。
+
+## 配置事件与筛选条件
+
+GitHub App 至少安装到一个仓库后，即可配置**事件与筛选**：
+
+- **快速预设**：提供 **CI 失败**、**新 Issue**、**新 PR** 与 **新 Release** 一键预设。
+- **订阅事件**（`--event`）：选择一个或多个要关注的 GitHub 事件类型。
+- **仓库**（`--repo`）：指定一个或多个 `owner/repo`，留空则匹配该 App 已授权的全部仓库。
+- **动作**（`--action`）：按具体动作过滤，例如 `opened`、`merged`、`closed`、`ready_for_review`、`completed`、`published` 等。
+- **分支**（`--branch`）：按事件类型匹配对应分支——`push` 匹配推送分支，`pull_request` 与 `pull_request_review` 匹配**目标分支（base branch）**，`workflow_run` 匹配运行所在分支（head branch），`release` 匹配发布目标分支。
+- **运行结果**（`--conclusion`）：针对已完成的 `workflow_run`，按 `failure`、`timed_out`、`success`、`cancelled` 等结论筛选。
+- **标签**（`--label`）：在**更多设置**中按标签筛选 `issues`、`issue_comment` 与 `pull_request` 事件。
+- **降噪选项**：
+  - **忽略 Bot 账号**（`--ignore-bots`）：跳过由机器人账号触发的事件。默认开启；当仅选择了 `workflow_run` 时默认关闭，确保自动化 CI 运行仍能正常通知。
+  - **忽略草稿**（`--ignore-drafts`）：跳过草稿 PR 与草稿 Release（默认开启）。
+  - **忽略预发布**（CLI 使用 `--ignore-prereleases`）：开启后跳过 `release` 事件中的预发布版本（prerelease）。
+- **冷却时间（秒）**（`--cooldown`）：可选的重复告警静默间隔，默认为 `0`。
+
+最后选好接收通知的 Bot 主对话或活跃话题，按需填写**附加说明**并保存。
+
+## 实用示例
+
+如果本机连接了多个 GitHub App，先运行 `pontia trigger github apps` 获取 `app_record_id`；只连接了一个应用时可以省略 `--app-id`。
+
+### 示例一：`main` 分支 CI 失败时通知项目话题
+
+监控 `main` 分支上运行结论为 `failure` 的 `workflow_run` 事件：
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "Main CI failure" --source github \
+  --app-id APP_ID \
+  --event workflow_run \
+  --repo owner/repo \
+  --branch main \
+  --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "排查失败的工作流，定位引入问题的改动并给出修复建议。"
+```
+
+在 Dashboard 中，可以直接点击**CI 失败**预设（或选择 `workflow_run` 并将运行结果设为 `failure`），选定目标仓库，在**分支**中填入 `main`。
+
+### 示例二：关注合入 `main` 目标分支的 PR
+
+对于 `pull_request` 事件，**分支**（`--branch`）匹配的是 PR 的**目标分支**。配合动作与标签筛选，可以只关注合入 `main` 且进入评审状态的 PR：
+
+```bash
+pontia trigger create --name "Main PRs ready for review" --source github \
+  --app-id APP_ID \
+  --event pull_request \
+  --repo owner/repo \
+  --branch main \
+  --action opened --action ready_for_review \
+  --label review \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "总结该 PR 的主要改动并标出需要重点审查的位置。"
+```
+
+由于**忽略草稿**默认开启，草稿阶段的 PR 不会打扰你，转为可评审时才会触发通知。
+
+## 配合 MCP 自动跟进
+
+GitHub 触发器负责在事件发生时通知 Bot；再配合 [MCP](/docs/mcp)，Bot 可以把后续排查交给有权限的 [Helper](/docs/bots/helpers)，直接查阅 PR 改动、关联 Issue 或工作流详情。在[连接应用](https://app.pontia.dev/apps)中接入 GitHub MCP，就能把事件通知与代码/Issue 调查串成闭环。
+
+测试投递与触发器管理见[触发器总览](/docs/triggers)，完整命令行选项见 [CLI 参考](/docs/cli#触发器)。

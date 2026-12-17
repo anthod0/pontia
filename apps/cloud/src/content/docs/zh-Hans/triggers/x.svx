@@ -1,0 +1,49 @@
+<svelte:head>
+	<title>X Filtered Stream 触发器 — Pontia</title>
+	<meta name="description" content="由设备直连 X Filtered Stream API，在公开帖子命中过滤规则时自动通知 Bot 或话题。" />
+</svelte:head>
+
+# X Filtered Stream 触发器
+
+X Filtered Stream 触发器让你的设备实时监听命中规则的 X 公开帖子，并在匹配时自动通知指定的 [Bot](/docs/bots) 主对话或活跃话题。
+
+与公网 Webhook 回调不同，X Filtered Stream 由你的设备（`pontiad`）**直接出站连接** X API 数据流，无需公网回调 URL。Pontia 会自动将已启用触发器的规则同步到你的 X 应用中，并在网络中断或触发限流时自动重连。
+
+## 配置步骤
+
+在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，选择**新建触发器 → X**。
+
+1. **获取应用 Bearer Token**：打开 [X 开发者门户](https://developer.x.com/en/portal/dashboard)，进入对应应用的 **Keys and Tokens** 页面，复制 **Bearer Token**。
+2. **保存为本机密钥**：在**应用 Bearer Token** 处点击**新建密钥**，填写密钥名称（例如 `x-bearer`）并粘贴令牌，随后选中该密钥。令牌仅保存在你的本地设备上。
+3. **填写 Filtered Stream 规则**：可以直接选用快速预设，或自定义 X Filtered Stream 过滤表达式：
+   - 品牌或关键词提及：`"Pontia" -is:retweet`
+   - 跟踪账号动态：`from:github -is:retweet`
+   - 按需组合语言等运算符，例如 `"pontia" lang:en -is:retweet`
+4. **设置可选冷却时间**：按需填写**冷却时间（秒）**（默认 `0`，最高 `86400`），避免短时间内大量匹配帖子刷屏。
+5. **选择投递目标与附加说明**：选定接收通知的 Bot 主对话或活跃话题，按需填写**附加说明**（例如让 Bot 总结提及内容并归类高频问题），然后点击**创建**或**创建并测试**。
+
+在 CLI 中，可以从本地 UTF-8 文件导入令牌或复用已有密钥名称：
+
+```bash
+pontia trigger create --name "Pontia mentions" --source x-stream \
+  --secret x-bearer --secret-file ./x-bearer.secret.txt \
+  --rule '"Pontia" -is:retweet' \
+  --bot-id BOT_ID \
+  --note "总结这条帖子内容，并指出是否包含产品反馈或提问。"
+```
+
+也可以将特定账号的动态投递到专门的话题中：
+
+```bash
+pontia trigger create --name "GitHub updates" --source x-stream \
+  --secret x-bearer \
+  --rule 'from:github -is:retweet' \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+## 验证投递与真实命中
+
+- **免额度测试投递**：保存时点击**创建并测试**，或在触发器详情页点击**发送测试消息**（CLI 运行 `pontia trigger test TRIGGER_ID --send`）。Pontia 会使用示例帖子验证排版与投递目标，不消耗 X API 额度。
+- **核对真实命中**：启用触发器后，命中规则的公开帖子会实时送达目标对话，附带帖子链接、作者 ID、发布时间与正文。你可以在 Dashboard 的**触发记录**或运行 `pontia trigger events TRIGGER_ID` 查看近期命中并跳转到对应消息。
+
+编辑、停用或转移触发器见[触发器总览](/docs/triggers)，完整 CLI 参数见 [CLI 参考](/docs/cli#触发器)。

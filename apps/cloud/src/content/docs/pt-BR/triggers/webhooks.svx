@@ -1,0 +1,70 @@
+<svelte:head>
+	<title>Gatilhos de Webhook — Pontia</title>
+	<meta name="description" content="Receba eventos assinados de Webhook genérico, Stripe, Paddle Billing e Linear no Pontia mantendo os segredos de assinatura no seu dispositivo." />
+</svelte:head>
+
+# Gatilhos de Webhook
+
+Os gatilhos de Webhook permitem que serviços externos notifiquem a conversa principal de um [Bot](/docs/bots) ou um tópico ativo assim que um evento ocorre. O Pontia emite uma URL estável na nuvem para cada gatilho e encaminha as requisições ao seu dispositivo, onde o `pontiad` verifica cada assinatura localmente. A URL permanece a mesma mesmo ao trocar de nó Edge.
+
+## Antes de começar
+
+Ative o [acesso remoto](/docs/remote-access) no dispositivo:
+
+```bash
+pontia login
+pontia remote enable
+```
+
+Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e selecione **New trigger** para escolher **Generic Webhook**, **Stripe**, **Paddle** ou **Linear**.
+
+## Webhook genérico
+
+Use **Generic Webhook** para serviços próprios e integrações com callbacks HTTP assinados.
+
+1. **Escolha o método de assinatura e o segredo**: **HMAC-SHA256** (com cabeçalho, prefixo e codificação `hex` ou `base64` configuráveis) ou **Standard Webhooks** (chave Base64 com prefixo `whsec_` opcional). Crie ou selecione um segredo local, ou deixe em branco para criar o gatilho pausado primeiro e obter a URL.
+2. **Escolha o destino e salve**: selecione o Bot ou tópico e instruções opcionais.
+3. **Copie a URL estável**: copie a **Webhook URL** nos detalhes do gatilho, configure-a no remetente e selecione os eventos. Se criou o gatilho pausado, adicione o segredo do remetente no Pontia e ative o gatilho.
+4. **Envie um evento real e confira o histórico**: dispare um evento real no remetente e confirme a entrega no histórico de eventos.
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --auth-mode hmac-sha256 --generate-secret deploy \
+  --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+```
+
+## Provedores integrados
+
+### Stripe
+
+1. Crie o gatilho em **New trigger → Stripe** deixando o segredo em branco (ou `--disabled` na CLI) para criar pausado e obter a URL estável.
+2. Copie a URL, registre o endpoint em [Stripe Webhooks](https://dashboard.stripe.com/webhooks) e selecione os eventos.
+3. Copie o segredo de assinatura (`whsec_…`) do Stripe, adicione-o no Pontia, salve e ative o gatilho.
+
+### Paddle Billing
+
+1. Crie o gatilho em **New trigger → Paddle** com o segredo em branco para obter a URL estável.
+2. Em [Paddle notification settings](https://vendors.paddle.com/notifications-v2), crie um destino de notificação com a URL e escolha eventos de transação e assinatura.
+3. Importe a Secret Key do destino no Pontia, salve e ative. Ao rotacionar a URL no Pontia, atualize a URL do destino no Paddle.
+
+### Linear
+
+1. Em **New trigger → Linear**, informe ou crie o segredo de assinatura (ou deixe em branco para criar pausado primeiro), salve e copie a Webhook URL.
+2. Em [Linear API settings](https://linear.app/settings/api), crie o webhook com a URL, mantenha o segredo alinhado e escolha eventos de issues, comentários ou projetos. Se criou pausado, cole o segredo do Linear no Pontia e ative.
+
+## Entrega de teste vs. verificação real de assinatura
+
+- **Entrega de teste do Pontia**: **Send test message** ou `pontia trigger test TRIGGER_ID --send` formata um exemplo localmente para validar roteamento e texto, sem passar pela URL pública nem verificar assinaturas HTTP.
+- **Verificação real de assinatura**: dispare um evento real ou teste pelo serviço remetente e verifique o histórico (`pontia trigger events TRIGGER_ID`) para confirmar o fluxo completo e a verificação local da assinatura.
+
+## Rotacionar a Webhook URL
+
+Use **Rotate URL** nos detalhes do gatilho ou execute:
+
+```bash
+pontia trigger webhook rotate TRIGGER_ID
+pontia trigger show TRIGGER_ID
+```
+
+A URL anterior deixa de funcionar imediatamente; atualize o serviço remetente em seguida. Veja também [Gatilhos](/docs/triggers) e a [referência da CLI](/docs/cli).

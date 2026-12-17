@@ -1,0 +1,71 @@
+<svelte:head>
+	<title>Webhook トリガー — Pontia</title>
+	<meta name="description" content="署名シークレットをローカルデバイスに保持したまま、汎用 Webhook、Stripe、Paddle Billing、Linear の署名付きイベントを Pontia で受信します。" />
+</svelte:head>
+
+# Webhook トリガー
+
+Webhook トリガーを使うと、外部サービスのイベントを [Bot](/docs/bots) のメインチャットやアクティブなトピックへリアルタイムに通知できます。Pontia はトリガーごとに安定した Cloud URL を発行し、デバイス上の `pontiad` がすべての署名をローカルで検証します。Edge ノードを切り替えても Webhook URL は変わりません。
+
+## 事前準備
+
+デバイスで[リモートアクセス](/docs/remote-access)を有効にします。
+
+```bash
+pontia login
+pontia remote enable
+```
+
+Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**から **汎用 Webhook**、**Stripe**、**Paddle**、**Linear** を選びます。
+
+## 汎用 Webhook
+
+自社サービスや任意の HTTP コールバックには汎用 Webhook を使います。
+
+1. **署名方式とシークレットを選択**: **HMAC-SHA256**（署名ヘッダー、プレフィックス、`hex` / `base64` エンコードをカスタマイズ可能）または **Standard Webhooks**（`whsec_` プレフィックス付きの Base64 キー対応）を選びます。ローカルシークレットを選択・新規作成するか、送信側が URL 登録後にシークレットを発行する場合は空欄のまま作成します。
+2. **通知先を選んで保存**: Bot のメインチャットまたはトピックと任意の指示を設定して保存します。
+3. **Webhook URL をコピー**: 詳細画面から安定した Webhook URL をコピーして送信側に登録し、受信するイベントを選択します。一時停止で作成した場合は、送信側のシークレットを Pontia に追加して有効化します。
+4. **実イベントで履歴を確認**: 送信側から実イベントを送り、詳細画面の履歴で検証と配信を確認します。
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --auth-mode hmac-sha256 --generate-secret deploy \
+  --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+```
+
+## 組み込みプロバイダー
+
+### Stripe
+
+1. **Stripe** を選び、署名シークレットを空欄のまま作成します（CLI では `--disabled` を指定）。一時停止状態のトリガーと安定した Webhook URL が発行されます。
+2. URL をコピーして [Stripe Webhooks](https://dashboard.stripe.com/webhooks) にエンドポイントを登録し、受信するイベントを選びます。
+3. Stripe の署名シークレット（`whsec_…`）をコピーして Pontia のトリガーに追加し、保存して有効化します。
+
+### Paddle Billing
+
+1. **Paddle** を選び、シークレットを空欄のまま作成して安定した Webhook URL を取得します。
+2. [Paddle 通知設定](https://vendors.paddle.com/notifications-v2)で通知先を追加して URL を貼り付け、トランザクションやサブスクリプションのイベントを選びます。
+3. 発行された Secret Key を Pontia に追加して保存し、有効化します。URL をローテーションした場合は Paddle 側の URL も更新します。
+
+### Linear
+
+1. **Linear** を選び、署名シークレットを設定（または空欄で一時停止作成）して保存し、Webhook URL をコピーします。
+2. [Linear API 設定](https://linear.app/settings/api)で Webhook を作成して URL を貼り付け、課題・コメント・プロジェクトのイベントを選択します。
+3. 両側で同じ署名シークレットが設定されていることを確認し、一時停止で作成した場合は Linear 側のシークレットを Pontia に登録して有効化します。
+
+## テスト配信と実署名検証の違い
+
+- **Pontia のテスト配信**: Dashboard のテスト送信や `pontia trigger test TRIGGER_ID --send` はローカルでサンプルを整形して通知先へ送るため、URL 経由の通信や HTTP 署名検証は行いません。
+- **送信元からの実署名検証**: 送信元サービスから実イベントまたはテストイベントを送り、イベント履歴（`pontia trigger events TRIGGER_ID`）で到達とローカル署名検証を確認します。
+
+## Webhook URL のローテーション
+
+詳細画面で URL をローテーションするか、以下を実行します。旧 URL は即座に無効になるため、送信側の設定をすぐに更新してください。
+
+```bash
+pontia trigger webhook rotate TRIGGER_ID
+pontia trigger show TRIGGER_ID
+```
+
+全体像は[トリガー](/docs/triggers)と [CLI リファレンス](/docs/cli)を参照してください。

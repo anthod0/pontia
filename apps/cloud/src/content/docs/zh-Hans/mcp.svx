@@ -58,6 +58,8 @@
 
 将令牌、API Key 等敏感字段的类型设为**密钥**，Pontia 会将其单独保存在本机并在保存后掩码显示。选好生效的 Workspace 与 Agent Client 后保存即可。
 
+各导入格式详解、完整的 `stdio` 与 `Streamable HTTP` 示例以及 `SSE` 传输支持情况见[自定义 MCP 服务器](/docs/mcp/custom)。
+
 ## 授权方式与本地凭据
 
 针对不同服务商的认证要求，Pontia 支持以下授权方式：

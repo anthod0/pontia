@@ -1,0 +1,41 @@
+<svelte:head>
+	<title>Servidores MCP personalizados — Pontia</title>
+	<meta name="description" content="Importe ou configure manualmente servidores MCP locais stdio e remotos Streamable HTTP ou SSE no Pontia com escopo por Workspace e Agent Client." />
+</svelte:head>
+
+# Servidores MCP personalizados
+
+Abra [Connect apps](https://app.pontia.dev/apps) no Dashboard e clique em **Add custom MCP server** para conectar servidores MCP locais, internos ou de terceiros.
+
+## Importar colando uma configuração
+
+Cole uma configuração existente em **Paste Configuration to Import** no topo do formulário para preencher os campos automaticamente:
+
+- JSON `mcpServers`, VS Code (`servers`) e OpenCode (`mcp`);
+- comandos `claude mcp add` e `codex mcp add`;
+- comandos `npx` e `uvx` (incluindo `npx mcp-remote <https-url>`, convertido automaticamente em `Streamable HTTP`);
+- uma URL HTTPS direta.
+
+Revise os campos detectados, substitua placeholders por valores reais, confirme os campos marcados como **Secret** e selecione o escopo de **Workspaces** e **Agent Clients** antes de salvar.
+
+## Configuração manual
+
+### Servidor local (`stdio`)
+
+Escolha o transporte **stdio**, informe **Command** (por exemplo, `npx`), **Arguments** (por exemplo, `-y`, `@modelcontextprotocol/server-postgres`, `postgresql://localhost/mydb`) e **Environment variables** marcando credenciais como **Secret**.
+
+### Servidor remoto (`Streamable HTTP`)
+
+Escolha o transporte **HTTP**, informe a **URL** (por exemplo, `https://mcp.example.com/mcp`) e selecione **None / Custom headers** (como `Authorization` marcado como **Secret**) ou **OAuth 2.1 sign-in** (com cliente OAuth personalizado opcional).
+
+## Transporte `SSE` e suporte por Agent Client
+
+Use o transporte **SSE** para servidores remotos que expõem endpoints Server-Sent Events.
+
+| Transporte | Agent Clients compatíveis |
+| --- | --- |
+| Local (`stdio`) | Claude Code, Codex, Pi, ACP |
+| Remoto (`Streamable HTTP`) | Claude Code, Codex, Pi, ACP (quando anunciado pelo agente ACP) |
+| Remoto (`SSE`) | Claude Code, ACP (quando anunciado pelo agente ACP) |
+
+Veja [MCP](/docs/mcp) para o catálogo de conexão rápida e [Segurança](/docs/security) para detalhes sobre credenciais locais.

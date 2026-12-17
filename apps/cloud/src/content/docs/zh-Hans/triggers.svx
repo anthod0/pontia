@@ -66,6 +66,8 @@ pontia trigger create --name "Main CI failure" --source github --app-id APP_ID \
 
 对于拉取请求，`--branch` 匹配目标分支。将 `--event pull_request`、`--action opened` 与 `--label review` 组合使用，即可跟踪新建且带有 `review` 标签的 PR。
 
+完整的 GitHub App 连接、仓库刷新与筛选说明见 [GitHub 触发器](/docs/triggers/github)。
+
 ### Webhook（通用 Webhook、Stripe、Paddle Billing、Linear）
 
 Webhook 类来源同样需要先启用[远程访问](/docs/remote-access)。签名密钥只保存在本机：Pontia Cloud 仅按 URL 转发请求，由你的设备在本地完成验签。
@@ -82,6 +84,8 @@ pontia trigger create --name "Deploy" --source webhook \
 
 切换 Edge 节点时，Webhook URL 保持不变。如需更换地址，在详情页点击**轮换 URL** 或运行 `pontia trigger webhook rotate TRIGGER_ID`，旧 URL 会立即失效，随后将新 URL 更新到发送方。
 
+通用 Webhook 以及 Stripe、Paddle Billing、Linear 的分步配置指南见 [Webhook 触发器](/docs/triggers/webhooks)。
+
 ### X Filtered Stream
 
 X Filtered Stream 由设备直连 X API 数据流，无需对外暴露 Webhook URL。将 X 应用的 Bearer Token 保存为本机触发器密钥，并填写过滤流规则（例如 `from:github -is:retweet` 或 `"Pontia" -is:retweet`）即可实时接收匹配帖子：
@@ -91,6 +95,8 @@ pontia trigger create --name "X mentions" --source x-stream \
   --secret x-bearer --rule 'from:github -is:retweet' \
   --bot-id BOT_ID
 ```
+
+Bearer Token 配置、流规则示例与命中验证见 [X Filtered Stream 触发器](/docs/triggers/x)。
 
 ## 测试投递与管理触发器
 

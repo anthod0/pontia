@@ -1,0 +1,49 @@
+<svelte:head>
+	<title>X Filtered Stream triggers — Pontia</title>
+	<meta name="description" content="Connect your device directly to the X Filtered Stream API and notify a Bot or topic when public posts match your rule." />
+</svelte:head>
+
+# X Filtered Stream triggers
+
+X Filtered Stream triggers let your device follow public X posts in real time and notify a [Bot](/docs/bots) main chat or active topic whenever a post matches your filter rule.
+
+Unlike webhook sources, X Filtered Stream opens an **outbound stream directly from your device** (`pontiad`) to the X API—no public webhook URL is required. Pontia syncs each enabled trigger's rule to your X app automatically and reconnects on its own if the connection drops or hits rate limits.
+
+## Set up an X trigger
+
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and select **New trigger → X**.
+
+1. **Get your App-only Bearer Token**: open the [X Developer Portal](https://developer.x.com/en/portal/dashboard), navigate to your app's **Keys and Tokens**, and copy the **Bearer Token**.
+2. **Store the token as a local secret**: under **App-only Bearer Token**, click **New secret**, give it a name (for example, `x-bearer`), paste the Bearer Token, and select it. The token stays on your device.
+3. **Write a Filtered Stream rule**: pick a quick preset or enter your own X Filtered Stream expression:
+   - Brand or keyword mention: `"Pontia" -is:retweet`
+   - Track account posts: `from:github -is:retweet`
+   - Combine operators as needed, for example `"pontia" lang:en -is:retweet`
+4. **Set an optional cooldown**: enter **Cooldown (seconds)** (`0` by default, up to `86400`) to space out notifications during bursts of matching posts.
+5. **Choose a destination and instructions**: select the Bot main chat or active topic that should receive matching posts, add optional **Instructions** (for example, ask the Bot to summarize mentions and group recurring themes), and click **Create** or **Create & test**.
+
+From the CLI, import the token from a local UTF-8 file or reference an existing secret name:
+
+```bash
+pontia trigger create --name "Pontia mentions" --source x-stream \
+  --secret x-bearer --secret-file ./x-bearer.secret.txt \
+  --rule '"Pontia" -is:retweet' \
+  --bot-id BOT_ID \
+  --note "Summarize the post and note if it raises a product question."
+```
+
+Or track posts from a specific account in a dedicated topic:
+
+```bash
+pontia trigger create --name "GitHub updates" --source x-stream \
+  --secret x-bearer \
+  --rule 'from:github -is:retweet' \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+## Verify routing and live matches
+
+- **Test delivery without spending X API credits**: click **Create & test** when saving, click **Send test message** on the trigger detail page, or run `pontia trigger test TRIGGER_ID --send`. Pontia sends a sample post to your chosen Bot or topic so you can confirm formatting and routing without calling the X API.
+- **Check live matches**: once the trigger is enabled, matching posts appear in your target conversation with the post link, author ID, timestamp, and text. Open **Event history** in the Dashboard—or run `pontia trigger events TRIGGER_ID`—to inspect recent matches and jump directly to each delivered message.
+
+See [Triggers](/docs/triggers) to edit, pause, or transfer triggers, and the [CLI reference](/docs/cli#triggers) for all `pontia trigger` commands.

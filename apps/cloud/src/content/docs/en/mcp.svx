@@ -58,6 +58,8 @@ You can also fill in the transport settings directly:
 
 Mark sensitive environment variables, headers, or query parameters as **Secret** so Pontia stores them separately on your device and masks their values after saving. Select the target Workspaces and Agent Clients, then save.
 
+See [Custom MCP servers](/docs/mcp/custom) for supported import formats, complete `stdio` and `Streamable HTTP` examples, and `SSE` support by Agent Client.
+
 ## Authorization methods and local credentials
 
 Pontia supports the authorization flows used across built-in and custom MCP servers:

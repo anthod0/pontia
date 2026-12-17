@@ -1,0 +1,31 @@
+<svelte:head>
+	<title>X Filtered Stream トリガー — Pontia</title>
+	<meta name="description" content="デバイスから X Filtered Stream API へ直接接続し、条件に一致する公開ポストを Bot やトピックに通知します。" />
+</svelte:head>
+
+# X Filtered Stream トリガー
+
+X Filtered Stream トリガーは、公開 Webhook URL を使わずにデバイス（`pontiad`）から X API のデータストリームへ直接接続し、ルールに一致する公開ポストを [Bot](/docs/bots) のメインチャットやトピックへ通知します。
+
+## 設定手順
+
+Dashboard の[トリガー](https://app.pontia.dev/triggers)から **X** を選びます。
+
+1. **アプリ専用 Bearer Token を取得**: [X Developer Portal](https://developer.x.com/en/portal/dashboard) の **Keys and Tokens** から Bearer Token をコピーします。
+2. **ローカルシークレットとして保存**: Pontia で新しいシークレットを作成してトークンを保存し、選択します。
+3. **Filtered Stream ルールを入力**: プリセットを選ぶか、独自のフィルタ式を入力します（例: `"Pontia" -is:retweet`、`from:github -is:retweet`）。
+4. **通知先と任意の指示を選択して保存**: 必要に応じてクールダウン秒数を指定し、保存します。
+
+```bash
+pontia trigger create --name "Pontia mentions" --source x-stream \
+  --secret x-bearer --secret-file ./x-bearer.secret.txt \
+  --rule '"Pontia" -is:retweet' \
+  --bot-id BOT_ID
+```
+
+## 動作確認
+
+- **クレジット消費なしのテスト配信**: テスト送信（`pontia trigger test TRIGGER_ID --send`）はサンプルポストを使って通知先への配信を確認します。
+- **実際のヒット確認**: 有効化後、条件に一致したポストが対象チャットとイベント履歴（`pontia trigger events TRIGGER_ID`）に届きます。
+
+管理手順は[トリガー](/docs/triggers)を参照してください。

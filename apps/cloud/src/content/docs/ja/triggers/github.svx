@@ -1,0 +1,62 @@
+<svelte:head>
+	<title>GitHub トリガー — Pontia</title>
+	<meta name="description" content="プライベートの GitHub App を Pontia に接続し、リポジトリ、ワークフロー、PR、Issue、リリースのイベントを絞り込んで Bot に通知します。" />
+</svelte:head>
+
+# GitHub トリガー
+
+GitHub トリガーはプライベートな読み取り専用 GitHub App をデバイスへ直接接続し、CI の結果、Pull Request、Issue、コメント、レビュー、Push、Release を [Bot](/docs/bots) やトピックへリアルタイムに通知します。
+
+## 事前準備
+
+デバイスで[リモートアクセス](/docs/remote-access)を有効にします。
+
+```bash
+pontia login
+pontia remote enable
+```
+
+## GitHub App の接続とインストール
+
+Dashboard の[トリガー](https://app.pontia.dev/triggers)から **GitHub** を選びます。
+
+1. **GitHub App を作成または選択**: 初回は Manifest フローで個人アカウントまたは組織にプライベート GitHub App を作成します。アプリの秘密鍵と Webhook シークレットはローカルデバイスに保存されます。接続済みのアプリがある場合はそのまま選択できます。
+2. **リポジトリへインストール**: GitHub でアプリをインストールし、対象リポジトリを許可します。
+3. **イベント購読とデータ更新**: GitHub App 設定で対象リポジトリや購読イベントを変更したあとは、Pontia で更新を実行するか `pontia trigger github refresh APP_ID` を実行して最新の認可情報を取り込みます。
+
+## イベントとフィルターの設定
+
+リポジトリ（`--repo`）、イベント（`--event`）、アクション（`--action`）、ブランチ（`--branch`）、ワークフロー結果（`--conclusion`）、ラベル（`--label`）を組み合わせて通知条件を絞り込めます。さらに Bot アカウントの無視（`--ignore-bots`）、ドラフト PR / リリースの無視（`--ignore-drafts`）、プレリリースの無視（CLI の `--ignore-prereleases`）を指定できます。
+
+### 例 1: `main` ブランチの CI 失敗を通知する
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "Main CI failure" --source github \
+  --app-id APP_ID \
+  --event workflow_run \
+  --repo owner/repo \
+  --branch main \
+  --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "失敗したワークフローと関連する変更を確認してください。"
+```
+
+### 例 2: `main` 向けの Pull Request を監視する
+
+`pull_request` イベントでは `--branch` がマージ先のベースブランチに一致します。
+
+```bash
+pontia trigger create --name "Main PRs ready for review" --source github \
+  --app-id APP_ID \
+  --event pull_request \
+  --repo owner/repo \
+  --branch main \
+  --action opened --action ready_for_review \
+  --label review \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+## MCP と組み合わせる
+
+GitHub トリガーで通知を受け取ったあと、[MCP](/docs/mcp) を接続しておけば、権限を持つ [Helper](/docs/bots/helpers) がそのまま PR や Issue を調査できます。詳細は[トリガー](/docs/triggers)と [CLI リファレンス](/docs/cli)を参照してください。

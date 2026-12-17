@@ -1,0 +1,95 @@
+<svelte:head>
+	<title>GitHub triggers — Pontia</title>
+	<meta name="description" content="Connect a private GitHub App to Pontia and filter repository, workflow, pull request, issue, and release events for your Bots." />
+</svelte:head>
+
+# GitHub triggers
+
+GitHub triggers connect a private, read-only GitHub App directly to your device so a [Bot](/docs/bots) or project topic receives real-time updates on CI runs, pull requests, issues, comments, reviews, pushes, and releases.
+
+## Before you start
+
+Enable [remote access](/docs/remote-access) on your device so GitHub can deliver signed webhooks through your stable Cloud URL:
+
+```bash
+pontia login
+pontia remote enable
+```
+
+## Connect and install a GitHub App
+
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and choose **New trigger → GitHub**. Pontia guides you through connecting a GitHub App:
+
+1. **Create or select a GitHub App**:
+   - For a first-time setup, click **Create on GitHub**. Pontia uses a GitHub App Manifest to create a private, read-only app under your personal account—or expand **Connect to a GitHub organization** and enter an organization login first. Both the app's private key and webhook secret are stored locally on your device.
+   - If you already connected a GitHub App on this device, select it from the app selector (or choose **Connect another app…** to add another).
+2. **Install the app on repositories**: click **Install on GitHub** and select the repositories you want to watch. GitHub delivers events only for repositories where the app is installed.
+3. **Check subscribed events**: the manifest subscribes by default to `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `release`, `workflow_run`, and `push`. You can adjust event subscriptions or repository access anytime in **GitHub App settings**.
+4. **Refresh authorization data**: after installing the app on more repositories or changing its subscribed events on GitHub, click **Refresh** in Pontia (or run `pontia trigger github refresh APP_ID`) so the repository list and subscribed events in Pontia stay up to date.
+
+You can also open **Manage app** in the Dashboard to **Rotate URL** (`pontia trigger github rotate APP_ID`), **Update secret** after regenerating the webhook secret on GitHub, or **Unlink app** (`pontia trigger github unlink APP_ID`).
+
+## Configure events and filters
+
+Once your GitHub App is installed on at least one repository, configure **Events & filters**:
+
+- **Quick presets**: start quickly with **CI failures**, **New issues**, **New pull requests**, or **New releases**.
+- **Subscribed events** (`--event`): select one or more GitHub event types to watch.
+- **Repositories** (`--repo`): choose specific `owner/repo` repositories, or leave blank to match all repositories authorized for the app.
+- **Actions** (`--action`): narrow to specific event actions such as `opened`, `merged`, `closed`, `ready_for_review`, `completed`, or `published`.
+- **Branches** (`--branch`): match branches according to the event type—the pushed branch for `push`, the **base (target) branch** for `pull_request` and `pull_request_review`, the head branch for `workflow_run`, and the target commitish for `release`.
+- **Conclusions** (`--conclusion`): for `workflow_run`, filter completed runs by result such as `failure`, `timed_out`, `success`, or `cancelled`.
+- **Labels** (`--label`): under **More settings**, filter `issues`, `issue_comment`, and `pull_request` events by label.
+- **Noise controls**:
+  - **Ignore bot accounts** (`--ignore-bots`): skips events triggered by bot accounts. Enabled by default, except when `workflow_run` is the only selected event so automated CI runs still notify.
+  - **Ignore drafts** (`--ignore-drafts`): skips draft pull requests and draft releases (enabled by default).
+  - **Ignore prereleases** (`--ignore-prereleases` in the CLI): skips prerelease `release` events when enabled.
+- **Cooldown** (`--cooldown`): optional quiet period in seconds between notifications (defaults to `0`).
+
+Pick a Bot main chat or active topic as the delivery target, add optional **Instructions**, and save.
+
+## Examples
+
+Run `pontia trigger github apps` first if you have multiple GitHub Apps connected and need the `app_record_id`. With a single connected app, `--app-id` can be omitted.
+
+### Notify a topic when CI fails on `main`
+
+Watch completed `workflow_run` events on `main` that finish with `failure`:
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "Main CI failure" --source github \
+  --app-id APP_ID \
+  --event workflow_run \
+  --repo owner/repo \
+  --branch main \
+  --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "Inspect the failed workflow run, identify the breaking change, and report next steps."
+```
+
+In the Dashboard, select the **CI failures** preset (or pick `workflow_run` with conclusion `failure`), choose your repository, and enter `main` in **Branches**.
+
+### Watch pull requests targeting `main`
+
+For `pull_request` events, **Branches** (`--branch`) matches the **base branch** that the pull request targets. Combine it with an action and label to focus on ready-to-review PRs:
+
+```bash
+pontia trigger create --name "Main PRs ready for review" --source github \
+  --app-id APP_ID \
+  --event pull_request \
+  --repo owner/repo \
+  --branch main \
+  --action opened --action ready_for_review \
+  --label review \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "Summarize the PR changes and highlight areas that need review."
+```
+
+With **Ignore drafts** enabled by default, draft pull requests stay quiet until they are marked ready for review.
+
+## Pair with MCP for follow-up
+
+Triggers deliver the event summary to your Bot, and [MCP](/docs/mcp) lets an authorized [Helper](/docs/bots/helpers) follow up directly on GitHub—reading pull request diffs, checking related issues, or gathering workflow context as soon as a trigger fires. Connect GitHub in [Connect apps](https://app.pontia.dev/apps) to give your Helpers live read and workflow access alongside your GitHub triggers.
+
+See [Triggers](/docs/triggers) for testing and managing triggers, or the [CLI reference](/docs/cli#triggers) for all GitHub trigger flags.

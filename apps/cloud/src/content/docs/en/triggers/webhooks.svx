@@ -1,0 +1,119 @@
+<svelte:head>
+	<title>Webhook triggers — Pontia</title>
+	<meta name="description" content="Receive signed Generic Webhooks, Stripe, Paddle Billing, and Linear events in Pontia while keeping signing secrets on your device." />
+</svelte:head>
+
+# Webhook triggers
+
+Webhook triggers let external services notify a [Bot](/docs/bots) main chat or active topic the moment an event happens. Pontia issues a stable Cloud URL for each trigger and forwards incoming requests to your device, where `pontiad` verifies every signature locally. Signing secrets stay on your device, and your Webhook URL stays the same even if you switch Edge nodes.
+
+## Before you start
+
+Enable [remote access](/docs/remote-access) on your device so Pontia Cloud can forward webhook deliveries to it:
+
+```bash
+pontia login
+pontia remote enable
+```
+
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and click **New trigger** to choose **Generic Webhook**, **Stripe**, **Paddle**, or **Linear**.
+
+## Generic Webhook
+
+Use **Generic Webhook** for your own services, CI hooks, or any third-party tool that signs HTTP callbacks.
+
+1. **Choose a signature method and secret**:
+   - **HMAC-SHA256** (default): set the **Signature header** (default `x-webhook-signature-256`), **Prefix** (default `sha256=`), and **Encoding** (`hex` or `base64`). You can also click **Use GitHub repository signature format** to fill in `x-hub-signature-256`, `sha256=`, and `hex` in one click.
+   - **Standard Webhooks**: verifies the `webhook-id`, `webhook-timestamp`, and `webhook-signature` (`v1,<base64>`) headers against a Base64 key (with or without a `whsec_` prefix).
+   - Select an existing local secret or click **New secret**. Leaving the secret value blank generates a random secret in your browser that you can copy into your sender. If the sender generates the secret after you register the URL, leave the secret unselected to save the trigger paused first.
+2. **Choose a destination and save**: pick a Bot main chat or active topic, add optional **Instructions** telling the Bot how to respond, and click **Create**.
+3. **Copy the stable Webhook URL**: open the trigger details and copy its **Webhook URL**.
+4. **Configure the sending service**: paste the Webhook URL into your sender, select the events to deliver, and configure the same signature method and signing secret. If you created the trigger paused, add the sender's signing secret in Pontia, save, and enable the trigger.
+5. **Send a real sample event**: trigger an event from the sender and open **Event history** on the trigger detail page to confirm the delivery arrived and matched expectations.
+
+From the CLI:
+
+```bash
+pontia trigger create --name "Deploy" --source webhook \
+  --preset generic --auth-mode hmac-sha256 --generate-secret deploy \
+  --bot-id BOT_ID \
+  --note "Summarize the deployment event and flag any errors."
+pontia trigger show TRIGGER_ID
+```
+
+To use Standard Webhooks from the CLI, pass `--auth-mode standard-webhooks` with `--secret NAME` or `--secret-file PATH`.
+
+## Built-in providers
+
+Stripe, Paddle Billing, and Linear each have a dedicated Dashboard form with native signature verification and event deduplication. Follow each provider's setup order so the URL and signing secret stay in sync.
+
+### Stripe
+
+Stripe generates its `whsec_…` signing secret only after you register a destination URL, so create the trigger paused in Pontia first:
+
+1. Open **New trigger → Stripe**, leave **Stripe signing secret** blank, choose your delivery destination and optional instructions, and click **Create**. Pontia creates the trigger in a paused state and issues its stable Webhook URL.
+2. Copy the **Webhook URL** from the trigger details, then open [Stripe Webhooks](https://dashboard.stripe.com/webhooks), add a destination with that URL, and select the events you want to receive (such as `payment_intent.succeeded`, `invoice.payment_failed`, or subscription updates).
+3. Copy the signing secret (`whsec_…`) from Stripe, return to the trigger in Pontia, click **New secret** to store it locally, save the trigger, and enable it.
+
+Pontia verifies the `Stripe-Signature` header locally and deduplicates events by Stripe event ID. From the CLI:
+
+```bash
+pontia trigger create --name "Stripe payments" --source stripe --disabled --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+# Register the URL in Stripe, save the whsec_… secret to a local file, then run:
+pontia trigger update TRIGGER_ID --secret stripe-whsec --secret-file ./stripe.secret.txt
+pontia trigger enable TRIGGER_ID
+```
+
+### Paddle Billing
+
+Paddle Billing issues a Secret Key for each notification destination and signs deliveries with `Paddle-Signature`:
+
+1. Open **New trigger → Paddle**, leave the signing secret blank, choose your destination and optional instructions, and click **Create** to obtain the stable **Webhook URL**.
+2. Open [Paddle notification settings](https://vendors.paddle.com/notifications-v2), add a notification destination with that URL, and select the transaction and subscription events you want to follow.
+3. Copy the notification destination's **Secret Key** from Paddle, add it as a new secret in Pontia, save the trigger, and enable it. Whenever you rotate the Webhook URL in Pontia, update the notification destination URL in Paddle to match.
+
+From the CLI:
+
+```bash
+pontia trigger create --name "Paddle billing" --source paddle --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret paddle-key --secret-file ./paddle.secret.txt --enable
+```
+
+### Linear
+
+Linear verifies deliveries with `Linear-Signature` (HMAC-SHA256 hex) and deduplicates using `Linear-Delivery`:
+
+1. Open **New trigger → Linear**, select or create a local signing secret under **Linear signing secret**, choose your destination and optional instructions, and save the trigger. (If you prefer to let Linear generate the signing secret first, leave the secret blank to create a paused trigger and copy the URL first.)
+2. Copy the **Webhook URL** from the trigger details and open [Linear API settings](https://linear.app/settings/api) to create a webhook with that URL.
+3. Ensure both sides share the same signing secret and select the issue, comment, or project events to watch. If you created the trigger paused, paste Linear's signing secret into Pontia as a new secret, save, and enable the trigger.
+
+From the CLI:
+
+```bash
+pontia trigger create --name "Linear issues" --source linear \
+  --secret linear-key --secret-file ./linear.secret.txt \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+pontia trigger show TRIGGER_ID
+```
+
+## Test delivery vs. live signature verification
+
+Pontia gives you two complementary ways to verify a webhook trigger:
+
+- **Pontia test delivery**: click **Preview message** or **Send test message** in the Dashboard (or run `pontia trigger test TRIGGER_ID [--payload-file FILE] [--send]`). This formats a sample or local JSON file and sends a clearly marked test notification to your Bot or topic so you can verify message formatting and routing. Test delivery runs locally without going through the public Webhook URL or checking HTTP signatures.
+- **Upstream signature verification**: send a real event or a provider test delivery from your sending service, then check **Event history** (`pontia trigger events TRIGGER_ID`). This exercises the full chain from Pontia Cloud to your device, including local signature verification. If a signature check fails, Pontia rejects the request with `401` and displays the authentication error beneath the Webhook URL in trigger details.
+
+## Rotate a Webhook URL
+
+If a Webhook URL is exposed or you want to replace it, open the trigger details and click **Rotate URL**—or run:
+
+```bash
+pontia trigger webhook rotate TRIGGER_ID
+pontia trigger show TRIGGER_ID
+```
+
+Rotating revokes the previous URL immediately and issues a new one. Update the sending service with the new URL right away.
+
+See [Triggers](/docs/triggers) for an overview of all sources and the [CLI reference](/docs/cli#triggers) for all `pontia trigger` commands.

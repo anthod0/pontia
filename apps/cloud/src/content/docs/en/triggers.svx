@@ -66,6 +66,8 @@ pontia trigger create --name "Main CI failure" --source github --app-id APP_ID \
 
 For pull requests, `--branch` matches the base branch. Combine `--event pull_request`, `--action opened`, and `--label review` to follow newly opened pull requests labeled `review`.
 
+See [GitHub triggers](/docs/triggers/github) for the full GitHub App setup, repository refresh, and filter reference.
+
 ### Webhooks (Generic, Stripe, Paddle Billing, and Linear)
 
 Webhook sources also use [remote access](/docs/remote-access). Signing secrets stay on your device: Pontia Cloud forwards requests by URL, and your device verifies every signature locally.
@@ -82,6 +84,8 @@ Here `deploy` is a local trigger secret name. A local administrator can replace 
 
 Webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` (or choose **Rotate URL** in trigger details) to revoke the old URL immediately and issue a new one, then update the sender.
 
+See [Webhook triggers](/docs/triggers/webhooks) for step-by-step setup guides for Generic Webhooks, Stripe, Paddle Billing, and Linear.
+
 ### X Filtered Stream
 
 X Filtered Stream connects directly from your device to the X API—no inbound webhook URL is required. Store your app-only Bearer Token as a local trigger secret and enter a stream filter rule such as `from:github -is:retweet` or `"Pontia" -is:retweet`:
@@ -91,6 +95,8 @@ pontia trigger create --name "X mentions" --source x-stream \
   --secret x-bearer --rule 'from:github -is:retweet' \
   --bot-id BOT_ID
 ```
+
+See [X Filtered Stream triggers](/docs/triggers/x) for Bearer Token setup, stream rule examples, and delivery verification.
 
 ## Test delivery and manage triggers
 

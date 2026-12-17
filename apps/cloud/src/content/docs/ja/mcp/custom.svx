@@ -1,0 +1,41 @@
+<svelte:head>
+	<title>カスタム MCP サーバー — Pontia</title>
+	<meta name="description" content="設定の貼り付けインポートまたは手動入力で、ローカル stdio やリモート Streamable HTTP / SSE の MCP サーバーを Pontia に追加します。" />
+</svelte:head>
+
+# カスタム MCP サーバー
+
+Dashboard の[アプリ接続](https://app.pontia.dev/apps)でカスタム MCP サーバーを追加すると、ローカルツールや社内サービス、サードパーティの MCP サーバーを Agent Client から利用できます。
+
+## 設定を貼り付けてインポート
+
+フォーム上部の貼り付けインポート欄に既存設定を貼り付けると、対応形式を自動認識して各項目を入力します。
+
+- `mcpServers` JSON、VS Code JSON（`servers`）、OpenCode JSON（`mcp`）
+- `claude mcp add` / `codex mcp add` コマンド
+- `npx` / `uvx` 起動コマンド（`npx mcp-remote <https-url>` はリモート `Streamable HTTP` に自動展開）
+- リモートの HTTPS URL
+
+インポート後は検出された項目とプレースホルダーを確認し、認証トークンや API キーなどの機密フィールドがシークレットとしてマークされているか確認したうえで、対象の **Workspace** と **Agent Client** を選んで保存します。
+
+## 手動設定
+
+### ローカルサーバー（`stdio`）
+
+名前を入力し、トランスポートに **stdio** を選びます。コマンド（例: `npx`）、引数（例: `-y`、`@modelcontextprotocol/server-postgres`、`postgresql://localhost/mydb`）、環境変数（機密値はシークレットに設定）を入力して保存します。
+
+### リモートサーバー（`Streamable HTTP`）
+
+トランスポートに **HTTP** を選び、エンドポイント URL（例: `https://mcp.example.com/mcp`）を入力します。認証方式は、カスタムヘッダー（例: シークレット設定の `Authorization: Bearer <token>`）または **OAuth 2.1 サインイン**（必要に応じてカスタム Client ID / Client Secret / Scopes とコールバック URL を指定）から選択します。
+
+## `SSE` と Agent Client ごとの対応状況
+
+Server-Sent Events を使うリモートサーバーにはトランスポート **SSE** を選択します。
+
+| トランスポート | 対応 Agent Client |
+| --- | --- |
+| ローカル（`stdio`） | Claude Code、Codex、Pi、ACP |
+| リモート（`Streamable HTTP`） | Claude Code、Codex、Pi、ACP（ACP エージェントが HTTP 対応を通知した場合） |
+| リモート（`SSE`） | Claude Code、ACP（ACP エージェントが SSE 対応を通知した場合） |
+
+組み込みカタログとチャットカードについては [MCP](/docs/mcp) を、ローカル認証情報の保護については[セキュリティ](/docs/security)を参照してください。

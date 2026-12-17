@@ -1,0 +1,62 @@
+<svelte:head>
+	<title>Gatilhos do GitHub — Pontia</title>
+	<meta name="description" content="Conecte um GitHub App privado ao Pontia e filtre eventos de repositórios, workflows, pull requests, issues e releases para seus Bots." />
+</svelte:head>
+
+# Gatilhos do GitHub
+
+Os gatilhos do GitHub conectam um GitHub App privado somente leitura diretamente ao seu dispositivo para enviar atualizações de CI, pull requests, issues, comentários, revisões, pushes e releases para um [Bot](/docs/bots) ou tópico.
+
+## Antes de começar
+
+Ative o [acesso remoto](/docs/remote-access) no dispositivo:
+
+```bash
+pontia login
+pontia remote enable
+```
+
+## Conectar e instalar um GitHub App
+
+Em [Triggers](https://app.pontia.dev/triggers), selecione **New trigger → GitHub**:
+
+1. **Criar ou selecionar um GitHub App**: crie um aplicativo privado somente leitura via Manifest na sua conta pessoal ou organização (com chaves salvas localmente), ou escolha um aplicativo já conectado.
+2. **Instalar nos repositórios**: instale o aplicativo no GitHub e autorize os repositórios desejados.
+3. **Atualizar autorizações**: após alterar repositórios autorizados ou eventos assinados nas configurações do GitHub App, clique em **Refresh** no Pontia ou execute `pontia trigger github refresh APP_ID`.
+
+## Configurar eventos e filtros
+
+Filtre por repositório (`--repo`), evento (`--event`), ação (`--action`), branch (`--branch`), conclusão (`--conclusion`) e etiqueta (`--label`), além de opções para ignorar bots (`--ignore-bots`), rascunhos (`--ignore-drafts`) e pré-lançamentos (`--ignore-prereleases` na CLI).
+
+### Exemplo 1: falhas de CI na branch `main`
+
+```bash
+pontia trigger github apps
+pontia trigger create --name "Main CI failure" --source github \
+  --app-id APP_ID \
+  --event workflow_run \
+  --repo owner/repo \
+  --branch main \
+  --conclusion failure \
+  --bot-id BOT_ID --topic-id TOPIC_ID \
+  --note "Investigue a falha no workflow e identifique a mudança relacionada."
+```
+
+### Exemplo 2: pull requests direcionados à branch `main`
+
+Para `pull_request`, `--branch` corresponde à branch de destino (base).
+
+```bash
+pontia trigger create --name "Main PRs ready for review" --source github \
+  --app-id APP_ID \
+  --event pull_request \
+  --repo owner/repo \
+  --branch main \
+  --action opened --action ready_for_review \
+  --label review \
+  --bot-id BOT_ID --topic-id TOPIC_ID
+```
+
+## Combinar com MCP
+
+Use os gatilhos do GitHub com [MCP](/docs/mcp) para que um [Helper](/docs/bots/helpers) autorizado possa investigar pull requests e issues assim que o alerta chegar. Veja também [Gatilhos](/docs/triggers) e a [referência da CLI](/docs/cli).

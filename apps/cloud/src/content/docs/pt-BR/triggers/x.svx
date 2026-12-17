@@ -1,0 +1,31 @@
+<svelte:head>
+	<title>Gatilhos do X Filtered Stream — Pontia</title>
+	<meta name="description" content="Conecte seu dispositivo diretamente à API X Filtered Stream e notifique um Bot ou tópico quando posts públicos corresponderem à sua regra." />
+</svelte:head>
+
+# Gatilhos do X Filtered Stream
+
+Diferente de webhooks públicos, o X Filtered Stream conecta o dispositivo (`pontiad`) **diretamente** à API de streaming do X sem precisar de uma URL pública de callback, notificando a conversa principal de um [Bot](/docs/bots) ou um tópico quando posts públicos correspondem à sua regra.
+
+## Configurar um gatilho do X
+
+Em [Triggers](https://app.pontia.dev/triggers), escolha **New trigger → X**:
+
+1. **Obtenha o App-only Bearer Token**: copie o Bearer Token em **Keys and Tokens** no [X Developer Portal](https://developer.x.com/en/portal/dashboard).
+2. **Salve como segredo local**: crie e selecione um segredo local no Pontia com o token.
+3. **Defina a regra de stream**: escolha um modelo ou escreva uma regra como `"Pontia" -is:retweet` ou `from:github -is:retweet`.
+4. **Escolha destino e instruções**: defina o Bot ou tópico, ajuste o cooldown opcional e salve.
+
+```bash
+pontia trigger create --name "Pontia mentions" --source x-stream \
+  --secret x-bearer --secret-file ./x-bearer.secret.txt \
+  --rule '"Pontia" -is:retweet' \
+  --bot-id BOT_ID
+```
+
+## Verificar entregas
+
+- **Teste sem consumir créditos da API do X**: use **Send test message** ou `pontia trigger test TRIGGER_ID --send` para enviar um post de exemplo ao destino configurado.
+- **Correspondências reais**: com o gatilho ativado, os posts correspondentes aparecem na conversa escolhida e no histórico de eventos (`pontia trigger events TRIGGER_ID`).
+
+Veja [Gatilhos](/docs/triggers) para gerenciar seus gatilhos.
