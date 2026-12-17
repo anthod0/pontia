@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
+  import CheckIcon from 'phosphor-svelte/lib/CheckIcon'
   import { Button } from '$lib/components/ui/button'
   import ClipboardTextIcon from 'phosphor-svelte/lib/ClipboardTextIcon'
   import { Textarea } from '$lib/components/ui/textarea'
@@ -69,11 +69,13 @@
     }}
   />
   {#if config}
-    <div class="flex flex-wrap items-center gap-2 rounded-item border border-success/50 bg-success/10 px-3 py-2">
-      <span role="status" class="flex min-w-0 flex-1 items-center gap-2 font-medium wrap-anywhere">
-        <CheckCircleIcon weight="fill" class="size-5 shrink-0 text-success" />
-        {$t('mcp.detected', { format: config.format, name: selected })}
-      </span>
+    <div class="flex flex-wrap items-center gap-2">
+      {#key config}
+        <span role="status" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs wrap-anywhere text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
+          <CheckIcon class="size-3.5 shrink-0 text-success" />
+          {$t('mcp.detected', { format: config.format, name: selected })}
+        </span>
+      {/key}
       {#if config.servers.length > 1}
         <ResponsiveSelect
           label={$t('mcp.pickServer')}
