@@ -86,7 +86,9 @@
     event.preventDefault()
     if (!validValue || !validLabel || saving || loading) return
     if (temporary && onUpload) {
-      onUpload(new File([value], name || 'secret.txt', {type: 'text/plain'}))
+      const suffix = '.secret.txt'
+      const filename = name && !name.endsWith(suffix) ? name + suffix : name || 'secret.txt'
+      onUpload(new File([value], filename, {type: 'text/plain'}))
       close()
       return
     }

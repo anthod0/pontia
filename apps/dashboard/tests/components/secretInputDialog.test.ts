@@ -123,7 +123,9 @@ test("wraps the full secret name in rotation and duplicate warnings", async () =
 
 test.each([
   ["", "secret.txt"],
-  [" Dev ", "Dev"],
+  ["   ", "secret.txt"],
+  [" Dev ", "Dev.secret.txt"],
+  [" Dev.secret.txt ", "Dev.secret.txt"],
 ])("attaches %j as a regular file without accessing the vault", async (name, filename) => {
   const onUpload = vi.fn();
   const onConfirm = vi.fn();
