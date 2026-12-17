@@ -120,3 +120,45 @@ test("wraps the full secret name in rotation and duplicate warnings", async () =
   await fireEvent.input(screen.getByLabelText("Name"), { target: { value: name } });
   expect(await screen.findByText(new RegExp(name))).toHaveClass("wrap-anywhere");
 });
+
+test.each([
+  ["", "secret.txt"],
+  [" Dev ", "Dev"],
+])("attaches %j as a regular file without accessing the vault", async (name, filename) => {
+  const onUpload = vi.fn();
+  const onConfirm = vi.fn();
+  render(SecretInputDialog, { open: true, onUpload, onConfirm, onClose: vi.fn() });
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  const label = screen.getByLabelText("Name (optional)");
+  expect(label).not.toBeRequired();
+  await fireEvent.input(label, { target: { value: name } });
+  await fireEvent.input(screen.getByLabelText("Value", { exact: true }), {
+    target: { value: " sample-credential " },
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  const file = onUpload.mock.calls[0][0];
+  expect(file).toBeInstanceOf(File);
+  expect(file.name).toBe(filename);
+  expect(await file.text()).toBe(" sample-credential ");
+  expect(testDevice.api.listSecrets).not.toHaveBeenCalled();
+  expect(testDevice.api.saveSecret).not.toHaveBeenCalled();
+  expect(onConfirm).not.toHaveBeenCalled();
+});
+
+test("opting into vault storage requires a name and saves a device secret", async () => {
+  const onUpload = vi.fn();
+  const onConfirm = vi.fn();
+  render(SecretInputDialog, { open: true, onUpload, onConfirm, onClose: vi.fn() });
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Save to secret vault" }));
+  await fireEvent.input(screen.getByLabelText("Value", { exact: true }), {
+    target: { value: "sample-credential" },
+  });
+  const label = screen.getByLabelText("Name");
+  expect(label).toBeRequired();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  await fireEvent.input(label, { target: { value: "Dev" } });
+  await fireEvent.click(await screen.findByRole("button", { name: "Rotate" }));
+  expect(testDevice.api.saveSecret).toHaveBeenCalledWith("Dev", "sample-credential", true);
+  expect(onConfirm).toHaveBeenCalledWith(saved);
+  expect(onUpload).not.toHaveBeenCalled();
+});

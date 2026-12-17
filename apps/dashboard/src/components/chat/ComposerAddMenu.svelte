@@ -11,9 +11,10 @@
   import type { DeviceSecret } from '../../api/types'
   import SecretInputDialog from './SecretInputDialog.svelte'
 
-  let {disabled, onSelectFile, onConfirm, onClose}: {
+  let {disabled, onSelectFile, onUpload, onConfirm, onClose}: {
     disabled: boolean
     onSelectFile: () => void
+    onUpload: (file: File) => void
     onConfirm: (secret: DeviceSecret) => void
     onClose: () => void
   } = $props()
@@ -58,4 +59,4 @@
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/if}
-<SecretInputDialog bind:open={secretOpen} {onConfirm} {onClose} />
+<SecretInputDialog bind:open={secretOpen} {onUpload} {onConfirm} {onClose} />

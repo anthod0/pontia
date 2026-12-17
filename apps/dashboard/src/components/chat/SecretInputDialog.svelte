@@ -3,6 +3,7 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { Button } from '$lib/components/ui/button'
+  import { Checkbox } from '$lib/components/ui/checkbox'
   import { Input } from '$lib/components/ui/input'
   import { Textarea } from '$lib/components/ui/textarea'
   import { Label } from '$lib/components/ui/label'
@@ -18,15 +19,18 @@
   import { ApiError } from '../../api/errors'
 
   const device = useDeviceRuntime()
-  let {editing = null, suggestion, onDismiss, open = $bindable(false), onConfirm, onClose}: {
+  let {editing = null, suggestion, onDismiss, open = $bindable(false), onConfirm, onUpload, onClose}: {
     suggestion?: { name: string; value: string }
     onDismiss?: () => void
     editing?: DeviceSecret | null
     open: boolean
+    onUpload?: (file: File) => void
     onConfirm: (secret: DeviceSecret) => void
     onClose: () => void
   } = $props()
   const id = $props.id()
+  let saveToVault = $state(false)
+  const temporary = $derived(!!onUpload && !saveToVault)
   let value = $state('')
   let label = $state('')
   let multiline = $state(false)
@@ -35,7 +39,7 @@
   const protections = {autocomplete:'new-password', spellcheck:false, autocorrect:'off', autocapitalize:'off'} as const
   const validValue = $derived(secretSizeValid(value))
   const name = $derived(label.trim())
-  const validLabel = $derived(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,254}$/.test(name) && !name.includes('..'))
+  const validLabel = $derived((temporary && !name) || (/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,254}$/.test(name) && !name.includes('..')))
   const showLabelError = $derived(!!label && !validLabel)
   let existingName = $state<string>()
   let loading = $state(false)
@@ -44,6 +48,7 @@
 
   $effect(() => {
     if (!open) return
+    saveToVault = false
     value = suggestion?.value ?? ''
     multiline = /[\r\n]/.test(suggestion?.value ?? '')
     label = suggestion?.name ?? editing?.name ?? ''
@@ -53,7 +58,8 @@
   $effect(() => {
     existingName = undefined
     loading = false
-    if (!open || editing || !validLabel) return
+    if (temporary) error = ''
+    if (!open || temporary || editing || !validLabel) return
     const controller = new AbortController()
     loading = true
     error = ''
@@ -79,6 +85,11 @@
   async function confirm(event: SubmitEvent) {
     event.preventDefault()
     if (!validValue || !validLabel || saving || loading) return
+    if (temporary && onUpload) {
+      onUpload(new File([value], name || 'secret.txt', {type: 'text/plain'}))
+      close()
+      return
+    }
     saving = true
     error = ''
     try {
@@ -129,7 +140,7 @@
   <ResponsiveDialog mode="sheet" class="sm:max-w-md" dismiss={() => { if (!saving) dismiss() }} showCloseButton={!saving} onCloseAutoFocus={event => {event.preventDefault(); onClose()}}>
     <Dialog.Header>
       <Dialog.Title class="wrap-anywhere pr-9 leading-snug">{editing ? $t('secrets.rotateTitle', {name: editing.name}) : $t(suggestion ? 'secrets.detected' : 'secrets.add')}</Dialog.Title>
-      <Dialog.Description>{$t(editing ? 'secrets.rotateDescription' : 'secrets.description')}</Dialog.Description>
+      <Dialog.Description>{$t(editing ? 'secrets.rotateDescription' : temporary ? 'secrets.temporaryDescription' : 'secrets.description')}</Dialog.Description>
     </Dialog.Header>
     <form onsubmit={confirm} class="grid min-w-0 gap-5 pt-2 [&>*]:min-w-0">
       {#if editing}
@@ -139,8 +150,8 @@
         </div>
       {:else}
         <div class="grid gap-2">
-          <Label for={id+'-label'}>{$t('secrets.label')}</Label>
-          <Input id={id+'-label'} bind:value={label} autocomplete="off" required readonly={saving} placeholder="GITHUB_TOKEN" class="font-mono" aria-invalid={showLabelError} aria-describedby={showLabelError ? id+'-label-error' : undefined} />
+          <Label for={id+'-label'}>{$t(temporary ? 'secrets.optionalLabel' : 'secrets.label')}</Label>
+          <Input id={id+'-label'} bind:value={label} autocomplete="off" required={!temporary} readonly={saving} placeholder="GITHUB_TOKEN" class="font-mono" aria-invalid={showLabelError} aria-describedby={showLabelError ? id+'-label-error' : undefined} />
           {#if showLabelError}
             <p id={id+'-label-error'} class="text-xs text-destructive">{$t('secrets.labelLimit')}</p>
           {/if}
@@ -164,8 +175,14 @@
         </div>
         {#if value && !validValue}<p class="text-xs text-destructive">{$t('secrets.sizeLimit')}</p>{:else}<p class="text-xs text-muted-foreground">{$t('secrets.valueHint')}</p>{/if}
       </div>
+      {#if onUpload}
+        <Label>
+          <Checkbox bind:checked={saveToVault} disabled={saving} />
+          {$t('secrets.saveToVault')}
+        </Label>
+      {/if}
       {#if error}<p role="alert" class="wrap-anywhere text-sm text-destructive">{error}</p>{/if}
-      <Dialog.Footer class="mx-0 mb-0 mt-1 border-0 bg-transparent p-0"><Button type="button" variant="outline" disabled={saving} onclick={dismiss}>{$t(suggestion ? 'secrets.keepText' : 'common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(editing || existingName ? 'secrets.rotate' : 'common.save')}</Button></Dialog.Footer>
+      <Dialog.Footer class="mx-0 mb-0 mt-1 border-0 bg-transparent p-0"><Button type="button" variant="outline" disabled={saving} onclick={dismiss}>{$t(suggestion ? 'secrets.keepText' : 'common.cancel')}</Button><Button type="submit" disabled={!validValue || !validLabel || saving || loading}>{$t(temporary ? 'common.add' : editing || existingName ? 'secrets.rotate' : 'common.save')}</Button></Dialog.Footer>
     </form>
   </ResponsiveDialog>
 </Dialog.Root>
