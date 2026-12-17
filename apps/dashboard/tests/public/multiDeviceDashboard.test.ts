@@ -1,3 +1,5 @@
+import type { Bot } from "../../src/api/types";
+import { writeCachedBotTimeline, removeCachedBotTimeline } from "$lib/botTimelineCache";
 import * as shellMode from "$lib/hooks/shellMode.svelte";
 import { scopedKey } from "$lib/storage";
 import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
@@ -75,7 +77,7 @@ const session = (handle: string, id = "same") => ({
 });
 const response = (data: unknown) => new Response(JSON.stringify({ data }));
 
-const botFixture = (id: string, name: string) => ({
+const botFixture = (id: string, name: string): Bot => ({
   bot_id: id,
   name,
   avatar_shape: "classic",
@@ -310,15 +312,78 @@ test.each([false, true])(
     await online();
     fixture.connectionFailures.get("travel-laptop")!(new Error("offline"));
     const retry = await group.findByRole("button", { name: "Retry connection" });
-    expect(group.getByRole("button", { name: "Travel Bot" })).toBeDisabled();
+    expect(group.getByRole("button", { name: "Travel Bot" })).toBeEnabled();
     const reconnect = Promise.withResolvers<ReturnType<typeof fixture.target>>();
     fixture.connect.mockReturnValueOnce(reconnect.promise);
     await userEvent.click(retry);
     await group.findByText(/Connecting/);
-    expect(group.getByRole("button", { name: "Travel Bot" })).toBeDisabled();
+    expect(group.getByRole("button", { name: "Travel Bot" })).toBeEnabled();
     reconnect.resolve(fixture.target("travel-laptop"));
     await waitFor(() => expect(attempts).toBeGreaterThan(1));
     expect(await online()).toBeEnabled();
+  },
+);
+
+test.each([
+  { mobile: true, reconnecting: false },
+  { mobile: true, reconnecting: true },
+  { mobile: false, reconnecting: false },
+  { mobile: false, reconnecting: true },
+])(
+  "opens cached Bot messages across devices (mobile=$mobile, reconnecting=$reconnecting)",
+  async ({ mobile, reconnecting }) => {
+    const viewport = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(640);
+    onTestFinished(() => viewport.mockRestore());
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56);
+    onTestFinished(() => height.mockRestore());
+    const shell = vi.spyOn(shellMode, "isMobileShell").mockReturnValue(mobile);
+    onTestFinished(() => shell.mockRestore());
+    const bot = botFixture("travel", "Travel Bot");
+    const deviceId = "travel-laptop";
+    await writeCachedBotTimeline({
+      deviceId,
+      botId: bot.bot_id,
+      bot,
+      fileLinkSession: null,
+      entries: [
+        {
+          id: "saved",
+          kind: "bot_reply",
+          status: "normal",
+          created_at: "2026-10-01T01:00:00Z",
+          content: "Saved reply",
+        },
+      ],
+    });
+    onTestFinished(() => removeCachedBotTimeline(deviceId, bot.bot_id));
+    const request = fixture.request.getMockImplementation()!;
+    fixture.request.mockImplementation(async (handle, path, init) => {
+      if (handle === deviceId && path.endsWith("/bots")) return response({ bots: [bot] });
+      if (path.includes("/bots/travel/messages?")) return new Promise<Response>(() => {});
+      return request(handle, path, init);
+    });
+    window.history.replaceState(
+      {},
+      "",
+      mobile ? "/office-mac/bots?view=list" : "/office-mac/chat/same",
+    );
+    localStorage.setItem("pontia.sidebarDeviceLayout", "multi");
+    localStorage.setItem("pontia.mobileAllDevices", "true");
+    render(MultiDeviceDashboardHarness);
+    const group = within(await screen.findByRole("region", { name: "Travel Laptop" }));
+    await group.findByText("Travel Bot");
+    fixture.connectionFailures.get(deviceId)!(new Error("offline"));
+    const retry = await group.findByRole("button", { name: "Retry connection" });
+    if (reconnecting) {
+      fixture.request.mockImplementation(() => new Promise<Response>(() => {}));
+      fixture.connect.mockReturnValueOnce(new Promise(() => {}));
+      await userEvent.click(retry);
+      await group.findByText(/Connecting/);
+    }
+    await userEvent.click(group.getByRole("button", { name: "Travel Bot" }));
+    expect(location.pathname).toBe("/travel-laptop/bots/travel");
+    expect(await screen.findByText("Saved reply")).toBeVisible();
+    expect(screen.queryByRole("status", { name: "Loading conversation" })).toBeNull();
   },
 );
 

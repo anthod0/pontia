@@ -48,7 +48,7 @@
 {#if timeline.bot}
   <DesktopBotPanel topicTitle={chat.detail.topic?.title} ondraft={chat.automationDraft} bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
-  <section class="mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
+  <section class="[:root:has(.connection-notice)_&]:pt-14 mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
     {#if chat.view.mode === "list"}
       <div class="h-12 shrink-0"></div>
       <BotTopicList {chat}/>

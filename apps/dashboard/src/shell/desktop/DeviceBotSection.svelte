@@ -39,7 +39,7 @@
         {#if device.state === 'online'}
           <DeviceBotList grouped bind:collapsedBot handle={device.handle} bind:this={list}/>
         {:else}
-          <CachedBotRows connecting={device.state === 'connecting'} />
+          <CachedBotRows scope={'/' + device.handle} connecting={device.state === 'connecting'} />
         {/if}
       </DeviceProvider>
     {/key}

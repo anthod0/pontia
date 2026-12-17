@@ -58,7 +58,7 @@
             {#if item.state === 'online'}
               <MobileBotRows {active} scope={'/' + item.handle} remote={!current} />
             {:else}
-              <CachedBotRows mobile connecting={item.state === 'connecting'} />
+              <CachedBotRows scope={'/' + item.handle} mobile connecting={item.state === 'connecting'} />
             {/if}
           </DeviceProvider>
         {/key}

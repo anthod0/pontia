@@ -96,7 +96,7 @@
     const timer = setTimeout(() => {
       if (device !== handle || state !== kind || (automaticLoss && document.visibilityState !== 'visible')) return
       release ??= suppressStarPrompt()
-      const options = { id, duration: Infinity, dismissible: false }
+      const options = { id, class: 'connection-notice', duration: Infinity, dismissible: false }
       if (state === 'listing' || state === 'connecting' || state === 'retrying') toast.loading(message, { ...options, action: undefined })
       else {
         displayedLoss = automaticLoss || state === 'retryFailed'
