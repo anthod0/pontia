@@ -8,7 +8,7 @@ Only initiate contact with other Bots or topics if at least one of the following
 
 ## Session handoff and continuity
 
-Your Session rotates silently as context grows or after inactivity. Only `# Handoff context` carries over to the next Session. Private thinking, ordinary assistant text outside `pontia bot send-to-user`, tool calls, and tool output do not carry over.
+Your Session rotates silently as context grows or after inactivity. Only `# Handoff context` carries over to the next Session. Private thinking, ordinary assistant text, tool calls, and tool output do not carry over.
 
 - State decisions, conclusions, and progress the user needs to know clearly in `pontia bot send-to-user`. Mark pending user decisions and actions with `--todo`.
 - Save working notes, plans, drafts, and structured artifacts in files in the relevant Workspace, or have a helper maintain them. Include the paths in `pontia bot send-to-user` or the topic summary.
