@@ -7,6 +7,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import { createSampleData } from "../../mock/data";
+import { initialInput } from "../../src/features/triggers/model";
+import type { Trigger } from "../../src/api/triggers";
 import en from "../../src/lib/i18n/en.json";
 import type { Bot, BotMessagePage } from "../../src/api/types";
 import { VisibleObserver, mockFileInfo } from "../components/fileCardFixture";
@@ -1239,6 +1241,31 @@ test("automation scopes schedules, keeps filters text-only, and rolls back a fai
   expect(screen.queryByText("Report")).toBeNull();
   await fireEvent.click(filters.getByRole("tab", { name: "Schedules" }));
   await waitFor(() => expect(location.search).toBe("?panel=automation&focus=schedules"));
+});
+
+test("disabling a trigger keeps its position in the automation panel", async () => {
+  attachments();
+  history.replaceState({}, "", "/bots/a?panel=automation&focus=triggers");
+  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+  const first = {
+    ...initialInput(),
+    trigger_id: "cpu",
+    name: "CPU",
+    delivery_target_id: bot.bot_id,
+    enabled: true,
+  } as Trigger;
+  const second = { ...first, trigger_id: "memory", name: "Memory" };
+  const disabled = { ...first, enabled: false, disabled_reason: "manual" as const };
+  vi.spyOn(testDevice.api, "listTriggers")
+    .mockResolvedValueOnce([first, second])
+    .mockResolvedValue([disabled, second]);
+  vi.spyOn(testDevice.api, "setTriggerEnabled").mockResolvedValue(disabled);
+  render(BotChatPage, { botId: bot.bot_id });
+  const control = await screen.findByRole("switch", { name: "Disable CPU" });
+  expect(screen.getAllByRole("switch")[0]).toBe(control);
+  await fireEvent.click(control);
+  const updated = await screen.findByRole("switch", { name: "Enable CPU" });
+  expect(screen.getAllByRole("switch")[0]).toBe(updated);
 });
 
 test.each(["header", "empty state"])(

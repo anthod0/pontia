@@ -23,15 +23,6 @@ function scheduleRank(row: Schedule) {
   if (row.last_run?.status === "failed") return 1;
   return row.enabled ? 2 : 3;
 }
-const triggerRanks = {
-  pending: 0,
-  alerting: 0,
-  error: 1,
-  broken: 1,
-  cooling: 2,
-  ok: 3,
-  disabled: 4,
-};
 function split<T extends Schedule | Trigger>(
   rows: T[],
   botId: string,
@@ -75,15 +66,12 @@ export function automationLists(bot: () => string, topic: () => string | null) {
       (r) => r.last_run?.status === "failed" || r.topic_status === "archived",
     ),
   );
-  const events = $derived.by(() => {
-    const rank = (r: Trigger) => triggerRanks[stateOf(r, now)];
-    return split(
-      [...(triggers.data ?? [])].sort((a, b) => rank(a) - rank(b)),
-      bot(),
-      topic(),
-      (r) => rank(r) < 2,
-    );
-  });
+  const events = $derived(
+    split(triggers.data ?? [], bot(), topic(), (row) => {
+      const state = stateOf(row, now);
+      return state === "pending" || state === "alerting" || state === "error" || state === "broken";
+    }),
+  );
   const groups = $derived(workflowGroups(workflows.data ?? []));
   const order = ["blocked", "running", "paused", "pending"];
   const active = $derived(
