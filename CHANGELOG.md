@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-17
+
+### Added
+
+- Connect an MCP app or set up a trigger from a Bot chat. Pontia sends a confirmation to the conversation where you started.
+- Receive matching posts from X Filtered Stream and signed webhook events from Stripe, Paddle Billing, and Linear. The Dashboard guides you through setup for each provider.
+- Paste an MCP server configuration into the Dashboard or search the expanded Quick connect catalog. New apps include GitHub, Gmail, Google Drive, Calendar, Docs, Slack, Canva, Vercel, Feishu, and Amap.
+- You can follow links, submit forms, and download files from isolated HTML previews.
+
+### Changed
+
+- The Bot Automation panel brings schedules, triggers, and workflows together. Device navigation now includes Apps and an Automation menu.
+- New webhook URLs stay the same when your device changes its Edge connection. Upgrading disables unsigned and bearer-token webhook triggers. Configure a signing secret before re-enabling them.
+- MCP settings show configured servers first and prioritize apps for your locale. More apps offer guided sign-in or API key setup.
+- The documentation now covers MCP and triggers in four languages.
+
+### Fixed
+
+- Expanded Todo and Bookmark messages scroll with the panel and stay above the reply bar. Opening another message collapses the previous one.
+- Slow MCP token refreshes no longer block Session startup indefinitely. You can reopen the history of an exited ACP Session without connecting to MCP servers.
+- Replayed X events no longer generate duplicate messages for the same trigger.
+
+### Removed
+
+- Removed the WordPress preset from the MCP catalog.
+
 ## [0.12.4] - 2026-12-17
 
 ### Added
@@ -2114,6 +2140,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.5]: https://github.com/anthod0/pontia/compare/v0.12.4...v0.12.5
 [0.12.4]: https://github.com/anthod0/pontia/compare/v0.12.3...v0.12.4
 [0.12.3]: https://github.com/anthod0/pontia/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/anthod0/pontia/compare/v0.12.1...v0.12.2
