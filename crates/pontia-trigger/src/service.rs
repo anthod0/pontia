@@ -54,6 +54,7 @@ impl TriggerService {
                 Arc::new(source::x_stream::Provider),
                 Arc::new(source::paddle::Paddle),
                 Arc::new(source::webhook::Webhook),
+                Arc::new(source::stripe::Stripe),
                 Arc::new(source::github::GithubProvider),
                 Arc::new(SystemLoadProvider(sampler)),
             ])),
@@ -108,6 +109,9 @@ impl TriggerService {
                 },
             )
             .await?;
+        if !r.disabled {
+            source::stripe::require_secret(kind, &cfg)?;
+        }
         let insert = async |route| {
             let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
             require_target(&mut tx, &r.target).await?;
@@ -142,7 +146,7 @@ impl TriggerService {
             self.runtime.wake.notify_one();
             Ok(id)
         };
-        if matches!(kind, "webhook" | "paddle") {
+        if matches!(kind, "webhook" | "paddle" | "stripe") {
             require_target(&mut *self.db.acquire().await?, &r.target).await?;
             let hook = Uuid::now_v7();
             self.with_new_route(hook, async |url| insert(Some((hook, url))).await)
@@ -252,6 +256,12 @@ impl TriggerService {
                 row.disabled_reason.as_deref(),
             )
         };
+        if enabled {
+            source::stripe::require_secret(
+                &row.source_kind,
+                patch.source_config.as_ref().unwrap_or(&row.source_config.0),
+            )?;
+        }
         if enabled || patch.source_config.is_some() {
             source::github::require_app(
                 &mut tx,
@@ -309,6 +319,7 @@ impl TriggerService {
         let row = get(&mut tx, id).await?;
         self.check_target(&row)?;
         if enabled {
+            source::stripe::require_secret(&row.source_kind, &row.source_config)?;
             source::github::require_app(&mut tx, &row.source_kind, &row.source_config).await?;
             require_target(&mut tx, &row.delivery_target()).await?
         }

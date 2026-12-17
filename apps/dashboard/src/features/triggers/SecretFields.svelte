@@ -15,7 +15,9 @@
   import Select from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { useDeviceRuntime } from '../../device/context'
   import { triggerError } from './model'
-  let { secret = $bindable(), bearer = false, paddle = false, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; paddle?: boolean; busy?: boolean; adding: boolean } = $props()
+  let { secret = $bindable(), bearer = false, stripe = false, paddle = false, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; stripe?: boolean; paddle?: boolean; busy?: boolean; adding: boolean } = $props()
+  const requiredLabel = $derived(stripe ? $t('stripe.secret') : bearer ? $t('trigger.xToken') : null)
+  const label = $derived(requiredLabel ?? $t('hook.secret'))
   const device = useDeviceRuntime()
   const names = createQuery(
     () => ({
@@ -73,7 +75,6 @@
 </script>
 
 {#if names.data}
-  {@const label = $t(bearer ? 'trigger.xToken' : 'hook.secret')}
   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
     <div class="grid min-w-0 gap-1.5">
       <span class="font-medium text-heading">{label}</span>
@@ -116,12 +117,12 @@
       <Input
         type="password"
         autocomplete="new-password"
-        aria-label={$t(bearer ? 'trigger.xToken' : paddle ? 'trigger.paddleSecret' : 'hook.value')}
-        placeholder={$t(bearer ? 'trigger.xToken' : paddle ? 'trigger.paddleSecret' : 'hook.value')}
+        aria-label={requiredLabel ?? $t(paddle ? 'trigger.paddleSecret' : 'hook.value')}
+        placeholder={requiredLabel ?? $t(paddle ? 'trigger.paddleSecret' : 'hook.value')}
         bind:value
         disabled={busy}
       />
-      {#if !bearer && !paddle}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
+      {#if !requiredLabel && !paddle}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
       {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button
@@ -135,12 +136,12 @@
         >
           {$t('common.cancel')}
         </Button>
-        <Button disabled={busy || !name.trim() || ((bearer || paddle) && !value.trim())} onclick={add}>{$t('common.add')}</Button>
+        <Button disabled={busy || !name.trim() || ((requiredLabel !== null || paddle) && !value.trim())} onclick={add}>{$t('common.add')}</Button>
       </div>
     </div>
   {/if}
 {:else}
-  <label class="grid gap-1.5">{$t(bearer ? 'trigger.xToken' : 'hook.secret')}<Input bind:value={secret} /></label>
+  <label class="grid gap-1.5">{label}<Input bind:value={secret} /></label>
   {#if names.isError}
     <small role="alert" class="text-destructive">
       {names.error instanceof ApiError && names.error.status === 403

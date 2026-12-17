@@ -100,6 +100,7 @@ async fn sessions_only_manage_owned_triggers() {
                 ["webhook", "available"],
                 ["paddle", "available"],
                 ["github", "available"],
+                ["stripe", "available"],
                 ["x_stream", "available"],
                 ["load", format!("triggers={count}")]
             ])
@@ -426,6 +427,43 @@ async fn webhook_credentials_and_routes_are_scoped() {
         )
         .await;
     }
+    let mut stripe = rule("bot", "owner");
+    stripe["source_kind"] = json!("stripe");
+    stripe["source_config"] = json!({"secret_name":"gh","events":["payment_intent.succeeded"]});
+    call(
+        &app,
+        "admin",
+        "POST",
+        DASH,
+        stripe.clone(),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    stripe["source_config"] = json!({"secret_name":""});
+    stripe["disabled"] = json!(true);
+    let created = call(&app, "admin", "POST", DASH, stripe, ok).await;
+    let id = created["data"]["trigger_id"].as_str().unwrap();
+    assert!(created["data"]["webhook"]["hook_url"].is_string());
+    call(
+        &app,
+        "admin",
+        "POST",
+        &format!("{DASH}/{id}/enable"),
+        json!({}),
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    let saved = call(
+        &app,
+        "admin",
+        "PATCH",
+        &format!("{DASH}/{id}"),
+        json!({"source_config":{"secret_name":"gh"},"enable":true}),
+        ok,
+    )
+    .await;
+    assert_eq!(saved["data"]["enabled"], true);
+    assert!(!saved.to_string().contains("private-value"));
     let mut paddle = rule("bot", "owner");
     paddle["source_kind"] = json!("paddle");
     paddle["source_config"] = json!({"secret_name":"gh","events":["transaction.completed"]});

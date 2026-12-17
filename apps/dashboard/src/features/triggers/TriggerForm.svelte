@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StripeForm from './StripeForm.svelte'
   import PaddleForm from './PaddleForm.svelte'
   import LoadForm from './LoadForm.svelte'
   import WebhookForm from './WebhookForm.svelte'
@@ -22,6 +23,7 @@
     system_load: LoadForm,
     webhook: WebhookForm,
     paddle: PaddleForm,
+    stripe: StripeForm,
     github: GithubForm,
     x_stream: XStreamForm,
   } satisfies Record<Kind, unknown>

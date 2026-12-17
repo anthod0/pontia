@@ -274,7 +274,14 @@ test("catalog shows only implemented sources, pins generic webhooks and searches
   expect(screen.queryByText("Common scenarios")).toBeNull();
   expect(
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
-  ).toEqual(["Add Generic Webhook", "Add Paddle", "Add GitHub", "Add X", "Add Device load"]);
+  ).toEqual([
+    "Add Generic Webhook",
+    "Add Paddle",
+    "Add GitHub",
+    "Add Stripe",
+    "Add X",
+    "Add Device load",
+  ]);
   await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
   expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add Generic Webhook" })).toBeTruthy();
@@ -993,3 +1000,38 @@ test.each([{ bot_id: "ops" }, { bot_id: "ops", topic_id: "review" }])(
     );
   },
 );
+
+test("creates a disabled Stripe endpoint without event filters", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
+  render(TriggerForm, { props: { kind: "stripe" } });
+  await screen.findByRole("combobox", { name: "Stripe signing secret" });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source_kind: "stripe",
+      source_config: { secret_name: "" },
+      disabled: true,
+    }),
+  );
+});
+test("Stripe exposes the endpoint and requires importing a signing secret", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  const stripe: Trigger = {
+    ...webhook,
+    source_kind: "stripe",
+    source_config: { secret_name: "" },
+    enabled: false,
+  };
+  render(TriggerForm, { props: { row: stripe } });
+  expect(screen.getByLabelText("Webhook URL")).toHaveValue(webhook.webhook.hook_url);
+  await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
+  await fireEvent.input(screen.getByRole("textbox", { name: "Trigger secret name" }), {
+    target: { value: "stripe" },
+  });
+  expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+});

@@ -64,6 +64,12 @@ export interface LoadInput extends BaseInput {
   source_config: LoadConfig;
   poll_interval_sec: number;
 }
+export interface StripeInput extends BaseInput {
+  source_kind: "stripe";
+  source_config: { secret_name: string };
+  poll_interval_sec?: null;
+  disabled?: boolean;
+}
 export interface PaddleInput extends BaseInput {
   source_kind: "paddle";
   source_config: { secret_name: string };
@@ -114,7 +120,13 @@ export interface XStreamInput extends BaseInput {
   poll_interval_sec?: null;
   source_config: { secret_name: string; rule: string };
 }
-export type TriggerInput = XStreamInput | LoadInput | PaddleInput | WebhookInput | GithubInput;
+export type TriggerInput =
+  | XStreamInput
+  | LoadInput
+  | PaddleInput
+  | StripeInput
+  | WebhookInput
+  | GithubInput;
 
 export interface TriggerEvent extends Destination {
   event_id: string;
@@ -136,7 +148,7 @@ export type Trigger = (
   | (XStreamInput & { webhook?: null })
   | (GithubInput & { webhook?: null })
   | (LoadInput & { webhook?: null })
-  | ((WebhookInput | PaddleInput) & { webhook: WebhookInfo })
+  | ((WebhookInput | PaddleInput | StripeInput) & { webhook: WebhookInfo })
 ) & {
   trigger_id: string;
   enabled: boolean;

@@ -146,3 +146,10 @@ test("keeps mixed app order and skips unknown trigger sources", async () => {
     { kind: "apps", entries: [{ id: "linear" }] },
   ]);
 });
+
+test("resolves Stripe trigger cards separately from the Stripe MCP app", async () => {
+  const { splitBotReply } = await import("../../src/lib/attachmentBlocks");
+  expect(splitBotReply("```connect-app\ntrigger:stripe\n```")).toMatchObject([
+    { kind: "trigger", source: { name: "stripe", kind: "stripe" } },
+  ]);
+});

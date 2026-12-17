@@ -18,6 +18,7 @@ pub(crate) fn ack(status: PushStatus) -> Response {
 enum HookConfig {
     Generic(Config),
     Paddle(paddle::Config),
+    Stripe(stripe::Config),
 }
 
 impl TriggerService {
@@ -82,6 +83,7 @@ impl TriggerService {
         let config = match row.source_kind.as_str() {
             "webhook" => HookConfig::Generic(serde_json::from_value(row.source_config.0.clone())?),
             "paddle" => HookConfig::Paddle(serde_json::from_value(row.source_config.0.clone())?),
+            "stripe" => HookConfig::Stripe(serde_json::from_value(row.source_config.0.clone())?),
             _ => return Ok(StatusCode::NOT_FOUND.into_response()),
         };
         let now = Timestamp::now();
@@ -90,6 +92,7 @@ impl TriggerService {
         let verified = match &config {
             HookConfig::Generic(cfg) => cfg.auth.verify(store, h, &body, now.as_second()),
             HookConfig::Paddle(cfg) => cfg.verify(store, h, &body, now.as_second()),
+            HookConfig::Stripe(cfg) => cfg.verify(store, h, &body, now.as_second()),
         };
         if let Err(reason) = verified {
             sqlx::query(
@@ -137,6 +140,20 @@ impl TriggerService {
                     cfg.key(&metadata, &body, now.as_second()),
                     format!("Webhook {:.120}", metadata.event),
                     || cfg.render(&metadata, &body, &json),
+                )
+                .await?
+            }
+            HookConfig::Stripe(_) => {
+                let Ok(event) = stripe::Event::parse(json) else {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                };
+                record_push(
+                    &mut tx,
+                    &row,
+                    now,
+                    Some(event.key()),
+                    event.summary(),
+                    || event.render(),
                 )
                 .await?
             }

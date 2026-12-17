@@ -633,3 +633,56 @@ async fn paddle_authenticates_raw_body_and_deduplicates_all_event_types() {
         assert_eq!(signed(body, 0).await.1, "duplicate");
     }
 }
+
+#[tokio::test]
+async fn stripe_authenticates_raw_bytes_and_deduplicates_by_event_id() {
+    let s = Setup::new().await;
+    let (_, hook) = s
+        .create_hook("stripe", json!({"secret_name":"sw"}), Some(60))
+        .await;
+    let now = Timestamp::now().as_second();
+    let body = r#"{ "id":"evt_1","type":"future.event","livemode":true,"data":{"object":{"customer":"cus_1"}}}"#;
+    let sign = |time: i64, raw: &str| {
+        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(b"whsec_c2VjcmV0").unwrap();
+        mac.update(format!("{time}.{raw}").as_bytes());
+        format!(
+            "t={time},v1=bad,v1={}",
+            hex::encode(mac.finalize().into_bytes())
+        )
+    };
+    for signature in [
+        sign(now - 301, body),
+        sign(now + 600, body),
+        sign(now, "other"),
+        format!("t={now},{}", sign(now, body)),
+        sign(now, body).replace("v1", "v0"),
+    ] {
+        assert_eq!(
+            s.post(hook, &[("Stripe-Signature", &signature)], body)
+                .await
+                .0,
+            401
+        );
+    }
+    for invalid in ["{", "{}", r#"{"id":"","type":"new","livemode":false}"#] {
+        assert_eq!(
+            s.post(hook, &[("Stripe-Signature", &sign(now, invalid))], invalid)
+                .await
+                .0,
+            400
+        );
+    }
+    for (time, id, status) in [
+        (now, "evt_1", "accepted"),
+        (now + 1, "evt_1", "duplicate"),
+        (now, "evt_2", "suppressed"),
+    ] {
+        let raw = body.replace("evt_1", id);
+        assert_eq!(
+            s.post(hook, &[("Stripe-Signature", &sign(time, &raw))], &raw)
+                .await
+                .1,
+            status
+        );
+    }
+}

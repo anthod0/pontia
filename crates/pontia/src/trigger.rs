@@ -24,6 +24,7 @@ enum Source {
     SystemLoad,
     Webhook,
     Paddle,
+    Stripe,
     Github,
     XStream,
 }
@@ -32,7 +33,7 @@ enum Source {
 enum Action {
     /// List built-in trigger apps and visible trigger counts
     Catalog,
-    /// Create a system load, GitHub, Paddle, X or webhook trigger
+    /// Create a system load, GitHub, Paddle, Stripe, X or webhook trigger
     Create {
         #[arg(long)]
         name: String,
@@ -69,7 +70,7 @@ enum Action {
     },
     /// Edit a rule or transfer its notifications
     Update {
-        /// Name of an existing Paddle signing secret or X bearer token
+        /// Name of an existing Paddle or Stripe signing secret or X bearer token
         #[arg(long)]
         secret: Option<String>,
         id: String,
@@ -282,9 +283,14 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 return Err("Webhook options require --source webhook".into());
             }
             if secret.is_some()
-                && !matches!(source, Source::Webhook | Source::Paddle | Source::XStream)
+                && !matches!(
+                    source,
+                    Source::Webhook | Source::Paddle | Source::Stripe | Source::XStream
+                )
             {
-                return Err("--secret requires --source webhook, paddle or x-stream".into());
+                return Err(
+                    "--secret requires --source webhook, paddle, stripe or x-stream".into(),
+                );
             }
             match source {
                 Source::Github => {
@@ -320,6 +326,17 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     }
                     data["source_config"] =
                         json!({"secret_name":secret.ok_or("Specify --secret")?});
+                }
+                Source::Stripe => {
+                    fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
+                    if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
+                    {
+                        return Err("Load options cannot be used with Stripe triggers".into());
+                    }
+                    let name = secret.or_else(|| disabled.then(String::new)).ok_or(
+                        "Specify --secret or use --disabled to get the Stripe endpoint URL",
+                    )?;
+                    data["source_config"] = json!({"secret_name":name});
                 }
                 Source::Webhook => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
@@ -440,8 +457,10 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let mut current = send(request(Method::GET, &[&id])).await?;
                 let source: Source = serde_json::from_value(current["source_kind"].take())
                     .map_err(|e| e.to_string())?;
-                if secret.is_some() && !matches!(source, Source::Paddle | Source::XStream) {
-                    return Err("--secret requires a Paddle or X trigger".into());
+                if secret.is_some()
+                    && !matches!(source, Source::Paddle | Source::Stripe | Source::XStream)
+                {
+                    return Err("--secret requires a Paddle, Stripe or X trigger".into());
                 }
                 if rule.is_some() && source != Source::XStream {
                     return Err("--rule requires an X trigger".into());
@@ -460,7 +479,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let config = &mut current["source_config"];
                 match source {
                     Source::Github => github.apply(config, mode),
-                    Source::Paddle | Source::XStream => {
+                    Source::Paddle | Source::Stripe | Source::XStream => {
                         if let Some(rule) = rule {
                             config["rule"] = json!(rule)
                         }
@@ -508,8 +527,14 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     if event.is_some() {
                         return Err("Provide event_type in the Paddle payload file".into());
                     }
+                } else if row["source_kind"] == "stripe" {
+                    if event.is_some() {
+                        return Err("Supply the Stripe event with --payload-file".into());
+                    }
                 } else if row["source_kind"] != "webhook" && row["source_kind"] != "github" {
-                    return Err("Samples require a webhook, Paddle or GitHub trigger".into());
+                    return Err(
+                        "Samples require a webhook, Paddle, Stripe or GitHub trigger".into(),
+                    );
                 }
                 let mut sample = json!({});
                 if let Some(event) = event {

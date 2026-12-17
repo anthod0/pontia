@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:x_stream available\ntrigger:load available\n");
+    assert_eq!(catalog.stdout, b"trigger:webhook available\ntrigger:paddle available\ntrigger:github available\ntrigger:stripe available\ntrigger:x_stream available\ntrigger:load available\n");
     let cli = async |topic: bool, args: &[&str]| -> Value {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -286,6 +286,47 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             .contains("ctm_123")
     );
     cli(true, &["delete", pid]).await;
+    let stripe = cli(
+        true,
+        &[
+            "create",
+            "--name",
+            "Payments",
+            "--source",
+            "stripe",
+            "--disabled",
+        ],
+    )
+    .await;
+    let sid = stripe.as_str().unwrap();
+    assert!(cli(true, &["show", sid]).await["webhook"]["hook_url"].is_string());
+    cli(true, &["update", sid, "--secret", "deploy", "--enable"]).await;
+    assert_eq!(
+        cli(true, &["list", "--source", "stripe"]).await[0]["source_config"],
+        json!({"secret_name":"deploy"})
+    );
+    assert!(
+        cli(true, &["test", sid]).await["preview"]["evaluation"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("payment_intent.succeeded")
+    );
+    std::fs::write(
+        &sample,
+        r#"{"type":"arbitrary.new","id":"evt_1","livemode":true}"#,
+    )
+    .unwrap();
+    assert!(
+        cli(
+            true,
+            &["test", sid, "--payload-file", sample.to_str().unwrap()]
+        )
+        .await["preview"]["evaluation"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("arbitrary.new")
+    );
+    cli(true, &["delete", sid]).await;
     let stream = cli(
         true,
         &[

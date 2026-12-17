@@ -33,6 +33,16 @@ const catalog = {
     hint: "github.hint",
     keywords: "git issue pr pull request release actions ci workflow push 仓库 部署",
   },
+  stripe: {
+    name: "stripe",
+    kind: "stripe",
+    category: "paymentsGroup",
+    method: "stripe.method",
+    localKeywords: null,
+    title: "stripe.name",
+    hint: "stripe.hint",
+    keywords: "payments invoices subscriptions checkout billing webhook 決済 支付 订阅",
+  },
   x_stream: {
     name: "x_stream",
     kind: "x_stream",

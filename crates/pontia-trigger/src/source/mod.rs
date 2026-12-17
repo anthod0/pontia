@@ -1,6 +1,7 @@
 pub mod github;
 pub(crate) mod paddle;
 mod rules;
+pub(crate) mod stripe;
 mod system_load;
 mod verification;
 pub mod webhook;
