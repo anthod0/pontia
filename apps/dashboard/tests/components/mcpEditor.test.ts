@@ -263,19 +263,24 @@ test("keeps and replaces a query credential without exposing it in the URL", asy
 test("import switches servers without leaking edits, and only saves on submit", async () => {
   const save = editor(null);
   const paste = screen.getByLabelText("Paste Configuration to Import");
-  (paste as HTMLTextAreaElement).value =
+  const source =
     '{"mcpServers":{"docs":{"command":"npx","args":["pkg"]},"api":{"url":"https://api.test","headers":{"Authorization":"Bearer abc"}}}}';
+  (paste as HTMLTextAreaElement).value = source;
   await fireEvent(
     paste,
     new window.InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
   );
-  expect(paste).toHaveValue("");
+  expect(paste).toHaveValue(source);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Detected mcpServers JSON · Filled in the fields for docs",
+  );
   await fireEvent.input(screen.getByDisplayValue("pkg"), { target: { value: "edited" } });
   await fireEvent.click(screen.getByRole("combobox", { name: "Select a server" }));
   await fireEvent.pointerUp(await screen.findByRole("option", { name: "api" }), {
     button: 0,
     pointerType: "mouse",
   });
+  expect(screen.getByRole("status")).toHaveTextContent("fields for api");
   expect(screen.getByDisplayValue("https://api.test")).toBeRequired();
   expect(screen.getByDisplayValue("Bearer abc")).toHaveAttribute("type", "password");
   expect(save).not.toHaveBeenCalled();
@@ -291,12 +296,24 @@ test("import switches servers without leaking edits, and only saves on submit", 
   });
 });
 
-test("invalid input leaves manual edits intact", async () => {
-  editor(null);
+test("manual parsing overwrites edits only on success and never submits", async () => {
+  const save = editor(null);
   const paste = screen.getByLabelText("Paste Configuration to Import");
+  const parse = screen.getByRole("button", { name: "Parse" });
+  expect(parse).toBeDisabled();
   await fireEvent.input(paste, { target: { value: "uvx search" } });
+  expect(screen.queryByDisplayValue("uvx")).toBeNull();
+  await fireEvent.click(parse);
+  expect(paste).toHaveValue("uvx search");
   await fireEvent.input(screen.getByDisplayValue("uvx"), { target: { value: "custom" } });
-  await fireEvent.input(paste, { target: { value: "{" } });
-  expect(paste).toHaveAttribute("aria-invalid", "true");
+  await fireEvent.input(paste, { target: { value: "npx docs" } });
+  expect(screen.queryByRole("status")).toBeNull();
   expect(screen.getByDisplayValue("custom")).toBeRequired();
+  await fireEvent.click(parse);
+  expect(screen.getByDisplayValue("npx")).toBeRequired();
+  await fireEvent.input(paste, { target: { value: "{" } });
+  await fireEvent.click(parse);
+  expect(paste).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByDisplayValue("npx")).toBeRequired();
+  expect(save).not.toHaveBeenCalled();
 });

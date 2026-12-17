@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
+  import { Button } from '$lib/components/ui/button'
   import ClipboardTextIcon from 'phosphor-svelte/lib/ClipboardTextIcon'
   import { Textarea } from '$lib/components/ui/textarea'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
@@ -17,6 +19,11 @@
       ...field(name), value,
       secret: !!value && /authorization|cookie|key|token|secret|password/i.test(name)
     }))
+  }
+
+  function parse(text: string) {
+    config = parseConfig(text)
+    if (config) populate(config.servers[0].name)
   }
 
   function populate(name: string) {
@@ -40,30 +47,33 @@
 </script>
 
 <section class="grid gap-2 border-b pb-5">
-  <label class="grid gap-2">
-    <span class="flex items-center gap-2 font-semibold">
+  <div class="flex items-center justify-between gap-2">
+    <label for="mcp-config" class="flex items-center gap-2 font-semibold">
       <ClipboardTextIcon class="size-4" />{$t('mcp.import')}
-    </span>
-    <Textarea
-      bind:value={source}
-      class="max-h-36 bg-surface font-mono placeholder:font-sans"
-      autocomplete="off"
-      spellcheck={false}
-      placeholder={$t('mcp.importHint')}
-      aria-invalid={config === null}
-      oninput={(event) => {
-        const box = event.currentTarget
-        config = box.value.trim() ? parseConfig(box.value) : undefined
-        if (config) {
-          populate(config.servers[0].name)
-          if ('inputType' in event && event.inputType === 'insertFromPaste') source = ''
-        }
-      }}
-    />
-  </label>
+    </label>
+    <Button type="button" variant="outline" size="sm" disabled={!source.trim()} onclick={() => parse(source)}>
+      {$t('mcp.parse')}
+    </Button>
+  </div>
+  <Textarea
+    id="mcp-config"
+    bind:value={source}
+    class="max-h-36 bg-surface font-mono placeholder:font-sans"
+    autocomplete="off"
+    spellcheck={false}
+    placeholder={$t('mcp.importHint')}
+    aria-invalid={config === null}
+    oninput={(event) => {
+      if ('inputType' in event && event.inputType === 'insertFromPaste') parse(event.currentTarget.value)
+      else config = undefined
+    }}
+  />
   {#if config}
-    <div class="flex flex-wrap items-center gap-2">
-      <span role="status" class="text-xs text-muted-foreground">{$t('mcp.detected', { format: config.format })}</span>
+    <div class="flex flex-wrap items-center gap-2 rounded-item border border-success/50 bg-success/10 px-3 py-2">
+      <span role="status" class="flex min-w-0 flex-1 items-center gap-2 font-medium wrap-anywhere">
+        <CheckCircleIcon weight="fill" class="size-5 shrink-0 text-success" />
+        {$t('mcp.detected', { format: config.format, name: selected })}
+      </span>
       {#if config.servers.length > 1}
         <ResponsiveSelect
           label={$t('mcp.pickServer')}

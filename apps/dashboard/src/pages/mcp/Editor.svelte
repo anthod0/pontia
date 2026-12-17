@@ -1,6 +1,7 @@
 <script lang="ts">
   import CallbackUrl from './CallbackUrl.svelte'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { prefersReducedMotion } from 'svelte/motion'
   import * as Collapsible from '$lib/components/ui/collapsible'
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import OAuthStatus from './OAuthStatus.svelte'
@@ -52,6 +53,21 @@
     remove: () => void
   } = $props()
   const form = $state(draft(untrack(() => server)))
+  let editor: HTMLFormElement
+
+  async function applyConfig(next: ReturnType<typeof draft>) {
+    Object.assign(form, next, { clients: form.clients, workspace_ids: form.workspace_ids })
+    if (prefersReducedMotion.current) return
+    await tick()
+    const highlight = {
+      backgroundColor: 'color-mix(in srgb, var(--success) 22%, transparent)',
+      borderColor: 'var(--success)'
+    }
+    for (const field of editor.querySelectorAll<HTMLInputElement>('input[data-slot="input"]')) {
+      if (field.value) field.animate?.([highlight, highlight, {}], 1500)
+    }
+  }
+
   const stdio = $derived(form.transport === 'stdio')
   const oauth = $derived(!stdio && form.auth === 'oauth')
   const status = $derived(server?.oauth)
@@ -82,6 +98,7 @@
 </script>
 
 <form
+  bind:this={editor}
   class="mx-auto w-full max-w-[784px] space-y-5 text-sm [&_input]:max-md:min-h-11"
   onsubmit={(event) => {
     event.preventDefault()
@@ -102,7 +119,7 @@
     </div>
   {/if}
   {#if !server}
-    <PasteConfig apply={next => Object.assign(form, next, { clients: form.clients, workspace_ids: form.workspace_ids })} />
+    <PasteConfig apply={applyConfig} />
   {/if}
   <label class={label}>
     {$t('profiles.name')}
