@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { chatSwipe, closeBotList, swipeReply } from "../src/lib/mobile/gestures";
+import { botListSwipe, chatSwipe, closeBotList, swipeReply } from "../src/lib/mobile/gestures";
 
-function setup(message = true, { layered = false, keyboard = false } = {}) {
+function setup(message = true, { layered = false, keyboard = false, list = false } = {}) {
   vi.stubGlobal("innerWidth", 400);
   const page = document.createElement("main");
   const target = document.createElement("div");
@@ -20,7 +20,9 @@ function setup(message = true, { layered = false, keyboard = false } = {}) {
   for (const layer of Object.values(layers)) {
     layer.animate = vi.fn(() => animation as unknown as Animation);
   }
-  const destroy = chatSwipe(page, keyboard ? undefined : back, layered ? layers : undefined);
+  const destroy = list
+    ? botListSwipe(page, back)
+    : chatSwipe(page, keyboard ? undefined : back, layered ? layers : undefined);
   onTestFinished(() => {
     destroy();
     detach?.();
@@ -248,3 +250,36 @@ test("returning to chat slides the list away and undims the chat", () => {
   );
   expect(layers.shade.animate).toHaveBeenCalledWith({ opacity: [0.2, 0] }, expect.anything());
 });
+
+test("the list accepts only left swipes and suppresses the following row click", () => {
+  const { target, swipe, back } = setup(false, { list: true });
+  const click = vi.fn();
+  target.addEventListener("click", click);
+  expect(swipe(80, 300)).toBe(false);
+  expect(swipe(361, 100)).toBe(false);
+  expect(swipe(300, 161)).toBe(true);
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect(click).not.toHaveBeenCalled();
+  target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect(click).toHaveBeenCalledOnce();
+  swipe(300, 253, 40);
+  expect(back).not.toHaveBeenCalled();
+  swipe(300, 252, 80);
+  swipe(300, 160);
+  expect(back).toHaveBeenCalledTimes(2);
+});
+
+test.each(["dialog", "alertdialog", "menu", "listbox", "popover"])(
+  "a %s blocks the list swipe even if opened before release",
+  (role) => {
+    const { target, touch, swipe, back } = setup(false, { list: true });
+    touch("touchstart", 300);
+    touch("touchmove", 100);
+    if (role === "popover") target.dataset.popoverContent = "";
+    else target.role = role;
+    touch("touchend", 100);
+    expect(swipe(300, 100)).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+  },
+);

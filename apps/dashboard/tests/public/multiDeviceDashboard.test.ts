@@ -1,3 +1,6 @@
+import { afterNavigate } from "$app/navigation";
+import { tick } from "svelte";
+import { installVisualViewportCssVars } from "$lib/visualViewport";
 import type { Bot } from "../../src/api/types";
 import { writeCachedBotTimeline, removeCachedBotTimeline } from "$lib/botTimelineCache";
 import * as shellMode from "$lib/hooks/shellMode.svelte";
@@ -1013,4 +1016,66 @@ test("retries a failed Team access check and opens the requested route", async (
   render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
   await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Dashboard content")).toBeVisible();
+});
+
+test("the mobile list only returns to a current Bot from the same device's main chat", async () => {
+  const shell = vi.spyOn(shellMode, "isMobileShell").mockReturnValue(true);
+  onTestFinished(() => shell.mockRestore());
+  const request = fixture.request.getMockImplementation()!;
+  const bot = botFixture("review", "Review Bot");
+  fixture.request.mockImplementation(async (handle, path, init) => {
+    if (path.endsWith("/bots")) return response({ bots: [bot] });
+    if (path.includes("/bots/review/topics?")) return response({ topics: [], next_before: null });
+    if (path.includes("/bots/review/messages?")) return emptyBotConversation(bot);
+    return request(handle, path, init);
+  });
+  window.history.replaceState({}, "", "/office-mac/bots?view=list");
+  render(MultiDeviceDashboardHarness);
+  const row = await screen.findByRole("button", { name: "Review Bot" });
+  for (const main of document.querySelectorAll("main")) main.scrollTo = vi.fn();
+  const arrived = vi.mocked(afterNavigate).mock.calls.at(-1)![0];
+  async function from(path: string) {
+    const url = new URL(path, location.origin);
+    arrived({ from: { url, params: { botId: url.pathname.split("/").at(-1) } } } as Parameters<
+      typeof arrived
+    >[0]);
+    await tick();
+  }
+  async function swipe() {
+    await fireEvent.touchStart(row, { touches: [{ clientX: 600, clientY: 20 }] });
+    await fireEvent.touchMove(row, { touches: [{ clientX: 100, clientY: 20 }] });
+    await fireEvent.touchEnd(row, { touches: [], changedTouches: [{ clientX: 100, clientY: 20 }] });
+  }
+  await swipe();
+  for (const path of [
+    "/travel-laptop/bots/review",
+    "/office-mac/bots/missing",
+    "/office-mac/bots/review?topic=notes",
+  ]) {
+    await from(path);
+    await swipe();
+  }
+  await from("/office-mac/bots/review");
+  const closeKeyboard = installVisualViewportCssVars({
+    document,
+    innerHeight: 800,
+    visualViewport: Object.assign(new EventTarget(), { height: 400, offsetTop: 0 }),
+  } as unknown as Window);
+  await tick();
+  await swipe();
+  expect(goto).not.toHaveBeenCalled();
+  closeKeyboard();
+  await tick();
+  vi.useFakeTimers();
+  try {
+    await fireEvent.pointerDown(row, { isPrimary: true, button: 0, clientX: 600 });
+    await fireEvent.pointerMove(row, { clientX: 591 });
+    await vi.advanceTimersByTimeAsync(510);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await fireEvent.pointerUp(row);
+  } finally {
+    vi.useRealTimers();
+  }
+  await swipe();
+  expect(location.pathname).toBe("/office-mac/bots/review");
 });

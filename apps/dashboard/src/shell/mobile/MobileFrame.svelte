@@ -8,10 +8,10 @@
   import { readable } from 'svelte/store'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import { t } from '$lib/i18n'
-  import { dashboardRelativePath, navigate } from '$lib/navigation'
+  import { dashboardRelativePath, dashboardScope, navigate } from '$lib/navigation'
   import { keyboardOpen } from '$lib/visualViewport'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
-  import { chatSwipe, closeBotList, edgeSwipeBack } from '$lib/mobile/gestures'
+  import { botListSwipe, chatSwipe, closeBotList, edgeSwipeBack } from '$lib/mobile/gestures'
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
@@ -38,6 +38,7 @@
   let shade = $state<HTMLElement>()
   let bots = $state<ReturnType<typeof MobileBotsPage>>()
   let listScroller = $state<HTMLElement>()
+  let returnTarget = $state<{ scope: string; botId: string }>()
   let listScrolled = $state(false)
   let listHeaderHeight = $state(64)
   let scroller = $state<HTMLElement>()
@@ -70,7 +71,19 @@
       return chatSwipe(scroller, $keyboardOpen ? undefined : back, layers)
     }
   })
+  $effect(() => {
+    if (!showList || !listScroller || $keyboardOpen || stack.layers.length || switchOpen) return
+    const target = returnTarget
+    if (!target || target.scope !== dashboardScope(page.url.pathname)) return
+    if (!directory?.bots?.some(bot => bot.bot_id === target.botId)) return
+    return botListSwipe(listScroller, () => {
+      void navigate('/bots/' + encodeURIComponent(target.botId), undefined, { scope: target.scope, replaceState: true })
+    })
+  })
   afterNavigate(({ from }) => {
+    returnTarget = showList && from?.params?.botId && dashboardRelativePath(from.url.pathname).startsWith('/bots/') && !from.url.searchParams.has('topic')
+      ? { scope: dashboardScope(from.url.pathname), botId: from.params.botId }
+      : undefined
     if (botChat && list && shade && from && dashboardRelativePath(from.url.pathname) === '/bots' && from.url.searchParams.get('view') === 'list') {
       closeBotList({ list, shade })
     }

@@ -139,6 +139,20 @@ function botBackTransition({ list, shade }: BackLayers) {
 }
 
 export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLayers) {
+  return pageSwipe(node, "chat", back, layers);
+}
+
+export function botListSwipe(node: HTMLElement, openChat: () => void) {
+  return pageSwipe(node, "list", openChat);
+}
+
+function pageSwipe(
+  node: HTMLElement,
+  page: "chat" | "list",
+  navigate?: () => void,
+  layers?: BackLayers,
+) {
+  const navigationDirection = page === "list" ? -1 : 1;
   const transition = layers && botBackTransition(layers);
   let row: Element | null = null;
   let reply: SwipeReply | undefined;
@@ -146,6 +160,17 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
   let start: Touch | undefined;
   let startedAt = 0;
   let direction = 0;
+  let suppressClick = false;
+
+  function allowClick() {
+    suppressClick = false;
+  }
+
+  function click(event: MouseEvent) {
+    if (!suppressClick || !event.detail) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
 
   function clearGesture() {
     start = undefined;
@@ -174,7 +199,7 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
     const touch = event.touches[0];
     if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40 || blocked()) return;
     if (!(event.target instanceof Element) || reservedTarget(event.target, node)) return;
-    row = event.target.closest("[data-swipe-reply]");
+    row = page === "chat" ? event.target.closest("[data-swipe-reply]") : null;
     reply = row ? replies.get(row) : undefined;
     start = touch;
     startedAt = event.timeStamp;
@@ -189,12 +214,15 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
       const dy = touch.clientY - start.clientY;
       if (Math.hypot(dx, dy) <= 8) return;
       if (Math.abs(dx) < 1.5 * Math.abs(dy)) return cancel();
-      if (dx > 0 && !back) return cancel();
-      if (dx < 0 && (!reply || event.timeStamp - startedAt >= 450)) return cancel();
+      if (Math.sign(dx) === navigationDirection) {
+        if (!navigate) return cancel();
+      } else if (!reply || event.timeStamp - startedAt >= 450) return cancel();
       direction = Math.sign(dx);
     }
     event.preventDefault();
-    if (direction < 0) {
+    if (page === "list") {
+      suppressClick = true;
+    } else if (direction < 0) {
       const distance = Math.max(0, -dx);
       if (!ready && distance >= replyThreshold) tapFeedback();
       ready = distance >= replyThreshold;
@@ -211,9 +239,9 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
     const distance = direction * (event.changedTouches[0].clientX - start.clientX);
 
     let action;
-    if (direction > 0) {
+    if (direction === navigationDirection) {
       const flick = distance >= 48 && distance >= (event.timeStamp - startedAt) * 0.6;
-      if (distance >= window.innerWidth * 0.35 || flick) action = back;
+      if (distance >= window.innerWidth * 0.35 || flick) action = navigate;
     } else if (distance >= replyThreshold && row && replies.get(row) === reply) {
       action = reply?.reply;
     }
@@ -224,6 +252,11 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
     else if (allowed) action?.();
   }
 
+  if (page === "list") {
+    node.addEventListener("pointerdown", allowClick);
+    node.addEventListener("touchstart", allowClick);
+    node.addEventListener("click", click, true);
+  }
   node.addEventListener("touchstart", down, { passive: true });
   node.addEventListener("touchmove", move, { passive: false });
   node.addEventListener("touchend", up);
@@ -231,6 +264,9 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
   window.addEventListener("popstate", reset);
   return () => {
     reset();
+    node.removeEventListener("pointerdown", allowClick);
+    node.removeEventListener("touchstart", allowClick);
+    node.removeEventListener("click", click, true);
     node.removeEventListener("touchstart", down);
     node.removeEventListener("touchmove", move);
     node.removeEventListener("touchend", up);
