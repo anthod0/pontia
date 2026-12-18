@@ -60,13 +60,14 @@ struct Resource {
 }
 
 impl Resource {
-    fn matches(&self, target: &Url, preset: Option<&str>) -> Result<bool> {
+    fn matches(&self, target: &Url) -> Result<bool> {
         let resource = endpoint(&self.resource)?;
-        // Aliyun publishes origin-wide metadata for its default /mcp endpoint.
-        Ok(resource == *target
-            || (preset == Some("aliyun")
-                && target.as_str() == "https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp"
-                && resource.as_str() == "https://openapi-mcp.cn-hangzhou.aliyuncs.com/"))
+        let path = resource.path();
+        Ok(resource.query().is_none()
+            && resource.origin() == target.origin()
+            && target.path().strip_prefix(path).is_some_and(|rest| {
+                rest.is_empty() || path.ends_with('/') || rest.starts_with('/')
+            }))
     }
 }
 
@@ -168,7 +169,7 @@ impl Engine {
         drop(probe);
         let (resource, issuer) = if let Some(prm) = self.discover_document::<Resource>(urls).await?
         {
-            if !prm.matches(&target, preset)? {
+            if !prm.matches(&target)? {
                 return Err(error("MCP resource mismatch"));
             }
             if scope.is_none() {
@@ -350,23 +351,48 @@ impl Engine {
 mod tests {
     use super::*;
 
+    fn matches(resource: &str, target: &str) -> Result<bool> {
+        Resource {
+            resource: resource.into(),
+            authorization_servers: vec![],
+            scopes_supported: vec![],
+        }
+        .matches(&endpoint(target)?)
+    }
+
     #[test]
-    fn aliyun_origin_metadata_is_limited_to_the_default_preset_endpoint() {
-        let mut prm: Resource = serde_json::from_value(serde_json::json!({
-            "resource": "https://openapi-mcp.cn-hangzhou.aliyuncs.com",
-            "authorization_servers": ["https://openapi-mcp.cn-hangzhou.aliyuncs.com"],
-            "scopes_supported": ["openid", "/internal/acs/openapi"]
-        }))
-        .unwrap();
-        let target = endpoint("https://openapi-mcp.cn-hangzhou.aliyuncs.com/mcp").unwrap();
-        let preset = Some("aliyun");
-        assert!(prm.matches(&target, preset).unwrap());
-        assert!(!prm.matches(&target, None).unwrap());
-        assert!(
-            !prm.matches(&target.join("/other").unwrap(), preset)
-                .unwrap()
-        );
-        prm.resource = "https://example.com".into();
-        assert!(!prm.matches(&target, preset).unwrap());
+    fn resource_matches_same_origin_paths_at_segment_boundaries() {
+        for (resource, target) in [
+            ("/mcp", "/mcp"),
+            ("/", "/mcp"),
+            ("/", "/v1/mcp"),
+            ("/api", "/api/mcp"),
+            ("/api/", "/api/mcp"),
+        ] {
+            assert!(
+                matches(
+                    &format!("https://example.com{resource}"),
+                    &format!("https://example.com:443{target}")
+                )
+                .unwrap(),
+                "{resource} should match {target}"
+            );
+        }
+    }
+
+    #[test]
+    fn resource_rejects_partial_segments_deeper_paths_and_other_origins() {
+        let target = "https://localhost/api2/mcp";
+        for resource in [
+            "https://localhost/api",
+            "https://localhost/api2/mcp/v2",
+            "https://example.com/",
+            "https://localhost:8443/",
+            "http://localhost:443/",
+            "https://localhost/?tenant=1",
+        ] {
+            assert!(!matches(resource, target).unwrap(), "{resource}");
+        }
+        assert!(matches("https://localhost/#fragment", target).is_err());
     }
 }
