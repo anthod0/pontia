@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-19
+
+### Added
+
+- Spaceship is now available in the built-in MCP catalog.
+- On mobile, swipe left on the Bot list to return to the previous chat.
+
+### Changed
+
+- Bot handoffs carry over less chat history and clarify which instructions apply to the next Session.
+
+### Fixed
+
+- Dashboard and Cowork reconnect when the PWA returns to the foreground.
+- Edge now uses HTTP/2 keepalive to detect and close unresponsive browser connections.
+- MCP OAuth connections stay connected when access tokens expire and can be refreshed.
+- MCP OAuth resource matching now respects URL origins and path segment boundaries.
+- OpenCode now paces log replay so the client can keep up.
+
 ## [0.12.6] - 2026-12-18
 
 ### Added
@@ -2165,6 +2184,7 @@ Pontia's first public preview establishes a local control plane for long-lived c
 - Pontia is experimental and currently supports Pi as its only active agent-client integration.
 - Agent-planned WorkItem DAG orchestration is not included in this release.
 
+[0.12.7]: https://github.com/anthod0/pontia/compare/v0.12.6...v0.12.7
 [0.12.6]: https://github.com/anthod0/pontia/compare/v0.12.5...v0.12.6
 [0.12.5]: https://github.com/anthod0/pontia/compare/v0.12.4...v0.12.5
 [0.12.4]: https://github.com/anthod0/pontia/compare/v0.12.3...v0.12.4
