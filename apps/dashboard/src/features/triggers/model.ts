@@ -23,6 +23,7 @@ export function missingSigningSecret(input: TriggerInput) {
     case "stripe":
     case "linear":
     case "paddle":
+    case "shopify":
       return !input.source_config.secret_name.trim();
     default:
       return false;

@@ -52,7 +52,7 @@
     { text: $t('trigger.paddleSetup'), link: { href: 'https://vendors.paddle.com/notifications-v2', label: $t('trigger.paddleSetupLink') } },
     { text: $t('trigger.paddleFinish') },
   ]} />
-  <SecretFields paddle bind:secret={draft.source_config.secret_name} bind:adding />{#snippet preview(target, name)}
+  <SecretFields importLabel={$t('trigger.paddleSecret')} bind:secret={draft.source_config.secret_name} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">
       {#if row?.webhook}<WebhookUrl id={row.trigger_id} info={row.webhook} />{:else}
         <strong class="flex items-center gap-2"><Hook />Webhook URL</strong>

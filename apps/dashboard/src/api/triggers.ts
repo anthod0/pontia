@@ -82,6 +82,12 @@ export interface PaddleInput extends BaseInput {
   source_config: { secret_name: string };
   poll_interval_sec?: null;
 }
+export interface ShopifyInput extends BaseInput {
+  disabled?: boolean;
+  source_kind: "shopify";
+  source_config: { secret_name: string };
+  poll_interval_sec?: null;
+}
 export interface WebhookInput extends BaseInput {
   disabled?: boolean;
   source_kind: "webhook";
@@ -133,6 +139,7 @@ export type TriggerInput =
   | LoadInput
   | LinearInput
   | PaddleInput
+  | ShopifyInput
   | StripeInput
   | WebhookInput
   | GithubInput;
@@ -157,7 +164,9 @@ export type Trigger = (
   | (XStreamInput & { webhook?: null })
   | (GithubInput & { webhook?: null })
   | (LoadInput & { webhook?: null })
-  | ((WebhookInput | LinearInput | PaddleInput | StripeInput) & { webhook: WebhookInfo })
+  | ((WebhookInput | LinearInput | PaddleInput | ShopifyInput | StripeInput) & {
+      webhook: WebhookInfo;
+    })
 ) & {
   trigger_id: string;
   enabled: boolean;

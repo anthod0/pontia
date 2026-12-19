@@ -17,13 +17,14 @@ Describe what you want to watch directly in a Bot conversation—for example, al
 
 ### Create from the Dashboard
 
-Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or browse the source catalog directly). Search or filter across all seven built-in sources:
+Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or browse the source catalog directly). Search or filter across all eight built-in sources:
 
 - **Device load** — watch CPU, memory, or disk usage on your device;
 - **GitHub** — follow issues, pull requests, releases, and workflow runs;
 - **Generic Webhook** — receive signed HTTP callbacks from your own services;
 - **Stripe** — receive signed payment, invoice, and subscription events;
 - **Paddle Billing** — receive signed billing and transaction events;
+- **Shopify** — receive signed store events such as new orders and product updates;
 - **Linear** — receive signed issue, comment, and project updates;
 - **X Filtered Stream** — follow public X posts that match a stream rule.
 
@@ -68,12 +69,12 @@ For pull requests, `--branch` matches the base branch. Combine `--event pull_req
 
 See [GitHub triggers](/docs/triggers/github) for the full GitHub App setup, repository refresh, and filter reference.
 
-### Webhooks (Generic, Stripe, Paddle Billing, and Linear)
+### Webhooks (Generic, Stripe, Paddle Billing, Shopify, and Linear)
 
 Webhook sources also use [remote access](/docs/remote-access). Signing secrets stay on your device: Pontia Cloud forwards requests by URL, and your device verifies every signature locally.
 
 - **Generic Webhook**: supports HMAC-SHA256 (default, with customizable signature header, prefix, and hex or base64 encoding) and Standard Webhooks. Create or select a local secret, save the trigger, and copy its Webhook URL into the sending service.
-- **Stripe, Paddle Billing, and Linear**: dedicated sources with guided Dashboard setup, native signature verification (`Stripe-Signature`, `Paddle-Signature`, and `Linear-Signature`), and event deduplication.
+- **Stripe, Paddle Billing, Shopify, and Linear**: dedicated sources with guided Dashboard setup, native signature verification (`Stripe-Signature`, `Paddle-Signature`, `X-Shopify-Hmac-Sha256`, and `Linear-Signature`), and event deduplication.
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \
@@ -84,7 +85,7 @@ Here `deploy` is a local trigger secret name. A local administrator can replace 
 
 Webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` (or choose **Rotate URL** in trigger details) to revoke the old URL immediately and issue a new one, then update the sender.
 
-See [Webhook triggers](/docs/triggers/webhooks) for step-by-step setup guides for Generic Webhooks, Stripe, Paddle Billing, and Linear.
+See [Webhook triggers](/docs/triggers/webhooks) for step-by-step setup guides for Generic Webhooks, Stripe, Paddle Billing, Shopify, and Linear.
 
 ### X Filtered Stream
 
@@ -102,7 +103,7 @@ See [X Filtered Stream triggers](/docs/triggers/x) for Bearer Token setup, strea
 
 Find `TRIGGER_ID` with `pontia trigger list`, or open any trigger in the Dashboard.
 
-- **Preview without sending**: select **Preview message** or run `pontia trigger test TRIGGER_ID` to inspect the formatted message. For GitHub, generic webhook, Stripe, Paddle Billing, or Linear triggers, pass `--payload-file FILE` (and `--event EVENT` for GitHub or generic webhooks) to verify event parsing and filter matching.
+- **Preview without sending**: select **Preview message** or run `pontia trigger test TRIGGER_ID` to inspect the formatted message. For GitHub, generic webhook, Stripe, Paddle Billing, Shopify, or Linear triggers, pass `--payload-file FILE` (and `--event EVENT` for GitHub, Shopify, or generic webhooks) to verify event parsing and filter matching.
 - **Send a test notification**: select **Send test message** (or **Create & test** when saving) or run `pontia trigger test TRIGGER_ID --send`. Test deliveries carry a test marker so the Bot recognizes them as tests. For device load triggers, sending a test bypasses thresholds and leaves cooldown unchanged; for X Filtered Stream, testing uses a sample post without consuming X API credits.
 
 ```bash

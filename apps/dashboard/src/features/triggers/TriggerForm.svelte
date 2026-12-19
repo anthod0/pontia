@@ -1,5 +1,6 @@
 <script lang="ts">
   import StripeForm from './StripeForm.svelte'
+  import ShopifyForm from './ShopifyForm.svelte'
   import PaddleForm from './PaddleForm.svelte'
   import LoadForm from './LoadForm.svelte'
   import WebhookForm from './WebhookForm.svelte'
@@ -24,6 +25,7 @@
     system_load: LoadForm,
     webhook: WebhookForm,
     paddle: PaddleForm,
+    shopify: ShopifyForm,
     stripe: StripeForm,
     github: GithubForm,
     linear: LinearForm,

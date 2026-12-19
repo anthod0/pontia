@@ -92,20 +92,7 @@ impl Config {
         let sample = sample.unwrap_or_else(
             || json!({"headers":{"x-webhook-event":"deploy.failed"},"body":{"env":"production"}}),
         );
-        let mut h = HeaderMap::new();
-        if let Some(headers) = sample["headers"].as_object() {
-            for (name, value) in headers {
-                let invalid = || Error::Domain("invalid sample header".into());
-                h.insert(
-                    axum::http::HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?,
-                    value
-                        .as_str()
-                        .ok_or_else(invalid)?
-                        .parse()
-                        .map_err(|_| invalid())?,
-                );
-            }
-        }
+        let h = sample_headers(&sample)?;
         let body = &sample["body"];
         let metadata = self.metadata(&h).map_err(|e| Error::Domain(e.into()))?;
         let (metadata_len, raw_body) = self.render(&metadata, &[], body);
@@ -116,10 +103,28 @@ impl Config {
     }
 }
 
+pub(super) fn sample_headers(sample: &Value) -> Result<HeaderMap> {
+    let mut h = HeaderMap::new();
+    if let Some(headers) = sample["headers"].as_object() {
+        for (name, value) in headers {
+            let invalid = || Error::Domain("invalid sample header".into());
+            h.insert(
+                axum::http::HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?,
+                value
+                    .as_str()
+                    .ok_or_else(invalid)?
+                    .parse()
+                    .map_err(|_| invalid())?,
+            );
+        }
+    }
+    Ok(h)
+}
+
 pub(crate) fn missing_secret(kind: &str, cfg: &Value) -> bool {
     let name = match kind {
         "webhook" => &cfg["auth"]["secret_name"],
-        "linear" | "paddle" | "stripe" => &cfg["secret_name"],
+        "shopify" | "linear" | "paddle" | "stripe" => &cfg["secret_name"],
         _ => return false,
     };
     name == ""
@@ -129,6 +134,7 @@ pub(crate) fn require_secret(kind: &str, cfg: &Value) -> Result<()> {
     if missing_secret(kind, cfg) {
         let label = match kind {
             "stripe" => "Stripe",
+            "shopify" => "Shopify",
             "linear" => "Linear",
             "paddle" => "Paddle",
             _ => "Webhook",

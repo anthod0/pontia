@@ -85,6 +85,8 @@
         return 'Stripe'
       case 'linear':
         return 'Linear'
+      case 'shopify':
+        return 'Shopify'
       case 'paddle':
         return 'Paddle'
     }

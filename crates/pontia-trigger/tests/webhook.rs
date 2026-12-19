@@ -760,3 +760,46 @@ async fn linear_verifies_raw_bytes_and_accepts_all_resources_once() {
     }
     assert_eq!(f.service.events(&id, 10, None).await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn shopify_verifies_raw_body_and_deduplicates_by_webhook_id() {
+    let setup = Setup::new().await;
+    let (id, hook) = setup
+        .create_hook("shopify", json!({"secret_name":"key"}), None)
+        .await;
+    let body = r##"{ "id":42, "name":"#1001" }"##;
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(b"secret").unwrap();
+    mac.update(body.as_bytes());
+    let sig = STANDARD.encode(mac.finalize().into_bytes());
+    let mut headers = [
+        ("X-Shopify-Hmac-Sha256", sig.as_str()),
+        ("X-Shopify-Topic", "orders/create"),
+        ("X-Shopify-Shop-Domain", "example.myshopify.com"),
+        ("X-Shopify-Webhook-Id", "one"),
+    ];
+    assert_eq!(setup.post(hook, &headers[1..], body).await.0, 401);
+    assert_eq!(
+        setup.post(hook, &headers, &body.replace(' ', "")).await.0,
+        401
+    );
+    assert_eq!(setup.post(hook, &headers[..3], body).await.0, 400);
+    assert_eq!(setup.post(hook, &headers, body).await.1, "accepted");
+    assert_eq!(setup.post(hook, &headers, body).await.1, "duplicate");
+    headers[3].1 = "two";
+    assert_eq!(setup.post(hook, &headers, body).await.1, "accepted");
+    let sample = json!({
+        "headers": {"X-Shopify-Topic":"products/update","X-Shopify-Shop-Domain":"demo.myshopify.com"},
+        "body": {"title":"Bag"}
+    });
+    let preview = setup
+        .service
+        .dry_run_sample(&id, Some(sample))
+        .await
+        .unwrap();
+    assert!(
+        preview
+            .message
+            .contains("products/update · demo.myshopify.com")
+    );
+    assert!(preview.message.contains("Title: Bag"));
+}

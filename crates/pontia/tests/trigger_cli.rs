@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:x_stream available\n");
+    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
     let run = async |topic: bool, args: &[&str]| {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -393,6 +393,31 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
     );
+    let shopify = cli(
+        true,
+        &[
+            "create", "--name", "Store", "--source", "shopify", "--secret", "deploy",
+        ],
+    )
+    .await;
+    let shopify_id = shopify.as_str().unwrap();
+    let product = root.path().join("product.json");
+    std::fs::write(&product, r#"{"title":"Bag"}"#).unwrap();
+    let preview = cli(
+        true,
+        &[
+            "test",
+            shopify_id,
+            "--event",
+            "products/create",
+            "--payload-file",
+            product.to_str().unwrap(),
+        ],
+    )
+    .await;
+    let text = preview["preview"]["evaluation"]["text"].as_str().unwrap();
+    assert!(text.contains("products/create") && text.contains("Title: Bag"));
+    cli(true, &["delete", shopify_id]).await;
     let paddle = cli(
         true,
         &[
@@ -449,7 +474,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             .contains("ctm_123")
     );
     cli(true, &["delete", pid]).await;
-    for source in ["webhook", "linear", "paddle"] {
+    for source in ["webhook", "linear", "paddle", "shopify"] {
         let pending = cli(true, &["create", "--name", "Pending", "--source", source]).await;
         let id = pending.as_str().unwrap();
         let row = cli(true, &["show", id]).await;

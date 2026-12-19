@@ -6,13 +6,13 @@
   import type { Kind } from './catalog'
   let { kind, small=false }: { kind: Kind;small?:boolean } = $props()
   const icons = { webhook: Hook, system_load: Gauge, x_stream: XLogo } satisfies Record<
-    Exclude<Kind, 'github' | 'stripe' | 'linear' | 'paddle'>,
+    Exclude<Kind, 'github' | 'stripe' | 'linear' | 'paddle' | 'shopify'>,
     typeof Hook
   >
 </script>
 
 {#if kind === 'github'}<CatalogIcon name="github" icon="mono" />
-{:else if kind === 'stripe' || kind === 'linear' || kind === 'paddle'}
+{:else if kind === 'stripe' || kind === 'linear' || kind === 'paddle' || kind === 'shopify'}
   <CatalogIcon name={kind} icon="color" />
 {:else}
   {@const Icon = icons[kind]}

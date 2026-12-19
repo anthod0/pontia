@@ -103,6 +103,7 @@ async fn sessions_only_manage_owned_triggers() {
                 ["stripe", "available"],
                 ["linear", "available"],
                 ["paddle", "available"],
+                ["shopify", "available"],
                 ["x_stream", "available"]
             ])
         );
@@ -482,7 +483,7 @@ async fn webhook_credentials_and_routes_are_scoped() {
     stripe["source_kind"] = json!("stripe");
     stripe["source_config"] = json!({"secret_name":"gh","events":["payment_intent.succeeded"]});
     call(&app, "admin", "POST", DASH, stripe, StatusCode::BAD_REQUEST).await;
-    for kind in ["stripe", "linear", "paddle", "webhook"] {
+    for kind in ["stripe", "linear", "paddle", "shopify", "webhook"] {
         let mut pending = rule("bot", "owner");
         pending["source_kind"] = json!(kind);
         pending["disabled"] = json!(kind == "stripe");

@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Gatilhos de Webhook — Pontia</title>
-	<meta name="description" content="Receba eventos assinados de Webhook genérico, Stripe, Paddle Billing e Linear no Pontia mantendo os segredos de assinatura no seu dispositivo." />
+	<meta name="description" content="Receba eventos assinados de Webhook genérico, Stripe, Paddle Billing, Shopify e Linear no Pontia mantendo os segredos de assinatura no seu dispositivo." />
 </svelte:head>
 
 # Gatilhos de Webhook
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e selecione **New trigger** para escolher **Generic Webhook**, **Stripe**, **Paddle** ou **Linear**.
+Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e selecione **New trigger** para escolher **Generic Webhook**, **Stripe**, **Paddle**, **Shopify** ou **Linear**.
 
 ## Webhook genérico
 
@@ -47,6 +47,14 @@ pontia trigger show TRIGGER_ID
 1. Crie o gatilho em **New trigger → Paddle** com o segredo em branco para obter a URL estável.
 2. Em [Paddle notification settings](https://vendors.paddle.com/notifications-v2), crie um destino de notificação com a URL e escolha eventos de transação e assinatura.
 3. Importe a Secret Key do destino no Pontia, salve e ative. Ao rotacionar a URL no Pontia, atualize a URL do destino no Paddle.
+
+### Shopify (Classic HTTPS Webhooks)
+
+1. Em **New trigger → Shopify**, escolha o destino, deixe o segredo em branco, crie o gatilho e copie a URL do webhook.
+2. No Shopify, assine tópicos como `orders/create` com essa URL HTTPS no formato JSON.
+3. Adicione o segredo do cliente do aplicativo ou o segredo de assinatura do webhook no Pontia, salve e ative o gatilho.
+
+O Pontia verifica a assinatura, mostra o tópico e o domínio da loja e usa o ID do webhook para evitar entregas duplicadas.
 
 ### Linear
 

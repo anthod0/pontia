@@ -53,6 +53,7 @@ impl TriggerService {
             sources: Arc::new(SourceRegistry::new(vec![
                 Arc::new(source::x_stream::Provider),
                 Arc::new(source::linear::Linear),
+                Arc::new(source::shopify::Shopify),
                 Arc::new(source::paddle::Paddle),
                 Arc::new(source::webhook::Webhook),
                 Arc::new(source::stripe::Stripe),
@@ -150,7 +151,7 @@ impl TriggerService {
             self.runtime.notify_change();
             Ok(id)
         };
-        if matches!(kind, "webhook" | "paddle" | "stripe" | "linear") {
+        if matches!(kind, "webhook" | "paddle" | "stripe" | "linear" | "shopify") {
             require_target(&mut *self.db.acquire().await?, &r.target).await?;
             let hook = Uuid::now_v7();
             self.with_new_route(hook, async |url| insert(Some((hook, url))).await)

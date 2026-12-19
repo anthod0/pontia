@@ -17,7 +17,7 @@
   import Select from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
   import { useDeviceRuntime } from '../../device/context'
   import { triggerError } from './model'
-  let { secret = $bindable(), bearer = false, stripe = false, paddle = false, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; stripe?: boolean; paddle?: boolean; busy?: boolean; adding: boolean } = $props()
+  let { secret = $bindable(), bearer = false, stripe = false, importLabel, busy = $bindable(false), adding = $bindable() }: { secret: string; bearer?: boolean; stripe?: boolean; importLabel?: string; busy?: boolean; adding: boolean } = $props()
   const requiredLabel = $derived(stripe ? $t('stripe.secret') : bearer ? $t('trigger.xToken') : null)
   const label = $derived(requiredLabel ?? $t('hook.secret'))
   const device = useDeviceRuntime()
@@ -138,12 +138,12 @@
       <Input
         type="password"
         autocomplete="new-password"
-        aria-label={requiredLabel ?? $t(paddle ? 'trigger.paddleSecret' : 'hook.value')}
-        placeholder={requiredLabel ?? $t(paddle ? 'trigger.paddleSecret' : 'hook.value')}
+        aria-label={requiredLabel ?? importLabel ?? $t('hook.value')}
+        placeholder={requiredLabel ?? importLabel ?? $t('hook.value')}
         bind:value
         disabled={busy}
       />
-      {#if !requiredLabel && !paddle}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
+      {#if !requiredLabel && !importLabel}<small class="text-muted-foreground">{$t('hook.generate')}</small>{/if}
       {#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button
@@ -157,7 +157,7 @@
         >
           {$t('common.cancel')}
         </Button>
-        <Button disabled={busy || !name.trim() || ((requiredLabel !== null || paddle) && !value.trim())} onclick={add}>{$t('common.add')}</Button>
+        <Button disabled={busy || !name.trim() || ((requiredLabel !== null || !!importLabel) && !value.trim())} onclick={add}>{$t('common.add')}</Button>
       </div>
     </div>
   {/if}

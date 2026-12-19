@@ -288,6 +288,7 @@ enum Source {
     Webhook,
     Linear,
     Paddle,
+    Shopify,
     Stripe,
 }
 
@@ -331,6 +332,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
                 Some(Source::Webhook) => "webhook",
                 Some(Source::Stripe) => "stripe",
                 Some(Source::Linear) => "linear",
+                Some(Source::Shopify) => "shopify",
                 Some(Source::Paddle) => "paddle",
                 Some(Source::SystemLoad) | None => "system_load",
             },
@@ -471,6 +473,7 @@ async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
         "stripe",
         "linear",
         "paddle",
+        "shopify",
         "x_stream",
     ]
     .map(|kind| {
@@ -652,7 +655,7 @@ impl Api {
         let (kind, id, topic) = destination(r.target_application_id.as_deref(), &r.target_id);
         let webhook = if matches!(
             r.source_kind.as_str(),
-            "webhook" | "paddle" | "stripe" | "linear"
+            "webhook" | "paddle" | "stripe" | "linear" | "shopify"
         ) {
             let route = self.service.webhook_route(&r.trigger_id).await?;
             let mut info = json!({

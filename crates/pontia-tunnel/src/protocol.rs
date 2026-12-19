@@ -272,6 +272,10 @@ mod tests {
             "custom-signature",
             "x-webhook-signature-256",
             "x-webhook-event",
+            "x-shopify-topic",
+            "x-shopify-webhook-id",
+            "x-shopify-shop-domain",
+            "x-shopify-hmac-sha256",
             "x-webhook-delivery",
         ] {
             allowed.insert(name, "value".parse().unwrap());

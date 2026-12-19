@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook 触发器 — Pontia</title>
-	<meta name="description" content="在 Pontia 中接收通用 Webhook、Stripe、Paddle Billing 与 Linear 的签名回调，同时将签名密钥保存在本机。" />
+	<meta name="description" content="在 Pontia 中接收通用 Webhook、Stripe、Paddle Billing、Shopify 与 Linear 的签名回调，同时将签名密钥保存在本机。" />
 </svelte:head>
 
 # Webhook 触发器
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**，按需选择**通用 Webhook**、**Stripe**、**Paddle** 或 **Linear**。
+在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**，按需选择**通用 Webhook**、**Stripe**、**Paddle**、**Shopify** 或 **Linear**。
 
 ## 通用 Webhook
 
@@ -45,7 +45,7 @@ pontia trigger show TRIGGER_ID
 
 ## 内置服务专用表单
 
-Stripe、Paddle Billing 和 Linear 各自提供独立的 Dashboard 表单，内置原生签名校验与事件去重。按以下对应顺序操作，可保证 URL 与签名密钥一步对齐。
+Stripe、Paddle Billing、Shopify 和 Linear 各自提供独立的 Dashboard 表单，内置原生签名校验与事件去重。按以下对应顺序操作，可保证 URL 与签名密钥一步对齐。
 
 ### Stripe
 
@@ -79,6 +79,21 @@ Paddle Billing 为每个通知目标签发独立的 Secret Key，并通过 `Padd
 pontia trigger create --name "Paddle billing" --source paddle --bot-id BOT_ID
 pontia trigger show TRIGGER_ID
 pontia trigger update TRIGGER_ID --secret paddle-key --secret-file ./paddle.secret.txt --enable
+```
+
+### Shopify (Classic HTTPS Webhooks)
+
+1. 选择**新建触发器 → Shopify**，选好投递目标，先留空密钥，点击**创建**并复制 **Webhook URL**。
+2. 在 Shopify 中使用该 HTTPS 地址订阅 `orders/create` 等主题，选择 JSON 格式。
+3. 在 Pontia 中添加 Shopify 应用的客户端密钥或 Webhook 签名密钥，保存并启用触发器。
+
+Pontia 校验 `X-Shopify-Hmac-Sha256` 签名，在摘要中显示主题和店铺域名，并按 `X-Shopify-Webhook-Id` 去重。
+
+```bash
+pontia trigger create --name "Shopify" --source shopify --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret shopify-key --secret-file ./shopify.secret.txt --enable
+pontia trigger test TRIGGER_ID --event orders/create --payload-file order.json
 ```
 
 ### Linear

@@ -2,6 +2,7 @@ pub mod github;
 pub(crate) mod linear;
 pub(crate) mod paddle;
 mod rules;
+pub(crate) mod shopify;
 pub(crate) mod stripe;
 mod system_load;
 mod verification;

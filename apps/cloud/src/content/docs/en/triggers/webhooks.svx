@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook triggers — Pontia</title>
-	<meta name="description" content="Receive signed Generic Webhooks, Stripe, Paddle Billing, and Linear events in Pontia while keeping signing secrets on your device." />
+	<meta name="description" content="Receive signed Generic Webhooks, Stripe, Paddle Billing, Shopify, and Linear events in Pontia while keeping signing secrets on your device." />
 </svelte:head>
 
 # Webhook triggers
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and click **New trigger** to choose **Generic Webhook**, **Stripe**, **Paddle**, or **Linear**.
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and click **New trigger** to choose **Generic Webhook**, **Stripe**, **Paddle**, **Shopify**, or **Linear**.
 
 ## Generic Webhook
 
@@ -45,7 +45,7 @@ To use Standard Webhooks from the CLI, pass `--auth-mode standard-webhooks` with
 
 ## Built-in providers
 
-Stripe, Paddle Billing, and Linear each have a dedicated Dashboard form with native signature verification and event deduplication. Follow each provider's setup order so the URL and signing secret stay in sync.
+Stripe, Paddle Billing, Shopify, and Linear each have a dedicated Dashboard form with native signature verification and event deduplication. Follow each provider's setup order so the URL and signing secret stay in sync.
 
 ### Stripe
 
@@ -79,6 +79,21 @@ From the CLI:
 pontia trigger create --name "Paddle billing" --source paddle --bot-id BOT_ID
 pontia trigger show TRIGGER_ID
 pontia trigger update TRIGGER_ID --secret paddle-key --secret-file ./paddle.secret.txt --enable
+```
+
+### Shopify (Classic HTTPS Webhooks)
+
+1. Choose **New trigger → Shopify**, select a destination and click **Create** with the secret blank. Copy the **Webhook URL**.
+2. In Shopify, subscribe to topics such as `orders/create` using this HTTPS URL and JSON format.
+3. Add the Shopify app client secret or webhook signing secret in Pontia, save and enable the trigger.
+
+Pontia verifies `X-Shopify-Hmac-Sha256`, shows the topic and shop domain in the summary, and uses `X-Shopify-Webhook-Id` to skip duplicate deliveries.
+
+```bash
+pontia trigger create --name "Shopify" --source shopify --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret shopify-key --secret-file ./shopify.secret.txt --enable
+pontia trigger test TRIGGER_ID --event orders/create --payload-file order.json
 ```
 
 ### Linear

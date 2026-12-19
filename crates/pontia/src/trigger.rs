@@ -43,10 +43,11 @@ X requires a Filtered Stream rule and a bearer token stored as a secret:
 
 Use signing secret names from 'pontia trigger secret list' for incoming webhooks:
   pontia trigger create --name Issues --source linear --secret linear-key
+  pontia trigger create --name Store --source shopify --secret shopify-key
   pontia trigger create --name Orders --source paddle --secret paddle-key
   pontia trigger create --name Deploy --source webhook --secret deploy-key
 
-Linear, Paddle and generic webhook triggers start disabled if you omit the
+Linear, Paddle, Shopify and generic webhook triggers start disabled if you omit the
 signing secret. For Stripe, pass --disabled to omit the secret.
 Register the URL from show with the provider, then
 import the signing secret and enable the trigger:
@@ -74,6 +75,9 @@ const TEST_HELP: &str =
     "Preview by default. Add --send to deliver a real test to the configured target.
   pontia trigger test <id>
   pontia trigger test <id> --send
+
+For a Shopify topic and JSON payload:
+  pontia trigger test <id> --event orders/create --payload-file order.json
 
 For a custom GitHub sample, supply both event and JSON body:
   pontia trigger test <id> --event workflow_run --payload-file run.json
@@ -110,6 +114,7 @@ enum Source {
     Webhook,
     Linear,
     Paddle,
+    Shopify,
     Stripe,
     Github,
     XStream,
@@ -132,7 +137,7 @@ enum Action {
         webhook: WebhookFields,
         #[command(
             flatten,
-            next_help_heading = "Secrets (webhook, linear, paddle, stripe, x-stream)"
+            next_help_heading = "Secrets (webhook, linear, paddle, shopify, stripe, x-stream)"
         )]
         secrets: SecretFields,
         #[command(flatten, next_help_heading = "GitHub")]
@@ -173,7 +178,7 @@ enum Action {
         name: Option<String>,
         #[command(
             flatten,
-            next_help_heading = "Secrets (webhook, linear, paddle, stripe, x-stream)"
+            next_help_heading = "Secrets (webhook, linear, paddle, shopify, stripe, x-stream)"
         )]
         secrets: SecretFields,
         #[command(flatten, next_help_heading = "GitHub")]
@@ -211,7 +216,7 @@ enum Action {
         #[command(subcommand)]
         command: SecretCommand,
     },
-    /// Renew webhook URLs for webhook, Linear, Paddle or Stripe
+    /// Renew webhook URLs for webhook, Linear, Paddle, Shopify or Stripe
     Webhook {
         #[command(subcommand)]
         command: WebhookCommand,
@@ -221,10 +226,10 @@ enum Action {
     Test {
         /// Trigger ID from pontia trigger list
         id: String,
-        /// GitHub or generic webhook event header value
+        /// GitHub event, Shopify topic or generic webhook event header value
         #[arg(long)]
         event: Option<String>,
-        /// JSON body for GitHub, webhook, Linear, Paddle or Stripe
+        /// JSON body for GitHub, webhook, Linear, Paddle, Shopify or Stripe
         #[arg(long)]
         payload_file: Option<std::path::PathBuf>,
         /// Deliver a real test notification
@@ -255,10 +260,12 @@ enum SecretCommand {
 #[derive(Debug, Subcommand)]
 enum WebhookCommand {
     /// Immediately revoke the old URL and issue a new one
-    #[command(after_help = "Renew the URL for webhook, Linear, Paddle or Stripe:
+    #[command(
+        after_help = "Renew the URL for webhook, Linear, Paddle, Shopify or Stripe:
   pontia trigger webhook rotate <id>
   pontia trigger show <id>
-Update the sender with the new URL. For GitHub use 'pontia trigger github rotate <app_id>'.")]
+Update the sender with the new URL. For GitHub use 'pontia trigger github rotate <app_id>'."
+    )]
     Rotate {
         /// Trigger ID from pontia trigger list
         id: String,
@@ -283,7 +290,7 @@ impl SecretFields {
     fn validate_source(&self, source: Source) -> Result<(), String> {
         if self.specified() && matches!(source, Source::SystemLoad | Source::Github) {
             return Err(
-                "--secret or --secret-file requires a webhook, Linear, Paddle, Stripe or X trigger"
+                "--secret or --secret-file requires a webhook, Linear, Paddle, Shopify, Stripe or X trigger"
                     .into(),
             );
         }
@@ -532,7 +539,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         .ok_or("Specify --secret or --secret-file")?;
                     data["source_config"] = json!({"secret_name":secret,"rule":rule});
                 }
-                Source::Linear | Source::Paddle => {
+                Source::Linear | Source::Paddle | Source::Shopify => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?;
                     if data["source_config"] != json!({}) || data.get("poll_interval_sec").is_some()
                     {
@@ -702,7 +709,11 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 let config = &mut current["source_config"];
                 match source {
                     Source::Github => github.apply(config, mode),
-                    Source::Linear | Source::Paddle | Source::Stripe | Source::XStream => {
+                    Source::Linear
+                    | Source::Paddle
+                    | Source::Shopify
+                    | Source::Stripe
+                    | Source::XStream => {
                         if let Some(rule) = rule {
                             config["rule"] = json!(rule)
                         }
@@ -758,9 +769,12 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     if event.is_some() {
                         return Err("Supply the Stripe event with --payload-file".into());
                     }
-                } else if row["source_kind"] != "webhook" && row["source_kind"] != "github" {
+                } else if row["source_kind"] != "webhook"
+                    && row["source_kind"] != "github"
+                    && row["source_kind"] != "shopify"
+                {
                     return Err(
-                        "Samples require a webhook, Linear, Paddle, Stripe or GitHub trigger"
+                        "Samples require a webhook, Linear, Paddle, Shopify, Stripe or GitHub trigger"
                             .into(),
                     );
                 }
@@ -768,6 +782,8 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 if let Some(event) = event {
                     let header = if row["source_kind"] == "github" {
                         "x-github-event"
+                    } else if row["source_kind"] == "shopify" {
+                        "x-shopify-topic"
                     } else {
                         "x-webhook-event"
                     };

@@ -17,13 +17,14 @@
 
 ### 在 Dashboard `/triggers` 新建
 
-打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 7 种来源：
+打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 8 种来源：
 
 - **设备负载** — 监控本机 CPU、内存或磁盘使用率；
 - **GitHub** — 订阅 Issue、PR、Release 和 Actions 工作流事件；
 - **通用 Webhook** — 接收任意外部服务的签名 HTTP 回调；
 - **Stripe** — 接收经过签名校验的付款、发票与订阅事件；
 - **Paddle Billing** — 接收经过签名校验的交易与订阅计费事件；
+- **Shopify** — 接收经过签名校验的新订单、商品更新等店铺事件；
 - **Linear** — 接收经过签名校验的任务、评论与项目更新；
 - **X Filtered Stream** — 实时关注命中过滤规则的公开帖子。
 
@@ -68,12 +69,12 @@ pontia trigger create --name "Main CI failure" --source github --app-id APP_ID \
 
 完整的 GitHub App 连接、仓库刷新与筛选说明见 [GitHub 触发器](/docs/triggers/github)。
 
-### Webhook（通用 Webhook、Stripe、Paddle Billing、Linear）
+### Webhook（通用 Webhook、Stripe、Paddle Billing、Shopify、Linear）
 
 Webhook 类来源同样需要先启用[远程访问](/docs/remote-access)。签名密钥只保存在本机：Pontia Cloud 仅按 URL 转发请求，由你的设备在本地完成验签。
 
 - **通用 Webhook**：支持 HMAC-SHA256（默认，可自定义签名请求头、前缀及 hex/base64 编码）和 Standard Webhooks。选择或新建本地密钥并保存后，将 Dashboard 中的 Webhook URL 填入发送方即可。
-- **Stripe、Paddle Billing、Linear**：各自提供独立的新建引导、原生签名校验（`Stripe-Signature`、`Paddle-Signature`、`Linear-Signature`）与事件去重，按页面步骤填入对方生成的签名密钥即可启用。
+- **Stripe、Paddle Billing、Shopify、Linear**：各自提供独立的新建引导、原生签名校验（`Stripe-Signature`、`Paddle-Signature`、`X-Shopify-Hmac-Sha256`、`Linear-Signature`）与事件去重，按页面步骤填入对方生成的签名密钥即可启用。
 
 ```bash
 pontia trigger create --name "Deploy" --source webhook \
@@ -84,7 +85,7 @@ pontia trigger create --name "Deploy" --source webhook \
 
 切换 Edge 节点时，Webhook URL 保持不变。如需更换地址，在详情页点击**轮换 URL** 或运行 `pontia trigger webhook rotate TRIGGER_ID`，旧 URL 会立即失效，随后将新 URL 更新到发送方。
 
-通用 Webhook 以及 Stripe、Paddle Billing、Linear 的分步配置指南见 [Webhook 触发器](/docs/triggers/webhooks)。
+通用 Webhook 以及 Stripe、Paddle Billing、Shopify、Linear 的分步配置指南见 [Webhook 触发器](/docs/triggers/webhooks)。
 
 ### X Filtered Stream
 
@@ -102,7 +103,7 @@ Bearer Token 配置、流规则示例与命中验证见 [X Filtered Stream 触�
 
 可以通过 Dashboard 打开任意触发器，或在命令行先运行 `pontia trigger list` 获取 `TRIGGER_ID`。
 
-- **预览触发消息**：在 Dashboard 点击**预览触发消息**，或运行 `pontia trigger test TRIGGER_ID` 查看实际生成的通知内容。对于 GitHub、通用 Webhook、Stripe、Paddle Billing 和 Linear 触发器，可传入 `--payload-file FILE`（GitHub 和通用 Webhook 还可指定 `--event EVENT`）检验解析和过滤匹配结果。
+- **预览触发消息**：在 Dashboard 点击**预览触发消息**，或运行 `pontia trigger test TRIGGER_ID` 查看实际生成的通知内容。对于 GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify 和 Linear 触发器，可传入 `--payload-file FILE`（GitHub、Shopify 和通用 Webhook 还可指定 `--event EVENT`）检验解析和过滤匹配结果。
 - **发送测试消息**：在 Dashboard 点击**发送测试消息**（新建时可直接点击**创建并测试**），或运行 `pontia trigger test TRIGGER_ID --send`。测试通知会带有明确的测试标记；设备负载触发器发送测试时会跳过当前阈值检查，也不会开始冷却；X Filtered Stream 会使用示例帖子测试，不消耗 X API 额度。
 
 ```bash

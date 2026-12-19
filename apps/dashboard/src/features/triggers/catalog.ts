@@ -23,6 +23,16 @@ const catalog = {
     hint: "trigger.paddleHint",
     keywords: "payments subscriptions billing webhook transactions 支付 訂閱 订阅 決済",
   },
+  shopify: {
+    name: "shopify",
+    kind: "shopify",
+    category: "commerceGroup",
+    method: "trigger.shopifyMethod",
+    localKeywords: null,
+    title: "trigger.shopifyName",
+    hint: "trigger.shopifyHint",
+    keywords: "store orders products webhook ecommerce 店铺 订单 商品 注文",
+  },
   github: {
     name: "github",
     kind: "github",
@@ -81,6 +91,7 @@ export const sources = [
   catalog.stripe,
   catalog.linear,
   catalog.paddle,
+  catalog.shopify,
   catalog.x_stream,
 ];
 export function sourceFor(kind: Kind, t: Translator) {

@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook トリガー — Pontia</title>
-	<meta name="description" content="署名シークレットをローカルデバイスに保持したまま、汎用 Webhook、Stripe、Paddle Billing、Linear の署名付きイベントを Pontia で受信します。" />
+	<meta name="description" content="署名シークレットをローカルデバイスに保持したまま、汎用 Webhook、Stripe、Paddle Billing、Shopify、Linear の署名付きイベントを Pontia で受信します。" />
 </svelte:head>
 
 # Webhook トリガー
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**から **汎用 Webhook**、**Stripe**、**Paddle**、**Linear** を選びます。
+Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**から **汎用 Webhook**、**Stripe**、**Paddle**、**Shopify**、**Linear** を選びます。
 
 ## 汎用 Webhook
 
@@ -47,6 +47,14 @@ pontia trigger show TRIGGER_ID
 1. **Paddle** を選び、シークレットを空欄のまま作成して安定した Webhook URL を取得します。
 2. [Paddle 通知設定](https://vendors.paddle.com/notifications-v2)で通知先を追加して URL を貼り付け、トランザクションやサブスクリプションのイベントを選びます。
 3. 発行された Secret Key を Pontia に追加して保存し、有効化します。URL をローテーションした場合は Paddle 側の URL も更新します。
+
+### Shopify (Classic HTTPS Webhooks)
+
+1. **Shopify** を選び、送信先を指定してシークレットを空欄のまま作成し、Webhook URL をコピーします。
+2. Shopify でこの HTTPS URL と JSON 形式を指定し、`orders/create` などのトピックを購読します。
+3. アプリのクライアントシークレットまたは Webhook 署名シークレットを Pontia に追加し、保存して有効にします。
+
+Pontia は署名を検証し、トピックとストアドメインを表示して、Webhook ID で重複を除きます。
 
 ### Linear
 
