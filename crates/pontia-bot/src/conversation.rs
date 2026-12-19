@@ -229,6 +229,7 @@ pub struct ConversationService {
     control: AgentControl,
     on_target_invalidated: Option<TargetInvalidationHook>,
     target_changes: Option<Arc<tokio::sync::Notify>>,
+    helper_transfers: broadcast::Sender<(String, Option<String>)>,
     notices: broadcast::Sender<crate::system_notices::BotNotice>,
     records: BotService,
     messages: MessageService,
@@ -264,6 +265,7 @@ impl ConversationService {
         Self {
             on_target_invalidated: None,
             target_changes: None,
+            helper_transfers: broadcast::channel(256).0,
             notices: broadcast::channel(1024).0,
             records,
             messages: MessageService::new(pool.clone()),
@@ -349,6 +351,9 @@ impl ConversationService {
     }
 
     pub(crate) fn helper_activity_changed(&self, bot: &str, topic: Option<&str>) {
+        let _ = self
+            .helper_transfers
+            .send((bot.to_owned(), topic.map(str::to_owned)));
         self.target_activity(bot, topic)
             .notify(ConversationUpdate::Changed);
     }

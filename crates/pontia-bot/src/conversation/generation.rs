@@ -22,6 +22,8 @@ const IDLE_DURATION: time::Duration = time::Duration::minutes(5);
 enum GenerationWake {
     IdleRotation(OffsetDateTime),
     Session(String),
+    Activity(String, Option<String>),
+    Workflow(String),
     Lagged,
     RetryRecovery,
 }
@@ -81,6 +83,9 @@ fn should_reconcile(event: &DomainEvent) -> bool {
             | EventType::SessionCompactionCompleted
             | EventType::SessionContextUsageUpdated
             | EventType::InboxMessageDispatched
+            | EventType::TurnCreated
+            | EventType::TurnQueued
+            | EventType::TurnDispatchFailed
             | EventType::TurnStarted
             | EventType::TurnCompleted
             | EventType::TurnFailed
@@ -170,6 +175,11 @@ impl ConversationService {
     }
 
     pub async fn run_generations(self, mut shutdown: watch::Receiver<bool>) {
+        let mut transfers = self.helper_transfers.subscribe();
+        let mut workflows = self
+            .workflows
+            .as_ref()
+            .map(|service| service.subscribe_changes());
         let mut records = self.records.subscribe();
         let mut events = self.control.agent_events().subscribe();
         let recovery_retry = tokio::time::sleep(RECOVERY_RETRY_INTERVAL);
@@ -230,6 +240,19 @@ impl ConversationService {
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
+                change = transfers.recv() => match change {
+                    Ok((bot, topic)) => GenerationWake::Activity(bot, topic),
+                    Err(_) => GenerationWake::Lagged,
+                },
+                change = async {
+                    match &mut workflows {
+                        Some(changes) => changes.recv().await,
+                        None => pending().await,
+                    }
+                } => match change {
+                    Ok(change) => GenerationWake::Workflow(change.workflow_id),
+                    Err(_) => GenerationWake::Lagged,
+                },
                 event = events.recv() => match event {
                     Ok(event) if should_reconcile(&event) => GenerationWake::Session(event.session_id),
                     Ok(_) => continue,
@@ -238,12 +261,19 @@ impl ConversationService {
                 }
             };
             match wake {
+                GenerationWake::Workflow(id) => {
+                    if let Err(error) = self.reconcile_workflow(&id).await {
+                        tracing::warn!(%error, "Workflow generation reconciliation failed");
+                    }
+                }
+                GenerationWake::Activity(bot, topic) => {
+                    if let Err(error) = self.reconcile_activity(&bot, topic.as_deref()).await {
+                        tracing::warn!(%error, "Helper transfer reconciliation failed");
+                    }
+                }
                 GenerationWake::Session(session_id) => {
                     idle_rotation_retry = None;
-                    if let Err(error) = self
-                        .reconcile_session_generation(&session_id, OffsetDateTime::now_utc())
-                        .await
-                    {
+                    if let Err(error) = self.reconcile_session_generation(&session_id).await {
                         tracing::warn!(%error, "Bot generation reconciliation failed");
                     }
                 }
@@ -370,11 +400,37 @@ impl ConversationService {
         }
     }
 
-    async fn reconcile_session_generation(
-        &self,
-        session_id: &str,
-        now: OffsetDateTime,
-    ) -> Result<()> {
+    async fn reconcile_workflow(&self, id: &str) -> Result<()> {
+        let Some(workflows) = &self.workflows else {
+            return Ok(());
+        };
+        let Some(target) = workflows
+            .delivery_target(id)
+            .await
+            .map_err(|error| Error::Domain(error.to_string()))?
+        else {
+            return Ok(());
+        };
+        if let Some(bot) = target.as_bot() {
+            self.reconcile_activity(bot, None).await?;
+        } else if let Some((bot, topic)) = target.as_bot_topic() {
+            self.reconcile_activity(bot, Some(topic)).await?;
+        }
+        Ok(())
+    }
+
+    async fn reconcile_activity(&self, bot: &str, topic: Option<&str>) -> Result<()> {
+        let now = OffsetDateTime::now_utc();
+        match topic {
+            Some(topic) => self.reconcile_topic(bot, topic, now).await,
+            None => {
+                self.reconcile_generation(bot, now, IdleTimeoutCheck::Skip)
+                    .await
+            }
+        }
+    }
+
+    async fn reconcile_session_generation(&self, session_id: &str) -> Result<()> {
         let Some(owner) = self.control.queries().session_ownership(session_id).await? else {
             return Ok(());
         };
@@ -382,17 +438,22 @@ impl ConversationService {
             return Ok(());
         };
         match binding.role {
-            BotRole::Bot => {
-                self.reconcile_generation(binding.bot_id, now, IdleTimeoutCheck::Skip)
+            BotRole::Bot | BotRole::Topic => {
+                self.reconcile_activity(binding.bot_id, binding.topic_id)
                     .await
             }
-            BotRole::Topic => {
-                self.reconcile_topic(
-                    binding.bot_id,
-                    binding.topic_id.expect("topic reference"),
-                    now,
+            BotRole::Helper => {
+                // Transfers change the owner without changing the Session reference.
+                let target: Option<(String, Option<String>)> = sqlx::query_as(
+                    "SELECT bot_id, initiator_topic_id FROM bot_helpers WHERE session_id=?",
                 )
-                .await
+                .bind(session_id)
+                .fetch_optional(&self.control.db())
+                .await?;
+                if let Some((bot, topic)) = target {
+                    self.reconcile_activity(&bot, topic.as_deref()).await?;
+                }
+                Ok(())
             }
             _ => Ok(()),
         }
@@ -405,10 +466,8 @@ impl ConversationService {
         idle_timeout: IdleTimeoutCheck,
     ) -> Result<()> {
         let activity = self.activity(bot_id);
-        // Input delivery owns the same gate; skip Bots already handling an operation.
-        let Ok(_delivery) = activity.delivery.try_lock() else {
-            return Ok(());
-        };
+        // The last activity event may be the only wake that can restart the timer.
+        let _delivery = activity.delivery.lock().await;
         // rotate exposes failures through the conversation notice and log.
         if let Err(error) = self
             .rotate_inner(bot_id, &activity, now, idle_timeout)
@@ -574,7 +633,13 @@ impl ConversationService {
             || used.is_some_and(|used| self.generation_limits.exceeded(used, window));
         let lower = if immediate {
             false
-        } else if used.is_some_and(|used| used > IDLE_TOKEN_LIMIT) {
+        } else if used.is_some_and(|used| used > IDLE_TOKEN_LIMIT)
+            && match topic {
+                Some(topic) => self.topics().working_title(bot_id, topic).await?,
+                None => self.working_title(&bot).await?,
+            }
+            .is_none()
+        {
             let timer = self.records.idle_timer(bot_id, topic).await?;
             let current_turn = snapshot.current_turn_id.as_deref();
             match timer {

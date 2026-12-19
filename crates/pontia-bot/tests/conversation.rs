@@ -945,31 +945,34 @@ type Fixture = (
     ConversationService,
 );
 
-async fn test_conversation(control: AgentControl) -> ConversationService {
-    static WORKFLOWS: LazyLock<Mutex<HashMap<PathBuf, pontia_workflow::WorkflowQueryService>>> =
+async fn test_workflows(control: &AgentControl) -> pontia_workflow::WorkflowState {
+    static WORKFLOWS: LazyLock<Mutex<HashMap<PathBuf, pontia_workflow::WorkflowState>>> =
         LazyLock::new(Mutex::default);
     let home = control.pontia_home().to_owned();
-    let roots = vec![pontia_config::WorkspaceRootConfig {
-        root_id: "projects".into(),
-        label: "My projects".into(),
-        path: home.join("projects").display().to_string(),
-    }];
     let cached_workflows = { WORKFLOWS.lock().unwrap().get(&home).cloned() };
-    let workflows = match cached_workflows {
+    match cached_workflows {
         Some(workflows) => workflows,
         None => {
-            let workflows = pontia_workflow::WorkflowQueryService::new(
-                pontia_workflow::WorkflowState::new(control.db(), &control)
-                    .await
-                    .unwrap(),
-            );
+            let workflows = pontia_workflow::WorkflowState::new(control.db(), control)
+                .await
+                .unwrap();
             WORKFLOWS
                 .lock()
                 .unwrap()
                 .insert(home.clone(), workflows.clone());
             workflows
         }
-    };
+    }
+}
+
+async fn test_conversation(control: AgentControl) -> ConversationService {
+    let home = control.pontia_home().to_owned();
+    let roots = vec![pontia_config::WorkspaceRootConfig {
+        root_id: "projects".into(),
+        label: "My projects".into(),
+        path: home.join("projects").display().to_string(),
+    }];
+    let workflows = pontia_workflow::WorkflowQueryService::new(test_workflows(&control).await);
     ConversationService::new(control, Some(home), roots).with_workflows(workflows)
 }
 

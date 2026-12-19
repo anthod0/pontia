@@ -479,6 +479,127 @@ async fn both_upper_limits_wait_for_idle_and_keep_helpers_and_work_status() {
 }
 
 #[tokio::test]
+async fn idle_deadline_restarts_after_the_last_helper_even_with_an_open_todo() {
+    let (_root, pool, _, control, service) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, main) = bot(&service).await;
+    service
+        .send_to_user(ReplyRequest {
+            session_id: main.clone(),
+            input: Reply {
+                topic_summary: None,
+                message: "Confirm release?".into(),
+                todo: true,
+                related_to: vec![],
+                resolve_todos: vec![],
+            },
+        })
+        .await
+        .unwrap();
+    usage(&control, &main, 100_000, 1_000_000).await;
+    finish(&control, &main, EventType::TurnCompleted).await;
+    let start = OffsetDateTime::now_utc();
+    let check = async |minutes| {
+        service
+            .reconcile_generations(start + Duration::minutes(minutes))
+            .await
+            .unwrap();
+        sqlx::query_scalar::<_, bool>("SELECT idle_since IS NOT NULL FROM bots WHERE bot_id=?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert!(check(0).await);
+    let helpers = HelperService::new(control.clone(), service.clone());
+    let first = helper(&helpers, &main).await;
+    let last = helper(&helpers, &main).await;
+    status::start(&control, &first).await;
+    status::start(&control, &last).await;
+    assert!(!check(6).await);
+    finish(&control, &first, EventType::TurnCompleted).await;
+    assert!(!check(7).await);
+    finish(&control, &last, EventType::TurnCompleted).await;
+    assert!(check(8).await);
+    assert!(check(12).await);
+    assert_eq!(current(&service, &id).await, Some(main));
+    assert!(!check(13).await);
+    assert_eq!(current(&service, &id).await, None);
+}
+
+async fn wait_for_timers(pool: &sqlx::SqlitePool, expected: (bool, bool)) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let timers: (bool, bool) = sqlx::query_as(
+                "SELECT b.idle_since IS NOT NULL, t.idle_since IS NOT NULL
+                 FROM bots b JOIN bot_topics t USING(bot_id)",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if timers == expected {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("Expected main and topic timers {expected:?}"));
+}
+
+#[tokio::test]
+async fn idle_timers_follow_workflow_and_helper_events_for_each_conversation() {
+    let (_root, pool, _, control, service) = fixture().await;
+    let (id, main) = bot(&service).await;
+    let topic = service
+        .create_topic(
+            &id,
+            serde_json::from_value(json!({"title":"Review","first_message":"Start"})).unwrap(),
+        )
+        .await
+        .unwrap()
+        .topic;
+    let session: String = sqlx::query_scalar(
+        "SELECT s.session_id FROM bot_topics t JOIN sessions s ON s.application_ref=t.session_ref WHERE t.id=?",
+    ).bind(&topic.id).fetch_one(&pool).await.unwrap();
+    for owner in [&main, &session] {
+        usage(&control, owner, 100_000, 1_000_000).await;
+        finish(&control, owner, EventType::TurnCompleted).await;
+    }
+    let (shutdown, stopped) = tokio::sync::watch::channel(false);
+    let runner = tokio::spawn(service.clone().run_generations(stopped));
+    wait_for_timers(&pool, (true, true)).await;
+
+    let workflows = test_workflows(&control).await;
+    for (kind, target, timers) in [
+        ("bot", id.clone(), (false, true)),
+        ("bot_topic", format!("{id}:{}", topic.id), (true, false)),
+    ] {
+        sqlx::query("INSERT INTO workflows
+            (workflow_id,title,cwd,state,initiator_session_id,target_kind,target_application_id,target_id)
+            VALUES (?, 'Review', '/work', 'pending', 'origin', 'application', ?, ?)")
+            .bind(kind).bind(kind).bind(target).execute(&pool).await.unwrap();
+        workflows.start_workflow(kind).await.unwrap();
+        wait_for_timers(&pool, timers).await;
+        workflows.complete_workflow(kind).await.unwrap();
+        wait_for_timers(&pool, (true, true)).await;
+    }
+
+    let helpers = HelperService::new(control.clone(), service.clone());
+    let worker = helper(&helpers, &main).await;
+    status::start(&control, &worker).await;
+    wait_for_timers(&pool, (false, true)).await;
+    helpers.execute(serde_json::from_value(json!({
+        "session_id":main,"command":{"action":"transfer","input":{"session_id":worker,"topic_id":topic.id}}
+    })).unwrap()).await.unwrap();
+    wait_for_timers(&pool, (true, false)).await;
+    finish(&control, &worker, EventType::TurnCompleted).await;
+    wait_for_timers(&pool, (true, true)).await;
+    shutdown.send(true).unwrap();
+    runner.await.unwrap();
+}
+
+#[tokio::test]
 async fn idle_timer_resets_on_execution_and_helper_wakes_a_new_generation() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);

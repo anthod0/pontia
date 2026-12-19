@@ -447,6 +447,14 @@ impl TopicService {
     }
 
     pub(crate) async fn work_status(&self, bot: &str, topic: &str) -> Result<TopicWorkStatus> {
+        Ok(self.activity(bot, topic).await?.into())
+    }
+
+    pub(crate) async fn working_title(&self, bot: &str, topic: &str) -> Result<Option<String>> {
+        Ok(self.activity(bot, topic).await?.working_title)
+    }
+
+    async fn activity(&self, bot: &str, topic: &str) -> Result<TopicActivity> {
         sqlx::query_as::<_, TopicActivity>(concat!(
             include_str!("topics/activity.sql"),
             "SELECT processing, working_title, busy FROM topic_state WHERE bot_id=? AND id=?"
@@ -455,7 +463,6 @@ impl TopicService {
         .bind(topic)
         .fetch_optional(&self.pool)
         .await?
-        .map(Into::into)
         .ok_or_else(|| Error::NotFound(format!("Topic {topic} not found")))
     }
 

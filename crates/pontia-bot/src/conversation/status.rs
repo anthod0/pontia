@@ -60,6 +60,26 @@ impl ConversationService {
         if self.processing(bot, activity).await? {
             return Ok(WorkStatus::Processing);
         }
+        if let Some(title) = self.working_title(bot).await? {
+            return Ok(WorkStatus::Working { title });
+        }
+        let Some(current) = &bot.current_session_id else {
+            return Ok(WorkStatus::Idle);
+        };
+        let busy = !self
+            .control
+            .queries()
+            .busy_session_summaries(std::slice::from_ref(current))
+            .await?
+            .is_empty();
+        Ok(if busy {
+            WorkStatus::Busy
+        } else {
+            WorkStatus::Idle
+        })
+    }
+
+    pub(super) async fn working_title(&self, bot: &Bot) -> Result<Option<String>> {
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT session_id FROM bot_helpers WHERE bot_id = ? AND initiator_topic_id IS NULL AND session_id IS NOT NULL AND reference GLOB ?",
         )
@@ -96,28 +116,11 @@ impl ConversationService {
             }
             None => None,
         };
-        if let Some(title) = [helper, workflow]
+        Ok([helper, workflow]
             .into_iter()
             .flatten()
             .max_by(|a, b| (&a.activity_at, &a.id).cmp(&(&b.activity_at, &b.id)))
-            .and_then(|activity| activity.title)
-        {
-            return Ok(WorkStatus::Working { title });
-        }
-        let Some(current) = &bot.current_session_id else {
-            return Ok(WorkStatus::Idle);
-        };
-        let busy = !self
-            .control
-            .queries()
-            .busy_session_summaries(std::slice::from_ref(current))
-            .await?
-            .is_empty();
-        Ok(if busy {
-            WorkStatus::Busy
-        } else {
-            WorkStatus::Idle
-        })
+            .and_then(|activity| activity.title))
     }
 
     async fn processing(&self, bot: &Bot, activity: &Activity) -> Result<bool> {
