@@ -3,6 +3,7 @@
   import type { McpNotifyTarget } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
   import DeviceLoginDialog from './DeviceLoginDialog.svelte'
+  import PasteCallbackDialog from './PasteCallbackDialog.svelte'
   import PresetGrid from './PresetGrid.svelte'
   import { useMcpConnections } from './connections.svelte'
 
@@ -16,6 +17,9 @@
 {/if}
 {#if flow.error || flow.servers.error}
   <p class="text-sm text-destructive" role="alert">{flow.error || flow.servers.error?.message}</p>
+{/if}
+{#if flow.pasteLogin}
+  <PasteCallbackDialog login={flow.pasteLogin} submit={device.api.callbackMcpOAuth} dismiss={flow.dismiss} />
 {/if}
 {#if flow.deviceLogin}
   <DeviceLoginDialog login={flow.deviceLogin} poll={device.api.pollMcpDeviceLogin} dismiss={flow.dismiss} />

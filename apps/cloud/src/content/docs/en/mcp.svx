@@ -17,6 +17,8 @@ Ask your [Bot](/docs/bots) to work with an external app—for example, summarizi
 
 Open **Apps** in the Dashboard sidebar to visit [Connect apps](https://app.pontia.dev/apps). Under **Quick connect**, browse by category or search for a service, then click **Connect**. Pontia fills in the service’s official remote MCP endpoint and guides you through authorization.
 
+For **Spaceship**, copy the full URL from the address bar after authorization, even if the page fails to load. Paste it into the Pontia dialog to finish signing in. Keep the URL private.
+
 ### Choose scope and verify
 
 Each MCP server defines which **Workspaces** and **Agent Clients** can load it. Quick-connect apps default to all Workspaces and all supported Clients, and you can narrow or update their scope anytime via **Manage**. Configuration changes apply to new Sessions, while OAuth authorization and token renewal take effect the next time you start or resume a Session.

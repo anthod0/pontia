@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { devicePreset } from './catalog'
+  import { devicePreset, loopbackPreset } from './catalog'
   import CallbackUrl from './CallbackUrl.svelte'
   import { untrack } from 'svelte'
   import * as Collapsible from '$lib/components/ui/collapsible'
@@ -53,7 +53,7 @@
     remove: () => void
   } = $props()
   const custom = $derived(!server || (!server.preset_id && !devicePreset(server)))
-  let loopback = $state(untrack(() => custom))
+  let loopback = $state(untrack(() => custom || (!!server && loopbackPreset(server))))
   const form = $state(draft(untrack(() => server)))
   const stdio = $derived(form.transport === 'stdio')
   const oauth = $derived(!stdio && form.auth === 'oauth')

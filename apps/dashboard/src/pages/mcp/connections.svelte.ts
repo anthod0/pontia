@@ -1,4 +1,4 @@
-import { devicePreset } from "./catalog";
+import { devicePreset, loopbackPreset } from "./catalog";
 import { ApiError } from "../../api/errors";
 import { useDashboardHost } from "../../device/hostContext";
 import { oauthChannel, startLogin } from "./oauth";
@@ -65,7 +65,7 @@ export function useMcpConnections({
   async function authorize(
     server: McpServerView | McpServerInput,
     target: string | (() => Promise<string>),
-    loopback = false,
+    loopback = !server.preset_id || loopbackPreset(server),
   ) {
     const notifyTarget = origin?.();
     const preset = devicePreset(server);
@@ -89,7 +89,7 @@ export function useMcpConnections({
   function connect(target: McpServerInput | string) {
     if (typeof target === "string") {
       const server = rows.find((row) => row.id === target);
-      if (server) void mutate(() => authorize(server, target));
+      if (server) void mutate(() => authorize(server, target, loopbackPreset(server)));
       return;
     }
     if (target.auth_mode === "none")

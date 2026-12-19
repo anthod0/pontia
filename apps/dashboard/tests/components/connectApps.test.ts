@@ -35,3 +35,32 @@ test("only available catalog apps can be connected, with the chat origin and liv
   );
   await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
 });
+
+test.each(["spaceship", "linear"])("uses the %s callback mode from chat", async (preset_id) => {
+  vi.spyOn(host, "useDashboardHost").mockReturnValue({
+    devices: [{ runtime: testDevice, id: "local", handle: "local" }],
+  } as unknown as host.DashboardHost);
+  vi.spyOn(window, "open").mockReturnValue({
+    location: { replace: vi.fn() },
+  } as unknown as Window);
+  const origin = { bot_id: "a", topic_id: "t" };
+  vi.spyOn(testDevice.api, "listMcpServers").mockResolvedValue({ mcp_servers: [] });
+  vi.spyOn(testDevice.api, "createMcpServer").mockResolvedValue({
+    mcp_server: { id: "added" } as McpServerView,
+  });
+  const start = vi.spyOn(testDevice.api, "startMcpOAuth").mockResolvedValue({
+    authorization_url: "https://example.org/login?state=pending",
+  });
+  render(ConnectApps, { entries: [{ id: preset_id }], origin });
+  await fireEvent.click(await screen.findByRole("button"));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith("added", {
+      notify_target: origin,
+      ...(preset_id === "spaceship"
+        ? { callback_mode: "loopback" }
+        : { redirect_uri: expect.stringContaining("/settings/mcp/oauth/callback") }),
+    }),
+  );
+  if (preset_id === "spaceship") expect(await screen.findByRole("textbox")).toBeVisible();
+  else expect(screen.queryByRole("textbox")).toBeNull();
+});

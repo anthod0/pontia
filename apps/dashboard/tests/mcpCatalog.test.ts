@@ -37,6 +37,7 @@ test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s
     "neon",
     "huggingface",
     "fly",
+    "spaceship",
     "firecrawl",
     "tavily",
     "elevenlabs",
@@ -112,8 +113,8 @@ test("design apps use OAuth, including Canva with guided client credentials", as
   }
 });
 
-test("cloud and development presets use automatic OAuth or guided bearer tokens", async () => {
-  const ids = ["lovable", "huggingface", "supabase", "fly", "mongodb"] as const;
+test("cloud and development presets use OAuth or guided bearer tokens", async () => {
+  const ids = ["lovable", "huggingface", "supabase", "fly", "spaceship", "mongodb"] as const;
   for (const id of ids) {
     const card = cards.find((entry) => entry.name === id)!;
     const token = id === "huggingface" || id === "supabase";
@@ -124,7 +125,7 @@ test("cloud and development presets use automatic OAuth or guided bearer tokens"
         header: "Authorization",
         prefix: "Bearer ",
       });
-    } else expect(card.setup.kind).toBe("oauth_auto");
+    } else expect(card.setup.kind).toBe(id === "spaceship" ? "oauth_loopback" : "oauth_auto");
     for (const { value } of languages) {
       const copy = await loadCatalog(value);
       expect(copy.keywords[id]).toBeTruthy();

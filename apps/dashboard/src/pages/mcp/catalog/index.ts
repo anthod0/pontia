@@ -15,6 +15,7 @@ export const categories = [
 export type SetupStrategy =
   | { kind: "none" }
   | { kind: "oauth_auto" }
+  | { kind: "oauth_loopback" }
   | { kind: "oauth_device"; clientId: string }
   | { kind: "guided_secret"; keyUrl: string; instructions: "canva" | "slack" | "googleWorkspace" }
   | { kind: "guided_secret"; keyUrl: string; header: string; tenantHeader?: string; prefix: string }
@@ -316,6 +317,14 @@ const presets = [
     setup: { kind: "oauth_auto" },
   },
   {
+    name: "spaceship",
+    region: "global",
+    title: "Spaceship",
+    category: "cloud",
+    icon: "color",
+    setup: { kind: "oauth_loopback" },
+  },
+  {
     name: "firecrawl",
     region: "global",
     category: "research",
@@ -564,6 +573,13 @@ export type Card = (typeof cards)[number];
 export type GuidedCard = Preset & { setup: Extract<SetupStrategy, { kind: "guided_secret" }> };
 
 const byUrl = new Map(cards.map((card) => [normalizedUrl(card.url), card]));
+
+export function loopbackPreset(server: McpServerInput | McpServerView) {
+  const card = server.preset_id
+    ? cards.find((card) => card.name === server.preset_id)
+    : byUrl.get(normalizedUrl(server.url ?? ""));
+  return card?.setup.kind === "oauth_loopback";
+}
 
 export function devicePreset(server: McpServerInput | McpServerView) {
   if (server.transport !== "http" || server.auth_mode !== "oauth" || !server.url) return;

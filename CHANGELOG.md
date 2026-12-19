@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Connect Spaceship from the built-in MCP catalog by pasting the callback URL after sign-in.
+
 ## [0.12.7] - 2026-12-19
 
 ### Added

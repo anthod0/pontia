@@ -328,3 +328,20 @@ test("custom remote sign-in can switch to automatic callback for this attempt", 
   await fireEvent.click(screen.getByText("Save and sign in"));
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ auth_mode: "oauth" }), true, false);
 });
+
+test("Spaceship keeps the paste flow when saving edits and signing in", async () => {
+  const save = editor({
+    ...server,
+    name: "spaceship",
+    preset_id: "spaceship",
+    transport: "http",
+    url: "https://mcp.spaceship.com/mcp",
+    auth_mode: "oauth",
+  });
+  expect(screen.queryByRole("checkbox", { name: /loopback/i })).toBeNull();
+  await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
+  expect(screen.queryByLabelText("Callback URL")).toBeNull();
+  await fireEvent.input(screen.getByDisplayValue("spaceship"), { target: { value: "domains" } });
+  await fireEvent.click(screen.getByText("Save and sign in"));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "domains" }), true, true);
+});

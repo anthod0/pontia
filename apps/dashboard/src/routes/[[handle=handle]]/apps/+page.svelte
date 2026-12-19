@@ -174,7 +174,7 @@
     </Item.Content>
     <Item.Actions>
       {#if server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
-        <Button variant="outline" size="sm" disabled={busy} onclick={() => mutate(() => authorize(server, server.id, !server.preset_id))}>
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => mutate(() => authorize(server, server.id))}>
           {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
         </Button>
       {/if}

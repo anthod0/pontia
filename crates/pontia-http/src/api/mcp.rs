@@ -146,6 +146,7 @@ enum Start {
     },
     Loopback {
         callback_mode: CallbackMode,
+        notify_target: Option<NotifyTarget>,
     },
 }
 #[derive(Deserialize)]
@@ -166,7 +167,8 @@ async fn oauth_start(
         } => (Some(redirect_uri), notify_target.map(NotifyTarget::target)),
         Start::Loopback {
             callback_mode: CallbackMode::Loopback,
-        } => (None, None),
+            notify_target,
+        } => (None, notify_target.map(NotifyTarget::target)),
     };
     let url = app
         .control()

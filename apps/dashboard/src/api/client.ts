@@ -1606,7 +1606,7 @@ export function createApi(device: DeviceRuntime) {
       id: string,
       body:
         | { redirect_uri: string; notify_target?: McpNotifyTarget }
-        | { callback_mode: "loopback" },
+        | { callback_mode: "loopback"; notify_target?: McpNotifyTarget },
     ) =>
       request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
         method: "POST",

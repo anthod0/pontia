@@ -561,11 +561,16 @@ async fn preset_can_prefer_dcr_when_cimd_is_advertised() {
 
 #[tokio::test]
 async fn loopback_requires_the_registered_callback_and_consumes_it_once() {
+    check_loopback(None).await;
+    check_loopback(Some("spaceship")).await;
+}
+
+async fn check_loopback(preset: Option<&str>) {
     let app = TestApp::new().await;
     let p = Provider::serve().await;
     p.cimd.store(true, SeqCst);
     let input = json!({
-        "name":"custom","transport":"http","auth_mode":"oauth",
+        "name":"custom","preset_id":preset,"transport":"http","auth_mode":"oauth",
         "url":format!("{}/mcp",p.origin)
     });
     let url = create(&app, input).await;
@@ -573,7 +578,7 @@ async fn loopback_requires_the_registered_callback_and_consumes_it_once() {
         &app,
         "POST",
         &format!("{url}/oauth/start"),
-        json!({"callback_mode":"loopback"}),
+        json!({"callback_mode":"loopback","notify_target":{"bot_id":"ops"}}),
         200,
     )
     .await;

@@ -11,6 +11,8 @@ O Model Context Protocol (MCP) permite que um [Agent Client](/docs/agent-clients
 
 No Dashboard, abra as configurações de servidores MCP e escolha um serviço como o GitHub. O Pontia preenche o endereço do servidor MCP remoto oficial do serviço. Siga as instruções para entrar com OAuth ou informar a chave de API exigida pelo serviço.
 
+Para conectar o **Spaceship**, copie o URL completo da barra de endereços após a autorização, mesmo que a página não carregue. Cole o URL na janela do Pontia para concluir o login. Não compartilhe esse endereço.
+
 Se usar OAuth, escolha a conta que o agente deve usar e confira as permissões solicitadas pelo serviço antes de autorizar o acesso.
 
 ## Adicione um servidor personalizado

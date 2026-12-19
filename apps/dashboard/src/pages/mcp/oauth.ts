@@ -40,7 +40,7 @@ export async function startLogin(
     const { authorization_url } = await runtime.api.startMcpOAuth(
       serverId,
       loopback
-        ? { callback_mode: "loopback" }
+        ? { callback_mode: "loopback", notify_target }
         : {
             redirect_uri: callbackUrl(),
             notify_target,

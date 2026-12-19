@@ -195,14 +195,14 @@ impl McpService {
                 redirect(&uri)?;
                 uri
             }
-            None if server.preset_id.is_none() && server.auth_mode == AuthMode::OAuth => {
+            None if matches!(server.preset_id.as_deref(), None | Some("spaceship"))
+                && server.auth_mode == AuthMode::OAuth =>
+            {
                 let port = 49152 + (Uuid::new_v4().as_u128() % 16384);
                 format!("http://127.0.0.1:{port}/callback")
             }
             None => {
-                return Err(error(
-                    "Loopback sign-in requires a custom remote OAuth server",
-                ));
+                return Err(error("Loopback sign-in is unavailable for this server"));
             }
         };
         let target = server.url.ok_or_else(|| error("Missing MCP URL"))?;
