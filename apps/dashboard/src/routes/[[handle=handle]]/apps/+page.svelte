@@ -5,6 +5,7 @@
   import { Badge } from '$lib/components/ui/badge'
   import { Switch } from '$lib/components/ui/switch'
   import * as Item from '$lib/components/ui/item'
+  import PasteCallbackDialog from '../../../pages/mcp/PasteCallbackDialog.svelte'
   import DeviceLoginDialog from '../../../pages/mcp/DeviceLoginDialog.svelte'
 
   import PresetGrid from '../../../pages/mcp/PresetGrid.svelte'
@@ -79,7 +80,7 @@
     flow.clearError()
     deleting = server
   }
-  function save(body: McpServerInput, signIn: boolean) {
+  function save(body: McpServerInput, signIn: boolean, loopback: boolean) {
     const current = editing
     if (!current) return
     const persist = async () => {
@@ -92,7 +93,7 @@
       close()
       void servers.refetch()
       return id
-    }))
+    }, loopback))
   }
   function logout(server: McpServerView) {
     void mutate(async () => {
@@ -130,7 +131,7 @@
       {busy}
       error={deleting ? '' : error}
       {save}
-      login={() => server && connect(server.id)}
+      login={(loopback) => server && mutate(() => authorize(server, server.id, loopback))}
       logout={() => server && logout(server)}
       cancel={close}
       remove={() => server && confirm(server)}
@@ -173,7 +174,7 @@
     </Item.Content>
     <Item.Actions>
       {#if server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
-        <Button variant="outline" size="sm" disabled={busy} onclick={() => connect(server.id)}>
+        <Button variant="outline" size="sm" disabled={busy} onclick={() => mutate(() => authorize(server, server.id, !server.preset_id))}>
           {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
         </Button>
       {/if}
@@ -293,6 +294,9 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
+{#if flow.pasteLogin}
+  <PasteCallbackDialog login={flow.pasteLogin} submit={device.api.callbackMcpOAuth} dismiss={flow.dismiss} />
+{/if}
 {#if flow.deviceLogin}
   <DeviceLoginDialog login={flow.deviceLogin} poll={device.api.pollMcpDeviceLogin} dismiss={flow.dismiss} />
 {/if}

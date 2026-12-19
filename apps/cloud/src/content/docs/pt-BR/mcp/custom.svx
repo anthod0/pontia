@@ -28,6 +28,8 @@ Escolha o transporte **stdio**, informe **Command** (por exemplo, `npx`), **Argu
 
 Escolha o transporte **HTTP**, informe a **URL** (por exemplo, `https://mcp.example.com/mcp`) e selecione **None / Custom headers** (como `Authorization` marcado como **Secret**) ou **OAuth 2.1 sign-in** (com cliente OAuth personalizado opcional).
 
+Servidores remotos personalizados usam loopback por padrão com `http://127.0.0.1:<port>/callback`. Após autorizar na nova aba, copie o endereço completo mesmo que a página não carregue. Volte ao Dashboard ou ao PWA no celular e cole o endereço na caixa de diálogo. Não compartilhe esse link. Para voltar ao Dashboard automaticamente, desmarque a opção de loopback antes de entrar.
+
 ## Transporte `SSE` e suporte por Agent Client
 
 Use o transporte **SSE** para servidores remotos que expõem endpoints Server-Sent Events.

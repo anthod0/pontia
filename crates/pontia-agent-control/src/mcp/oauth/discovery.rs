@@ -222,12 +222,13 @@ impl Engine {
         if changed && r.manual_client_secret_id.is_some() {
             return Err(error("OAuth issuer changed. Reconfigure the manual client"));
         }
-        // redirect() already restricts HTTP to the loopback callbacks in the document.
         let prefer_dcr = preset == Some("airtable");
         let cimd = r.manual_client_id.is_none()
             && !prefer_dcr
             && meta.client_id_metadata_document_supported
-            && (redirect == PUBLIC_REDIRECT || redirect.starts_with("http://"))
+            && (redirect == PUBLIC_REDIRECT
+                || (redirect.starts_with("http://")
+                    && redirect.ends_with("/dashboard/settings/mcp/oauth/callback")))
             && meta
                 .token_endpoint_auth_methods_supported
                 .as_ref()

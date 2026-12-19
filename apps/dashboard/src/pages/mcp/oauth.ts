@@ -29,6 +29,7 @@ export async function startLogin(
   runtime: DeviceRuntime,
   target: string | (() => Promise<string>),
   notify_target?: McpNotifyTarget,
+  loopback = false,
 ) {
   const device = host.devices.find((d) => d.runtime === runtime);
   if (!device) throw new Error(translate("mcp.deviceUnavailable"));
@@ -36,15 +37,24 @@ export async function startLogin(
   try {
     if (tab) tab.opener = null;
     const serverId = typeof target === "string" ? target : await target();
-    const { authorization_url } = await runtime.api.startMcpOAuth(serverId, {
-      redirect_uri: callbackUrl(),
-      notify_target,
-    });
+    const { authorization_url } = await runtime.api.startMcpOAuth(
+      serverId,
+      loopback
+        ? { callback_mode: "loopback" }
+        : {
+            redirect_uri: callbackUrl(),
+            notify_target,
+          },
+    );
     const url = new URL(authorization_url);
     const state = url.searchParams.get("state");
     if (!state) throw new Error(translate("mcp.invalidCallback"));
     // Only the original nonce goes back to the device for one-time validation.
     const newTab = !!tab && !tab.closed;
+    if (loopback) {
+      if (newTab) tab.location.replace(url.href);
+      return { serverId, state, authorization_url };
+    }
     url.searchParams.set(
       "state",
       encodeState({

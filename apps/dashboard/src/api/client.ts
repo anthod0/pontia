@@ -1602,14 +1602,22 @@ export function createApi(device: DeviceRuntime) {
           idempotency: false,
         },
       ),
-    startMcpOAuth: (id: string, body: { redirect_uri: string; notify_target?: McpNotifyTarget }) =>
+    startMcpOAuth: (
+      id: string,
+      body:
+        | { redirect_uri: string; notify_target?: McpNotifyTarget }
+        | { callback_mode: "loopback" },
+    ) =>
       request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
         method: "POST",
         body,
         retryNetworkErrors: false,
         idempotency: false,
       }),
-    callbackMcpOAuth: (id: string, body: { state: string; code: string }) =>
+    callbackMcpOAuth: (
+      id: string,
+      body: { state: string; code: string } | { state: string; callback_url: string },
+    ) =>
       request<{ mcp_server: McpServerView }>(
         `/mcp-servers/${encodeURIComponent(id)}/oauth/callback`,
         {

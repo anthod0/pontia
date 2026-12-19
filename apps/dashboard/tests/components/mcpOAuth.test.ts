@@ -1,3 +1,5 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import PasteCallbackDialog from "../../src/pages/mcp/PasteCallbackDialog.svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { callbackUrl, startLogin, captureCallback, takeCallback } from "../../src/pages/mcp/oauth";
 
@@ -86,4 +88,41 @@ test("accepts an outstanding legacy JSON callback with a denial", () => {
   captureCallback();
   expect(takeCallback()).toMatchObject({ ...pending, denied: true, code: null });
   expect(location.search).toBe("");
+});
+
+test.each([true, false])(
+  "loopback keeps the original state and Dashboard (popup allowed: %s)",
+  async (allowed) => {
+    const { host, runtime, tab, open, startMcpOAuth } = setup();
+    if (!allowed) open.mockReturnValue(null);
+    const login = await startLogin(host, runtime, "tools", undefined, true);
+    expect(startMcpOAuth).toHaveBeenCalledWith("tools", { callback_mode: "loopback" });
+    expect(login).toEqual({
+      serverId: "tools",
+      state: "pending",
+      authorization_url: "https://example.org/login?state=pending&client_id=app",
+    });
+    if (allowed) expect(tab.location.replace).toHaveBeenCalledWith(login?.authorization_url);
+  },
+);
+
+test("paste dialog retries invalid input and submits the complete URL bound to this login", async () => {
+  const submit = vi.fn().mockRejectedValueOnce(new Error("invalid")).mockResolvedValueOnce({});
+  const dismiss = vi.fn();
+  render(PasteCallbackDialog, {
+    login: { serverId: "tools", state: "pending", authorization_url: "https://example.org/login" },
+    submit,
+    dismiss,
+  });
+  const input = await screen.findByRole("textbox");
+  const confirm = screen.getByRole("button", { name: "Confirm" });
+  await fireEvent.input(input, { target: { value: "bad" } });
+  await fireEvent.click(confirm);
+  await screen.findByRole("alert");
+  expect(dismiss).not.toHaveBeenCalled();
+  const callback_url = "http://127.0.0.1:53682/callback?code=a%2Bb&state=pending";
+  await fireEvent.input(input, { target: { value: callback_url } });
+  await fireEvent.click(confirm);
+  await waitFor(() => expect(dismiss).toHaveBeenCalledOnce());
+  expect(submit).toHaveBeenLastCalledWith("tools", { state: "pending", callback_url });
 });

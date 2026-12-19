@@ -28,6 +28,8 @@ Dashboard の[アプリ接続](https://app.pontia.dev/apps)でカスタム MCP �
 
 トランスポートに **HTTP** を選び、エンドポイント URL（例: `https://mcp.example.com/mcp`）を入力します。認証方式は、カスタムヘッダー（例: シークレット設定の `Authorization: Bearer <token>`）または **OAuth 2.1 サインイン**（必要に応じてカスタム Client ID / Client Secret / Scopes とコールバック URL を指定）から選択します。
 
+カスタムリモートサーバーでは、既定で `http://127.0.0.1:<port>/callback` へのループバックを使用します。新しいタブで認証後、ページが開かなくてもアドレスバーの URL 全体をコピーし、Dashboard またはスマートフォンの PWA に戻ってダイアログに貼り付けます。URL は共有しないでください。Dashboard に自動で戻るには、ログイン前にループバックのチェックを外してください。
+
 ## `SSE` と Agent Client ごとの対応状況
 
 Server-Sent Events を使うリモートサーバーにはトランスポート **SSE** を選択します。

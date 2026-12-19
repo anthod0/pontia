@@ -11,7 +11,7 @@ use axum::{
     routing::{get, post},
 };
 pub(crate) use catalog::catalog;
-use pontia_agent_control::mcp::{AuthMode, DevicePollResult, SaveMcpServer};
+use pontia_agent_control::mcp::{AuthMode, DevicePollResult, OAuthCallback, SaveMcpServer};
 use pontia_application::AppState;
 use pontia_bot::conversation::ConversationService;
 use pontia_core::delivery::DeliveryTarget;
@@ -138,10 +138,20 @@ async fn delete(State(app): State<AppState>, Path(id): Path<String>) -> Result<R
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Start {
-    notify_target: Option<NotifyTarget>,
-    redirect_uri: String,
+#[serde(untagged, deny_unknown_fields)]
+enum Start {
+    Dashboard {
+        notify_target: Option<NotifyTarget>,
+        redirect_uri: String,
+    },
+    Loopback {
+        callback_mode: CallbackMode,
+    },
+}
+#[derive(Deserialize)]
+enum CallbackMode {
+    #[serde(rename = "loopback")]
+    Loopback,
 }
 
 async fn oauth_start(
@@ -149,37 +159,34 @@ async fn oauth_start(
     Path(id): Path<String>,
     body: Body<Start>,
 ) -> Result<Response, ApiError> {
-    let input = parse(body)?;
+    let (redirect, target) = match parse(body)? {
+        Start::Dashboard {
+            redirect_uri,
+            notify_target,
+        } => (Some(redirect_uri), notify_target.map(NotifyTarget::target)),
+        Start::Loopback {
+            callback_mode: CallbackMode::Loopback,
+        } => (None, None),
+    };
     let url = app
         .control()
         .mcp_servers()
-        .oauth_start(
-            &id,
-            input.redirect_uri,
-            input.notify_target.map(NotifyTarget::target),
-        )
+        .oauth_start(&id, redirect, target)
         .await?;
     Ok(ok(json!({"authorization_url":url})).into_response())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Callback {
-    state: String,
-    code: String,
 }
 
 async fn oauth_callback(
     Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     Path(id): Path<String>,
-    body: Body<Callback>,
+    body: Body<OAuthCallback>,
 ) -> Result<Response, ApiError> {
     let input = parse(body)?;
     let (server, target) = app
         .control()
         .mcp_servers()
-        .oauth_callback(&id, &input.state, &input.code)
+        .oauth_callback(&id, input)
         .await?;
     notify(bots, target, catalog::preset_id(&server));
     Ok(ok(json!({"mcp_server":server})).into_response())

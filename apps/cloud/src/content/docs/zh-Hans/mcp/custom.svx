@@ -81,10 +81,12 @@ claude mcp add --transport http docs https://mcp.example.com/mcp --header "Autho
 2. 在**传输类型**中选择 **HTTP**，填入端点 **URL**（例如 `https://mcp.example.com/mcp`）。
 3. 选择**认证方式**：
    - **无 / 自定义请求头**：在**请求头**下点击**添加请求头**，填入如 `Authorization`（值 `Bearer <your-token>`，类型设为**密钥**）以及其余普通请求头。
-   - **OAuth 2.1 登录**：Pontia 会自动发现服务端的 OAuth 2.1 元数据，通过 PKCE（支持 Client ID Metadata Document 或动态客户端注册）完成登录并自动续期令牌。如服务端要求使用预先注册的 OAuth 应用，可展开**自定义 OAuth 客户端（可选）**，填入 **Client ID**、**Client Secret** 与空格分隔的 **Scopes**，并将页面给出的**回调地址**配置到服务商侧，随后点击**保存并登录**完成浏览器授权。
+   - **OAuth 2.1 登录**：Pontia 会自动发现服务端的 OAuth 2.1 元数据，通过 PKCE（支持 Client ID Metadata Document 或动态客户端注册）完成登录并自动续期令牌。如服务端要求使用预先注册的 OAuth 应用，可展开**自定义 OAuth 客户端（可选）**，填入 **Client ID**、**Client Secret** 与空格分隔的 **Scopes**，取消勾选 Loopback 后将页面给出的**回调地址**配置到服务商侧，随后点击**保存并登录**完成浏览器授权。
 4. 在**生效范围**中选定目标 **Workspace** 与 **Agent Client** 并保存。
 
 OAuth 授权与自动续期会在下次启动或恢复 Session 时生效。
+
+自定义远程服务器默认使用 Loopback 回调，适用于接受 `http://127.0.0.1:<port>/callback` 的服务商。在新标签页完成授权后，即使页面无法打开，也请复制地址栏中的完整链接，回到 Dashboard 或手机 PWA 粘贴到弹窗中并确认。请勿分享该链接。如需自动返回 Dashboard，请在登录前取消勾选**使用 Loopback 回调（手动粘贴回调链接）**。
 
 ## `SSE` 传输选项与各 Agent Client 支持情况
 

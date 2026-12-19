@@ -157,6 +157,7 @@ test("OAuth excludes manual Authorization headers and is never sent on stdio", a
       headers: { Team: { kind: "plain", value: "token" } },
     }),
     true,
+    true,
   );
   await fireEvent.click(screen.getByText("stdio"));
   await fireEvent.click(screen.getByText("Save"));
@@ -198,6 +199,7 @@ test("OAuth granted scopes toggle independently of client secret edits", async (
     "false",
   );
   await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
+  await fireEvent.click(screen.getByRole("checkbox", { name: /loopback/i }));
   expect(screen.getByLabelText("Callback URL")).toHaveAttribute("readonly");
   const submit = () => fireEvent.click(screen.getByText("Save"));
   await fireEvent.click(screen.getByText("Replace"));
@@ -316,4 +318,13 @@ test("manual parsing overwrites edits only on success and never submits", async 
   expect(paste).toHaveAttribute("aria-invalid", "true");
   expect(screen.getByDisplayValue("npx")).toBeRequired();
   expect(save).not.toHaveBeenCalled();
+});
+
+test("custom remote sign-in can switch to automatic callback for this attempt", async () => {
+  const save = editor({ ...server, url: "https://example.org" });
+  await fireEvent.click(screen.getByText("SSE"));
+  await fireEvent.click(screen.getByText("OAuth 2.1 sign-in"));
+  await fireEvent.click(screen.getByRole("checkbox", { name: /loopback/i }));
+  await fireEvent.click(screen.getByText("Save and sign in"));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ auth_mode: "oauth" }), true, false);
 });

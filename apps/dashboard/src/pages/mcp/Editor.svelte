@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { devicePreset } from './catalog'
   import CallbackUrl from './CallbackUrl.svelte'
   import { untrack } from 'svelte'
   import * as Collapsible from '$lib/components/ui/collapsible'
@@ -45,12 +46,14 @@
     mobile: boolean
     busy: boolean
     error: string
-    save: (body: McpServerInput, login: boolean) => void
-    login: () => void
+    save: (body: McpServerInput, login: boolean, loopback: boolean) => void
+    login: (loopback: boolean) => void
     logout: () => void
     cancel: () => void
     remove: () => void
   } = $props()
+  const custom = $derived(!server || (!server.preset_id && !devicePreset(server)))
+  let loopback = $state(untrack(() => custom))
   const form = $state(draft(untrack(() => server)))
   const stdio = $derived(form.transport === 'stdio')
   const oauth = $derived(!stdio && form.auth === 'oauth')
@@ -87,8 +90,8 @@
     event.preventDefault()
     if (invalid || problem || busy) return
     const signIn = event.submitter?.getAttribute('name') === 'login'
-    if (signIn && !changed) login()
-    else save(input(form), signIn)
+    if (signIn && !changed) login(loopback)
+    else save(input(form), signIn, loopback)
   }}
 >
   {#if !mobile}
@@ -237,6 +240,11 @@
             </Button>
           </div>
         </div>
+        {#if custom}
+          <label class="flex items-center gap-2">
+            <Checkbox bind:checked={loopback} disabled={busy} />{$t('mcp.loopback')}
+          </label>
+        {/if}
         {#if status?.authorized_at}
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">
             <dt class={hint}>{$t('mcp.authorized')}</dt><dd>{new Date(status.authorized_at * 1000).toLocaleString($currentLocale)}</dd>
@@ -266,7 +274,7 @@
               }} />
             </div>
             <label class={label}>Scopes<Input placeholder={$t('mcp.scopesHint')} bind:value={form.scopes} /></label>
-            <CallbackUrl />
+            {#if !loopback}<CallbackUrl />{/if}
           </Collapsible.Content>
         </Collapsible.Root>
       </section>

@@ -21,6 +21,7 @@ const REDIRECT: &str = "http://127.0.0.1:1234/dashboard/settings/mcp/oauth/callb
 struct Provider {
     origin: String,
     challenge: Mutex<String>,
+    registered: Mutex<Option<String>>,
     registrations: AtomicUsize,
     refreshes: AtomicUsize,
     revoked: AtomicUsize,
@@ -69,7 +70,7 @@ impl Provider {
         }))
     }
     async fn register(State(p): State<Arc<Self>>, Json(input): Json<Value>) -> Json<Value> {
-        assert_eq!(input["redirect_uris"][0], REDIRECT);
+        *p.registered.lock().unwrap() = Some(input["redirect_uris"][0].as_str().unwrap().into());
         assert_eq!(input["application_type"], "native");
         p.registrations.fetch_add(1, SeqCst);
         Json(json!({
@@ -114,7 +115,11 @@ impl Provider {
         };
         assert_eq!(f["resource"], format!("{}/{path}", p.origin));
         if f["grant_type"] == "authorization_code" {
-            assert_eq!(f["redirect_uri"], REDIRECT);
+            assert_eq!(
+                f["redirect_uri"],
+                p.registered.lock().unwrap().as_deref().unwrap_or(REDIRECT)
+            );
+            assert_eq!(f["code"], "private-token-code");
             assert_eq!(
                 URL_SAFE_NO_PAD.encode(Sha256::digest(f["code_verifier"].as_bytes())),
                 *p.challenge.lock().unwrap()
@@ -168,6 +173,7 @@ impl Provider {
         let auth =
             reqwest::Url::parse(start["data"]["authorization_url"].as_str().unwrap()).unwrap();
         let q = auth.query_pairs().collect::<HashMap<_, _>>();
+        assert_eq!(q["redirect_uri"], REDIRECT);
         assert_eq!(q["code_challenge_method"], "S256");
         assert!(!q.contains_key("code_verifier"));
         assert_eq!(
@@ -219,6 +225,14 @@ async fn expired_access_token_keeps_refreshable_preset_connected() {
         "auth_mode":"oauth","url":format!("{}/mcp",p.origin)
     });
     let url = create(&app, input).await;
+    call(
+        &app,
+        "POST",
+        &format!("{url}/oauth/start"),
+        json!({"callback_mode":"loopback"}),
+        400,
+    )
+    .await;
     p.login(&app, &url, false).await;
     expire(&app, -1).await;
     let detail = call(&app, "GET", &url, Value::Null, 200).await;
@@ -543,4 +557,70 @@ async fn preset_can_prefer_dcr_when_cimd_is_advertised() {
     )
     .await;
     assert_eq!(p.registrations.load(SeqCst), 1);
+}
+
+#[tokio::test]
+async fn loopback_requires_the_registered_callback_and_consumes_it_once() {
+    let app = TestApp::new().await;
+    let p = Provider::serve().await;
+    p.cimd.store(true, SeqCst);
+    let input = json!({
+        "name":"custom","transport":"http","auth_mode":"oauth",
+        "url":format!("{}/mcp",p.origin)
+    });
+    let url = create(&app, input).await;
+    let start = call(
+        &app,
+        "POST",
+        &format!("{url}/oauth/start"),
+        json!({"callback_mode":"loopback"}),
+        200,
+    )
+    .await;
+    let auth = reqwest::Url::parse(start["data"]["authorization_url"].as_str().unwrap()).unwrap();
+    let q = auth.query_pairs().collect::<HashMap<_, _>>();
+    let redirect = &q["redirect_uri"];
+    let state = &q["state"];
+    let port = reqwest::Url::parse(redirect).unwrap().port().unwrap();
+    assert!(port >= 49152);
+    assert_eq!(
+        redirect.as_ref(),
+        format!("http://127.0.0.1:{port}/callback")
+    );
+    assert_eq!(
+        p.registered.lock().unwrap().as_deref(),
+        Some(redirect.as_ref())
+    );
+    *p.challenge.lock().unwrap() = q["code_challenge"].to_string();
+    let cb = format!("{url}/oauth/callback");
+    call(
+        &app,
+        "POST",
+        &cb,
+        json!({"state":state,"code":"private-token-code"}),
+        400,
+    )
+    .await;
+    for raw in [
+        "bad paste".into(),
+        format!("http://127.0.0.1:1/callback?code=x&state={state}"),
+        format!("{redirect}?code=x&state=wrong"),
+        format!("{redirect}?code=x&code=y&state={state}"),
+        format!("{redirect}?code=&state={state}"),
+        format!("{redirect}?state={state}&error=access_denied&error_description=Cancelled"),
+    ] {
+        call(
+            &app,
+            "POST",
+            &cb,
+            json!({"state":state,"callback_url":raw}),
+            400,
+        )
+        .await;
+    }
+    let input = json!({"state":state,"callback_url":format!("{redirect}?code=private%2Dtoken-code&state={state}")});
+    call(&app, "POST", &cb, input.clone(), 200).await;
+    call(&app, "POST", &cb, input, 400).await;
+    let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "connected");
 }

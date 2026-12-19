@@ -61,13 +61,18 @@ export function useMcpConnections({
   });
 
   let deviceLogin = $state.raw<McpDeviceLogin & { id: string; name: string }>();
+  let pasteLogin = $state.raw<Awaited<ReturnType<typeof startLogin>>>();
   async function authorize(
     server: McpServerView | McpServerInput,
     target: string | (() => Promise<string>),
+    loopback = false,
   ) {
     const notifyTarget = origin?.();
     const preset = devicePreset(server);
-    if (!preset) return startLogin(host, device, target, notifyTarget);
+    if (!preset) {
+      pasteLogin = await startLogin(host, device, target, notifyTarget, loopback);
+      return;
+    }
     const id = typeof target === "string" ? target : await target();
     deviceLogin = {
       id,
@@ -124,11 +129,15 @@ export function useMcpConnections({
     clearError() {
       error = "";
     },
+    get pasteLogin() {
+      return pasteLogin;
+    },
     get deviceLogin() {
       return deviceLogin;
     },
     dismiss() {
       deviceLogin = undefined;
+      pasteLogin = undefined;
       void servers.refetch();
     },
   };
