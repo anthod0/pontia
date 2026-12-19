@@ -316,14 +316,6 @@ const presets = [
     setup: { kind: "oauth_auto" },
   },
   {
-    name: "spaceship",
-    region: "global",
-    title: "Spaceship",
-    category: "cloud",
-    icon: { letter: "S", colors: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
-    setup: { kind: "oauth_auto" },
-  },
-  {
     name: "firecrawl",
     region: "global",
     category: "research",

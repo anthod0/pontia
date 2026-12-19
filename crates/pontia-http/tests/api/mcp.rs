@@ -417,7 +417,6 @@ async fn catalog_only_returns_preset_ids_and_connection_status() {
     let rows = body["data"].as_array().unwrap();
     assert!(rows.contains(&json!(["amap", "connected"])));
     assert!(rows.contains(&json!(["github", "available"])));
-    assert!(rows.contains(&json!(["spaceship", "available"])));
     assert!(rows.iter().all(|row| row.as_array().unwrap().len() == 2));
     assert!(!body.to_string().contains("private-name"));
 }

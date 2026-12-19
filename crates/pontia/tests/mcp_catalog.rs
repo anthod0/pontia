@@ -8,7 +8,7 @@ async fn bot_catalog_prints_only_prefixed_ids_and_status() {
         "/local/mcp/catalog",
         get(|headers: HeaderMap| async move {
             assert_eq!(headers["authorization"], "Bearer bot-token");
-            Json(json!({"data":[["linear","connected"],["github","available"],["spaceship","available"]]}))
+            Json(json!({"data":[["linear","connected"],["github","available"]]}))
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -30,6 +30,6 @@ async fn bot_catalog_prints_only_prefixed_ids_and_status() {
     );
     assert_eq!(
         output.stdout,
-        b"mcp:linear connected\nmcp:github available\nmcp:spaceship available\n"
+        b"mcp:linear connected\nmcp:github available\n"
     );
 }

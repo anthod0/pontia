@@ -37,7 +37,6 @@ test.each(["zh-CN", "en", "ja"] as const)("groups presets in config order for %s
     "neon",
     "huggingface",
     "fly",
-    "spaceship",
     "firecrawl",
     "tavily",
     "elevenlabs",
@@ -114,7 +113,7 @@ test("design apps use OAuth, including Canva with guided client credentials", as
 });
 
 test("cloud and development presets use automatic OAuth or guided bearer tokens", async () => {
-  const ids = ["lovable", "huggingface", "supabase", "fly", "spaceship", "mongodb"] as const;
+  const ids = ["lovable", "huggingface", "supabase", "fly", "mongodb"] as const;
   for (const id of ids) {
     const card = cards.find((entry) => entry.name === id)!;
     const token = id === "huggingface" || id === "supabase";

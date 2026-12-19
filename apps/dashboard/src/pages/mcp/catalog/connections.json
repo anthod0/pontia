@@ -123,10 +123,6 @@
     "url": "https://mcp.fly.io",
     "auth": "oauth"
   },
-  "spaceship": {
-    "url": "https://mcp.spaceship.com/mcp",
-    "auth": "oauth"
-  },
   "firecrawl": {
     "url": "https://mcp.firecrawl.dev/v2/mcp-oauth",
     "auth": "oauth"

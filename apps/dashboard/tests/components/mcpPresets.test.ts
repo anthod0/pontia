@@ -65,14 +65,6 @@ test("creates OAuth presets for all workspaces and supported clients with free n
           url: "https://mcp.cloudflare.com/mcp",
         },
       ],
-      [
-        {
-          ...defaults,
-          preset_id: "spaceship",
-          name: "spaceship",
-          url: "https://mcp.spaceship.com/mcp",
-        },
-      ],
       [{ ...defaults, preset_id: "paypal", name: "paypal", url: "https://mcp.paypal.com/http" }],
       [{ ...defaults, preset_id: "netlify", name: "netlify", url: "https://mcp.netlify.com/mcp" }],
       [{ ...defaults, preset_id: "paddle", name: "paddle", url: "https://mcp.paddle.com/mcp" }],
@@ -123,7 +115,7 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   expect(button("2")).toHaveAttribute("aria-current", "page");
   expect(screen.queryByText("Stripe")).toBeNull();
   expect(screen.getByText("Sentry")).toBeTruthy();
-  expect(screen.getByText("Spaceship")).toBeTruthy();
+  expect(screen.getByText("Tavily")).toBeTruthy();
 
   await fireEvent.click(button("Previous"));
   expect(screen.getByText("Vercel")).toBeTruthy();
@@ -137,7 +129,7 @@ test("pages through the catalog with numbered and adjacent buttons", async () =>
   await fireEvent.click(button("Next"));
   expect(button("5")).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Amap")).toBeTruthy();
-  expect(apps()).toHaveLength(8);
+  expect(apps()).toHaveLength(7);
   expect(button("Next")).toBeDisabled();
 });
 
@@ -162,8 +154,6 @@ test("filters by name, description and category together", async () => {
   await fireEvent.input(search, { target: { value: "  GitHUB " } });
   expect(screen.getByText("GitHub")).toBeTruthy();
   expect(screen.queryByText("Notion")).toBeNull();
-  await fireEvent.input(search, { target: { value: "nameserver" } });
-  expect(screen.getByText("Spaceship")).toBeTruthy();
   await fireEvent.input(search, { target: { value: "Jira" } });
   expect(screen.getByText("Atlassian")).toBeTruthy();
   await fireEvent.input(search, { target: { value: "analytics" } });
