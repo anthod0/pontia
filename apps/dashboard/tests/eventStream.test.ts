@@ -42,6 +42,7 @@ vi.mock("../src/services/dashboardSnapshotRefresh", async (importOriginal) => {
 });
 
 beforeEach(() => {
+  vi.spyOn(testDevice.workspaceQueries, "fetchWorkspaces").mockResolvedValue([]);
   vi.spyOn(testDevice.api, "getSystemSettings").mockResolvedValue({ cowork: { enabled: true } });
 });
 
@@ -133,7 +134,8 @@ test("visible recovery aborts the old stream and reconnects with the saved curso
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-  document.dispatchEvent(new Event("visibilitychange"));
+  stopEventStream();
+  startEventStream();
 
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   expect(signals[0].aborted).toBe(true);
@@ -186,7 +188,8 @@ test("an aborted stale stream cannot schedule another reconnect", async () => {
   startEventStream();
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-  document.dispatchEvent(new Event("visibilitychange"));
+  stopEventStream();
+  startEventStream();
   await vi.runAllTicks();
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
@@ -195,7 +198,7 @@ test("an aborted stale stream cannot schedule another reconnect", async () => {
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-test("coalesces near-simultaneous browser recovery signals into one replacement stream", async () => {
+test("leaves browser recovery to the host", async () => {
   const signals: AbortSignal[] = [];
   const fetchMock = createAbortableStreamFetch(signals);
   vi.stubGlobal("fetch", fetchMock);
@@ -209,7 +212,7 @@ test("coalesces near-simultaneous browser recovery signals into one replacement 
   window.dispatchEvent(new Event("online"));
   window.dispatchEvent(new Event("pageshow"));
 
-  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(signals.filter((signal) => !signal.aborted)).toHaveLength(1);
 });
 
@@ -226,12 +229,12 @@ test("refreshes the dashboard snapshot when the first SSE connection opens", asy
 
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   await vi.waitFor(() =>
-    expect(refreshDashboardSnapshotMock).toHaveBeenCalledWith({ reason: "sse_open" }),
+    expect(refreshDashboardSnapshotMock).toHaveBeenCalledWith(expect.any(AbortSignal)),
   );
 });
 
 test.each([409, 410])(
-  "falls back once to a dashboard snapshot when cursor replay is rejected with %s",
+  "defers the dashboard snapshot until open when cursor replay is rejected with %s",
   async (status) => {
     dashboardStreamCursor.set("stale-cursor");
     const fetchMock = vi.fn(
@@ -242,11 +245,8 @@ test.each([409, 410])(
 
     startEventStream();
 
-    await vi.waitFor(() =>
-      expect(refreshDashboardSnapshotMock).toHaveBeenCalledWith({ reason: "sse_fallback" }),
-    );
-    expect(refreshDashboardSnapshotMock).toHaveBeenCalledTimes(1);
-    expect(get(dashboardStreamCursor)).toBeNull();
+    await vi.waitFor(() => expect(get(dashboardStreamCursor)).toBeNull());
+    expect(refreshDashboardSnapshotMock).not.toHaveBeenCalled();
   },
 );
 
@@ -345,13 +345,15 @@ test("retries stalled recovery headers once and resets backoff on open", async (
         signal.addEventListener("abort", () => reject(signal.reason));
       }),
   );
-  window.dispatchEvent(new Event("online"));
+  stopEventStream();
+  startEventStream();
   await vi.advanceTimersByTimeAsync(300);
   window.dispatchEvent(new Event("pageshow"));
   await vi.advanceTimersByTimeAsync(3699);
   expect(signals).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(1);
   expect(signals[1].aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(500);
   expect(signals).toHaveLength(3);
   expect(get(testDevice.connection.reconnectCount)).toBe(0);
   await vi.advanceTimersByTimeAsync(44_999);
@@ -360,7 +362,7 @@ test("retries stalled recovery headers once and resets backoff on open", async (
   expect(signals[2].aborted).toBe(true);
 });
 
-test("limits a stalled recovery to one immediate retry", async () => {
+test("keeps subsequent header waits bounded at eight seconds", async () => {
   vi.useFakeTimers();
   const fetchMock = vi.fn(
     (_url, init) =>
@@ -370,13 +372,14 @@ test("limits a stalled recovery to one immediate retry", async () => {
   );
   vi.stubGlobal("fetch", fetchMock);
   token.set("secret-token");
-  const disconnected = vi.fn();
-  startEventStream(disconnected, true);
-  await vi.advanceTimersByTimeAsync(4000);
+  startEventStream();
+  await vi.advanceTimersByTimeAsync(4500);
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(44_999);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(disconnected).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
-  expect(disconnected).toHaveBeenCalledOnce();
+  expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(refreshDashboardSnapshotMock).not.toHaveBeenCalled();
 });

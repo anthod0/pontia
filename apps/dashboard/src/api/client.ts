@@ -141,7 +141,7 @@ export function createApi(device: DeviceRuntime) {
   }
 
   async function listBots(signal?: AbortSignal): Promise<Bot[]> {
-    return (await request<{ bots: Bot[] }>("/bots", { signal })).bots;
+    return (await boundedReadRequest<{ bots: Bot[] }>("/bots", { signal })).bots;
   }
 
   async function listBotClients(signal?: AbortSignal): Promise<BotClient[]> {
@@ -183,7 +183,7 @@ export function createApi(device: DeviceRuntime) {
     signal?: AbortSignal,
   ): Promise<BotMessagePage> {
     const query = new URLSearchParams({ ...page, limit: String(page.limit ?? 50) });
-    return request(`${botPath(id)}/messages?${query}`, { signal });
+    return boundedReadRequest(`${botPath(id)}/messages?${query}`, { signal });
   }
 
   function searchBotMessages(
@@ -212,7 +212,7 @@ export function createApi(device: DeviceRuntime) {
     page: { before?: string; around?: string },
     signal?: AbortSignal,
   ): Promise<BotTopicMessagesPage> {
-    return request(
+    return boundedReadRequest(
       `${botPath(id)}/topics/${encodeURIComponent(topic)}/messages?${new URLSearchParams(page)}`,
       { signal },
     );
@@ -685,15 +685,19 @@ export function createApi(device: DeviceRuntime) {
     }
   }
 
-  async function listPendingInteractions(session: string): Promise<Interaction[]> {
+  async function listPendingInteractions(
+    session: string,
+    signal?: AbortSignal,
+  ): Promise<Interaction[]> {
     const interactions: Interaction[] = [];
     let cursor: string | null = null;
     do {
       const query = new URLSearchParams({ state: "pending" });
       if (cursor) query.set("cursor", cursor);
-      const page = await request<{ interactions: Interaction[]; next_cursor: string | null }>(
-        `/sessions/${encodeURIComponent(session)}/interactions?${query}`,
-      );
+      const page = await boundedReadRequest<{
+        interactions: Interaction[];
+        next_cursor: string | null;
+      }>(`/sessions/${encodeURIComponent(session)}/interactions?${query}`, { signal });
       interactions.push(...page.interactions);
       cursor = page.next_cursor;
     } while (cursor);
@@ -1549,7 +1553,7 @@ export function createApi(device: DeviceRuntime) {
       });
     },
     getSystemSettings: (signal?: AbortSignal) =>
-      request<SystemSettings>("/system/settings", { signal, directResponse: true }),
+      boundedReadRequest<SystemSettings>("/system/settings", { signal, directResponse: true }),
     patchSystemSettings: (settings: SystemSettings) =>
       request<SystemSettings>("/system/settings", {
         method: "PATCH",
@@ -1557,7 +1561,7 @@ export function createApi(device: DeviceRuntime) {
         directResponse: true,
       }),
     listMcpServers: (signal?: AbortSignal) =>
-      request<{ mcp_servers: McpServerView[] }>("/mcp-servers", { signal }),
+      boundedReadRequest<{ mcp_servers: McpServerView[] }>("/mcp-servers", { signal }),
     getMcpServer: (id: string, signal?: AbortSignal) =>
       request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, { signal }),
     createMcpServer: (body: McpServerInput & { notify_target?: McpNotifyTarget }) =>

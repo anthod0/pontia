@@ -137,6 +137,7 @@ test("pageshow clears the offline warning while the device reconnects automatica
   await waitFor(() => expect(status()?.type).toBe("warning"));
   const retry = Promise.withResolvers<ReturnType<typeof fixture.target>>();
   fixture.connect.mockReturnValueOnce(retry.promise);
+  await fireEvent(window, new Event("pagehide"));
   await fireEvent(window, new Event("pageshow"));
   expect(status()?.type).not.toBe("warning");
   retry.resolve(fixture.target("office-mac"));
@@ -185,11 +186,11 @@ test("unmount cancels pending handshakes and ignores late results", async () => 
   expect(fixture.streams.has("office-mac")).toBe(false);
 });
 
-test("focus refresh discovers new devices without reconnecting existing ones", async () => {
+test("network recovery discovers new devices without reconnecting existing ones", async () => {
   render(PublicDashboardHarness, { props: { handle: "office-mac" } });
   await screen.findByText("Dashboard content");
   fixture.listed.push({ handle: "home-server", name: "Home server" });
-  await fireEvent.focus(window);
+  await fireEvent(window, new Event("online"));
   await waitFor(() => expect(fixture.streams.has("home-server")).toBe(true));
   expect(fixture.signals.get("office-mac")).toHaveLength(1);
   expect(fixture.signals.get("travel-laptop")).toHaveLength(1);

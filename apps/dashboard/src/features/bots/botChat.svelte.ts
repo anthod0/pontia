@@ -255,22 +255,14 @@ export function createBotChat(botId: string) {
         typing = false;
       },
     );
-    const resume = () => {
-      if (!document.hidden) timeline.refresh(true);
-    };
-    document.addEventListener("visibilitychange", resume);
-    window.addEventListener("online", resume);
-    let first = true;
-    const unsubscribe = device.connection.sseStatus.subscribe((status) => {
-      if (first || status === "open") timeline.refresh(!first);
-      first = false;
+    const unsubscribe = device.connection.openEpoch.subscribe((epoch) => {
+      typing = false;
+      timeline.setOpenEpoch(epoch);
     });
     return () => {
       unsubscribe();
       stream();
       timeline.destroy();
-      document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("online", resume);
     };
   });
   function showDelivery(

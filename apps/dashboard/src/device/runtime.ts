@@ -32,7 +32,11 @@ import { DeviceSystemSettings } from "./systemSettings.svelte";
 import { BotOrder } from "../features/bots/botOrder";
 
 export class DeviceRuntime {
-  readonly queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  readonly queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
+    },
+  });
   private readonly unregisterDownloads: () => void;
   readonly botOrder: BotOrder;
   readonly systemSettings: DeviceSystemSettings;

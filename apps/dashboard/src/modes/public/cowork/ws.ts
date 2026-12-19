@@ -2,7 +2,7 @@ import { type WsClientFrame, WS_MEMBERSHIP_REVOKED } from "@pontia/cowork-contra
 import type { WsServerEvent, TeamWsHandlers } from "../../../features/cowork/types";
 import { refreshCoworkSession } from "./client";
 
-const delays = [1000, 2000, 5000, 15000, 30000];
+import { pageLifecycle, retryDelay } from "../../../services/pageLifecycle";
 
 export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
   let stopped = false;
@@ -11,20 +11,22 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
   let retry: ReturnType<typeof setTimeout>;
   let heartbeat: ReturnType<typeof setInterval>;
   let pongTimeout: ReturnType<typeof setTimeout>;
-  let socket: WebSocket;
+  let active: WebSocket | undefined;
 
   function reconnect() {
     if (stopped) return;
-    retry = setTimeout(connect, delays[Math.min(attempt++, delays.length - 1)]);
+    retry = setTimeout(connect, retryDelay(attempt++));
   }
 
   function connect() {
     if (stopped) return;
     let opened = false;
     // oxlint-disable-next-line no-restricted-globals -- Cowork sockets connect directly to the Cloud API.
-    socket = new WebSocket(`wss://pontia.dev/api/cowork/teams/${encodeURIComponent(teamId)}/ws`);
+    const socket = (active = new WebSocket(
+      `wss://pontia.dev/api/cowork/teams/${encodeURIComponent(teamId)}/ws`,
+    ));
     socket.onopen = () => {
-      if (stopped) return;
+      if (socket !== active) return;
       opened = true;
       refreshed = false;
       attempt = 0;
@@ -36,36 +38,56 @@ export function connectTeamWs(teamId: string, handlers: TeamWsHandlers) {
       handlers.onOpen?.();
     };
     socket.onmessage = ({ data }) => {
-      if (stopped) return;
+      if (socket !== active) return;
       const event: WsServerEvent | { type: "pong" } = JSON.parse(data);
       if (event.type === "pong") clearTimeout(pongTimeout);
       else handlers.onEvent(event);
     };
     socket.onclose = (event) => {
+      if (socket !== active) return;
       clearInterval(heartbeat);
       clearTimeout(pongTimeout);
       handlers.onClose?.(event);
-      if (stopped) return;
+      if (socket !== active) return;
       if (event.code === WS_MEMBERSHIP_REVOKED) {
         stopped = true;
         handlers.onMembershipRevoked?.();
       } else if (!opened && !refreshed && event.code !== 1000) {
         refreshed = true;
-        void refreshCoworkSession().then(connect, reconnect);
+        void refreshCoworkSession().then(
+          () => {
+            if (socket === active) connect();
+          },
+          () => {
+            if (socket === active) reconnect();
+          },
+        );
       } else {
         reconnect();
       }
     };
   }
 
-  connect();
+  function stop() {
+    clearTimeout(retry);
+    clearInterval(heartbeat);
+    clearTimeout(pongTimeout);
+    const socket = active;
+    active = undefined;
+    socket?.close();
+  }
+  const unsubscribe = pageLifecycle.subscribe(() => {
+    stop();
+    attempt = 0;
+    refreshed = false;
+    if (!pageLifecycle.suspended) connect();
+  });
+  if (!pageLifecycle.suspended) connect();
   return {
     close() {
       stopped = true;
-      clearTimeout(retry);
-      clearInterval(heartbeat);
-      clearTimeout(pongTimeout);
-      socket.close();
+      unsubscribe();
+      stop();
     },
   };
 }

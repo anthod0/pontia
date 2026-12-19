@@ -19,3 +19,4 @@ export const testDevice = new DeviceRuntime("local", {
   uploadStorageScope: async () => JSON.stringify([location.origin, get(token)]),
   dispose() {},
 });
+testDevice.connection.openEpoch.set(1);

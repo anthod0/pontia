@@ -99,17 +99,12 @@ export function useMcpConnections({
       }),
     );
   }
-  function refresh() {
-    if (!document.hidden) void servers.refetch({ cancelRefetch: false });
-  }
-
   $effect(() => {
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
+    let initial = true;
+    return device.connection.openEpoch.subscribe((epoch) => {
+      if (!initial && epoch !== null) void servers.refetch();
+      initial = false;
+    });
   });
   return {
     servers,

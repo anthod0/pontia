@@ -38,6 +38,7 @@ export function createRemoteConnection(
   userId: string,
   onConnectionFailure?: (error: unknown) => void,
   onRouteInvalidated?: () => void,
+  checkCloud?: () => Promise<boolean>,
 ) {
   const { handle } = device;
   const lifetime = new AbortController();
@@ -46,12 +47,12 @@ export function createRemoteConnection(
   let sessionTarget: PublicDeviceTarget | null = null;
   let admissionToken: string | null = null;
   let sessionLifetime = new AbortController();
-  type Establishment = {
-    promise: Promise<PublicDeviceTarget>;
+  type Pending<T> = {
+    promise: Promise<T>;
     controller: AbortController;
     waiters: number;
   };
-  let establishing: Establishment | null = null;
+  let establishing: Pending<PublicDeviceTarget> | null = null;
   let generation = 0;
   const cache = connectionCache(userId, device);
   // A connection reaches only the listed device, so its storage scope is known before it connects.
@@ -59,15 +60,28 @@ export function createRemoteConnection(
   let saved: string | null = null;
 
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let refreshing: Promise<void> | null = null;
+  let refreshing: Pending<void> | null = null;
+
+  let refreshAt = 0;
+  let paused = false;
+
+  function suspend() {
+    paused = true;
+    clearTimeout(refreshTimer);
+    refreshing?.controller.abort();
+    refreshing = null;
+    routeCheck = null;
+  }
 
   function scheduleRefresh(at: number) {
+    refreshAt = at;
+    if (paused) return;
     clearTimeout(refreshTimer);
     const signal = sessionLifetime.signal;
     refreshTimer = setTimeout(
       () => {
         void refreshAccess().catch(() => {
-          if (!signal.aborted) scheduleRefresh(Date.now() + 60_000);
+          if (!signal.aborted && !paused) scheduleRefresh(Date.now() + 60_000);
         });
       },
       Math.max(0, at - Date.now()),
@@ -92,13 +106,16 @@ export function createRemoteConnection(
     onRouteInvalidated?.();
   }
 
-  function refreshAccess(): Promise<void> {
-    if (refreshing) return refreshing;
+  function refreshAccess(caller?: AbortSignal): Promise<void> {
+    if (refreshing) return waitFor(refreshing, caller);
     if (!session || !sessionTarget) throw new Error("Device connection is unavailable");
     const active = session;
     const target = sessionTarget;
-    const signal = sessionLifetime.signal;
-    refreshing = renewForTarget(target, signal)
+    const controller = new AbortController();
+    const signals = [sessionLifetime.signal, controller.signal, AbortSignal.timeout(10000)];
+
+    const signal = AbortSignal.any(signals);
+    const promise = renewForTarget(target, signal)
       .then((access) => {
         signal.throwIfAborted();
         admissionToken = access.admissionToken;
@@ -120,9 +137,10 @@ export function createRemoteConnection(
         throw error;
       })
       .finally(() => {
-        if (!signal.aborted) refreshing = null;
+        if (controller === refreshing?.controller) refreshing = null;
       });
-    return refreshing;
+    refreshing = { promise, controller, waiters: 0 };
+    return waitFor(refreshing, caller);
   }
 
   function bodyBytes(value: Uint8Array): ArrayBuffer {
@@ -138,10 +156,7 @@ export function createRemoteConnection(
     return Uint8Array.from(binary, (character) => character.charCodeAt(0));
   }
 
-  function waitForConnection(
-    connection: Establishment,
-    signal?: AbortSignal,
-  ): Promise<PublicDeviceTarget> {
+  function waitFor<T>(connection: Pending<T>, signal?: AbortSignal): Promise<T> {
     connection.waiters += 1;
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -155,7 +170,12 @@ export function createRemoteConnection(
       const abort = () => {
         if (!cleanup()) return;
         reject(signal?.reason ?? new DOMException("Connection was aborted", "AbortError"));
-        if (connection.waiters === 0 && establishing === connection) clearE2eSession();
+        if (connection.waiters !== 0) return;
+        if (establishing === connection) clearE2eSession();
+        if (refreshing === connection) {
+          refreshing = null;
+          connection.controller.abort();
+        }
       };
       signal?.addEventListener("abort", abort, { once: true });
       connection.promise.then(
@@ -173,7 +193,7 @@ export function createRemoteConnection(
   async function connectPublicDevice(signal?: AbortSignal): Promise<PublicDeviceTarget> {
     signal?.throwIfAborted();
     if (session && sessionTarget) return sessionTarget;
-    if (establishing) return waitForConnection(establishing, signal);
+    if (establishing) return waitFor(establishing, signal);
     const connectionGeneration = generation;
     const controller = new AbortController();
     const connectionSignal = controller.signal;
@@ -199,7 +219,6 @@ export function createRemoteConnection(
       if (cached && !cached.rediscover) {
         session = restore();
         if (session) {
-          routeCheck = Symbol();
           saved = cached.serialized;
           sessionTarget = cached.target;
           admissionToken = cached.token;
@@ -283,7 +302,7 @@ export function createRemoteConnection(
         if (connectionGeneration === generation) establishing = null;
       });
     establishing = { promise, controller, waiters: 0 };
-    return waitForConnection(establishing, signal);
+    return waitFor(establishing, signal);
   }
 
   function encode(value: Uint8Array): string {
@@ -409,13 +428,18 @@ export function createRemoteConnection(
     const token = admissionToken;
     const requestSignal = AbortSignal.any([signal, sessionLifetime.signal]);
     const pendingCheck = routeCheck;
-    function routeFailed(transient: boolean) {
+    async function routeFailed(transient: boolean) {
       if (requestSignal.aborted || session !== active) return;
       // Requests sent before the first failure belong to the same attempt.
       if (transient && (!pendingCheck || pendingCheck !== routeCheck)) {
         routeCheck ??= Symbol();
         return;
       }
+      if (
+        transient &&
+        (!(await checkCloud?.()) || session !== active || pendingCheck !== routeCheck)
+      )
+        return;
       invalidateRoute();
     }
     const headers = new Headers(init.headers);
@@ -439,22 +463,25 @@ export function createRemoteConnection(
       });
     } catch (error) {
       request.free();
-      if (error instanceof TypeError) routeFailed(true);
+      if (error instanceof TypeError) void routeFailed(true);
       throw error;
+    }
+    if (signal.aborted) {
+      request.free();
+      signal.throwIfAborted();
     }
     if (response.status === 401) {
       const method = (init.method ?? "GET").toUpperCase();
       const rejectedToken = await invalidAdmission(response);
+      if (signal.aborted) {
+        request.free();
+        signal.throwIfAborted();
+      }
       if (rejectedToken && !renewedToken) {
         request.free();
         signal.throwIfAborted();
         if (session === active && admissionToken === token) {
-          try {
-            await refreshAccess();
-          } catch (error) {
-            if (session === active && !transientFailure(error)) onConnectionFailure?.(error);
-            throw error;
-          }
+          await refreshAccess(signal);
         }
         return e2eFetch(path, init, renewedSession, true);
       }
@@ -468,6 +495,12 @@ export function createRemoteConnection(
         throw new Error("Device connection renewed; the request was not replayed");
       }
     }
+    // Edge errors retain JSON content type. A device 409 means unknown E2E session.
+    if (response.status === 409 && response.headers.get("Content-Type") === "application/json") {
+      request.free();
+      void routeFailed(false);
+      throw new Error("Edge route rejected (409)");
+    }
     if (response.status === 409 && !renewedSession) {
       request.free();
       // A delayed rejection must not invalidate a replacement session/handshake.
@@ -478,7 +511,7 @@ export function createRemoteConnection(
       request.free();
       const error = new Error(`E2E transport failed (${response.status})`);
       if ([404, 502, 503, 504].includes(response.status)) {
-        routeFailed(response.status === 502 || response.status === 504);
+        void routeFailed(response.status !== 404);
       } else if (session === active) {
         // The device's per-session request budget is exhausted with a 429.
         if ([401, 409, 429].includes(response.status)) invalidateE2eSession();
@@ -514,6 +547,12 @@ export function createRemoteConnection(
   return {
     connect: (signal?: AbortSignal) =>
       connectPublicDevice(signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal),
+    suspend,
+    resume() {
+      if (!paused) return;
+      paused = false;
+      if (session) scheduleRefresh(refreshAt);
+    },
     e2eFetch,
     storageScope: scope,
     signal: lifetime.signal,

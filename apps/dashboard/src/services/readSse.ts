@@ -1,8 +1,9 @@
 export async function readSse(
   body: ReadableStream<Uint8Array>,
   onData: (data: string) => void,
+  onActivity?: () => void,
 ): Promise<void> {
-  return readSseFrames(body, ({ data }) => onData(data));
+  return readSseFrames(body, ({ data }) => onData(data), onActivity);
 }
 
 export interface SseFrame {
@@ -14,6 +15,7 @@ export interface SseFrame {
 export async function readSseFrames(
   body: ReadableStream<Uint8Array>,
   onFrame: (frame: SseFrame) => void,
+  onActivity?: () => void,
 ): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -23,6 +25,7 @@ export async function readSseFrames(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      onActivity?.();
       buffer += decoder.decode(value, { stream: true });
       let boundary = buffer.search(/\r?\n\r?\n/);
       while (boundary !== -1) {

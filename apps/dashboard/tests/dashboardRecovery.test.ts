@@ -182,7 +182,7 @@ test("recovers the Session independently of native history failure and uses its 
   const history = vi
     .spyOn(timeline, "loadSessionTimeline")
     .mockRejectedValueOnce(new Error("Native history unavailable"));
-  await refreshDashboardSnapshot({ reason: "sse_open" });
+  await refreshDashboardSnapshot(new AbortController().signal);
   expect(get(sessionDetail)?.session.state).toBe("busy");
   expect(history).toHaveBeenCalledWith("current", {
     mode: "rebuild",
@@ -205,14 +205,14 @@ test("keeps a recovery requested during an older snapshot in flight", async () =
       return [];
     })
     .mockImplementation(listWorkspaces);
-  const first = refreshDashboardSnapshot({ reason: "sse_open" });
+  const first = refreshDashboardSnapshot(new AbortController().signal);
   await vi.waitFor(() =>
     expect(queryClient.getQueryData<{ state: string }>(sessionKeys.detail("current"))?.state).toBe(
       "busy",
     ),
   );
   state = "idle";
-  const recovery = refreshDashboardSnapshot({ reason: "sse_open" });
+  const recovery = refreshDashboardSnapshot(new AbortController().signal);
   release();
   await Promise.all([first, recovery]);
   expect(get(sessionDetail)?.session.state).toBe("idle");
@@ -243,7 +243,7 @@ test("reconnect replaces cached history after changes made while offline", async
     items: [cachedItem],
   }));
   let complete = false;
-  const recovery = refreshDashboardSnapshot({ reason: "sse_open" }).then(() => {
+  const recovery = refreshDashboardSnapshot(new AbortController().signal).then(() => {
     complete = true;
   });
   await vi.waitFor(() => expect(complete).toBe(true));
@@ -272,7 +272,7 @@ test.each([409, 410])(
       }),
     );
     startEventStream();
-    await vi.waitFor(() => expect(get(sessionDetail)?.session.state).toBe("busy"));
+    await vi.waitFor(() => expect(get(sseStatus)).toBe("reconnecting"));
     expect(get(dashboardStreamCursor)).toBeNull();
     state = "idle";
     await vi.advanceTimersByTimeAsync(1500);

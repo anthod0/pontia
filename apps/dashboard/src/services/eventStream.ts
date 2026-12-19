@@ -1,3 +1,4 @@
+import { retryDelay } from "./pageLifecycle";
 import { isAbortError } from "../api/errors";
 import { get } from "svelte/store";
 
@@ -9,7 +10,6 @@ import type { DeviceRuntime } from "../device/runtime";
 
 // The Dashboard sends an SSE keepalive every 15 seconds while idle.
 const STREAM_IDLE_TIMEOUT_MS = 45_000;
-const RECOVERY_HEAD_TIMEOUT_MS = 4000;
 
 type DashboardEventListener = (event: DashboardStreamEvent) => void;
 export function createEvents(device: DeviceRuntime) {
@@ -32,15 +32,11 @@ export function createEvents(device: DeviceRuntime) {
 
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  let generation = 0;
+  let epoch = 0;
 
   let started = false;
 
   let onDisconnected: (() => void) | undefined;
-
-  let lifecycleListenersAttached = false;
-
-  let lastRecovery = -Infinity;
 
   function clearReconnectTimer(): void {
     if (reconnectTimer) {
@@ -49,49 +45,10 @@ export function createEvents(device: DeviceRuntime) {
     }
   }
 
-  function attachLifecycleListeners(): void {
-    if (lifecycleListenersAttached || typeof window === "undefined") return;
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("online", handleLifecycleReconnect);
-    window.addEventListener("pageshow", handleLifecycleReconnect);
-    lifecycleListenersAttached = true;
-  }
-
-  function detachLifecycleListeners(): void {
-    if (!lifecycleListenersAttached || typeof window === "undefined") return;
-    document.removeEventListener("visibilitychange", handleVisibilityChange);
-    window.removeEventListener("online", handleLifecycleReconnect);
-    window.removeEventListener("pageshow", handleLifecycleReconnect);
-    lifecycleListenersAttached = false;
-  }
-
-  function handleVisibilityChange(): void {
-    if (document.visibilityState === "visible") handleLifecycleReconnect();
-  }
-
-  function handleLifecycleReconnect(): void {
-    if (!started || Date.now() - lastRecovery < 1000) return;
-    lastRecovery = Date.now();
-    forceReconnect();
-  }
-
-  function forceReconnect(probe = true): void {
-    if (!started) return;
-    const nextGeneration = ++generation;
-    clearReconnectTimer();
-    const previousController = controller;
-    controller = null;
-    previousController?.abort();
-    device.connection.reconnectCount.update((count) => count + 1);
-    device.connection.sseStatus.set("reconnecting");
-    void connect(nextGeneration, probe);
-  }
-
   function stopEventStream(): void {
-    generation += 1;
+    epoch += 1;
     started = false;
-    lastRecovery = -Infinity;
-    detachLifecycleListeners();
+    device.connection.openEpoch.set(null);
     clearReconnectTimer();
     controller?.abort();
     controller = null;
@@ -100,26 +57,23 @@ export function createEvents(device: DeviceRuntime) {
     device.connection.sseStatus.set("closed");
   }
 
-  function startEventStream(disconnected?: () => void, recovering = false): void {
+  function startEventStream(disconnected?: () => void): void {
     if (started) return;
     started = true;
     onDisconnected = disconnected;
     device.connection.reconnectCount.set(0);
     device.connection.lastConnectionError.set(null);
     device.connection.streamedSessionId.set("dashboard");
-    if (recovering) lastRecovery = Date.now();
-    attachLifecycleListeners();
-    void connect(generation, recovering);
+    void connect(++epoch);
   }
 
-  async function connect(streamGeneration: number, probe = false): Promise<void> {
-    if (!started || streamGeneration !== generation) return;
+  async function connect(streamEpoch: number): Promise<void> {
+    if (!started || streamEpoch !== epoch) return;
     const headers = new Headers();
     if (!device.access.applyApiAuthentication(headers)) {
       device.connection.sseStatus.set("idle");
       device.connection.lastConnectionError.set(device.access.apiStreamUnavailableMessage);
       started = false;
-      detachLifecycleListeners();
       device.connection.streamedSessionId.set(null);
       return;
     }
@@ -136,16 +90,20 @@ export function createEvents(device: DeviceRuntime) {
       if (localController.signal.aborted) return;
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
-        // A stalled public stream request can be waiting on a shared transport handshake.
-        if (onDisconnected && get(device.connection.sseStatus) !== "open") onDisconnected();
-        else forceReconnect();
+        localController.abort();
+        device.connection.openEpoch.set(null);
+        void connect(++epoch);
       }, STREAM_IDLE_TIMEOUT_MS);
     }
     const clearIdleTimeout = () => clearTimeout(idleTimer);
     localController.signal.addEventListener("abort", clearIdleTimeout, { once: true });
-    if (probe) idleTimer = setTimeout(() => forceReconnect(false), RECOVERY_HEAD_TIMEOUT_MS);
-    else armIdleTimeout();
-    void device.systemSettings.refresh(localController.signal);
+    idleTimer = setTimeout(
+      () => {
+        localController.abort();
+        scheduleReconnect(streamEpoch);
+      },
+      get(device.connection.reconnectCount) === 0 ? 4000 : 8000,
+    );
     try {
       const after = get(device.connection.dashboardStreamCursor);
       const query = after ? `?after=${encodeURIComponent(after)}` : "";
@@ -158,10 +116,10 @@ export function createEvents(device: DeviceRuntime) {
         },
       );
 
-      if (localController.signal.aborted || streamGeneration !== generation || !started) return;
+      if (localController.signal.aborted || streamEpoch !== epoch || !started) return;
 
       clearIdleTimeout();
-      if (!response.ok || !response.body) {
+      if (response.status !== 200 || !response.body) {
         if (isAuthenticationFailure(response.status)) {
           device.access.handleApiAuthenticationFailure();
           stopEventStream();
@@ -170,7 +128,6 @@ export function createEvents(device: DeviceRuntime) {
         }
         if (after && (response.status === 409 || response.status === 410)) {
           device.connection.dashboardStreamCursor.set(null);
-          await device.snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_fallback" });
         }
         throw new Error(`Dashboard event stream failed: ${response.status} ${response.statusText}`);
       }
@@ -178,35 +135,40 @@ export function createEvents(device: DeviceRuntime) {
       armIdleTimeout();
       device.connection.reconnectCount.set(0);
       device.connection.sseStatus.set("open");
-      void device.snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_open" });
+      device.connection.openEpoch.set(streamEpoch);
+      void Promise.allSettled([device.workspaceQueries.fetchWorkspaces()]);
+      void device.systemSettings.refresh(localController.signal);
+      void device.snapshotRefresh.refreshDashboardSnapshot(localController.signal);
       await readSse(response.body, armIdleTimeout, (event, cursor) => {
-        if (streamGeneration === generation) handleDashboardEvent(event, cursor);
+        if (streamEpoch === epoch) handleDashboardEvent(event, cursor);
       });
 
-      if (streamGeneration === generation && started) scheduleReconnect(streamGeneration);
+      if (streamEpoch === epoch && started) scheduleReconnect(streamEpoch);
     } catch (error) {
-      if (localController.signal.aborted || streamGeneration !== generation) return;
+      if (localController.signal.aborted || streamEpoch !== epoch) return;
       if (!isAbortError(error)) {
         device.connection.lastConnectionError.set(
           error instanceof Error ? error.message : String(error),
         );
         device.connection.sseStatus.set("error");
       }
-      scheduleReconnect(streamGeneration);
+      scheduleReconnect(streamEpoch);
     } finally {
       clearIdleTimeout();
       localController.signal.removeEventListener("abort", clearIdleTimeout);
     }
   }
 
-  function scheduleReconnect(streamGeneration: number): void {
-    if (!started || streamGeneration !== generation) return;
+  function scheduleReconnect(streamEpoch: number): void {
+    if (!started || streamEpoch !== epoch) return;
     device.connection.reconnectCount.update((count) => count + 1);
     const attempt = get(device.connection.reconnectCount);
-    const delay = Math.min(1000 + attempt * 500, 5000);
+    const delay = retryDelay(attempt - 1);
+    device.connection.openEpoch.set(null);
+    controller?.abort();
     device.connection.sseStatus.set("reconnecting");
     clearReconnectTimer();
-    reconnectTimer = setTimeout(() => connect(streamGeneration, attempt === 1), delay);
+    reconnectTimer = setTimeout(() => connect(++epoch), delay);
   }
 
   async function readSse(

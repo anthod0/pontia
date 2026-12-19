@@ -211,7 +211,7 @@ test("saves the entered token and opens the requested dashboard route after vali
     ).not.toBeInTheDocument(),
   );
   expect(screen.getByText("Pontia")).toBeInTheDocument();
-  expect(mocks.loadWorkspaces).toHaveBeenCalled();
+  expect(mocks.loadWorkspaces).not.toHaveBeenCalled();
   expect(mocks.startEventStream).toHaveBeenCalled();
 });
 
@@ -232,4 +232,20 @@ test("opens dashboard immediately when a saved token exists without startup vali
   expect(localStorage.getItem("pontia.externalApiToken")).toBe("saved-token");
   expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/auth/validate", expect.anything());
   expect(mocks.startEventStream).toHaveBeenCalled();
+});
+
+test("local mode restarts only after suspension or a network recovery", async () => {
+  token.set("saved-token");
+  localStorage.setItem("pontia.externalApiToken", "saved-token");
+  mockValidateToken(200);
+  render(AppLayoutHost);
+  const starts = mocks.startEventStream.mock.calls.length;
+  await fireEvent(window, new Event("focus"));
+  await fireEvent(window, new Event("pageshow"));
+  expect(mocks.startEventStream).toHaveBeenCalledTimes(starts);
+  await fireEvent(window, new Event("pagehide"));
+  expect(mocks.stopEventStream).toHaveBeenCalled();
+  await fireEvent(window, new Event("pageshow"));
+  await fireEvent(window, new Event("online"));
+  expect(mocks.startEventStream).toHaveBeenCalledTimes(starts + 2);
 });

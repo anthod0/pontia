@@ -91,7 +91,7 @@ test("offers a refresh retry only while the mobile chat has no conversation to s
 
   await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
   expect(await screen.findByRole("textbox")).toBeVisible();
-  await fireEvent(window, new Event("online"));
+  testDevice.connection.openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(notify).toHaveBeenCalledOnce();
@@ -367,7 +367,7 @@ test("saves edits made while resolving a template's model and while the Bot beco
     ...data,
     status: { kind: "processing" },
   });
-  window.dispatchEvent(new Event("online"));
+  testDevice.connection.openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await screen.findByText(translate("bots.processing"));
   resolveCatalog({
     version: client.version,

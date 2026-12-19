@@ -104,7 +104,7 @@ test.each([false, true])(
       };
     });
 
-    const refresh = snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_open" });
+    const refresh = snapshotRefresh.refreshDashboardSnapshot(new AbortController().signal);
     expect(get(timeline.timelineState).items).toEqual([older, latest]);
     pendingDetail.resolve(detail(topology));
     await updateStarted.promise;
@@ -129,7 +129,7 @@ test("connection recovery loads history when there is no snapshot", async () => 
     next_turn_id: null,
   });
 
-  await snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_open" });
+  await snapshotRefresh.refreshDashboardSnapshot(new AbortController().signal);
 
   expect(get(timeline.timelineState)).toMatchObject({
     sessionId: "session-1",
@@ -142,7 +142,7 @@ test("connection recovery loads history when there is no snapshot", async () => 
 test("connection recovery does not replace a newly selected session's history", async () => {
   const pendingDetail = Promise.withResolvers<SessionConsoleDetail>();
   vi.spyOn(sessions, "loadSessionDetail").mockReturnValue(pendingDetail.promise);
-  const refresh = snapshotRefresh.refreshDashboardSnapshot({ reason: "sse_open" });
+  const refresh = snapshotRefresh.refreshDashboardSnapshot(new AbortController().signal);
   sessions.selectSession("session-2");
   const selectedItems = [item("other-turn", "Other session answer")];
   timeline.timelineState.set({
@@ -159,4 +159,16 @@ test("connection recovery does not replace a newly selected session's history", 
     sessionId: "session-2",
     items: selectedItems,
   });
+});
+
+test("a suspended snapshot cannot start another timeline read", async () => {
+  const pending = Promise.withResolvers<SessionConsoleDetail>();
+  vi.spyOn(sessions, "loadSessionDetail").mockReturnValue(pending.promise);
+  const load = vi.spyOn(timeline, "loadSessionTimeline");
+  const controller = new AbortController();
+  const refresh = snapshotRefresh.refreshDashboardSnapshot(controller.signal);
+  controller.abort();
+  pending.resolve(detail(false));
+  await refresh;
+  expect(load).not.toHaveBeenCalled();
 });

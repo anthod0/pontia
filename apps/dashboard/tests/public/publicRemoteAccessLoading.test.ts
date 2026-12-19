@@ -35,6 +35,8 @@ vi.mock("../../src/modes/public/remote-access", async (importOriginal) => {
           deviceId: "01234567-89ab-cdef-0123-456789abcdef",
           edgeApiOrigin: "https://brave-silver-atlas.edge.pontia.dev",
         }),
+        suspend: vi.fn(),
+        resume: vi.fn(),
         storageScope: handle,
         signal: controller.signal,
         dispose: () => controller.abort(),

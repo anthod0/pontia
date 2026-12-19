@@ -411,3 +411,20 @@ test("a live topic reply updates its opening card without entering the feed", as
     timeline.destroy();
   }
 });
+
+test("a new epoch starts sync immediately and drops the old response", async () => {
+  const old = Promise.withResolvers<BotMessagePage>();
+  const read = vi
+    .spyOn(testDevice.api, "getBotMessages")
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue(page([message(2)], null));
+  const timeline = new BotTimeline(testDevice, "wake");
+  timeline.setOpenEpoch(1);
+  timeline.setOpenEpoch(2);
+  expect(read.mock.calls[0][2]?.aborted).toBe(true);
+  await waitFor(() => expect(timeline.entries.map((row) => row.id)).toEqual(["2"]));
+  old.resolve(page([message(1)], null));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(timeline.entries.map((row) => row.id)).toEqual(["2"]);
+  timeline.destroy();
+});

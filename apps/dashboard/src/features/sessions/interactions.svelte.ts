@@ -11,7 +11,7 @@ export function createInteractions(sessionId: () => string) {
   const device = useDeviceRuntime();
   const { getInteraction, listPendingInteractions, respondInteraction } = device.api;
   const { subscribeDashboardEvents } = device.events;
-  const { sseStatus } = device.connection;
+  const { openEpoch } = device.connection;
 
   let interactions = $state.raw<Interaction[]>([]);
   let submitting = $state.raw<Interaction | null>(null);
@@ -21,21 +21,22 @@ export function createInteractions(sessionId: () => string) {
   let mounted = $state(false);
   let generation = 0;
   let activeSession = "";
-  let refreshRunning = false;
+  let reading: AbortController | undefined;
   let refreshQueued = false;
 
   async function refresh() {
     refreshQueued = true;
-    if (refreshRunning) return;
-    refreshRunning = true;
+    if (reading) return;
+    const controller = (reading = new AbortController());
     try {
-      while (refreshQueued && mounted) {
+      while (refreshQueued && mounted && !controller.signal.aborted) {
         refreshQueued = false;
         const current = generation;
         const session = sessionId();
         if (!session) continue;
         try {
-          const snapshot = await listPendingInteractions(session);
+          const snapshot = await listPendingInteractions(session, controller.signal);
+          if (controller.signal.aborted) return;
           if (current === generation) {
             interactions =
               submitting &&
@@ -45,12 +46,17 @@ export function createInteractions(sessionId: () => string) {
             error = null;
           }
         } catch (cause) {
-          if (current === generation && connection.current === "open" && !isAbortError(cause))
+          if (
+            !controller.signal.aborted &&
+            current === generation &&
+            connection.current !== null &&
+            !isAbortError(cause)
+          )
             error = cause instanceof Error ? cause.message : String(cause);
         }
       }
     } finally {
-      refreshRunning = false;
+      if (controller === reading) reading = undefined;
     }
   }
 
@@ -113,13 +119,14 @@ export function createInteractions(sessionId: () => string) {
       void refresh();
     });
   });
-  const connection = fromStore(sseStatus);
-  $effect(() => {
-    if (mounted && connection.current === "open") untrack(refresh);
-  });
-
+  const connection = fromStore(openEpoch);
   onMount(() => {
     mounted = true;
+    const stop = openEpoch.subscribe((epoch) => {
+      reading?.abort();
+      reading = undefined;
+      if (epoch !== null && activeSession) void refresh();
+    });
     const unsubscribe = subscribeDashboardEvents((event) => {
       if (
         event.kind === "interactions_resync" ||
@@ -127,17 +134,12 @@ export function createInteractions(sessionId: () => string) {
       )
         void refresh();
     });
-    const visible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", visible);
-    window.addEventListener("pageshow", visible);
     return () => {
+      stop();
       mounted = false;
+      reading?.abort();
       generation += 1;
       unsubscribe();
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", visible);
     };
   });
 

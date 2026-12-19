@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import SessionInteractions from "../src/components/chat/SessionInteractions.svelte";
 import type { DashboardStreamEvent, Interaction } from "../src/api/types";
 import { ApiError } from "../src/api/errors";
-const { sseStatus } = testDevice.connection;
+const { openEpoch } = testDevice.connection;
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -66,11 +66,11 @@ function interaction(): Interaction {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  sseStatus.set("closed");
+  openEpoch.set(null);
   mocks.list.mockResolvedValue([interaction()]);
 });
 afterEach(() => {
-  sseStatus.set("closed");
+  openEpoch.set(null);
 });
 
 test("renders untrusted text safely and submits only the selected arbitrary option key once", async () => {
@@ -117,7 +117,7 @@ test("a conflicting response re-reads the authoritative interaction and disables
   await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
 });
 
-test("refreshes pending choices on notifications, reconnect and page visibility restoration", async () => {
+test("refreshes pending choices on notifications, new stream epochs", async () => {
   render(SessionInteractions, { sessionId: "session-1" });
   await screen.findByRole("button", { name: "Skip" });
   mocks.list.mockResolvedValue([]);
@@ -128,10 +128,10 @@ test("refreshes pending choices on notifications, reconnect and page visibility 
   });
   await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
   mocks.list.mockResolvedValue([interaction()]);
-  sseStatus.set("open");
+  openEpoch.set(1);
   await screen.findByRole("button", { name: "Skip" });
   mocks.list.mockResolvedValue([]);
-  document.dispatchEvent(new Event("visibilitychange"));
+  openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Skip" })).toBeNull());
 });
 
@@ -141,18 +141,18 @@ test("suppresses offline refresh errors and reports repeated failures once after
   await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
   expect(mocks.toastError).not.toHaveBeenCalled();
 
-  sseStatus.set("open");
+  openEpoch.set(1);
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
-  document.dispatchEvent(new Event("visibilitychange"));
+  openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
   expect(mocks.toastError).toHaveBeenCalledTimes(1);
 
   mocks.list.mockResolvedValue([interaction()]);
-  document.dispatchEvent(new Event("visibilitychange"));
+  openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await screen.findByRole("button", { name: "Skip" });
 
   mocks.list.mockRejectedValue(new ApiError("Not Found", "request_failed", 404));
-  document.dispatchEvent(new Event("visibilitychange"));
+  openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2));
 });
 

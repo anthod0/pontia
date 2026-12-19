@@ -4,6 +4,7 @@ import type { DeviceRuntime } from "../device/runtime";
 export type SseStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error";
 export function createConnection(_device: DeviceRuntime) {
   const sseStatus = writable<SseStatus>("idle");
+  const openEpoch = writable<number | null>(null);
 
   const reconnectCount = writable(0);
 
@@ -22,6 +23,7 @@ export function createConnection(_device: DeviceRuntime) {
   }
   return {
     sseStatus,
+    openEpoch,
     reconnectCount,
     lastConnectionError,
     streamedSessionId,

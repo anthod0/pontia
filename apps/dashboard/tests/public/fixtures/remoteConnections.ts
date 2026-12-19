@@ -69,6 +69,8 @@ export function createRemoteAccessFixture() {
             handle,
             signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
           ),
+        suspend: vi.fn(),
+        resume: vi.fn(),
         storageScope: handle,
         signal: controller.signal,
         e2eFetch: (path, init = {}) => {

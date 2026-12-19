@@ -523,13 +523,13 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
       const invalidated = vi.fn();
       const offline = vi.fn();
       remote.dispose();
-      remote = createRemoteConnection(device, deviceId, offline, invalidated);
+      remote = createRemoteConnection(device, deviceId, offline, invalidated, async () => true);
       const fetchMock = successfulConnectionFetch();
       vi.stubGlobal("fetch", fetchMock);
       await remote.connect();
       if (route === "restored") {
         remote.dispose();
-        remote = createRemoteConnection(device, deviceId, offline, invalidated);
+        remote = createRemoteConnection(device, deviceId, offline, invalidated, async () => true);
       }
 
       const failRequest = async () => {
@@ -537,8 +537,9 @@ describe.each(["restored", "live"] as const)("%s Edge route", (route) => {
         else fetchMock.mockResolvedValueOnce(new Response(null, { status }));
         await expect(remote.e2eFetch("/api/v1/sessions", { method: "POST" })).rejects.toThrow();
       };
-      if (route === "live" && (status === "network" || status === 502 || status === 504)) {
+      if (status !== 404) {
         await failRequest();
+        expect(invalidated).not.toHaveBeenCalled();
         expect(offline).not.toHaveBeenCalled();
       }
       await failRequest();
@@ -803,10 +804,17 @@ test("a transient Cloud failure while reconnecting keeps the device connected", 
 test("failed rediscovery keeps the session for a later attempt", async () => {
   const failed = vi.fn();
   remote.dispose();
-  remote = createRemoteConnection({ handle, deviceId, edgeId: deviceId }, deviceId, failed);
+  remote = createRemoteConnection(
+    { handle, deviceId, edgeId: deviceId },
+    deviceId,
+    failed,
+    undefined,
+    async () => true,
+  );
   vi.stubGlobal(
     "fetch",
     successfulConnectionFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(null, { status: 503 })),
   );
@@ -1092,4 +1100,126 @@ test("a second tab continues persisting renewals of its shared E2E session", asy
   } finally {
     second.dispose();
   }
+});
+
+test.each(["timeout", "suspend", "caller"])(
+  "cancels admission renewal on %s without losing the session",
+  async (reason) => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    try {
+      const caller = new AbortController();
+      const fetchMock = successfulConnectionFetch()
+        .mockResolvedValueOnce(admissionRejection())
+        .mockImplementationOnce(
+          (_url, { signal }) =>
+            new Promise((_resolve, reject) =>
+              signal.addEventListener("abort", () => reject(signal.reason)),
+            ),
+        )
+        .mockResolvedValueOnce(new Response("ciphertext"));
+      vi.stubGlobal("fetch", fetchMock);
+      const failure = expect(remote.e2eFetch("/read", { signal: caller.signal })).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(fetchMock.mock.calls[3][1].signal.aborted).toBe(false);
+      if (reason === "timeout") await vi.advanceTimersByTimeAsync(1);
+      else if (reason === "suspend") remote.suspend();
+      else caller.abort();
+      await failure;
+      remote.resume();
+      expect(await (await remote.e2eFetch("/read")).text()).toBe("ok");
+      expect(mocks.confirm).toHaveBeenCalledOnce();
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  },
+);
+
+test("consecutive gateway failures while Cloud is unreachable preserve the saved Edge", async () => {
+  remote.dispose();
+  remote = createRemoteConnection(
+    { handle, deviceId, edgeId: deviceId },
+    deviceId,
+    undefined,
+    undefined,
+    async () => false,
+  );
+  const fetchMock = successfulConnectionFetch()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 502 }));
+  vi.stubGlobal("fetch", fetchMock);
+  for (let n = 0; n < 2; n++) await expect(remote.e2eFetch("/read")).rejects.toThrow();
+  remote.dispose();
+  remote = createRemoteConnection({ handle, deviceId, edgeId: deviceId }, deviceId);
+  await expect(remote.connect()).resolves.toMatchObject({ edgeApiOrigin: edge });
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});
+
+test("delayed Cloud confirmation survives cleanup of a failed stream", async () => {
+  const cloud = Promise.withResolvers<boolean>();
+  const invalidated = vi.fn();
+  remote.dispose();
+  remote = createRemoteConnection(
+    { handle, deviceId, edgeId: deviceId },
+    deviceId,
+    undefined,
+    invalidated,
+    () => cloud.promise,
+  );
+  vi.stubGlobal(
+    "fetch",
+    successfulConnectionFetch()
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 })),
+  );
+  for (let i = 0; i < 2; i++) {
+    const stream = new AbortController();
+    await expect(remote.e2eFetch("/events", { signal: stream.signal })).rejects.toThrow();
+    stream.abort();
+  }
+  expect(invalidated).not.toHaveBeenCalled();
+  cloud.resolve(true);
+  await vi.waitFor(() => expect(invalidated).toHaveBeenCalledOnce());
+});
+
+test("cancelling a stream leaves shared renewal available to a pending write", async () => {
+  const renewal = Promise.withResolvers<Response>();
+  const fetchMock = successfulConnectionFetch()
+    .mockResolvedValueOnce(admissionRejection())
+    .mockResolvedValueOnce(admissionRejection())
+    .mockReturnValueOnce(renewal.promise)
+    .mockResolvedValueOnce(new Response("ciphertext"));
+  vi.stubGlobal("fetch", fetchMock);
+  const stream = new AbortController();
+  const read = expect(remote.e2eFetch("/events", { signal: stream.signal })).rejects.toThrow();
+  const write = remote.e2eFetch("/send", { method: "POST", body: "send" });
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+  stream.abort();
+  await read;
+  renewal.resolve(await renewalResponse());
+  expect(await (await write).text()).toBe("ok");
+  expect(fetchMock.mock.calls[5][1].headers.Authorization).toBe("Bearer replacement");
+});
+
+test("an explicit Edge conflict invalidates the route without replaying a write", async () => {
+  const invalidated = vi.fn();
+  remote.dispose();
+  remote = createRemoteConnection(
+    { handle, deviceId, edgeId: deviceId },
+    deviceId,
+    undefined,
+    invalidated,
+  );
+  const fetchMock = successfulConnectionFetch().mockResolvedValueOnce(
+    Response.json({ error: "device_moved" }, { status: 409 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(remote.e2eFetch("/send", { method: "POST" })).rejects.toThrow();
+  expect(invalidated).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });

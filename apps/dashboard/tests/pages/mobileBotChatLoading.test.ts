@@ -1,5 +1,5 @@
 import "../shallowRouting";
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor } from "@testing-library/svelte";
 import { toast } from "svelte-sonner";
 import { ApiError } from "../../src/api/errors";
 import userEvent from "@testing-library/user-event";
@@ -90,7 +90,7 @@ test("a cached chat exposes the failed refresh and can retry", async () => {
   );
   expect(screen.queryByText("Load failed")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-  await fireEvent(window, new Event("online"));
+  testDevice.connection.openEpoch.update((epoch) => (epoch ?? 0) + 1);
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(notify).toHaveBeenCalledOnce();
   const retry = notify.mock.calls[0][1]!.action!;

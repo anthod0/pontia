@@ -30,6 +30,18 @@ const LOCAL_RELOAD_INTERVAL: Duration = Duration::from_secs(60);
 const FIRST_RENEWAL_CHECK: Duration = Duration::from_secs(60);
 const RENEWAL_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+fn browser_server<A>(
+    mut server: axum_server::Server<SocketAddr, A>,
+) -> axum_server::Server<SocketAddr, A> {
+    server
+        .http_builder()
+        .http2()
+        .timer(hyper_util::rt::TokioTimer::new())
+        .keep_alive_interval(Duration::from_secs(15))
+        .keep_alive_timeout(Duration::from_secs(10));
+    server
+}
+
 pub(super) async fn serve() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -140,13 +152,13 @@ pub(super) async fn serve() -> Result<()> {
     };
     tracing::info!(target: crate::LOG_TARGET, %address, "starting edge");
     let result = if let Some(responses) = shared_acme {
-        axum_server::from_tcp(listener)?
+        browser_server(axum_server::from_tcp(listener)?)
             .acceptor(AcmeAcceptor::new(server_tls, responses))
             .handle(handle)
             .serve(router.into_make_service())
             .await
     } else {
-        axum_server::from_tcp_rustls(listener, server_tls)?
+        browser_server(axum_server::from_tcp_rustls(listener, server_tls)?)
             .handle(handle)
             .serve(router.into_make_service())
             .await
@@ -296,6 +308,44 @@ async fn issue_service_certificate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn idle_browser_gets_ping_and_disconnects_without_ack() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = browser_server(axum_server::from_tcp(listener).unwrap());
+        let task = tokio::spawn(server.serve(axum::Router::new().into_make_service()));
+        let start = tokio::time::Instant::now();
+        let mut client = tokio::net::TcpStream::connect(addr).await.unwrap();
+        client
+            .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let mut header = [0; 9];
+                client.read_exact(&mut header).await.unwrap();
+                let size = u32::from_be_bytes([0, header[0], header[1], header[2]]);
+                client
+                    .read_exact(&mut vec![0; size as usize])
+                    .await
+                    .unwrap();
+                if header[3] == 6 {
+                    assert_eq!(size, 8);
+                    break;
+                }
+            }
+            assert!(start.elapsed() >= Duration::from_secs(15));
+            let ping = tokio::time::Instant::now();
+            client.read_to_end(&mut Vec::new()).await.unwrap();
+            assert!(ping.elapsed() >= Duration::from_secs(9));
+        })
+        .await
+        .unwrap();
+        task.abort();
+    }
 
     #[tokio::test]
     async fn custom_control_tls_serves_and_rotates_without_http01() {

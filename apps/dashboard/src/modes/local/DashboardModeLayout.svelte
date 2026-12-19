@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pageLifecycle } from "../../services/pageLifecycle";
   import { page } from '$app/state'
   import { callbackPath } from '../../pages/mcp/oauth'
   import { dashboardRelativePath } from '$lib/dashboardRoutes'
@@ -23,6 +24,10 @@
 
   onMount(() => {
     let previous = get(token).trim();
+    const unsubscribe = pageLifecycle.subscribe(() => {
+      device.lifecycle.stopDashboardRuntime();
+      if (!pageLifecycle.suspended && previous) device.lifecycle.startDashboardRuntime();
+    });
     unsubscribeToken = token.subscribe((value) => {
       const credential = value.trim();
       if (credential !== previous) {
@@ -30,8 +35,9 @@
         device.dispose();
         device = new DeviceRuntime('local', createApiAccess());
       }
-      if (credential) device.lifecycle.startDashboardRuntime();
+      if (credential && !pageLifecycle.suspended) device.lifecycle.startDashboardRuntime();
     });
+    return unsubscribe;
   });
 
   onDestroy(() => {

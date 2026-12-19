@@ -366,3 +366,37 @@ test("preserves the deadline when reading the response body rejects with AbortEr
   );
   await expect(listWorkspaces()).rejects.toBe(reason);
 });
+
+test("bounds Bot and settings reads even when the caller supplies a signal", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), ms);
+    return controller.signal;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }),
+    ),
+  );
+  const caller = new AbortController();
+  const api = testDevice.api;
+  const reads = [
+    api.listBots(caller.signal),
+    api.getBotMessages("bot", {}, caller.signal),
+    api.getBotTopicMessages("bot", "topic", {}, caller.signal),
+    api.getSystemSettings(caller.signal),
+  ];
+  const results = Promise.allSettled(reads);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(
+    (await results).every(
+      (result) => result.status === "rejected" && result.reason.name === "TimeoutError",
+    ),
+  ).toBe(true);
+  expect(caller.signal.aborted).toBe(false);
+});

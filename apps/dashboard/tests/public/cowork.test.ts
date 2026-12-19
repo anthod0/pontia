@@ -367,7 +367,7 @@ test("failed handshakes refresh once, then back off; membership revocation ends 
   sockets[0].onclose(new CloseEvent("close", { code: 1006 }));
   await vi.advanceTimersByTimeAsync(0);
   sockets[1].onclose(new CloseEvent("close", { code: 1006 }));
-  await vi.advanceTimersByTimeAsync(999);
+  await vi.advanceTimersByTimeAsync(499);
   expect(sockets).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(1);
   sockets[2].onopen();
@@ -488,4 +488,35 @@ test("a disabled online target rejects delivery before verifying the request", a
   await expect(deliver(dashboard, item, card)).rejects.toThrow();
   expect(network).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
+});
+
+test("suspension clears Cowork heartbeat and stale close cannot replace the online socket", async () => {
+  vi.useFakeTimers();
+  const sockets: Socket[] = [];
+  class Socket {
+    constructor() {
+      sockets.push(this);
+    }
+    onopen!: () => void;
+    onclose!: (event: CloseEvent) => void;
+    close = vi.fn();
+    send = vi.fn();
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const ws = connectTeamWs("team", { onEvent: vi.fn() });
+  try {
+    sockets[0].onopen();
+    document.dispatchEvent(new Event("freeze"));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(sockets[0].close).toHaveBeenCalledOnce();
+    expect(sockets[0].send).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("resume"));
+    window.dispatchEvent(new Event("online"));
+    expect(sockets[1].close).toHaveBeenCalledOnce();
+    sockets[0].onclose(new CloseEvent("close", { code: 1006 }));
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(sockets).toHaveLength(3);
+  } finally {
+    ws.close();
+  }
 });

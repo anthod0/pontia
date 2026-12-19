@@ -2,34 +2,10 @@ import { get } from "svelte/store";
 import type { DeviceRuntime } from "../device/runtime";
 import { hasTimelineSnapshot } from "../stores/timeline";
 
-export type DashboardSnapshotRefreshReason = "sse_open" | "sse_fallback";
-
-export type DashboardSnapshotRefreshOptions = {
-  reason: DashboardSnapshotRefreshReason;
-};
 export function createSnapshotRefresh(device: DeviceRuntime) {
-  let refreshInFlight: Promise<void> | null = null;
-
-  let refreshPending = false;
-
-  function refreshDashboardSnapshot(_options: DashboardSnapshotRefreshOptions): Promise<void> {
-    refreshPending = true;
-    if (refreshInFlight) return refreshInFlight;
-
-    refreshInFlight = (async () => {
-      do {
-        refreshPending = false;
-        await refreshDashboardSnapshotNow();
-      } while (refreshPending);
-    })().finally(() => {
-      refreshInFlight = null;
-    });
-    return refreshInFlight;
-  }
-
-  async function refreshSelectedSession(sessionId: string): Promise<void> {
+  async function refreshSelectedSession(sessionId: string, signal: AbortSignal): Promise<void> {
     const detail = await device.sessions.loadSessionDetail(sessionId, { showLoading: false });
-    if (get(device.sessions.selectedSessionId) !== sessionId || !detail) return;
+    if (signal.aborted || get(device.sessions.selectedSessionId) !== sessionId || !detail) return;
     if (!detail.session.capabilities.timeline) {
       device.timeline.resetTimelineState(sessionId);
       return;
@@ -49,13 +25,13 @@ export function createSnapshotRefresh(device: DeviceRuntime) {
     });
   }
 
-  async function refreshDashboardSnapshotNow(): Promise<void> {
+  async function refreshDashboardSnapshot(signal: AbortSignal): Promise<void> {
     const sessionId = get(device.sessions.selectedSessionId);
     const refreshes: Promise<unknown>[] = [
       device.invalidation.invalidateQueriesAfterConnectionRecovery(),
     ];
 
-    if (sessionId) refreshes.push(refreshSelectedSession(sessionId));
+    if (sessionId) refreshes.push(refreshSelectedSession(sessionId, signal));
 
     await Promise.allSettled(refreshes);
   }

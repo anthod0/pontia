@@ -85,7 +85,16 @@ export class BotTimeline {
   private deleted = false;
   private rebaseHistory = false;
   private pending: "changed" | "reset" | null = null;
-  private running = false;
+  private running?: AbortController;
+  private suspended = false;
+
+  setOpenEpoch(epoch: number | null) {
+    this.suspended = epoch === null;
+    this.running?.abort();
+    this.running = undefined;
+    this.loadingOlder = false;
+    if (!this.suspended) this.refresh(true);
+  }
   private olderRequested = false;
   private verifyRequested = false;
   private live = new Map<string, BotMessage>();
@@ -208,8 +217,11 @@ export class BotTimeline {
   }
 
   private async page(locator: { before?: string; around?: string; limit?: number } = {}) {
-    const signal = this.controller.signal;
-    const page = await this.device.api.getBotMessages(this.id, locator, signal);
+    const signal = AbortSignal.any([this.controller.signal, this.running!.signal]);
+    const page = await this.device.api.getBotMessages(this.id, locator, signal).catch((error) => {
+      signal.throwIfAborted();
+      throw error;
+    });
     signal.throwIfAborted();
     return page;
   }
@@ -325,8 +337,9 @@ export class BotTimeline {
     }
   }
 
-  private async sync(reset: boolean) {
+  private async sync(reset: boolean, signal: AbortSignal) {
     const latest = await this.latestPage();
+    signal.throwIfAborted();
     const rotated =
       !this.cached && this.bot !== null && latest.notice_session_id !== this.noticeSession;
     if (this.cached) {
@@ -367,6 +380,7 @@ export class BotTimeline {
     for (const id of this.visible) this.stale.add(id);
     for (const row of latest.entries) this.stale.delete(row.id);
     await this.verifyVisible();
+    signal.throwIfAborted();
     const pending: BotEntry[] = [];
     let page: BotMessagePage = latest;
     // The cursor follows server order. Stage new rows until the range touches
@@ -386,11 +400,12 @@ export class BotTimeline {
   }
 
   private async drain() {
-    if (this.running || this.controller.signal.aborted) return;
-    this.running = true;
+    if (this.suspended || this.running || this.controller.signal.aborted) return;
+    const run = (this.running = new AbortController());
     try {
       while (
         (this.pending || this.olderRequested || this.verifyRequested || this.revealRequest) &&
+        !run.signal.aborted &&
         !this.controller.signal.aborted
       ) {
         this.live.clear();
@@ -401,7 +416,8 @@ export class BotTimeline {
         if (reveal) this.revealRequest = null;
         try {
           if (refresh) {
-            await this.sync(refresh === "reset");
+            await this.sync(refresh === "reset", run.signal);
+            run.signal.throwIfAborted();
             this.refreshError = "";
           } else if (older) {
             this.olderRequested = false;
@@ -417,7 +433,7 @@ export class BotTimeline {
             await this.verifyVisible();
           }
         } catch (error) {
-          if (this.controller.signal.aborted) {
+          if (run.signal.aborted || this.controller.signal.aborted) {
             reveal?.resolve(false);
             return;
           }
@@ -439,13 +455,15 @@ export class BotTimeline {
             } else this.refreshError = message;
           }
         } finally {
-          if (older) this.loadingOlder = false;
+          if (!run.signal.aborted && older) this.loadingOlder = false;
         }
       }
     } finally {
-      this.live.clear();
-      this.running = false;
-      this.persist();
+      if (this.running === run) {
+        this.live.clear();
+        this.running = undefined;
+        this.persist();
+      }
     }
   }
 }
