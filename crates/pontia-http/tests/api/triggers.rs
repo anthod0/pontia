@@ -98,6 +98,7 @@ async fn sessions_only_manage_owned_triggers() {
             catalog["data"],
             json!([
                 ["load", format!("triggers={count}")],
+                ["path_watch", "available"],
                 ["webhook", "available"],
                 ["github", "available"],
                 ["stripe", "available"],

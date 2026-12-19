@@ -66,6 +66,7 @@
   const mobile = $derived(isMobileShell())
   const stack = useMobileStack()
   const id = $derived(row.trigger_id)
+  const watch = $derived(row.source_kind === 'path_watch' ? row.source_config : null)
   const x = $derived(row.source_kind === 'x_stream' ? row.source_config : null)
   const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
@@ -133,7 +134,16 @@
       : statusLabel(row.target_state ?? '—', $t),
   )
   const summary = $derived(
-    gh || x
+    watch ? [
+      [$t('trigger.source'), $t('trigger.pathWatch')],
+      [$t('trigger.path'), watch.path],
+      [$t('trigger.filename'), watch.filename || '—'],
+      [$t('trigger.extension'), watch.extension || '—'],
+      [$t('trigger.poll'), poll],
+      [$t('trigger.cooldown'), cooldown],
+      [$t('schedule.deliver'), target],
+      [$t('trigger.last'), date(row.last_triggered_at, $currentLocale)],
+    ] : gh || x
       ? [
           [$t('trigger.source'), gh ? $t('github.name') : 'X'],
           [$t('trigger.condition'), gh ? githubSummary(gh) : x!.rule],
@@ -306,7 +316,7 @@
   <span class="grid gap-1 text-left">
     {$t(send ? 'trigger.send' : 'trigger.preview')}<small class="text-muted-foreground">
       {$t(
-        gh || hook
+        watch ? (send ? 'trigger.pathTest' : 'trigger.pathPreview') : gh || hook
           ? send
             ? 'hook.test'
             : 'hook.preview'
@@ -321,7 +331,9 @@
   </span>
 {/snippet}
 {#snippet condition()}
-  {#if x}
+  {#if watch}
+    {$t('trigger.pathWatch')} · {watch.path}
+  {:else if x}
     X · {x.rule}
   {:else if gh}
     {$t('github.name')} · {githubSummary(gh)}
@@ -456,7 +468,7 @@
     </div>{/if}
   <div class="mt-8 mb-3 flex flex-wrap items-center justify-between gap-2 md:mt-10">
     <h2 class="text-base font-semibold">{$t('trigger.status')}</h2>
-    {#if c}
+    {#if c || watch}
       <p class="text-xs text-muted-foreground">
         {$t('trigger.every', { time: poll })} · {$t('trigger.updated', {
           time: date(row.last_checked_at, $currentLocale),
@@ -573,7 +585,7 @@
             <Trash />{$t('trigger.delete')}
           </Button>
         {:else if dialog === 'preview' && preview}
-          {#if !hook}
+          {#if !hook && !watch}
             <p
               class={[
                 'rounded-item p-3',

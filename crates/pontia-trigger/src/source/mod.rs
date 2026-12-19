@@ -1,6 +1,8 @@
 pub mod github;
 pub(crate) mod linear;
 pub(crate) mod paddle;
+mod path_watch;
+pub use path_watch::PathWatchProvider;
 mod rules;
 pub(crate) mod shopify;
 pub(crate) mod stripe;

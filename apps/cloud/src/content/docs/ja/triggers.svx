@@ -21,6 +21,14 @@ pontia trigger create --name "Device load" --bot-id BOT_ID \
 
 `--disk-path` に絶対パスを指定すると、そのパスが属するファイルシステムを監視します。すべての条件を同時に満たしたときに通知するには `--match all` を使います。
 
+## ファイルとディレクトリの変更を監視する
+
+**ファイルとディレクトリの変更**を選び、デバイス上の絶対パスを指定します。初回の確認を基準に、メタデータだけを使って作成、変更、削除を通知します。ディレクトリ直下の項目はファイル名（`--filename`）や拡張子（`--extension`）で絞り込めます。次の例では CSV レポートを 15 秒ごとに確認し、1 分間の繰り返し通知をまとめます。
+
+```bash
+pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
+```
+
 ## GitHub イベントを絞り込む
 
 GitHub や Webhook を使うには、デバイスで[リモートアクセス](/docs/remote-access)を有効にします。**トリガーを作成 → GitHub** で GitHub App を接続し、対象のリポジトリにインストールします。GitHub App の設定でイベントを購読し、Pontia で通知の条件を指定します。

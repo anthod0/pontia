@@ -283,6 +283,7 @@ impl Destination {
 #[serde(rename_all = "snake_case")]
 enum Source {
     SystemLoad,
+    PathWatch,
     Github,
     XStream,
     Webhook,
@@ -334,6 +335,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
                 Some(Source::Linear) => "linear",
                 Some(Source::Shopify) => "shopify",
                 Some(Source::Paddle) => "paddle",
+                Some(Source::PathWatch) => "path_watch",
                 Some(Source::SystemLoad) | None => "system_load",
             },
             CreateTrigger {
@@ -468,6 +470,7 @@ async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
         .any(|app| app.installation_count() > 0);
     let entries = [
         "system_load",
+        "path_watch",
         "webhook",
         "github",
         "stripe",

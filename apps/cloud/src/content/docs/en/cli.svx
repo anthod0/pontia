@@ -139,12 +139,12 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ### Triggers
 
-Manage device load, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
+Manage device load, file and directory changes, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
 
 | Command | Purpose |
 | --- | --- |
 | `pontia trigger catalog` | List built-in trigger sources and visible trigger counts |
-| `pontia trigger create` | Create a trigger (`--source system-load`, `github`, `webhook`, `stripe`, `paddle`, `shopify`, `linear`, or `x-stream`) |
+| `pontia trigger create` | Create a trigger (`--source system-load`, `path-watch`, `github`, `webhook`, `stripe`, `paddle`, `shopify`, `linear`, or `x-stream`) |
 | `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | List visible triggers, optionally filtered by topic or source |
 | `pontia trigger show TRIGGER_ID` | Show a trigger’s rule, latest sample, and webhook URL when applicable |
 | `pontia trigger update TRIGGER_ID` | Edit trigger settings, instructions (`--note`), or transfer notifications to a new target (`--enable` to re-enable) |
@@ -160,7 +160,7 @@ Manage device load, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, an
 | `pontia trigger github unlink APP_ID [--force]` | Disconnect a GitHub App from this device; `--force` disables referencing triggers while preserving their history (local administrator) |
 | `pontia trigger webhook rotate TRIGGER_ID` | Immediately revoke the old webhook URL and issue a new one |
 
-See [Triggers](/docs/triggers) for examples covering device load, GitHub, webhooks, and X Filtered Stream.
+See [Triggers](/docs/triggers) for examples covering device load, file and directory changes, GitHub, webhooks, and X Filtered Stream.
 
 ### MCP
 

@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
+    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:path_watch available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
     let run = async |topic: bool, args: &[&str]| {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -671,6 +671,40 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     }
     cli(false, &["github", "unlink", "demo", "--force"]).await;
     assert_eq!(cli(true, &["show", id]).await["enabled"], false);
+    let watch = cli(
+        true,
+        &[
+            "create",
+            "--name",
+            "Reports",
+            "--source",
+            "path-watch",
+            "--path",
+            root.path().to_str().unwrap(),
+            "--extension",
+            ".csv",
+        ],
+    )
+    .await;
+    let watch = watch.as_str().unwrap();
+    cli(
+        true,
+        &[
+            "update",
+            watch,
+            "--filename",
+            "report.csv",
+            "--interval",
+            "10",
+        ],
+    )
+    .await;
+    let shown = cli(true, &["show", watch]).await;
+    assert_eq!(
+        shown["source_config"],
+        json!({"path":root.path(),"extension":"csv","filename":"report.csv"})
+    );
+    assert_eq!(shown["poll_interval_sec"], 10);
     server.abort();
 }
 

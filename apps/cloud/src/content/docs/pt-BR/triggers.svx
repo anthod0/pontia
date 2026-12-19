@@ -21,6 +21,14 @@ pontia trigger create --name "Device load" --bot-id BOT_ID \
 
 Informe um caminho absoluto em `--disk-path` para monitorar o sistema de arquivos que contém esse caminho. Use `--match all` para exigir que todos os limites sejam atingidos ao mesmo tempo.
 
+## Monitorar alterações em arquivos e diretórios
+
+Informe o caminho absoluto no dispositivo. A primeira verificação estabelece uma referência. As seguintes detectam criações, alterações e remoções usando apenas metadados. Para um diretório, filtre os itens diretamente nele pelo nome exato (`--filename`) ou pela extensão (`--extension`). Este exemplo verifica relatórios CSV a cada 15 segundos e agrupa alertas repetidos por um minuto.
+
+```bash
+pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
+```
+
 ## Filtrar eventos do GitHub
 
 Para usar o GitHub ou webhooks, ative o [acesso remoto](/docs/remote-access) no dispositivo. Em **New trigger → GitHub**, conecte um GitHub App e instale-o nos repositórios que deseja acompanhar. Assine os eventos nas configurações do aplicativo e filtre as notificações no Pontia.

@@ -497,3 +497,86 @@ async fn enabling_during_an_edit_keeps_the_target_and_cooldown() {
     assert_eq!(after.cooldown_until, before.cooldown_until);
     assert_eq!(after.target_version, before.target_version);
 }
+
+impl Fixture {
+    async fn watch(config: serde_json::Value, cooldown: u32) -> Self {
+        let mut f = Self::new(0, DeliveryOutcome::Delivered).await;
+        f.id =
+            f.s.create_source(
+                "path_watch",
+                CreateTrigger {
+                    name: "Files".into(),
+                    source_config: config,
+                    action_config: ActionConfig::default(),
+                    target: DeliveryTarget::bot("b"),
+                    disabled: false,
+                    poll_interval_sec: Some(5),
+                    cooldown_sec: Some(cooldown),
+                },
+            )
+            .await
+            .unwrap();
+        f.tick(0, 0).await;
+        assert!(f.events().await.is_empty());
+        assert!(f.row().await.source_state["snapshot"].is_object());
+        f
+    }
+}
+
+#[tokio::test]
+async fn path_watch_file_baseline_preview_and_cooldown() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report");
+    let f = Fixture::watch(json!({"path":path}), 20).await;
+    std::fs::write(&path, "a").unwrap();
+    let preview = f.s.dry_run(&f.id).await.unwrap();
+    assert_eq!(preview.evaluation["changes"][0]["change"], "created");
+    assert_eq!(
+        f.s.test_fire(&f.id, &f.dispatch).await.unwrap().event_kind,
+        "test"
+    );
+    f.tick(5, 0).await;
+    assert_eq!(f.events().await[0].event_kind, "fired");
+    std::fs::write(&path, "longer").unwrap();
+    f.tick(10, 0).await;
+    assert_eq!(
+        f.events().await[0].payload["changes"][0]["change"],
+        "modified"
+    );
+    std::fs::remove_file(&path).unwrap();
+    f.tick(15, 0).await;
+    f.tick(25, 0).await;
+    let events = f.events().await;
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].event_kind, "suppressed");
+    assert_eq!(events[0].occurrence_count, 2);
+    assert_eq!(f.row().await.source_state["snapshot"], json!({}));
+}
+
+#[tokio::test]
+async fn path_watch_directory_only_reports_matching_direct_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("sub.csv")).unwrap();
+    let f = Fixture::watch(json!({"path":root,"extension":".csv"}), 0).await;
+    std::fs::write(root.join("sub.csv/nested.csv"), "x").unwrap();
+    std::fs::write(root.join("ignored.txt"), "x").unwrap();
+    f.tick(5, 0).await;
+    assert!(f.events().await.is_empty());
+    let path = root.join("file.csv");
+    std::fs::write(&path, "a").unwrap();
+    f.tick(10, 0).await;
+    std::fs::write(&path, "ab").unwrap();
+    f.tick(15, 0).await;
+    std::fs::remove_file(path).unwrap();
+    f.tick(20, 0).await;
+    f.tick(25, 0).await;
+    let events = f.events().await;
+    assert_eq!(events.len(), 3);
+    for (event, change) in events.iter().zip(["removed", "modified", "created"]) {
+        assert_eq!(
+            event.payload["changes"],
+            json!([{"name":"file.csv","change":change}])
+        );
+    }
+}

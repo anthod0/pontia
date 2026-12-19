@@ -17,9 +17,10 @@
 
 ### 在 Dashboard `/triggers` 新建
 
-打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 8 种来源：
+打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 9 种来源：
 
 - **设备负载** — 监控本机 CPU、内存或磁盘使用率；
+- **文件和目录变化** — 关注本机文件或目录直属条目的变化；
 - **GitHub** — 订阅 Issue、PR、Release 和 Actions 工作流事件；
 - **通用 Webhook** — 接收任意外部服务的签名 HTTP 回调；
 - **Stripe** — 接收经过签名校验的付款、发票与订阅事件；
@@ -48,6 +49,14 @@ pontia trigger create --name "Device load" --bot-id BOT_ID \
 ```
 
 `--disk-path` 接受绝对路径，用于指定要监控的文件系统。
+
+## 监控文件和目录变化
+
+选择**文件和目录变化**，填写设备上的绝对路径。首次检查建立基线，之后仅根据元数据通知新增、修改和删除。监控目录时，只检查直属条目，可按完整文件名（`--filename`）或扩展名（`--extension`）筛选。下例每 15 秒检查一次 CSV 报表，并在一分钟内合并重复提醒。
+
+```bash
+pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
+```
 
 ## 接入外部事件来源
 

@@ -59,6 +59,11 @@ interface BaseInput extends Destination {
   action_config: { note: string | null };
   cooldown_sec: number;
 }
+export interface PathWatchInput extends BaseInput {
+  source_kind: "path_watch";
+  source_config: { path: string; filename: string | null; extension: string | null };
+  poll_interval_sec: number;
+}
 export interface LoadInput extends BaseInput {
   source_kind: "system_load";
   source_config: LoadConfig;
@@ -136,6 +141,7 @@ export interface XStreamInput extends BaseInput {
 }
 export type TriggerInput =
   | XStreamInput
+  | PathWatchInput
   | LoadInput
   | LinearInput
   | PaddleInput
@@ -163,7 +169,7 @@ export interface TriggerEvent extends Destination {
 export type Trigger = (
   | (XStreamInput & { webhook?: null })
   | (GithubInput & { webhook?: null })
-  | (LoadInput & { webhook?: null })
+  | ((LoadInput | PathWatchInput) & { webhook?: null })
   | ((WebhookInput | LinearInput | PaddleInput | ShopifyInput | StripeInput) & {
       webhook: WebhookInfo;
     })

@@ -33,6 +33,9 @@ add --bot-id <bot> or --session-id <session> to each create command.
 System load requires at least one threshold (percentage above 0 and at most 100):
   pontia trigger create --name Load --source system-load --cpu 90 --memory 85 --sustain 60
 
+Watch an absolute file path or direct directory entries:
+  pontia trigger create --name Reports --source path-watch --path /srv/reports --extension csv
+
 GitHub requires at least one subscribed event. Connect an App in Dashboard at
 /triggers/new if needed. With one App, omit --app-id. With several, pass its app_record_id.
   pontia trigger github apps
@@ -111,6 +114,7 @@ pub(crate) struct TriggerCommand {
 #[serde(rename_all = "snake_case")]
 enum Source {
     SystemLoad,
+    PathWatch,
     Webhook,
     Linear,
     Paddle,
@@ -288,7 +292,12 @@ impl SecretFields {
     }
 
     fn validate_source(&self, source: Source) -> Result<(), String> {
-        if self.specified() && matches!(source, Source::SystemLoad | Source::Github) {
+        if self.specified()
+            && matches!(
+                source,
+                Source::SystemLoad | Source::PathWatch | Source::Github
+            )
+        {
             return Err(
                 "--secret or --secret-file requires a webhook, Linear, Paddle, Shopify, Stripe or X trigger"
                     .into(),
@@ -364,6 +373,15 @@ impl WebhookFields {
 
 #[derive(Debug, Args)]
 struct Fields {
+    /// Absolute file or directory path
+    #[arg(help_heading = "Path watch", long)]
+    path: Option<String>,
+    /// Exact directory entry name (empty to clear)
+    #[arg(help_heading = "Path watch", long)]
+    filename: Option<String>,
+    /// Directory entry extension, e.g. csv (empty to clear)
+    #[arg(help_heading = "Path watch", long)]
+    extension: Option<String>,
     /// CPU usage threshold (%)
     #[arg(help_heading = "System load", long, value_parser = percent)]
     cpu: Option<f64>,
@@ -382,8 +400,8 @@ struct Fields {
     /// Seconds thresholds must remain met (0-3600, default 60)
     #[arg(help_heading = "System load", long)]
     sustain: Option<u32>,
-    /// Seconds between load checks (5-3600, default 15)
-    #[arg(help_heading = "System load", long)]
+    /// Seconds between load or path checks (5-3600, default 15)
+    #[arg(long)]
     interval: Option<u32>,
     /// Seconds to suppress repeat alerts (0-86400, default 300 for load, 0 otherwise)
     #[arg(long)]
@@ -412,6 +430,9 @@ fn percent(raw: &str) -> Result<f64, String> {
 impl Fields {
     fn apply(self, data: &mut Value, create: bool, recovery: Option<bool>) -> Result<(), String> {
         let mut config = json!({
+            "path": self.path,
+            "filename": self.filename,
+            "extension": self.extension,
             "cpu_percent": self.cpu,
             "memory_percent": self.memory,
             "disk_percent": self.disk,
@@ -584,6 +605,9 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         );
                     }
                 }
+                Source::PathWatch => {
+                    fields.apply(&mut data, true, notify_on_recovery.then_some(true))?
+                }
                 Source::SystemLoad => fields.apply(&mut data, true, Some(notify_on_recovery))?,
             }
             request(Method::POST, &[]).json(&data)
@@ -680,12 +704,12 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             fields.apply(&mut data, false, notify_on_recovery)?;
 
             let github_options = github != GithubFields::default();
-            let load_options = data.get("source_config").is_some();
+            let config_options = data.get("source_config").is_some();
             if rule.is_some()
                 || secrets.specified()
                 || github_options
                 || mode.is_some()
-                || load_options
+                || config_options
             {
                 let mut current = send(request(Method::GET, &[&id])).await?;
                 let source: Source = serde_json::from_value(current["source_kind"].take())
@@ -697,10 +721,10 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                 if github_options && source != Source::Github {
                     return Err("GitHub options require a GitHub trigger".into());
                 }
-                if (load_options || data.get("poll_interval_sec").is_some())
-                    && source != Source::SystemLoad
+                if (config_options || data.get("poll_interval_sec").is_some())
+                    && !matches!(source, Source::SystemLoad | Source::PathWatch)
                 {
-                    return Err("Load options require a system load trigger".into());
+                    return Err("Load or path options require a matching local trigger".into());
                 }
                 if mode.is_some() && !matches!(source, Source::SystemLoad | Source::Github) {
                     return Err("--match requires a system load or GitHub trigger".into());
@@ -721,7 +745,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                             config["secret_name"] = json!(secret)
                         }
                     }
-                    Source::SystemLoad => {
+                    Source::SystemLoad | Source::PathWatch => {
                         if let Some(mode) = mode {
                             config["match_mode"] = json!(mode)
                         }

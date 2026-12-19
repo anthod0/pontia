@@ -2,10 +2,11 @@
   import CatalogIcon from '$lib/components/catalog/CatalogIcon.svelte'
   import Hook from 'phosphor-svelte/lib/WebhooksLogoIcon'
   import XLogo from 'phosphor-svelte/lib/XLogoIcon'
+  import Folder from 'phosphor-svelte/lib/FolderIcon'
   import Gauge from 'phosphor-svelte/lib/GaugeIcon'
   import type { Kind } from './catalog'
   let { kind, small=false }: { kind: Kind;small?:boolean } = $props()
-  const icons = { webhook: Hook, system_load: Gauge, x_stream: XLogo } satisfies Record<
+  const icons = { webhook: Hook, system_load: Gauge, path_watch: Folder, x_stream: XLogo } satisfies Record<
     Exclude<Kind, 'github' | 'stripe' | 'linear' | 'paddle' | 'shopify'>,
     typeof Hook
   >

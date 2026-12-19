@@ -58,6 +58,7 @@ impl TriggerService {
                 Arc::new(source::webhook::Webhook),
                 Arc::new(source::stripe::Stripe),
                 Arc::new(source::github::GithubProvider),
+                Arc::new(crate::source::PathWatchProvider),
                 Arc::new(SystemLoadProvider(sampler)),
             ])),
         }

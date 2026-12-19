@@ -119,12 +119,12 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ### 触发器
 
-管理设备负载、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
+管理设备负载、文件和目录变化、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
 
 | 命令 | 用途 |
 | --- | --- |
 | `pontia trigger catalog` | 列出内置触发器来源及可见触发器数量 |
-| `pontia trigger create` | 创建触发器（`--source` 可选 `system-load`、`github`、`webhook`、`stripe`、`paddle`、`shopify`、`linear`、`x-stream`） |
+| `pontia trigger create` | 创建触发器（`--source` 可选 `system-load`、`path-watch`、`github`、`webhook`、`stripe`、`paddle`、`shopify`、`linear`、`x-stream`） |
 | `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | 列出可见触发器，可按话题或来源筛选 |
 | `pontia trigger show TRIGGER_ID` | 查看触发器规则、最近采样以及对应的 Webhook URL |
 | `pontia trigger update TRIGGER_ID` | 编辑规则、附加说明（`--note`）或转移通知目标（可用 `--enable` 同时重新启用） |
@@ -140,7 +140,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia trigger github unlink APP_ID [--force]` | 断开此设备上的 GitHub App；`--force` 会停用关联触发器并保留其历史记录（需本地管理员） |
 | `pontia trigger webhook rotate TRIGGER_ID` | 立即使旧 Webhook URL 失效并签发新 URL |
 
-设备负载、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
+设备负载、文件和目录变化、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
 
 ### MCP
 

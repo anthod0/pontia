@@ -73,6 +73,16 @@ const catalog = {
     hint: "trigger.xHint",
     keywords: "twitter tweet posts",
   },
+  path_watch: {
+    name: "path_watch",
+    kind: "path_watch",
+    category: "deviceGroup",
+    method: "trigger.local",
+    localKeywords: null,
+    title: "trigger.pathWatch",
+    hint: "trigger.pathHint",
+    keywords: "file folder directory extension 文件 目录 ファイル フォルダ",
+  },
   system_load: {
     name: "load",
     kind: "system_load",
@@ -86,6 +96,7 @@ const catalog = {
 } as const satisfies { [K in Kind]: { kind: K } & Record<string, unknown> };
 export const sources = [
   catalog.system_load,
+  catalog.path_watch,
   catalog.webhook,
   catalog.github,
   catalog.stripe,

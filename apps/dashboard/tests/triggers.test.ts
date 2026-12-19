@@ -280,7 +280,7 @@ const webhook: Trigger = {
     last_auth_error_at: null,
   },
 };
-test("catalog shows only implemented sources, orders device load and generic webhooks first and searches both languages", async () => {
+test("catalog shows only implemented sources, orders local sources first and searches both languages", async () => {
   githubMocks();
   render(TriggersPage, { props: { creating: true } });
   const input = screen.getByRole("searchbox", { name: "Search sources" });
@@ -290,6 +290,7 @@ test("catalog shows only implemented sources, orders device load and generic web
     screen.getAllByRole("button", { name: /^Add / }).map((e) => e.getAttribute("aria-label")),
   ).toEqual([
     "Add Device load",
+    "Add File and directory changes",
     "Add Generic Webhook",
     "Add GitHub",
     "Add Stripe",
@@ -380,6 +381,50 @@ test("applies GitHub signature fields to a generic webhook", async () => {
   await fireEvent.click(screen.getByText("Use GitHub repository signature format"));
   expect(screen.getByLabelText("Signature header")).toHaveValue("x-hub-signature-256");
   expect(screen.getByLabelText("Prefix")).toHaveValue("sha256=");
+});
+test("creates a local path watch with a directory filter", async () => {
+  mockTargets();
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
+  render(TriggerForm, { props: { kind: "path_watch" } });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  const save = screen.getByRole("button", { name: "Create trigger" });
+  await fireEvent.input(screen.getByLabelText("Absolute path"), { target: { value: "relative" } });
+  expect(save).toBeDisabled();
+  await fireEvent.input(screen.getByLabelText("Absolute path"), {
+    target: { value: "/srv/reports" },
+  });
+  await fireEvent.input(screen.getByLabelText("Extension (optional)"), {
+    target: { value: "csv" },
+  });
+  await fireEvent.click(save);
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source_kind: "path_watch",
+      source_config: { path: "/srv/reports", filename: null, extension: "csv" },
+      poll_interval_sec: 15,
+      cooldown_sec: 0,
+    }),
+  );
+});
+test("edits the interval without resetting the watched path", async () => {
+  mockTargets();
+  const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("offline"));
+  const watch: Trigger = {
+    ...row,
+    source_kind: "path_watch",
+    source_config: { path: "/srv/reports", filename: null, extension: "csv" },
+    poll_interval_sec: 15,
+  };
+  render(TriggerForm, { props: { row: watch } });
+  expect(screen.getByLabelText("Absolute path")).toHaveValue("/srv/reports");
+  await fireEvent.input(screen.getByLabelText("Check interval (seconds)"), {
+    target: { value: "30" },
+  });
+  const save = screen.getByRole("button", { name: "Save" });
+  await waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  expect(update).toHaveBeenCalledWith(row.trigger_id, { poll_interval_sec: 30 });
 });
 test.each(["paddle", "shopify"] as const)(
   "%s imports the signing secret without event filters",
