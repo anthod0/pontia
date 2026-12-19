@@ -232,7 +232,7 @@ fn up_renders_installs_applies_and_waits_for_health_without_real_io() {
     );
     assert_eq!(
         health.waits.into_inner(),
-        vec![("127.0.0.1:8080".parse().unwrap(), Duration::from_secs(15))]
+        vec![("127.0.0.1:8080".parse().unwrap(), Duration::from_secs(60))]
     );
 }
 

@@ -7,7 +7,7 @@ use std::{
 
 use pontia_config::AppConfig;
 
-const READINESS_TIMEOUT: Duration = Duration::from_secs(15);
+const READINESS_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnabledState {
