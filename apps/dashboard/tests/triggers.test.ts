@@ -291,6 +291,7 @@ test("catalog shows only implemented sources, orders local sources first and sea
   ).toEqual([
     "Add Device load",
     "Add File and directory changes",
+    "Add RSS / Atom / JSON Feed",
     "Add Generic Webhook",
     "Add GitHub",
     "Add Stripe",
@@ -1147,4 +1148,47 @@ test("creates a Linear trigger with only a signing secret reference", async () =
     delivery_target_id: "writer",
     delivery_topic_id: null,
   });
+});
+
+test("creates a feed with a keyword and the default interval", async () => {
+  mockTargets();
+  const create = vi.spyOn(testDevice.api, "createTrigger").mockRejectedValue(new Error("offline"));
+  render(TriggerForm, { props: { kind: "rss" } });
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  const save = screen.getByRole("button", { name: "Create trigger" });
+  const url = screen.getByLabelText("Public feed URL");
+  await fireEvent.input(url, { target: { value: "file:///tmp/feed" } });
+  expect(save).toBeDisabled();
+  await fireEvent.input(url, { target: { value: "https://example.org/feed" } });
+  await fireEvent.input(screen.getByLabelText("Keyword (optional)"), { target: { value: "news" } });
+  await fireEvent.click(save);
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source_kind: "rss",
+      source_config: { url: "https://example.org/feed", keyword: "news" },
+      poll_interval_sec: 900,
+      cooldown_sec: 0,
+    }),
+  );
+});
+
+test("edits the feed interval within bounds", async () => {
+  mockTargets();
+  const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("offline"));
+  const feed: Trigger = {
+    ...row,
+    source_kind: "rss",
+    source_config: { url: "https://example.org/feed", keyword: null },
+    poll_interval_sec: 900,
+  };
+  render(TriggerForm, { props: { row: feed } });
+  const interval = screen.getByLabelText(/Check interval/);
+  const save = screen.getByRole("button", { name: "Save" });
+  await fireEvent.input(interval, { target: { value: "299" } });
+  expect(save).toBeDisabled();
+  await fireEvent.input(interval, { target: { value: "86400" } });
+  await waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  expect(update).toHaveBeenCalledWith(row.trigger_id, { poll_interval_sec: 86400 });
 });

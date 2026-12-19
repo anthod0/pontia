@@ -59,6 +59,7 @@ impl TriggerService {
                 Arc::new(source::stripe::Stripe),
                 Arc::new(source::github::GithubProvider),
                 Arc::new(crate::source::PathWatchProvider),
+                Arc::new(crate::source::RssProvider),
                 Arc::new(SystemLoadProvider(sampler)),
             ])),
         }

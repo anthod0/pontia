@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Follow public RSS, Atom and JSON feeds with optional keyword filters and one notification per check.
 - Connect Spaceship from the built-in MCP catalog by pasting the callback URL after sign-in.
 
 ## [0.12.7] - 2026-12-19

@@ -2,6 +2,7 @@
   import StripeForm from './StripeForm.svelte'
   import ShopifyForm from './ShopifyForm.svelte'
   import PaddleForm from './PaddleForm.svelte'
+  import RssForm from './RssForm.svelte'
   import PathWatchForm from './PathWatchForm.svelte'
   import LoadForm from './LoadForm.svelte'
   import WebhookForm from './WebhookForm.svelte'
@@ -23,6 +24,7 @@
     kind?: Kind
   } = $props()
   const forms = {
+    rss: RssForm,
     path_watch: PathWatchForm,
     system_load: LoadForm,
     webhook: WebhookForm,

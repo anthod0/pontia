@@ -36,6 +36,9 @@ System load requires at least one threshold (percentage above 0 and at most 100)
 Watch an absolute file path or direct directory entries:
   pontia trigger create --name Reports --source path-watch --path /srv/reports --extension csv
 
+Follow a public RSS, Atom or JSON feed. The first poll is silent.
+  pontia trigger create --name Releases --source rss --url https://example.org/feed --keyword release
+
 GitHub requires at least one subscribed event. Connect an App in Dashboard at
 /triggers/new if needed. With one App, omit --app-id. With several, pass its app_record_id.
   pontia trigger github apps
@@ -115,6 +118,7 @@ pub(crate) struct TriggerCommand {
 enum Source {
     SystemLoad,
     PathWatch,
+    Rss,
     Webhook,
     Linear,
     Paddle,
@@ -295,7 +299,7 @@ impl SecretFields {
         if self.specified()
             && matches!(
                 source,
-                Source::SystemLoad | Source::PathWatch | Source::Github
+                Source::SystemLoad | Source::PathWatch | Source::Rss | Source::Github
             )
         {
             return Err(
@@ -373,6 +377,12 @@ impl WebhookFields {
 
 #[derive(Debug, Args)]
 struct Fields {
+    /// Public RSS, Atom or JSON Feed URL
+    #[arg(help_heading = "RSS", long)]
+    url: Option<String>,
+    /// Match title or summary (empty to clear)
+    #[arg(help_heading = "RSS", long)]
+    keyword: Option<String>,
     /// Absolute file or directory path
     #[arg(help_heading = "Path watch", long)]
     path: Option<String>,
@@ -400,7 +410,7 @@ struct Fields {
     /// Seconds thresholds must remain met (0-3600, default 60)
     #[arg(help_heading = "System load", long)]
     sustain: Option<u32>,
-    /// Seconds between load or path checks (5-3600, default 15)
+    /// Seconds between checks (RSS 300-86400, default 900. Load or path 5-3600, default 15)
     #[arg(long)]
     interval: Option<u32>,
     /// Seconds to suppress repeat alerts (0-86400, default 300 for load, 0 otherwise)
@@ -431,6 +441,8 @@ impl Fields {
     fn apply(self, data: &mut Value, create: bool, recovery: Option<bool>) -> Result<(), String> {
         let mut config = json!({
             "path": self.path,
+            "url": self.url,
+            "keyword": self.keyword,
             "filename": self.filename,
             "extension": self.extension,
             "cpu_percent": self.cpu,
@@ -605,7 +617,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                         );
                     }
                 }
-                Source::PathWatch => {
+                Source::PathWatch | Source::Rss => {
                     fields.apply(&mut data, true, notify_on_recovery.then_some(true))?
                 }
                 Source::SystemLoad => fields.apply(&mut data, true, Some(notify_on_recovery))?,
@@ -722,9 +734,9 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                     return Err("GitHub options require a GitHub trigger".into());
                 }
                 if (config_options || data.get("poll_interval_sec").is_some())
-                    && !matches!(source, Source::SystemLoad | Source::PathWatch)
+                    && !matches!(source, Source::SystemLoad | Source::PathWatch | Source::Rss)
                 {
-                    return Err("Load or path options require a matching local trigger".into());
+                    return Err("Polling options require a matching polling trigger".into());
                 }
                 if mode.is_some() && !matches!(source, Source::SystemLoad | Source::Github) {
                     return Err("--match requires a system load or GitHub trigger".into());
@@ -745,7 +757,7 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
                             config["secret_name"] = json!(secret)
                         }
                     }
-                    Source::SystemLoad | Source::PathWatch => {
+                    Source::SystemLoad | Source::PathWatch | Source::Rss => {
                         if let Some(mode) = mode {
                             config["match_mode"] = json!(mode)
                         }

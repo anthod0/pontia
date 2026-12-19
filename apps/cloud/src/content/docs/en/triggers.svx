@@ -17,10 +17,11 @@ Describe what you want to watch directly in a Bot conversation—for example, al
 
 ### Create from the Dashboard
 
-Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or browse the source catalog directly). Search or filter across all nine built-in sources:
+Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or browse the source catalog directly). Search or filter across all ten built-in sources:
 
 - **Device load** — watch CPU, memory, or disk usage on your device;
 - **File and directory changes** — track local files and direct directory entries;
+- **RSS / Atom / JSON Feed** — follow new posts from public feeds.
 - **GitHub** — follow issues, pull requests, releases, and workflow runs;
 - **Generic Webhook** — receive signed HTTP callbacks from your own services;
 - **Stripe** — receive signed payment, invoice, and subscription events;
@@ -56,6 +57,14 @@ Choose **File and directory changes** and enter an absolute path on your device.
 
 ```bash
 pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
+```
+
+## RSS / Atom / JSON Feed
+
+Choose **RSS / Atom / JSON Feed** and enter a public HTTP or HTTPS feed URL. The first check saves the current entries silently. Each later check sends one message listing up to five new matches and the remaining count. Use `--keyword` to match text in titles or summaries regardless of case. The default interval is 15 minutes. Set `--interval` in seconds from 300 to 86400.
+
+```bash
+pontia trigger create --name "Releases" --bot-id BOT_ID --source rss --url https://example.org/feed --keyword release --interval 900
 ```
 
 ## Connect external sources

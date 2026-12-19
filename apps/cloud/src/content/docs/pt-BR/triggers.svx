@@ -29,6 +29,14 @@ Informe o caminho absoluto no dispositivo. A primeira verificação estabelece u
 pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
 ```
 
+## RSS / Atom / JSON Feed
+
+Escolha **RSS / Atom / JSON Feed** e informe a URL pública HTTP ou HTTPS do feed. A primeira consulta registra os itens atuais em silêncio. Cada consulta seguinte reúne até cinco novidades em uma mensagem e informa quantas restam. Use `--keyword` para filtrar títulos ou resumos sem diferenciar maiúsculas de minúsculas. O intervalo padrão é de 15 minutos. Use `--interval` para definir de 300 a 86400 segundos.
+
+```bash
+pontia trigger create --name "Releases" --bot-id BOT_ID --source rss --url https://example.org/feed --keyword release --interval 900
+```
+
 ## Filtrar eventos do GitHub
 
 Para usar o GitHub ou webhooks, ative o [acesso remoto](/docs/remote-access) no dispositivo. Em **New trigger → GitHub**, conecte um GitHub App e instale-o nos repositórios que deseja acompanhar. Assine os eventos nas configurações do aplicativo e filtre as notificações no Pontia.

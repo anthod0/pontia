@@ -284,6 +284,7 @@ impl Destination {
 enum Source {
     SystemLoad,
     PathWatch,
+    Rss,
     Github,
     XStream,
     Webhook,
@@ -336,6 +337,7 @@ async fn create(Extension(api): Extension<Api>, owner: Owner, input: Body<Create
                 Some(Source::Shopify) => "shopify",
                 Some(Source::Paddle) => "paddle",
                 Some(Source::PathWatch) => "path_watch",
+                Some(Source::Rss) => "rss",
                 Some(Source::SystemLoad) | None => "system_load",
             },
             CreateTrigger {
@@ -471,6 +473,7 @@ async fn catalog(Extension(api): Extension<Api>, owner: Owner) -> Reply {
     let entries = [
         "system_load",
         "path_watch",
+        "rss",
         "webhook",
         "github",
         "stripe",

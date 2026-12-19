@@ -77,6 +77,8 @@
         return githubSummary(event.source_config)
       case 'system_load':
         return rule(event.source_config, $t)
+      case 'rss':
+        return event.source_config.url
       case 'path_watch':
         return event.source_config.path
       case 'x_stream':

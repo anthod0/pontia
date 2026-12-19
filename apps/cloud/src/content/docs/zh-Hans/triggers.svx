@@ -17,10 +17,11 @@
 
 ### 在 Dashboard `/triggers` 新建
 
-打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 9 种来源：
+打开 Dashboard 的[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**（或直接在来源目录中搜索并筛选）。Pontia 内置 10 种来源：
 
 - **设备负载** — 监控本机 CPU、内存或磁盘使用率；
 - **文件和目录变化** — 关注本机文件或目录直属条目的变化；
+- **RSS / Atom / JSON Feed** — 订阅公开信息源的新条目。
 - **GitHub** — 订阅 Issue、PR、Release 和 Actions 工作流事件；
 - **通用 Webhook** — 接收任意外部服务的签名 HTTP 回调；
 - **Stripe** — 接收经过签名校验的付款、发票与订阅事件；
@@ -56,6 +57,14 @@ pontia trigger create --name "Device load" --bot-id BOT_ID \
 
 ```bash
 pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
+```
+
+## RSS / Atom / JSON Feed
+
+选择 **RSS / Atom / JSON Feed**，填写公开的 HTTP 或 HTTPS 订阅源网址。首次检查只记录现有条目。之后每次检查将新匹配的条目合并为一条消息，最多列出五条并注明剩余数量。可用 `--keyword` 筛选标题或摘要，不区分大小写。默认每 15 分钟检查一次，可用 `--interval` 设置为 300 至 86400 秒。
+
+```bash
+pontia trigger create --name "Releases" --bot-id BOT_ID --source rss --url https://example.org/feed --keyword release --interval 900
 ```
 
 ## 接入外部事件来源

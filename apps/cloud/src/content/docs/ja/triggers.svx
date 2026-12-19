@@ -29,6 +29,14 @@ pontia trigger create --name "Device load" --bot-id BOT_ID \
 pontia trigger create --name "CSV" --bot-id BOT_ID --source path-watch --path /srv/reports --extension csv --interval 15 --cooldown 60
 ```
 
+## RSS / Atom / JSON Feed
+
+**RSS / Atom / JSON Feed** を選び、公開 HTTP または HTTPS フィードの URL を入力します。初回は既存の項目を記録するだけです。以降は一致する新着を確認ごとに 1 件の通知にまとめ、最大 5 件と残りの件数を表示します。`--keyword` でタイトルと概要を大文字と小文字を区別せずに検索できます。既定の間隔は 15 分です。`--interval` で 300～86400 秒に設定できます。
+
+```bash
+pontia trigger create --name "Releases" --bot-id BOT_ID --source rss --url https://example.org/feed --keyword release --interval 900
+```
+
 ## GitHub イベントを絞り込む
 
 GitHub や Webhook を使うには、デバイスで[リモートアクセス](/docs/remote-access)を有効にします。**トリガーを作成 → GitHub** で GitHub App を接続し、対象のリポジトリにインストールします。GitHub App の設定でイベントを購読し、Pontia で通知の条件を指定します。

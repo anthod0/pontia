@@ -73,6 +73,16 @@ const catalog = {
     hint: "trigger.xHint",
     keywords: "twitter tweet posts",
   },
+  rss: {
+    name: "rss",
+    kind: "rss",
+    category: "socialGroup",
+    method: "trigger.feedMethod",
+    localKeywords: null,
+    title: "trigger.feed",
+    hint: "trigger.feedHint",
+    keywords: "rss atom json feed news blog 订阅 フィード",
+  },
   path_watch: {
     name: "path_watch",
     kind: "path_watch",
@@ -97,6 +107,7 @@ const catalog = {
 export const sources = [
   catalog.system_load,
   catalog.path_watch,
+  catalog.rss,
   catalog.webhook,
   catalog.github,
   catalog.stripe,

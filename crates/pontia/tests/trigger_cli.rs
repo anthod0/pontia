@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:path_watch available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
+    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:path_watch available\ntrigger:rss available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
     let run = async |topic: bool, args: &[&str]| {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -671,6 +671,40 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     }
     cli(false, &["github", "unlink", "demo", "--force"]).await;
     assert_eq!(cli(true, &["show", id]).await["enabled"], false);
+    let feed = cli(
+        true,
+        &[
+            "create",
+            "--name",
+            "News",
+            "--source",
+            "rss",
+            "--url",
+            "https://example.org/feed",
+            "--keyword",
+            "Release",
+        ],
+    )
+    .await;
+    let feed = feed.as_str().unwrap();
+    let shown = cli(true, &["show", feed]).await;
+    assert_eq!(shown["poll_interval_sec"], 900);
+    assert_eq!(shown["source_config"]["keyword"], "Release");
+    assert!(
+        !run(true, &["update", feed, "--interval", "299"])
+            .await
+            .status
+            .success()
+    );
+    cli(
+        true,
+        &["update", feed, "--interval", "300", "--keyword", ""],
+    )
+    .await;
+    let shown = cli(true, &["show", feed]).await;
+    assert_eq!(shown["source_config"]["url"], "https://example.org/feed");
+    assert!(shown["source_config"]["keyword"].is_null());
+    assert_eq!(shown["poll_interval_sec"], 300);
     let watch = cli(
         true,
         &[

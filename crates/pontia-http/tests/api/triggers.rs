@@ -99,6 +99,7 @@ async fn sessions_only_manage_owned_triggers() {
             json!([
                 ["load", format!("triggers={count}")],
                 ["path_watch", "available"],
+                ["rss", "available"],
                 ["webhook", "available"],
                 ["github", "available"],
                 ["stripe", "available"],
