@@ -15,7 +15,6 @@ import { quotedMessage, type BotQuote } from "$lib/botQuote";
 import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
-import { showErrorToast } from "$lib/errorToast";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 import type {
   BotEntry,
@@ -118,29 +117,9 @@ export function createBotChat(botId: string) {
   let missingQuotes = $state<string[]>([]);
   let queuedMessages = $state<Record<string, string>>({});
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
-  const actionToastId = "bot-action-error";
   onDestroy(() => {
     clearTimeout(highlightTimer);
-    toast.dismiss(actionToastId);
   });
-
-  function showActionError(failure: unknown, retry: (event: MouseEvent) => void, origin = scope) {
-    if (isAbortError(failure)) return;
-    showErrorToast(failure, {
-      id: actionToastId,
-      duration: 6000,
-      important: true,
-      action:
-        origin === scope
-          ? {
-              label: translate("common.retry"),
-              onClick: (event) => {
-                if (origin === scope) retry(event);
-              },
-            }
-          : undefined,
-    });
-  }
 
   function setQuote(next: BotQuote | null) {
     quoteDraft.current = next;
@@ -294,9 +273,7 @@ export function createBotChat(botId: string) {
     }
     return message;
   }
-  // The composer and a todo's reply box both send through here, so a reply matches quoting first and sending from the composer.
   async function post(content: string, sentQuote: BotQuote | null) {
-    toast.dismiss(actionToastId);
     const topic = detail.topic?.status === "archived" ? null : view.topic;
     await reloadOperations[scope]?.catch(() => undefined);
     return deliver(content, sentQuote, topic ?? undefined);
@@ -462,34 +439,20 @@ export function createBotChat(botId: string) {
     }
   }
 
-  function send(content: string) {
-    const sentQuote = quote;
+  function enqueue(content: string, sentQuote: BotQuote | null) {
+    const topic = detail.topic?.status === "archived" ? null : view.topic;
     feed?.followSend();
     outbox.send(
-      { content, quote: sentQuote, topic: view.topic },
+      { content, quote: sentQuote, topic },
       sentQuote ? quotedMessage(sentQuote, content) : content,
     );
+  }
+
+  function send(content: string) {
+    enqueue(content, quote);
     drafts[scope] = "";
     setQuote(null);
     return Promise.resolve(true);
-  }
-
-  async function replyTodo(todo: BotQuote, text: string, retry: () => boolean): Promise<boolean> {
-    const origin = scope;
-    try {
-      const message = await post(text, todo);
-      return message.status !== "failed";
-    } catch (failure) {
-      showActionError(
-        failure,
-        (event) => {
-          if (!retry()) event.preventDefault();
-        },
-        origin,
-      );
-      timeline.refresh();
-      return false;
-    }
   }
 
   function quoteImage(value: BotQuote) {
@@ -529,7 +492,6 @@ export function createBotChat(botId: string) {
     if (!topicId && detail.entries.some((entry) => entry.id === id && entry.membership === "reply"))
       topicId = view.topic ?? undefined;
     retrying = [...retrying, id];
-    toast.dismiss(actionToastId);
     try {
       const message = await device.api.retryBotMessage(botId, id);
       if (message.status === "failed")
@@ -689,7 +651,7 @@ export function createBotChat(botId: string) {
       bookmarks.change(botId, id, marked, undo),
     changeTodo,
     post,
-    replyTodo,
+    replyTodo: (quote: BotQuote, text: string) => enqueue(text, quote),
     send,
     reload,
     isEntryVisible(entry: BotEntry) {

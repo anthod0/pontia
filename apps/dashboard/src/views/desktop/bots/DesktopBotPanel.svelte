@@ -69,8 +69,7 @@
     onjump: (id: string, path?: string | null) => Promise<void>
     onquote: (quote: BotQuote) => Promise<void>
     onworkflowquote: (workflow: WorkflowReference) => Promise<void>
-    /** Sends `text` quoting `quote`; `retry` resubmits the reply box and returns false when it cannot. */
-    onreply: (quote: BotQuote, text: string, retry: () => boolean) => Promise<boolean>
+    onreply: (quote: BotQuote, text: string) => void
   } = $props()
   const fileSessionId = $derived(fileLinkSession?.session_id ?? null)
   const action = useTopBarAction()

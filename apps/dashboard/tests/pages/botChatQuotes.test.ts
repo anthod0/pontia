@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import "../shallowRouting";
 vi.mock("../../src/device/hostContext", async (original) => ({
   ...(await original<typeof import("../../src/device/hostContext")>()),
@@ -1055,41 +1056,53 @@ test("keeps a replied-to todo open until it is explicitly marked done", async ()
   expect(await panel.findByText(/Resolved by you/)).toBeVisible();
 });
 
-test("keeps the reply text after a failed send, retries it from the toast, and clears with Escape", async () => {
+test("reconciles an optimistic todo reply with the stream before the POST returns", async () => {
   serve([todo]);
-  let fail!: (error: Error) => void;
-  const send = vi
-    .spyOn(testDevice.api, "sendBotMessage")
-    .mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
-    .mockResolvedValueOnce({
-      ...message(99, "user_input", quotedTodo("Approved")),
-      status: "failed",
-    });
+  const request = Promise.withResolvers<BotMessage>();
+  const send = sent().mockReturnValueOnce(request.promise);
+  const item = await openTodos(true);
+  const box = item.getByRole("textbox", { name: "Reply" });
+  await userEvent.type(box, "Approved{Enter}");
+  expect(box).toHaveValue("");
+  expect(box).not.toHaveAttribute("readonly");
+  const bubble = (await screen.findByText("Approved")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  expectPendingMessage(bubble);
+  expect(bubble).toHaveTextContent("Sending");
+  await userEvent.type(box, "Next draft");
+  const saved = message(99, "user_input", quotedTodo("Approved"));
+  vi.mocked(openBotChatStream).mock.lastCall![2]({ type: "message", message: saved });
+  await waitFor(() => expect(bubble).toHaveAttribute("data-bot-entry-id", saved.id));
+  request.resolve(saved);
+  await request.promise;
+  await tick();
+  expect(send).toHaveBeenCalledOnce();
+  expect(screen.getAllByText("Approved")).toHaveLength(1);
+  expect(bubble).not.toHaveTextContent("Sending");
+  expect(box).toHaveValue("Next draft");
+});
+
+test("retries a failed sidebar reply from the feed without disturbing the next draft", async () => {
+  serve([todo]);
+  const request = Promise.withResolvers<BotMessage>();
+  const send = sent().mockReturnValueOnce(request.promise);
   const item = await openTodos(true);
   const box = item.getByRole("textbox", { name: "Reply" });
   await userEvent.type(box, "Approved");
   await fireEvent.click(item.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(box).toHaveAttribute("readonly"));
-  expect(item.getByRole("button", { name: "Send" })).toBeDisabled();
-  await userEvent.keyboard("{Escape}");
-  expect(box).toBeInTheDocument();
-
-  fail(new Error("offline"));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("offline", expect.anything()));
-  expect(box).toHaveValue("Approved");
-  expect(box).not.toHaveAttribute("readonly");
-
-  const retry = toast.error.mock.calls[0][1].action.onClick;
-  retry(new MouseEvent("click"));
-  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(box).toHaveValue("");
+  await userEvent.type(box, "Next draft");
+  request.reject(new Error("offline"));
+  const failed = (await screen.findByText("Not sent")).closest<HTMLElement>("[data-bot-entry-id]")!;
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(box).toHaveValue("Next draft");
+  await fireEvent.click(within(failed).getByRole("button", { name: /resend/i }));
+  await waitFor(() => expect(failed).toHaveAttribute("data-bot-entry-id", id(99)));
   expect(send.mock.calls.map(([, content]) => content)).toEqual([
     quotedTodo("Approved"),
     quotedTodo("Approved"),
   ]);
-  await waitFor(() => expect(box).not.toHaveAttribute("readonly"));
-
-  expect(toast.error).toHaveBeenCalledTimes(1);
-  expect(box).toHaveValue("Approved");
+  expect(screen.queryByText("Not sent")).toBeNull();
+  expect(box).toHaveValue("Next draft");
   box.focus();
   await userEvent.keyboard("{Escape}");
   expect(box).toHaveValue("");
