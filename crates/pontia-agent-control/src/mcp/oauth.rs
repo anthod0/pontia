@@ -185,10 +185,12 @@ impl McpService {
         id: &str,
         redirect_uri: Option<String>,
         notify_target: Option<DeliveryTarget>,
+        expected_updated_at: Option<&str>,
     ) -> Result<String> {
         let _guard = self.oauth.lock(id).await;
         let mut r = self.record(id).await?;
         let server = self.get(id).await?;
+        server.check_version(expected_updated_at)?;
         let loopback = redirect_uri.is_none();
         let redirect_uri = match redirect_uri {
             Some(uri) => {
@@ -289,7 +291,13 @@ impl McpService {
             .await
             .map_err(|_| error("OAuth code exchange failed"))?;
         self.finish_login(id, r, token, pending.scope).await?;
-        Ok((self.get(id).await?, pending.notify_target))
+        let server = self.get(id).await?;
+        let server = if pending.notify_target.is_some() && !server.enabled {
+            self.set_enabled(id, true).await?
+        } else {
+            server
+        };
+        Ok((server, pending.notify_target))
     }
 
     async fn finish_login(

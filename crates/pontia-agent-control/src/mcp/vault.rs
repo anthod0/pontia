@@ -14,7 +14,7 @@ use super::{FieldInput, Fields};
 pub(super) enum StoredValue {
     Plain(String),
     Secret {
-        secret_id: Uuid,
+        secret_id: Option<Uuid>,
         #[serde(skip)]
         is_set: bool,
     },
@@ -22,7 +22,11 @@ pub(super) enum StoredValue {
 
 impl StoredValue {
     pub(super) fn check_file(&mut self, dir: &Path) {
-        if let Self::Secret { secret_id, is_set } = self {
+        if let Self::Secret {
+            secret_id: Some(secret_id),
+            is_set,
+        } = self
+        {
             *is_set = check_directory(dir).is_ok()
                 && dir
                     .join(secret_id.to_string())
@@ -33,7 +37,7 @@ impl StoredValue {
 
     fn id(&self) -> Option<Uuid> {
         match self {
-            Self::Secret { secret_id, .. } => Some(*secret_id),
+            Self::Secret { secret_id, .. } => *secret_id,
             Self::Plain(_) => None,
         }
     }
@@ -91,6 +95,8 @@ pub(super) fn resolve(
             let value = match v {
                 StoredValue::Plain(value) => value,
                 StoredValue::Secret { secret_id, .. } => {
+                    let secret_id =
+                        secret_id.ok_or_else(|| io::Error::other("Missing MCP secret"))?;
                     check_directory(dir)?;
                     read(&dir.join(secret_id.to_string()))?
                 }
@@ -129,6 +135,29 @@ impl SecretChanges {
         Ok(())
     }
 
+    pub(super) fn fill(
+        &mut self,
+        fields: &mut Option<Fields<StoredValue>>,
+        values: Fields<String>,
+    ) -> Result<()> {
+        for (key, value) in values {
+            let Some(StoredValue::Secret { secret_id, .. }) =
+                fields.as_mut().and_then(|f| f.get_mut(&key))
+            else {
+                return Err(Error::Domain("Unknown MCP secret slot".into()));
+            };
+            if value.is_empty() {
+                return Err(Error::Domain("Empty MCP secret".into()));
+            }
+            let id = Uuid::now_v7();
+            if let Some(old) = secret_id.replace(id) {
+                self.entries.push((old, None));
+            }
+            self.entries.push((id, Some(value)));
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare(
         &mut self,
         input: Fields<FieldInput>,
@@ -139,17 +168,24 @@ impl SecretChanges {
             if key.trim().is_empty() {
                 return Err(Error::Domain("Empty MCP field name".into()));
             }
-            let existing = old
-                .and_then(|fields| fields.get(&key))
-                .and_then(StoredValue::id);
             let stored = match field {
                 FieldInput::Clear => continue,
                 FieldInput::Plain { value } => StoredValue::Plain(value),
-                FieldInput::Keep => StoredValue::Secret {
+                FieldInput::Placeholder => StoredValue::Secret {
+                    secret_id: None,
                     is_set: false,
-                    secret_id: existing
-                        .ok_or_else(|| Error::Domain("No existing MCP secret to keep".into()))?,
                 },
+                FieldInput::Keep => {
+                    let Some(StoredValue::Secret { secret_id, .. }) =
+                        old.and_then(|fields| fields.get(&key))
+                    else {
+                        return Err(Error::Domain("No existing MCP secret to keep".into()));
+                    };
+                    StoredValue::Secret {
+                        secret_id: *secret_id,
+                        is_set: false,
+                    }
+                }
                 FieldInput::Secret { value } => {
                     if value.is_empty() {
                         return Err(Error::Domain("Empty MCP secret".into()));
@@ -157,7 +193,7 @@ impl SecretChanges {
                     let secret_id = Uuid::now_v7();
                     self.entries.push((secret_id, Some(value)));
                     StoredValue::Secret {
-                        secret_id,
+                        secret_id: Some(secret_id),
                         is_set: false,
                     }
                 }

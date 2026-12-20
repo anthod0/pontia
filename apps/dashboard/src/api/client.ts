@@ -17,6 +17,7 @@ import type {
   DeviceSecret,
   McpDeviceLogin,
   McpNotifyTarget,
+  McpSecrets,
   McpServerInput,
   McpServerView,
   SystemSettings,
@@ -1578,10 +1579,29 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
         idempotency: false,
       }),
-    setMcpServerEnabled: (id: string, enabled: boolean) =>
+    fillMcpSecrets: (
+      id: string,
+      body: McpSecrets & {
+        enable: boolean;
+        expected_updated_at: string;
+        notify_target?: McpNotifyTarget;
+      },
+    ) =>
+      request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}/secrets`, {
+        method: "PATCH",
+        body,
+        retryNetworkErrors: false,
+        idempotency: false,
+      }),
+    setMcpServerEnabled: (
+      id: string,
+      enabled: boolean,
+      notify_target?: McpNotifyTarget,
+      expected_updated_at?: string,
+    ) =>
       request<{ mcp_server: McpServerView }>(`/mcp-servers/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        body: { enabled },
+        body: { enabled, notify_target, expected_updated_at },
         retryNetworkErrors: false,
         idempotency: false,
       }),
@@ -1605,8 +1625,12 @@ export function createApi(device: DeviceRuntime) {
     startMcpOAuth: (
       id: string,
       body:
-        | { redirect_uri: string; notify_target?: McpNotifyTarget }
-        | { callback_mode: "loopback"; notify_target?: McpNotifyTarget },
+        | { redirect_uri: string; expected_updated_at?: string; notify_target?: McpNotifyTarget }
+        | {
+            callback_mode: "loopback";
+            expected_updated_at?: string;
+            notify_target?: McpNotifyTarget;
+          },
     ) =>
       request<{ authorization_url: string }>(`/mcp-servers/${encodeURIComponent(id)}/oauth/start`, {
         method: "POST",

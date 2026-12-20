@@ -358,12 +358,18 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(body.contains(
             "3. The matter the user wants to advance belongs to one of your own active topics."
         ));
-        assert!(body.contains("`pontia mcp catalog` or `pontia trigger catalog`"));
-        assert!(
-            body.contains(
-                "`connect-app` fenced block with one `mcp:<id>` or `trigger:<id>` per line"
-            )
-        );
+        for token in [
+            "pontia mcp catalog",
+            "pontia trigger catalog",
+            "pontia mcp list",
+            "pontia mcp create",
+            "connect-app",
+            "mcp:<id>",
+            "mcp-server:<id>",
+            "trigger:<id>",
+        ] {
+            assert!(body.contains(token), "{token}");
+        }
         assert!(body.contains("Follow multiple matters at once"));
         assert!(body.contains("Track and handle each matter separately"));
         assert!(body.contains("Never mix their contexts or conclusions"));

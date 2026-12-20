@@ -570,7 +570,7 @@ async fn check_loopback(preset: Option<&str>) {
     let p = Provider::serve().await;
     p.cimd.store(true, SeqCst);
     let input = json!({
-        "name":"custom","preset_id":preset,"transport":"http","auth_mode":"oauth",
+        "name":"custom","enabled":false,"preset_id":preset,"transport":"http","auth_mode":"oauth",
         "url":format!("{}/mcp",p.origin)
     });
     let url = create(&app, input).await;
@@ -627,5 +627,6 @@ async fn check_loopback(preset: Option<&str>) {
     call(&app, "POST", &cb, input.clone(), 200).await;
     call(&app, "POST", &cb, input, 400).await;
     let detail = call(&app, "GET", &url, Value::Null, 200).await;
+    assert_eq!(detail["data"]["mcp_server"]["enabled"], true);
     assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "connected");
 }

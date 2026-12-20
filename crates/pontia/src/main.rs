@@ -168,7 +168,7 @@ enum Command {
     },
     /// Reply to Cowork requests
     Cowork(cowork::CoworkCommand),
-    /// Inspect built-in MCP apps
+    /// Inspect built-in MCP apps and manage custom servers
     #[command(subcommand)]
     Mcp(mcp::Command),
     /// Manage shared Agent Profiles
@@ -328,8 +328,8 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             bot::run(command).await?;
             Ok(true)
         }
-        Command::Mcp(mcp::Command::Catalog) => {
-            mcp::catalog().await?;
+        Command::Mcp(command) => {
+            mcp::run(command).await?;
             Ok(true)
         }
         Command::Profile(args) => {

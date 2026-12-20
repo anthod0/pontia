@@ -21,7 +21,7 @@ export function splitAttachments(content: string, streaming = false): MessagePar
   return splitBlocks(content, streaming, false) as MessagePart[];
 }
 
-export type AppEntry = { id: string; note?: string };
+export type AppEntry = { id: string; custom?: true; note?: string };
 type BotPart =
   | MessagePart
   | { kind: "trigger"; source: (typeof sources)[number]; note?: string }
@@ -66,12 +66,18 @@ function splitBlocks(content: string, streaming: boolean, apps: boolean): BotPar
         flush();
         let entries: AppEntry[] = [];
         for (const line of code.text.split("\n")) {
-          const match = /^(mcp|trigger):([a-z0-9_-]+)(?:\s*\|\s*(.*))?$/.exec(line.trim());
+          const match = /^(mcp|mcp-server|trigger):([a-z0-9_-]+)(?:\s*\|\s*(.*))?$/.exec(
+            line.trim(),
+          );
           if (!match) continue;
           const [, prefix, id, note] = match;
-          if (prefix === "mcp") {
+          if (prefix !== "trigger") {
             if (!entries.length) parts.push({ kind: "apps", entries });
-            entries.push({ id, note: note || undefined });
+            entries.push(
+              prefix === "mcp-server"
+                ? { id, custom: true, note: note || undefined }
+                : { id, note: note || undefined },
+            );
           } else {
             const source = sources.find((s) => s.name === id);
             if (!source) continue;

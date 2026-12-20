@@ -41,6 +41,11 @@ export function useMcpConnections({
       saved?.(keepOpen);
       await servers.refetch();
     } catch (e) {
+      if (e instanceof ApiError && e.code === "mcp_changed") {
+        await servers.refetch();
+        error = translate("mcp.changed");
+        return;
+      }
       error =
         e instanceof ApiError && e.code === "mcp_scope_conflict"
           ? translate("mcp.conflict")
@@ -68,9 +73,16 @@ export function useMcpConnections({
     loopback = !server.preset_id || loopbackPreset(server),
   ) {
     const notifyTarget = origin?.();
-    const preset = devicePreset(server);
+    const preset = server.preset_id ? devicePreset(server) : undefined;
     if (!preset) {
-      pasteLogin = await startLogin(host, device, target, notifyTarget, loopback);
+      pasteLogin = await startLogin(
+        host,
+        device,
+        target,
+        notifyTarget,
+        loopback,
+        notifyTarget && "updated_at" in server ? server.updated_at : undefined,
+      );
       return;
     }
     const id = typeof target === "string" ? target : await target();
@@ -86,10 +98,10 @@ export function useMcpConnections({
     error = "";
     return message;
   }
-  function connect(target: McpServerInput | string) {
+  function connect(target: McpServerInput | string, loopback?: boolean) {
     if (typeof target === "string") {
       const server = rows.find((row) => row.id === target);
-      if (server) void mutate(() => authorize(server, target, loopbackPreset(server)));
+      if (server) void mutate(() => authorize(server, target, loopback));
       return;
     }
     if (target.auth_mode === "none")

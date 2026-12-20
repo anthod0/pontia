@@ -1771,11 +1771,11 @@ async fn mcp_connections_wake_only_the_originating_main_chat_or_topic() {
         .unwrap();
     client.inputs.lock().unwrap().clear();
     service
-        .notify_mcp_connected(DeliveryTarget::bot_topic(&bot, "review"), "github")
+        .notify_mcp_connected(DeliveryTarget::bot_topic(&bot, "review"), "mcp:github")
         .await
         .unwrap();
     service
-        .notify_mcp_connected(DeliveryTarget::bot(&bot), "linear")
+        .notify_mcp_connected(DeliveryTarget::bot(&bot), "mcp-server:mcp_1 (Docs)")
         .await
         .unwrap();
     let inputs = client.inputs.lock().unwrap();
@@ -1788,6 +1788,6 @@ async fn mcp_connections_wake_only_the_originating_main_chat_or_topic() {
     assert_eq!(inputs[1].session_id, main);
     assert_eq!(
         inputs[1].input,
-        "<source type=\"system_notification\" />\n\nmcp:linear connected."
+        "<source type=\"system_notification\" />\n\nmcp-server:mcp_1 (Docs) connected."
     );
 }

@@ -99,6 +99,11 @@ impl HttpEntrypoints {
             .layer(DefaultBodyLimit::max(EXTERNAL_API_REQUEST_BODY_LIMIT));
         let local_api = local_api
             .merge(
+                api::mcp::local_router(state.app().clone())
+                    .with_state(state.app().clone())
+                    .layer(axum::Extension(bots.clone())),
+            )
+            .merge(
                 Router::new()
                     .route(
                         "/profiles",

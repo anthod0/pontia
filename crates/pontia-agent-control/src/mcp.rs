@@ -31,6 +31,7 @@ pub enum Transport {
 pub enum FieldInput {
     Plain { value: String },
     Secret { value: String },
+    Placeholder,
     Keep,
     Clear,
 }
@@ -65,6 +66,14 @@ fn deserialize_scope<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<Option<Vec<String>>>, D::Error> {
     Deserialize::deserialize(d).map(Some)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpSecrets {
+    env: Fields<String>,
+    headers: Fields<String>,
+    query_secrets: Fields<String>,
 }
 
 #[derive(sqlx::FromRow, Serialize)]
@@ -102,6 +111,34 @@ pub struct McpServer {
 }
 
 impl McpServer {
+    fn check_version(&self, expected: Option<&str>) -> Result<()> {
+        if expected.is_some_and(|value| value != self.updated_at) {
+            return Err(Error::Conflict {
+                code: "mcp_changed",
+                message: "MCP server changed. Review the updated configuration.".into(),
+            });
+        }
+        Ok(())
+    }
+
+    pub fn secrets_ready(&self) -> bool {
+        [&self.env, &self.headers, &self.query_secrets]
+            .into_iter()
+            .flatten()
+            .flat_map(|fields| fields.values())
+            .all(|field| !matches!(field, StoredValue::Secret { is_set: false, .. }))
+    }
+
+    fn require_draft(&self) -> Result<()> {
+        if self.enabled || self.preset_id.is_some() {
+            return Err(Error::Conflict {
+                code: "mcp_not_draft",
+                message: "Only disabled custom MCP servers can be modified".into(),
+            });
+        }
+        Ok(())
+    }
+
     pub fn has_query_secret(&self, key: &str) -> bool {
         self.query_secrets
             .as_ref()
@@ -325,6 +362,27 @@ impl McpService {
     }
 
     pub async fn save(&self, id: Option<&str>, input: SaveMcpServer) -> Result<McpServer> {
+        self.save_server(id, input, false).await
+    }
+
+    pub async fn save_draft(
+        &self,
+        id: Option<&str>,
+        mut input: SaveMcpServer,
+    ) -> Result<McpServer> {
+        input.enabled = Some(false);
+        if input.preset_id.is_some() {
+            return Err(Error::Domain("Expected custom MCP server".into()));
+        }
+        self.save_server(id, input, true).await
+    }
+
+    async fn save_server(
+        &self,
+        id: Option<&str>,
+        input: SaveMcpServer,
+        draft_only: bool,
+    ) -> Result<McpServer> {
         input.validate()?;
         let _guard = match id {
             Some(id) => Some(self.oauth.lock(id).await),
@@ -335,6 +393,9 @@ impl McpService {
             Some(id) => Some(load(&mut tx, id).await?),
             None => None,
         };
+        if draft_only && let Some(server) = &old {
+            server.require_draft()?;
+        }
         let id = id
             .map(str::to_owned)
             .unwrap_or_else(|| format!("mcp_{}", Uuid::now_v7()));
@@ -391,8 +452,37 @@ impl McpService {
     }
 
     pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<McpServer> {
+        self.patch(id, Some(enabled), None, None).await
+    }
+
+    pub async fn patch(
+        &self,
+        id: &str,
+        enabled: Option<bool>,
+        secrets: Option<McpSecrets>,
+        expected_updated_at: Option<&str>,
+    ) -> Result<McpServer> {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
-        let server = load(&mut tx, id).await?;
+        let mut server = load(&mut tx, id).await?;
+        server.check_version(expected_updated_at)?;
+        let enabled = enabled.unwrap_or(server.enabled);
+        let mut changes = SecretChanges::new(&self.dir);
+        if let Some(mut values) = secrets {
+            if values.headers.keys().any(|k| k.starts_with('?')) {
+                return Err(Error::Domain("Invalid header".into()));
+            }
+            for (key, value) in values.query_secrets {
+                values.headers.insert(format!("?{key}"), value);
+            }
+            changes.fill(&mut server.env, values.env)?;
+            changes.fill(&mut server.headers, values.headers)?;
+            sqlx::query("UPDATE mcp_servers SET env_json=?,headers_json=? WHERE id=?")
+                .bind(server.env.map(Json))
+                .bind(server.headers.map(Json))
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
         if enabled {
             self.validate_scope(
                 &mut tx,
@@ -407,15 +497,22 @@ impl McpService {
         sqlx::query("UPDATE mcp_servers SET enabled=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
             .bind(enabled).bind(id).execute(&mut *tx).await?;
         let saved = load(&mut tx, id).await?;
-        tx.commit().await?;
+        changes.commit(tx).await?;
         Ok(self.view(saved))
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {
+        self.delete_server(id, false).await
+    }
+
+    pub async fn delete_server(&self, id: &str, draft_only: bool) -> Result<()> {
         let _guard = self.oauth.lock(id).await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let server = load(&mut tx, id).await?;
         let mut changes = SecretChanges::new(&self.dir);
+        if draft_only {
+            server.require_draft()?;
+        }
         changes.prepare(Fields::new(), server.env.as_ref())?;
         changes.prepare(Fields::new(), server.headers.as_ref())?;
         oauth::configure(&mut tx, id, AuthMode::None, None, true, &mut changes).await?;

@@ -1257,6 +1257,9 @@ export type McpDeviceLogin = {
   interval: number;
 };
 
+export type McpSecrets = Partial<
+  Record<"headers" | "env" | "query_secrets", Record<string, string>>
+>;
 export type McpNotifyTarget = { bot_id: string; topic_id?: string };
 export type McpServerInput = {
   preset_id?: string | null;

@@ -193,12 +193,8 @@ impl ConversationService {
         }
     }
 
-    pub async fn notify_mcp_connected(
-        &self,
-        target: DeliveryTarget,
-        preset_id: &str,
-    ) -> Result<()> {
-        self.deliver_system_notification(target, &format!("mcp:{preset_id} connected."))
+    pub async fn notify_mcp_connected(&self, target: DeliveryTarget, label: &str) -> Result<()> {
+        self.deliver_system_notification(target, &format!("{label} connected."))
             .await
     }
 

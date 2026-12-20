@@ -471,3 +471,73 @@ async fn device_login_rejects_invalid_notification_data_without_echoing_it() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn conversation_can_only_manage_disabled_custom_servers() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model,current_session_id) VALUES
+        ('a','Atlas','pi','default','test','s1');
+        INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
+        ('s1','pi','idle','bot','main:a:00000000-0000-0000-0000-000000000001'), ('helper','pi','idle','bot','helper:a:00000000-0000-0000-0000-000000000001'); UPDATE sessions SET session_token='pst_v1_' || session_id").execute(&app.db).await.unwrap();
+    let local = async |token: &str, method: &str, path: &str, input: &Value, status: u16| {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/local/mcp/servers{path}"))
+            .header("authorization", format!("Bearer pst_v1_{token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(input.to_string()))
+            .unwrap();
+        let (code, data) = json_response(app.router().oneshot(request).await.unwrap()).await;
+        assert_eq!(code, status, "{data}");
+        data["data"]["mcp_server"].clone()
+    };
+    let input = json!({"name":"local","transport":"stdio","command":"node","enabled":true});
+    local("helper", "POST", "", &input, 403).await;
+    let draft = local("s1", "POST", "", &input, 201).await;
+    assert_eq!(draft["enabled"], false);
+    let path = format!("/{}", draft["id"].as_str().unwrap());
+    let remote = json!({"name":"docs","transport":"http","url":"https://example.org/mcp","enabled":true,
+        "headers":{"Authorization":{"kind":"placeholder"},"X-Mode":{"kind":"plain","value":"test"}},
+        "query_secrets":{"key":{"kind":"placeholder"}}});
+    let updated = local("s1", "PUT", &path, &remote, 200).await;
+    assert_eq!(updated["enabled"], false);
+    assert_eq!(
+        updated["headers"]["Authorization"],
+        json!({"kind":"secret","is_set":false})
+    );
+    let url = format!("{URL}{path}/secrets");
+    call(&app,"PATCH",&url,json!({"expected_updated_at":"stale","headers":{"Authorization":"private-token"},"enable":true}),409).await;
+    call(
+        &app,
+        "PATCH",
+        &format!("{URL}{path}"),
+        json!({"expected_updated_at":"stale","enabled":true}),
+        409,
+    )
+    .await;
+    let partial = call(
+        &app,
+        "PATCH",
+        &url,
+        json!({"headers":{"Authorization":"private-token"}}),
+        200,
+    )
+    .await;
+    assert_eq!(partial["data"]["mcp_server"]["enabled"], false);
+    let result = call(
+        &app,
+        "PATCH",
+        &url,
+        json!({"query_secrets":{"key":"private-token"},"enable":true}),
+        200,
+    )
+    .await;
+    let server = &result["data"]["mcp_server"];
+    assert_eq!(server["enabled"], true);
+    assert_eq!(server["headers"]["Authorization"]["is_set"], true);
+    assert_eq!(server["query_secrets"]["key"]["is_set"], true);
+    assert_eq!(server["headers"]["X-Mode"]["value"], "test");
+    local("s1", "PUT", &path, &input, 403).await;
+    local("s1", "DELETE", &path, &Value::Null, 403).await;
+    assert_eq!(local("s1", "GET", &path, &Value::Null, 200).await, *server);
+}
