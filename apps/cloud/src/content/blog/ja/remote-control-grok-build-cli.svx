@@ -15,7 +15,7 @@ Grok Build CLI `v1.0.92`（2026 年 11 月 19 日公開）の `grok` バイナ�
 
 混同しやすい別製品に Grok Bot（[docs.x.ai/grok-bot/overview](https://docs.x.ai/grok-bot/overview)）がありますが、これは xAI 側の常駐クラウド VM と専用シンクライアントで動く製品であり、手元の開発機や VPS 上の `grok` には接続しません（クラウド VM 型とローカル CLI 型の違いは[Grok Bot のオープンソース代替：クラウド VM かローカルか](/blog/open-source-local-grok-bot-alternative)を参照）。
 
-一方で `grok` は標準の ACP サーバー（`grok agent stdio`）を備えているため、ACP 対応のローカルコントロールプレーンを使えば、リポジトリ内で起動したセッションをスマホやブラウザへ中継できます。Pontia は私たちが開発しているツールです（[Grok Build ガイド](/docs/agent-clients/grok)）。以下の Grok Build・Grok Bot・Claude Code・Codex CLI の仕様は、2026 年 11 月 27 日時点で公式ドキュメントおよび変更履歴を確認した内容です。
+一方で `grok` は標準の ACP サーバー（`grok agent stdio`）を備えているため、ACP 対応のローカルコントロールプレーンを使えば、リポジトリ内で起動したセッションをスマホやブラウザへ中継できます。Pontia は私が開発しているツールです（[Grok Build ガイド](/docs/agent-clients/grok)）。以下の Grok Build・Grok Bot・Claude Code・Codex CLI の仕様は、2026 年 11 月 27 日時点で公式ドキュメントおよび変更履歴を確認した内容です。
 
 ## Grok Build CLI のインストールと認証
 
@@ -26,19 +26,13 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 # または: npm i -g @xai-official/grok
 ```
 
-既存の Pontia ホストであれば、1 コマンドで導入と登録までまとめて完了できます（Bash と `curl` または `wget` が必要）。サービスユーザーの `PATH` に `grok` がすでにある場合は有効化だけで済みます。
-
-```sh
-pontia client install grok
-# 導入済みの場合:
-pontia client enable grok
-```
+既存の Pontia ホストであれば、ターミナルへ戻らず Dashboard の **Settings > Agent Clients > Grok Build** からインストールや有効化をそのまま行うこともできます。
 
 ### 3 通りの認証方法
 
 1. **ローカルブラウザ認証**：`grok login` を実行します。
 2. **ヘッドレス Linux / SSH 環境（RFC 8628 デバイスコード）**：`grok login --device-auth` を実行すると、URL とワンタイムコードが表示されます。スマホや手元のブラウザで承認すればトークンが自動更新されます。`pontiad` が認証情報を参照できるよう、デーモンと同じ OS ユーザーで実行してください。Pontia の Dashboard（Settings > Agent Clients > Grok Build）からも同じフローを開始できます。
-3. **CI・API 従量課金**：シェルまたは Pontia のサービス環境に `XAI_API_KEY` を設定し、`pontia up` でデーモンに反映させます。
+3. **CI・API 従量課金**：シェルまたは Pontia のサービス環境に `XAI_API_KEY` を設定し、サービスを再読み込みしてデーモンに反映させます。
 
 ### モデルと課金体系
 
@@ -48,16 +42,13 @@ pontia client enable grok
 
 Pontia はプロジェクトディレクトリ内で `grok agent stdio` を直接起動し、PC・スマホのブラウザから操作できるようにします。このリモート層は `grok` 本体ではなく Pontia が提供します。
 
-リポジトリがある Linux または macOS ホストで次を実行します。
+リポジトリがある Linux または macOS ホストで、セットアップウィザードを実行します。
 
 ```sh
-pontia client install grok
-grok login --device-auth
-pontia login
-pontia remote enable
+npx @pontia/cli init
 ```
 
-`pontia login` はスマホから承認できるワンタイムコード方式です。`pontia remote enable` はデフォルトで最も低遅延なリレーを自動選択（Auto Edge）しますが、自前の Linux サーバーに[セルフホスト Edge](/docs/self-hosted-edge) を立てることもできます。
+ウィザードがホストのセットアップ、Grok Build の有効化、スマホでワンタイムコードを承認する Pontia Cloud サインイン、そしてリモートアクセスの有効化まで順に進めます。リモートアクセスはデフォルトで最も低遅延なリレーを自動選択（Auto Edge）しますが、自前の Linux サーバーに[セルフホスト Edge](/docs/self-hosted-edge) を立てることもできます。ヘッドレス環境なら `grok login --device-auth` で認証を済ませれば準備完了です。
 
 設定後、スマホまたは PC のブラウザで [app.pontia.dev](https://app.pontia.dev)（Web アプリとしてインストール可）を開き、[Workspace](/docs/workspaces) でプロジェクトを選択します。New chat で Grok Build を選び、デフォルト設定または任意のモデル・reasoning effort を指定してプロンプトを送信します。
 
@@ -88,16 +79,7 @@ Grok Build は公式バイナリに標準の ACP サーバーを内蔵し、Code
 
 Settings > Agent Profiles で役割ごとに Profile ID（例：`architect`、`coder`、`grok-reviewer`）、説明、Client、モデル、任意の reasoning effort、必要に応じた YOLO モード、ロールプロンプトを定義します。たとえば設計・実装を Claude Code や Codex に任せ、差分レビューやエッジケース確認を Grok Build の `grok-reviewer` に割り当てる運用ができます。
 
-次に、有効な任意の Client（Grok Build を含む）で常駐 [Bot](/docs/bots) を作成します（Bot には `pontia-bot`、メモリ検索と Dreaming には `pontia-memory` を使用します）。Bot チャットで複数工程のタスクを依頼すると、Lead Bot は自身のセッション環境内部から `pontia bot helper create` を呼び出して専門の Helper を起動します（このコマンドは通常のシェルに手動で貼り付けて実行するものではありません）。
-
-```sh
-pontia bot helper create \
-  --workspace-id <workspace-id> \
-  --profile-id grok-reviewer \
-  --title "Review webhook diff" \
-  --description "Check edge cases and error paths on the current branch" \
-  --message "Inspect the diff against main and report any regressions."
-```
+次に、有効な任意の Client（Grok Build を含む）で常駐 [Bot](/docs/bots) を作成します。Bot チャットで複数工程のタスクを依頼すると、Lead Bot が該当する Agent Profile を使って専門の [Helper](/docs/bots/helpers) を自動起動します。たとえば現在の Workspace で `grok-reviewer` を立ち上げ、`main` との差分を確認してエッジケースやリグレッションを報告させることができます。
 
 並列の Helper が同じリポジトリを編集する場合、各 Helper はアクティブな Workspace から専用の Git worktree とブランチを作成し、観測可能なネイティブセッションとして動作します。なお、External API 経由の通常セッションでも `mode` に `default`、`yolo` を指定できます（[Agent Clients](/docs/agent-clients#client-credentials-and-permissions)）。
 

@@ -59,7 +59,7 @@ Essa escolha muda onde o esforço rende juros compostos. Truques de prompt perde
 
 ## Três fronteiras que mantêm o human in the loop
 
-Quando você abandona o discurso da fábrica caixa-preta, o trabalho diário com coding agents se organiza em três camadas claras. Cada uma carrega um tipo diferente de responsabilidade, e é exatamente assim que estruturamos o [Pontia](https://github.com/anthod0/pontia).
+Quando você abandona o discurso da fábrica caixa-preta, o trabalho diário com coding agents se organiza em três camadas claras. Cada uma carrega um tipo diferente de responsabilidade, e é exatamente assim que eu estruturei o [Pontia](https://github.com/anthod0/pontia).
 
 | Camada | O que fica aqui | Mecanismo |
 | --- | --- | --- |
@@ -81,9 +81,9 @@ Quando uma tarefa já tem etapas conhecidas e ordem definida, deixar o controle 
 
 No Pontia, jobs repetíveis em múltiplas etapas rodam como um [Workflow](/docs/workflows) em DAG e podem ser disparados por expressão cron via Schedule dentro de um [Workspace](/docs/workspaces) ativo:
 
-- Cada nó declara dependências em `depends_on`, e o grafo inteiro passa por validação antes de começar para barrar ciclos e referências inválidas.
+- Cada nó declara dependências explícitas, e o grafo inteiro passa por validação antes de começar para barrar ciclos e referências inválidas.
 - Nós independentes executam em paralelo, cada um em sua própria Session nova usando o [Agent Profile](/docs/agent-profiles) atribuído, e os nós seguintes recebem as respostas finais das dependências diretas assim que elas terminam.
-- Se um nó encontra um bloqueio que exige intervenção ou falta de pré-requisito, ele interrompe o grafo explicitamente com `pontia workflow block` e reporta o motivo ao iniciador em vez de propagar saída quebrada adiante.
+- Se um nó encontra um bloqueio que exige intervenção ou falta de pré-requisito, ele bloqueia o grafo explicitamente e reporta o motivo ao iniciador em vez de propagar saída quebrada adiante.
 - Schedules tratam sobreposição (overlap) de forma explícita. Schedules de Workflow usam `skip` por padrão quando uma execução anterior ainda está ativa, registrando o disparo ignorado em vez de empilhar corridas redundantes, com opção de configurar `cancel-previous` ou `allow` conforme o job.
 
 O DAG externo mantém a ordem previsível enquanto cada nó preserva seu próprio loop interno para editar código e rodar as verificações do repositório. Para o detalhamento dessa divisão, veja [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop).

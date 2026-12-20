@@ -15,7 +15,7 @@ Na versão `v1.0.92` do Grok Build CLI (lançada em 19 de novembro de 2026), o b
 
 Parte da confusão vem do Grok Bot ([docs.x.ai/grok-bot/overview](https://docs.x.ai/grok-bot/overview)), outro produto da xAI que roda em uma VM persistente na nuvem com clientes leves próprios; ele não se conecta ao `grok` na sua estação de trabalho ou VPS. Para comparar VMs na nuvem com CLIs locais, leia [Alternativas open source ao Grok Bot: nuvem ou local?](/blog/open-source-local-grok-bot-alternative).
 
-Como o `grok` expõe um servidor ACP padrão (`grok agent stdio`), um plano de controle ACP local consegue executá-lo dentro do seu repositório e transmitir a sessão para o celular ou navegador. O Pontia é a ferramenta que nós construímos ([guia do Grok Build](/docs/agent-clients/grok)). Todos os dados abaixo sobre Grok Build, Grok Bot, Claude Code e Codex CLI foram verificados na documentação oficial e changelogs em 27 de novembro de 2026.
+Como o `grok` expõe um servidor ACP padrão (`grok agent stdio`), um plano de controle ACP local consegue executá-lo dentro do seu repositório e transmitir a sessão para o celular ou navegador. O Pontia é a ferramenta que eu desenvolvo ([guia do Grok Build](/docs/agent-clients/grok)). Todos os dados abaixo sobre Grok Build, Grok Bot, Claude Code e Codex CLI foram verificados na documentação oficial e changelogs em 27 de novembro de 2026.
 
 ## Como instalar e autenticar o Grok Build CLI
 
@@ -26,19 +26,13 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 # ou: npm i -g @xai-official/grok
 ```
 
-Em um host já configurado com Pontia, dá para instalar e registrar o Grok Build em um comando (requer Bash e `curl` ou `wget`), ou habilitar um binário `grok` já presente no `PATH` do usuário do serviço:
-
-```sh
-pontia client install grok
-# ou, se já estiver instalado:
-pontia client enable grok
-```
+Em um host já configurado com Pontia, você também pode instalar ou habilitar o Grok Build direto pelo Dashboard em **Configurações > Agent Clients > Grok Build**, sem precisar voltar ao terminal.
 
 ### Três caminhos de autenticação
 
 1. **Navegador local:** execute `grok login`.
 2. **Linux headless ou SSH (RFC 8628 Device Code):** execute `grok login --device-auth`. O comando exibe uma URL e um código único para aprovar em qualquer celular ou navegador, com renovação automática de token. Rode como o mesmo usuário de sistema que executa o `pontiad` para que o daemon enxergue as credenciais salvas. Você também pode iniciar esse fluxo pelo Dashboard do Pontia em Configurações > Agent Clients > Grok Build.
-3. **CI ou cobrança via API:** exporte `XAI_API_KEY` no shell ou no ambiente de serviço do Pontia e rode `pontia up` para o daemon carregar o novo valor.
+3. **CI ou cobrança via API:** exporte `XAI_API_KEY` no shell ou no ambiente de serviço do Pontia e recarregue o serviço para que o daemon carregue o novo valor.
 
 ### Modelos e cobrança
 
@@ -48,16 +42,13 @@ O modelo padrão do Grok Build acompanha os lançamentos da xAI e o catálogo da
 
 O Pontia executa `grok agent stdio` direto no diretório do seu projeto e expõe a sessão para navegadores de desktop e celular. Essa camada remota é fornecida pelo Pontia, não pelo `grok`.
 
-No host Linux ou macOS onde ficam seus repositórios:
+No host Linux ou macOS onde ficam seus repositórios, rode o assistente de instalação:
 
 ```sh
-pontia client install grok
-grok login --device-auth
-pontia login
-pontia remote enable
+npx @pontia/cli init
 ```
 
-`pontia login` gera um código único que você aprova pelo celular. `pontia remote enable` seleciona automaticamente o Edge acessível com menor latência, ou você pode subir um [Edge auto-hospedado](/docs/self-hosted-edge) no seu próprio servidor Linux.
+O assistente configura o Pontia no host, permite habilitar o Grok Build, pareia o dispositivo com o Pontia Cloud por meio de um código único aprovado no celular e ativa o acesso remoto. Por padrão, o acesso remoto seleciona automaticamente o Edge acessível com menor latência, ou você pode subir um [Edge auto-hospedado](/docs/self-hosted-edge) no seu próprio servidor Linux. Com o Grok Build autenticado (por exemplo, via `grok login --device-auth` em servidores headless), a conexão já está pronta.
 
 Depois, abra [app.pontia.dev](https://app.pontia.dev) no celular ou navegador (instalável como web app), escolha seu projeto em [Workspaces](/docs/workspaces), selecione Grok Build em Novo chat (mantendo o padrão do Client ou escolhendo modelo e esforço de raciocínio) e envie o prompt.
 
@@ -88,16 +79,7 @@ Você não precisa prender um repositório a uma única CLI. Se tem cotas em mai
 
 Em Configurações > Agent Profiles, crie um Profile por especialidade com um ID (por exemplo, `architect`, `coder` ou `grok-reviewer`), uma descrição curta, o Client, o modelo, o esforço de raciocínio opcional, modo YOLO quando fizer sentido e um prompt de papel. Você pode, por exemplo, deixar planejamento e implementação com Claude Code ou Codex, e rodar o `grok-reviewer` no Grok Build para revisar diffs e checar casos de borda.
 
-Em seguida, crie um [Bot](/docs/bots) de longo prazo apoiado em qualquer Client habilitado, inclusive o Grok Build (sessões do Bot usam `pontia-bot`, enquanto a recuperação de memória e o Dreaming usam `pontia-memory`). Ao atribuir uma tarefa composta no chat do Bot, o Lead Bot chama `pontia bot helper create` internamente no próprio ambiente de sessão — esse comando não é feito para ser colado em um shell comum:
-
-```sh
-pontia bot helper create \
-  --workspace-id <workspace-id> \
-  --profile-id grok-reviewer \
-  --title "Review webhook diff" \
-  --description "Check edge cases and error paths on the current branch" \
-  --message "Inspect the diff against main and report any regressions."
-```
+Em seguida, crie um [Bot](/docs/bots) de longo prazo apoiado em qualquer Client habilitado, inclusive o Grok Build. Ao atribuir uma tarefa composta no chat do Bot, o Lead Bot despacha [Helpers](/docs/bots/helpers) especializados usando esses Agent Profiles — por exemplo, iniciando o `grok-reviewer` na Workspace ativa para inspecionar o diff da branch atual contra `main` e relatar regressões ou casos de borda.
 
 Quando Helpers paralelos editam o mesmo repositório, cada um cria seu próprio worktree Git e branch a partir da Workspace ativa, mantendo-se como uma sessão nativa inspecionável. Pela External API, sessões comuns também aceitam `mode` como `default` ou `yolo` ([Agent Clients](/docs/agent-clients#client-credentials-and-permissions)).
 

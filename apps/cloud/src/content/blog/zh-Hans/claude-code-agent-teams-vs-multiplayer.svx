@@ -67,57 +67,17 @@ cta:
 
 ### 2. 固化为高频核查：Pontia Workflow
 
-如果“发版前核对修复提交 + 跑回归测试 + 整理交接摘要”几乎每次发版都要做一遍，就没必要每次靠人工口头分派。此时可以把这套固定顺序收进 [Workflow](/docs/workflows)（外层任务 DAG 与内层探索循环的适用划分，详见[这篇工程对比](/blog/local-coding-agent-workflow-task-dag-vs-loop)）。
+如果“发版前核对修复提交 + 跑回归测试 + 整理交接摘要”几乎每次发版都要做一遍，就没必要每次靠人工口头分派。此时可以把这套固定顺序收进 [Workflow](/docs/workflows)（外层任务 DAG 与内层探索循环的适用划分，详见[这篇工程对比](/blog/local-coding-agent-workflow-task-dag-vs-loop)）：
 
-一个完整的 4 节点发版核查 Workflow 定义如下：
+先由上游的 `locate-fix` 节点定位重复开票的修复提交与改动范围；它完成后，中游的 `regression`（在独立 worktree 中运行 `invoice_dedup_regression`）和 `branches`（核查服务发布分支包含状态）两个节点并行展开；最后由下游的 `handoff-note` 节点汇总提交 SHA、回归测试结论与发布分支状态，整理成一段可直接发给发布负责人的精简核查摘要。每个节点都可以单独指定合适的 Agent Profile（如调研用 `researcher`、跑测用 `coder`）。
 
-```json
-{
-  "title": "计费服务发版前证据核查",
-  "cwd": "/home/lin/work/billing-service",
-  "nodes": [
-    {
-      "id": "locate-fix",
-      "phase": "Inspect",
-      "title": "定位重复开票修复提交",
-      "execution_profile_id": "researcher",
-      "instructions": "查找修复重复开票问题的提交 SHA、提交信息与关联改动文件，输出简明结论。"
-    },
-    {
-      "id": "regression",
-      "phase": "Verify",
-      "title": "运行重复开票回归测试",
-      "depends_on": ["locate-fix"],
-      "execution_profile_id": "coder",
-      "instructions": "在独立 worktree 中针对上游定位的提交运行 invoice_dedup_regression，回复中保留提交 SHA、测试名与通过状态。"
-    },
-    {
-      "id": "branches",
-      "phase": "Verify",
-      "title": "核查服务发布分支包含状态",
-      "depends_on": ["locate-fix"],
-      "execution_profile_id": "researcher",
-      "instructions": "检查上游定位的提交是否已合入当前服务发布分支，回复中保留提交 SHA 与分支核查结果。"
-    },
-    {
-      "id": "handoff-note",
-      "phase": "Summary",
-      "title": "整理可跨人核对的精简证据",
-      "depends_on": ["regression", "branches"],
-      "execution_profile_id": "researcher",
-      "instructions": "汇总提交 SHA、回归测试结果与发布分支状态，生成一段可直接发给发布负责人的精简核查摘要。"
-    }
-  ]
-}
-```
-
-这套声明式编排有两个很实在的设计细节：
+这套编排有两个很实在的设计细节：
 
 第一，**按依赖自动并行调度**。`locate-fix` 一完成，`regression` 和 `branches` 两个节点会同时启动；等它们都跑完，`handoff-note` 自动接棒收尾。
 
-第二，**自动注入直接上游的最终回复**。桥会把直接上游节点的最终回复文本注入下游节点，并附带上 `id`、`title`、`phase` 标记。需要注意的是，在 `A → B → C` 这样的链式依赖里，`C` 默认直接接收的是 `B` 的最终回复，所以像上面的 `regression` 和 `branches` 节点，在输出里一并带出提交 SHA 和测试名，下游 `handoff-note` 就能拿到完整信息。
+第二，**自动传递直接上游的最终回复**。桥会把直接上游节点的最终回复自动带入下游节点。需要注意的是，在 `A → B → C` 这样的链式依赖里，`C` 默认直接接收的是 `B` 的最终回复，所以像上面的 `regression` 和 `branches` 节点，在输出里一并带出提交 SHA 和测试名，下游 `handoff-note` 就能拿到完整信息。
 
-整个 Workflow 全程跑在开发者自己的本机 Workspace 里。节点回复里既可以写提交 SHA、测试结论、精简 JSON，也可以附上本地报告文件路径文本，而所有本地报告文件都原封不动留在开发者自己的磁盘上。
+整个 Workflow 全程跑在开发者自己的本机 Workspace 里，详细的测试日志和本地报告文件都原封不动留在开发者自己的磁盘上。
 
 ## 四、跨越人的边界：在 Cowork 中完成显式跨人核验
 
@@ -162,7 +122,7 @@ Pontia 在架构上刻意没有做“隐式的跨人跨机 Workflow 连线”，
 
 - [本地 Bots：共享 Workspace、记忆与领域分工](/docs/bots)
 - [Helpers：用独立上下文与独立 Git worktree 并行干活](/docs/bots/helpers)
-- [Workflows：使用 `depends_on` 编排可复用的多节点任务图](/docs/workflows)
+- [Workflows：按节点依赖编排可复用的多节点任务图](/docs/workflows)
 - [Agent Profiles：按任务配置 Client、模型、权限模式与指令](/docs/agent-profiles)
 - [安全架构：本机执行模型、设备权限与信任边界](/docs/security)
 - [告别云端 Bot：在群聊里直接 @ 同事的本地 Claude Code 和 Codex](/blog/beyond-slack-bots-local-coding-agents)

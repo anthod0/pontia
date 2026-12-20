@@ -21,7 +21,7 @@ Isso funciona bem depois que o código subiu para uma branch remota com pull req
 
 Algumas ferramentas tentam cruzar essa lacuna local de jeitos diferentes. O [Offloop](https://offloop.org/) permite acionar Claude Code ou Codex em um caminho de repositório de um Mac conectado a partir de um canal. O [Ando](https://www.ando.so/features/your-own-machine) permite que o dono autorize a máquina uma vez e exponha pastas e agentes selecionados para o time.
 
-No Pontia Cowork, optamos por um modelo de Bot sob posse do desenvolvedor. Você conecta o [Bot](/docs/bots) local de Claude Code ou Codex que já usa nas suas [Workspaces](/docs/workspaces), mantém checkout e credenciais na própria máquina e coloca uma etapa de revisão do dono na frente de todo pedido que chega do time.
+No Pontia Cowork, eu optei por um modelo de Bot sob posse do desenvolvedor. Você conecta o [Bot](/docs/bots) local de Claude Code ou Codex que já usa nas suas [Workspaces](/docs/workspaces), mantém checkout e credenciais na própria máquina e coloca uma etapa de revisão do dono na frente de todo pedido que chega do time.
 
 ## Duas formas de acionar um Bot local
 
@@ -47,7 +47,7 @@ De volta ao `#orders-frontend`, o engenheiro de frontend marca `@Orders API`:
 
 Nada roda automaticamente no notebook do engenheiro de backend. O pedido chega à caixa de entrada do dono com remetente, canal, Bot de destino, texto completo e status online do dispositivo. Se o engenheiro de frontend editar a mensagem para corrigir um erro de digitação antes da aprovação, a caixa de entrada exibe o diff e valida a versão da mensagem no envio, garantindo que o dono sempre aprove exatamente o texto que leu.
 
-Mantivemos o portão da caixa de entrada binário: enviar ao Bot ou recusar. Aprovar entrega o texto do colega à sessão local do Bot marcado como entrada externa não confiável, com atribuição de remetente e canal. Qualquer direcionamento local acontece na conversa privada do dono com o Bot:
+Eu mantive o portão da caixa de entrada binário: enviar ao Bot ou recusar. Aprovar entrega o texto do colega à sessão local do Bot marcado como entrada externa não confiável, com atribuição de remetente e canal. Qualquer direcionamento local acontece na conversa privada do dono com o Bot:
 
 > Rode o teste de paginação de pedido único dentro do meu worktree `orders-pagination`, com as alterações sem commit do serializador, e inclua o payload JSON exato na resposta.
 

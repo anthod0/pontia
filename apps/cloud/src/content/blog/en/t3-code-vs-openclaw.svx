@@ -45,7 +45,7 @@ One massive thread gives you continuity at the cost of context leakage. Fresh ch
 
 ## A middle ground: one Lead Bot with two views and isolated Topics
 
-[Pontia](https://github.com/anthod0/pontia) is the open-source (Apache-2.0), local-first coding agent orchestrator we build for local CLIs including Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro, and Google Antigravity. We ran into both failure modes while running parallel coding agents locally, so we built a middle ground around one long-lived Lead Bot and two views of the same conversation.
+[Pontia](https://github.com/anthod0/pontia) is the open-source (Apache-2.0), local-first coding agent orchestrator I build for local CLIs including Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro, and Google Antigravity. I ran into both failure modes while running parallel coding agents locally, so I built a middle ground around one long-lived Lead Bot and two views of the same conversation.
 
 ### Messages and Topics over the same conversation
 
@@ -58,7 +58,7 @@ This keeps one inbox for incoming requests while letting active work branch into
 
 ### Reusing the reply graph instead of inventing commands
 
-Pontia already records causal links between messages through `--related-to` references and quoted replies. When you create a topic from an existing message, Pontia walks that reply graph to pull the message's relevant ancestors and descendants into a dedicated topic membership table, leaving the underlying conversation graph intact.
+Pontia already records causal links between messages through related-message references and quoted replies. When you create a topic from an existing message, Pontia walks that reply graph to pull the message's relevant ancestors and descendants into a dedicated topic membership table, leaving the underlying conversation graph intact.
 
 Once a topic is open, replies in that topic stay grouped under it automatically. You do not need to memorize custom routing syntax or manually re-tag follow-up messages so the Bot remembers which task you meant.
 

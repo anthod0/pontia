@@ -9,7 +9,7 @@ cta:
 
 `claude.ai/code` coloca dois mecanismos distintos atrás da mesma URL: Cloud Sessions (`claude --cloud`) e Remote Control (`claude rc`). Engenheiros que rodam o Claude Code em uma estação de trabalho ou VPS também costumam comparar SSH + tmux e planos de controle locais como o Pontia.
 
-O Pontia é a ferramenta que nós construímos. Os detalhes sobre a Anthropic abaixo foram verificados na documentação oficial em 27 de novembro de 2026. Como o Claude Code evolui rápido, consulte os links oficiais ao final para conferir flags e limites atuais.
+O Pontia é a ferramenta que eu desenvolvo. Os detalhes sobre a Anthropic abaixo foram verificados na documentação oficial em 27 de novembro de 2026. Como o Claude Code evolui rápido, consulte os links oficiais ao final para conferir flags e limites atuais.
 
 ## Visão geral
 
@@ -54,9 +54,9 @@ O atrito está na experiência no celular. Uma VPN mesh resolve a conectividade,
 
 ## 4. Pontia com Claude Code local
 
-O [Pontia](/docs/how-it-works) (Apache-2.0) combina um daemon local (`pontiad`) em Linux ou macOS com um Dashboard no navegador em [app.pontia.dev](https://app.pontia.dev). Nós não encapsulamos o Remote Control da Anthropic: o Pontia executa o Claude Code localmente via `@pontia/claude-client` e Claude Agent SDK ([Agent Client Claude Code](/docs/agent-clients/claude)).
+O [Pontia](/docs/how-it-works) (Apache-2.0) combina um daemon local (`pontiad`) em Linux ou macOS com um Dashboard no navegador em [app.pontia.dev](https://app.pontia.dev). O Pontia não encapsula o Remote Control da Anthropic: ele executa o Claude Code localmente via `@pontia/claude-client` e Claude Agent SDK ([Agent Client Claude Code](/docs/agent-clients/claude)).
 
-O Claude Code roda com seu usuário de sistema dentro das suas [Workspaces](/docs/workspaces), preservando arquivos sem commit, bancos locais, Docker e redes privadas. Ele reaproveita seu login ou provedor já configurado — incluindo `CLAUDE_CONFIG_DIR` e `PONTIA_CLAUDE_HOST_PATH` — e permite retomar sessões encerradas pelo histórico.
+O Claude Code roda com seu usuário de sistema dentro das suas [Workspaces](/docs/workspaces), preservando arquivos sem commit, bancos locais, Docker e redes privadas. Ele reaproveita seu login ou provedor já configurado — incluindo `CLAUDE_CONFIG_DIR` — e permite retomar sessões encerradas pelo histórico.
 
 O tráfego entre navegador e `pontiad` é criptografado na camada de aplicação através de um relay Edge oficial ou [auto-hospedado](/docs/self-hosted-edge), sem abrir portas de entrada ([Segurança](/docs/security)). Atenção à fronteira de confiança: mesmo com um Edge auto-hospedado, o Pontia Cloud continua cuidando do login e da autorização de conexão de curta duração. Se você quiser zero envolvimento de terceiros, faça túnel do Dashboard local via SSH (veja [Relay auto-hospedado com criptografia E2E para agentes](/blog/self-hosted-relay-for-coding-agents)).
 
@@ -68,7 +68,7 @@ Com Node.js LTS e Claude Code configurados em Linux ou macOS:
 npx @pontia/cli init
 ```
 
-Escolha Claude Code durante o init (ou rode `pontia setup claude`), execute `pontia login` e `pontia remote enable` e abra [app.pontia.dev](https://app.pontia.dev).
+Escolha Claude Code durante o assistente de configuração, siga os passos para fazer login e ativar o acesso remoto e abra [app.pontia.dev](https://app.pontia.dev).
 
 ## Como escolher
 

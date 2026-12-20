@@ -64,97 +64,39 @@ Se dois módulos precisam editar o mesmo arquivo, eles são um único nó. Seria
 
 ## Um exemplo completo: uma feature em quatro módulos
 
-Suponha que uma feature adicione um endpoint `search`, um comando de CLI correspondente e uma visualização no dashboard. Os módulos e suas dependências são:
+Suponha que uma feature adicione um endpoint `search`, um comando de CLI correspondente e uma visualização no dashboard. Os módulos e suas dependências formam um Workflow de cinco nós:
 
-- **contract**: define os tipos de requisição e resposta e faz o commit. Todo o resto depende dele.
-- **server**, **cli**, **dashboard**: implementam com base no contrato. Cada um é dono de diretórios diferentes, então podem rodar em paralelo.
-- **integrate**: mescla as três branches, roda a suíte completa de testes e corrige quebras entre módulos.
+| Nó | Fase | Depende de | Caminho próprio e loop interno | Agent Profile |
+| --- | --- | --- | --- | --- |
+| `contract` | Contract | — | Edita apenas `crates/api`, roda `cargo test -p api` e faz commit | Architect |
+| `server` | Build | `contract` | Cria worktree a partir de `contract`, edita apenas `crates/server`, itera até `cargo test -p server` passar e faz commit | Coder |
+| `cli` | Build | `contract` | Cria worktree a partir de `contract`, edita apenas `crates/cli`, itera até `cargo test -p cli` passar e faz commit | Coder |
+| `dashboard` | Build | `contract` | Cria worktree a partir de `contract`, edita apenas `apps/dashboard`, itera até os testes e checagens de tipos passarem e faz commit | Frontend |
+| `integrate` | Integrate | `server`, `cli`, `dashboard` | Mescla as três branches, roda a suíte completa de testes, corrige quebras entre módulos e faz commit | Coder |
 
-Como definição de Workflow do Pontia, esse grafo fica assim:
+Alguns detalhes na forma como cada nó é definido fazem diferença real:
 
-```json
-{
-  "title": "Add search across server, CLI, and dashboard",
-  "cwd": ".",
-  "nodes": [
-    {
-      "id": "contract",
-      "phase": "Contract",
-      "title": "Define search API types",
-      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
-      "execution_profile_id": "architect"
-    },
-    {
-      "id": "server",
-      "phase": "Build",
-      "title": "Implement search endpoint",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "cli",
-      "phase": "Build",
-      "title": "Add search command",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "dashboard",
-      "phase": "Build",
-      "title": "Add search view",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "frontend"
-    },
-    {
-      "id": "integrate",
-      "phase": "Integrate",
-      "title": "Merge and verify",
-      "depends_on": ["server", "cli", "dashboard"],
-      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
-      "execution_profile_id": "coder"
-    }
-  ]
-}
-```
+- **Cada nó nomeia os caminhos que possui e o comando de verificação.** Essa é a condição de saída do loop interno, escrita onde o agente vai lê-la.
+- **Cada nó devolve uma resposta final curta e estruturada.** Os nós a jusante recebem as respostas finais das suas dependências, então o nome da branch, o hash do commit e o resumo da verificação chegam ao nó de integração sem um arquivo compartilhado.
+- **Cada nó usa seu próprio [Agent Profile](/docs/agent-profiles).** O nó de contrato pode usar um Profile voltado para design, enquanto os nós de build usam Profiles de código ou frontend, e cada Profile pode apontar para um Client e um modelo diferentes.
 
-Alguns detalhes dessa definição fazem diferença real:
-
-- **Cada instrução nomeia os caminhos que o nó possui e o comando de verificação.** Essa é a condição de saída do loop interno, escrita onde o agente vai lê-la.
-- **Cada instrução pede uma resposta final curta e estruturada.** Os nós a jusante recebem as respostas finais das suas dependências, então o nome da branch e o hash do commit chegam ao nó de integração sem um arquivo compartilhado.
-- **O `execution_profile_id` escolhe o agente de cada nó.** O nó de contrato pode usar um Profile voltado para design, enquanto os nós de build usam um Profile de código, e cada Profile pode apontar para um Client e um modelo diferentes.
-
-Defina `cwd` como um diretório que você tenha [ativado como uma Workspace](/docs/workspaces) e inicie o Workflow a partir de uma Session do Pontia nesse diretório. Na prática, você normalmente pede a um Bot que escreva e execute a definição; o comando que ele roda é:
-
-```sh
-pontia workflow run --steps - < search-workflow.json
-```
-
-O comando imprime o ID do Workflow. `contract` começa primeiro. Quando ele termina, `server`, `cli` e `dashboard` começam juntos, cada um em sua própria Session nova e em seu próprio worktree. `integrate` começa depois que os três terminam.
+Depois que o diretório do projeto está [ativado como uma Workspace](/docs/workspaces), você normalmente pede a um Bot que elabore e inicie o Workflow lá. `contract` começa primeiro. Quando ele termina, `server`, `cli` e `dashboard` começam juntos, cada um em sua própria Session nova e em seu próprio worktree. `integrate` começa depois que os três terminam.
 
 ## Como o Pontia conduz um task DAG pelos seus estados
 
-O agendador de Workflows do Pontia segue diretamente a regra de DAG por fora e loop por dentro. Veja o que acontece com cada nó, do envio ao relatório final.
+O agendador de Workflows do Pontia segue diretamente a regra de DAG por fora e loop por dentro. Veja o que acontece com cada nó, do início ao relatório final.
 
-**Validação antes de qualquer execução.** `pontia workflow run` aceita JSON com `title`, `cwd` e `nodes` e rejeita campos desconhecidos. Todo nó precisa de `id`, `phase`, `title`, `instructions` e `execution_profile_id`; `depends_on` é opcional e, por padrão, é uma lista vazia. Antes de criar o Workflow, o Pontia verifica se os IDs dos nós são únicos, se toda dependência aponta para um nó existente, se nenhum nó depende de si mesmo ou repete uma dependência e se o grafo não tem ciclos. Um erro de ciclo nomeia os nós envolvidos. Referências adiante são permitidas; a ordem da definição não precisa ser topológica.
+**Validação antes de qualquer execução.** Antes de criar o Workflow, o Pontia verifica se os IDs dos nós são únicos, se toda dependência aponta para um nó existente, se nenhum nó depende de si mesmo ou repete uma dependência e se o grafo não tem ciclos. Um erro de ciclo nomeia os nós envolvidos, e a ordem da definição não precisa ser topológica.
 
-**As raízes começam em paralelo.** Todo nó sem dependências começa imediatamente. Cada nó ganha uma nova Session no diretório do Workflow, iniciada com o Client, o modelo, o esforço de raciocínio, o modo de permissões e o system prompt do seu Agent Profile. A Session do nó também recebe `PONTIA_WORKFLOW_ID`, então `pontia workflow show` dentro dela dispensa argumento.
+**As raízes começam em paralelo.** Todo nó sem dependências começa imediatamente. Cada nó ganha uma nova Session no diretório do Workflow, iniciada com o Client, o modelo, o esforço de raciocínio, o modo de permissões e o system prompt do seu Agent Profile.
 
 **Um nó é um Turn do agente.** As instruções do nó chegam como a primeira tarefa, junto com um enquadramento curto: devolver o resultado na resposta final ou relatar um impedimento. O agente então executa o próprio loop: lê código, edita, roda testes, corrige falhas. Quando esse Turn termina, o Pontia salva a resposta final e marca o nó como concluído. É o loop interno vivendo inteiramente dentro do nó.
 
-**Nós prontos começam assim que suas dependências terminam.** Após cada conclusão, o agendador inicia todos os nós cujas dependências estão concluídas. A primeira tarefa de cada novo nó inclui uma seção `Dependency outputs` com um bloco `<dependency>` por nó a montante, contendo o ID, o título, a fase e a resposta final desse nó. Nós de convergência como `integrate` veem todas as entradas de uma vez.
+**Nós prontos começam assim que suas dependências terminam.** Após cada conclusão, o agendador inicia todos os nós cujas dependências estão concluídas. A primeira tarefa de cada novo nó já traz as saídas a montante — o ID, o título, a fase e a resposta final de cada dependência concluída. Nós de convergência como `integrate` veem todas as entradas de uma vez.
 
-**Impedimentos explícitos param o grafo de forma limpa.** Se um nó encontra algo que não consegue resolver, como credenciais ausentes ou um requisito ambíguo, ele executa:
+**Impedimentos explícitos param o grafo de forma limpa.** Se um nó encontra algo que não consegue resolver, como credenciais ausentes do banco de staging ou um requisito ambíguo, ele relata o impedimento explicitamente com o motivo. Quando o Turn termina, o Workflow para de agendar e envia esse motivo para quem o iniciou. Quando o Workflow foi iniciado por um Bot, o Bot transforma um impedimento que exige o seu julgamento em um Todo no chat.
 
-```sh
-pontia workflow block --reason "staging database credentials are missing"
-```
-
-Quando o Turn termina, o Workflow para de agendar e o motivo vai para quem o iniciou. Quando o Workflow foi iniciado por um Bot, o Bot transforma um impedimento que exige o seu julgamento em um Todo no chat.
-
-**O replanejamento acontece entre nós, não dentro deles.** `pontia workflow pause` interrompe o agendamento e solicita a interrupção dos Turns em andamento quando o Client oferece suporte. Enquanto o Workflow está pausado, `pontia workflow edit` pode atualizar, adicionar ou remover nós que ainda não começaram, incluindo suas arestas `depends_on`, e o grafo editado passa pela mesma validação. `pontia workflow resume` continua a partir daí, e `pontia workflow cancel` encerra a execução. Os nós concluídos mantêm seus resultados.
+**O replanejamento acontece entre nós, não dentro deles.** Pausar um Workflow interrompe o agendamento e solicita a interrupção dos Turns em andamento quando o Client oferece suporte. Enquanto o Workflow está pausado, você — ou o Bot — pode atualizar, adicionar ou remover nós que ainda não começaram, incluindo suas dependências, e o grafo editado passa pela mesma validação. Retomar continua a partir daí, e cancelar encerra a execução. Os nós concluídos mantêm seus resultados.
 
 **O resultado volta para a origem.** Quando todos os nós terminam, o Workflow é concluído e quem o iniciou recebe um relatório que inclui a resposta final do último nó. A página Workflows no Dashboard mostra as fases, os estados dos nós, as dependências, o tempo decorrido e um link para a Session de cada nó ativo, para você abrir qualquer nó e acompanhar o loop dele.
 
@@ -172,7 +114,7 @@ Isso resulta em três camadas: as pessoas e o Bot iteram sobre o plano, o DAG ex
 | --- | --- |
 | Um único módulo, ou o plano depende do que você descobrir | Uma Session de agente, ou um Bot com um Helper |
 | Várias tarefas independentes, sem arquivos compartilhados e sem ordem | Um Bot com Helpers em paralelo, cada um em seu próprio worktree |
-| Um plano conhecido entre módulos com dependências reais | Um Workflow: um nó por módulo, `depends_on` para as arestas |
+| Um plano conhecido entre módulos com dependências reais | Um Workflow: um nó por módulo, ligado por dependências explícitas |
 | Implementar, testar e corrigir dentro de um módulo | O agent loop do próprio nó, com o comando de verificação nas instruções |
 | Uma verificação independente de uma mudança concluída | Um nó de revisão a jusante, ou um Helper separado |
 

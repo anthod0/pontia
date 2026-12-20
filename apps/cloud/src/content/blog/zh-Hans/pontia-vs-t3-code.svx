@@ -13,7 +13,7 @@ cta:
 
 在开源协议上，Pontia 采用 `Apache-2.0` 协议；T3 Code 源码采用 `MIT` 协议，并附带独立的品牌使用条款 [TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)。
 
-照例先做透明说明：Pontia 是我们自己维护的项目。本文关于 T3 Code 的全部事实，均于 2026 年 11 月 27 日核对自其稳定版本 `v0.1.13`（发布于 2026 年 11 月 26 日）以及官方仓库文档。
+照例先做透明说明：Pontia 是我自己维护的项目。本文关于 T3 Code 的全部事实，均于 2026 年 11 月 27 日核对自其稳定版本 `v0.1.13`（发布于 2026 年 11 月 26 日）以及官方仓库文档。
 
 表面看两款工具都在解决“本地多 Agent 控制 + 远程访问”，但往底层拆，它们在五个核心架构选择上走了完全不同的路。
 
@@ -64,7 +64,7 @@ Pontia 的做法是把**身份授权**和**加密数据面**彻底拆开（详�
 
 **T3 Code 追求覆盖面广。** 它内置了 10 款供应商（`Claude Code`、`Codex`、`Cursor`、`OpenCode`、`Grok Build`、`Antigravity`、`Kiro`、`Pi`、`Muse Code`、`fx`），并且兼容任意 ACP Registry 或本地 ACP 命令。加上线程中途可以随时切模型、换 Agent，很适合喜欢频繁尝鲜不同工具的开发者。
 
-**Pontia 侧重深度集成与角色固化。** 它深度集成了 7 款 [Agent Client](/docs/agent-clients)（`Claude Code`、`Codex`、`OpenCode`、`Pi`、`Grok Build`、`Kiro`、`Google Antigravity`），支持通过 `pontia client install` 一步安装，并为 Codex、Grok Build 和 Kiro 提供浏览器端设备码远程登录（Device Code），省去在无头服务器上倒腾本地浏览器的麻烦。
+**Pontia 侧重深度集成与角色固化。** 它深度集成了 7 款 [Agent Client](/docs/agent-clients)（`Claude Code`、`Codex`、`OpenCode`、`Pi`、`Grok Build`、`Kiro`、`Google Antigravity`），支持通过初始化向导或 Dashboard 一步安装启用，并为 Codex、Grok Build 和 Kiro 提供浏览器端设备码远程登录（Device Code），省去在无头服务器上倒腾本地浏览器的麻烦。
 
 在此之上，Pontia 引入了可复用的 [Agent Profiles](/docs/agent-profiles)：你可以把“哪个 Client + 哪个模型 + 多高推理强度 + 什么权限模式 + 哪段系统提示词”打包成一个固定角色，比如 Researcher、Architect、Coder、Reviewer。之后 Bot 在派活时，就会按任务性质自动挑最合适的 Profile 去跑，不用每次手动切换参数。
 

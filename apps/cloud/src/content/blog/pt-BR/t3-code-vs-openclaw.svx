@@ -45,7 +45,7 @@ Uma thread gigante preserva continuidade ao custo de vazamento de contexto. Chat
 
 ## Um meio-termo: um Lead Bot com duas visões e Topics isolados
 
-O [Pontia](https://github.com/anthod0/pontia) é o coding agent orchestrator open source (Apache-2.0) e local-first que desenvolvemos para CLIs instaladas na sua máquina, incluindo Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro e Google Antigravity. Ao lidar diariamente com agentes em paralelo, passamos pelos dois gargalos acima e chegamos a um meio-termo: um único Lead Bot persistente com duas visões sobre a mesma conversa.
+O [Pontia](https://github.com/anthod0/pontia) é o coding agent orchestrator open source (Apache-2.0) e local-first que eu desenvolvo para CLIs instaladas na sua máquina, incluindo Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro e Google Antigravity. Ao lidar diariamente com agentes em paralelo, passei pelos dois gargalos acima e cheguei a um meio-termo: um único Lead Bot persistente com duas visões sobre a mesma conversa.
 
 ### Messages e Topics sobre a mesma conversa
 
@@ -58,7 +58,7 @@ Você mantém uma única caixa de entrada para o que chega, enquanto tarefas mai
 
 ### Reaproveitando o grafo de respostas sem criar comandos extras
 
-O chat do Bot no Pontia já registra relações causais entre mensagens por meio de referências `--related-to` e respostas citadas. Quando você cria um tópico a partir de uma mensagem, o Pontia percorre esse grafo de respostas para importar os ancestrais e descendentes relevantes para uma tabela própria de associação de tópicos, preservando o grafo original da conversa.
+O chat do Bot no Pontia já registra relações causais entre mensagens por meio de referências entre mensagens relacionadas e respostas citadas. Quando você cria um tópico a partir de uma mensagem, o Pontia percorre esse grafo de respostas para importar os ancestrais e descendentes relevantes para uma tabela própria de associação de tópicos, preservando o grafo original da conversa.
 
 Com o tópico aberto, novas respostas naquele tópico ficam vinculadas a ele automaticamente. Não é preciso decorar comandos especiais de roteamento nem reorganizar mensagens manualmente.
 

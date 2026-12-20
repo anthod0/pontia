@@ -15,7 +15,7 @@ As of Grok Build CLI `v1.0.92` (released November 19, 2026), the local `grok` bi
 
 Part of the confusion comes from Grok Bot ([docs.x.ai/grok-bot/overview](https://docs.x.ai/grok-bot/overview)), a separate xAI product on a persistent cloud VM with its own thin clients; it does not attach to `grok` on your workstation or VPS. (For cloud VMs vs. local CLI tools, see [Open-Source Grok Bot Alternatives](/blog/open-source-local-grok-bot-alternative).)
 
-Because `grok` exposes a standard ACP server (`grok agent stdio`), a local ACP control plane can run it in your repo and stream sessions to a phone or browser. Pontia is the tool we build ([Grok Build guide](/docs/agent-clients/grok)). Every fact below about Grok Build, Grok Bot, Claude Code, and Codex CLI was verified against official docs and changelogs on November 27, 2026.
+Because `grok` exposes a standard ACP server (`grok agent stdio`), a local ACP control plane can run it in your repo and stream sessions to a phone or browser. Pontia is the tool I build ([Grok Build guide](/docs/agent-clients/grok)). Every fact below about Grok Build, Grok Bot, Claude Code, and Codex CLI was verified against official docs and changelogs on November 27, 2026.
 
 ## Install and authenticate Grok Build CLI
 
@@ -26,19 +26,13 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 # or: npm i -g @xai-official/grok
 ```
 
-On an existing Pontia host, you can install and register Grok Build in one command (requires Bash plus `curl` or `wget`), or enable a `grok` binary already on the service user's `PATH`:
-
-```sh
-pontia client install grok
-# or, if already installed:
-pontia client enable grok
-```
+On an existing Pontia host, you can also install or enable Grok Build straight from the Dashboard under **Settings > Agent Clients > Grok Build** without switching back to a terminal.
 
 ### Three authentication paths
 
 1. **Local browser:** run `grok login`.
 2. **Headless Linux or SSH (RFC 8628 Device Code):** run `grok login --device-auth`. It prints a URL and one-time code to approve from any phone or laptop browser, with automatic token refresh. Run it as the same OS user running `pontiad` so the daemon sees the saved credentials. You can also launch this flow from Pontia's Dashboard under Settings > Agent Clients > Grok Build.
-3. **CI or API billing:** export `XAI_API_KEY` in the shell or Pontia's service environment, then run `pontia up` so the daemon loads the updated value.
+3. **CI or API billing:** export `XAI_API_KEY` in the shell or Pontia's service environment, then reload the service so the daemon picks up the updated value.
 
 ### Models and billing
 
@@ -48,16 +42,13 @@ Grok Build's default model tracks xAI releases and your account catalog: CLI doc
 
 Pontia runs `grok agent stdio` directly inside your project directory and exposes the session to desktop and mobile browsers. That remote layer is provided by Pontia, not `grok`.
 
-On the Linux or macOS host where your repos live:
+On the Linux or macOS host where your repos live, run the setup wizard:
 
 ```sh
-pontia client install grok
-grok login --device-auth
-pontia login
-pontia remote enable
+npx @pontia/cli init
 ```
 
-`pontia login` uses a one-time code you approve on your phone. `pontia remote enable` defaults to Auto Edge selection (lowest-latency reachable relay), or you can deploy a [self-hosted Edge](/docs/self-hosted-edge) on your own Linux server.
+The wizard sets up Pontia on the host, lets you enable Grok Build, pairs the device with Pontia Cloud using a one-time code you approve on your phone, and turns on remote access. Remote access defaults to Auto Edge selection (the lowest-latency reachable relay), or you can deploy a [self-hosted Edge](/docs/self-hosted-edge) on your own Linux server. Once Grok Build is authenticated (for example via `grok login --device-auth` on a headless box), you are ready to connect.
 
 Then open [app.pontia.dev](https://app.pontia.dev) on your phone or browser (installable as a web app), pick your project in [Workspaces](/docs/workspaces), choose Grok Build in New chat (keeping Client default or selecting a model and reasoning effort), and send a prompt.
 
@@ -88,16 +79,7 @@ You do not need to lock a repository to one CLI. If you hold quotas across provi
 
 Under Settings > Agent Profiles, define a Profile per specialty with a Profile ID (for example `architect`, `coder`, or `grok-reviewer`), a short description, the Client, model, optional reasoning effort, YOLO mode where appropriate, and a role prompt. For instance, you can assign planning and implementation to Claude Code or Codex, and run `grok-reviewer` on Grok Build for diff review and edge-case checks.
 
-Then create a long-lived [Bot](/docs/bots) backed by any enabled Client, including Grok Build (Bot sessions use `pontia-bot`, while memory retrieval and Dreaming use `pontia-memory`). When you assign a multi-part job in Bot chat, the Lead Bot invokes `pontia bot helper create` internally inside its own session environment (it is not meant to be pasted into a regular shell):
-
-```sh
-pontia bot helper create \
-  --workspace-id <workspace-id> \
-  --profile-id grok-reviewer \
-  --title "Review webhook diff" \
-  --description "Check edge cases and error paths on the current branch" \
-  --message "Inspect the diff against main and report any regressions."
-```
+Then create a long-lived [Bot](/docs/bots) backed by any enabled Client, including Grok Build. When you assign a multi-part job in Bot chat, the Lead Bot dispatches specialized [Helpers](/docs/bots/helpers) using those Agent Profiles—for example, spinning up `grok-reviewer` in the active Workspace to inspect the current branch diff against `main` and report edge-case regressions.
 
 When parallel Helpers edit the same repo, each creates its own Git worktree and branch from the active Workspace while staying an inspectable native Session. Through the External API, ordinary Sessions can also set `mode` to `default` or `yolo` ([Agent Clients](/docs/agent-clients#client-credentials-and-permissions)).
 

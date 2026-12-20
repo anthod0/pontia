@@ -13,7 +13,7 @@ cta:
 
 这时候去搜“Claude Code 网页版”或“Claude Code 远程控制”，很容易被搜出来的结果绕晕。最主要的原因是，很多人把 `claude.ai/code` 后面的两种机制当成了一回事。
 
-在展开对比之前，先做两项说明：第一，本文提到的[桥（Pontia）](/docs/how-it-works) 是我们团队开发的开源项目（Apache-2.0）；第二，文中关于 Anthropic Cloud Session 与 Remote Control 的机制细节，均于 **2026 年 11 月 27 日** 对照 Anthropic 官方文档核验。
+在展开对比之前，先做两项说明：第一，本文提到的[桥（Pontia）](/docs/how-it-works) 是我开发的开源项目（Apache-2.0）；第二，文中关于 Anthropic Cloud Session 与 Remote Control 的机制细节，均于 **2026 年 11 月 27 日** 对照 Anthropic 官方文档核验。
 
 ## 一、先拆清一个常见误区：`claude.ai/code` 背后的两套机制
 
@@ -73,7 +73,7 @@ Pontia 由开源控制面 `pontiad`（Apache-2.0）和远程 Dashboard（[app.po
 
 Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/docs/workspaces) 目录里。未提交的代码、本地数据库、Docker 容器、编译缓存和公司内网服务都能直接访问。
 
-在凭据上，它完全复用你本机已经配好的 Claude Code 登录状态或模型提供商配置；如果你有自定义路径需求，可以通过 `CLAUDE_CONFIG_DIR` 指定配置目录，用 `PONTIA_CLAUDE_HOST_PATH` 指定客户端安装路径。即使会话退出，你依然可以在 Dashboard 里翻看完整历史，发一条新消息就能恢复同一个原生对话。
+在凭据上，它完全复用你本机已经配好的 Claude Code 登录状态或模型提供商配置（包括自定义的 `CLAUDE_CONFIG_DIR` 目录）。即使会话退出，你依然可以在 Dashboard 里翻看完整历史，发一条新消息就能恢复同一个原生对话。
 
 ### 2. 端到端加密与可选自托管 Edge
 
@@ -89,7 +89,7 @@ Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/do
 
 - **Git 面板**：直接列出当前分支、upstream 状态、ahead/behind 计数，以及 staged、unstaged、untracked、conflicted 文件列表；看逐文件 diff 时可以用 `[` 和 `]` 快捷键来回切换，展开 **History** 还能查看分支和历史 commit 变更。
 - **Files 与多格式预览**：从回复里的文件路径、附件卡片或 **Files** 面板点开文件，即可查看语法高亮源码、支持相对路径跳转的 Markdown、带源码切换的沙箱预览 HTML、可排序的 CSV/TSV 表格、可折叠的 JSON/YAML 树以及图片灯箱（详见[预览功能文档](/docs/previews)）。
-- **本机 `localhost` Web 实时预览**：在手机或远程浏览器里，点击回复里的 `localhost`、`127.0.0.1`、`[::1]` 或 `0.0.0.0` 地址，就会在对话旁边直接打开实时页面预览。代理层完整透传 HTTP 和 WebSocket（Vite、Next.js 的热更新都能正常工作），工具栏支持刷新以及在桌面宽度和 `375 px` 手机宽度之间一键切换。本地访问直连端口，远程访问则自动签发有时效的 `pontia.run` 地址，经你选择的 Edge 路由回本机端口。默认开放 `3000`、`4173`、`5173`、`8000` 等常见开发端口；如需放行 `8888`、`9222`、`9229`、`11434` 等额外端口，在 `$PONTIA_HOME/config.toml` 的 `[preview].allowed_ports` 里写明（详见[本地预览端口配置](/docs/configuration#local-preview)），执行 `pontia up` 即可生效。
+- **本机 `localhost` Web 实时预览**：在手机或远程浏览器里，点击回复里的 `localhost`、`127.0.0.1`、`[::1]` 或 `0.0.0.0` 地址，就会在对话旁边直接打开实时页面预览。代理层完整透传 HTTP 和 WebSocket（Vite、Next.js 的热更新都能正常工作），工具栏支持刷新以及在桌面宽度和 `375 px` 手机宽度之间一键切换。本地访问直连端口，远程访问则自动签发有时效的 `pontia.run` 地址，经你选择的 Edge 路由回本机端口。默认开放 `3000`、`4173`、`5173`、`8000` 等常见开发端口；如需放行其他端口，也可以按[本地预览配置文档](/docs/configuration#local-preview)按需开放。
 
 ### 4. 多任务编排与多客户端统一工作台
 
@@ -97,27 +97,12 @@ Pontia 以你本机的系统用户身份，运行在已激活的 [Workspace](/do
 
 如果你的日常工作不止用 Claude Code，Pontia 也在同一个工作台里原生集成了 7 个 [Agent Client](/docs/agent-clients)（Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity），可以通过 [Agent Profiles](/docs/agent-profiles) 按角色自由搭配模型和权限。
 
-### 快速上手命令
+### 快速上手
 
-前提是你的 Linux 或 macOS 机器上已经安装了 Node.js LTS（包含 `node` 和 `npm`），并且本机已经配置好 Claude Code。
-
-全新安装只需运行初始化向导，在提示中选择 **Claude Code**：
+前提是你的 Linux 或 macOS 机器上已经安装了 Node.js LTS（包含 `node` 和 `npm`），并且本机已经配置好 Claude Code。运行初始化向导，在提示中选择 **Claude Code**，按引导完成登录并开启[远程访问](/docs/remote-access)：
 
 ```bash
 npx @pontia/cli init
-```
-
-如果本机已经装过 Pontia，可以直接执行下面这条命令自动安装 `@pontia/claude-client` 并启用接入：
-
-```bash
-pontia setup claude
-```
-
-接着开启[远程访问](/docs/remote-access)：
-
-```bash
-pontia login
-pontia remote enable
 ```
 
 完成后，在手机或任意电脑浏览器打开 [https://app.pontia.dev](https://app.pontia.dev) 即可连上本机环境。
@@ -164,7 +149,7 @@ pontia remote enable
 - [自托管 Edge 部署指南](/docs/self-hosted-edge)
 - [Dashboard 桌面与手机端操作指南](/docs/dashboard)
 - [文件与本机 `localhost` 实时预览](/docs/previews)
-- [本地预览端口配置（`[preview].allowed_ports`）](/docs/configuration#local-preview)
+- [本地预览端口配置](/docs/configuration#local-preview)
 - [安全架构与端到端加密信任边界](/docs/security)
 
 ### 延伸对比博客

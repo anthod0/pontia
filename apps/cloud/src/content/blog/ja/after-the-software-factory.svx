@@ -59,7 +59,7 @@ Stanislav Zmiev は [The bitter lesson ate your AI factory](https://zmievsa.org/
 
 ## human in the loop を機能させる 3 つの境界
 
-無人黒箱工場という看板を下ろすと、日々の開発で効いてくる境界は 3 つの層に整理できます。私たちが [Pontia](https://github.com/anthod0/pontia) を設計するときの線引きも、そのままこの 3 層に対応しています。
+無人黒箱工場という看板を下ろすと、日々の開発で効いてくる境界は 3 つの層に整理できます。私が [Pontia](https://github.com/anthod0/pontia) を設計するときの線引きも、そのままこの 3 層に対応しています。
 
 | 層 | 受け持つもの | 仕組み |
 | --- | --- | --- |
@@ -81,9 +81,9 @@ Stanislav Zmiev は [The bitter lesson ate your AI factory](https://zmievsa.org/
 
 Pontia では、反復可能な複数ステップの仕事を DAG 型の [Workflow](/docs/workflows) として定義し、有効化した [Workspace](/docs/workspaces) 上で cron ベースの Schedule から定期実行できます。
 
-- 各ノードは `depends_on` で依存先を明示し、実行前にグラフ全体の検証を行うため、循環依存や参照漏れを起動前に止められます。
+- 各ノードは依存先を明示し、実行前にグラフ全体の検証を行うため、循環依存や参照漏れを起動前に止められます。
 - 依存関係のないノードは並列に走り、それぞれ指定された [Agent Profile](/docs/agent-profiles) を使った新しい Session で実行されます。上流ノードが完了すると、その最終応答が下流ノードへ自動的に渡されます。
-- ノードが自力で解消できない前提不足やエラーに当たった場合は、`pontia workflow block` でグラフを明示的に停止し、不完全な出力を下流へ流さず起動元の Bot や Session へ理由を返します。
+- ノードが自力で解消できない前提不足やエラーに当たった場合は、グラフを明示的にブロックして停止し、不完全な出力を下流へ流さず起動元の Bot や Session へ理由を返します。
 - Schedule は重なり実行（overlap）の方針を明示的に扱えます。Workflow のスケジュールは既定で `skip` になっており、前回実行が動いている間は新規トリガーをスキップして記録します。用途に応じて `cancel-previous` や `allow` を選ぶこともできます。
 
 外側の依存グラフは決定的に保ちつつ、各ノードの内部ではエージェント自身の編集・テストループに委ねます。外側の DAG と内側のループの分け方については、[ローカルエージェントのワークフロー：DAG とループの分担](/blog/local-coding-agent-workflow-task-dag-vs-loop) で詳しく解説しています。

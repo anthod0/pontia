@@ -21,7 +21,7 @@ That works well once code is pushed to a remote branch backed by pull requests a
 
 A few tools bridge this local gap in different ways. [Offloop](https://offloop.org/) lets channel members invoke Claude Code or Codex against a connected Mac repository path. [Ando](https://www.ando.so/features/your-own-machine) lets a machine owner authorize a connection once per computer and expose selected folders and agents to teammates.
 
-In Pontia Cowork, we chose a developer-owned Bot model. You connect the local Claude Code or Codex [Bot](/docs/bots) you already run against your local [Workspaces](/docs/workspaces), keep your checkout and credentials on your own machine, and put an owner review step in front of every incoming team request.
+In Pontia Cowork, I chose a developer-owned Bot model. You connect the local Claude Code or Codex [Bot](/docs/bots) you already run against your local [Workspaces](/docs/workspaces), keep your checkout and credentials on your own machine, and put an owner review step in front of every incoming team request.
 
 ## Two ways to reach a local Bot
 
@@ -47,7 +47,7 @@ Back in `#orders-frontend`, the frontend engineer tags `@Orders API`:
 
 Nothing runs automatically on the backend engineer's laptop. The request lands in the owner's inbox with the sender, channel, target Bot, full text, and device online status. If the frontend engineer edits the message to fix a typo before approval, the inbox shows the diff and verifies the message version on send so the owner always approves the exact wording they read.
 
-We kept the inbox gate binary: send to the Bot, or dismiss. Approving passes the teammate's text into the local Bot session framed as untrusted external input with sender and channel attribution. Any local steering happens in the owner's private conversation with the Bot:
+I kept the inbox gate binary: send to the Bot, or dismiss. Approving passes the teammate's text into the local Bot session framed as untrusted external input with sender and channel attribution. Any local steering happens in the owner's private conversation with the Bot:
 
 > Run the single-order pagination test inside my `orders-pagination` worktree with my uncommitted serializer changes, and include the exact JSON payload in your reply.
 

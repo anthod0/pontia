@@ -9,7 +9,7 @@ cta:
 
 As ferramentas de controle remoto para agentes de programação mantêm o agente e o seu repositório na sua própria máquina, e a maioria delas diz que o tráfego é criptografado de ponta a ponta e que o relay pode ser auto-hospedado. As duas coisas são úteis, mas cada uma remove um risco específico e deixa outros no lugar. Este artigo explica quais partes da cadeia podem ver o quê, para que você decida se vale a pena rodar um relay auto-hospedado.
 
-O Pontia é a ferramenta que nós desenvolvemos. As informações sobre outras ferramentas vêm da documentação delas, consultada em 12 de novembro de 2026.
+O Pontia é a ferramenta que eu desenvolvo. As informações sobre outras ferramentas vêm da documentação delas, consultada em 12 de novembro de 2026.
 
 ## A resposta curta
 
@@ -76,17 +76,17 @@ O relay se chama Edge, e o Pontia Cloud é o serviço de chaves e identidade.
 
 **No celular**, o Dashboard guarda em cache as linhas do tempo das sessões recentes no armazenamento do navegador para que elas abram rapidamente. Alguém que consiga usar o navegador do seu celular desbloqueado pode lê-las.
 
-**No dispositivo**, proteja o `$PONTIA_HOME`, que guarda a chave de identidade e as credenciais do dispositivo. Para substituir uma identidade vazada, execute `pontia remote rotate-key`. Para cortar o acesso de um dispositivo perdido, remova-o nas [Configurações de dispositivos](/settings/devices). [Segurança](/docs/security) lista cada segredo e como responder a uma exposição.
+**No dispositivo**, proteja o diretório local de dados do Pontia, que guarda a chave de identidade e as credenciais do dispositivo. Se uma identidade vazar, rotacione a chave no host; para cortar o acesso de um dispositivo perdido, remova-o nas [Configurações de dispositivos](/settings/devices). [Segurança](/docs/security) lista cada segredo e como responder a uma exposição.
 
 ### Usar o Pontia sem o Pontia Cloud
 
-Se você não quer confiar no Pontia Cloud nem no cliente hospedado dele, dispense o acesso remoto. O Local Dashboard escuta em `127.0.0.1:8080` e usa o `external_api_token` de `$PONTIA_HOME/config.toml`. Acesse-o por um túnel SSH:
+Se você não quer confiar no Pontia Cloud nem no cliente hospedado dele, dispense o acesso remoto. O Local Dashboard escuta no loopback (`127.0.0.1:8080`), protegido por um token de API local. Acesse-o por um túnel SSH:
 
 ```sh
 ssh -N -L 8080:127.0.0.1:8080 agent@your-server
 ```
 
-Depois, abra a URL que o `pontia up` exibe, que inclui o token. O celular precisa de um cliente SSH capaz de redirecionar portas, e a confiança passa para as suas chaves SSH e a sua rede, como na linha Tailscale + SSH acima. Mantenha `bind_addr` no loopback. Alterá-lo expõe a API protegida por token a essa rede.
+Depois, abra no navegador a URL do Local Dashboard com o token. O celular precisa de um cliente SSH capaz de redirecionar portas, e a confiança passa para as suas chaves SSH e a sua rede, como na linha Tailscale + SSH acima. Mantenha o Local Dashboard restrito ao loopback para não expor a API protegida por token a uma rede compartilhada.
 
 ## Quando auto-hospedar o relay
 
@@ -94,7 +94,7 @@ Um Edge auto-hospedado muda quem retransmite o seu texto cifrado, e nada mais. V
 
 - **os metadados importam.** O seu próprio Edge, e não o do Pontia, vê os seus endereços IP e horários de conexão;
 - **o tráfego precisa ficar na sua infraestrutura** por uma política ou contrato, mesmo criptografado;
-- **você quer controlar a disponibilidade e a localização**, como um relay perto do dispositivo ou um que não dependa dos nossos servidores estarem no ar.
+- **você quer controlar a disponibilidade e a localização**, como um relay perto do dispositivo ou um que não dependa dos servidores do Pontia estarem no ar.
 
 Isso não ajuda com o serviço de chaves nem com o código do cliente, porque o Pontia Cloud continua fazendo o seu login, autorizando as conexões e servindo o app.pontia.dev.
 

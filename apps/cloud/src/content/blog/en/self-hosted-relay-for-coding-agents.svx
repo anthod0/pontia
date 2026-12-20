@@ -9,7 +9,7 @@ cta:
 
 Remote control tools for coding agents keep the agent and your repository on your own machine, and most of them say that traffic is end-to-end encrypted and the relay is self-hostable. Both are useful, but each removes a specific risk and leaves others in place. This article explains which parts of the chain can see what, so you can decide whether a self-hosted relay is worth running.
 
-Pontia is the tool we build. Facts about other tools come from their own docs, checked on November 12, 2026.
+Pontia is the tool I build. Facts about other tools come from their own docs, checked on November 12, 2026.
 
 ## The short answer
 
@@ -76,17 +76,17 @@ The relay is called an Edge, and Pontia Cloud is the key and identity service.
 
 **On the phone**, the Dashboard caches recent session timelines in the browser's storage so they open quickly. Someone who can use your unlocked phone's browser can read them.
 
-**On the device**, protect `$PONTIA_HOME`, which holds the device's identity key and credentials. To replace a leaked identity, run `pontia remote rotate-key`. To cut off a lost device, remove it in [Device settings](/settings/devices). [Security](/docs/security) lists every secret and how to respond to exposure.
+**On the device**, protect Pontia's local data directory, which holds the device's identity key and credentials. If an identity key leaks, rotate it on the host; to cut off a lost device, remove it in [Device settings](/settings/devices). [Security](/docs/security) lists every secret and how to respond to exposure.
 
 ### Using Pontia without Pontia Cloud
 
-If you don't want to trust Pontia Cloud or its hosted client, skip remote access. The Local Dashboard listens on `127.0.0.1:8080` and uses the `external_api_token` from `$PONTIA_HOME/config.toml`. Reach it through an SSH tunnel:
+If you don't want to trust Pontia Cloud or its hosted client, skip remote access. The Local Dashboard listens on loopback (`127.0.0.1:8080`) behind a local API token. Reach it through an SSH tunnel:
 
 ```sh
 ssh -N -L 8080:127.0.0.1:8080 agent@your-server
 ```
 
-Then open the URL that `pontia up` prints, which includes the token. The phone needs an SSH client that can forward ports, and the trust moves to your SSH keys and your network, as in the Tailscale + SSH row above. Keep `bind_addr` on loopback. Changing it exposes the token-protected API to that network.
+Then open the tokenized Local Dashboard URL in your browser. The phone needs an SSH client that can forward ports, and the trust moves to your SSH keys and your network, as in the Tailscale + SSH row above. Keep the Local Dashboard bound to loopback so the token-protected API is not exposed to a shared network.
 
 ## When to self-host the relay
 
@@ -94,7 +94,7 @@ A self-hosted Edge changes who relays your ciphertext, and nothing else. It is w
 
 - **metadata matters.** Your own Edge, not Pontia's, sees your IP addresses and connection times;
 - **traffic must stay on your infrastructure** for a policy or contract, even when encrypted;
-- **you want control over availability and location**, such as a relay near the device or one that doesn't depend on our servers being up.
+- **you want control over availability and location**, such as a relay near the device or one that doesn't depend on Pontia's servers being up.
 
 It doesn't help with the key service or the client code, because Pontia Cloud still signs you in, authorizes connections, and serves app.pontia.dev.
 

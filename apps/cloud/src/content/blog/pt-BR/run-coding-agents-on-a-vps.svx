@@ -74,16 +74,7 @@ Quando terminar, abra [app.pontia.dev](https://app.pontia.dev) no celular e sele
 
 O servidor se conecta para fora até o relay, e o relay encaminha apenas texto cifrado entre o seu navegador e o servidor. Você não abre portas, não configura VPN nem coloca um proxy reverso na frente de nada. Usuários avançados podem [rodar o próprio relay](/docs/self-hosted-edge).
 
-As sessões do Pi iniciadas pelo Dashboard rodam no tmux. Você ainda pode entrar por SSH e se anexar a uma delas com `tmux attach -t SESSION_NAME`. Os nomes começam com `pontia_`.
-
-Para verificar e manter a configuração:
-
-```sh
-pontia status
-pontia doctor   # checks service, config, login, and remote registration
-pontia update   # installs the latest signed release and restarts the service
-journalctl --user -u pontia.service --no-pager -n 200
-```
+As sessões do Pi iniciadas pelo Dashboard rodam no tmux. Você ainda pode entrar por SSH e se anexar a uma delas com `tmux attach -t SESSION_NAME`. Os nomes começam com `pontia_`. Para verificar o status do serviço, atualizar ou consultar logs, veja as [notas da plataforma Linux](/docs/platforms/linux).
 
 ## Monte você mesmo
 

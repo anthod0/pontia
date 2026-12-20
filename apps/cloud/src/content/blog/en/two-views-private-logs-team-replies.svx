@@ -11,7 +11,7 @@ cta:
 
 When that question lands in a release channel, two audiences read the same investigation for different reasons. The engineer supervising the local Bot needs causal detail: which failure mode reproduced, why an earlier green test proved misleading, where the local replay fixture sits, and whether a proposed database transaction boundary looks sound before code changes begin. The release manager and on-call billing shift need a Hold or Go decision, one falsifiable observation, and the exact retest condition that reopens rollout.
 
-Serving both readers from one shared output stream forces one side to dig through the other's noise. In Pontia, we split output by audience: private [Bot chat](/docs/bots/chat) holds diagnostic notes, local paths, and review items on the owner's machine, while Cowork routes structured replies back to the team channel where the question started.
+Serving both readers from one shared output stream forces one side to dig through the other's noise. In Pontia, I split output by audience: private [Bot chat](/docs/bots/chat) holds diagnostic notes, local paths, and review items on the owner's machine, while Cowork routes structured replies back to the team channel where the question started.
 
 ## Why single-timeline agent feeds break on mid-run reversals
 
@@ -23,19 +23,15 @@ Across the industry, agent tools are separating supervision from team output. Fe
 
 ## Keeping diagnostic depth in private Bot chat
 
-On the owner's machine, supervision needs traceability. You can inspect the raw local Session and tool output surfaced by the coding agent (confirming, for example, that the concurrency test ran twice while the restart suite was skipped). Alongside that raw Session view, the Bot sends a concise diagnostic update to private [Bot chat](/docs/bots/chat):
+On the owner's machine, supervision needs traceability. You can inspect the raw local Session and tool output surfaced by the coding agent (confirming, for example, that the concurrency test ran twice while the restart suite was skipped). Alongside that raw Session view, the Bot sends a concise diagnostic update to private [Bot chat](/docs/bots/chat), linked to the earlier thread and flagged as a Todo:
 
-```sh
-pontia bot send-to-user --related-to msg_0195e7d0 --todo <<'EOF'
-Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
-The concurrent-claim test stayed green because it never kills a worker mid-flight.
-Replay fixture: /home/dev/work/billing/tests/replay/crash-before-ack.sql
-Proposal: write the invoice row and the processed job ID in the same database transaction.
-Please review that transaction boundary before I patch the worker.
-EOF
-```
+> Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
+> The concurrent-claim test stayed green because it never kills a worker mid-flight.
+> Replay fixture: `/home/dev/work/billing/tests/replay/crash-before-ack.sql`
+> Proposal: write the invoice row and the processed job ID in the same database transaction.
+> Please review that transaction boundary before I patch the worker.
 
-Everything in that update serves the supervising engineer. Linking the message to earlier context keeps parallel investigations grouped without colliding. Marking the transaction boundary as a todo creates an explicit review gate before any production code changes. The local replay path is useful because the owner sits on that machine, and recording why the concurrent-claim test passed stops anyone from re-running it.
+Everything in that update serves the supervising engineer. Linking the message to earlier context keeps parallel investigations grouped without colliding. Marking the transaction boundary as a Todo creates an explicit review gate before any production code changes. The local replay path is useful because the owner sits on that machine, and recording why the concurrent-claim test passed stops anyone from re-running it.
 
 None of that belongs in `#release`.
 
@@ -43,25 +39,21 @@ None of that belongs in `#release`.
 
 The release channel needs a Hold or Go call, a falsifiable observation, and a retest condition that makes sense without access to a colleague's laptop. Compressing the investigation to "retry bug confirmed" drops all three.
 
-When the owner approves a Cowork request for their local Bot, Pontia passes the request identifier (`$REQUEST_ID`) into the session. The Bot publishes its team-facing reply bound to that request:
+When the owner approves a Cowork request for their local Bot, Pontia binds the Bot's session to that specific request so the team-facing reply routes straight back to the original channel:
 
-```sh
-pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF'
-Hold the worker release.
-Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
-Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
-EOF
-```
+> Hold the worker release.
+> Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
+> Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
 
-Binding replies to a request ID removes manual channel selection. When one local Bot fields incident questions across multiple teams at once, request-bound routing prevents cross-posting into the wrong channel and links the answer straight back to the original question.
+Binding replies to the originating request removes manual channel selection. When one local Bot fields incident questions across multiple teams at once, request-bound routing prevents cross-posting into the wrong channel and links the answer straight back to the original question.
 
 ## Guardrails at the local-to-team boundary
 
-Bridging a local debugging session into shared chat introduces two hazards: leaking local secrets or workstation paths, and double-posting a release call when a connection drops mid-request. We built guardrails for both into `pontia cowork reply`:
+Bridging a local debugging session into shared chat introduces two hazards: leaking local secrets or workstation paths, and double-posting a release call when a connection drops mid-request. I built guardrails for both into Cowork replies:
 
 - Pre-publish credential scanning checks outgoing text for suspected private keys, API keys, and access tokens before anything leaves the device. On a match, submission stops locally and reports only the category without echoing the secret.
 - Home-directory prefix rewriting turns `/home/<user>`, `/Users/<user>`, and `C:\Users\<user>` into relative paths so workstation usernames do not leak into shared channels, while leaving URLs untouched.
-- Idempotent retries handle dropped connections: if Wi-Fi drops right after Cloud commits the reply, retrying with the same request ID returns the already-published message instead of posting a duplicate notice.
+- Idempotent retries handle dropped connections: if Wi-Fi drops right after Cloud commits the reply, retrying the same request returns the already-published message instead of posting a duplicate notice.
 
 If a channel was archived, a request expired, or membership changed, publishing fails safely while local notes, fixtures, and transcripts remain untouched on disk. Only the scrubbed reply leaves your machine for the team channel; see [Security](/docs/security) for how Pontia separates local execution from hosted collaboration.
 
@@ -69,7 +61,7 @@ If a channel was archived, a request expired, or membership changed, publishing 
 
 Even with sharp Bot replies, the decisive fact for a release often sits outside the local checkout. A Bot can prove that a post-commit crash duplicates invoices, while only a human knows whether canary rollout already started, whether Billing wants a hotfix, or whether Finance paused automated invoicing.
 
-In those cases, the engineer reads the private Bot update, checks rollout status with the release manager, and replies in the channel directly as a human. A request-linked Bot reply via `pontia cowork reply` closes the tracked request with the Bot's technical finding under the Bot's identity; a normal human message communicates operational decisions under the engineer's own name, leaving the Bot's investigation as private research.
+In those cases, the engineer reads the private Bot update, checks rollout status with the release manager, and replies in the channel directly as a human. A request-linked Bot reply closes the tracked Cowork request with the Bot's technical finding under the Bot's identity; a normal human message communicates operational decisions under the engineer's own name, leaving the Bot's investigation as private research.
 
 ## Related
 

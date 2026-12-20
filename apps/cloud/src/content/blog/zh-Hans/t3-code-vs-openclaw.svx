@@ -53,7 +53,7 @@ cta:
 
 ## 四、折中方案：一个 Lead Bot、双视角与独立话题 Session
 
-[Pontia](https://github.com/anthod0/pontia) 是我们自己维护的开源本地优先编程 Agent 编排工具，采用 Apache-2.0 协议，直接驱动本机已安装的 Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro 和 Google Antigravity 等 CLI。在日常同时跑多个本地 Agent 的过程中，我们把上面两派的坑都踩了一遍，最后落成了一套折中设计：只留一个长期在线的 Lead Bot，把同一段对话做成双视角，并给每个话题配上独立会话。
+[Pontia](https://github.com/anthod0/pontia) 是我自己维护的开源本地优先编程 Agent 编排工具，采用 Apache-2.0 协议，直接驱动本机已安装的 Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro 和 Google Antigravity 等 CLI。在日常同时跑多个本地 Agent 的过程中，我把上面两派的坑都踩了一遍，最后落成了一套折中设计：只留一个长期在线的 Lead Bot，把同一段对话做成双视角，并给每个话题配上独立会话。
 
 ### 1. 同一段对话的两种视角：Messages 与 Topics
 
@@ -66,7 +66,7 @@ cta:
 
 ### 2. 直接复用已有的回复关系图，不用学新命令
 
-Pontia 的 Bot 聊天原本就维护了消息之间的因果关联，也就是 `--related-to` 引用链和消息引用。
+Pontia 的 Bot 聊天原本就维护了消息之间的因果关联，包括关联消息链和引用回复。
 
 当你把某条消息升级成一个 Topic 时，Pontia 会直接沿着这条 reply graph 找到它相关的上下游上下文，把归属关系记进独立的话题成员表里，不破坏原有的对话图谱。进入话题之后的往来回复会自动归到当前话题名下，不需要用户背一套新命令，也不用每次手动归档消息。
 

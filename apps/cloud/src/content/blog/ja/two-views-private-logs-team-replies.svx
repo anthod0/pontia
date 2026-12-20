@@ -23,17 +23,13 @@ cta:
 
 ## 診断の深さを私用 Bot チャットに留める
 
-オーナーのマシン上では、監督のための追跡性が要ります。コーディングエージェントの生のローカルセッションとツール出力を確認しつつ（たとえば並行性テストが 2 回走り再起動スイートがスキップされた事実など）、Bot は私用の [Bot チャット](/docs/bots/chat) へ簡潔な診断アップデートを送ります。
+オーナーのマシン上では、監督のための追跡性が要ります。コーディングエージェントの生のローカルセッションとツール出力を確認しつつ（たとえば並行性テストが 2 回走り再起動スイートがスキップされた事実など）、Bot は私用の [Bot チャット](/docs/bots/chat) へ、既存スレッドに紐付けた Todo 付きで簡潔な診断アップデートを送ります。
 
-```sh
-pontia bot send-to-user --related-to msg_0195e7d0 --todo <<'EOF'
-Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
-The concurrent-claim test stayed green because it never kills a worker mid-flight.
-Replay fixture: /home/dev/work/billing/tests/replay/crash-before-ack.sql
-Proposal: write the invoice row and the processed job ID in the same database transaction.
-Please review that transaction boundary before I patch the worker.
-EOF
-```
+> Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
+> The concurrent-claim test stayed green because it never kills a worker mid-flight.
+> Replay fixture: `/home/dev/work/billing/tests/replay/crash-before-ack.sql`
+> Proposal: write the invoice row and the processed job ID in the same database transaction.
+> Please review that transaction boundary before I patch the worker.
 
 この内容はいずれも監督するエンジニア向けです。既存メッセージへ紐付けることで並行調査が混ざらず、トランザクション境界の確認を Todo にすることで本番コード変更前の明確なレビューゲートになります。ローカルの再現ファイルパスはその端末に座っているオーナーだからこそ役立ち、並行性テストが通った理由を残すことで同じテストの二度手間も防げます。
 
@@ -43,25 +39,21 @@ EOF
 
 リリースチャンネルに必要なのは、Hold / Go の判定、反証可能な観測事実、そして同僚のノート PC なしでも通じる再検証条件です。「リトライのバグを確認しました」と短く丸めるだけでは 3 つとも抜け落ちます。
 
-オーナーがローカル Bot への Cowork リクエストを承認すると、Pontia はセッションへリクエスト ID（`$REQUEST_ID`）を渡します。Bot はその ID に紐付けてチーム向けの返信を公開します。
+オーナーがローカル Bot への Cowork リクエストを承認すると、Pontia はセッションをそのリクエストへ直接紐付け、Bot のチーム向け返信を元のチャンネルへ返します。
 
-```sh
-pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF'
-Hold the worker release.
-Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
-Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
-EOF
-```
+> Hold the worker release.
+> Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
+> Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
 
-返信をリクエスト ID に紐付けることで手動のチャンネル指定が不要になります。1 つのローカル Bot が複数チームの障害質問を同時に捌いていても、誤爆投稿を防ぎつつ元の質問スレッドへ正確に紐付けて返せます。
+返信をリクエストに紐付けることで手動のチャンネル指定が不要になります。1 つのローカル Bot が複数チームの障害質問を同時に捌いていても、誤爆投稿を防ぎつつ元の質問スレッドへ正確に紐付けて返せます。
 
 ## ローカルからチームへの境界ガードレール
 
-ローカルのデバッグセッションを共有チャットへ橋渡しする際には、2 つの事故が起き得ます。ローカルの認証情報や端末パスの漏えいと、通信断時のリリース判定の二重投稿です。`pontia cowork reply` には両方のガードレールを組み込んでいます。
+ローカルのデバッグセッションを共有チャットへ橋渡しする際には、2 つの事故が起き得ます。ローカルの認証情報や端末パスの漏えいと、通信断時のリリース判定の二重投稿です。Cowork の返信フローには両方のガードレールを組み込んでいます。
 
 - **送信前シークレットスキャン**：端末から出る前に秘密鍵・API キー・アクセストークンらしき文字列を検査します。検出時はローカルで送信を止め、シークレット本体は出さずにカテゴリだけを報告します。
 - **ホームディレクトリパスの相対化**：`/home/<user>`、`/Users/<user>`、`C:\Users\<user>` の接頭辞を相対パスへ書き換え、URL には触れずに端末のユーザー名漏えいを防ぎます。
-- **冪等なリトライ**：Cloud 側が返信を確定した直後に Wi-Fi が切れても、同じリクエスト ID での再送は公開済みメッセージを返すだけで二重投稿になりません。
+- **冪等なリトライ**：Cloud 側が返信を確定した直後に Wi-Fi が切れても、同じリクエストの再送は公開済みメッセージを返すだけで二重投稿になりません。
 
 チャンネルがアーカイブされた、リクエストが期限切れになった、あるいはメンバー権限が変わった場合でも送信は安全に失敗し、ローカルのメモ・フィクスチャ・会話ログはそのままディスクに残ります。チームチャンネルへ出るのは検査済みの返信テキストだけです。ローカル実行とホスト側コラボレーションの分離設計は[セキュリティ](/docs/security)を参照してください。
 
@@ -69,7 +61,7 @@ EOF
 
 Bot の返信がどれだけ的確でも、リリース判断の決め手がローカルチェックアウトの外にあることは珍しくありません。コミット後クラッシュで請求が二重化することまでは Bot が証明できても、カナリア展開がすでに始まっているか、Billing チームがホットフィックスを望んでいるか、経理側が自動請求を一時停止したかを知っているのは人間です。
 
-その場合、エンジニアは私用 Bot チャットの報告を読み、リリースマネージャーと展開状況を確認したうえで、自分の名義でチャンネルへ直接返信します。`pontia cowork reply` によるリクエスト紐付け返信は Bot 名義の技術的結論として追跡中リクエストを完了させ、通常の人間メッセージはエンジニア自身の名義で運用判断を伝え、Bot の調査結果は私用の下調べとして手元に残せます。
+その場合、エンジニアは私用 Bot チャットの報告を読み、リリースマネージャーと展開状況を確認したうえで、自分の名義でチャンネルへ直接返信します。リクエストに紐付いた Bot 返信は Bot 名義の技術的結論として追跡中リクエストを完了させ、通常の人間メッセージはエンジニア自身の名義で運用判断を伝え、Bot の調査結果は私用の下調べとして手元に残せます。
 
 ## 関連リンク
 

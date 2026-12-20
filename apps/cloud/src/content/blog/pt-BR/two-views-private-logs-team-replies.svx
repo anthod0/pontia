@@ -11,7 +11,7 @@ cta:
 
 Quando essa pergunta cai no canal de release, dois públicos acompanham a mesma apuração por motivos diferentes. O engenheiro que supervisiona o Bot local precisa de detalhe causal: qual modo de falha reproduziu, por que um teste verde anterior enganou, onde está a fixture local de replay e se o limite proposto de transação no banco faz sentido antes de alterar o código. Já o gestor de release e o plantão de faturamento precisam de uma decisão de Segurar ou Subir, uma observação verificável e a condição exata de reteste que libera o deploy.
 
-Atender os dois públicos em um único fluxo obriga um lado a garimpar o ruído do outro. No Pontia, separamos a saída por audiência: o [chat privado do Bot](/docs/bots/chat) guarda notas de diagnóstico, caminhos locais e itens de revisão na máquina do dono, enquanto o Cowork roteia respostas estruturadas de volta ao canal onde a pergunta nasceu.
+Atender os dois públicos em um único fluxo obriga um lado a garimpar o ruído do outro. No Pontia, eu separei a saída por audiência: o [chat privado do Bot](/docs/bots/chat) guarda notas de diagnóstico, caminhos locais e itens de revisão na máquina do dono, enquanto o Cowork roteia respostas estruturadas de volta ao canal onde a pergunta nasceu.
 
 ## Por que feeds de linha do tempo única quebram em viradas de diagnóstico
 
@@ -23,17 +23,13 @@ No mercado inteiro, ferramentas de agentes estão separando supervisão de saíd
 
 ## Mantendo profundidade diagnóstica no chat privado do Bot
 
-Na máquina do dono, supervisionar exige rastreabilidade. Você pode inspecionar a sessão local bruta e a saída de ferramentas do agente de código (confirmando, por exemplo, que o teste de concorrência rodou duas vezes enquanto a suíte de reinício foi pulada). Ao lado dessa sessão bruta, o Bot envia uma atualização diagnóstica enxuta para o [chat privado do Bot](/docs/bots/chat):
+Na máquina do dono, supervisionar exige rastreabilidade. Você pode inspecionar a sessão local bruta e a saída de ferramentas do agente de código (confirmando, por exemplo, que o teste de concorrência rodou duas vezes enquanto a suíte de reinício foi pulada). Ao lado dessa sessão bruta, o Bot envia uma atualização diagnóstica enxuta para o [chat privado do Bot](/docs/bots/chat), vinculada ao contexto anterior e marcada como Todo:
 
-```sh
-pontia bot send-to-user --related-to msg_0195e7d0 --todo <<'EOF'
-Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
-The concurrent-claim test stayed green because it never kills a worker mid-flight.
-Replay fixture: /home/dev/work/billing/tests/replay/crash-before-ack.sql
-Proposal: write the invoice row and the processed job ID in the same database transaction.
-Please review that transaction boundary before I patch the worker.
-EOF
-```
+> Reproduced the duplicate invoice by restarting the worker after the invoice commit and before the queue ack.
+> The concurrent-claim test stayed green because it never kills a worker mid-flight.
+> Replay fixture: `/home/dev/work/billing/tests/replay/crash-before-ack.sql`
+> Proposal: write the invoice row and the processed job ID in the same database transaction.
+> Please review that transaction boundary before I patch the worker.
 
 Tudo nessa atualização serve ao engenheiro supervisor. Vincular a mensagem ao contexto anterior agrupa investigações paralelas sem mistura. Marcar o limite da transação como Todo cria um ponto explícito de revisão antes de alterar código de produção. O caminho local da fixture é útil porque o dono está naquela máquina, e registrar por que o teste de concorrência passou evita que alguém perca tempo rodando de novo.
 
@@ -43,25 +39,21 @@ Nada disso pertence ao `#release`.
 
 O canal de release precisa de uma decisão de Segurar ou Subir, uma observação verificável e uma condição de reteste que faça sentido sem acesso ao notebook de um colega. Resumir tudo para "bug de retry confirmado" joga fora os três elementos.
 
-Quando o dono aprova um pedido do Cowork para seu Bot local, o Pontia passa o identificador da solicitação (`$REQUEST_ID`) para a sessão. O Bot publica sua resposta para a equipe vinculada a esse pedido:
+Quando o dono aprova um pedido do Cowork para seu Bot local, o Pontia vincula a sessão do Bot a essa solicitação para que a resposta para a equipe volte diretamente ao canal de origem:
 
-```sh
-pontia cowork reply --request-id "$REQUEST_ID" --stdin <<'EOF'
-Hold the worker release.
-Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
-Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
-EOF
-```
+> Hold the worker release.
+> Observation: restarting a worker after committing an invoice and before queue ack produced two invoices for one job ID.
+> Retest condition: after Billing patches the write boundary, rerun the restart replay suite and resume rollout only when replaying a crashed job produces exactly one invoice.
 
-Vincular a resposta ao ID do pedido elimina a escolha manual de canal. Quando um mesmo Bot local responde perguntas de incidente em vários times ao mesmo tempo, o roteamento por pedido impede postagem no canal errado e liga a resposta direto à pergunta original.
+Vincular a resposta ao pedido original elimina a escolha manual de canal. Quando um mesmo Bot local responde perguntas de incidente em vários times ao mesmo tempo, o roteamento por pedido impede postagem no canal errado e liga a resposta direto à pergunta original.
 
 ## Proteções na fronteira entre máquina local e canal da equipe
 
-Levar uma depuração local para um chat compartilhado abre dois riscos: vazar segredos ou caminhos da máquina, e publicar uma decisão de release duplicada quando a rede oscila no meio da requisição. Embutimos proteções para ambos em `pontia cowork reply`:
+Levar uma depuração local para um chat compartilhado abre dois riscos: vazar segredos ou caminhos da máquina, e publicar uma decisão de release duplicada quando a rede oscila no meio da requisição. Eu embuti proteções para ambos nas respostas do Cowork:
 
 - Varredura de credenciais antes do envio checa o texto de saída em busca de possíveis chaves privadas, chaves de API e tokens de acesso antes que algo saia do dispositivo. Em caso de correspondência, o envio para localmente e informa apenas a categoria, sem repetir o segredo.
 - Reescrita de prefixo de diretório home converte `/home/<user>`, `/Users/<user>` e `C:\Users\<user>` em caminhos relativos para não vazar nomes de usuário da estação nos canais compartilhados, preservando URLs intactas.
-- Retentativas idempotentes lidam com quedas de conexão: se o Wi-Fi cair logo depois de o Cloud gravar a resposta, tentar novamente com o mesmo ID de pedido devolve a mensagem já publicada em vez de gerar um aviso duplicado.
+- Retentativas idempotentes lidam com quedas de conexão: se o Wi-Fi cair logo depois de o Cloud gravar a resposta, tentar novamente a mesma solicitação devolve a mensagem já publicada em vez de gerar um aviso duplicado.
 
 Se um canal tiver sido arquivado, o pedido expirado ou a lista de membros mudado, a publicação falha de forma segura enquanto notas locais, fixtures e transcrições ficam intactas no disco. Apenas a resposta higienizada sai da sua máquina rumo ao canal; veja em [Segurança](/docs/security) como o Pontia separa execução local e colaboração hospedada.
 
@@ -69,7 +61,7 @@ Se um canal tiver sido arquivado, o pedido expirado ou a lista de membros mudado
 
 Mesmo com respostas precisas do Bot, o fator decisivo de um release muitas vezes está fora do checkout local. Um Bot consegue provar que uma queda pós-commit duplica faturas, mas só um humano sabe se o rollout canary já começou, se Billing prefere um hotfix ou se Financeiro pausou o faturamento automático.
 
-Nesses casos, o engenheiro lê a atualização privada do Bot, alinha o status do rollout com o gestor de release e responde no canal diretamente como humano. Uma resposta do Bot vinculada ao pedido via `pontia cowork reply` encerra a solicitação rastreada com o achado técnico sob a identidade do Bot; uma mensagem humana normal comunica decisões operacionais em nome do engenheiro, mantendo a investigação do Bot como pesquisa privada.
+Nesses casos, o engenheiro lê a atualização privada do Bot, alinha o status do rollout com o gestor de release e responde no canal diretamente como humano. Uma resposta do Bot vinculada ao pedido encerra a solicitação rastreada do Cowork com o achado técnico sob a identidade do Bot; uma mensagem humana normal comunica decisões operacionais em nome do engenheiro, mantendo a investigação do Bot como pesquisa privada.
 
 ## Relacionado
 

@@ -45,7 +45,7 @@ Orca のようなマルチ worktree 型ワークベンチでも最近では常�
 
 ## 中間解：1 つの Lead Bot、2 つのビュー、独立した Topic Session
 
-[Pontia](https://github.com/anthod0/pontia) は、私たちが開発しているオープンソース（Apache-2.0）・ローカルファーストの coding agent orchestrator です。手元のマシンに導入した Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity といった CLI をそのまま動かします。マルチスレッド型と単一チャット型の両方の詰まりどころを踏まえ、常駐の Lead Bot に 2 つのビューと Topic ごとの独立 Session を組み合わせました。
+[Pontia](https://github.com/anthod0/pontia) は、私が開発しているオープンソース（Apache-2.0）・ローカルファーストの coding agent orchestrator です。手元のマシンに導入した Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity といった CLI をそのまま動かします。マルチスレッド型と単一チャット型の両方の詰まりどころを踏まえ、常駐の Lead Bot に 2 つのビューと Topic ごとの独立 Session を組み合わせました。
 
 ### 同じ会話を見る Messages と Topics
 
@@ -58,7 +58,7 @@ Orca のようなマルチ worktree 型ワークベンチでも最近では常�
 
 ### 既存の返信グラフを再利用し、新しいコマンドを増やさない
 
-Pontia の Bot チャットは、もともと `--related-to` 参照と引用返信によってメッセージ間の因果関係（reply graph）を記録しています。既存メッセージから Topic を作ると、Pontia はその返信グラフをたどって関係する前後のコンテキストを専用のトピック所属テーブルへ取り込みます。会話グラフ自体に不自然な辺を足す必要はありません。
+Pontia の Bot チャットは、もともと関連メッセージの参照と引用返信によってメッセージ間の因果関係（reply graph）を記録しています。既存メッセージから Topic を作ると、Pontia はその返信グラフをたどって関係する前後のコンテキストを専用のトピック所属テーブルへ取り込みます。会話グラフ自体に不自然な辺を足す必要はありません。
 
 Topic 内でやり取りした返信は自動的にその Topic に紐づくため、振り分け用の専用コマンドを覚えたり、都度手動でタグを付け直したりする必要がありません。
 

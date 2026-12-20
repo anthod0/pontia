@@ -66,95 +66,39 @@ Khatua 等人在 2026 年发表的 [CooperBench 论文](https://arxiv.org/abs/26
 | 独立验证命令 | 每个节点都能独立运行自己的测试、编译或类型检查 |
 | 下游汇总合并 | 安排一个末尾集成节点，统一合并各分支并跑全量测试 |
 
-## 五、实战例子：把跨四个模块的需求写成一个 Pontia Workflow
+## 五、实战例子：把跨四个模块的需求拆成一个 Pontia Workflow
 
 来看一个具体的例子：给一个包含 `crates/api`、`crates/server`、`crates/cli` 和 `apps/dashboard` 的仓库加上 `search` 搜索功能。
 
-按照上面的原则，整张图拆成五个节点：上游 `contract` 先把共享接口类型定死；中间 `server`、`cli`、`dashboard` 三个模块互不碰对方的目录，并行展开；最后 `integrate` 节点做汇总合并（扇入）并跑全量回归。
+按照上面的原则，整张图拆成五个节点：上游 `contract` 先把共享接口类型定死；中间 `server`、`cli`、`dashboard` 三个模块互不碰对方的目录，并行展开；最后 `integrate` 节点做汇总合并（扇入）并跑全量回归：
 
-写出来的 Pontia Workflow JSON 如下：
+| 节点 | 阶段 | 前置依赖 | 负责范围与内部验证闭环 | Agent Profile |
+| --- | --- | --- | --- | --- |
+| `contract` | Contract | 无 | 仅修改 `crates/api`，跑通 `cargo test -p api` 后提交 | 架构设计（architect） |
+| `server` | Build | `contract` | 从 `contract` 分支建 worktree，仅改 `crates/server`，循环至 `cargo test -p server` 通过并提交 | 编码实现（coder） |
+| `cli` | Build | `contract` | 从 `contract` 分支建 worktree，仅改 `crates/cli`，循环至 `cargo test -p cli` 通过并提交 | 编码实现（coder） |
+| `dashboard` | Build | `contract` | 从 `contract` 分支建 worktree，仅改 `apps/dashboard`，循环至前端测试与类型检查通过并提交 | 前端实现（frontend） |
+| `integrate` | Integrate | `server`、`cli`、`dashboard` | 合并三条分支，跑全量回归测试并修复跨模块问题后提交 | 编码实现（coder） |
 
-```json
-{
-  "title": "Add search across server, CLI, and dashboard",
-  "cwd": ".",
-  "nodes": [
-    {
-      "id": "contract",
-      "phase": "Contract",
-      "title": "Define search API types",
-      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
-      "execution_profile_id": "architect"
-    },
-    {
-      "id": "server",
-      "phase": "Build",
-      "title": "Implement search endpoint",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "cli",
-      "phase": "Build",
-      "title": "Add search command",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "dashboard",
-      "phase": "Build",
-      "title": "Add search view",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "frontend"
-    },
-    {
-      "id": "integrate",
-      "phase": "Integrate",
-      "title": "Merge and verify",
-      "depends_on": ["server", "cli", "dashboard"],
-      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
-      "execution_profile_id": "coder"
-    }
-  ]
-}
-```
+这套拆分里有四个细节真正起作用：
 
-这份定义里有四个细节值得注意：
-
-- **显式声明可改路径**：每个节点的 `instructions` 里都写死了「只改某个目录」，把文件归属权直接落进提示词。
-- **内嵌验收循环**：像 `Loop until cargo test -p server passes` 这样把验证命令写进节点指令，让单节点循环设计自己跑到绿灯为止。
+- **显式声明可改路径**：每个节点的任务指令都写明「只改某个目录」，把文件归属权直接落进提示词。
+- **内嵌验收循环**：把具体验证命令和通过标准写进节点指令，让单节点内部的 Agent Loop 自己跑到绿灯为止。
 - **约定简短的结构化回复**：要求节点在最终回复里写明分支名、提交哈希、最终类型或验证摘要，下游节点不用满仓库翻记录就能直接接力。
-- **按节点指定 `execution_profile_id`**：接口设计用 `architect`，后端与集成用 `coder`，前端页面用 `frontend`。每个 [Agent Profile](/docs/agent-profiles) 可以独立配好对应的 CLI、模型、推理强度、权限模式和系统指令。
+- **按节点指定 [Agent Profile](/docs/agent-profiles)**：接口设计用偏架构的 Profile，后端与集成用编码 Profile，前端页面用前端 Profile。每个 Profile 可以独立配置对应的 CLI、模型、推理强度、权限模式和系统指令。
 
-前提是当前项目目录已经在 Pontia 中激活为 [Workspace](/docs/workspaces)。在 Pontia 会话里（通常由 Bot 起草并直接触发）执行下面这条命令，就能把整张图跑起来，终端会返回对应的 Workflow ID：
-
-```sh
-pontia workflow run --steps - < search-workflow.json
-```
+只要项目目录已在 Pontia 中激活为 [Workspace](/docs/workspaces)，平时通常直接交给 Bot 来起草并启动这个 Workflow。`contract` 最先执行；完成后，`server`、`cli` 和 `dashboard` 会同时在各自的全新会话和独立 worktree 里并行启动；三者全部收尾后，`integrate` 自动接棒。
 
 ## 六、Pontia 调度器是怎么推进整张任务图的
 
-把 JSON 交出去之后，Pontia 调度器按一套确定性的生命周期推进整张图：
+Workflow 启动后，Pontia 调度器按一套确定性的生命周期推进整张图：
 
-1. **运行前严格校验**：检查顶层 `title`、`cwd`、`nodes` 及所有已知字段。每个节点必填 `id`、`phase`、`title`、`instructions`、`execution_profile_id`，`depends_on` 可选（默认空数组）。调度器会核验节点 ID 唯一、依赖目标存在、没有自依赖或重复依赖，并且整张图无环（一旦有环，报错信息会列出成环的具体节点）。另外支持前向引用，节点不必按拓扑顺序排列。
-2. **并行启动根节点**：所有 `depends_on` 为空的节点会立刻并行拉起，各自在 `cwd` 下创建全新会话，并套用对应的 Agent Profile。调度器还会自动往会话里注入环境变量 `PONTIA_WORKFLOW_ID`，节点内部执行 `pontia workflow show` 时不用手填 ID。
+1. **运行前严格校验**：正式创建 Workflow 前，调度器会核验节点 ID 唯一、所有依赖目标存在、没有自依赖或重复依赖，并且整张图无环（一旦有环，报错信息会直接指出成环节点）。节点也不必按拓扑顺序编写，前向引用会自动解析。
+2. **并行启动根节点**：所有没有前置依赖的节点会立刻并行拉起，各自在项目目录下创建全新会话，并套用对应的 Agent Profile 配置（Client、模型、推理强度、权限模式与系统指令）。
 3. **一个节点对应一轮 Agent 执行**：节点指令会附带简短的执行框架（完成后在最终回复里交付结果，遇阻则明确上报）作为首条任务发给 Agent。Agent 在内部自主跑完编辑与测试循环；这一轮结束后，Pontia 保存它的最终回复，并将该节点标记为完成。
-4. **自动向下游传递产物**：每当一个节点完成，所有前置依赖刚齐备的下游节点都会立即启动，并且在其任务输入里自动附带 `Dependency outputs` 区块——每个上游节点对应一段 `<dependency>` 块，包含上游 `id`、`title`、`phase` 和最终回复。像 `integrate` 这样的扇入节点，会一次性收到 `server`、`cli`、`dashboard` 三方的输出。
-5. **遇阻干净停机**：如果某个节点执行中遇到缺少凭证或外部依赖等问题，可以在终端运行：
-
-   ```sh
-   pontia workflow block --reason "staging database credentials are missing"
-   ```
-
-   待当前轮次结束后，调度器会干净地暂停推进，并把阻塞原因回报给发起方。如果发起方是 Bot，Bot 会把需要人工拍板的阻塞项转成一条对话 Todo。
-6. **中途随时重排计划**：跑图过程中发现下游设计要调整，不需要把整张图废掉，直接在 CLI 里操作即可：
-   - `pontia workflow pause`：停止调度新节点，并在客户端支持时请求中断正在运行的轮次；
-   - `pontia workflow edit`：修改、新增或删除尚未启动的节点及其 `depends_on` 依赖（同样会走一遍运行前校验），已完成节点的结果原样保留；
-   - `pontia workflow resume`：从暂停点继续推进；
-   - `pontia workflow cancel`：彻底终止这次运行。
+4. **自动向下游传递产物**：每当一个节点完成，所有前置依赖刚齐备的下游节点都会立即启动，并且在其首条任务里自动附带各个上游节点的标识、标题、阶段和最终回复。像 `integrate` 这样的扇入节点，会一次性收到 `server`、`cli`、`dashboard` 三方的输出。
+5. **遇阻干净停机**：如果某个节点执行中遇到自己无法解决的问题——例如缺少测试环境数据库凭据或需求存在歧义——它可以明确上报阻塞及原因。待当前轮次结束后，调度器会干净地停止继续推进，并把阻塞原因回报给发起方。如果发起方是 Bot，Bot 会把需要人工拍板的阻塞项转成一条对话 Todo。
+6. **中途随时重排计划**：跑图过程中发现下游设计要调整，不需要把整张图废掉。可以先暂停 Workflow（停止调度新节点，并在客户端支持时请求中断正在运行的轮次），修改、新增或删除尚未启动的节点及其依赖关系——改完后会重新走一遍启动前校验，已完成节点的结果原样保留——再从暂停点继续推进，或者按需直接取消整次运行。
 
 全部节点完成后，发起方会收到包含末尾节点最终回复的汇总报告。整个执行期间，也可以在 Dashboard 的 [Workflows 页面](/docs/workflows) 实时看到各个阶段、节点状态、依赖关系、已耗时间，点一下就能直达任一运行中节点的实时会话。
 
@@ -162,7 +106,7 @@ pontia workflow run --steps - < search-workflow.json
 
 前面一直强调任务图必须无环，那软件开发里本来就存在的探索、返工和拍板这些循环该放在哪？放到比 DAG 更高的一层，由人和 [Bot](/docs/bots) 来兜底，整体刚好构成三层协作模型：
 
-- **第一层（人 + Bot）**：负责三类外部循环——方案还没定时的探索循环（Bot 先派一个 Helper 摸清代码再起草 DAG）、执行中途的计划调整循环（`pause` → `edit` → `resume`），以及需要人拍板的决策循环（把阻塞项挂成 Todo，其余不冲突的分支继续跑）。
+- **第一层（人 + Bot）**：负责三类外部循环——方案还没定时的探索循环（Bot 先派一个 Helper 摸清代码再起草 DAG）、执行中途的计划调整循环（暂停 → 修改未启动节点 → 恢复继续），以及需要人拍板的决策循环（把阻塞项挂成 Todo，其余不冲突的分支继续跑）。
 - **第二层（任务 DAG）**：负责确定的跨模块依赖调度与产物传递。
 - **第三层（节点内 Agent Loop）**：负责单模块内部的编辑、编译、测试与修复闭环。
 
@@ -172,7 +116,7 @@ pontia workflow run --steps - < search-workflow.json
 | --- | --- |
 | 单模块改动，或得先调研才知道怎么改 | 单个 Agent 会话，或 Bot + 1 个 Helper |
 | 多个彼此无关、改不同文件且无先后顺序的任务 | Bot + 多个独立 Git worktree 的并行 [Helpers](/docs/bots/helpers) |
-| 计划明确的跨模块需求，存在真实的先后依赖 | Workflow DAG（用 `depends_on` 表达依赖） |
+| 计划明确的跨模块需求，存在真实的先后依赖 | Workflow DAG（用节点依赖表达先后顺序） |
 | 单个模块内的写代码、跑测试、修 Bug | 节点自己的 Agent Loop（指令里写明验证命令） |
 | 对已完成成果做独立验收或评审 | 下游独立评审节点，或单独派一个 Helper |
 

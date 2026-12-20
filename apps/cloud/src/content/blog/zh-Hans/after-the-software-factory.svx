@@ -61,7 +61,7 @@ Stanislav Zmiev 在 [《The bitter lesson ate your AI factory》](https://zmievs
 
 ## 四、退掉空词后，保住 human in the loop 的三层边界
 
-抛掉黑盒工厂的幻想之后，日常和 coding agents 协作，真正起作用的是三层清晰的边界。每一层解决一类问题，这也是我们在 [Pontia](https://github.com/anthod0/pontia) 里坚持的工程取舍。
+抛掉黑盒工厂的幻想之后，日常和 coding agents 协作，真正起作用的是三层清晰的边界。每一层解决一类问题，这也是我在 [Pontia](https://github.com/anthod0/pontia) 里坚持的工程取舍。
 
 | 层级 | 负责什么 | 落地机制 |
 | --- | --- | --- |
@@ -83,12 +83,12 @@ Stanislav Zmiev 在 [《The bitter lesson ate your AI factory》](https://zmievs
 
 在 Pontia 里，这类可重复的活由 Schedule 和 DAG [Workflow](/docs/workflows) 配合完成，运行在已激活的 [Workspace](/docs/workspaces) 中：
 
-- 节点之间通过 `depends_on` 声明依赖关系，启动前先做整图校验，直接拦住循环依赖和缺失节点。
+- 节点之间显式声明依赖关系，启动前先做整图校验，直接拦住循环依赖和缺失节点。
 - 没有前置依赖或上游已完成的节点会并行启动，每个节点运行在自己全新的 Session 里，使用指定的 [Agent Profile](/docs/agent-profiles)；上游节点完成后，其最终回复会自动传递到下游节点作为输入。
-- 节点一旦遇到无法自行解决的错误或前置条件缺失，会通过 `pontia workflow block` 显式阻塞整张图，并把原因回报给发起方，避免带着坏结果继续往下游推进。
+- 节点一旦遇到无法自行解决的错误或前置条件缺失，会显式阻塞整张图，并把原因回报给发起方，避免带着坏结果继续往下游推进。
 - 定时触发的 Schedule 支持明确的 overlap 处理策略：Workflow 类型的定时任务默认采用 `skip`，上一次运行尚未结束时跳过本次触发并留下记录，也可以按场景配置成 `cancel-previous` 或 `allow`，防止定时任务越积越多。
 
-外层靠 DAG 把确定顺序钉死，内层把单个节点的编辑与测试循环留给 agent 自己闭环。关于任务图和内层循环如何切分，我们在 [《多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop》](/blog/local-coding-agent-workflow-task-dag-vs-loop) 里有更细的展开。
+外层靠 DAG 把确定顺序钉死，内层把单个节点的编辑与测试循环留给 agent 自己闭环。关于任务图和内层循环如何切分，我在 [《多 Agent 协同写代码：什么时候用任务 DAG，什么时候用 Agent Loop》](/blog/local-coding-agent-workflow-task-dag-vs-loop) 里有更细的展开。
 
 ### 3. 协调与拍板层：把判断留在人与常驻 Bot 手里
 

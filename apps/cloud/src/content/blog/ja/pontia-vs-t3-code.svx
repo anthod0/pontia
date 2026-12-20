@@ -9,7 +9,7 @@ cta:
 
 [Pontia](https://github.com/anthod0/pontia)（Apache-2.0）と [T3 Code](https://github.com/pingdotgg/t3code)（`t3code`、MIT ソース・[商標規約あり](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)）は、どちらもローカルのコーディングエージェント向けオープンソースのコントロールプレーンです。既存の CLI を置き換えるのではなく、手元のマシンに導入済みのエージェントを起動し、ソースコード・ローカルツール・認証情報をホスト側に留めたまま操作します。
 
-Pontia は私たちが開発しているツールです。以下の T3 Code に関する記述は、2026 年 11 月 27 日時点で安定版 `v0.1.13`（2026 年 11 月 26 日公開）および公式ドキュメントを確認した内容に基づいています。
+Pontia は私が開発しているツールです。以下の T3 Code に関する記述は、2026 年 11 月 27 日時点で安定版 `v0.1.13`（2026 年 11 月 26 日公開）および公式ドキュメントを確認した内容に基づいています。
 
 ## 比較一覧
 
@@ -46,13 +46,13 @@ Pontia 側の境界も明確にしておく必要があります。[セルフホ
 
 T3 Code は macOS・Windows・Linux で動作し、対応プロバイダーの広さを重視しています。組み込み 10 種（Claude Code、Codex、Cursor、OpenCode、Grok Build、Antigravity、Kiro、Pi、Muse Code、fx）に加え、ACP Registry やローカル ACP エージェントも利用できます。Windows ホストを使う場合や、Cursor・独自 ACP ハーネスに依存する場合は T3 Code が直接対応します。
 
-Pontia は Linux と macOS 13.5+ 専用（Windows ホスト非対応）で、7 つの [Agent Client](/docs/agent-clients)（Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity）を統合しています。いずれも `pontia client install` で導入でき、ネイティブのセッション状態と認証情報をそのまま維持します。再利用可能な [Agent Profile](/docs/agent-profiles) で Client・モデル・reasoning effort・権限モード・システムプロンプトを役割ごとに定義しておけば、Bot が Helper を起動する際に適切な構成を選べます。
+Pontia は Linux と macOS 13.5+ に対応し、7 つの [Agent Client](/docs/agent-clients)（Claude Code、Codex、OpenCode、Pi、Grok Build、Kiro、Google Antigravity）を統合しています。いずれもセットアップウィザードや Dashboard から導入でき、ネイティブのセッション状態と認証情報をそのまま維持します。再利用可能な [Agent Profile](/docs/agent-profiles) で Client・モデル・reasoning effort・権限モード・システムプロンプトを役割ごとに定義しておけば、Bot が Helper を起動する際に適切な構成を選べます。
 
 ## モバイルクライアント、プレビュー、Git ワークフロー
 
 T3 Code は Electron・iOS・Android の専用アプリを備え、ネイティブの[モバイル通知](https://github.com/pingdotgg/t3code/blob/main/docs/user/mobile-notifications.md)、ホストブラウザタブのストリーミング、プレビュートンネルを提供します。Git ワークベンチ（[`source-control.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)）では、ターン単位・ブランチ単位の差分、PR 監視、スタックブランチ、レビューガイドに加え、GitHub・GitLab・Forgejo・Gitea・Bitbucket・Azure DevOps にまたがるマルチフォージ PR 操作を扱えます。
 
-Pontia は [app.pontia.dev](https://app.pontia.dev) のブラウザ専用で、Web アプリとしてインストールできますがネイティブモバイルアプリやプッシュ通知はありません。マルチフォージ PR スタックよりも、スマホやノート PC からローカル作業を確認する導線に絞っており、サイドパネルの[プレビュー](/docs/previews)でローカルファイル、Git 差分、稼働中の `localhost` 開発サーバーを遠隔表示できます。
+Pontia は [app.pontia.dev](https://app.pontia.dev) のブラウザ Dashboard に統一されており、デスクトップとモバイルの両方に Web アプリとしてインストールできます。マルチフォージ PR スタックよりも、スマホやノート PC からローカル作業を確認する導線に絞っており、サイドパネルの[プレビュー](/docs/previews)でローカルファイル、Git 差分、稼働中の `localhost` 開発サーバーを遠隔表示できます。
 
 複数セッションにまたがる非同期作業では、[Bot チャット](/docs/bots/chat)が未処理の確認事項を Todo キューに集約するため、席を離れていても後からまとめて応答できます。プロジェクト固有の運用ルールは単一スレッドに閉じず、Bot 横断の共有[メモリ](/docs/memory)に保持されます。
 

@@ -9,7 +9,7 @@ cta:
 
 `claude.ai/code` の背後には、仕組みの異なる 2 つの機能が同居しています。Cloud Session（`claude --cloud`）と Remote Control（`claude rc`）です。開発機や VPS で Claude Code を動かしている現場では、これらに加えて SSH + tmux や Pontia のようなローカルコントロールプレーンも比較対象になります。
 
-Pontia は私たちが開発しているツールです。以下の Anthropic 製品に関する仕様は 2026 年 11 月 27 日時点で公式ドキュメントを確認したものです。Claude Code は更新が速いため、最新のフラグや制約は末尾の公式リンクも併せて確認してください。
+Pontia は私が開発しているツールです。以下の Anthropic 製品に関する仕様は 2026 年 11 月 27 日時点で公式ドキュメントを確認したものです。Claude Code は更新が速いため、最新のフラグや制約は末尾の公式リンクも併せて確認してください。
 
 ## 4 方式の比較一覧
 
@@ -56,7 +56,7 @@ Linux ワークステーションや VPS 上で tmux 内の Claude Code を動�
 
 [Pontia](/docs/how-it-works)（Apache-2.0）は、Linux / macOS 上のローカルデーモン（`pontiad`）と [app.pontia.dev](https://app.pontia.dev) のブラウザ Dashboard を組み合わせた構成です。Anthropic の Remote Control をラップするのではなく、`@pontia/claude-client` と Claude Agent SDK を通じてローカルの Claude Code を直接起動します（[Claude Code Agent Client](/docs/agent-clients/claude)）。
 
-Claude Code は自分の OS ユーザー権限のまま [Workspace](/docs/workspaces) 内で動作し、未コミットファイル・ローカル DB・Docker・社内ネットワークをそのまま利用できます。`CLAUDE_CONFIG_DIR` や `PONTIA_CLAUDE_HOST_PATH` を含む既存のログイン・プロバイダー設定を引き継ぎ、終了済みセッションの履歴からの再開にも対応します。
+Claude Code は自分の OS ユーザー権限のまま [Workspace](/docs/workspaces) 内で動作し、未コミットファイル・ローカル DB・Docker・社内ネットワークをそのまま利用できます。`CLAUDE_CONFIG_DIR` を含む既存のログイン・プロバイダー設定を引き継ぎ、終了済みセッションの履歴からの再開にも対応します。
 
 ブラウザと `pontiad` の通信は、公式または[セルフホスト Edge](/docs/self-hosted-edge) リレー上でアプリケーション層 E2E 暗号化され、インバウンドポートは不要です（[セキュリティ](/docs/security)）。なお信頼境界として、セルフホスト Edge を使う場合もサインインと短命な接続認可は Pontia Cloud が担います。外部サービスを一切使いたくない場合は、Local Dashboard を SSH トンネル経由で利用します（[エージェント遠隔操作の E2E 暗号化とリレー自前運用](/blog/self-hosted-relay-for-coding-agents)）。
 
@@ -68,7 +68,7 @@ Linux または macOS に Node.js LTS と Claude Code が導入済みであれ�
 npx @pontia/cli init
 ```
 
-初期化時に Claude Code を選ぶ（または `pontia setup claude` を実行する）と、`pontia login` と `pontia remote enable` の後に [app.pontia.dev](https://app.pontia.dev) から接続できます。
+初期化ウィザードで Claude Code を選び、案内に沿ってサインインとリモートアクセスを有効にすれば、[app.pontia.dev](https://app.pontia.dev) から接続できます。
 
 ## 選び方の目安
 

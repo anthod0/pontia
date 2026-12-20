@@ -9,7 +9,7 @@ cta:
 
 Tanto o [Pontia](https://github.com/anthod0/pontia) (Apache-2.0) quanto o [T3 Code](https://github.com/pingdotgg/t3code) (`t3code`, código MIT com [termos de marca](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)) são planos de controle open source para agentes de código locais. Nenhum dos dois substitui suas ferramentas de linha de comando. Ambos executam os agentes já instalados na sua máquina, mantendo código-fonte, ferramentas locais e credenciais dos provedores no próprio host.
 
-O Pontia é a ferramenta que nós construímos. Todos os detalhes sobre o T3 Code abaixo foram verificados na versão estável `v0.1.13` (lançada em 26 de novembro de 2026) e na documentação do repositório em 27 de novembro de 2026.
+O Pontia é a ferramenta que eu desenvolvo. Todos os detalhes sobre o T3 Code abaixo foram verificados na versão estável `v0.1.13` (lançada em 26 de novembro de 2026) e na documentação do repositório em 27 de novembro de 2026.
 
 ## Comparação lado a lado
 
@@ -28,7 +28,7 @@ A principal divisão arquitetural está em quem coordena sessões simultâneas.
 
 O T3 Code funciona como uma bancada direta multi-thread. Você abre threads paralelas em um repositório (ou em projetos multi-repo, adicionados na `v0.1.12`), e cada thread ganha seu próprio worktree Git, branch e histórico local em SQLite. Dá para trocar de modelo no meio da thread ou repassar a tarefa a outro agente. A partir da `v0.1.12`, o T3 Code também inclui ambientes vinculados (Linked environments) e Workflows em beta, com agendamentos, webhooks, etapas de aprovação e pools de concorrência.
 
-Nós projetamos o Pontia com uma camada persistente de coordenação acima das sessões individuais de CLI. [Bots](/docs/bots) de longo prazo mantêm conversas contínuas por domínio e dividem tarefas maiores em [sessões de Helpers](/docs/bots/helpers) paralelas — cada uma cria seu próprio worktree Git e branch quando edições tocam o mesmo repositório. Todo Helper continua sendo uma sessão CLI nativa que você pode abrir e guiar diretamente, voltando depois ao resumo do Bot.
+Eu projetei o Pontia com uma camada persistente de coordenação acima das sessões individuais de CLI. [Bots](/docs/bots) de longo prazo mantêm conversas contínuas por domínio e dividem tarefas maiores em [sessões de Helpers](/docs/bots/helpers) paralelas — cada uma cria seu próprio worktree Git e branch quando edições tocam o mesmo repositório. Todo Helper continua sendo uma sessão CLI nativa que você pode abrir e guiar diretamente, voltando depois ao resumo do Bot.
 
 Se você prefere controlar cada thread manualmente, o T3 Code sai do seu caminho. Se prefere delegar a coordenação para um Bot e intervir só quando necessário, o Pontia foi feito para esse fluxo.
 
@@ -46,13 +46,13 @@ Vale deixar clara a fronteira do próprio Pontia: um [Edge auto-hospedado](/docs
 
 O T3 Code roda em macOS, Windows e Linux e prioriza amplitude de provedores: 10 provedores integrados (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code e fx), além de qualquer agente no ACP Registry ou ACP local. Se você usa hosts Windows ou depende de Cursor ou harnesses ACP customizados, o T3 Code atende direto.
 
-O Pontia roda apenas em Linux e macOS 13.5+ (sem suporte a host Windows) e integra sete [Agent Clients](/docs/agent-clients): Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro e Google Antigravity. Cada cliente é instalado com `pontia client install` e mantém estado de sessão e credenciais nativos. Os [Agent Profiles](/docs/agent-profiles) reutilizáveis vinculam Client, modelo, esforço de raciocínio, modo de permissões e prompt de sistema a uma especialidade, para que os Bots escolham a ferramenta certa ao criar Helpers.
+O Pontia roda em Linux e macOS 13.5+ e integra sete [Agent Clients](/docs/agent-clients): Claude Code, Codex, OpenCode, Pi, Grok Build, Kiro e Google Antigravity. Cada cliente pode ser instalado pelo assistente inicial ou pelo Dashboard e mantém estado de sessão e credenciais nativos. Os [Agent Profiles](/docs/agent-profiles) reutilizáveis vinculam Client, modelo, esforço de raciocínio, modo de permissões e prompt de sistema a uma especialidade, para que os Bots escolham a ferramenta certa ao criar Helpers.
 
 ## Clientes móveis, Previews e fluxos Git
 
 O T3 Code oferece apps dedicados para Electron, iOS e Android com [notificações móveis](https://github.com/pingdotgg/t3code/blob/main/docs/user/mobile-notifications.md) nativas, streaming de abas do navegador do host e túneis de preview. Sua bancada Git ([`source-control.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md)) inclui diffs por turno e por branch, monitoramento de PRs, branches empilhadas, guias de revisão e fluxos de PR em múltiplas forjas (GitHub, GitLab, Forgejo, Gitea, Bitbucket e Azure DevOps).
 
-O Pontia roda somente no navegador em [app.pontia.dev](https://app.pontia.dev), instalável como web app, sem apps móveis nativos nem notificações push. Em vez de gerenciar pilhas de PRs em várias forjas, a interface foca na revisão do trabalho local pelo celular ou notebook: os [Previews](/docs/previews) no painel lateral abrem arquivos locais, diffs Git e servidores de desenvolvimento `localhost` ao vivo à distância.
+O Pontia usa um Dashboard unificado no navegador em [app.pontia.dev](https://app.pontia.dev), instalável como web app no desktop e no celular. Em vez de gerenciar pilhas de PRs em várias forjas, a interface foca na revisão do trabalho local pelo celular ou notebook: os [Previews](/docs/previews) no painel lateral abrem arquivos locais, diffs Git e servidores de desenvolvimento `localhost` ao vivo à distância.
 
 Para trabalho assíncrono entre sessões, o [chat do Bot](/docs/bots/chat) reúne perguntas pendentes dos Bots em uma fila de Todos que você responde longe da mesa. Convenções duradouras do projeto ficam na [memória compartilhada](/docs/memory) entre Bots, em vez de presas em uma única thread.
 

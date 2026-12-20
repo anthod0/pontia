@@ -74,16 +74,7 @@ Pi、Codex、またはその両方を選択します。初期化処理では次�
 
 サーバーはリレーに外向きに接続し、リレーはブラウザーとサーバーの間で暗号文を転送するだけです。ポートを開いたり、VPN を設定したり、リバースプロキシを置いたりする必要はありません。上級者は[自分のリレーを運用](/docs/self-hosted-edge)することもできます。
 
-Dashboard から開始した Pi の Session は tmux で動作します。SSH でログインして `tmux attach -t SESSION_NAME` でアタッチすることもできます。名前は `pontia_` で始まります。
-
-セットアップの確認と保守には次のコマンドを使います。
-
-```sh
-pontia status
-pontia doctor   # checks service, config, login, and remote registration
-pontia update   # installs the latest signed release and restarts the service
-journalctl --user -u pontia.service --no-pager -n 200
-```
+Dashboard から開始した Pi の Session は tmux で動作します。SSH でログインして `tmux attach -t SESSION_NAME` でアタッチすることもできます。名前は `pontia_` で始まります。サービスの状態確認、アップデート、ログの確認方法は [Linux プラットフォームに関する注意事項](/docs/platforms/linux)を参照してください。
 
 ## 代わりに自分で組み立てる
 

@@ -64,97 +64,39 @@ If two modules must edit the same file, they are one node. Serializing them with
 
 ## A worked example: one feature across four modules
 
-Suppose a feature adds a `search` endpoint, a matching CLI command, and a dashboard view. The modules and their dependencies are:
+Suppose a feature adds a `search` endpoint, a matching CLI command, and a dashboard view. The modules and their dependencies form a five-node Workflow:
 
-- **contract**: define the request and response types and commit them. Everything else depends on this.
-- **server**, **cli**, **dashboard**: implement against the contract. They own different directories, so they can run in parallel.
-- **integrate**: merge the three branches, run the full test suite, and fix cross-module breakage.
+| Node | Phase | Depends on | Owned path and inner loop | Agent Profile |
+| --- | --- | --- | --- | --- |
+| `contract` | Contract | — | Edit `crates/api` only, run `cargo test -p api`, commit | Architect |
+| `server` | Build | `contract` | Branch from `contract`, edit `crates/server` only, loop until `cargo test -p server` passes, commit | Coder |
+| `cli` | Build | `contract` | Branch from `contract`, edit `crates/cli` only, loop until `cargo test -p cli` passes, commit | Coder |
+| `dashboard` | Build | `contract` | Branch from `contract`, edit `apps/dashboard` only, loop until dashboard tests and type checks pass, commit | Frontend |
+| `integrate` | Integrate | `server`, `cli`, `dashboard` | Merge the three branches, run the full test suite, fix cross-module failures, commit | Coder |
 
-As a Pontia Workflow definition, that graph is:
+A few details in how each node is framed do real work:
 
-```json
-{
-  "title": "Add search across server, CLI, and dashboard",
-  "cwd": ".",
-  "nodes": [
-    {
-      "id": "contract",
-      "phase": "Contract",
-      "title": "Define search API types",
-      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
-      "execution_profile_id": "architect"
-    },
-    {
-      "id": "server",
-      "phase": "Build",
-      "title": "Implement search endpoint",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "cli",
-      "phase": "Build",
-      "title": "Add search command",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "dashboard",
-      "phase": "Build",
-      "title": "Add search view",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "frontend"
-    },
-    {
-      "id": "integrate",
-      "phase": "Integrate",
-      "title": "Merge and verify",
-      "depends_on": ["server", "cli", "dashboard"],
-      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
-      "execution_profile_id": "coder"
-    }
-  ]
-}
-```
+- **Each node names its owned paths and its verification command.** That is the inner loop's exit condition, written where the agent will read it.
+- **Each node returns a short, structured final reply.** Downstream nodes receive their dependencies' final replies, so the branch name, commit hash, and verification summary flow to the integration node without a shared file.
+- **Each node uses its own [Agent Profile](/docs/agent-profiles).** The contract node can use a design-focused Profile while the build nodes use coding or frontend Profiles, and each Profile can point at a different Client and model.
 
-A few details in this definition do real work:
-
-- **Each instruction names its owned paths and its verification command.** That is the inner loop's exit condition, written where the agent will read it.
-- **Each instruction asks for a short, structured final reply.** Downstream nodes receive their dependencies' final replies, so the branch name and commit hash flow to the integration node without a shared file.
-- **The `execution_profile_id` picks the agent per node.** The contract node can use a design-focused Profile while the build nodes use a coding Profile, and each Profile can point at a different Client and model.
-
-Set `cwd` to a directory you have [activated as a Workspace](/docs/workspaces), then start the Workflow from a Pontia Session there. In practice you usually ask a Bot to write and run the definition for you; the command it runs is:
-
-```sh
-pontia workflow run --steps - < search-workflow.json
-```
-
-The command prints the Workflow ID. `contract` starts first. When it finishes, `server`, `cli`, and `dashboard` start together, each in its own fresh Session and its own worktree. `integrate` starts after all three complete.
+Once the project directory is [activated as a Workspace](/docs/workspaces), you normally ask a Bot to draft and start the Workflow there. `contract` starts first. When it finishes, `server`, `cli`, and `dashboard` start together, each in its own fresh Session and its own worktree. `integrate` starts after all three complete.
 
 ## How Pontia moves a task DAG through its states
 
-Pontia's Workflow scheduler maps directly onto the outer-DAG, inner-loop rule. Here is what happens to each node, from submission to the final report.
+Pontia's Workflow scheduler maps directly onto the outer-DAG, inner-loop rule. Here is what happens to each node, from launch to final report.
 
-**Validation before anything runs.** `pontia workflow run` accepts JSON with `title`, `cwd`, and `nodes`, and rejects unknown fields. Every node needs an `id`, `phase`, `title`, `instructions`, and `execution_profile_id`; `depends_on` is optional and defaults to an empty list. Before creating the Workflow, Pontia checks that node IDs are unique, that every dependency names an existing node, that no node depends on itself or repeats a dependency, and that the graph has no cycle. A cycle error names the nodes involved in the cycle. Forward references are fine; definition order does not have to be topological.
+**Validation before anything runs.** Before creating the Workflow, Pontia checks that node IDs are unique, that every dependency names an existing node, that no node depends on itself or repeats a dependency, and that the graph has no cycle. A cycle error names the nodes involved in the cycle, and definition order does not have to be topological.
 
-**Roots start in parallel.** Every node with no dependencies starts immediately. Each node gets a new Session in the Workflow's directory, launched with its Agent Profile's Client, model, reasoning effort, permissions mode, and system prompt. The node's Session also receives `PONTIA_WORKFLOW_ID`, so `pontia workflow show` inside it needs no argument.
+**Roots start in parallel.** Every node with no dependencies starts immediately. Each node gets a new Session in the Workflow's directory, launched with its Agent Profile's Client, model, reasoning effort, permissions mode, and system prompt.
 
 **One node is one agent turn.** The node's instructions arrive as the first task, together with a short frame: return the result in the final reply, or report a blocker. The agent then runs its own loop: reading code, editing, running tests, fixing failures. When that turn completes, Pontia stores the final reply and marks the node complete. This is the inner loop living entirely inside the node.
 
-**Ready nodes start as soon as their dependencies finish.** After each completion, the scheduler starts every node whose dependencies are all complete. Each new node's first task includes a `Dependency outputs` section with one `<dependency>` block per upstream node, carrying that node's ID, title, phase, and final reply. Fan-in nodes like `integrate` see all of their inputs at once.
+**Ready nodes start as soon as their dependencies finish.** After each completion, the scheduler starts every node whose dependencies are all complete. Each new node's first task automatically includes the upstream outputs—each completed dependency's ID, title, phase, and final reply. Fan-in nodes like `integrate` see all of their inputs at once.
 
-**Explicit blockers stop the graph cleanly.** If a node hits something it cannot resolve, such as missing credentials or an ambiguous requirement, it runs:
+**Explicit blockers stop the graph cleanly.** If a node hits something it cannot resolve, such as missing staging database credentials or an ambiguous requirement, it reports an explicit blocker with the reason. When its turn ends, the Workflow stops scheduling and sends that reason to whoever started it. When a Bot started the Workflow, the Bot turns a blocker that needs your judgment into a Todo in its chat.
 
-```sh
-pontia workflow block --reason "staging database credentials are missing"
-```
-
-When its turn ends, the Workflow stops scheduling and the reason goes to whoever started it. When a Bot started the Workflow, the Bot turns a blocker that needs your judgment into a Todo in its chat.
-
-**Re-planning happens between nodes, not inside them.** `pontia workflow pause` stops scheduling and requests interruption of busy turns where the Client supports it. While paused, `pontia workflow edit` can update, add, or remove nodes that have not started yet, including their `depends_on` edges, and the edited graph goes through the same validation. `pontia workflow resume` continues from there, and `pontia workflow cancel` ends the run. Completed nodes keep their results.
+**Re-planning happens between nodes, not inside them.** Pausing a Workflow stops scheduling and requests interruption of busy turns where the Client supports it. While paused, you—or the Bot—can update, add, or remove nodes that have not started yet, including their dependencies, and the edited graph goes through the same validation. Resuming continues from there, and canceling ends the run. Completed nodes keep their results.
 
 **The result reports back.** When every node completes, the Workflow is complete and the initiator receives a report that includes the last node's final reply. The Workflows page in the Dashboard shows phases, node states, dependencies, elapsed time, and a link to each active node's Session, so you can open any node and watch its loop run.
 
@@ -172,7 +114,7 @@ This gives you three layers: humans and the Bot iterate on the plan, the DAG run
 | --- | --- |
 | One module, or the plan depends on what you find | One agent session, or a Bot with one Helper |
 | Several independent tasks with no shared files and no ordering | A Bot with parallel Helpers, each in its own worktree |
-| A known plan across modules with real dependencies | A Workflow: one node per module, `depends_on` for the edges |
+| A known plan across modules with real dependencies | A Workflow: one node per module, connected by explicit dependencies |
 | Implement, test, and fix inside one module | The node's own agent loop, with the verification command in its instructions |
 | An independent check of a finished change | A downstream review node, or a separate Helper |
 

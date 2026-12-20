@@ -64,97 +64,39 @@ Anthropic の [Building effective agents](https://www.anthropic.com/engineering/
 
 ## 実例：4 つのモジュールにまたがる 1 つの機能
 
-ある機能で、`search` エンドポイント、対応する CLI コマンド、ダッシュボードのビューを追加するとします。モジュールと依存関係は次のとおりです。
+ある機能で、`search` エンドポイント、対応する CLI コマンド、ダッシュボードのビューを追加するとします。モジュールと依存関係は、次の 5 つの Node からなる Workflow として整理できます。
 
-- **contract**：リクエストとレスポンスの型を定義してコミットする。他のすべてがこれに依存します。
-- **server**、**cli**、**dashboard**：契約に沿って実装する。それぞれ別のディレクトリを所有するので、並列に実行できます。
-- **integrate**：3 つのブランチをマージし、テストスイート全体を実行して、モジュールをまたぐ破損を修正する。
+| Node | フェーズ | 依存先 | 所有パスと内側ループ | Agent Profile |
+| --- | --- | --- | --- | --- |
+| `contract` | Contract | なし | `crates/api` のみ編集し、`cargo test -p api` を通してコミット | 設計向け（architect） |
+| `server` | Build | `contract` | `contract` ブランチから worktree を切り、`crates/server` のみ編集、`cargo test -p server` が通るまで反復してコミット | コーディング向け（coder） |
+| `cli` | Build | `contract` | `contract` ブランチから worktree を切り、`crates/cli` のみ編集、`cargo test -p cli` が通るまで反復してコミット | コーディング向け（coder） |
+| `dashboard` | Build | `contract` | `contract` ブランチから worktree を切り、`apps/dashboard` のみ編集、テストと型チェックが通るまで反復してコミット | フロントエンド向け（frontend） |
+| `integrate` | Integrate | `server`、`cli`、`dashboard` | 3 つのブランチをマージし、全テストスイートを実行してモジュール間の破損を修正しコミット | コーディング向け（coder） |
 
-このグラフを Pontia の Workflow 定義にすると次のようになります。
+この設計では、いくつかの細部が実際に効いています。
 
-```json
-{
-  "title": "Add search across server, CLI, and dashboard",
-  "cwd": ".",
-  "nodes": [
-    {
-      "id": "contract",
-      "phase": "Contract",
-      "title": "Define search API types",
-      "instructions": "Create a Git worktree and branch feat/search-contract. Define the search request and response types in crates/api only. Run cargo test -p api. Commit. Reply with the branch, commit hash, and the final type definitions.",
-      "execution_profile_id": "architect"
-    },
-    {
-      "id": "server",
-      "phase": "Build",
-      "title": "Implement search endpoint",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-server from the contract branch. Change only crates/server. Loop until cargo test -p server passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "cli",
-      "phase": "Build",
-      "title": "Add search command",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-cli from the contract branch. Change only crates/cli. Loop until cargo test -p cli passes. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "coder"
-    },
-    {
-      "id": "dashboard",
-      "phase": "Build",
-      "title": "Add search view",
-      "depends_on": ["contract"],
-      "instructions": "Create a worktree and branch feat/search-dashboard from the contract branch. Change only apps/dashboard. Loop until the dashboard tests and type check pass. Self-review the diff and commit. Reply with the branch, commit hash, and verification output summary.",
-      "execution_profile_id": "frontend"
-    },
-    {
-      "id": "integrate",
-      "phase": "Integrate",
-      "title": "Merge and verify",
-      "depends_on": ["server", "cli", "dashboard"],
-      "instructions": "Create a worktree and branch feat/search from the contract branch. Merge the three branches from the dependency outputs. Run the full test suite and fix cross-module failures. Commit. Reply with the branch, commit hash, and test results.",
-      "execution_profile_id": "coder"
-    }
-  ]
-}
-```
+- **各 Node の指示に、所有するパスと検証コマンドが書かれています。** これが内側のループの終了条件であり、エージェントが読む場所に書かれています。
+- **各 Node は、短く構造化された最終返信を返します。** 下流ノードは依存先の最終返信を受け取るので、ブランチ名、コミットハッシュ、検証結果の要約が共有ファイルなしで統合ノードまで届きます。
+- **Node ごとに適切な [Agent Profile](/docs/agent-profiles) を選べます。** contract ノードには設計向けの Profile を、ビルドノードにはコーディング向けやフロントエンド向けの Profile を使え、Profile ごとに別の Client とモデルを指定することもできます。
 
-この定義のいくつかの細部が、実際に効いています。
-
-- **各指示に、所有するパスと検証コマンドが書かれています。** これが内側のループの終了条件であり、エージェントが読む場所に書かれています。
-- **各指示は、短く構造化された最終返信を求めています。** 下流ノードは依存先の最終返信を受け取るので、ブランチ名とコミットハッシュは共有ファイルなしで統合ノードまで届きます。
-- **`execution_profile_id` でノードごとにエージェントを選びます。** contract ノードには設計向けの Profile を、ビルドノードにはコーディング向けの Profile を使えます。Profile ごとに別の Client とモデルを指定することもできます。
-
-`cwd` には [Workspace として有効にした](/docs/workspaces)ディレクトリを設定し、そこで Pontia Session から Workflow を開始します。実際には、定義の作成と実行を Bot に依頼することがほとんどです。Bot が実行するコマンドは次のとおりです。
-
-```sh
-pontia workflow run --steps - < search-workflow.json
-```
-
-このコマンドは Workflow ID を表示します。まず `contract` が開始します。それが完了すると、`server`、`cli`、`dashboard` が同時に開始し、それぞれが新しい Session と専用の worktree で動きます。3 つすべてが完了した後に `integrate` が開始します。
+プロジェクトディレクトリを [Workspace として有効にしておけば](/docs/workspaces)、実際には Bot に Workflow の作成と実行を依頼するだけで進められます。まず `contract` が開始します。それが完了すると、`server`、`cli`、`dashboard` が同時に開始し、それぞれが新しい Session と専用の worktree で動きます。3 つすべてが完了した後に `integrate` が開始します。
 
 ## Pontia がタスク DAG を状態遷移させる仕組み
 
-Pontia の Workflow スケジューラーは、「外側は DAG、内側はループ」というルールにそのまま対応しています。投入から最終レポートまで、各 Node に何が起きるかを説明します。
+Pontia の Workflow スケジューラーは、「外側は DAG、内側はループ」というルールにそのまま対応しています。開始から最終レポートまで、各 Node に何が起きるかを説明します。
 
-**実行前の検証。** `pontia workflow run` は `title`、`cwd`、`nodes` を持つ JSON を受け付け、未知のフィールドは拒否します。すべての Node に `id`、`phase`、`title`、`instructions`、`execution_profile_id` が必要です。`depends_on` は任意で、省略時は空のリストになります。Workflow を作成する前に、Pontia は Node ID が一意であること、すべての依存先が既存の Node を指していること、自分自身への依存や依存の重複がないこと、グラフに循環がないことを確認します。循環エラーには、循環に関わる Node が示されます。前方参照は問題なく、定義順をトポロジカル順にする必要はありません。
+**実行前の検証。** Workflow を作成する前に、Pontia は Node ID が一意であること、すべての依存先が既存の Node を指していること、自分自身への依存や依存の重複がないこと、グラフに循環がないことを確認します。循環エラーには、循環に関わる Node が示されます。前方参照も問題なく、定義順をトポロジカル順にする必要はありません。
 
-**ルート Node は並列に開始します。** 依存関係のない Node はすべてただちに開始します。各 Node は Workflow のディレクトリで新しい Session を得て、Agent Profile の Client、モデル、reasoning effort、権限モード、システムプロンプトで起動します。Node の Session には `PONTIA_WORKFLOW_ID` も渡されるので、その中では `pontia workflow show` を引数なしで実行できます。
+**ルート Node は並列に開始します。** 依存関係のない Node はすべてただちに開始します。各 Node は Workflow のディレクトリで新しい Session を得て、Agent Profile の Client、モデル、reasoning effort、権限モード、システムプロンプトで起動します。
 
-**1 つの Node は 1 回の Agent Turn です。** Node の instructions は、短い前置きとともに最初のタスクとして届きます。前置きの内容は、結果を最終返信で返すこと、または進行を妨げる問題を報告することです。その後、エージェントはコードを読み、編集し、テストを実行し、失敗を修正するという自分のループを回します。その Turn が完了すると、Pontia は最終返信を保存して Node を完了にします。内側のループは、こうして Node の中だけで完結します。
+**1 つの Node は 1 回の Agent Turn です。** Node の指示は、短い前置きとともに最初のタスクとして届きます。前置きの内容は、結果を最終返信で返すこと、または進行を妨げる問題を報告することです。その後、エージェントはコードを読み、編集し、テストを実行し、失敗を修正するという自分のループを回します。その Turn が完了すると、Pontia は最終返信を保存して Node を完了にします。内側のループは、こうして Node の中だけで完結します。
 
-**依存先が完了した Node から順に開始します。** Node が完了するたびに、スケジューラーは依存先がすべて完了した Node をすべて開始します。新しい Node の最初のタスクには `Dependency outputs` セクションが含まれ、上流 Node ごとに 1 つの `<dependency>` ブロックで、その Node の ID、タイトル、フェーズ、最終返信が渡されます。`integrate` のような合流 Node は、すべての入力を一度に受け取ります。
+**依存先が完了した Node から順に開始します。** Node が完了するたびに、スケジューラーは依存先がすべて完了した Node をすべて開始します。新しい Node の最初のタスクには、完了した各上流 Node の ID、タイトル、フェーズ、最終返信が自動で渡されます。`integrate` のような合流 Node は、すべての入力を一度に受け取ります。
 
-**明示的なブロッカーでグラフをきれいに止めます。** 認証情報の不足や曖昧な要件など、Node が自力で解決できない問題に当たった場合は、次を実行します。
+**明示的なブロッカーでグラフをきれいに止めます。** ステージング環境のデータベース認証情報が不足している、要件が曖昧であるといった、Node が自力で解決できない問題に当たった場合は、理由を添えて明示的にブロックを報告します。その Turn が終わると、Workflow はスケジューリングを停止し、理由が開始元に通知されます。Bot が Workflow を開始した場合、あなたの判断が必要なブロッカーは Bot がチャット内の Todo にします。
 
-```sh
-pontia workflow block --reason "staging database credentials are missing"
-```
-
-その Turn が終わると、Workflow はスケジューリングを停止し、理由が開始元に通知されます。Bot が Workflow を開始した場合、あなたの判断が必要なブロッカーは Bot がチャット内の Todo にします。
-
-**再計画は Node の中ではなく、Node と Node の間で行います。** `pontia workflow pause` はスケジューリングを停止し、Client が対応していれば処理中の Turn の中断を要求します。一時停止中は、`pontia workflow edit` でまだ開始していない Node を更新、追加、削除でき、`depends_on` のエッジも変更できます。編集後のグラフも同じ検証を通ります。`pontia workflow resume` でそこから再開し、`pontia workflow cancel` で実行を終了します。完了した Node の結果は保持されます。
+**再計画は Node の中ではなく、Node と Node の間で行います。** Workflow を一時停止するとスケジューリングが止まり、Client が対応していれば処理中の Turn の中断も要求されます。一時停止中は、まだ開始していない Node や依存関係を更新・追加・削除でき、編集後のグラフも同じ検証を通ります。そこから再開することも、実行をキャンセルすることもでき、完了済みの Node の結果はそのまま保持されます。
 
 **結果が報告されます。** すべての Node が完了すると Workflow は完了となり、開始元は最後の Node の最終返信を含むレポートを受け取ります。Dashboard の Workflows ページにはフェーズ、Node の状態、依存関係、経過時間、アクティブな各 Node の Session へのリンクが表示されるので、任意の Node を開いてそのループが回る様子を確認できます。
 
@@ -172,7 +114,7 @@ pontia workflow block --reason "staging database credentials are missing"
 | --- | --- |
 | モジュールが 1 つ、または計画が調査結果に左右される | 1 つのエージェント Session、または 1 つの Helper を使う Bot |
 | 共有ファイルも順序もない独立したタスクが複数ある | 並列 Helper を使う Bot（各 Helper は専用の worktree で作業） |
-| モジュールをまたぐ既知の計画に、実際の依存関係がある | Workflow（モジュールごとに 1 Node、エッジは `depends_on`） |
+| モジュールをまたぐ既知の計画に、実際の依存関係がある | Workflow（モジュールごとに 1 Node、明示的な依存関係で接続） |
 | 1 つのモジュール内での実装・テスト・修正 | Node 自身のエージェントループ（検証コマンドを instructions に記載） |
 | 完成した変更の独立したチェック | 下流のレビュー Node、または別の Helper |
 

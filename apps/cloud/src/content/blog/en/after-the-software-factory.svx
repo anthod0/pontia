@@ -59,7 +59,7 @@ That shift changes where engineering effort pays compound interest. Prompt scaff
 
 ## Three boundaries that keep a human in the loop
 
-Once you drop the black-box factory rhetoric, daily work with coding agents settles into three clear layers. Each layer holds a different kind of responsibility, and each one maps directly to how we design and run [Pontia](https://github.com/anthod0/pontia).
+Once you drop the black-box factory rhetoric, daily work with coding agents settles into three clear layers. Each layer holds a different kind of responsibility, and each one maps directly to how I design and run [Pontia](https://github.com/anthod0/pontia).
 
 | Layer | What belongs here | Mechanism |
 | --- | --- | --- |
@@ -81,12 +81,12 @@ Once a task has a known sequence of stages, leaving the control flow to model im
 
 In Pontia, repeatable multi-step jobs run as a DAG [Workflow](/docs/workflows) and can be triggered on a cron expression through a Schedule inside an active [Workspace](/docs/workspaces):
 
-- Nodes declare explicit `depends_on` edges, validated before execution so cycles are caught up front.
+- Nodes declare explicit dependencies, validated before execution so cycles are caught up front.
 - Independent nodes run in parallel, each in its own fresh Session using its assigned [Agent Profile](/docs/agent-profiles), and downstream nodes receive the final replies of their direct upstream dependencies once those complete.
-- When a node hits an unresolvable error or missing prerequisite, it stops the graph explicitly with `pontia workflow block` and reports the reason back to the initiating Bot or Session instead of silently pushing broken outputs downstream.
+- When a node hits an unresolvable error or missing prerequisite, it explicitly blocks the graph and reports the reason back to the initiating Bot or Session instead of silently pushing broken outputs downstream.
 - Schedules enforce explicit overlap policies. Workflow schedules default to `skip` when a previous run is still active, recording the skipped slot instead of stacking redundant runs, and can also be configured with `cancel-previous` or `allow` depending on the job.
 
-The outer DAG stays deterministic while each node keeps its own inner agent loop to edit, run repository checks, and verify its deliverable. For a deeper look at how we split module graphs from inner loops, see [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop).
+The outer DAG stays deterministic while each node keeps its own inner agent loop to edit, run repository checks, and verify its deliverable. For a deeper look at how I split module graphs from inner loops, see [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop).
 
 ### 3. A coordinator and human review hold the judgment
 
