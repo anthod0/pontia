@@ -7,10 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.8] - 2026-12-20
+
 ### Added
 
+- Trigger a Bot when a local file or a direct entry in a watched directory changes.
+- Receive Shopify Classic HTTPS webhooks as triggers.
+- Ask a Bot to draft a custom MCP connection and review it in the chat.
 - Follow public RSS, Atom and JSON feeds with optional keyword filters and one notification per check.
 - Connect Spaceship from the built-in MCP catalog by pasting the callback URL after sign-in.
+
+### Changed
+
+- Custom remote MCP sign-in now defaults to pasting the callback URL after authorization.
+- MCP connections require explicit approval once setup is complete. Bots cannot overwrite servers that already have credentials.
+- `pontia up` waits up to 60 seconds for startup, up from 15 seconds.
+
+### Fixed
+
+- Bot Session rotation counts only time spent idle between tasks.
+- Desktop replies to Todos and Bookmarks now use the same outgoing message queue as regular Bot messages.
 
 ## [0.12.7] - 2026-12-19
 
