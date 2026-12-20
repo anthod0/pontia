@@ -24,6 +24,7 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 - **团队频道**：支持共享频道、论坛话题与私信协作；在对话中 `@` 队友的 Bot 即可发起委派，经设备主人审核确认后在其本机执行并返回结果。
 - **原生会话介入与本地预览**：随时打开任一助手正在运行的原生 CLI 会话查看细节或直接接管，并在对话侧栏预览本机文件、HTML 原型、本地开发服务与 Git 变更。
 - **工作流与定时任务**：编排带依赖关系与并行节点的多阶段工作流，或配置按计划自动运行的定时任务，由设备按期执行会话或工作流并向对应 Bot 汇报结果。
+- **触发器**：监听 GitHub、Linear、Stripe、Shopify、X、RSS/Atom 订阅源和 Webhook 等外部事件，或监控本地文件和目录变化及设备负载。事件发生时，Pontia 自动将通知投递到指定的 Bot、话题或会话，由助手跟进处理。
 - **角色配置与跨会话共享记忆**：通过角色配置为不同分工选定合适的 CLI、模型与系统指令；同一台设备上的所有 Bot 共用跨会话记忆，并遵循你保存在 `USER.md` 中的个人偏好。
 - **端到端加密设备直连**：通过公共或自托管 Edge，在电脑或手机浏览器中以端到端加密方式直连你名下的任一已注册设备。
 
@@ -82,7 +83,7 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 文档
 
-[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [Dashboard 指南](https://pontia.dev/zh/docs/dashboard)
+[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [触发器](https://pontia.dev/zh/docs/triggers) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [Dashboard 指南](https://pontia.dev/zh/docs/dashboard)
 
 ## 许可证
 

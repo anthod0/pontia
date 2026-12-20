@@ -24,6 +24,7 @@ Pontia runs supported official CLIs and the Claude Agent SDK directly on your ma
 - **Team collaboration.** Collaborate in shared channels, forum topics, and direct messages. Mention a teammate's Bot with `@` to request work that runs locally on their machine after the device owner reviews and confirms it.
 - **Native session takeover and local previews.** Open any Helper's running native CLI session to inspect progress or steer it directly, and preview local files, HTML prototypes, localhost dev servers, and Git changes alongside the chat.
 - **Workflows and Schedules.** Run multi-stage Agent Workflows with task dependencies and parallel nodes, or configure recurring Schedules that execute sessions or workflows on your device and report back to a Bot.
+- **Triggers.** Watch GitHub, Linear, Stripe, Shopify, X, RSS/Atom feeds, and webhooks, or monitor local file and directory changes and device load. Pontia automatically routes matching events to your chosen Bot, Topic, or Session so a Helper can follow up.
 - **Agent Profiles and shared memory.** Choose a supported CLI, model, and system prompt for each role in its Agent Profile. Bots on the same device share cross-session memory and follow the preferences kept in `USER.md`.
 - **End-to-end encrypted direct device access.** Reach any registered machine from a desktop or mobile browser over a direct, end-to-end encrypted connection via a public or self-hosted Edge.
 
@@ -82,7 +83,7 @@ Follow a task in its own topic and check each workflow stage alongside the conve
 
 ## Documentation
 
-[Installation guide](https://pontia.dev/docs/getting-started) · [CLI reference](https://pontia.dev/docs/cli) · [Security model](https://pontia.dev/docs/security) · [Self-host an Edge](https://pontia.dev/docs/self-hosted-edge) · [Dashboard guide](https://pontia.dev/docs/dashboard)
+[Installation guide](https://pontia.dev/docs/getting-started) · [CLI reference](https://pontia.dev/docs/cli) · [Triggers](https://pontia.dev/docs/triggers) · [Security model](https://pontia.dev/docs/security) · [Self-host an Edge](https://pontia.dev/docs/self-hosted-edge) · [Dashboard guide](https://pontia.dev/docs/dashboard)
 
 ## License
 
