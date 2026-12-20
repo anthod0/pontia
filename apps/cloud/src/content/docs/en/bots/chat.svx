@@ -11,7 +11,9 @@ Bot chat keeps requests, progress, decisions, and delivered files in one ongoing
 
 Mark any user or Bot message as a todo from its message menu. When the Bot needs an answer before it can continue, it can mark its question as a todo for you.
 
-Open **Todo** in the chat side panel to see pending and recently resolved items. On a phone, open the **Todo** tab to see todos across Bots.
+Open **Messages** in the chat side panel to see pending and recently resolved todos. On a phone, the **Messages** tab (`/messages`) brings together todos and bookmarks across Bots.
+
+Choose **Bookmark** from the message menu (long-press on a phone). Under **Bookmarks**, choose **Reply** to respond directly. In a phone chat, swipe left on a message to quote it in a reply.
 
 You can finish a todo in three ways:
 

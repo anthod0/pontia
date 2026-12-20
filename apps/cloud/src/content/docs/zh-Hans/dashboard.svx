@@ -82,7 +82,9 @@ Agent 在回复中写出文件的绝对路径即可向你展示文件。Markdown
 
 ## 使用手机布局
 
-手机 Dashboard 有四个常驻 Tab：**Chats** 用于 Bot，**Sessions** 用于直接 Agent 对话，**Todos** 用于待跟进的 Bot 事项，**Device** 用于设备设置。Session 和 Bot 的操作菜单会以适合手机的独立页面打开 Chat、Files、Git 和 Preview。
+手机上的**对话**用于与 Bot 交流，**会话**用于直接与 Agent 对话，**消息**（`/messages`）汇总各个 Bot 的待办和收藏，**设备**用于调整设置。还可以从 Bot 和会话菜单打开文件、Git 和预览。
+
+离线或重连期间仍可查看已缓存的 Bot 对话。从 Bot 主对话返回对话列表后，在列表上向左滑动即可回到刚才的对话。
 
 ## 使用 Bot
 

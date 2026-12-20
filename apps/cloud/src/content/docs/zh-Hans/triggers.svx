@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>触发器 — Pontia</title>
-	<meta name="description" content="在设备负载超标、GitHub 事件到达、签名 Webhook 触发或 X Filtered Stream 命中规则时，自动通知 Bot 或指定话题。" />
+	<meta name="description" content="在设备负载超标、文件或目录变化、RSS、Atom 或 JSON Feed 更新、GitHub 事件到达、签名 Webhook 触发或 X Filtered Stream 命中规则时，自动通知 Bot 或指定话题。" />
 </svelte:head>
 
 # 触发器
@@ -30,7 +30,13 @@
 - **Linear** — 接收经过签名校验的任务、评论与项目更新；
 - **X Filtered Stream** — 实时关注命中过滤规则的公开帖子。
 
-配置时，先选好投递目标（Bot 的主对话或活跃话题），再按需填写**附加说明**，告诉 Bot 收到通知后要做什么。在命令行中，使用 `--bot-id BOT_ID` 发到主对话，加上 `--topic-id TOPIC_ID` 发到指定话题，用 `--note "..."` 附带处理说明。
+在 Dashboard 中选择 Bot 主对话或开放话题，并在**附加说明**（CLI 中的 `--note`）里告诉 Bot 如何处理通知。
+
+`pontia trigger create` 默认向当前 Bot 主对话、话题或会话投递。在会话外创建时，用 `--bot-id BOT_ID` 指定主对话，或用 `--session-id SESSION_ID` 直投会话。加上 `--topic-id TOPIC_ID` 可选择指定 Bot 或当前 Bot 的开放话题。Bot 可以在自己的主对话和话题之间转移通知。跨 Bot 或会话转移需要本地管理员权限。
+
+## 轮询与冷却
+
+监控设备负载、文件或目录时，可用 `--interval` 设置轮询间隔（5–3600 秒，默认 15 秒）。用 `--cooldown` 设置合并重复提醒的冷却时间（0–86400 秒）。负载监控默认 300 秒，文件和目录监控默认 0 秒。
 
 ## 监控设备负载
 
@@ -105,6 +111,8 @@ pontia trigger create --name "Deploy" --source webhook \
 
 通用 Webhook 以及 Stripe、Paddle Billing、Shopify、Linear 的分步配置指南见 [Webhook 触发器](/docs/triggers/webhooks)。
 
+用 `pontia trigger secret list` 查看可复用的密钥名称。创建或更新时，`--secret-file FILE` 会导入 UTF-8 文件。Pontia 将文件名转成小写前缀，再附加四位随机十六进制数。例如，`X_Bearer.secret.txt` 可能生成 `x-bearer-7a2f`。文件名为 `secret.txt` 时使用来源名作为前缀。加上 `--secret NEW_NAME` 可自行命名。
+
 ### X Filtered Stream
 
 X Filtered Stream 由设备直连 X API 数据流，无需对外暴露 Webhook URL。将 X 应用的 Bearer Token 保存为本机触发器密钥，并填写过滤流规则（例如 `from:github -is:retweet` 或 `"Pontia" -is:retweet`）即可实时接收匹配帖子：
@@ -123,6 +131,8 @@ Bearer Token 配置、流规则示例与命中验证见 [X Filtered Stream 触�
 
 - **预览触发消息**：在 Dashboard 点击**预览触发消息**，或运行 `pontia trigger test TRIGGER_ID` 查看实际生成的通知内容。对于 GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify 和 Linear 触发器，可传入 `--payload-file FILE`（GitHub、Shopify 和通用 Webhook 还可指定 `--event EVENT`）检验解析和过滤匹配结果。
 - **发送测试消息**：在 Dashboard 点击**发送测试消息**（新建时可直接点击**创建并测试**），或运行 `pontia trigger test TRIGGER_ID --send`。测试通知会带有明确的测试标记；设备负载触发器发送测试时会跳过当前阈值检查，也不会开始冷却；X Filtered Stream 会使用示例帖子测试，不消耗 X API 额度。
+
+`pontia trigger update TRIGGER_ID` 保留未指定的设置。用 `--notify-on-recovery true` 或 `--notify-on-recovery false` 开关负载恢复通知。用 `--note ""` 清空附加说明，`--keyword ""` 清空订阅关键词，`--filename ""` 和 `--extension ""` 清空目录筛选条件。
 
 ```bash
 pontia trigger list

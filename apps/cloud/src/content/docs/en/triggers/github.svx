@@ -48,6 +48,17 @@ Once your GitHub App is installed on at least one repository, configure **Events
 
 Pick a Bot main chat or active topic as the delivery target, add optional **Instructions**, and save.
 
+### Filter the JSON payload
+
+Use `--rules` to test fields in the GitHub payload. The following filter accepts events from Alice or Bob. With `--match any`, one rule must match. The default, `--match all`, requires every rule to match.
+
+```bash
+pontia trigger update TRIGGER_ID --match any \
+  --rules '[{"path":"sender.login","op":"eq","value":"alice"},{"path":"sender.login","op":"eq","value":"bob"}]'
+```
+
+Use dot-separated paths and the operators `eq`, `ne`, `in`, `not_in`, `prefix`, `contains`, or `exists`. Omit `value` for `exists`. Each list supplied to `update` replaces the previous list. Use `--rules '[]'` to clear payload rules.
+
 ## Examples
 
 Run `pontia trigger github apps` first if you have multiple GitHub Apps connected and need the `app_record_id`. With a single connected app, `--app-id` can be omitted.

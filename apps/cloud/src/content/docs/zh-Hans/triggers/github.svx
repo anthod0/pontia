@@ -48,6 +48,17 @@ GitHub App 至少安装到一个仓库后，即可配置**事件与筛选**：
 
 最后选好接收通知的 Bot 主对话或活跃话题，按需填写**附加说明**并保存。
 
+### 筛选 JSON 载荷
+
+用 `--rules` 检查 GitHub 载荷中的字段。下例接收 Alice 或 Bob 发起的事件。`--match any` 表示任一规则命中即可，默认的 `--match all` 要求全部规则命中。
+
+```bash
+pontia trigger update TRIGGER_ID --match any \
+  --rules '[{"path":"sender.login","op":"eq","value":"alice"},{"path":"sender.login","op":"eq","value":"bob"}]'
+```
+
+用点号分隔字段路径。可用运算符为 `eq`、`ne`、`in`、`not_in`、`prefix`、`contains` 和 `exists`。使用 `exists` 时省略 `value`。`update` 中指定的每个列表都会替换对应的旧列表。用 `--rules '[]'` 清空载荷规则。
+
 ## 实用示例
 
 如果本机连接了多个 GitHub App，先运行 `pontia trigger github apps` 获取 `app_record_id`；只连接了一个应用时可以省略 `--app-id`。

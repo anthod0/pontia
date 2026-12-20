@@ -82,7 +82,9 @@ Select **+ → Secret** in the composer to send a token, password, key, or multi
 
 ## Use the phone layout
 
-The phone Dashboard has four persistent tabs: **Chats** for Bots, **Sessions** for direct agent conversations, **Todos** for open Bot follow-ups, and **Device** for device settings. Session and Bot action sheets open Chat, Files, Git, and Preview in screens sized for the phone.
+On a phone, **Chats** opens Bot conversations, **Sessions** opens direct agent conversations, **Messages** (`/messages`) collects todos and bookmarks across Bots, and **Device** opens settings. The Bot and Session menus also open Files, Git, and Preview.
+
+While offline or reconnecting, you can still read cached Bot chats. After returning from a Bot’s main chat to the chat list, swipe left on the list to reopen that chat.
 
 ## Work with Bots
 

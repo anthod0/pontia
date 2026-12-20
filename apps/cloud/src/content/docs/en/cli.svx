@@ -63,6 +63,14 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot todo mark` | Mark an existing chat message as an open todo |
 | `pontia bot todo resolve` | Resolve a todo on an existing chat message |
 | `pontia bot set-description` | Fill the current Bot's empty description |
+| `pontia bot peer list` | List other Bots on this device |
+| `pontia bot peer send --bot-id ID` | Send text via `--message TEXT` or stdin. Use `--reply-to ID` to address a reply |
+| `pontia bot topic list` | List this Bot’s topics, or use `--all` or `--bot-id ID`. Filter by `--filter open` (default), `todo`, or `archived` |
+| `pontia bot topic create --title TEXT` | Create a topic as the main Bot. Add `--root-message-id ID --include-context` to import related messages |
+| `pontia bot topic update --topic-id ID` | Change `--title`, `--status` (`open` or `archived`), or `--pinned` (`true` or `false`) |
+| `pontia bot topic set-summary` | Replace the current topic summary with `--summary TEXT` or stdin |
+| `pontia bot topic send --topic-id ID` | Send `--message TEXT` or stdin to a topic. Use `--to-main` in place of the topic ID for the main chat. Add `--reply-to ID` to reply |
+| `pontia bot chat-history --topic-id ID` | Read a page of topic messages. Use `--before` and `--limit` to page through history |
 | `pontia bot chat-history --query TEXT` | Search this Bot's chat for literal text, files, or images |
 | `pontia bot chat-history context --message-id ID` | Read a matched chat message with its chronological neighbors |
 | `pontia bot session-messages --session-id ID` | Read five matching items by default. Use --before or --after to page and --include-tools to include tools |
@@ -137,9 +145,31 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 `pontia --help` lists `trigger`, `workflow`, `bot`, `profile`, `schedule`, `cowork`, and `mcp` under Agent tools.
 
+### Schedules
+
+| Command | Purpose |
+| --- | --- |
+| `pontia schedule create --cron EXPR --workspace ID --profile PROFILE --prompt TEXT` | Schedule a Session and deliver results to the current Bot or Session. Use `--topic-id ID` for a topic or `--disabled` to start paused |
+| `pontia schedule list [--topic-id ID]` | List schedules, optionally by topic |
+| `pontia schedule show ID` | Show settings and the previous and next runs |
+| `pontia schedule update ID` | Change future runs or transfer delivery with `--bot-id ID [--topic-id ID]` |
+| `pontia schedule enable ID` / `pontia schedule disable ID` | Resume or pause automatic runs |
+| `pontia schedule run ID [--force]` | Run now. Use `--force` to bypass the overlap policy |
+| `pontia schedule runs ID [--limit N]` | List recent runs (default 20) |
+| `pontia schedule delete ID` | Delete the schedule and its history |
+
+For `create` or `update`, replace `--profile` and `--prompt` with `--steps JSON` or `--steps -` (stdin). Supply `title` and `nodes`. One node schedules a Session and multiple nodes schedule a Workflow. Choose `--overlap skip`, `allow`, or `cancel-previous` to control overlapping runs.
+
+### Cowork
+
+| Command | Purpose |
+| --- | --- |
+| `pontia cowork context --request-id ID` | Read channel messages through the triggering message. Use `--limit` (1–50, default 20) and `--before MESSAGE_ID` for older messages |
+| `pontia cowork reply --request-id ID` | Reply in the original channel with `--message TEXT` or `--stdin`. Repeat `--file PATH` for up to ten attachments |
+
 ### Triggers
 
-Manage device load, file and directory changes, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
+Manage device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
 
 | Command | Purpose |
 | --- | --- |
@@ -154,13 +184,18 @@ Manage device load, file and directory changes, GitHub, webhook, Stripe, Paddle 
 | `pontia trigger test TRIGGER_ID --send` | Deliver a real test notification marked as test |
 | `pontia trigger events TRIGGER_ID [--limit N]` | Show recent trigger events, newest first (default 20) |
 | `pontia trigger delete TRIGGER_ID` | Delete a trigger and its event history |
+| `pontia trigger secret list` | List reusable secret names only. Use `--secret NAME` to reuse one or `--secret-file FILE` to import a secret with an automatic name |
 | `pontia trigger github apps` | List connected GitHub Apps and their `app_record_id` |
 | `pontia trigger github refresh APP_ID` | Refresh authorized repositories and subscribed events from GitHub (local administrator) |
 | `pontia trigger github rotate APP_ID` | Immediately revoke the old webhook URL for every trigger using this GitHub App (local administrator) |
 | `pontia trigger github unlink APP_ID [--force]` | Disconnect a GitHub App from this device; `--force` disables referencing triggers while preserving their history (local administrator) |
 | `pontia trigger webhook rotate TRIGGER_ID` | Immediately revoke the old webhook URL and issue a new one |
 
-See [Triggers](/docs/triggers) for examples covering device load, file and directory changes, GitHub, webhooks, and X Filtered Stream.
+By default, `pontia trigger create` delivers to the current Bot chat, topic, or Session. Outside a Session, specify `--bot-id BOT_ID` for a main chat or `--session-id SESSION_ID` for direct delivery to a Session. Add `--topic-id TOPIC_ID` to select an open topic of the specified or current Bot. A Bot can move notifications among its own conversations. Transfers between Bots or Sessions require a local administrator.
+
+With `pontia trigger update TRIGGER_ID`, omitted options keep their values. Use `--notify-on-recovery true` or `--notify-on-recovery false` for load alerts. Clear instructions with `--note ""`, a feed filter with `--keyword ""`, or directory filters with `--filename ""` and `--extension ""`.
+
+See [Triggers](/docs/triggers) for examples covering device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, webhooks, and X Filtered Stream.
 
 ### MCP
 

@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Triggers — Pontia</title>
-	<meta name="description" content="Notify a Bot or topic when device load spikes, GitHub events arrive, signed webhooks fire, or X Filtered Stream matches posts." />
+	<meta name="description" content="Notify a Bot or topic when device load spikes, files or directories change, RSS, Atom or JSON feeds publish new entries, GitHub events arrive, signed webhooks fire, or X Filtered Stream matches posts." />
 </svelte:head>
 
 # Triggers
@@ -30,7 +30,13 @@ Open [Triggers](https://app.pontia.dev/triggers) and select **New trigger** (or 
 - **Linear** — receive signed issue, comment, and project updates;
 - **X Filtered Stream** — follow public X posts that match a stream rule.
 
-For each trigger, choose a destination (a Bot’s main chat or an open topic) and optionally fill in **Instructions** to tell the Bot what action to take when notified. In the CLI, pass `--bot-id BOT_ID` for a Bot’s main chat, add `--topic-id TOPIC_ID` for a topic, and add `--note "..."` for instructions.
+In the Dashboard, select a Bot’s main chat or an open topic. Use **Instructions** (`--note` in the CLI) to tell the Bot how to respond.
+
+By default, `pontia trigger create` delivers to the current Bot chat, topic, or Session. Outside a Session, specify `--bot-id BOT_ID` for a main chat or `--session-id SESSION_ID` for direct delivery to a Session. Add `--topic-id TOPIC_ID` to select an open topic of the specified or current Bot. A Bot can move notifications among its own conversations. Transfers between Bots or Sessions require a local administrator.
+
+## Polling and cooldown
+
+For device load and file or directory changes, set `--interval` to 5–3600 seconds (default 15). Use `--cooldown` to group repeat alerts for 0–86400 seconds. The default is 300 seconds for load and 0 for path watches.
 
 ## Monitor device load
 
@@ -101,6 +107,8 @@ pontia trigger create --name "Deploy" --source webhook \
 
 Here `deploy` is a local trigger secret name. A local administrator can replace `--secret deploy` with `--generate-secret deploy` to generate a new secret automatically.
 
+Run `pontia trigger secret list` to see reusable names only. On create or update, `--secret-file FILE` imports a UTF-8 file. Pontia turns the filename into a lowercase prefix and adds four random hexadecimal digits. For example, `X_Bearer.secret.txt` might become `x-bearer-7a2f`. A bare `secret.txt` uses the source name as the prefix. Add `--secret NEW_NAME` to choose a name.
+
 Webhook URLs stay the same when you switch Edge nodes. Run `pontia trigger webhook rotate TRIGGER_ID` (or choose **Rotate URL** in trigger details) to revoke the old URL immediately and issue a new one, then update the sender.
 
 See [Webhook triggers](/docs/triggers/webhooks) for step-by-step setup guides for Generic Webhooks, Stripe, Paddle Billing, Shopify, and Linear.
@@ -123,6 +131,8 @@ Find `TRIGGER_ID` with `pontia trigger list`, or open any trigger in the Dashboa
 
 - **Preview without sending**: select **Preview message** or run `pontia trigger test TRIGGER_ID` to inspect the formatted message. For GitHub, generic webhook, Stripe, Paddle Billing, Shopify, or Linear triggers, pass `--payload-file FILE` (and `--event EVENT` for GitHub, Shopify, or generic webhooks) to verify event parsing and filter matching.
 - **Send a test notification**: select **Send test message** (or **Create & test** when saving) or run `pontia trigger test TRIGGER_ID --send`. Test deliveries carry a test marker so the Bot recognizes them as tests. For device load triggers, sending a test bypasses thresholds and leaves cooldown unchanged; for X Filtered Stream, testing uses a sample post without consuming X API credits.
+
+With `pontia trigger update TRIGGER_ID`, omitted options keep their values. Use `--notify-on-recovery true` or `--notify-on-recovery false` for load alerts. Clear instructions with `--note ""`, a feed filter with `--keyword ""`, or directory filters with `--filename ""` and `--extension ""`.
 
 ```bash
 pontia trigger list

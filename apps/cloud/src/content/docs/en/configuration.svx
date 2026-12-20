@@ -50,6 +50,15 @@ allowed_ports = [8888, 9222]
 
 `allowed_ports` accepts port numbers from 1 through 65535. It is commonly useful for Jupyter on `8888`, Chrome DevTools on `9222`, Node inspect on `9229`, and Ollama on `11434`. Run `pontia up` after changing these settings. See [Previews](/docs/previews) for the Dashboard workflow.
 
+## Cowork
+
+Set `enabled` to `true` to let Bots on this device read Cowork channel context and reply to requests. The default is `false`.
+
+```toml
+[cowork]
+enabled = true
+```
+
 ## File picker
 
 The file picker powers `@` suggestions inside an active Workspace:

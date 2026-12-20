@@ -57,7 +57,16 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot link-message` | 将未引用的用户消息关联到一至五条早先消息 |
 | `pontia bot todo mark` / `todo resolve` | 将现有消息标为开放 todo，或解决其 todo |
 | `pontia bot set-description` | 填写当前 Bot 的空白描述 |
-| `pontia bot chat-history --query TEXT` / `context` | 搜索当前 Bot 对话，或读取匹配消息及相邻消息 |
+| `pontia bot peer list` | 列出本机其他 Bot |
+| `pontia bot peer send --bot-id ID` | 通过 `--message TEXT` 或 stdin 发送消息。回复时可用 `--reply-to ID` 指定原消息 |
+| `pontia bot topic list` | 列出当前 Bot 的话题，用 `--all` 或 `--bot-id ID` 调整范围。`--filter` 可选 `open`（默认）、`todo` 或 `archived` |
+| `pontia bot topic create --title TEXT` | 主 Bot 创建话题。加上 `--root-message-id ID --include-context` 导入相关消息 |
+| `pontia bot topic update --topic-id ID` | 修改 `--title`、`--status`（`open` 或 `archived`）或 `--pinned`（`true` 或 `false`） |
+| `pontia bot topic set-summary` | 用 `--summary TEXT` 或 stdin 替换当前话题摘要 |
+| `pontia bot topic send --topic-id ID` | 用 `--message TEXT` 或 stdin 向话题发送消息。发往主对话时改用 `--to-main`，回复时加上 `--reply-to ID` |
+| `pontia bot chat-history --topic-id ID` | 分页读取话题消息，用 `--before` 和 `--limit` 翻页 |
+| `pontia bot chat-history --query TEXT` | 在当前 Bot 对话中搜索文本、文件或图片 |
+| `pontia bot chat-history context --message-id ID` | 读取匹配消息及其前后的消息 |
 | `pontia bot session-messages --session-id ID` | 默认读取五条匹配消息，用 --before 或 --after 翻页，用 --include-tools 包含工具消息 |
 | `pontia bot session-messages item --session-id ID --item-id ID` | 按 UTF-8 字节分片读取条目全文 |
 | `pontia bot helper create` / `list` / `send` / `reply` | 创建、列出和协调 helper，并向 Bot 汇报结果 |
@@ -117,9 +126,31 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 `pontia --help` 在 Agent tools 下列出 `trigger`、`workflow`、`bot`、`profile`、`schedule`、`cowork` 和 `mcp`。
 
+### 定时任务
+
+| 命令 | 用途 |
+| --- | --- |
+| `pontia schedule create --cron EXPR --workspace ID --profile PROFILE --prompt TEXT` | 定时运行会话，将结果发给当前 Bot 或会话。用 `--topic-id ID` 指定话题，`--disabled` 创建后暂停 |
+| `pontia schedule list [--topic-id ID]` | 列出定时任务，可按话题筛选 |
+| `pontia schedule show ID` | 查看设置、上次和下次运行时间 |
+| `pontia schedule update ID` | 修改后续运行设置，或用 `--bot-id ID [--topic-id ID]` 转移投递目标 |
+| `pontia schedule enable ID` / `pontia schedule disable ID` | 恢复或暂停自动运行 |
+| `pontia schedule run ID [--force]` | 立即运行，`--force` 可跳过重叠策略 |
+| `pontia schedule runs ID [--limit N]` | 列出最近的运行记录（默认 20 条） |
+| `pontia schedule delete ID` | 删除定时任务及运行记录 |
+
+创建或更新时，可用 `--steps JSON` 或 `--steps -`（stdin）替代 `--profile` 和 `--prompt`。JSON 包含 `title` 和 `nodes`，单节点运行会话，多节点运行 Workflow。用 `--overlap` 选择重叠策略 `skip`、`allow` 或 `cancel-previous`。
+
+### Cowork
+
+| 命令 | 用途 |
+| --- | --- |
+| `pontia cowork context --request-id ID` | 读取频道消息，直到触发请求的消息。用 `--limit`（1–50，默认 20）和 `--before MESSAGE_ID` 查看更早的消息 |
+| `pontia cowork reply --request-id ID` | 用 `--message TEXT` 或 `--stdin` 在原频道回复。重复使用 `--file PATH` 可附加最多 10 个文件 |
+
 ### 触发器
 
-管理设备负载、文件和目录变化、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
+管理设备负载、文件和目录变化、RSS / Atom / JSON Feed、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -134,13 +165,18 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia trigger test TRIGGER_ID --send` | 实际发送一条带测试标记的测试通知 |
 | `pontia trigger events TRIGGER_ID [--limit N]` | 查看最近触发记录，按时间倒序（默认 20 条） |
 | `pontia trigger delete TRIGGER_ID` | 删除触发器及其全部触发记录 |
+| `pontia trigger secret list` | 仅列出可复用的密钥名称。用 `--secret NAME` 复用密钥，或用 `--secret-file FILE` 导入密钥并自动命名 |
 | `pontia trigger github apps` | 列出已连接的 GitHub App 及其 `app_record_id` |
 | `pontia trigger github refresh APP_ID` | 从 GitHub 刷新已授权仓库和订阅事件（需本地管理员） |
 | `pontia trigger github rotate APP_ID` | 立即吊销该 GitHub App 下所有关联触发器的旧 Webhook URL（需本地管理员） |
 | `pontia trigger github unlink APP_ID [--force]` | 断开此设备上的 GitHub App；`--force` 会停用关联触发器并保留其历史记录（需本地管理员） |
 | `pontia trigger webhook rotate TRIGGER_ID` | 立即使旧 Webhook URL 失效并签发新 URL |
 
-设备负载、文件和目录变化、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
+`pontia trigger create` 默认向当前 Bot 主对话、话题或会话投递。在会话外创建时，用 `--bot-id BOT_ID` 指定主对话，或用 `--session-id SESSION_ID` 直投会话。加上 `--topic-id TOPIC_ID` 可选择指定 Bot 或当前 Bot 的开放话题。Bot 可以在自己的主对话和话题之间转移通知。跨 Bot 或会话转移需要本地管理员权限。
+
+`pontia trigger update TRIGGER_ID` 保留未指定的设置。用 `--notify-on-recovery true` 或 `--notify-on-recovery false` 开关负载恢复通知。用 `--note ""` 清空附加说明，`--keyword ""` 清空订阅关键词，`--filename ""` 和 `--extension ""` 清空目录筛选条件。
+
+设备负载、文件和目录变化、RSS / Atom / JSON Feed、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
 
 ### MCP
 

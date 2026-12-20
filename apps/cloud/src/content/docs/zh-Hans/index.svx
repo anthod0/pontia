@@ -28,7 +28,7 @@ Pontia（桥）把你的设备变成 Agent 云。编程 Agent 使用你设备上
 - [Workspace](/docs/workspaces) — 配置项目目录和文件发现。
 - [Workflow](/docs/workflows) — 依次执行节点，将最终回复传给下一个节点。
 - [MCP](/docs/mcp) — 通过快捷连接、聊天卡片或自定义服务器为 Agent Client 和 Helper 接入外部应用，凭据保存在本机。
-- [触发器](/docs/triggers) — 在设备负载超标、GitHub 事件到达、签名 Webhook 触发或 X Filtered Stream 命中规则时通知 Bot 或话题。
+- [触发器](/docs/triggers) — 在设备负载超标、文件或目录变化、RSS、Atom 或 JSON Feed 更新、GitHub 事件到达、签名 Webhook 触发或 X Filtered Stream 命中规则时通知 Bot 或话题。
 
 ## 参考
 
