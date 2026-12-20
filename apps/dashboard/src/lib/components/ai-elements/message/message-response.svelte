@@ -193,8 +193,10 @@
         <div class="whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</div>
       {/snippet}
     </svelte:boundary>
+  {:else if filePreview}
+    {content}
   {:else}
-    {#each plainMentionParts(content) as part}{#if typeof part === 'string'}{part}{:else}<ChatMention {...part} />{/if}{/each}
+    {#each plainMentionParts(content, { inlineCode: true }) as part}{#if typeof part === 'string'}{part}{:else}<ChatMention {...part} />{/if}{/each}
   {/if}
 </div>
 

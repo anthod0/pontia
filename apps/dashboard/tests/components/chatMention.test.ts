@@ -17,21 +17,57 @@ test.each([
   expect(readMention(source)).toBeUndefined();
 });
 
-test.each([false, true])("renders both mention kinds outside code with markdown=%s", (markdown) => {
-  const content =
-    "Hi [bot:小明] [topic:Release notes] `[bot:example]`\n\n```txt\n[topic:hidden]\n```";
+test.each([false, true])(
+  "renders bare and backtick-wrapped mentions with markdown=%s",
+  (markdown) => {
+    const content =
+      "Hi [bot:小明] [topic:Release notes] `[bot:example]` ``[topic:标题]``\n\n```txt\n[topic:hidden]\n```";
+    const { container } = render(MessageResponse, { content, markdown });
+    expect(
+      [...container.querySelectorAll("[data-mention]")].map((node) => [
+        node.getAttribute("data-mention"),
+        node.textContent,
+      ]),
+    ).toEqual([
+      ["bot", "小明"],
+      ["topic", "#Release notes"],
+      ["bot", "example"],
+      ["topic", "#标题"],
+    ]);
+    expect(container.textContent).toContain("Hi 小明 #Release notes example #标题");
+    expect(container.textContent).toContain("[topic:hidden]");
+  },
+);
+
+test.each([false, true])("keeps literal examples intact with markdown=%s", (markdown) => {
+  const content = [
+    "\\[bot:x] `\\[topic:y]` `foo [bot:x] bar` `[topic:y] suffix` `[bot: x]`",
+    "    `[topic:sample]`",
+    "```txt\n`[bot:hidden]`\n```",
+    "`[bot:real]`",
+  ].join("\n\n");
   const { container } = render(MessageResponse, { content, markdown });
-  expect(
-    [...container.querySelectorAll("[data-mention]")].map((node) => [
-      node.getAttribute("data-mention"),
-      node.textContent,
-    ]),
-  ).toEqual([
-    ["bot", "小明"],
-    ["topic", "#Release notes"],
-  ]);
-  expect(container.textContent).toContain("[bot:example]");
-  expect(container.textContent).toContain("[topic:hidden]");
+  expect([...container.querySelectorAll("[data-mention]")].map((node) => node.textContent)).toEqual(
+    ["real"],
+  );
+  if (markdown) {
+    expect(container.querySelectorAll("pre")).toHaveLength(2);
+    expect([...container.querySelectorAll("p code")].map((node) => node.textContent)).toEqual([
+      "\\[topic:y]",
+      "foo [bot:x] bar",
+      "[topic:y] suffix",
+      "[bot: x]",
+    ]);
+  } else {
+    expect(container.textContent).toBe(content.replace("`[bot:real]`", "real"));
+  }
+});
+
+test.each([false, true])("leaves file previews literal with markdown=%s", (markdown) => {
+  const content = "[bot:x] `[topic:y]`";
+  const { container } = render(MessageResponse, { content, markdown, filePreview: true });
+  expect(container.querySelector("[data-mention]")).toBeNull();
+  expect(container.textContent).toContain(markdown ? "[bot:x] [topic:y]" : content);
 });
 
 test("plain text keeps escaped, indented and fenced examples literal", () => {
