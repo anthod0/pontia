@@ -15,6 +15,22 @@ export function isConnected(status: McpOAuthView["status"] | undefined) {
   return status === "connected" || status === "expiring";
 }
 
+export function missingSecrets(server: McpServerView) {
+  return (["headers", "query_secrets", "env"] as const).flatMap((group) =>
+    Object.entries(server[group] ?? {}).flatMap(([name, field]) =>
+      field.kind === "secret" && !field.is_set ? [{ group, name }] : [],
+    ),
+  );
+}
+
+export function serverConnected(server?: McpServerView) {
+  return (
+    server?.enabled &&
+    !missingSecrets(server).length &&
+    (server.auth_mode === "none" || isConnected(server.oauth?.status))
+  );
+}
+
 export function clientScope(clients: Client[], selected: McpClient[] | null, t: Translator) {
   const options = clients.flatMap(({ client_type, client_key, name, enabled }) => {
     let id: McpClient;

@@ -44,7 +44,7 @@ pub struct DeviceLogin {
 pub enum DevicePollResult {
     Pending(u64),
     Connected {
-        preset_id: &'static str,
+        server: Box<McpServer>,
         notify_target: Option<DeliveryTarget>,
     },
 }
@@ -177,7 +177,7 @@ impl McpService {
             Ok(token) => {
                 self.finish_login(id, r, token, String::new()).await?;
                 Ok(DevicePollResult::Connected {
-                    preset_id: provider.preset_id,
+                    server: Box::new(self.get(id).await?),
                     notify_target: pending.notify_target,
                 })
             }

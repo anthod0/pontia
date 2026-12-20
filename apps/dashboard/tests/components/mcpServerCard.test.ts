@@ -63,3 +63,14 @@ test("requires confirmation before enabling a configured server", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Confirm and enable" }));
   expect(enable).toHaveBeenCalledOnce();
 });
+
+test("discloses plaintext settings and restricted scope before approval", () => {
+  card({
+    env: { MODE: { kind: "plain", value: "prod" } },
+    headers: { "X-Team": { kind: "plain", value: "ops" } },
+    workspace_ids: ["project-a"],
+    clients: ["pi"],
+  });
+  for (const text of [/MODE=prod/, /X-Team=ops/, /project-a/, /Clients · pi/])
+    expect(screen.getByText(text)).toBeVisible();
+});

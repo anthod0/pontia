@@ -121,19 +121,36 @@ impl McpServer {
         Ok(())
     }
 
-    pub fn secrets_ready(&self) -> bool {
+    fn fields(&self) -> impl Iterator<Item = &StoredValue> {
         [&self.env, &self.headers, &self.query_secrets]
             .into_iter()
             .flatten()
             .flat_map(|fields| fields.values())
+    }
+
+    pub fn secrets_ready(&self) -> bool {
+        self.fields()
             .all(|field| !matches!(field, StoredValue::Secret { is_set: false, .. }))
     }
 
     fn require_draft(&self) -> Result<()> {
-        if self.enabled || self.preset_id.is_some() {
+        if self.enabled
+            || self.preset_id.is_some()
+            || self.fields().any(|field| {
+                matches!(
+                    field,
+                    StoredValue::Secret {
+                        secret_id: Some(_),
+                        ..
+                    }
+                )
+            })
+            || self.oauth.as_ref().is_some_and(|o| o.has_credentials)
+        {
             return Err(Error::Conflict {
                 code: "mcp_not_draft",
-                message: "Only disabled custom MCP servers can be modified".into(),
+                message: "Only disabled custom MCP servers without credentials can be modified"
+                    .into(),
             });
         }
         Ok(())
@@ -239,6 +256,13 @@ impl McpService {
 }
 
 impl SaveMcpServer {
+    fn fields(&self) -> impl Iterator<Item = &FieldInput> {
+        self.env
+            .values()
+            .chain(self.headers.values())
+            .chain(self.query_secrets.values())
+    }
+
     fn validate(&self) -> Result<()> {
         if self.name.trim().is_empty() {
             return Err(Error::Domain("MCP name is required".into()));
@@ -327,12 +351,16 @@ impl McpService {
         }
     }
 
-    fn view(&self, mut server: McpServer) -> McpServer {
+    fn check_files(&self, server: &mut McpServer) {
         for fields in [&mut server.env, &mut server.headers].into_iter().flatten() {
             for value in fields.values_mut() {
                 value.check_file(&self.dir);
             }
         }
+    }
+
+    fn view(&self, mut server: McpServer) -> McpServer {
+        self.check_files(&mut server);
         if let Some(headers) = &mut server.headers {
             for (name, field) in headers.extract_if(.., |name, _| name.starts_with('?')) {
                 server
@@ -374,6 +402,19 @@ impl McpService {
         if input.preset_id.is_some() {
             return Err(Error::Domain("Expected custom MCP server".into()));
         }
+        if input
+            .fields()
+            .any(|f| matches!(f, FieldInput::Keep | FieldInput::Secret { .. }))
+            || input
+                .oauth
+                .as_ref()
+                .and_then(|o| o.client_secret.as_ref())
+                .is_some_and(|s| !s.is_empty())
+        {
+            return Err(Error::Domain(
+                "Use placeholders for MCP draft secrets".into(),
+            ));
+        }
         self.save_server(id, input, true).await
     }
 
@@ -401,6 +442,16 @@ impl McpService {
             .unwrap_or_else(|| format!("mcp_{}", Uuid::now_v7()));
         let mode = input.validate_auth(old.as_ref())?;
         let reset = old.as_ref().is_some_and(|s| s.url != input.url);
+        if old.as_ref().is_some_and(|s| {
+            reset
+                || s.command != input.command
+                || s.args.as_deref().unwrap_or_default() != input.args
+        }) && input.fields().any(|f| matches!(f, FieldInput::Keep))
+        {
+            return Err(Error::Domain(
+                "Re-enter MCP secrets when changing the URL, command or arguments".into(),
+            ));
+        }
         let name = input.name.trim();
         let enabled = input
             .enabled
@@ -426,11 +477,6 @@ impl McpService {
         // vault reference map so replacement and deletion stay transactional.
         let mut fields = input.headers;
         for (name, field) in input.query_secrets {
-            if reset && matches!(field, FieldInput::Keep) {
-                return Err(Error::Domain(
-                    "Re-enter the MCP query secret when changing the URL".into(),
-                ));
-            }
             fields.insert(format!("?{name}"), field);
         }
         let headers = changes.prepare(fields, old.as_ref().and_then(|s| s.headers.as_ref()))?;
@@ -466,6 +512,7 @@ impl McpService {
         let mut server = load(&mut tx, id).await?;
         server.check_version(expected_updated_at)?;
         let enabled = enabled.unwrap_or(server.enabled);
+        self.check_files(&mut server);
         let mut changes = SecretChanges::new(&self.dir);
         if let Some(mut values) = secrets {
             if values.headers.keys().any(|k| k.starts_with('?')) {
@@ -477,13 +524,18 @@ impl McpService {
             changes.fill(&mut server.env, values.env)?;
             changes.fill(&mut server.headers, values.headers)?;
             sqlx::query("UPDATE mcp_servers SET env_json=?,headers_json=? WHERE id=?")
-                .bind(server.env.map(Json))
-                .bind(server.headers.map(Json))
+                .bind(server.env.as_ref().map(Json))
+                .bind(server.headers.as_ref().map(Json))
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
         }
         if enabled {
+            if !server.secrets_ready() {
+                return Err(Error::Domain(
+                    "Fill missing MCP secrets before enabling".into(),
+                ));
+            }
             self.validate_scope(
                 &mut tx,
                 id,
@@ -505,7 +557,11 @@ impl McpService {
         self.delete_server(id, false).await
     }
 
-    pub async fn delete_server(&self, id: &str, draft_only: bool) -> Result<()> {
+    pub async fn delete_draft(&self, id: &str) -> Result<()> {
+        self.delete_server(id, true).await
+    }
+
+    async fn delete_server(&self, id: &str, draft_only: bool) -> Result<()> {
         let _guard = self.oauth.lock(id).await;
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         let server = load(&mut tx, id).await?;

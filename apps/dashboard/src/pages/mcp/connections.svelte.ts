@@ -7,6 +7,7 @@ import { createQuery } from "@tanstack/svelte-query";
 import { translate } from "$lib/i18n";
 import { useDeviceRuntime } from "../../device/context";
 import type {
+  McpSecrets,
   McpServerInput,
   McpServerView,
   McpDeviceLogin,
@@ -32,26 +33,32 @@ export function useMcpConnections({
   const rows = $derived(servers.data?.mcp_servers ?? []);
   let busy = $state(false);
   let error = $state("");
-  async function mutate(request: () => Promise<unknown>, keepOpen = false) {
-    if (busy) return;
+  async function mutate(
+    request: () => Promise<unknown>,
+    { keepOpen = false, inline = false }: { keepOpen?: boolean; inline?: boolean } = {},
+  ) {
+    if (busy) return translate("mcp.changed");
     busy = true;
     error = "";
     try {
       await request();
       saved?.(keepOpen);
       await servers.refetch();
+      return "";
     } catch (e) {
       if (e instanceof ApiError && e.code === "mcp_changed") {
         await servers.refetch();
         error = translate("mcp.changed");
-        return;
+        return error;
       }
-      error =
+      const message =
         e instanceof ApiError && e.code === "mcp_scope_conflict"
           ? translate("mcp.conflict")
           : e instanceof Error
             ? e.message
             : String(e);
+      if (!inline) error = message;
+      return message;
     } finally {
       busy = false;
     }
@@ -71,9 +78,10 @@ export function useMcpConnections({
     server: McpServerView | McpServerInput,
     target: string | (() => Promise<string>),
     loopback = !server.preset_id || loopbackPreset(server),
+    enable?: boolean,
   ) {
     const notifyTarget = origin?.();
-    const preset = server.preset_id ? devicePreset(server) : undefined;
+    const preset = devicePreset(server);
     if (!preset) {
       pasteLogin = await startLogin(
         host,
@@ -81,7 +89,8 @@ export function useMcpConnections({
         target,
         notifyTarget,
         loopback,
-        notifyTarget && "updated_at" in server ? server.updated_at : undefined,
+        "updated_at" in server ? server.updated_at : undefined,
+        enable,
       );
       return;
     }
@@ -93,15 +102,31 @@ export function useMcpConnections({
     };
   }
   async function saveSecret(input: McpServerInput) {
-    await mutate(() => device.api.createMcpServer({ ...input, notify_target: origin?.() }));
-    const message = error;
-    error = "";
-    return message;
+    return mutate(() => device.api.createMcpServer({ ...input, notify_target: origin?.() }), {
+      inline: true,
+    });
+  }
+  function enableServer(server: McpServerView) {
+    return mutate(() =>
+      device.api.setMcpServerEnabled(server.id, true, origin?.(), server.updated_at),
+    );
+  }
+  function fillSecrets(server: McpServerView, values: McpSecrets, enable: boolean) {
+    return mutate(
+      () =>
+        device.api.fillMcpSecrets(server.id, {
+          ...values,
+          enable,
+          expected_updated_at: server.updated_at,
+          notify_target: enable ? origin?.() : undefined,
+        }),
+      { inline: true },
+    );
   }
   function connect(target: McpServerInput | string, loopback?: boolean) {
     if (typeof target === "string") {
       const server = rows.find((row) => row.id === target);
-      if (server) void mutate(() => authorize(server, target, loopback));
+      if (server) void mutate(() => authorize(server, target, loopback, !server.enabled));
       return;
     }
     if (target.auth_mode === "none")
@@ -129,6 +154,10 @@ export function useMcpConnections({
     authorize,
     connect,
     saveSecret,
+    enableServer,
+    fillSecrets,
+    callback: device.api.callbackMcpOAuth,
+    poll: device.api.pollMcpDeviceLogin,
     get rows() {
       return rows;
     },

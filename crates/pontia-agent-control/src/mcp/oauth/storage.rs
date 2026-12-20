@@ -14,12 +14,14 @@ pub enum AuthMode {
 #[serde(deny_unknown_fields)]
 pub struct OAuthInput {
     client_id: Option<String>,
-    client_secret: Option<String>,
+    pub(in crate::mcp) client_secret: Option<String>,
     scopes: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
 pub struct OAuthView {
+    #[serde(skip)]
+    pub(in crate::mcp) has_credentials: bool,
     status: &'static str,
     expires_at: Option<i64>,
     authorized_at: Option<i64>,
@@ -79,6 +81,10 @@ impl McpServer {
             let r = Record::load(conn, &self.id).await?;
             let now = now();
             self.oauth = Some(OAuthView {
+                has_credentials: r.access_token_secret_id.is_some()
+                    || r.refresh_token_secret_id.is_some()
+                    || r.manual_client_secret_id.is_some()
+                    || r.dcr_client_secret_id.is_some(),
                 status: if r.access_token_secret_id.is_none() {
                     if r.last_refresh_error.is_some() {
                         "reauth_required"

@@ -50,7 +50,7 @@ pub(crate) async fn catalog(State(app): State<AppState>) -> Result<Response, Api
         let Some(id) = preset_id(&server) else {
             continue;
         };
-        let connected = server.is_connected();
+        let connected = server.enabled && server.secrets_ready() && server.is_connected();
         if server.preset_id.is_some() {
             installed.insert(id, connected);
         } else {

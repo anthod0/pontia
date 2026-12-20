@@ -1625,9 +1625,15 @@ export function createApi(device: DeviceRuntime) {
     startMcpOAuth: (
       id: string,
       body:
-        | { redirect_uri: string; expected_updated_at?: string; notify_target?: McpNotifyTarget }
+        | {
+            redirect_uri: string;
+            enable?: boolean;
+            expected_updated_at?: string;
+            notify_target?: McpNotifyTarget;
+          }
         | {
             callback_mode: "loopback";
+            enable?: boolean;
             expected_updated_at?: string;
             notify_target?: McpNotifyTarget;
           },

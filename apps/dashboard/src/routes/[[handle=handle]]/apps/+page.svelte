@@ -99,7 +99,7 @@
     void mutate(async () => {
       const { mcp_server } = await device.api.logoutMcpOAuth(server.id)
       editing = mcp_server
-    }, true)
+    }, { keepOpen: true })
   }
   function workspaceName(id: string) {
     const space = workspaces.find((w) => w.workspace_id === id)
@@ -140,7 +140,7 @@
 {/snippet}
 
 {#snippet row(server: McpServerView)}
-  {@const secrets = [...Object.values(server.env), ...Object.values(server.headers)].filter((v) => v.kind === 'secret')}
+  {@const secrets = [...Object.values(server.env), ...Object.values(server.headers), ...Object.values(server.query_secrets ?? {})].filter((v) => v.kind === 'secret')}
   {@const missing = secrets.filter((v) => !v.is_set).length}
   {@const unbound = server.workspace_ids?.length === 0}
   {@const scope = clientScope(clients.data ?? [], server.clients, $t)}

@@ -143,7 +143,10 @@ pub(super) async fn run(command: Command) -> Result<(), String> {
     };
     let mut data = send(request.timeout(Duration::from_secs(30)).bearer_auth(token)).await?;
     if let Some(id) = data["mcp_server"]["id"].as_str() {
-        data["connect_app"] = json!(format!("mcp-server:{id}"));
+        data["connect_app"] = json!(match data["mcp_server"]["preset_id"].as_str() {
+            Some(preset) => format!("mcp:{preset}"),
+            None => format!("mcp-server:{id}"),
+        });
     }
     print_data(&data, json)
 }

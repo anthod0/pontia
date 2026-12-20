@@ -181,6 +181,7 @@ test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiri
   "reuses a renamed server when %s",
   async (status) => {
     const server = {
+      enabled: true,
       id: "existing",
       name: "notes",
       url: "https://MCP.NOTION.COM:443/mcp/",
@@ -204,6 +205,7 @@ test.each(["unauthenticated", "expired", "reauth_required", "connected", "expiri
 test("continues Stripe sign-in when the saved root URL has a trailing slash", async () => {
   const { connect } = await grid({
     id: "existing",
+    enabled: true,
     name: "payments",
     url: "https://mcp.stripe.com/",
     transport: "http",
@@ -217,6 +219,7 @@ test.each(["unauthenticated", "connected"] as const)(
   "GitHub %s uses only the public app and exact endpoint",
   async (status) => {
     const server = {
+      enabled: true,
       id: "official",
       name: "source",
       transport: "http",
@@ -263,6 +266,7 @@ test("saves a guided key only in the secret Authorization header", async () => {
 
 test("manages a guided installation by ID even with a different URL", async () => {
   const installed = {
+    enabled: true,
     id: "saved",
     name: "research",
     preset_id: "tavily",

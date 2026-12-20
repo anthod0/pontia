@@ -561,24 +561,32 @@ async fn preset_can_prefer_dcr_when_cimd_is_advertised() {
 
 #[tokio::test]
 async fn loopback_requires_the_registered_callback_and_consumes_it_once() {
-    check_loopback(None).await;
-    check_loopback(Some("spaceship")).await;
+    check_loopback(None, false).await;
+    check_loopback(None, true).await;
+    check_loopback(Some("spaceship"), false).await;
 }
 
-async fn check_loopback(preset: Option<&str>) {
+async fn check_loopback(preset: Option<&str>, missing: bool) {
     let app = TestApp::new().await;
     let p = Provider::serve().await;
     p.cimd.store(true, SeqCst);
-    let input = json!({
+    let mut input = json!({
         "name":"custom","enabled":false,"preset_id":preset,"transport":"http","auth_mode":"oauth",
         "url":format!("{}/mcp",p.origin)
     });
+    if missing {
+        input["headers"] = json!({"X-Key":{"kind":"placeholder"}});
+    }
     let url = create(&app, input).await;
     let start = call(
         &app,
         "POST",
         &format!("{url}/oauth/start"),
-        json!({"callback_mode":"loopback","notify_target":{"bot_id":"ops"}}),
+        if preset.is_none() {
+            json!({"callback_mode":"loopback","enable":true})
+        } else {
+            json!({"callback_mode":"loopback","notify_target":{"bot_id":"ops"}})
+        },
         200,
     )
     .await;
@@ -627,6 +635,20 @@ async fn check_loopback(preset: Option<&str>) {
     call(&app, "POST", &cb, input.clone(), 200).await;
     call(&app, "POST", &cb, input, 400).await;
     let detail = call(&app, "GET", &url, Value::Null, 200).await;
-    assert_eq!(detail["data"]["mcp_server"]["enabled"], true);
+    assert_eq!(
+        detail["data"]["mcp_server"]["enabled"],
+        preset.is_none() && !missing
+    );
+    if missing {
+        let id = detail["data"]["mcp_server"]["id"].as_str().unwrap();
+        assert!(
+            app.state
+                .control()
+                .mcp_servers()
+                .delete_draft(id)
+                .await
+                .is_err()
+        );
+    }
     assert_eq!(detail["data"]["mcp_server"]["oauth"]["status"], "connected");
 }

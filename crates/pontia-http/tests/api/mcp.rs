@@ -85,6 +85,11 @@ async fn secrets_stay_private_through_edits_and_removal() {
         json!({"kind":"secret","is_set":true})
     );
     input["env"]["TOKEN"] = json!({"kind":"keep"});
+    for (field, value) in [("command", json!("changed")), ("args", json!(["changed"]))] {
+        let mut changed = input.clone();
+        changed[field] = value;
+        call(&app, "PUT", &url, changed, 400).await;
+    }
     call(&app, "PUT", &url, input.clone(), 200).await;
     assert_eq!(fs::read_to_string(&file).unwrap(), "private-token");
     input["env"]["TOKEN"] = json!({"kind":"secret","value":"private-token-2"});
@@ -205,6 +210,9 @@ async fn workspace_soft_delete_disables_last_binding_and_preserves_secrets() {
     call(&app, "PUT", &url, omitted, 400).await;
     input["workspace_ids"] = Value::Null;
     input["headers"]["Authorization"] = json!({"kind":"keep"});
+    let mut changed = input.clone();
+    changed["url"] = json!("https://other.example");
+    call(&app, "PUT", &url, changed, 400).await;
     call(&app, "PUT", &url, input, 200).await;
     call(&app, "PATCH", &url, json!({"enabled":true}), 200).await;
     let result = app
@@ -420,6 +428,14 @@ async fn catalog_only_returns_preset_ids_and_connection_status() {
     assert!(rows.contains(&json!(["spaceship", "available"])));
     assert!(rows.iter().all(|row| row.as_array().unwrap().len() == 2));
     assert!(!body.to_string().contains("private-name"));
+    call(&app, "PATCH", &url, json!({"enabled":false}), 200).await;
+    let (_, body) = get_json(app.state.clone(), "/local/mcp/catalog").await;
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["amap", "available"]))
+    );
 }
 
 #[tokio::test]
@@ -496,6 +512,31 @@ async fn conversation_can_only_manage_disabled_custom_servers() {
     let draft = local("s1", "POST", "", &input, 201).await;
     assert_eq!(draft["enabled"], false);
     let path = format!("/{}", draft["id"].as_str().unwrap());
+    local("helper", "GET", "", &Value::Null, 403).await;
+    local("helper", "GET", &path, &Value::Null, 403).await;
+    local("s1", "GET", "", &Value::Null, 200).await;
+    for field in [
+        json!({"kind":"secret","value":"private-token"}),
+        json!({"kind":"keep"}),
+    ] {
+        local(
+            "s1",
+            "POST",
+            "",
+            &json!({"name":"test","transport":"stdio","command":"node","env":{"TOKEN":field}}),
+            400,
+        )
+        .await;
+    }
+    let manual = json!({
+        "name":"test","transport":"http","url":"https://example.org",
+        "auth_mode":"oauth","enabled":false,
+        "oauth":{"client_id":"id","client_secret":"private-token"}
+    });
+    local("s1", "POST", "", &manual, 400).await;
+    let configured = create(&app, manual).await;
+    let configured = configured.strip_prefix(URL).unwrap();
+    local("s1", "DELETE", configured, &Value::Null, 403).await;
     let remote = json!({"name":"docs","transport":"http","url":"https://example.org/mcp","enabled":true,
         "headers":{"Authorization":{"kind":"placeholder"},"X-Mode":{"kind":"plain","value":"test"}},
         "query_secrets":{"key":{"kind":"placeholder"}}});
@@ -515,6 +556,22 @@ async fn conversation_can_only_manage_disabled_custom_servers() {
         409,
     )
     .await;
+    call(
+        &app,
+        "PATCH",
+        &format!("{URL}{path}"),
+        json!({"enabled":true}),
+        400,
+    )
+    .await;
+    call(
+        &app,
+        "PATCH",
+        &url,
+        json!({"headers":{"Authorization":"private-token"},"enable":true}),
+        400,
+    )
+    .await;
     let partial = call(
         &app,
         "PATCH",
@@ -524,6 +581,8 @@ async fn conversation_can_only_manage_disabled_custom_servers() {
     )
     .await;
     assert_eq!(partial["data"]["mcp_server"]["enabled"], false);
+    local("s1", "PUT", &path, &input, 403).await;
+    local("s1", "DELETE", &path, &Value::Null, 403).await;
     let result = call(
         &app,
         "PATCH",

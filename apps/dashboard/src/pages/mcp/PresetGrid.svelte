@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AppEntry } from '$lib/attachmentBlocks'
-  import { isConnected } from './model'
+  import { serverConnected, missingSecrets } from './model'
   import { currentLocale, t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
   import { Badge } from '$lib/components/ui/badge'
@@ -49,7 +49,7 @@
             <span class="text-sm font-medium">{cardTitle(preset, copy)}</span>
             <span class="text-xs text-muted-foreground">{entry.note ?? copy.descriptions[preset.name]}</span>
           </div>
-          {#if server?.auth_mode === 'none' || isConnected(server?.oauth?.status)}
+          {#if serverConnected(server)}
             <Badge variant="secondary">{$t('mcp.presetConnected')}</Badge>
           {:else}
             <Button size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset, copy)}>{$t('mcp.connect')}</Button>
@@ -64,7 +64,7 @@
     {#snippet card(preset)}
         {@const server = installed.get(preset.name)}
         {@const status = server?.oauth?.status}
-        {@const connected = server?.auth_mode === 'none' || isConnected(status)}
+        {@const connected = serverConnected(server)}
         <div class="flex flex-wrap items-center gap-2 rounded-panel border bg-card p-3">
           <CatalogIcon name={preset.name} icon={preset.icon}/>
           <div class="grid flex-1 gap-1">
@@ -75,7 +75,7 @@
               <span class="text-xs text-muted-foreground">{preset.hostname}</span>
             {/if}
           </div>
-          {#if server && connected}
+          {#if server && (connected || !server.enabled || missingSecrets(server).length)}
             <Button variant="outline" size="sm" disabled={busy} onclick={() => edit?.(server)}>{$t('mcp.manage')}</Button>
           {:else}
             <Button variant="outline" size="sm" disabled={busy} onclick={() => server ? connect(server.id) : start(preset, copy)}>

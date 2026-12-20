@@ -31,6 +31,7 @@ export async function startLogin(
   notify_target?: McpNotifyTarget,
   loopback = false,
   expected_updated_at?: string,
+  enable?: boolean,
 ) {
   const device = host.devices.find((d) => d.runtime === runtime);
   if (!device) throw new Error(translate("mcp.deviceUnavailable"));
@@ -41,9 +42,10 @@ export async function startLogin(
     const { authorization_url } = await runtime.api.startMcpOAuth(
       serverId,
       loopback
-        ? { callback_mode: "loopback", notify_target, expected_updated_at }
+        ? { callback_mode: "loopback", enable, notify_target, expected_updated_at }
         : {
             redirect_uri: callbackUrl(),
+            enable,
             expected_updated_at,
             notify_target,
           },

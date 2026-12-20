@@ -15,13 +15,19 @@ test("only available catalog apps can be connected, with the chat origin and liv
   } as unknown as host.DashboardHost);
   const origin = { bot_id: "a", topic_id: "t" };
   const servers = [
-    { name: "github", preset_id: "github", auth_mode: "oauth", oauth: { status: "connected" } },
+    {
+      enabled: true,
+      name: "github",
+      preset_id: "github",
+      auth_mode: "oauth",
+      oauth: { status: "connected" },
+    },
   ] as McpServerView[];
   vi.spyOn(testDevice.api, "listMcpServers").mockImplementation(async () => ({
     mcp_servers: [...servers],
   }));
   const create = vi.spyOn(testDevice.api, "createMcpServer").mockImplementation(async (input) => {
-    const server = { ...input, id: "added" } as McpServerView;
+    const server = { enabled: true, ...input, id: "added" } as McpServerView;
     servers.push(server);
     return { mcp_server: server };
   });
@@ -63,4 +69,89 @@ test.each(["spaceship", "linear"])("uses the %s callback mode from chat", async 
   );
   if (preset_id === "spaceship") expect(await screen.findByRole("textbox")).toBeVisible();
   else expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+test("legacy GitHub connections use device login without a preset id", async () => {
+  vi.spyOn(host, "useDashboardHost").mockReturnValue({
+    devices: [],
+  } as unknown as host.DashboardHost);
+  const origin = { bot_id: "a" };
+  vi.spyOn(testDevice.api, "listMcpServers").mockResolvedValue({
+    mcp_servers: [
+      {
+        id: "legacy",
+        enabled: true,
+        auth_mode: "oauth",
+        transport: "http",
+        url: "https://api.githubcopilot.com/mcp/",
+        oauth: { manual_client_id: "Iv23li3leWV0mYoLs0ES", status: "unauthenticated" },
+      } as McpServerView,
+    ],
+  });
+  const start = vi.spyOn(testDevice.api, "startMcpDeviceLogin").mockResolvedValue({
+    state: "pending",
+    interval: 60,
+    user_code: "TEST",
+    verification_uri: "https://github.com/login/device",
+  });
+  render(ConnectApps, { entries: [{ id: "github" }], origin });
+  await fireEvent.click(await screen.findByRole("button"));
+  await waitFor(() => expect(start).toHaveBeenCalledWith("legacy", origin));
+});
+
+test("disabled preset needs confirmation and checks its version", async () => {
+  vi.spyOn(host, "useDashboardHost").mockReturnValue({
+    devices: [],
+  } as unknown as host.DashboardHost);
+  const origin = { bot_id: "a" };
+  const server = {
+    id: "one",
+    name: "Docs",
+    preset_id: "amap",
+    enabled: false,
+    auth_mode: "none",
+    transport: "http",
+    url: "https://example.org",
+    updated_at: "v1",
+  } as McpServerView;
+  vi.spyOn(testDevice.api, "listMcpServers").mockResolvedValue({ mcp_servers: [server] });
+  const enable = vi
+    .spyOn(testDevice.api, "setMcpServerEnabled")
+    .mockResolvedValue({ mcp_server: server });
+  render(ConnectApps, { entries: [{ id: "amap" }], origin });
+  await fireEvent.click(await screen.findByRole("button", { name: "Confirm and enable" }));
+  expect(enable).toHaveBeenCalledWith("one", true, origin, "v1");
+});
+
+test("missing query secret prevents connected status and keeps fill errors in the dialog", async () => {
+  vi.spyOn(host, "useDashboardHost").mockReturnValue({
+    devices: [],
+  } as unknown as host.DashboardHost);
+  const origin = { bot_id: "a" };
+  const server = {
+    id: "one",
+    name: "Docs",
+    preset_id: "amap",
+    enabled: true,
+    auth_mode: "none",
+    transport: "http",
+    url: "https://example.org",
+    updated_at: "v1",
+    query_secrets: { key: { kind: "secret", is_set: false } },
+  } as McpServerView;
+  vi.spyOn(testDevice.api, "listMcpServers").mockResolvedValue({ mcp_servers: [server] });
+  const fill = vi
+    .spyOn(testDevice.api, "fillMcpSecrets")
+    .mockRejectedValue(new Error("Save failed"));
+  render(ConnectApps, { entries: [{ id: "amap" }], origin });
+  await fireEvent.click(await screen.findByRole("button", { name: "Enter secrets" }));
+  await fireEvent.input(await screen.findByLabelText(/Query/), { target: { value: "test" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Save and enable" }));
+  expect(fill).toHaveBeenCalledWith("one", {
+    query_secrets: { key: "test" },
+    enable: true,
+    notify_target: origin,
+    expected_updated_at: "v1",
+  });
+  expect(await screen.findByText("Save failed")).toBeVisible();
 });

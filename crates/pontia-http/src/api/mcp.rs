@@ -56,6 +56,7 @@ pub(crate) fn local_router(state: AppState) -> Router<AppState> {
             "/mcp/servers/{id}",
             get(detail).put(local_update).delete(local_delete),
         )
+        .route_layer(middleware::from_fn(local_access))
         .route_layer(middleware::from_fn_with_state(
             state,
             super::authentication::authenticate_local,
@@ -63,14 +64,18 @@ pub(crate) fn local_router(state: AppState) -> Router<AppState> {
         .route_layer(middleware::map_response(super::no_store))
 }
 
-async fn draft_only(principal: Principal, bots: ConversationService) -> Result<bool, ApiError> {
+async fn local_access(
+    Extension(principal): Extension<Principal>,
+    Extension(bots): Extension<ConversationService>,
+    request: axum::extract::Request,
+    next: middleware::Next,
+) -> Result<Response, ApiError> {
     if let Principal::Session(id) = principal {
         bots.require_conversation_session(&id)
             .await
             .map_err(super::bots::bot_tool_error)?;
-        return Ok(true);
     }
-    Ok(false)
+    Ok(next.run(request).await)
 }
 
 fn local_error(error: pontia_core::Error) -> ApiError {
@@ -85,12 +90,11 @@ fn local_error(error: pontia_core::Error) -> ApiError {
 
 async fn local_create(
     Extension(principal): Extension<Principal>,
-    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     body: Body<SaveMcpServer>,
 ) -> Result<Response, ApiError> {
     let service = app.control().mcp_servers();
-    let server = if draft_only(principal, bots).await? {
+    let server = if matches!(principal, Principal::Session(_)) {
         service.save_draft(None, parse(body)?).await?
     } else {
         service.save(None, parse(body)?).await?
@@ -100,12 +104,11 @@ async fn local_create(
 
 async fn local_update(
     Extension(principal): Extension<Principal>,
-    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     Path(id): Path<String>,
     body: Body<SaveMcpServer>,
 ) -> Result<Response, ApiError> {
-    if !draft_only(principal, bots).await? {
+    if !matches!(principal, Principal::Session(_)) {
         return update(State(app), Path(id), body).await;
     }
     let server = app
@@ -119,16 +122,15 @@ async fn local_update(
 
 async fn local_delete(
     Extension(principal): Extension<Principal>,
-    Extension(bots): Extension<ConversationService>,
     State(app): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let draft = draft_only(principal, bots).await?;
-    app.control()
-        .mcp_servers()
-        .delete_server(&id, draft)
-        .await
-        .map_err(local_error)?;
+    let service = app.control().mcp_servers();
+    if matches!(principal, Principal::Session(_)) {
+        service.delete_draft(&id).await.map_err(local_error)?;
+    } else {
+        service.delete(&id).await?;
+    }
     Ok(ok(json!({"id":id})).into_response())
 }
 
@@ -269,12 +271,16 @@ async fn delete(State(app): State<AppState>, Path(id): Path<String>) -> Result<R
 #[serde(untagged, deny_unknown_fields)]
 enum Start {
     Dashboard {
+        #[serde(default)]
+        enable: bool,
         expected_updated_at: Option<String>,
         notify_target: Option<NotifyTarget>,
         redirect_uri: String,
     },
     Loopback {
         callback_mode: CallbackMode,
+        #[serde(default)]
+        enable: bool,
         expected_updated_at: Option<String>,
         notify_target: Option<NotifyTarget>,
     },
@@ -290,22 +296,26 @@ async fn oauth_start(
     Path(id): Path<String>,
     body: Body<Start>,
 ) -> Result<Response, ApiError> {
-    let (redirect, target, expected) = match parse(body)? {
+    let (redirect, enable, target, expected) = match parse(body)? {
         Start::Dashboard {
             redirect_uri,
+            enable,
             notify_target,
             expected_updated_at,
         } => (
             Some(redirect_uri),
+            enable,
             notify_target.map(NotifyTarget::target),
             expected_updated_at,
         ),
         Start::Loopback {
             callback_mode: CallbackMode::Loopback,
+            enable,
             notify_target,
             expected_updated_at,
         } => (
             None,
+            enable,
             notify_target.map(NotifyTarget::target),
             expected_updated_at,
         ),
@@ -313,7 +323,7 @@ async fn oauth_start(
     let url = app
         .control()
         .mcp_servers()
-        .oauth_start(&id, redirect, target, expected.as_deref())
+        .oauth_start(&id, redirect, enable, target, expected.as_deref())
         .await?;
     Ok(ok(json!({"authorization_url":url})).into_response())
 }
@@ -385,10 +395,10 @@ async fn device_poll(
     let interval = match result {
         DevicePollResult::Pending(delay) => Some(delay),
         DevicePollResult::Connected {
-            preset_id,
+            server,
             notify_target,
         } => {
-            notify(bots, notify_target, format!("mcp:{preset_id}"));
+            notify_server(bots, notify_target, &server);
             None
         }
     };

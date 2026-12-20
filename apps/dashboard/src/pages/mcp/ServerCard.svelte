@@ -4,7 +4,8 @@
   import { Badge } from '$lib/components/ui/badge'
   import type { AppEntry } from '$lib/attachmentBlocks'
   import type { McpSecrets, McpServerView } from '../../api/types'
-  import { isConnected } from './model'
+  import { devicePreset } from './catalog'
+  import { isConnected, missingSecrets } from './model'
   import ServerSecretsDialog from './ServerSecretsDialog.svelte'
 
   let { server, entry, busy, connect, enable, save }: {
@@ -17,9 +18,7 @@
   } = $props()
 
   let editing = $state(false)
-  const slots = $derived((['headers','query_secrets','env'] as const).flatMap(group =>
-    Object.entries(server?.[group] ?? {}).flatMap(([name,field]) =>
-      field.kind === 'secret' && !field.is_set ? [{group,name}] : [])))
+  const slots = $derived(server ? missingSecrets(server) : [])
   const login = $derived(server?.auth_mode === 'oauth' && !isConnected(server.oauth?.status))
 </script>
 
@@ -33,9 +32,24 @@
     </div>
     {#if entry.note}<p class="text-sm text-muted-foreground">{entry.note}</p>{/if}
     <code class="rounded-item bg-muted px-2 py-1.5 text-xs whitespace-pre-wrap">{server.url ?? [server.command,...(server.args ?? [])].join(' ')}</code>
+    {#each ['env', 'headers'] as group}
+      {#each Object.entries(group === 'env' ? server.env ?? {} : server.headers ?? {}) as [name, field]}
+        {#if field.kind === 'plain'}
+          <code class="text-xs whitespace-pre-wrap">{$t(group === 'env' ? 'mcp.env' : 'mcp.headers')} · {name}={field.value}</code>
+        {/if}
+      {/each}
+    {/each}
+    {#if server.workspace_ids}
+      <p class="text-xs">{$t('mcp.workspaces')} · {server.workspace_ids.join(', ') || $t('mcp.noWorkspaces')}</p>
+    {/if}
+    {#if server.clients}
+      <p class="text-xs">{$t('mcp.clients')} · {server.clients.join(', ') || $t('mcp.noClients')}</p>
+    {/if}
     <div class="mt-1 flex flex-wrap items-center gap-2">
       {#if slots.length}
         <Button size="sm" disabled={busy} onclick={() => editing = true}>{$t('mcp.fillSecrets')}</Button>
+      {:else if login && devicePreset(server)}
+        <Button size="sm" disabled={busy} onclick={() => connect(id)}>{$t('mcp.login')}</Button>
       {:else if login}
         <Button size="sm" disabled={busy} onclick={() => connect(id)}>{$t(server.enabled ? 'mcp.relogin' : 'mcp.loginEnable')}</Button>
         <Button size="sm" variant="link" disabled={busy} onclick={() => connect(id,false)}>{$t('mcp.autoCallback')}</Button>

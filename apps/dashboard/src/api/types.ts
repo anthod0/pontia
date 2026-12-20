@@ -1232,6 +1232,7 @@ type McpPlainValue = { kind: "plain"; value: string };
 export type McpFieldInput =
   | McpPlainValue
   | { kind: "secret"; value: string }
+  | { kind: "placeholder" }
   | { kind: "keep" }
   | { kind: "clear" };
 export type McpFieldView = McpPlainValue | { kind: "secret"; is_set: boolean };

@@ -141,7 +141,7 @@ impl SecretChanges {
         values: Fields<String>,
     ) -> Result<()> {
         for (key, value) in values {
-            let Some(StoredValue::Secret { secret_id, .. }) =
+            let Some(StoredValue::Secret { secret_id, is_set }) =
                 fields.as_mut().and_then(|f| f.get_mut(&key))
             else {
                 return Err(Error::Domain("Unknown MCP secret slot".into()));
@@ -150,6 +150,7 @@ impl SecretChanges {
                 return Err(Error::Domain("Empty MCP secret".into()));
             }
             let id = Uuid::now_v7();
+            *is_set = true;
             if let Some(old) = secret_id.replace(id) {
                 self.entries.push((old, None));
             }

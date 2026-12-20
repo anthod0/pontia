@@ -75,6 +75,7 @@ fn pasted_code(raw: &str, redirect: &str, state: &str) -> Result<String> {
 
 struct Pending {
     loopback: bool,
+    enable: bool,
     notify_target: Option<DeliveryTarget>,
     server: String,
     created: Instant,
@@ -184,6 +185,7 @@ impl McpService {
         &self,
         id: &str,
         redirect_uri: Option<String>,
+        enable: bool,
         notify_target: Option<DeliveryTarget>,
         expected_updated_at: Option<&str>,
     ) -> Result<String> {
@@ -259,6 +261,7 @@ impl McpService {
             state,
             Pending {
                 loopback,
+                enable,
                 notify_target,
                 server: id.into(),
                 created: Instant::now(),
@@ -292,7 +295,7 @@ impl McpService {
             .map_err(|_| error("OAuth code exchange failed"))?;
         self.finish_login(id, r, token, pending.scope).await?;
         let server = self.get(id).await?;
-        let server = if pending.notify_target.is_some() && !server.enabled {
+        let server = if pending.enable && !server.enabled && server.secrets_ready() {
             self.set_enabled(id, true).await?
         } else {
             server
@@ -331,6 +334,7 @@ mod tests {
         };
         let item = || Pending {
             loopback: false,
+            enable: false,
             notify_target: Some(DeliveryTarget::bot("bot")),
             server: "a".into(),
             created: Instant::now(),
@@ -370,6 +374,7 @@ mod tests {
                 "nonce".into(),
                 Pending {
                     loopback: true,
+                    enable: false,
                     notify_target: None,
                     server: "a".into(),
                     created: Instant::now(),
