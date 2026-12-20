@@ -9,7 +9,7 @@ cta:
 
 この記事では、GitHub のイベントをきっかけに Codex や Claude Code を自動起動するときの 2 つの構成を比較します。対象は、GitHub Actions のクラウド runner 内でエージェントを直接動かす方式と、[Pontia](https://github.com/anthod0/pontia) の [GitHub Trigger](/docs/triggers/github) で手元のマシンや専用ホスト上のローカルエージェントを起こす方式です。
 
-ここでの目的は、全自動マージではなく日常の開発保守（`main` の CI 失敗の切り分け、Issue のローカル再現、検証済みパッチの PR 返信）を速く確実に回すことです。ローカルで `pontiad` が稼働するホストを用意できることが前提になります。
+ここでの目的は、全自動マージではなく日常の開発保守（`main` の CI 失敗の切り分け、Issue のローカル再現、検証済みパッチの PR 返信）を速く確実に回すことです。ローカルで Pontia が稼働するホストを用意できることが前提になります。
 
 結論から言うと、決定的なテストやビルドは GitHub Actions に残しつつ、CI 失敗の調査や Issue・PR 起点の修正はローカルの常駐 [Bot](/docs/bots) へルーティングする構成のほうが実運用では扱いやすいです。
 
@@ -73,49 +73,37 @@ Claude Code CI の場合も [`anthropics/claude-code-action@v1`](https://github.
 
 Pontia では、イベントの受信経路とエージェントの実行環境を切り離します。前提となる手順は 2 つだけです。
 
-まず、`pontiad` を動かしているマシンで[リモートアクセス](/docs/remote-access)を有効にし、固定の Cloud webhook ルートを用意します。
+まず、Pontia を動かしているマシンで[リモートアクセス](/docs/remote-access)を有効にし、固定の Cloud webhook ルートを用意します。初期セットアップの案内でそのまま有効化することも、既存デバイスをあとから接続することもできます。
 
-```bash
-pontia login
-pontia remote enable
-```
+次に GitHub を接続します。入口は 2 つあり、Bot とのチャットで監視したい内容をそのまま伝える方法と、Dashboard から直接作成する方法です。チャットから始めると、Bot がトリガー作成カードを返してくれるため、ボタンを押して事前選択されたフォームを開き、保存すると同じ会話に完了レシートが届きます。Dashboard から進める場合は、[Triggers](https://app.pontia.dev/triggers) で新規作成から **GitHub** を選びます。
 
-次に Dashboard の [Triggers](https://app.pontia.dev/triggers) から **New trigger → GitHub** を開きます。Pontia は GitHub App Manifest を使って**プライベートかつ読み取り専用**の GitHub App を作成します（権限は `metadata`、`issues`、`pull_requests`、`contents`、`actions` の読み取りのみ。既定の購読イベントは `issues`、`issue_comment`、`pull_request`、`pull_request_review`、`release`、`workflow_run`、`push` です）。App の秘密鍵と webhook signing secret はどちらも手元の端末に保存され、Pontia Cloud は URL 単位でリクエストを中継するだけです。各 webhook は手元の端末で `X-Hub-Signature-256`（`sha256=` 付きの HMAC-SHA256）を検証し、`X-GitHub-Delivery` で重複排除します。
+Pontia は GitHub App Manifest を使って**プライベートかつ読み取り専用**の GitHub App を作成します（個人アカウントまたは GitHub Organization のどちらにも接続できます。権限は `metadata`、`issues`、`pull_requests`、`contents`、`actions` の読み取りのみ。既定の購読イベントは `issues`、`issue_comment`、`pull_request`、`pull_request_review`、`release`、`workflow_run`、`push` です）。App の秘密鍵と webhook signing secret はどちらも手元の端末に保存され、Pontia Cloud は URL 単位でリクエストを中継するだけです。各 webhook は手元の端末で `X-Hub-Signature-256`（`sha256=` 付きの HMAC-SHA256）を検証し、`X-GitHub-Delivery` で重複排除します。
 
-対象リポジトリに App をインストールしたら、Dashboard でも CLI でもトリガーを作成できます。接続済み App が 1 つだけなら `--app-id` は省略でき、複数ある場合は `pontia trigger github apps` で `app_record_id` を確認します。
+GitHub 側で対象リポジトリに App をインストールしたら（あとからリポジトリや購読イベントを変えたときは画面の更新ボタンで同期します）、あとは Dashboard のフォームで設定するか、トピック内で Bot に話しかけてルールを作成・調整できます。複数の GitHub App を接続している場合も、フォームの切替メニューから選ぶだけです。
 
 ## 実践 1：GitHub Actions の CI 失敗でローカル Agent を起こす
 
 `main` の CI が落ちたら、ブラウザで Actions のログを探しに行く前に、ローカルのエージェントが失敗ログを取得して最小再現まで済ませておいてくれると楽になります。
 
-プロジェクト用トピックに向けた設定は次のとおりです。
+私はプロジェクト用トピックで Bot に直接「`owner/repo` の `main` ブランチで CI が失敗したら、このトピックで失敗ログを取得して最小再現まで調べてほしい」と頼むか、Dashboard の GitHub トリガー画面で次のように設定しています。
 
-```bash
-pontia trigger github apps
-pontia trigger create \
-  --name "Main CI failure" \
-  --source github \
-  --event workflow_run \
-  --repo owner/repo \
-  --branch main \
-  --conclusion failure \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "gh run view --log-failed で失敗ログを取得し、原因コミットと失敗テストを特定したうえで、ワークスペース内で最小再現を実行して原因と修正案を報告してください。"
-```
+- **プリセット**から **CI 失敗** を選ぶ（または**イベント**に `workflow_run`、**実行結果**に `failure` を選ぶ）。
+- **リポジトリ**で対象リポジトリを選び、**ブランチ**に `main` を入力する。
+- 配信先にプロジェクト用トピックを選ぶ。
+- 指示欄に「失敗ログを取得して原因コミットと失敗テストを特定し、ワークスペース内で最小再現を実行して原因と修正案を報告する」と書いておく。
 
 ここで効いているフィルタの仕様を 3 つ押さえておきます。
 
-- `--conclusion failure` は完了済みの `workflow_run`（`action == "completed"`）だけを対象にするため、キュー待ちや実行中のイベントでは発火しません。
-- `--branch main` は `workflow_run.head_branch` に対して一致判定するため、作業中ブランチの失敗が `main` 調査トピックに混ざりません。
-- 選択イベントが `workflow_run` のみの場合、`--ignore-bots` の既定値は `false` になり、自動化アカウントが起動した CI の失敗も漏れなく届きます。
+- **実行結果**を `failure` に絞ると完了済みの `workflow_run`（`completed`）だけが対象になり、キュー待ちや実行中のイベントでは発火しません。
+- **ブランチ**に `main` を指定すると `workflow_run.head_branch` に対して一致判定されるため、作業中ブランチの失敗が `main` 調査トピックに混ざりません。
+- 選択イベントが `workflow_run` のみの場合、**Bot を無視**の既定値はオフになり、自動化アカウントが起動した CI の失敗も漏れなく届きます。
 
-失敗イベントが届くと、ワークフロー名、実行番号、試行回数、ブランチ、結果、実行者、URL、そして `--note` の指示がトピックに入ります。Bot はアクティブな [Workspace](/docs/workspaces) で Codex または Claude Code の [Helper](/docs/bots/helpers) を起動し、次の流れで切り分けます。
+失敗イベントが届くと、ワークフロー名、実行番号、試行回数、ブランチ、結果、実行者、URL、そして設定した指示がトピックに入ります。Bot はアクティブな [Workspace](/docs/workspaces) で Codex または Claude Code の [Helper](/docs/bots/helpers) を起動し、次の流れで切り分けます。
 
-1. 手元で認証済みの `gh run view --log-failed`（または接続済みの GitHub [MCP](/docs/mcp)）で失敗ステップのログを読む。
+1. 手元で認証済みの GitHub CLI（`gh`）または接続済みの GitHub [MCP](/docs/mcp) で失敗ステップのログを読む。
 2. ローカルの git 履歴と突き合わせて該当コミットを絞る。
-3. 温まったローカルキャッシュを使って、影響する crate やテストファイルだけ（例：`cargo test -p ...` や `bun test ...`）で最小再現を回す。
-4. 原因、再現コマンド、修正案の差分をトピックに返す。
+3. 温まったローカルキャッシュを使って、影響する crate やテストファイルだけで最小再現を回す。
+4. 原因、再現手順、修正案の差分をトピックに返す。
 
 もしリグレッションではなく不安定なテスト（flaky test）だった場合も、過去の失敗履歴が同じトピックに残っています。そのまま同じ Bot に「20 回連続で再現確認して」「worktree を切って競合状態を直して」と続けて頼めます。
 
@@ -125,72 +113,41 @@ Issue 対応や PR 確認でも同じ仕組みが使えます。
 
 ### レビュー準備が整った PR を受ける
 
-`main` 向けの PR は、ベースブランチ・アクション・ラベルを組み合わせて絞ります。
+`main` 向けの PR は、Dashboard のフォーム（またはトピック内の Bot への依頼）でベースブランチ・アクション・ラベルを組み合わせて絞ります。
 
-```bash
-pontia trigger create \
-  --name "Main PRs ready for review" \
-  --source github \
-  --event pull_request \
-  --repo owner/repo \
-  --branch main \
-  --action opened \
-  --action ready_for_review \
-  --label review \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "独立した git worktree で PR をチェックアウトし、変更モジュールの対象テストを実行して、PR へ返信する前に要点と修正案をこのトピックへ報告してください。"
-```
+- **イベント**に `pull_request`、**リポジトリ**に対象リポジトリを選ぶ。
+- **ブランチ**に `main` を入力し、**アクション**で `opened` と `ready_for_review` を選ぶ。
+- **詳細設定**を開いて、**ラベル**に `review` を指定する。
+- 指示欄に「独立した `git worktree` で PR をチェックアウトし、変更モジュールの対象テストを実行して、PR へ返信する前に要点と修正案をこのトピックへ報告する」と書いておく。
 
-`pull_request` イベントでは、`--branch` はベースブランチ（`pull_request.base.ref`）に一致します。また `--ignore-drafts` と `--ignore-bots` は既定で `true` のため、ドラフト PR やボット発のノイズを抑えたまま、`review` ラベルが付いた本番レビュー対象だけを受け取れます。
+`pull_request` イベントでは、**ブランチ**はベースブランチ（`pull_request.base.ref`）に一致します。また **下書きを無視** と **Bot を無視** は既定でオンのため、ドラフト PR やボット発のノイズを抑えたまま、`review` ラベルが付いた本番レビュー対象だけを受け取れます。
 
-### `--rules` と `--match` でメンテナーのコメントだけに絞る
+### JSON ペイロード条件でメンテナーのコメントだけに絞る
 
-外部コントリビューターがいるリポジトリでは、すべてのコメントでローカルエージェントを起こすのは避けたいところです。Pontia は `--rules` と `--match`（既定は `all`、OR 条件にしたいときは `any`）で JSON ペイロードの任意フィールドを検査できます。
+外部コントリビューターがいるリポジトリでは、すべてのコメントでローカルエージェントを起こすのは避けたいところです。Pontia の GitHub トリガーエンジンは、リポジトリやラベルのフィルタに加えて、JSON ペイロードの任意フィールドをドット区切りのパス（最大 8 階層、最大 16 ルール）で検査できます。完全一致、不一致、リスト一致、前方一致、部分一致、フィールド存在確認に対応し、「すべての条件に一致（AND）」と「いずれかの条件に一致（OR）」のどちらも選べます。
 
-たとえば、許可リスト内のメンテナーがコメント本文に `@codex` を含めたときだけ反応させる設定は次のようになります。
+こうした細かい条件も、手作業で構文を書く必要はありません。私はプロジェクト用トピックで Bot にそのまま「`owner/repo` の新規 `issue_comment` を監視して、投稿者（`sender.login`）がメンテナー一覧（`alice`、`bob`）に含まれていて、かつ本文（`comment.body`）に `@codex` を含むときだけ発火させて。発火したら独立した worktree で Issue を再現し、最小修正とテストを通したうえで差分と返信案をここにまとめて」と伝えています。あとから OR 条件へ変えたり、許可リストを更新したり、ペイロード条件をクリアしたりするときも同じ会話で Bot に頼むだけです。
 
-```bash
-pontia trigger create \
-  --name "Maintainer issue requests" \
-  --source github \
-  --event issue_comment \
-  --repo owner/repo \
-  --action created \
-  --match all \
-  --rules '[{"path":"sender.login","op":"in","value":["alice","bob"]},{"path":"comment.body","op":"contains","value":"@codex"}]' \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "独立した worktree で Issue を再現し、最小修正とテストを通したうえで、差分と返信案をこのトピックにまとめてください。"
-```
+イベントを受け取った Bot は、専用の `git worktree` で Helper を動かして検証済みの差分を作ります。トリガーに紐づく GitHub App は読み取り専用でイベント配送に徹しているため、修正ブランチの push や Issue・PR への返信は、私自身の権限下にあるローカルの `gh` や GitHub MCP を通じて確認のうえ実行します。
 
-`--rules` はドット区切りのパス（最大 8 階層、最大 16 ルール）と `eq`、`ne`、`in`、`not_in`、`prefix`、`contains`、`exists`（`exists` は `value` 不要）の演算子に対応しています。複数条件のいずれかで発火させたい場合は `--match any` を指定します。ルールを空に戻すときは `pontia trigger update TRIGGER_ID --rules '[]'` を実行します。
+## テスト配送と通知履歴、外部入力の隔離境界
 
-イベントを受け取った Bot は、専用の `git worktree` で Helper を動かして検証済みの差分を作ります。トリガーに紐づく GitHub App は読み取り専用でイベント配送に徹しているため、修正ブランチの push や Issue・PR への返信は、私自身の権限下にあるローカル `gh` CLI または GitHub MCP を通じて確認のうえ実行します。
+本番イベントを待つ前に、フィルタの一致結果と整形後のメッセージを手元で確認できます。
 
-## テスト実行と外部入力の隔離境界
-
-本番イベントを待つ前に、フィルタの一致結果と整形後のメッセージをローカルで確認できます。
-
-```bash
-pontia trigger test TRIGGER_ID
-pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
-pontia trigger test TRIGGER_ID --send
-pontia trigger events TRIGGER_ID --limit 10
-```
-
-`--send` なしではドライランとなり、組み込みサンプルまたは保存した GitHub JSON ペイロードに対して一致判定と出力本文を確認できます。`--send` を付けるとテスト印つきの通知をトピックへ実際に配送できるため、Bot の応答まで一気通貫で確かめられます。
+- Dashboard では、新規保存時に **作成してテスト** を押せるほか、トリガー詳細画面から **通知をプレビュー** で送信せずに整形後の文面を確認し、**テスト通知を送信** でテスト印つきの通知をトピックへ実際に届けて Bot の応答まで一気通貫で確かめられます。
+- 特定の GitHub JSON ペイロードでフィルタが狙いどおり一致するか確認したいときは、サンプルや保存済みペイロードを Bot に渡してドライランを頼めます。
+- 運用中の配信状況は、詳細画面の **通知履歴** で時刻・イベント種別・配信結果・要約と配信先チャットへのリンクを一覧で確認できます。チャットで Bot に直近の通知状況をまとめさせることもできます。
 
 また、外部の GitHub テキストをローカルのエージェントへ渡す以上、プロンプトインジェクションへの境界線は不可欠です。Pontia は配送メッセージを組み立てる段階で信頼できる情報と外部テキストを明確に分けています。
 
-- イベント種別、リポジトリ名、Issue・PR 番号、ブランチ、workflow run の番号と試行回数、結果、実行者、検証済みの `https://github.com/` URL、そしてローカルで書いた `--note` は境界の外側に置かれます。
+- イベント種別、リポジトリ名、Issue・PR 番号、ブランチ、workflow run の番号と試行回数、結果、実行者、検証済みの `https://github.com/` URL、そしてローカルで設定した指示文は境界の外側に置かれます。
 - タイトル、ラベル、本文、コメント、ワークフロー名など外部から編集可能な文字列は、制御文字と双方向制御文字を取り除いて 4,096 文字以内に収めたうえで、`-----BEGIN UNTRUSTED MESSAGE-----` と `-----END UNTRUSTED MESSAGE-----` で囲まれます。
 
-この隔離境界に、`--rules` による送信者制限、読み取り専用の webhook 受信、Helper の `git worktree` 分離を組み合わせることで、ローカル環境の速さを活かしながら意図しない変更や外部投稿を防げます。
+この隔離境界に、ペイロード条件による送信者制限、読み取り専用の webhook 受信、Helper の `git worktree` 分離を組み合わせることで、ローカル環境の速さを活かしながら意図しない変更や外部投稿を防げます。
 
 ## 使い分けの基準
 
-ローカルのトリガー構成は、`pontiad` が動くマシンがオンラインであることを前提にしています。私の場合は常時稼働の Linux マシンを使っていますが、VPS でも同じ構成を組めます（手順は [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps) にまとめています）。常駐ホストを置かない共有リポジトリで、ステートレスな PR コメントだけ返したいなら、GitHub Actions 内で `openai/codex-action@v1` や `anthropics/claude-code-action@v1` を使うほうが導入は簡単です。
+ローカルのトリガー構成は、Pontia が動くマシンがオンラインであることを前提にしています。私の場合は常時稼働の Linux マシンを使っていますが、VPS でも同じ構成を組めます（手順は [VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps) にまとめています）。常駐ホストを置かない共有リポジトリで、ステートレスな PR コメントだけ返したいなら、GitHub Actions 内で `openai/codex-action@v1` や `anthropics/claude-code-action@v1` を使うほうが導入は簡単です。
 
 一方で、ビルドキャッシュ、ローカルの Docker や DB、継続トピックでのやり取りが必要になる場面では、決定的な検証を GitHub Actions に任せ、失敗時の調査と Issue・PR の修正を Pontia GitHub Trigger でローカルの Codex や Claude Code に引き継ぐ分け方が最も安定して回っています。
 
@@ -199,4 +156,4 @@ pontia trigger events TRIGGER_ID --limit 10
 - OpenAI、[`openai/codex-action`](https://github.com/openai/codex-action)
 - Anthropic、[`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action)
 - GitHub Docs、[Events that trigger workflows: `workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
-- Pontia ドキュメント・関連記事：[Triggers](/docs/triggers)、[GitHub triggers](/docs/triggers/github)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[MCP](/docs/mcp)、[CLI リファレンス](/docs/cli)、[VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)、[6つのコーディングエージェントを並列で回す：スクリーンショット検証、調整役 Bot、30分の打ち切りルール](/blog/parallel-coding-agents-solo-rust-ts-monorepo)
+- Pontia ドキュメント・関連記事：[Triggers](/docs/triggers)、[GitHub triggers](/docs/triggers/github)、[Bots](/docs/bots)、[Helpers](/docs/bots/helpers)、[MCP](/docs/mcp)、[VPS で Codex と Pi を常時稼働させる手順](/blog/run-coding-agents-on-a-vps)、[6つのコーディングエージェントを並列で回す：スクリーンショット検証、調整役 Bot、30分の打ち切りルール](/blog/parallel-coding-agents-solo-rust-ts-monorepo)

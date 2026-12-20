@@ -63,53 +63,40 @@ Na minha rotina, os eventos do GitHub que realmente consomem tempo são dois: um
 
 ## Como rotear eventos do GitHub para um Bot local
 
-Com o Pontia, o webhook assinado do GitHub chega até o meu dispositivo e acorda diretamente o chat principal de um [Bot](/docs/bots) ou o tópico ativo de um projeto. O ganho é unir a velocidade do ambiente local com a automação orientada a eventos; a contrapartida é precisar de uma máquina online rodando `pontiad` (como um desktop Linux ou uma VPS).
+Com o Pontia, o webhook assinado do GitHub chega até o meu dispositivo e acorda diretamente o chat principal de um [Bot](/docs/bots) ou o tópico ativo de um projeto. O ganho é unir a velocidade do ambiente local com a automação orientada a eventos; a contrapartida é precisar de uma máquina online rodando o Pontia (como um desktop Linux ou uma VPS).
 
 A preparação leva dois passos:
 
-1. Habilite o [acesso remoto](/docs/remote-access) na máquina que executa `pontiad` para receber webhooks pela rota fixa da nuvem:
+1. Habilite o [acesso remoto](/docs/remote-access) na máquina que executa o Pontia (na configuração inicial ou vinculando um dispositivo já instalado) para receber webhooks pela rota fixa da nuvem.
+2. Conecte o GitHub começando direto na conversa com um Bot ou pelo Dashboard. Quando eu descrevo no chat o que quero monitorar, o Bot responde com um card de criação de trigger cujo botão **Add** abre o formulário já pré-selecionado e devolve um recibo de confirmação no chat assim que eu salvo. Pelo Dashboard, basta abrir [Triggers](https://app.pontia.dev/triggers) e escolher **New trigger → GitHub**.
 
-```bash
-pontia login
-pontia remote enable
-```
+O Pontia usa um GitHub App Manifest para criar um GitHub App **privado e somente leitura** na sua conta pessoal ou organização (permissões de leitura em `metadata`, `issues`, `pull_requests`, `contents` e `actions`, inscrito por padrão em `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `release`, `workflow_run` e `push`). Tanto a chave privada do App quanto o webhook signing secret ficam salvos apenas no dispositivo local. O Pontia Cloud encaminha a requisição pela URL, enquanto a máquina local verifica `X-Hub-Signature-256` (HMAC-SHA256 com prefixo `sha256=`) e remove duplicatas usando `X-GitHub-Delivery`.
 
-2. Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e escolha **New trigger → GitHub**. O Pontia usa um GitHub App Manifest para criar um GitHub App **privado e somente leitura** (permissões de leitura em `metadata`, `issues`, `pull_requests`, `contents` e `actions`, inscrito por padrão em `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `release`, `workflow_run` e `push`). Tanto a chave privada do App quanto o webhook signing secret ficam salvos apenas no dispositivo local. O Pontia Cloud encaminha a requisição pela URL, enquanto a máquina local verifica `X-Hub-Signature-256` (HMAC-SHA256 com prefixo `sha256=`) e remove duplicatas usando `X-GitHub-Delivery`.
-
-Depois de instalar o App nos repositórios desejados, você pode criar e editar regras pelo Dashboard ou pela CLI. Com apenas um GitHub App conectado no dispositivo, `--app-id` é opcional; com vários Apps, eu consulto o `app_record_id` antes com `pontia trigger github apps`.
+Depois de instalar o App nos repositórios desejados no GitHub (e clicar em **Refresh** no Pontia sempre que você autorizar novos repositórios ou alterar eventos inscritos), você já pode selecionar esse App no formulário e gerenciar triggers pelo Dashboard ou pedindo direto ao Bot no tópico do projeto.
 
 ## Fluxo 1: Depurar falhas de GitHub Actions localmente
 
 Quando a `main` quebra no CI, eu quero que o agente local já baixe o log da falha, ache o commit culpado e rode a menor reprodução possível antes mesmo de eu abrir a aba do GitHub Actions.
 
-Eu configuro o trigger assim para o tópico do projeto:
+Eu configuro essa regra pedindo direto ao Bot do tópico do projeto ou preenchendo o formulário de GitHub no Dashboard:
 
-```bash
-pontia trigger github apps
-pontia trigger create \
-  --name "Main CI failure" \
-  --source github \
-  --event workflow_run \
-  --repo owner/repo \
-  --branch main \
-  --conclusion failure \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "Baixe o log com gh run view --log-failed, identifique o commit e o teste que falharam, rode a menor reprodução local no workspace e reporte a causa raiz com proposta de correção."
-```
+- Escolho o preset rápido **CI failure** (ou seleciono o evento `workflow_run` com **Run conclusions** em `failure`).
+- Seleciono `owner/repo` em **Repositories** e informo `main` em **Branches**.
+- Defino o tópico do projeto como destino da notificação.
+- Preencho **Instructions** pedindo para baixar o log da falha, identificar o commit e o teste quebrados, rodar a menor reprodução local no workspace e reportar a causa raiz com proposta de correção.
 
 Três comportamentos dos filtros do Pontia evitam ruído aqui:
 
-- `--conclusion failure` casa apenas com eventos `workflow_run` concluídos (`action == "completed"`), mantendo execuções em fila ou em andamento silenciosas.
-- `--branch main` filtra por `workflow_run.head_branch`, separando falhas de branches experimentais do tópico da `main`.
-- Quando o único evento selecionado é `workflow_run`, `--ignore-bots` assume `false` por padrão, garantindo que execuções de CI disparadas por contas de automação continuem notificando.
+- Filtrar **Run conclusions** para `failure` casa apenas com eventos `workflow_run` concluídos (`completed`), mantendo execuções em fila ou em andamento silenciosas.
+- Definir **Branches** como `main` filtra por `workflow_run.head_branch`, separando falhas de branches experimentais do tópico da `main`.
+- Quando o único evento selecionado é `workflow_run`, **Ignore bots** fica desativado por padrão, garantindo que execuções de CI disparadas por contas de automação continuem notificando.
 
-Assim que a falha chega ao tópico (com nome do workflow, número da execução, tentativa, branch, conclusão, autor, link e o meu `--note`), o Bot despacha um [Helper](/docs/bots/helpers) com Codex ou Claude Code no [Workspace](/docs/workspaces) ativo:
+Assim que a falha chega ao tópico (com nome do workflow, número da execução, tentativa, branch, conclusão, autor, link e as minhas **Instructions**), o Bot despacha um [Helper](/docs/bots/helpers) com Codex ou Claude Code no [Workspace](/docs/workspaces) ativo:
 
-1. Puxa a saída exata do step quebrado via `gh run view --log-failed` (ou via servidor [MCP](/docs/mcp) do GitHub).
+1. Puxa a saída exata do step quebrado usando o GitHub CLI (`gh`) autenticado localmente ou um servidor [MCP](/docs/mcp) do GitHub.
 2. Cruza o erro com o histórico local do git.
-3. Executa só o crate ou arquivo de teste atingido (`cargo test -p ...` ou `bun test ...`) aproveitando o cache local já compilado.
-4. Devolve no tópico a causa raiz, o comando de reprodução e uma sugestão de diff.
+3. Executa só o crate ou arquivo de teste atingido aproveitando o cache local já compilado.
+4. Devolve no tópico a causa raiz, o passo a passo de reprodução e uma sugestão de diff.
 
 Se o problema for um teste flaky em vez de regressão determinística, o tópico já guarda o histórico das falhas anteriores. Eu respondo ali mesmo pedindo para repetir o teste vinte vezes ou abrir um worktree para corrigir a condição de corrida.
 
@@ -119,72 +106,41 @@ O mesmo mecanismo cobre triagem de issues e manutenção de pull requests, tanto
 
 ### PRs prontos para revisão
 
-Para PRs mirando a `main`, eu combino branch base, ação e label:
+Para PRs mirando a `main`, eu combino branch base, ação e label no Dashboard (ou peço ao Bot do tópico para criar a regra):
 
-```bash
-pontia trigger create \
-  --name "Main PRs ready for review" \
-  --source github \
-  --event pull_request \
-  --repo owner/repo \
-  --branch main \
-  --action opened \
-  --action ready_for_review \
-  --label review \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "Faça checkout do PR em um git worktree isolado, rode testes direcionados nos módulos alterados e poste o resumo ou sugestão de patch neste tópico antes de responder no PR."
-```
+- Seleciono o evento `pull_request` e o repositório desejado.
+- Informo `main` em **Branches** e restrinjo **Actions** a `opened` e `ready_for_review`.
+- Em **More settings**, adiciono a label `review` no campo **Labels**.
+- Nas **Instructions**, peço para fazer checkout do PR em um `git worktree` isolado, rodar testes direcionados nos módulos alterados e postar o resumo ou sugestão de patch no tópico antes de responder no PR.
 
-Em eventos `pull_request`, `--branch` compara a branch base de destino (`pull_request.base.ref`). Como `--ignore-drafts` e `--ignore-bots` vêm ativados por padrão, PRs em rascunho e automações de bots ficam quietos até alguém marcar o PR como pronto para revisão e aplicar a label `review`.
+Em eventos `pull_request`, **Branches** compara a branch base de destino (`pull_request.base.ref`). Como **Ignore drafts** e **Ignore bots** vêm ativados por padrão, PRs em rascunho e automações de bots ficam quietos até alguém marcar o PR como pronto para revisão e aplicar a label `review`.
 
-### Comentários filtrados com `--rules` e `--match`
+### Comentários filtrados por campos do payload JSON
 
-Em repositórios abertos, eu não deixo qualquer comentário público acordar um agente na minha máquina. O Pontia permite filtrar campos do payload JSON com `--rules` e combinar condições via `--match` (`all` por padrão, ou `any` para lógica OU).
+Em repositórios abertos, eu não deixo qualquer comentário público acordar um agente na minha máquina. Além dos filtros de repositório, branch, ação e label, o motor de triggers do Pontia avalia campos do payload JSON por caminhos separados por ponto (até 8 níveis e até 16 regras), com operadores de igualdade, diferença, pertinência em lista, prefixo, substring e existência de campo, combinados no modo "todas as regras precisam bater" ou "qualquer regra basta".
 
-Este trigger acorda o tópico apenas quando um mantenedor autorizado menciona `@codex` em um comentário:
-
-```bash
-pontia trigger create \
-  --name "Maintainer issue requests" \
-  --source github \
-  --event issue_comment \
-  --repo owner/repo \
-  --action created \
-  --match all \
-  --rules '[{"path":"sender.login","op":"in","value":["alice","bob"]},{"path":"comment.body","op":"contains","value":"@codex"}]' \
-  --bot-id BOT_ID \
-  --topic-id TOPIC_ID \
-  --note "Reproduza o bug em um worktree isolado, valide o fix mínimo com testes locais e traga o diff e o rascunho de resposta para aprovação neste tópico."
-```
-
-As regras aceitam caminhos separados por ponto (até 8 níveis, até 16 regras) e os operadores `eq`, `ne`, `in`, `not_in`, `prefix`, `contains` e `exists` (omitindo `value` em `exists`). Se você quiser disparar quando qualquer regra bater, passe `--match any`. Para limpar as regras depois, basta rodar `pontia trigger update TRIGGER_ID --rules '[]'`.
+Eu não escrevo essa sintaxe na mão: simplesmente descrevo o critério para o Bot no tópico do projeto, pedindo para monitorar novos `issue_comment` em `owner/repo` e disparar apenas quando todas as condições baterem (`sender.login` está na minha lista de mantenedores, como `alice` ou `bob`, e `comment.body` contém `@codex`). Quando dispara, ele reproduz o bug em um worktree isolado, valida o fix mínimo com testes locais e traz o diff junto com o rascunho de resposta para aprovação no tópico. Se eu precisar mudar para lógica OU, ajustar a lista de mantenedores ou limpar as regras de payload depois, basta pedir na mesma conversa.
 
 Quando o evento chega, o Helper trabalha em um `git worktree` separado, deixando o meu checkout principal intacto. Como o GitHub App do trigger opera em modo somente leitura dedicado à entrega de eventos, qualquer ação de escrita de volta no GitHub (push de branch ou comentário no issue/PR) passa pela minha CLI `gh` local ou pelo servidor MCP do GitHub sob minhas credenciais e revisão.
 
-## Testar regras localmente e isolar conteúdo externo
+## Testar regras e isolar conteúdo externo
 
-Antes de depender da regra em produção, eu valido o filtro e a formatação da mensagem com dry run e envio de teste:
+Antes de depender da regra em produção, eu valido o filtro e a formatação da mensagem pelo Dashboard ou direto com o Bot:
 
-```bash
-pontia trigger test TRIGGER_ID
-pontia trigger test TRIGGER_ID --event workflow_run --payload-file run.json
-pontia trigger test TRIGGER_ID --send
-pontia trigger events TRIGGER_ID --limit 10
-```
-
-Sem `--send`, o comando testa um payload de exemplo ou um JSON salvo em disco, mostra se os filtros casaram e imprime a notificação exata. Com `--send`, envia uma mensagem marcada como teste para o Bot ou tópico para confirmar a reação ponta a ponta.
+- Ao salvar um trigger novo, **Create and test** já envia um teste na hora; na página de detalhes do trigger, **Preview message** mostra exatamente a notificação formatada sem enviar nada, e **Send test message** dispara uma mensagem marcada como teste para o Bot ou tópico para confirmar a reação ponta a ponta.
+- Quando quero conferir se um payload específico do GitHub casa com os filtros, eu peço ao Bot no chat para fazer um dry run usando um payload de exemplo ou um JSON capturado.
+- Para acompanhar eventos reais depois de ativar a regra, a seção **Event history** na página do trigger lista horários, tipos de evento, status de entrega, resumos e links diretos para a mensagem entregue no chat.
 
 Quando texto vindo do GitHub entra em um coding agent local, separar metadados confiáveis de texto escrito por terceiros é obrigatório contra prompt injection. O Pontia faz essa divisão antes da entrega:
 
-- Metadados estruturados (tipo de evento, repositório, número do PR ou issue, branches, número e tentativa do workflow run, conclusão, ator e URL validada em `https://github.com/`) junto com o meu `--note` local ficam fora da cerca.
+- Metadados estruturados (tipo de evento, repositório, número do PR ou issue, branches, número e tentativa do workflow run, conclusão, ator e URL validada em `https://github.com/`) junto com as minhas **Instructions** locais ficam fora da cerca.
 - Campos editáveis por usuários externos (títulos, labels, corpo de issues e PRs, comentários e nomes de workflow) têm caracteres de controle e bidirecionais removidos, passam por limite de 4.096 caracteres e chegam encapsulados entre `-----BEGIN UNTRUSTED MESSAGE-----` e `-----END UNTRUSTED MESSAGE-----`.
 
-Somar essa cerca às allowlists de `sender.login` em `--rules`, à ingestão somente leitura e ao isolamento por worktree reduz o risco operacional sem abrir mão da agilidade local.
+Somar essa cerca às allowlists de `sender.login` nas regras de payload, à ingestão somente leitura e ao isolamento por worktree reduz o risco operacional sem abrir mão da agilidade local.
 
 ## Quando ficar no GitHub Actions e quando usar triggers locais
 
-Trazer eventos do GitHub para a máquina local exige um host online com `pontiad`, seja um notebook/desktop Linux ou uma VPS dedicada (mostrei essa configuração em [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)). Se o projeto não tem máquina dedicada ou precisa apenas de comentários stateless em PRs de um repositório compartilhado, manter `openai/codex-action@v1` ou `anthropics/claude-code-action@v1` no GitHub Actions custa menos manutenção.
+Trazer eventos do GitHub para a máquina local exige um host online rodando o Pontia, seja um notebook/desktop Linux ou uma VPS dedicada (mostrei essa configuração em [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)). Se o projeto não tem máquina dedicada ou precisa apenas de comentários stateless em PRs de um repositório compartilhado, manter `openai/codex-action@v1` ou `anthropics/claude-code-action@v1` no GitHub Actions custa menos manutenção.
 
 Já quando a tarefa depende de cache quente, serviços locais em Docker, diagnóstico em várias voltas ou coordenação entre Codex e Claude Code no mesmo repositório, o equilíbrio que melhor se sustentou para mim foi simples: checagens determinísticas no GitHub Actions, e triagem de CI quebrada + correção de issues e PRs roteadas ao Bot local via Pontia Triggers.
 
@@ -193,4 +149,4 @@ Já quando a tarefa depende de cache quente, serviços locais em Docker, diagnó
 - OpenAI, [`openai/codex-action`](https://github.com/openai/codex-action)
 - Anthropic, [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action)
 - GitHub Docs, [Events that trigger workflows: `workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
-- Documentação e artigos do Pontia: [Triggers](/docs/triggers), [GitHub triggers](/docs/triggers/github), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [MCP](/docs/mcp), [CLI](/docs/cli), [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps) e [Como rodo seis coding agents em paralelo: diffs por screenshot, um Bot coordenador e corte aos 30 minutos](/blog/parallel-coding-agents-solo-rust-ts-monorepo)
+- Documentação e artigos do Pontia: [Triggers](/docs/triggers), [GitHub triggers](/docs/triggers/github), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [MCP](/docs/mcp), [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps) e [Como rodo seis coding agents em paralelo: diffs por screenshot, um Bot coordenador e corte aos 30 minutos](/blog/parallel-coding-agents-solo-rust-ts-monorepo)
