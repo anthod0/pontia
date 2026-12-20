@@ -1,0 +1,125 @@
+---
+title: "Claude Code Routines and Codex Scheduled Tasks on Your Own Machine"
+description: "How I schedule daily digests, weekly drift audits, and nightly regression runs across Claude Code and Codex without fragile crontab scripts, using Pontia Schedules, overlap policies, and Topic delivery."
+published: "2026-12-20"
+cta:
+  title: "Schedule Claude Code and Codex on your machine"
+  text: "Run single-session checks or multi-stage Workflows on your local time zone, route results into dedicated Topics, and follow up from your phone."
+---
+
+When I build and maintain a project alone, the repetitive maintenance work does not stop just because I am busy shipping features. Every morning I want to know whether search impressions or signups shifted overnight. Once a week I want to know which dependencies fell behind or which docs drifted away from the code. Every night I want the full regression suite checked so broken assumptions surface before I open my editor.
+
+None of those jobs need me sitting at a keyboard. They need a coding agent to wake up on a clock, inspect the real local environment, and hand me a short report I can act on.
+
+Over the past year, both Anthropic and OpenAI shipped native ways to schedule agents, under names like Claude Code routines, Claude Code scheduled tasks, and Codex automations. Before those existed, most developers tried wiring up a Claude Code cron job with `crontab` and shell scripts. I tried both paths, and I ended up building [Pontia](/docs/getting-started) Schedules to run both Claude Code and Codex locally on my own machine with proper overlap control, multi-stage orchestration, and Topic-based delivery I can read and answer from my phone.
+
+## Where Claude Code routines and Codex automations fit
+
+Native scheduling tools solve a real need, and it helps to be clear about what each approach is built for.
+
+Claude Code splits recurring work across two modes. Cloud scheduled tasks (widely called Claude Code routines) run on Anthropic's hosted infrastructure from a fresh repository clone, triggered by a schedule, API call, or GitHub event. They keep running when your laptop lid is shut, which makes them useful for stateless checks against a GitHub repository. Desktop scheduled tasks run locally inside the desktop app while your machine is awake and can touch local files.
+
+Codex scheduled tasks and Codex automations follow a similar model inside the Codex app: you pick a cadence, isolate repository edits in background worktrees, and review output when you come back to the app.
+
+Both are convenient when your workflow lives inside a single vendor's app or against a clean cloud checkout. In my day-to-day solo setup, three requirements pushed me toward a local cross-agent scheduler instead:
+
+1. **Local credentials, scripts, and state stay on my machine.** My morning analytics and SEO checks read local snapshots, database dumps, and read-only credentials that never leave disk. My nightly regression runs build local Docker images directly from my working tree. A cloud clone cannot reach those without duplicating secrets and infrastructure.
+2. **I use both Claude Code and Codex.** Some recurring jobs fit Claude Code better, while others fit Codex better, and multi-step jobs benefit from pairing them. I wanted one place to inspect, pause, edit, and audit every scheduled run across both tools.
+3. **A scheduled report is the start of a conversation, not a dead log.** When a morning digest flags a ranking drop or a nightly run catches a flaky test, I want to reply to that exact report from my phone and have an agent investigate immediately inside the same context.
+
+| Dimension | Cloud routines | Hand-rolled `crontab` script | Pontia Schedules (local) |
+| --- | --- | --- | --- |
+| Execution environment | Fresh cloud clone | Local shell | Active local [Workspace](/docs/workspaces) in device time zone |
+| Local secrets, Docker, and private data | Requires cloud sync or connectors | Direct local access | Direct local access; secrets remain on device |
+| Agent coverage | Single vendor | Whatever you script | [Claude Code](/docs/agent-clients/claude), [Codex](/docs/agent-clients/codex), and other YOLO-capable [Agent Profiles](/docs/agent-profiles) |
+| Overlap handling | Managed per platform | None unless you build lockfiles | Built-in `Allow overlap`, `Skip overlapping runs`, and `Cancel previous run` |
+| Multi-stage pipelines | Single prompt per routine | Fragile shell glue | Multi-stage DAG [Workflows](/docs/workflows) with parallel nodes and upstream handoff |
+| Result routing and follow-up | App or web run log | Mail, log file, or custom webhook | Bound [Bot](/docs/bots) main chat or open Topic, with mobile reply and Todo tracking |
+
+## Why a plain Claude Code cron job breaks down
+
+Whenever someone asks how to automate a local coding agent, the first suggestion is always `crontab` or a systemd timer. I ran local cron jobs for a while, and the scheduler itself was never the hard part. Everything around the run was.
+
+- **Output disappears or turns into noise.** A raw `crontab` entry writes to a log file, sends local mail, or dumps raw terminal stdout into a chat webhook. Either you forget to check the file until three days later, or your chat channel fills up with unformatted transcripts and tool chatter.
+- **Overlapping runs fight over the same machine.** If a nightly test job hangs or takes longer than its interval, cron blindly spawns a second agent on top of the first. Now two agents are contending for the same repository, build cache, database port, and API quota. Fixing that in shell means maintaining PID files, flock wrappers, and stale-lock cleanup for every job.
+- **Unattended permissions and shell environments are fragile.** Cron runs with a stripped-down environment and minimal `PATH`. Missing authentication state, a changed Node path, or an unexpected interactive permission prompt will stall a job silently overnight. You only notice when no report shows up the next morning.
+- **Multi-step work becomes brittle glue code.** Gathering data, running verification, and writing an executive summary are cleanly separated steps. Chaining three agent calls in a shell script means parsing intermediate files, wiring exit codes by hand, and guessing when to abort if step one returns partial data.
+- **There is no follow-up path from a phone.** Even if you wire a cron script to push a summary to your phone, it is one-way. You cannot tap the failure message on a train and say "re-run just the auth suite against yesterday's commit."
+
+## Three recurring jobs I actually keep on a schedule
+
+I learned to keep my scheduled jobs small, concrete, and high-signal. If a recurring report only says "everything looks fine" with twenty paragraphs of filler, I stop reading it within a week. These are the three patterns that earned a permanent slot on my machine.
+
+### 1. Daily morning SEO and analytics digest
+
+Every weekday morning before I sit down, a single-session Schedule wakes up in my analytics workspace. It runs read-only data collection across Search Console, Bing, traffic logs, and product metrics, compares the latest window against the previous week, and posts a short digest to my dedicated SEO Topic.
+
+The prompt asks for changes worth my attention rather than a full raw dump: pages that dropped in clicks, queries gaining impressions without clicks, and any crawl or indexing anomalies. Because every daily digest lands in the same SEO Topic, I can scroll back through a week of summaries in one place, and the Topic Bot remembers which anomalies I already investigated.
+
+### 2. Weekly dependency and documentation drift audit
+
+Documentation and dependencies rot quietly when you ship fast. Once a week on Sunday night, a scheduled job checks two things against my repository: outdated packages or security advisories with breaking-change notes, and user-facing docs that no longer match the current code or UI labels.
+
+This job runs read-only and delivers a concise checklist to a Maintenance Topic. It does not touch `main` or push speculative refactors on its own. On Monday morning I skim the list, ignore low-priority noise, and reply directly to the items I actually want fixed so the Bot can spin up isolated worktree Helpers for just those changes.
+
+### 3. Nightly regression test run as a multi-stage Workflow
+
+Slow integration suites and cross-app checks are painful to wait on during the day, so I push them to an overnight schedule. Unlike the morning digest, this job benefits from two distinct stages rather than one giant prompt:
+
+1. **Stage 1 (verification):** A Codex profile runs the full backend and frontend test suites in an isolated workspace and records exact failing tests, exit codes, and logs. If everything passes, it returns a two-line green summary.
+2. **Stage 2 (triage and summary):** A downstream Claude Code profile receives the Stage 1 output automatically. When tests fail, it inspects recent commits, narrows down the likely root cause, notes exact reproduction details, and delivers a compact morning brief to my Engineering Topic.
+
+Keeping verification and triage as separate Workflow nodes lets each stage use the model and profile that fits it best, while passing the upstream result cleanly without shell glue.
+
+## Setting up Schedules through Bot chat and the Dashboard
+
+In Pontia, I do not maintain crontab files or hand-craft command flags to schedule recurring work. Creating a schedule happens in normal conversation with a Bot, and ongoing management happens in the Dashboard.
+
+### Creating a schedule by talking to a Bot
+
+To set up a recurring task, I open the Bot main chat or the specific Topic where I want the reports to arrive, and describe the routine in plain language: what the agent should check, which active Workspace to run in, how often to run it, whether to use my Claude Code or Codex Agent Profile, and how to handle overlapping runs.
+
+If the job is a single step, the Bot creates a **Session schedule**. Each tick starts a fresh Session in YOLO mode using that Agent Profile, executes the prompt, exits automatically when finished, and delivers the final assistant reply (or any failure diagnostic) back to that exact Bot chat or Topic.
+
+If the job has multiple stages or parallel branches, the Bot creates a **Workflow schedule**. Each tick launches a [Workflow](/docs/workflows) DAG where independent nodes in the same stage run in parallel and downstream nodes automatically receive the final replies of their direct upstream dependencies. Because each node picks its own Agent Profile, one scheduled Workflow can mix Claude Code and Codex nodes without extra configuration.
+
+Every scheduled run executes in the device's local time zone, and every schedule uses a YOLO-capable Agent Profile so unattended runs never hang waiting for interactive approval clicks. Both [Claude Code](/docs/agent-clients/claude) and [Codex](/docs/agent-clients/codex) support YOLO execution in Pontia.
+
+### Managing prompts, overlap policies, and run history in the Dashboard
+
+Once schedules exist, I manage them visually from **Automation → Schedules** in the Pontia Dashboard (on desktop or mobile). The list view filters by **All**, **Enabled**, and **Disabled**, showing each schedule's cadence, destination Bot or Topic, next run time, and device time zone.
+
+Clicking any schedule opens its detail page, where everything stays editable without rewriting configuration files:
+
+- **Enable, disable, or run immediately:** Toggle automatic execution on or off at any time, or click **Run now** to trigger an immediate manual run when testing a prompt change.
+- **Explicit overlap policies:** Each schedule declares how to behave if the previous run is still active when the next slot arrives.
+  - **Allow overlap** (the default for single-session schedules) starts the new run alongside the active one.
+  - **Skip overlapping runs** (the default for Workflow schedules) skips the new slot and logs it in Run history as "Previous run still active" instead of piling up duplicate runs.
+  - **Cancel previous run** stops the still-running session or workflow before launching the fresh slot, which is useful for periodic status checks where only the newest snapshot matters.
+- **Missed slots stay skipped:** If my machine is powered off, asleep, or the schedule is disabled, missed time slots are skipped rather than queued into a backlog burst when the device wakes up.
+- **Edit prompts and Agent Profiles inline:** For a Session schedule, I can edit the prompt text and switch the Agent Profile directly in the detail page. For a Workflow schedule, I can inspect every stage and dependency, edit any individual node's Markdown instructions, or swap a node from Codex to Claude Code. Changes apply starting from the next scheduled or manual run and leave any in-progress run untouched.
+- **Transfer or delete safely:** If a project grows and deserves its own dedicated Topic, **Transfer schedule** moves future deliveries to another Bot or open Topic in two clicks. Archiving a Topic automatically disables schedules bound to it so retired threads stop waking agents. Deleting a schedule cleans up the schedule and its run links while keeping past execution Sessions readable.
+- **Auditable Run history:** Every run row shows its start time, duration, status (Running, Completed, Failed, or Skipped with overlap details), the exact Workflow node where a failure stopped, and a direct link to open the full Session or Workflow transcript.
+
+## Reading results and following up from my phone
+
+The biggest quality-of-life change for me was moving morning review off the laptop. With [Remote Access](/docs/remote-access) enabled, the same Dashboard and [Bot chat](/docs/bots/chat) work on my phone.
+
+Because each schedule delivers to a specific Topic, my phone does not turn into one mixed stream of unrelated alerts. My morning SEO digest waits in the SEO Topic; nightly regression failures wait in the Engineering Topic; weekly drift audits wait in the Maintenance Topic. Any generated files or charts arrive as previewable attachments right in the conversation.
+
+When something needs action, I long-press the relevant message or quote a specific section right inside that Topic and reply with my next instruction. The Bot already holds the Topic's context, so it can spin up a background Helper to reproduce a failing test, check a suspect commit, or draft a fix while I am still having coffee. If an item needs a decision later, I mark it as a Todo and handle it when I am back at my desk.
+
+## Trade-offs and when to keep a job elsewhere
+
+Local scheduling is not the right hammer for every recurring task. Being clear about the boundaries keeps the setup reliable.
+
+- **Your machine has to be online at the scheduled slot.** Because Pontia Schedules run locally in the device time zone and skip missed slots during downtime, a laptop that sleeps at 2:00 AM will skip a 2:00 AM nightly regression run. For true overnight or 24/7 routines, I keep Pontia running on a dedicated always-on Linux box (or a small VPS; see [running coding agents on a VPS](/blog/run-coding-agents-on-a-vps)). If you only need stateless checks against a public or GitHub-hosted repository while your laptop is closed, cloud-hosted Claude Code routines are a simpler fit.
+- **Unattended YOLO runs need tight guardrails.** Scheduled sessions run in YOLO mode so they can complete without human clicks. That means prompts should keep clear boundaries: read-only checks for audits and digests, isolated Git worktrees for any automated code changes, and human review before merging or deploying.
+- **Clock schedules are for cadence, not real-time events.** Polling every five minutes to see if CI failed or a Stripe webhook arrived wastes tokens and adds latency. For reactive work that should fire immediately when something happens, I use Pontia [Triggers](/docs/triggers) (GitHub, Linear, Stripe, webhooks, or local device load) instead of a tight cron interval, and keep Schedules for genuine time-based routines.
+
+Once I separated clock-driven routines from event-driven triggers, and moved both off brittle shell scripts into Bot-managed Schedules, maintenance stopped competing with feature work for my attention. The agents wake up, do the legwork in the right Workspace, drop a clean summary into the right Topic, and wait for me to decide what actually deserves a follow-up.
+
+## References
+
+- Pontia documentation: [Getting Started](/docs/getting-started), [Bots](/docs/bots), [Bot Chat](/docs/bots/chat), [Workflows](/docs/workflows), [Triggers](/docs/triggers), [Agent Profiles](/docs/agent-profiles), [Claude Code Client](/docs/agent-clients/claude), [Codex Client](/docs/agent-clients/codex), [Remote Access](/docs/remote-access)
+- Related articles: [How I run six coding agents: screenshot diffs, a coordinator bot, and a 30-minute kill switch](/blog/parallel-coding-agents-solo-rust-ts-monorepo), [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop), [Run Codex and Pi on a VPS for Always-On Coding](/blog/run-coding-agents-on-a-vps)

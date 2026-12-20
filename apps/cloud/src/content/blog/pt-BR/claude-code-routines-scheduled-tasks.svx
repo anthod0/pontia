@@ -1,0 +1,116 @@
+---
+title: "Como agendar Claude Code e Codex na sua máquina sem scripts frágeis de crontab"
+description: "Como rodo resumos diários de dados, auditorias semanais de dependências e documentação e regressões noturnas no Claude Code e no Codex usando Pontia Schedules, controle de sobreposição, Topics e acompanhamento pelo celular."
+published: "2026-12-20"
+cta:
+  title: "Agende Claude Code e Codex na sua própria máquina"
+  text: "Execute sessões únicas ou Workflows em etapas no fuso do dispositivo, receba os resultados em Topics dedicados e responda direto do celular."
+---
+
+Manter um projeto sozinho significa conviver com três rotinas que não esperam você ter tempo livre: conferir métricas de busca e produto toda manhã, auditar dependências e documentação toda semana e rodar a suíte completa de regressão toda madrugada. Nenhuma dessas tarefas exige que você fique sentado na frente do terminal; elas exigem um agendador local confiável que acorde o Claude Code ou o Codex na hora certa, respeite limites de concorrência e entregue o resumo em um lugar onde você consiga responder depois.
+
+No último ano, surgiram soluções nativas como Claude Code routines, Claude Code scheduled tasks, Codex scheduled tasks e Codex automations. Antes delas, o caminho padrão era montar um Claude Code cron job na mão com `crontab`. Depois de testar os dois lados, eu consolidei minhas rotinas locais no [Pontia](/docs/getting-started) Schedules para coordenar Claude Code e Codex na minha própria máquina, com política de sobreposição, Workflows em etapas e entrega direta em Topics que eu acompanho pelo celular.
+
+## Onde entram Claude Code routines, Codex automations e o agendador local
+
+Vale separar o que cada modelo entrega bem e onde ele cobra um preço.
+
+Os Claude Code routines (chamados oficialmente de cloud scheduled tasks) rodam na infraestrutura da Anthropic a partir de um clone limpo do repositório, disparados por horário, API ou eventos do GitHub. A vantagem clara é rodar 24/7 mesmo com o notebook fechado; o custo é ficar isolado da sua máquina local, sem acesso direto a credenciais de disco, bancos locais ou containers Docker sem duplicar segredos e ambiente na nuvem. O Claude Code desktop e as Codex automations também oferecem agendamento local dentro do próprio app, com worktrees isolados no caso do Codex, mas cada um fica restrito ao ecossistema de um único fornecedor.
+
+No meu fluxo solo, eu precisava de três coisas ao mesmo tempo: manter credenciais de leitura e dados privados estritamente locais, combinar Claude Code e Codex sob o mesmo painel e transformar cada relatório agendado em um fio contínuo de conversa, em vez de um log estático.
+
+| Critério | Routines na nuvem | Script manual de `crontab` | Pontia Schedules (local) |
+| --- | --- | --- | --- |
+| Ambiente de execução | Clone limpo na nuvem | Shell local | [Workspace](/docs/workspaces) local ativo no fuso do dispositivo |
+| Segredos locais, Docker e dados privados | Exige sincronização ou conectores | Acesso local direto | Acesso local direto; credenciais ficam no dispositivo |
+| Cobertura de agentes | Um único fornecedor | O que você colar em script | [Claude Code](/docs/agent-clients/claude), [Codex](/docs/agent-clients/codex) e outros [Agent Profiles](/docs/agent-profiles) com suporte a YOLO |
+| Controle de sobreposição | Gerenciado pela plataforma | Nenhum sem criar lockfiles | Políticas nativas de permitir, pular ou cancelar a execução anterior |
+| Pipelines em etapas | Um prompt por rotina | Cola frágil em shell | [Workflows](/docs/workflows) em DAG com nós paralelos e repasse automático de contexto |
+| Entrega e acompanhamento | Histórico na web ou no app | Arquivo de log ou aviso unilateral | Chat principal de um [Bot](/docs/bots) ou Topic dedicado, com resposta e Todo pelo celular |
+
+## Por que um Claude Code cron job feito em `crontab` quebra rápido
+
+Quando alguém pensa em automatizar um agente local, `crontab` é quase sempre a primeira tentativa. Eu usei assim por um tempo, e o problema nunca foi o relógio disparar; o problema era tudo que vinha depois do disparo.
+
+- **A saída some no disco ou vira ruído no chat.** Jogar stdout para arquivo faz você esquecer de ler por dias; despejar a saída inteira em um webhook lota o canal com logs de ferramentas e enterra as três linhas que realmente importam.
+- **Execuções lentas se atropelam.** Se uma bateria de testes noturna trava ou passa do intervalo previsto, o cron sobe outro agente em cima do primeiro. Dois processos brigam pelo mesmo repositório, cache de build e cota de API, obrigando você a manter lockfiles e limpeza de PID para cada tarefa.
+- **Ambiente mínimo e pedidos de permissão travam em silêncio.** O cron roda com variáveis reduzidas. Basta um caminho diferente, uma sessão expirada ou uma confirmação interativa inesperada para a tarefa congelar de madrugada sem avisar nada.
+- **Etapas encadeadas viram cola frágil.** Coletar dados, rodar testes e redigir um resumo executivo são passos distintos; amarrar isso em shell significa controlar arquivos temporários, códigos de saída e interrupções na mão.
+- **Não existe retorno a partir do celular.** Mesmo com notificação push caseira, o canal é de mão única. Você vê o erro no celular, mas não consegue responder na hora pedindo para reexecutar apenas o módulo de autenticação contra o commit de ontem.
+
+## Três rotinas que eu realmente mantenho agendadas
+
+Eu cortei todo relatório automático que só repete "tudo certo" em vinte parágrafos. Hoje mantenho três rotinas fixas porque cada uma entrega sinal curto e acionável.
+
+### 1. Resumo matinal de SEO e métricas de produto
+
+De segunda a sexta, antes de eu sentar na mesa, um Schedule de sessão única acorda no meu workspace de análise. Ele executa coletas somente leitura de Search Console, Bing, tráfego e métricas do produto, compara a janela atual com a semana anterior e publica um resumo enxuto no meu Topic de SEO.
+
+O prompt pede apenas o que mudou de verdade: páginas com queda brusca de cliques, consultas ganhando impressões sem conversão e qualquer anomalia de rastreamento ou indexação. Como todo resumo cai no mesmo Topic de SEO, eu rolo uma semana de histórico em um só lugar, e o Topic Bot lembra quais alertas eu já investiguei nos dias anteriores.
+
+### 2. Auditoria semanal de dependências e desvio de documentação
+
+Quando o ritmo de código aperta, dependências ficam para trás e a documentação descola da implementação real sem fazer barulho. No domingo à noite, um agendamento somente leitura revisa pacotes desatualizados com notas de mudança que quebram compatibilidade e compara a documentação pública com o código e os rótulos atuais da interface.
+
+Essa rotina não altera `main` nem abre refatorações por conta própria. Ela entrega uma lista objetiva no Topic de Manutenção. Na segunda de manhã eu passo o olho, descarto o que é ruído e respondo citando só os itens que quero resolver, deixando o Bot despachar Helpers em worktrees isolados para cada ajuste.
+
+### 3. Regressão noturna como Workflow em duas etapas
+
+Suítes lentas de integração atrapalham o foco durante o dia, então movi a verificação completa para a madrugada. Em vez de empilhar tudo em um prompt gigante, dividi a rotina em duas etapas de Workflow:
+
+1. **Etapa 1 (verificação):** Um Agent Profile rodando Codex executa os testes de backend e frontend em um ambiente isolado e registra apenas testes que falharam, códigos de saída e logs relevantes. Se tudo passar, devolve um resumo verde de duas linhas.
+2. **Etapa 2 (triagem e síntese):** Um nó seguinte rodando Claude Code recebe automaticamente a saída da Etapa 1. Quando há falha, ele inspeciona commits recentes, aponta a causa mais provável com passos de reprodução e publica o boletim no meu Topic de Engenharia.
+
+Separar execução e triagem em nós distintos permite escolher o modelo ideal para cada etapa e passar o resultado de cima para baixo sem uma única linha de cola em shell.
+
+## Como eu configuro tudo: conversa com o Bot e gestão no Dashboard
+
+No Pontia, eu não edito arquivo de cron nem monto linhas cheias de flags. Eu crio a rotina conversando normalmente com o Bot e gerencio o ciclo de vida inteiro pelo Dashboard.
+
+### Criando um agendamento direto no chat do Bot
+
+Para agendar uma nova rotina, eu abro o chat principal do Bot ou o Topic exato onde quero receber os relatórios e descrevo em linguagem natural o que precisa rodar, a frequência, qual Workspace usar, qual Agent Profile escolher (Claude Code ou Codex) e como lidar com sobreposição.
+
+- Quando a tarefa tem uma única etapa, o Bot cria um **Session schedule**. Em cada horário programado, o Pontia abre uma nova Session em modo YOLO com o Profile escolhido, executa o prompt, encerra a sessão automaticamente ao terminar e entrega a resposta final (ou o diagnóstico de erro) de volta naquele Bot ou Topic.
+- Quando a tarefa tem várias etapas ou ramos independentes, o Bot cria um **Workflow schedule**. Cada disparo inicia um [Workflow](/docs/workflows) em DAG: nós independentes do mesmo estágio rodam em paralelo e nós dependentes recebem automaticamente a resposta final das dependências diretas. Como cada nó define o próprio Profile, o mesmo Workflow agendado pode combinar Claude Code e Codex sem configuração extra.
+
+Todos os agendamentos seguem o fuso horário local do dispositivo e exigem um Agent Profile com suporte a modo YOLO, garantindo que a execução autônoma não fique presa aguardando cliques de aprovação. Tanto o [Claude Code](/docs/agent-clients/claude) quanto o [Codex](/docs/agent-clients/codex) suportam execução YOLO no Pontia.
+
+### Controlando prompts, sobreposição e histórico no Dashboard
+
+Depois de criados, todos os agendamentos aparecem em **Automation → Schedules** no Dashboard do Pontia (tanto no desktop quanto no celular). Dá para filtrar por **All**, **Enabled** e **Disabled**, vendo de cara a frequência, o Bot ou Topic de destino, o próximo horário e o fuso do dispositivo.
+
+Ao abrir os detalhes de um agendamento, eu ajusto tudo sem sair da interface:
+
+- **Ligar, pausar ou disparar agora:** Ativo ou desativo execuções automáticas em um clique, e uso **Run now** para testar imediatamente qualquer ajuste de prompt sem esperar o próximo horário.
+- **Três políticas explícitas de sobreposição:** Cada rotina define o que fazer se a execução anterior ainda estiver rodando quando chegar o próximo horário.
+  - **Allow overlap** (padrão para agendamentos de sessão única): inicia o novo disparo em paralelo ao anterior.
+  - **Skip overlapping runs** (padrão para agendamentos de Workflow): pula o disparo atual e registra no histórico que a execução anterior ainda está ativa, evitando empilhamento de tarefas pesadas.
+  - **Cancel previous run**: encerra a sessão ou o Workflow anterior ainda em andamento antes de iniciar a nova rodada, ideal para checagens periódicas em que só o estado mais recente importa.
+- **Horários perdidos não acumulam fila:** Se o computador estava desligado, em suspensão ou o agendamento estava desativado, os horários perdidos são pulados. Quando a máquina acorda, você evita uma rajada de execuções atrasadas competindo por CPU.
+- **Edição direta de prompts e Agent Profiles:** Na página de detalhes, eu edito o prompt de uma sessão única ou as instruções em Markdown e o Agent Profile de qualquer nó individual de um Workflow, podendo trocar um nó de Codex para Claude Code ali mesmo. As mudanças passam a valer a partir do próximo disparo agendado ou manual, sem interromper nada que já esteja rodando.
+- **Transferência e limpeza seguras:** Se uma frente cresce e ganha um Topic próprio, a opção **Transfer schedule** move as entregas futuras para outro Bot ou Topic aberto. Arquivar um Topic desativa automaticamente os agendamentos ligados a ele, evitando que conversas encerradas continuem acordando agentes. E excluir um agendamento remove a regra mantendo as sessões já executadas acessíveis para consulta.
+- **Histórico auditável de execuções:** A tabela de **Run history** mostra horário de início, duração, status (em andamento, concluído, falhou ou pulado por sobreposição), o nó exato onde um Workflow parou em caso de falha e o link direto para abrir a Session ou o Workflow completo.
+
+## Lendo relatórios e dando sequência pelo celular
+
+Com o [Remote Access](/docs/remote-access) ligado, minha revisão matinal saiu do notebook e foi para o celular, usando o mesmo Dashboard e o mesmo [chat do Bot](/docs/bots/chat).
+
+Como cada rotina entrega no seu próprio Topic, o celular não vira um feed misturado de alertas sem contexto. O resumo de SEO fica no Topic de SEO, as regressões noturnas no Topic de Engenharia e a auditoria semanal no Topic de Manutenção. Arquivos de relatório e gráficos gerados chegam como anexos com pré-visualização direta na conversa.
+
+Quando algo pede ação, eu pressiono a mensagem ou cito o trecho específico dentro daquele Topic e respondo com a próxima instrução. O Bot já tem o contexto acumulado do Topic, então consegue acionar um Helper em segundo plano para reproduzir um teste que falhou, checar o commit suspeito ou preparar a correção enquanto eu ainda estou tomando café. Se a decisão puder esperar até eu chegar na mesa, marco como Todo ali mesmo.
+
+## Trocas reais e quando escolher outra abordagem
+
+Agendamento local resolve bem o acesso ao seu ambiente, mas cobra uma contrapartida óbvia: a máquina precisa estar ligada e acordada no horário programado. Como horários perdidos durante suspensão ou desligamento são pulados de propósito, um notebook fechado às 2h da manhã não vai rodar a regressão das 2h. O ganho de manter segredos, Docker e arquivos privados na própria máquina vem junto com a responsabilidade de deixar o host disponível, seja em um computador Linux sempre ligado ou em uma VPS dedicada (como detalhei em [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)). Já para verificações sem estado em um repositório hospedado no GitHub enquanto seu notebook está fechado, um routine em nuvem do Claude Code entrega menos atrito operacional.
+
+O mesmo raciocínio vale para permissões em modo YOLO: você ganha execução desassistida sem travar em diálogos de confirmação, mas precisa compensar com escopo bem fechado no prompt. Eu mantenho resumos e auditorias estritamente em modo de leitura, confino qualquer ajuste automático noturno a worktrees isolados e guardo merge e deploy para revisão humana.
+
+Por fim, eu separo o que depende de relógio do que depende de evento. Fazer polling a cada cinco minutos para checar se o CI quebrou ou se chegou um webhook do Stripe gasta tokens à toa e adiciona atraso. Para reagir na hora a eventos de GitHub, Linear, Stripe, webhooks ou carga local do dispositivo, eu uso os [Triggers](/docs/triggers) do Pontia, deixando os Schedules reservados para rotinas que realmente pertencem ao calendário.
+
+Quando separei rotinas de relógio dos gatilhos em tempo real e tirei tudo dos scripts soltos de `crontab` para o fluxo de Bot e Dashboard, a manutenção deixou de disputar atenção com o desenvolvimento de produto. Os agentes acordam no horário, trabalham no Workspace certo, deixam o resumo no Topic certo e esperam a minha palavra só onde ela faz diferença.
+
+## Referências
+
+- Documentação do Pontia: [Primeiros passos](/docs/getting-started), [Bots](/docs/bots), [Chat do Bot](/docs/bots/chat), [Workflows](/docs/workflows), [Triggers](/docs/triggers), [Agent Profiles](/docs/agent-profiles), [Cliente Claude Code](/docs/agent-clients/claude), [Cliente Codex](/docs/agent-clients/codex), [Acesso Remoto](/docs/remote-access)
+- Artigos relacionados: [Como rodo seis coding agents em paralelo: diffs por screenshot, um Bot coordenador e corte aos 30 minutos](/blog/parallel-coding-agents-solo-rust-ts-monorepo), [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop), [Rodar Codex e Pi em uma VPS para programar 24/7](/blog/run-coding-agents-on-a-vps)
