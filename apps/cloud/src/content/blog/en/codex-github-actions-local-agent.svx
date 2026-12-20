@@ -1,0 +1,172 @@
+---
+title: "Codex in GitHub Actions vs. Waking a Local Coding Agent"
+description: "Why running Codex or Claude Code inside stateless GitHub Actions runners breaks down on CI failure debugging and PR fixes, and how I route GitHub events to a local Bot with Pontia Triggers."
+published: "2026-12-20"
+cta:
+  title: "Route GitHub CI failures and PRs to your local coding agent"
+  text: "Connect a private GitHub App with Pontia Triggers, wake a persistent local Bot or project topic when CI fails or a PR opens, and debug against warm local caches."
+---
+
+Running Codex in GitHub Actions is a quick way to automate PR summaries or one-shot checks. The official [`openai/codex-action@v1`](https://github.com/openai/codex-action) and [`anthropics/claude-code-action@v1`](https://github.com/anthropics/claude-code-action) make it straightforward to spin up a coding agent inside a workflow job.
+
+Once I started using GitHub events for real maintenance work (diagnosing failed CI runs on `main`, reproducing bug reports from issues, and preparing verified patches for pull requests), a stateless cloud runner turned into the wrong place to run the agent. Every event cold-started an empty VM, rebuilt dependencies from scratch, and threw away the conversation as soon as the job exited.
+
+Instead of running the agent inside the runner, I keep deterministic checks in GitHub Actions and route GitHub events to an always-on local Codex or Claude Code setup through [Pontia](https://github.com/anthod0/pontia) [GitHub triggers](/docs/triggers/github). That gives the agent my warm local build cache, local Docker services, full git history, and a persistent project topic where I can follow up directly.
+
+## What cloud GitHub Actions runners do well
+
+Before changing the architecture, it helps to be clear about where running Codex or Claude Code inside a workflow file works cleanly.
+
+A minimal Codex workflow on a pull request looks like this:
+
+```yaml
+name: Codex PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt: "Review this PR for regressions, missing edge cases, and unsafe assumptions."
+          output-file: "codex-review.md"
+          sandbox: "read-only"
+```
+
+Claude Code CI follows a similar pattern with `anthropics/claude-code-action@v1`: omitting `prompt` lets it respond to `@claude` mentions on issues and PRs, while passing `prompt` runs an automated check on workflow events such as `pull_request` or `workflow_run`.
+
+This setup fits stateless repository tasks well:
+
+- First-pass PR review comments that only need the git diff.
+- Generating release notes, changelog entries, or simple lint explanations.
+- Shared team repositories where a check must run without relying on any individual developer's machine.
+
+The trouble starts when the event requires real debugging or multi-step code edits.
+
+## Where stateless runners hit a wall
+
+Most of my daily GitHub automation falls into two buckets: a red CI run on `main` that needs a root-cause reproduction, or an issue/PR that needs a tested fix in a real checkout. Both expose four friction points on ephemeral GitHub-hosted runners.
+
+**Cold environments on every trigger.** A fresh `ubuntu-latest` runner starts without my compiled Rust `target/` directory, warm `node_modules/`, local test containers, or prebuilt E2E images. Rebuilding a monorepo just so the agent can run one targeted test turns a two-minute diagnosis into a twenty-minute wait.
+
+**No persistent session across events.** When a workflow job finishes, the agent's context disappears. If CI fails twice on related commits, or if I want to reply "skip that refactor and just add a regression test for the null header," a runner-based job starts cold again and re-reads the repository from zero.
+
+**Awkward write and review loops.** Letting an unattended CI runner push commits directly to branches requires handing `contents: write` to the job and hoping the first attempt is right. Reviewing the diff locally before pushing or commenting is much harder when the workspace vanishes at the end of the job.
+
+**Separate API billing and secrets.** Cloud runner actions typically authenticate via repository secrets (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) rather than reusing the local Codex CLI, Claude Code setup, `gh` CLI, and local MCP integrations already configured on my machine.
+
+| Dimension | Codex / Claude Code in GitHub Actions | Local Agent via Pontia GitHub Trigger |
+| --- | --- | --- |
+| Execution environment | Fresh stateless runner per job | Persistent local machine or VPS checkout |
+| Build cache and services | Cold start or remote cache restore | Warm `target/`, `node_modules/`, local Docker and DBs |
+| Conversation and follow-up | Single job run; context ends on exit | Ongoing [Bot](/docs/bots) topic; follow up directly in chat |
+| Code isolation | Ephemeral runner checkout | Separate `git worktree` per [Helper](/docs/bots/helpers) |
+| Credentials | API keys and GitHub tokens in CI secrets | Local CLI logins, local `gh`, and local [MCP](/docs/mcp) |
+| Best fit | Stateless PR reviews and shared repo checks | CI failure triage, local reproduction, verified fixes |
+
+## Routing GitHub events to a local Bot
+
+Pontia flips the execution boundary. GitHub Actions still runs the deterministic build and test matrix, because CI belongs in a clean reproducible environment. When an event worth investigating fires, Pontia delivers the signed webhook straight to my machine and wakes the relevant [Bot](/docs/bots) main chat or project topic.
+
+Getting started takes two steps:
+
+1. Enable [remote access](/docs/remote-access) on the machine running Pontia (during initial setup or when linking an existing device) so GitHub can reach its stable Cloud webhook route.
+2. Connect GitHub either by starting directly in a Bot conversation or from the Dashboard. If I describe what I want to watch in chat, the Bot replies with a trigger setup card whose **Add** button opens the pre-selected form and posts a confirmation receipt back to the conversation once saved. From the Dashboard, I open [Triggers](https://app.pontia.dev/triggers) and choose **New trigger → GitHub**.
+
+Pontia uses a GitHub App Manifest to create a private, read-only GitHub App under a personal account or organization (read access to `metadata`, `issues`, `pull_requests`, `contents`, and `actions`, subscribed by default to `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `release`, `workflow_run`, and `push`). Both the App's private key and webhook signing secret stay locally on my device. Pontia Cloud forwards requests by URL, and my local device verifies `X-Hub-Signature-256` (`sha256=` HMAC-SHA256) and deduplicates deliveries via `X-GitHub-Delivery`.
+
+After installing the App on the target repositories on GitHub (and clicking **Refresh** in Pontia whenever I authorize more repositories or change subscribed events), I can select that App in the form and configure triggers from the Dashboard or simply ask my Bot to create and update rules for its own topic.
+
+## Workflow 1: Debug a failed GitHub Actions run locally
+
+When `main` turns red, I want my local agent to pull the failing log, find the responsible commit, run the smallest local reproduction against warm build artifacts, and tell me what broke before I even open GitHub in a browser.
+
+I can set this up either by telling my project topic Bot directly what to watch, or in the Dashboard under **New trigger → GitHub**:
+
+- Pick the **CI failure** quick preset (or select the `workflow_run` event with **Run conclusions** set to `failure`).
+- Choose `owner/repo` under **Repositories** and enter `main` under **Branches**.
+- Select the project topic as the delivery target.
+- Fill in **Instructions** telling the Bot to pull the failed logs, identify the failing commit and test, run the smallest local reproduction in the workspace, and report the root cause plus a proposed fix.
+
+Three filter details in Pontia's GitHub trigger engine matter here:
+
+- Filtering **Run conclusions** to `failure` matches completed `workflow_run` events (`completed`), so queued or in-progress runs stay silent.
+- Setting **Branches** to `main` matches `workflow_run.head_branch`, keeping noisy failures on experimental feature branches out of the `main` triage topic.
+- **Ignore bots** defaults to off when `workflow_run` is the only selected event, so CI runs triggered by automated bots still fire this rule.
+
+When a failure lands, the notification enters my project topic with the workflow name, run number, attempt count, branch, conclusion, actor, and run URL, along with my **Instructions**. The Bot delegates the investigation to a [Helper](/docs/bots/helpers) running Codex or Claude Code in my active [Workspace](/docs/workspaces).
+
+Because the Helper runs locally:
+
+1. It fetches the exact failing job output using my locally authenticated GitHub CLI (`gh`) or a connected GitHub [MCP](/docs/mcp) server.
+2. It compares the failing assertion against the recent local git history.
+3. It executes only the affected crate or test file using my existing build cache.
+4. It reports the root cause, the exact reproduction steps, and a candidate patch back to the topic.
+
+If the failure turns out to be a flaky integration test rather than a real regression, the topic already holds the history of previous runs. I can ask the same Bot right there to re-run the test twenty times or open a worktree to fix the race condition.
+
+## Workflow 2: Wake a local agent on Issues and PRs
+
+The same local routing works for issue triage and pull request maintenance, whether I use Codex or Claude Code under the hood.
+
+### Ready-for-review pull requests
+
+For PRs targeting `main`, I configure a `pull_request` trigger for the project topic in the Dashboard (or ask the Bot to set it up):
+
+- Select the `pull_request` event and target repository.
+- Enter `main` under **Branches**, and narrow **Actions** to `opened` and `ready_for_review`.
+- Open **More settings** and add `review` under **Labels**.
+- Set **Instructions** to check out the PR in a separate `git worktree`, run targeted tests for touched modules, and report findings or a suggested patch in the topic before replying on GitHub.
+
+For `pull_request` events, **Branches** matches the base (target) branch (`pull_request.base.ref`). Both **Ignore drafts** and **Ignore bots** are enabled by default, so draft PRs and bot-generated noise stay quiet until a human marks a PR ready for review and applies the `review` label.
+
+### Maintainer-triggered issue and PR comments with payload rules
+
+On repositories with external contributors, I do not want every public comment waking an agent. Beyond repository, branch, action, and label filters, Pontia's GitHub trigger engine supports JSON payload field rules with dot-separated paths (up to 8 segments and up to 16 rules), operators for exact match, inequality, list membership, prefix, substring, or field existence, and a choice between requiring all rules to match or any rule to match.
+
+Rather than maintaining filter syntax by hand, I just tell the Bot in my project topic what to watch: listen for created `issue_comment` events on `owner/repo`, fire only when every rule matches (`sender.login` is in my maintainer allowlist, such as `alice` or `bob`, and `comment.body` contains `@codex`), and when it fires, reproduce the issue in an isolated worktree, verify the minimal fix locally, and summarize the diff plus a draft reply in the topic. If I later want to switch to matching any rule, update the allowlist, or clear the payload rules altogether, I just tell the Bot in the same conversation.
+
+When the trigger fires, the Bot launches a Helper in an isolated `git worktree` so my main working tree stays untouched. The Helper writes the fix, runs the real local test suite, and reports the diff and test output back to the topic. Because the connected GitHub App stays read-only for event delivery, any write back to GitHub (pushing a fix branch or posting the verified reply on the issue or PR) goes through my local `gh` CLI or connected GitHub MCP server under my own credentials and approval rules.
+
+## Testing rules and fencing untrusted GitHub input
+
+Before relying on a trigger for live traffic, I verify both filter matching and the rendered message without waiting for a real failure:
+
+- In the Dashboard, clicking **Create and test** while saving (or choosing **Preview message** and **Send test message** on the trigger's detail page) lets me inspect the exact rendered notification first and then send a test-marked delivery to the Bot or topic to verify the end-to-end reaction.
+- In conversation, I can also ask the Bot to dry-run a trigger against a built-in sample or a captured GitHub JSON payload, or summarize recent deliveries.
+- Whenever I want to audit live traffic, the trigger's detail page includes **Event history** with timestamps, event types, delivery status, summaries, and direct links straight to each delivered chat message.
+
+Security matters as soon as external GitHub text reaches a local coding agent. Issue descriptions, PR titles, labels, and comments can come from untrusted accounts and are a direct prompt-injection surface.
+
+Pontia separates trusted metadata from untrusted content before delivering the event:
+
+- Structured metadata (event type, repository, PR or issue number, branches, workflow run number and attempt, conclusion, actor, and verified `https://github.com/` URL) plus my local **Instructions** stay outside the untrusted boundary.
+- External user-authored fields (issue and PR titles, labels, bodies, comments, and workflow names) are stripped of control and bidirectional formatting characters, capped at 4,096 characters, and wrapped inside `-----BEGIN UNTRUSTED MESSAGE-----` and `-----END UNTRUSTED MESSAGE-----`.
+
+Pairing that boundary with payload sender allowlists, read-only webhook ingestion, and worktree-isolated Helpers lets me automate real local debugging while keeping control over what gets pushed or posted back to GitHub.
+
+## Choosing between cloud Actions and local triggers
+
+Routing GitHub events to a local agent has one clear prerequisite: a machine running Pontia needs to be online. For me, that is a dedicated Linux box (a persistent VPS works just as well; see [Run Codex and Pi on a VPS for Always-On Coding](/blog/run-coding-agents-on-a-vps)). If nobody has an always-on machine or the job is a lightweight stateless PR comment for a shared repo, `openai/codex-action@v1` or `anthropics/claude-code-action@v1` inside GitHub Actions is simpler to hand to a team.
+
+For everything else, splitting the work cleanly has held up better than putting agents inside CI runners:
+
+- Keep deterministic verification (type checks, linters, unit and integration tests) in GitHub Actions.
+- Route failed `workflow_run` events, labeled PRs, and maintainer issue triggers to a persistent local Bot with Pontia Triggers, so Codex or Claude Code can diagnose against warm caches, verify fixes in isolated worktrees, and stay in the same conversation until the issue is closed.
+
+## References
+
+- OpenAI, [`openai/codex-action`](https://github.com/openai/codex-action)
+- Anthropic, [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action)
+- GitHub Docs, [Events that trigger workflows: `workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+- Pontia documentation and essays: [Triggers](/docs/triggers), [GitHub triggers](/docs/triggers/github), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [MCP](/docs/mcp), [Run Codex and Pi on a VPS for Always-On Coding](/blog/run-coding-agents-on-a-vps), and [How I run six coding agents](/blog/parallel-coding-agents-solo-rust-ts-monorepo)
