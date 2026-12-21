@@ -76,6 +76,6 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
 }
 ```
 
-helper または Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
+Bot の helper は、Agent Profile の設定にかかわらず、常に **YOLO** モードで起動します。Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
 
 実行ファイルが検出されない場合や Session が起動しない場合は、[トラブルシューティング](/docs/troubleshooting)を参照してください。

@@ -70,6 +70,6 @@ Workflow の JSON 定義で `execution_profile_id` を設定すると、同じ A
 }
 ```
 
-helper または Workflow ノードで Antigravity の通常のツール、MCP サーバー、skill を承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
+Bot の helper は、Agent Profile の設定にかかわらず、常に **YOLO** モードで起動します。Workflow ノードで Antigravity の通常のツール、MCP サーバー、skill を承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
 
 `agy` が検出されない場合や Session が起動しない場合は、[トラブルシューティング](/docs/troubleshooting)を参照してください。

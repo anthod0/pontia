@@ -369,13 +369,8 @@ impl HelperService {
                     profile.model.as_deref(),
                     &profile.reasoning_effort,
                     instructions,
-                    if profile.builtin {
-                        // Temporary: Bot helpers cannot answer approval prompts yet, so built-in
-                        // client Profiles use YOLO mode to avoid getting stuck.
-                        pontia_core::SessionMode::Yolo
-                    } else {
-                        profile.mode
-                    },
+                    // Helpers cannot answer approval prompts.
+                    pontia_core::SessionMode::Yolo,
                 )
             } else {
                 (

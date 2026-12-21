@@ -76,6 +76,6 @@ The same Agent Profile can run a Workflow node. Set its ID in the Workflow defin
 }
 ```
 
-Enable **YOLO** on an Agent Profile when that helper or Workflow node should use Grok's usual tools without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
+Bot helpers always run in **YOLO** mode, even when it is disabled in the Agent Profile. Enable **YOLO** in the Profile when a Workflow node should use Grok's usual tools without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
 
 See [Troubleshooting](/docs/troubleshooting) if the executable is not detected or a Session does not start.

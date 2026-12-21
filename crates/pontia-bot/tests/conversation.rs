@@ -84,7 +84,7 @@ impl ClientConfiguration for Client {
                 !*self.reject_bot_mode.lock().unwrap()
             }
             "default" => {
-                mode == pontia_core::SessionMode::Default || !*self.reject_memory.lock().unwrap()
+                mode != pontia_core::SessionMode::Memory || !*self.reject_memory.lock().unwrap()
             }
             "default-only" => mode == pontia_core::SessionMode::Default,
             _ => false,
@@ -2174,7 +2174,7 @@ async fn built_in_profile_helper_uses_yolo_and_the_client_default_model() {
 }
 
 #[tokio::test]
-async fn profile_override_of_a_builtin_id_preserves_its_permission_mode() {
+async fn helper_uses_yolo_when_a_custom_profile_overrides_a_builtin_id() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
     control
@@ -2189,12 +2189,12 @@ async fn profile_override_of_a_builtin_id_preserves_its_permission_mode() {
 
     assert_eq!(
         client.session_modes.lock().unwrap()[helper],
-        pontia_core::SessionMode::Default
+        pontia_core::SessionMode::Yolo
     );
 }
 
 #[tokio::test]
-async fn custom_profile_preserves_its_permission_mode() {
+async fn helper_uses_yolo_even_when_disabled_in_the_custom_profile() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
     control
@@ -2209,7 +2209,7 @@ async fn custom_profile_preserves_its_permission_mode() {
 
     assert_eq!(
         client.session_modes.lock().unwrap()[helper],
-        pontia_core::SessionMode::Default
+        pontia_core::SessionMode::Yolo
     );
 }
 
@@ -2554,6 +2554,9 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .save("generic", "default-only", true)
         .await
         .unwrap();
+    let mut no_yolo = profile("no-yolo", MODEL, None);
+    no_yolo.client_key = Some("default-only".into());
+    profiles.create(no_yolo, None).await.unwrap();
     let session = restart_bot(&control, &conversation, &id).await;
     let handoff = instructions(&control, &session).await;
     assert_eq!(listed_profiles(&handoff), ["reviewer", "writer"]);
@@ -2567,7 +2570,7 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .await
         .unwrap();
     let summaries = list["profiles"].as_array().unwrap();
-    assert_eq!(summaries.len(), 5);
+    assert_eq!(summaries.len(), 6);
     for summary in summaries {
         let id = summary["profile_id"].as_str().unwrap();
         assert_eq!(
@@ -2586,6 +2589,12 @@ async fn bot_handoff_lists_only_profiles_that_can_start_a_helper_at_each_launch(
         .fetch_one(&pool)
         .await
         .unwrap();
+    assert!(matches!(
+        create_helper(&helpers, &session, "no-yolo").await,
+        Err(pontia_bot::helpers::HelperError::Control(
+            Error::Unsupported(_)
+        ))
+    ));
     assert!(matches!(
         create_helper(&helpers, &session, "no-steer").await,
         Err(pontia_bot::helpers::HelperError::Control(

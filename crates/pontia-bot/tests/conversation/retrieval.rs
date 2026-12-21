@@ -431,7 +431,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
 }
 
 #[tokio::test]
-async fn retrieval_rejects_memory_mode_while_a_custom_default_profile_still_runs() {
+async fn retrieval_requires_memory_mode_while_an_ordinary_helper_runs_in_yolo() {
     let (root, _pool, client, control, conversation) = fixture().await;
     let (_, session) = bot(&conversation).await;
     control
@@ -466,11 +466,11 @@ async fn retrieval_rejects_memory_mode_while_a_custom_default_profile_still_runs
         .to_owned();
     assert_eq!(
         client.session_modes.lock().unwrap()[&ordinary],
-        pontia_core::SessionMode::Default
+        pontia_core::SessionMode::Yolo
     );
     assert_eq!(
         control.queries().session_mode(&ordinary).await.unwrap(),
-        pontia_core::SessionMode::Default
+        pontia_core::SessionMode::Yolo
     );
 }
 

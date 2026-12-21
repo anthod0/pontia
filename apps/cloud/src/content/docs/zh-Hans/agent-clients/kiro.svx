@@ -79,6 +79,6 @@ Bot 的通用 helper 会继承该 Bot 的 Kiro 模型和 reasoning effort。如�
 }
 ```
 
-如果 helper 或 Workflow 节点需要使用 Kiro 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
+即使 Agent Profile 关闭了 **YOLO**，Bot 启动的 helper 也始终使用 **YOLO** 模式。如果 Workflow 节点需要使用 Kiro 的常规工具、MCP Server 和 skill 并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
 
 如果未检测到 Kiro 或 Session 无法启动，请参阅[故障排查](/docs/troubleshooting)。

@@ -79,6 +79,6 @@ O mesmo Agent Profile pode executar um nó ao definir `execution_profile_id` no 
 }
 ```
 
-Ative **YOLO** no Agent Profile quando o helper ou nó de Workflow deve usar as ferramentas, servidores MCP e skills habituais do Kiro sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default` ou `yolo` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
+Os helpers do Bot sempre usam o modo **YOLO**, mesmo quando ele está desativado no Agent Profile. Ative **YOLO** no Profile para que um nó de Workflow possa usar as ferramentas, servidores MCP e skills habituais do Kiro sem pedidos de aprovação. Sessions comuns criadas pela API podem escolher `default` ou `yolo` no campo `mode`, descrito em [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
 
 Consulte [Solução de problemas](/docs/troubleshooting) se o Kiro não for detectado ou a Session não iniciar.

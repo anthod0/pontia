@@ -46,18 +46,11 @@ impl ConversationService {
             if self.require_helper_client(&profile.client_type).is_err() {
                 continue;
             }
-            if profile.builtin
-                && self
-                    .control
-                    .agent_profiles()
-                    .launch_client_unavailable_reason(
-                        &profile.client_type,
-                        &profile.client_key,
-                        true,
-                    )
-                    .await?
-                    .is_some()
-            {
+            if !self.supports_task_mode(
+                &profile.client_type,
+                &profile.client_key,
+                SessionMode::Yolo,
+            ) {
                 continue;
             }
             launchable.push(profile);
@@ -81,6 +74,14 @@ impl ConversationService {
         Ok(())
     }
 
+    fn supports_task_mode(&self, client_type: &str, client_key: &str, mode: SessionMode) -> bool {
+        self.control
+            .clients()
+            .get(client_type)
+            .and_then(|entry| entry.configuration.as_ref())
+            .is_some_and(|config| config.supports_mode(client_key, mode))
+    }
+
     pub(crate) async fn task_session_request(
         &self,
         client_type: &str,
@@ -88,20 +89,13 @@ impl ConversationService {
         model: Option<&str>,
         ownership: SessionOwnership,
         instructions: &str,
-        mode: pontia_core::SessionMode,
+        mode: SessionMode,
     ) -> Result<CreateSessionRequest> {
         self.require_task_client(client_type)?;
-        if mode == pontia_core::SessionMode::Memory
-            && !self
-                .control
-                .clients()
-                .get(client_type)
-                .and_then(|entry| entry.configuration.as_ref())
-                .is_some_and(|config| config.supports_mode(client_key, mode))
-        {
-            return Err(Error::Unsupported(
-                "Client cannot start Memory Sessions".into(),
-            ));
+        if !self.supports_task_mode(client_type, client_key, mode) {
+            return Err(Error::Unsupported(format!(
+                "Client cannot start {mode:?} Sessions"
+            )));
         }
         let metadata = self.session_metadata(client_type, client_key).await?;
         Ok(CreateSessionRequest {
