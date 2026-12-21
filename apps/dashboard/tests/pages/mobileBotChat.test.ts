@@ -280,7 +280,7 @@ function emptyProfiles() {
   vi.spyOn(testDevice.api, "listAgentClients").mockResolvedValue(createSampleData().agentClients);
 }
 
-const hint = () => screen.findByRole("region", { name: /Agent Presets/ });
+const hint = () => screen.findByRole("region", { name: "Make Reviewer work your way" });
 
 test("closing the profile hint hides it only for the current Bot", async () => {
   emptyProfiles();
@@ -291,11 +291,11 @@ test("closing the profile hint hides it only for the current Bot", async () => {
   first.unmount();
   const reopened = openChat();
   await screen.findByRole("textbox");
-  expect(screen.queryByRole("region", { name: /Agent Presets/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Make Reviewer work your way" })).toBeNull();
   reopened.unmount();
   openChat("other");
   await screen.findByRole("textbox");
-  expect(screen.queryByRole("region", { name: /Agent Presets/ })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Make Reviewer work your way" })).toBeVisible();
 });
 
 test.each(["zh-CN", "en", "ja"] as const)(
