@@ -114,7 +114,7 @@ test("paste dialog retries invalid input and submits the complete URL bound to t
     submit,
     dismiss,
   });
-  const input = await screen.findByRole("textbox");
+  const input = await screen.findByRole("textbox", { name: "Paste link" });
   const confirm = screen.getByRole("button", { name: "Confirm" });
   await fireEvent.input(input, { target: { value: "bad" } });
   await fireEvent.click(confirm);

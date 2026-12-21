@@ -6,6 +6,7 @@
   import type { McpSecrets, McpServerView } from '../../api/types'
   import { devicePreset } from './catalog'
   import { isConnected, missingSecrets } from './model'
+  import LoginChoices from './LoginChoices.svelte'
   import ServerSecretsDialog from './ServerSecretsDialog.svelte'
 
   let { server, entry, busy, connect, enable, save }: {
@@ -50,9 +51,12 @@
         <Button size="sm" disabled={busy} onclick={() => editing = true}>{$t('mcp.fillSecrets')}</Button>
       {:else if login && devicePreset(server)}
         <Button size="sm" disabled={busy} onclick={() => connect(id)}>{$t('mcp.login')}</Button>
+      {:else if login && !server.preset_id}
+        {#if !server.enabled}<span class="w-full text-sm">{$t('mcp.loginEnable')}</span>{/if}
+        <LoginChoices {busy} login={(loopback) => connect(id, loopback)} />
       {:else if login}
         <Button size="sm" disabled={busy} onclick={() => connect(id)}>{$t(server.enabled ? 'mcp.relogin' : 'mcp.loginEnable')}</Button>
-        <Button size="sm" variant="link" disabled={busy} onclick={() => connect(id,false)}>{$t('mcp.autoCallback')}</Button>
+        <Button size="sm" variant="link" disabled={busy} onclick={() => connect(id,false)}>{$t('mcp.autoLogin')}</Button>
       {:else if !server.enabled}
         <Button size="sm" disabled={busy} onclick={enable}>{$t('mcp.confirmEnable')}</Button>
       {:else}

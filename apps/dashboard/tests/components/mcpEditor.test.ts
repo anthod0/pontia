@@ -199,8 +199,10 @@ test("OAuth granted scopes toggle independently of client secret edits", async (
     "false",
   );
   await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
-  await fireEvent.click(screen.getByRole("checkbox", { name: /loopback/i }));
-  expect(screen.getByLabelText("Callback URL")).toHaveAttribute("readonly");
+  await fireEvent.click(screen.getByText("Automatic sign-in"));
+  expect(screen.getByText(/settings\/mcp\/oauth\/callback/)).toBeVisible();
+  await fireEvent.click(screen.getByText("Paste link (default)"));
+  expect(screen.queryByText("Callback URL")).toBeNull();
   const submit = () => fireEvent.click(screen.getByText("Save"));
   await fireEvent.click(screen.getByText("Replace"));
   await submit();
@@ -324,7 +326,7 @@ test("custom remote sign-in can switch to automatic callback for this attempt", 
   const save = editor({ ...server, url: "https://example.org" });
   await fireEvent.click(screen.getByText("SSE"));
   await fireEvent.click(screen.getByText("OAuth 2.1 sign-in"));
-  await fireEvent.click(screen.getByRole("checkbox", { name: /loopback/i }));
+  await fireEvent.click(screen.getByText("Automatic sign-in"));
   await fireEvent.click(screen.getByText("Save and sign in"));
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ auth_mode: "oauth" }), true, false);
 });
@@ -338,9 +340,9 @@ test("Spaceship keeps the paste flow when saving edits and signing in", async ()
     url: "https://mcp.spaceship.com/mcp",
     auth_mode: "oauth",
   });
-  expect(screen.queryByRole("checkbox", { name: /loopback/i })).toBeNull();
+  expect(screen.queryByText("Sign-in method")).toBeNull();
   await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
-  expect(screen.queryByLabelText("Callback URL")).toBeNull();
+  expect(screen.queryByText("Callback URL")).toBeNull();
   await fireEvent.input(screen.getByDisplayValue("spaceship"), { target: { value: "domains" } });
   await fireEvent.click(screen.getByText("Save and sign in"));
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "domains" }), true, true);

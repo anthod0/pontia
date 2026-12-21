@@ -241,9 +241,14 @@
           </div>
         </div>
         {#if custom}
-          <label class="flex items-center gap-2">
-            <Checkbox bind:checked={loopback} disabled={busy} />{$t('mcp.loopback')}
-          </label>
+          <div class={label}>
+            {$t('mcp.loginMethod')}
+            <ToggleGroup.Root type="single" variant="outline" size="sm" aria-label={$t('mcp.loginMethod')} class="max-md:w-full"
+              disabled={busy} bind:value={() => loopback ? 'paste' : 'auto', v => { if (v) loopback = v === 'paste' }}>
+              <ToggleGroup.Item value="paste" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.pasteLogin')}</ToggleGroup.Item>
+              <ToggleGroup.Item value="auto" class="max-md:h-11 max-md:flex-1 max-md:whitespace-normal">{$t('mcp.autoLogin')}</ToggleGroup.Item>
+            </ToggleGroup.Root>
+          </div>
         {/if}
         {#if status?.authorized_at}
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs wrap-anywhere">

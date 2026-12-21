@@ -81,12 +81,12 @@ Use **HTTP** (Streamable HTTP) to connect to a remote MCP endpoint over HTTP(S).
 2. Select **HTTP** under **Transport** and enter the **URL** (for example, `https://mcp.example.com/mcp`).
 3. Choose an **Authentication** mode:
    - **None / Custom headers**: click **Add header** under **Headers** to add credentials such as `Authorization` with value `Bearer <your-token>` and **Type** set to **Secret**, along with any non-secret headers set to **Plain**.
-   - **OAuth 2.1 sign-in**: Pontia discovers the server's OAuth 2.1 metadata automatically using PKCE (with Client ID Metadata Document or dynamic client registration) and renews tokens automatically. If your provider requires a pre-registered OAuth app, expand **Custom OAuth client (optional)**, fill in **Client ID**, **Client Secret**, and space-separated **Scopes**, and clear the loopback option to copy the Dashboard **Callback URL** into your provider’s OAuth settings. Click **Save and sign in** to complete browser authorization.
+   - **OAuth 2.1 sign-in**: Pontia discovers the server's OAuth 2.1 metadata automatically using PKCE (with Client ID Metadata Document or dynamic client registration) and renews tokens automatically. If your provider requires a pre-registered OAuth app, expand **Custom OAuth client (optional)**, fill in **Client ID**, **Client Secret**, and space-separated **Scopes**, and select **Automatic sign-in** to copy the Dashboard **Callback URL** into your provider’s OAuth settings. Click **Save and sign in** to complete browser authorization.
 4. Choose **Workspaces** and **Clients** under **Scope**, then save.
 
 OAuth authorization and token renewal take effect the next time you start or resume a Session.
 
-Custom remote servers use loopback by default for providers that accept `http://127.0.0.1:<port>/callback`. To return to the Dashboard automatically, clear **Use loopback and paste the callback URL** before signing in. With loopback enabled, copy the full address from the new tab after authorization, even if the page fails to load. Return to the Dashboard or mobile PWA and paste it into the dialog. Keep this link private.
+For custom remote servers, choose **Paste link (default)** or **Automatic sign-in**. With **Paste link**, after you sign in on the new tab, copy the full address from the address bar even if the page fails to load. Paste it into the Dashboard or mobile PWA dialog. Keep this link private. With **Automatic sign-in**, you return to the Dashboard after authorization.
 
 ## `SSE` transport and Agent Client support
 

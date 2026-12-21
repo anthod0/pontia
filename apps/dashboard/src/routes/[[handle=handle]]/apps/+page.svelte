@@ -19,6 +19,8 @@
   import type { McpServerView, McpServerInput } from '../../../api/types'
 
 
+  import LoginChoices from '../../../pages/mcp/LoginChoices.svelte'
+  import { devicePreset } from '../../../pages/mcp/catalog'
   import OAuthStatus from '../../../pages/mcp/OAuthStatus.svelte'
   import Editor from '../../../pages/mcp/Editor.svelte'
   import { clientScope, isConnected } from '../../../pages/mcp/model'
@@ -142,6 +144,8 @@
 {#snippet row(server: McpServerView)}
   {@const secrets = [...Object.values(server.env), ...Object.values(server.headers), ...Object.values(server.query_secrets ?? {})].filter((v) => v.kind === 'secret')}
   {@const missing = secrets.filter((v) => !v.is_set).length}
+  {@const needsLogin = server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
+  {@const customLogin = needsLogin && !server.preset_id && !devicePreset(server)}
   {@const unbound = server.workspace_ids?.length === 0}
   {@const scope = clientScope(clients.data ?? [], server.clients, $t)}
   <Item.Root class={stack ? 'flex-nowrap rounded-none bg-surface px-0 py-3' : 'flex-nowrap rounded-none px-0 py-3'}>
@@ -171,9 +175,12 @@
         </span>
         {#if server.auth_mode === 'oauth'}<OAuthStatus oauth={server.oauth} />{/if}
       </button>
+      {#if customLogin}
+        <LoginChoices {busy} login={(loopback) => mutate(() => authorize(server, server.id, loopback))} />
+      {/if}
     </Item.Content>
     <Item.Actions>
-      {#if server.auth_mode === 'oauth' && !isConnected(server.oauth?.status)}
+      {#if needsLogin && !customLogin}
         <Button variant="outline" size="sm" disabled={busy} onclick={() => mutate(() => authorize(server, server.id))}>
           {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
         </Button>
