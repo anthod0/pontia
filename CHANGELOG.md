@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.9] - 2026-12-21
+
+### Added
+
+- See live trigger events in a Bot’s main conversation and in topics.
+- Create an Agent Preset directly from an optional suggestion in Bot chats.
+
+### Changed
+
+- Dashboard settings now call Agent Profiles “Agent Presets”. Bot handoffs list built-in agents first.
+- Custom MCP connections now explain the OAuth sign-in options more clearly.
+
+### Fixed
+
+- Ordinary Bot helpers now consistently start in YOLO mode.
+- Dashboard chats now render standalone mentions formatted as inline code correctly.
+
 ## [0.12.8] - 2026-12-20
 
 ### Added
