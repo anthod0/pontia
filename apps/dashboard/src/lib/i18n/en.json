@@ -1949,7 +1949,7 @@
   "mcp.success": "Signed in successfully. You can close this tab.",
   "mcp.connecting": "Completing sign-in…",
   "mcp.loginMethod": "Sign-in method",
-  "mcp.pasteLogin": "Paste link (default)",
+  "mcp.pasteLogin": "Paste link",
   "mcp.pasteRetry": "Check that you copied the entire link for this attempt. If it expired, sign in again.",
   "mcp.pasteHint": "Complete sign-in in the new tab. Even if the page fails to load, copy the entire http://127.0.0.1:…/callback URL from the address bar and paste it here. Keep this link private.",
   "mcp.pasteTitle": "Paste link",

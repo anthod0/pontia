@@ -47,7 +47,7 @@ test("submits only missing secret slots with their original groups", async () =>
 
 test("offers both OAuth callback choices", async () => {
   const { connect } = card({ auth_mode: "oauth" });
-  await fireEvent.click(screen.getByRole("button", { name: "Paste link (default)" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Paste link" }));
   await fireEvent.click(screen.getByRole("button", { name: "Automatic sign-in" }));
   expect(connect.mock.calls).toEqual([
     ["mcp_1", true],

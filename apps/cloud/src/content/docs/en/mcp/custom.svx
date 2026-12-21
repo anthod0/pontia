@@ -86,7 +86,7 @@ Use **HTTP** (Streamable HTTP) to connect to a remote MCP endpoint over HTTP(S).
 
 OAuth authorization and token renewal take effect the next time you start or resume a Session.
 
-For custom remote servers, choose **Paste link (default)** or **Automatic sign-in**. With **Paste link**, after you sign in on the new tab, copy the full address from the address bar even if the page fails to load. Paste it into the Dashboard or mobile PWA dialog. Keep this link private. With **Automatic sign-in**, you return to the Dashboard after authorization.
+For custom remote servers, choose **Paste link** or **Automatic sign-in**. With **Paste link**, after you sign in on the new tab, copy the full address from the address bar even if the page fails to load. Paste it into the Dashboard or mobile PWA dialog. Keep this link private. With **Automatic sign-in**, you return to the Dashboard after authorization.
 
 ## `SSE` transport and Agent Client support
 

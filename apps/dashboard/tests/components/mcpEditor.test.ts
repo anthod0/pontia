@@ -201,7 +201,7 @@ test("OAuth granted scopes toggle independently of client secret edits", async (
   await fireEvent.click(screen.getByText("Custom OAuth client (optional)"));
   await fireEvent.click(screen.getByText("Automatic sign-in"));
   expect(screen.getByText(/settings\/mcp\/oauth\/callback/)).toBeVisible();
-  await fireEvent.click(screen.getByText("Paste link (default)"));
+  await fireEvent.click(screen.getByText("Paste link"));
   expect(screen.queryByText("Callback URL")).toBeNull();
   const submit = () => fireEvent.click(screen.getByText("Save"));
   await fireEvent.click(screen.getByText("Replace"));

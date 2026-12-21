@@ -1949,7 +1949,7 @@
   "mcp.success": "ログインしました。このタブを閉じてください。",
   "mcp.connecting": "ログイン中…",
   "mcp.loginMethod": "ログイン方法",
-  "mcp.pasteLogin": "リンクを貼り付け（既定）",
+  "mcp.pasteLogin": "リンクを貼り付け",
   "mcp.pasteRetry": "今回の認証の URL 全体をコピーしたか確認してください。期限切れの場合は再度ログインしてください。",
   "mcp.pasteHint": "新しいタブでログインします。ページが開かなくても、アドレスバーから http://127.0.0.1:…/callback で始まる URL 全体をコピーしてここに貼り付けてください。URL は共有しないでください。",
   "mcp.pasteTitle": "リンクを貼り付け",
