@@ -65,7 +65,7 @@ impl AgentProfileService {
             }
             let profile = ResolvedAgentProfile {
                 profile_id: profile_id.clone(),
-                description: Some(format!("Default {name} configuration")),
+                description: Some(format!("General-purpose {name} agent")),
                 name,
                 client_type: Some(row.client_type.clone()),
                 client_key: Some(row.client_key.clone()),

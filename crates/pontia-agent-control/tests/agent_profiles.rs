@@ -226,7 +226,10 @@ async fn enabled_client_provides_a_builtin_profile_without_changing_database_lis
     let profile = service.resolve("pi").await.unwrap().unwrap();
     assert_eq!(profile.profile_id, "pi");
     assert_eq!(profile.name, "Pi");
-    assert!(profile.description.is_some());
+    assert_eq!(
+        profile.description.as_deref(),
+        Some("General-purpose Pi agent")
+    );
     assert_eq!(profile.client_type.as_deref(), Some("generic"));
     assert_eq!(profile.client_key.as_deref(), Some("default"));
     assert_eq!(profile.model, None);
