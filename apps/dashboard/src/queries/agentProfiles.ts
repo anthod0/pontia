@@ -7,13 +7,9 @@ export function createAgentProfileQueries(device: DeviceRuntime) {
   const queryKey = agentProfileKeys.all;
   const invalidate = () => device.queryClient.invalidateQueries({ queryKey });
 
-  function createAgentProfilesQuery(enabled = () => true) {
+  function createAgentProfilesQuery() {
     return createQuery(
-      () => ({
-        queryKey,
-        enabled: enabled(),
-        queryFn: ({ signal }) => device.api.listAgentProfiles({ signal }),
-      }),
+      () => ({ queryKey, queryFn: ({ signal }) => device.api.listAgentProfiles({ signal }) }),
       () => device.queryClient,
     );
   }

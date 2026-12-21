@@ -1,6 +1,3 @@
-import { page } from "$app/state";
-import { untrack } from "svelte";
-import type { AgentProfileDraft } from "../../pages/agentProfiles/form";
 import { createQuery } from "@tanstack/svelte-query";
 import { translate } from "$lib/i18n";
 import { toast } from "svelte-sonner";
@@ -8,51 +5,14 @@ import { useDeviceRuntime } from "../../device/context";
 import type { AgentProfileView } from "../../api/types";
 import type { ProfileTemplate } from "../../pages/agentProfiles/templates";
 
-export function createProfileQueries(enabled = () => true) {
+export function createAgentProfiles() {
   const device = useDeviceRuntime();
-  const profiles = device.agentProfileQueries.createAgentProfilesQuery(enabled);
+  const profiles = device.agentProfileQueries.createAgentProfilesQuery();
   const clients = createQuery(
-    () => ({
-      enabled: enabled(),
-      queryKey: ["agent-clients"],
-      queryFn: () => device.api.listAgentClients(),
-    }),
+    () => ({ queryKey: ["agent-clients"], queryFn: () => device.api.listAgentClients() }),
     () => device.queryClient,
   );
   const enabledClients = $derived(clients.data?.filter((client) => client.enabled) ?? []);
-  return {
-    profiles,
-    clients,
-    get enabledClients() {
-      return enabledClients;
-    },
-  };
-}
-
-export function createAgentProfiles(onopen?: (title: string) => void) {
-  const queries = createProfileQueries();
-  const { profiles, clients } = queries;
-  let startDraft = $state<AgentProfileDraft>();
-  let incoming = untrack(() => ({
-    draft: page.state.profileDraft,
-    profile: page.url.searchParams.get("profile"),
-  }));
-  $effect(() => {
-    if ((!incoming.draft && !incoming.profile) || loading || !profiles.data) return;
-    const { draft, profile } = incoming;
-    incoming = { draft: undefined, profile: null };
-    if (draft) {
-      selectedId = "";
-      startDraft = draft;
-      untrack(() => onopen?.(translate("profiles.new")));
-    } else {
-      const target = profiles.data.find((item) => item.profile_id === profile);
-      if (target) {
-        selectedId = target.profile_id;
-        untrack(() => onopen?.(target.name));
-      }
-    }
-  });
   // `null` selects nothing; `''` opens the new-profile editor.
   let selectedId = $state<string | null>(null);
   let saving = $state(false);
@@ -67,7 +27,6 @@ export function createAgentProfiles(onopen?: (title: string) => void) {
   const creationDisabled = $derived(saving || loading || !profiles.data);
 
   function openNew(template?: ProfileTemplate) {
-    startDraft = undefined;
     startTemplate = template;
     selectedId = "";
   }
@@ -104,11 +63,8 @@ export function createAgentProfiles(onopen?: (title: string) => void) {
     get editorOpen() {
       return editorOpen;
     },
-    get startDraft() {
-      return startDraft;
-    },
     get enabledClients() {
-      return queries.enabledClients;
+      return enabledClients;
     },
     get loading() {
       return loading;
