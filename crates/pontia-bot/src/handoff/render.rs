@@ -189,7 +189,9 @@ pub(super) fn shared_document(
     if profiles.is_empty() {
         output.push_str("No Agent Profiles are available.\n\n");
     }
-    for profile in profiles {
+    let builtins = profiles.iter().filter(|profile| profile.builtin);
+    let custom = profiles.iter().filter(|profile| !profile.builtin);
+    for profile in builtins.chain(custom) {
         output.push_str(&format!("- {}\n", inline_data(&profile.profile_id)));
         output.push_str(&field("Name", &profile.name));
         output.push_str(&format!(

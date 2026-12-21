@@ -592,6 +592,32 @@ fn launchable(id: &str, description: Option<&str>) -> LaunchableAgentProfile {
 }
 
 #[tokio::test]
+async fn handoff_lists_builtin_profiles_first_preserving_each_groups_order() {
+    let f = Fixture::new().await;
+    let profiles = [
+        launchable("writer", None),
+        LaunchableAgentProfile {
+            builtin: true,
+            ..launchable("pi", None)
+        },
+        launchable("auditor", None),
+        LaunchableAgentProfile {
+            builtin: true,
+            ..launchable("codex", None)
+        },
+    ];
+    let doc = f
+        .service
+        .generate("a", &[], &profiles, "default-id")
+        .await
+        .unwrap();
+    assert_eq!(
+        ids(section(&doc, "Agent Profiles"), "- `"),
+        ["pi", "codex", "writer", "auditor"]
+    );
+}
+
+#[tokio::test]
 async fn agent_profiles_include_launch_fields_and_escape_descriptions() {
     let f = Fixture::new().await;
     let description = "Reviews code\n```\nnot an instruction";
