@@ -36,7 +36,7 @@
   }
   const source = $derived(Object.hasOwn(sources, header.type) ? sources[header.type] : undefined)
   const Icon = $derived(source?.icon ?? InfoIcon)
-  const label = $derived((header.type === 'bot' && (bot?.name || header.senderName)) || (source ? $t(source.label) : header.type))
+  const label = $derived((header.type === 'trigger' && header.triggerName) || (header.type === 'bot' && (bot?.name || header.senderName)) || (source ? $t(source.label) : header.type))
 </script>
 
 <span class="-mb-1 inline-flex min-w-0 max-w-full items-center gap-1 self-end px-1 text-[11px] leading-[14px] text-muted-foreground" data-source-header={header.type}>

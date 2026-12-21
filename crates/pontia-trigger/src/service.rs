@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct TriggerService {
+    pub(crate) changes: tokio::sync::broadcast::Sender<DeliveryTarget>,
     pub(crate) db: SqlitePool,
     pub(crate) expected_target: Option<(String, i64)>,
     pub(crate) runtime: Arc<Runtime>,
@@ -38,6 +39,10 @@ fn next_check(enabled: bool, interval: Option<u32>) -> Option<String> {
 }
 
 impl TriggerService {
+    pub fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<DeliveryTarget> {
+        self.changes.subscribe()
+    }
+
     pub fn new(control: pontia_agent_control::AgentControl) -> Self {
         Self::with_sampler(control.db(), Arc::new(HostLoadSampler))
     }
@@ -45,6 +50,7 @@ impl TriggerService {
     pub fn with_sampler(db: SqlitePool, sampler: Arc<dyn LoadSampler>) -> Self {
         Self {
             db,
+            changes: tokio::sync::broadcast::channel(256).0,
             expected_target: None,
             runtime: Arc::default(),
             secrets: None,
@@ -360,17 +366,32 @@ impl TriggerService {
                 .bind(id)
                 .fetch_optional(&self.db)
                 .await?;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let targets = sqlx::query_as::<_, (String, String)>(
+            "SELECT DISTINCT target_application_id, target_id FROM trigger_events
+             WHERE trigger_id=? AND target_kind='application' AND event_kind!='suppressed'",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
         if sqlx::query(
             "DELETE FROM triggers WHERE trigger_id=?1 AND (?2 IS NULL OR target_version=?2)",
         )
         .bind(id)
         .bind(version)
-        .execute(&self.db)
+        .execute(&mut *tx)
         .await?
         .rows_affected()
             == 0
         {
             return Err(Error::NotFound(id.into()));
+        }
+        tx.commit().await?;
+        for (application_id, target_id) in targets {
+            let _ = self.changes.send(DeliveryTarget::Application {
+                application_id,
+                target_id,
+            });
         }
         self.runtime.invalidate(id);
         if let Some(hook) = hook {

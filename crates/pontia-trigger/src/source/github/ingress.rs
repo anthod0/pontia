@@ -171,6 +171,9 @@ impl TriggerService {
             )
             .await?;
             tx.commit().await?;
+            if result == PushStatus::Accepted {
+                let _ = self.changes.send(row.delivery_target());
+            }
             status = status.max(result);
         }
         if status >= PushStatus::Suppressed {

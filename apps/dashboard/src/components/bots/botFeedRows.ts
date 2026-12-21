@@ -1,4 +1,10 @@
-import type { BotEntry, BotNotice, BotPeerMessage } from "../../api/types";
+import type { BotEntry, BotTriggerEvent, BotNotice, BotPeerMessage } from "../../api/types";
+
+export interface TriggerGroup {
+  kind: "trigger_group";
+  id: string;
+  events: BotTriggerEvent[];
+}
 
 export interface PeerExchange {
   kind: "peer_exchange";
@@ -12,13 +18,19 @@ export interface NoticeGroup {
   notices: BotNotice[];
 }
 
-export type BotFeedRow = Exclude<BotEntry, BotPeerMessage | BotNotice> | PeerExchange | NoticeGroup;
+export type BotFeedRow =
+  | Exclude<BotEntry, BotPeerMessage | BotNotice | BotTriggerEvent>
+  | TriggerGroup
+  | PeerExchange
+  | NoticeGroup;
 
-export function groupBotFeedRows<T extends Exclude<BotEntry, BotPeerMessage | BotNotice>>(
-  entries: (T | BotNotice | BotPeerMessage)[],
+export function groupBotFeedRows<
+  T extends Exclude<BotEntry, BotPeerMessage | BotNotice | BotTriggerEvent>,
+>(
+  entries: (T | BotTriggerEvent | BotNotice | BotPeerMessage)[],
   previousKeys: ReadonlySet<string>,
-): (T | PeerExchange | NoticeGroup)[] {
-  const rows: (T | PeerExchange | NoticeGroup)[] = [];
+): (T | TriggerGroup | PeerExchange | NoticeGroup)[] {
+  const rows: (T | TriggerGroup | PeerExchange | NoticeGroup)[] = [];
   for (const entry of entries) {
     if ("session_id" in entry) {
       const previous = rows.at(-1);
@@ -28,6 +40,14 @@ export function groupBotFeedRows<T extends Exclude<BotEntry, BotPeerMessage | Bo
       } else {
         rows.push({ kind: "notice_group", id: entry.id, notices: [entry] });
       }
+      continue;
+    }
+    if (entry.kind === "trigger_event") {
+      const previous = rows.at(-1);
+      if (previous?.kind === "trigger_group") {
+        previous.events.push(entry);
+        if (previousKeys.has(entry.id)) previous.id = entry.id;
+      } else rows.push({ kind: "trigger_group", id: entry.id, events: [entry] });
       continue;
     }
     if (entry.kind !== "peer_message") {

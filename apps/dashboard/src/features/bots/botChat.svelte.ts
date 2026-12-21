@@ -314,7 +314,10 @@ export function createBotChat(botId: string) {
     view.topic
       ? detail.entries.filter((entry) => entry.membership === "reply" || "session_id" in entry)
       : timeline.entries.filter(
-          (entry) => entry.kind !== "workflow" && entry.kind !== "peer_message",
+          (entry) =>
+            entry.kind !== "trigger_event" &&
+            entry.kind !== "workflow" &&
+            entry.kind !== "peer_message",
         ),
   );
   const last = $derived(conversation.at(-1));

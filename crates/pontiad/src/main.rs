@@ -271,7 +271,7 @@ async fn serve(
             app_state.clone(),
             workflows.clone(),
         ))
-        .merge(http::bot_router(bot))
+        .merge(http::bot_router(bot).layer(axum::Extension(triggers.clone())))
         .merge(http::trigger_dashboard_router(
             bound_addr.port(),
             app_state.clone(),

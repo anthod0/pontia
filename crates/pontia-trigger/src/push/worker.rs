@@ -77,6 +77,14 @@ impl TriggerService {
             .bind(&event.event_id)
             .execute(&self.db)
             .await?;
+            if let Some(application_id) = &event.target_application_id {
+                let _ = self
+                    .changes
+                    .send(pontia_core::delivery::DeliveryTarget::Application {
+                        application_id: application_id.clone(),
+                        target_id: event.target_id.clone(),
+                    });
+            }
         } else {
             let message = self.format_message(
                 &row,

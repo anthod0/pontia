@@ -49,6 +49,7 @@ impl TriggerService {
             .await?
             .unwrap();
         tx.commit().await?;
+        let _ = self.changes.send(current.delivery_target());
         let message =
             self.format_message(&current, emitted.kind, &emitted.raw_body, &emitted.payload);
         self.deliver(&current, &event, &message, dispatcher, None)
@@ -143,6 +144,7 @@ impl TriggerService {
             .await?;
         }
         tx.commit().await?;
+        let _ = self.changes.send(target);
         if disable.is_some() {
             self.runtime.invalidate(&row.trigger_id);
         }

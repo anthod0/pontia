@@ -1,7 +1,7 @@
 use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 
 #[tokio::test]
-async fn rebuilding_triggers_preserves_history_and_restores_cascades() {
+async fn rebuilding_triggers_preserves_history_and_restores_snapshots() {
     let root = tempfile::tempdir().unwrap();
     let pool = connect_sqlite(&format!("sqlite://{}", root.path().join("db").display()))
         .await
@@ -31,11 +31,11 @@ async fn rebuilding_triggers_preserves_history_and_restores_cascades() {
         .await
         .unwrap();
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM trigger_events")
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM trigger_events WHERE trigger_id IS NULL AND source_kind='system_load' AND timeline_ms IS NOT NULL")
             .fetch_one(&mut *db)
             .await
             .unwrap(),
-        0
+        1
     );
 }
 

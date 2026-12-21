@@ -520,9 +520,9 @@ async fn pending_github_events_survive_history_pruning() {
     let id = rule(&s, &app.app_record_id, 0, json!(["push"])).await;
     sqlx::query(
         "WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<500)
-         INSERT INTO trigger_events(event_id, trigger_id, event_kind, summary,
+         INSERT INTO trigger_events(event_id, trigger_id, trigger_name, source_kind, event_kind, summary,
          action_kind, target_kind, target_application_id, target_id, delivery_status, occurred_at)
-         SELECT 'old'||i, ?, 'fired', 'queued', 'notify', 'application', 'bot', 'b',
+         SELECT 'old'||i, ?, 'queued', 'github', 'fired', 'queued', 'notify', 'application', 'bot', 'b',
          'pending', '2000-01-01T00:00:00.000Z' FROM seq",
     )
     .bind(&id)

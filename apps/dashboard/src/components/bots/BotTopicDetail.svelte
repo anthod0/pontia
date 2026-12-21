@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotTriggerEvent from './BotTriggerEvent.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { Skeleton } from '$lib/components/ui/skeleton'
   import { goto } from '$app/navigation'
@@ -10,7 +11,7 @@
   import { Button } from '$lib/components/ui/button'
   import ScrollToBottomButton from '../chat/ScrollToBottomButton.svelte'
   import BotPeerExchange from './BotPeerExchange.svelte'
-  import { groupBotFeedRows, type PeerExchange } from './botFeedRows'
+  import { groupBotFeedRows, type TriggerGroup, type PeerExchange } from './botFeedRows'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import type { Bot, BotMessage, BotNotice, BotTopicMessageEntry, BotWorkflowEntry } from '../../api/types'
   let {
@@ -46,6 +47,7 @@
   const replies = $derived(chat.topicEntries.filter((entry) => (entry.membership === 'reply' || entry.membership === undefined) && chat.isEntryVisible(entry)))
   type TopicRow =
     | { kind: 'notice'; key: string; notices: BotNotice[] }
+    | { kind: 'trigger_group'; key: string; group: TriggerGroup }
     | { kind: 'workflow'; key: string; entry: BotWorkflowEntry }
     | { kind: 'message'; key: string; entry: BotMessage }
     | { kind: 'peer_exchange'; key: string; exchange: PeerExchange }
@@ -64,12 +66,13 @@
     }
     let previousDate: string | undefined
     for (const entry of groupBotFeedRows<BotTopicMessageEntry | BotWorkflowEntry>(replies, groupKeys)) {
-      const date = new Date(entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.kind === 'notice_group' ? entry.notices[0].created_at : entry.created_at)
+      const date = new Date(entry.kind === 'trigger_group' ? entry.events[0].created_at : entry.kind === 'peer_exchange' ? entry.messages[0].created_at : entry.kind === 'notice_group' ? entry.notices[0].created_at : entry.created_at)
       if (previousDate && previousDate !== date.toDateString()) {
         result.push({ kind: 'date', key: 'date-' + date.toDateString(), date })
       }
       previousDate = date.toDateString()
       if (entry.kind === 'peer_exchange') result.push({ kind: 'peer_exchange', key: entry.id, exchange: entry })
+      else if (entry.kind === 'trigger_group') result.push({ kind: 'trigger_group', key: entry.id, group: entry })
       else if (entry.kind === 'workflow') result.push({ kind: 'workflow', key: entry.id, entry })
       else if (entry.kind !== 'notice_group') result.push({ kind: 'message', key: chat.rowKey(entry.id), entry })
       else result.push({ kind: 'notice', key: entry.id, notices: entry.notices })
@@ -97,7 +100,7 @@
 
   $effect.pre(() => {
     const list = rows
-    groupKeys = new Set(list.filter(row => row.kind === 'peer_exchange' || row.kind === 'notice').map(row => row.key))
+    groupKeys = new Set(list.filter(row => row.kind === 'trigger_group' || row.kind === 'peer_exchange' || row.kind === 'notice').map(row => row.key))
     const scrollMargin = topInset
     const paddingStart = 16 + (detail.query.hasNextPage ? headerHeight + 14 : 0)
     const paddingEnd = 16 + (mobile ? bottomInset : 0)
@@ -177,7 +180,7 @@
       return
     }
     if (!root || !topic || detail.query.isFetching || detail.query.error || id === located) return
-    const index = rows.findIndex(item => item.key === chat.rowKey(id) || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)) || (item.kind === 'notice' && item.notices.some(n => n.id === id)))
+    const index = rows.findIndex(item => item.key === chat.rowKey(id) || (item.kind === 'trigger_group' && item.group.events.some(e => e.id === id)) || (item.kind === 'peer_exchange' && item.exchange.messages.some(m => m.id === id)) || (item.kind === 'notice' && item.notices.some(n => n.id === id)))
     if (index < 0) {
       untrack(() => detail.locate(id))
       return
@@ -223,6 +226,8 @@
               </div>
             {:else if current.kind === 'notice'}
               {@render noticeRow(current.notices)}
+            {:else if current.kind === 'trigger_group'}
+              <BotTriggerEvent events={current.group.events} {mobile} />
             {:else if current.kind === 'workflow'}
               {@render workflowRow(current.entry)}
             {:else if current.kind === 'peer_exchange'}

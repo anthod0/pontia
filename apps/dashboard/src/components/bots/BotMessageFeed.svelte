@@ -59,7 +59,7 @@
     const paddingEnd = 20 + bottomInset + (pinned && mobileToastLayout.visible ? mobileToastLayout.height + 8 : 0)
     const length = count
     if (!element) return
-    groupKeys = new Set(rows.filter(row => row.kind === 'peer_exchange' || row.kind === 'notice_group').map(row => row.id))
+    groupKeys = new Set(rows.filter(row => row.kind === 'trigger_group' || row.kind === 'peer_exchange' || row.kind === 'notice_group').map(row => row.id))
     const previousFirst = firstId
     firstId = visibleEntries[0]?.id
     // Dynamic rows above the old first page are measured after Svelte commits
@@ -95,7 +95,7 @@
     const middle = (visible.length - 1) / 2
     const ids = visible.map((entry, index) => ({ entry, distance: Math.abs(index - middle) }))
       .sort((a, b) => a.distance - b.distance)
-      .flatMap(({ entry }) => entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : entry.kind === 'notice_group' ? entry.notices.map(notice => notice.id) : [entry.id])
+      .flatMap(({ entry }) => entry.kind === 'trigger_group' ? entry.events.map(event => event.id) : entry.kind === 'peer_exchange' ? entry.messages.map(message => message.id) : entry.kind === 'notice_group' ? entry.notices.map(notice => notice.id) : [entry.id])
     untrack(() => timeline.setVisible(ids))
   })
 
@@ -108,7 +108,7 @@
   })
 
   function indexOfEntry(id: string) {
-    return entries.findIndex(row => row.id === id || (row.kind === 'notice_group' && row.notices.some(notice => notice.id === id)))
+    return entries.findIndex(row => row.id === id || (row.kind === 'trigger_group' && row.events.some(event => event.id === id)) || (row.kind === 'notice_group' && row.notices.some(notice => notice.id === id)))
   }
 
   async function restoreAnchor(id: string, offset: number, version: number, messageId?: string) {

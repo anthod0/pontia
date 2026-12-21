@@ -244,6 +244,7 @@ impl TriggerService {
             .insert(id.into(), probe(d.state));
         drop(guard);
         if let Some((event, message)) = delivery {
+            let _ = self.changes.send(row.delivery_target());
             self.deliver(&row, &event, &message, dispatcher, Some(shutdown))
                 .await?;
         }

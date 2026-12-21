@@ -810,6 +810,7 @@ pub struct StreamOptions {
 }
 
 pub async fn stream(
+    triggers: Option<axum::Extension<pontia_trigger::TriggerService>>,
     Query(options): Query<StreamOptions>,
     State(state): State<BotState>,
     Path(bot_id): Path<String>,
@@ -818,6 +819,7 @@ pub async fn stream(
     let mut updates = state.bots().subscribe(&bot_id);
     let mut events = state.app().control().agent_events().subscribe();
     let workflows = state.bots().workflows().cloned();
+    let mut trigger_changes = triggers.as_ref().map(|service| service.subscribe_changes());
     let mut workflow_changes = workflows
         .as_ref()
         .map(|service| service.subscribe_changes());
@@ -856,7 +858,17 @@ pub async fn stream(
                     }
                     Err(RecvError::Closed) => break,
                 },
-                change = receive_workflow_change(&mut workflow_changes) => match change {
+                change = receive_change(&mut trigger_changes) => match change {
+                    Ok(target) if target.as_bot() == Some(bot_id.as_str()) => ConversationUpdate::Changed,
+                    Ok(target) => {
+                        let Some((bot, topic)) = target.as_bot_topic() else { continue };
+                        if bot != bot_id { continue; }
+                        ConversationUpdate::TopicChanged { topic_id: topic.into() }
+                    }
+                    Err(RecvError::Lagged(_)) => ConversationUpdate::Reset,
+                    Err(RecvError::Closed) => break,
+                },
+                change = receive_change(&mut workflow_changes) => match change {
                     Ok(change) => {
                         let Some(workflows) = &workflows else { continue };
                         match workflows.delivery_target(&change.workflow_id).await {
@@ -905,9 +917,9 @@ pub async fn stream(
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
-async fn receive_workflow_change(
-    changes: &mut Option<tokio::sync::broadcast::Receiver<pontia_workflow::WorkflowChanged>>,
-) -> Result<pontia_workflow::WorkflowChanged, RecvError> {
+async fn receive_change<T: Clone>(
+    changes: &mut Option<tokio::sync::broadcast::Receiver<T>>,
+) -> Result<T, RecvError> {
     match changes {
         Some(changes) => changes.recv().await,
         None => std::future::pending().await,

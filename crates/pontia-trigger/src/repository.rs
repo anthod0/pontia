@@ -149,9 +149,9 @@ pub async fn record(
     let suppressed = event.kind == "suppressed";
     let result = sqlx::query(
         "INSERT INTO trigger_events
-         (event_id, trigger_id, event_kind, dedup_key, summary, payload, action_kind,
+         (event_id, trigger_id, trigger_name, source_kind, note, event_kind, dedup_key, summary, payload, action_kind,
          target_kind, target_application_id, target_id, delivery_status, occurred_at)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(trigger_id, dedup_key) WHERE dedup_key IS NOT NULL DO UPDATE SET
          occurrence_count=occurrence_count+1, summary=excluded.summary,
          payload=excluded.payload, occurred_at=excluded.occurred_at
@@ -159,6 +159,9 @@ pub async fn record(
     )
     .bind(&id)
     .bind(&row.trigger_id)
+    .bind(&row.name)
+    .bind(&row.source_kind)
+    .bind(&row.action_config.note)
     .bind(event.kind)
     .bind(&event.dedup_key)
     .bind(&event.summary)

@@ -882,3 +882,51 @@ async fn bookmarks_are_scoped_ordered_and_broadcast_with_topic_membership() {
         1
     );
 }
+
+#[tokio::test]
+async fn topic_trigger_event_survives_deletion_and_refreshes_its_target() {
+    let (app, _, sibling, topic) = topics_with_context().await;
+    let service = pontia_trigger::TriggerService::new(app.state.control().clone());
+    let router = pontia_http::bot_router(pontia_http::BotState::new(
+        app.state.clone(),
+        crate::common::http::conversations(&app.state),
+    ))
+    .layer(axum::Extension(service.clone()));
+    let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
+    assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
+    sqlx::query("INSERT INTO triggers(trigger_id,name,source_kind,source_config,target_kind,target_application_id,target_id)
+        VALUES('t','News','rss','{}','application','bot_topic',?)").bind(format!("a:{topic}")).execute(&app.db).await.unwrap();
+    sqlx::query("INSERT INTO trigger_events(event_id,trigger_id,trigger_name,source_kind,event_kind,summary,action_kind,target_kind,target_application_id,target_id,delivery_status,occurred_at)
+        VALUES('tevt','t','News','rss','fired','Update','notify','application','bot_topic',?,'permanent_failure','2099-01-01T00:00:00Z')")
+        .bind(format!("a:{topic}")).execute(&app.db).await.unwrap();
+    service.delete("t").await.unwrap();
+    assert_eq!(
+        next_update(&mut live).await,
+        json!({"type":"topic_changed","topic_id":topic})
+    );
+    let path = format!("{TOPICS}/{topic}/messages");
+    let latest = query(&router, &path, &[("limit", "1")]).await;
+    assert_eq!(ids(&latest), ["tevt"]);
+    assert_eq!(latest["entries"][0]["trigger_id"], Value::Null);
+    assert_eq!(latest["entries"][0]["trigger_name"], "News");
+    let earlier = query(
+        &router,
+        &path,
+        &[
+            ("before", latest["next_before"].as_str().unwrap()),
+            ("limit", "1"),
+        ],
+    )
+    .await;
+    assert_eq!(ids(&earlier), ["root"]);
+    assert_eq!(
+        ids(&query(&router, &path, &[("around", "tevt"), ("limit", "2")]).await),
+        ["root", "tevt"]
+    );
+    assert_eq!(
+        get_router_json(router, &format!("{TOPICS}/{sibling}/messages?around=tevt"))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}

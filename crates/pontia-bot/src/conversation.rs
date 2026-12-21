@@ -32,7 +32,7 @@ pub use generation::GenerationLimits;
 mod bookmarks;
 pub(crate) mod failures;
 mod sessions;
-mod timeline;
+pub(crate) mod timeline;
 mod todos;
 mod topic_sessions;
 pub(crate) mod topics;

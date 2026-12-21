@@ -339,6 +339,7 @@ impl TriggerService {
             .await?;
             tx.commit().await?;
             if status == push::PushStatus::Accepted {
+                let _ = self.changes.send(row.delivery_target());
                 self.runtime.push.notify_one();
             }
         }

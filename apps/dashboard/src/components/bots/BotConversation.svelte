@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotTriggerEvent from './BotTriggerEvent.svelte'
   import {tick} from 'svelte'
   import type {BotMessage, BotNotice, BotWorkflowEntry} from '../../api/types'
   import {openBotView} from '../../features/bots/topicRoute'
@@ -63,7 +64,9 @@
     {:else}
     <BotMessageFeed bind:this={chat.feed} bind:root={feedRoot} {timeline} rowKey={chat.rowKey} entries={chat.mainEntries.filter(chat.isEntryVisible)} {bottomInset} typing={chat.typing} highlighted={chat.highlighted && !chat.highlightedPath && timeline.entries.some(row => row.id === chat.highlighted) ? chat.highlighted : null}>
       {#snippet row(entry)}
-        {#if entry.kind === 'peer_exchange'}
+        {#if entry.kind === 'trigger_group'}
+          <BotTriggerEvent events={entry.events} {mobile} />
+        {:else if entry.kind === 'peer_exchange'}
           <BotPeerExchange exchange={entry} botId={chat.botId} bots={chat.bots} {mobile} />
         {:else if 'content' in entry}
           {@render messageRow(entry)}

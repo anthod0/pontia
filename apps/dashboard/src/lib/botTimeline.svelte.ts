@@ -30,6 +30,11 @@ function equalEntry(a: BotEntry, b: BotEntry): boolean {
     a.kind === b.kind &&
     a.created_at === b.created_at &&
     JSON.stringify(a.failure) === JSON.stringify(b.failure) &&
+    (a.kind !== "trigger_event" ||
+      (b.kind === "trigger_event" &&
+        a.trigger_id === b.trigger_id &&
+        a.delivery_status === b.delivery_status &&
+        a.delivery_error === b.delivery_error)) &&
     (a.kind !== "workflow" || (b.kind === "workflow" && a.title === b.title)) &&
     (a.kind !== "peer_message" ||
       (b.kind === "peer_message" &&

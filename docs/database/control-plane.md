@@ -908,7 +908,11 @@ CREATE UNIQUE INDEX idx_webhook_hooks_hook_id ON webhook_hooks(hook_id);
 
 CREATE TABLE trigger_events (
     event_id TEXT PRIMARY KEY NOT NULL,
-    trigger_id TEXT NOT NULL REFERENCES triggers(trigger_id) ON DELETE CASCADE,
+    trigger_id TEXT REFERENCES triggers(trigger_id) ON DELETE SET NULL,
+    trigger_name TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    note TEXT,
+    timeline_ms INTEGER GENERATED ALWAYS AS (CAST(round(unixepoch(occurred_at, 'subsec') * 1000) AS INTEGER)) VIRTUAL,
     event_kind TEXT NOT NULL CHECK (event_kind IN ('fired', 'recovered', 'test', 'suppressed')),
     dedup_key TEXT CHECK (dedup_key IS NULL OR length(trim(dedup_key)) > 0),
     summary TEXT NOT NULL CHECK (length(trim(summary)) > 0),
@@ -938,5 +942,8 @@ CREATE INDEX idx_trigger_events_trigger_time
 CREATE UNIQUE INDEX idx_trigger_events_dedup
     ON trigger_events(trigger_id, dedup_key)
     WHERE dedup_key IS NOT NULL;
+
+CREATE INDEX idx_trigger_events_target_timeline
+    ON trigger_events(target_kind, target_application_id, target_id, timeline_ms, event_id);
 
 ```

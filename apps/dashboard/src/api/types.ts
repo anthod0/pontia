@@ -181,7 +181,7 @@ export interface BotTopicMessagesPage {
   root_message: BotMessage | null;
   entries: (
     | BotTopicMessageEntry
-    | ((BotPeerMessage | BotWorkflowEntry | BotNotice) & { membership?: never })
+    | ((BotPeerMessage | BotTriggerEvent | BotWorkflowEntry | BotNotice) & { membership?: never })
   )[];
   next_before: string | null;
 }
@@ -270,7 +270,27 @@ export interface BotPeerMessage {
   created_at: string;
 }
 
-export type BotEntry = BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
+export interface BotTriggerEvent {
+  kind: "trigger_event";
+  id: string;
+  failure?: never;
+  trigger_id: string | null;
+  trigger_name: string;
+  source_kind: import("./triggers").Trigger["source_kind"];
+  note: string | null;
+  created_at: string;
+  event_kind: Exclude<import("./triggers").TriggerEvent["event_kind"], "suppressed">;
+  delivery_status: import("./triggers").TriggerEvent["delivery_status"] | "target_unavailable";
+  delivery_error: string | null;
+  summary: string;
+  payload: import("./triggers").TriggerEvent["payload"] & {
+    entries?: string[];
+    path?: string;
+    changes?: { name: string; change: string }[];
+  };
+}
+
+export type BotEntry = BotTriggerEvent | BotMessage | BotNotice | BotWorkflowEntry | BotPeerMessage;
 
 export interface BotMessagePage {
   main_open_todo_count: number;

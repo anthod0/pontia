@@ -233,6 +233,32 @@ async fn pages_and_anchors_use_the_same_millisecond_and_binary_id_order() {
 }
 
 #[tokio::test]
+async fn trigger_events_page_by_occurrence_and_keep_failed_deliveries() {
+    let app = fixture().await;
+    message(&app, "a", "first", "2026-11-20T00:00:00Z", "normal").await;
+    for (id, kind, bot) in [
+        ("a1", "test", "a"),
+        ("a2", "recovered", "a"),
+        ("a3", "suppressed", "a"),
+        ("b1", "fired", "b"),
+    ] {
+        sqlx::query("INSERT INTO trigger_events(event_id,trigger_name,source_kind,event_kind,summary,action_kind,target_kind,target_application_id,target_id,delivery_status,occurred_at)
+            VALUES(?,'Load','system_load',?,'CPU','notify','application','bot',?,'retryable_failure','2026-11-20T00:00:01Z')")
+            .bind(id).bind(kind).bind(bot).execute(&app.db).await.unwrap();
+    }
+    let (_, body) = workflow_page(&app, &[("limit", "1")]).await;
+    let latest = &body["data"];
+    assert_eq!(ids(latest), ["a2"]);
+    assert_eq!(latest["entries"][0]["kind"], "trigger_event");
+    assert_eq!(latest["entries"][0]["delivery_status"], "retryable_failure");
+    let (_, body) =
+        workflow_page(&app, &[("before", latest["next_before"].as_str().unwrap())]).await;
+    assert_eq!(ids(&body["data"]), ["first", "a1"]);
+    let (_, body) = workflow_page(&app, &[("around", "a1")]).await;
+    assert_eq!(ids(&body["data"]), ["first", "a1", "a2"]);
+}
+
+#[tokio::test]
 async fn workflow_entries_merge_with_messages_across_pages_and_around_anchors() {
     let app = fixture().await;
     message(&app, "a", "first", "2026-11-20T00:00:00Z", "normal").await;

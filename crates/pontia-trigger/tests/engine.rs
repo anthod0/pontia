@@ -255,7 +255,25 @@ async fn test_isolation_and_invalid_target() {
     assert!(preview.contains("\n\nTrigger fired: cpu &lt;&"));
     assert!(!preview.contains("UNTRUSTED MESSAGE"));
     assert!(f.events().await.is_empty());
+    let mut changes = f.s.subscribe_changes();
     let e = f.s.test_fire(&f.id, &f.dispatch).await.unwrap();
+    assert_eq!(changes.try_recv().unwrap(), before.delivery_target());
+    assert_eq!(changes.try_recv().unwrap(), before.delivery_target());
+    let snapshot = sqlx::query_as::<_, (String, String, Option<String>)>(
+        "SELECT trigger_name, source_kind, note FROM trigger_events WHERE event_id=?",
+    )
+    .bind(&e.event_id)
+    .fetch_one(&f.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshot,
+        (
+            before.name.clone(),
+            before.source_kind.clone(),
+            before.action_config.note.clone()
+        )
+    );
     assert_eq!(e.delivery_status, "retryable_failure");
     assert_eq!(f.row().await, before);
     assert_eq!(f.dispatch.1.lock().unwrap().len(), 1);
@@ -457,10 +475,10 @@ async fn history_is_bounded_and_test_preserves_pending_state() {
     let before = f.row().await;
     sqlx::query(
         "WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<500)
-         INSERT INTO trigger_events(event_id, trigger_id, event_kind, summary,
+         INSERT INTO trigger_events(event_id, trigger_id, trigger_name, source_kind, event_kind, summary,
          action_kind, target_kind, target_application_id, target_id, delivery_status,
          occurred_at)
-         SELECT 'old'||i, ?, 'test', 'test', 'notify', 'application', 'bot', 'b',
+         SELECT 'old'||i, ?, 'queued', 'github', 'test', 'test', 'notify', 'application', 'bot', 'b',
          'delivered', '2000-01-01T00:00:00.000Z' FROM seq",
     )
     .bind(&f.id)

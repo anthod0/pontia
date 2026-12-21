@@ -236,6 +236,7 @@ pub struct TopicMessageEntry {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TopicEntry {
+    TriggerEvent(crate::conversation::timeline::TriggerEventEntry),
     Workflow(crate::conversation::WorkflowEntry),
     PeerMessage(crate::conversation::peer::PeerMessage),
     #[serde(untagged)]
@@ -249,6 +250,7 @@ impl TopicEntry {
         match self {
             Self::Message(entry) => (entry.message_timeline_ms, &entry.message.id),
             Self::Notice(n) => (n.timeline_ms, &n.id),
+            Self::TriggerEvent(e) => (e.timeline_ms, &e.id),
             Self::Workflow(w) => (w.timeline_ms, &w.id),
             Self::PeerMessage(peer) => (peer.timeline_ms, &peer.id),
         }

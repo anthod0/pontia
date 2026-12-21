@@ -136,3 +136,11 @@ test("Cowork session messages keep uploads and copy only visible text", async ()
   await fireEvent.click(screen.getByRole("button", { name: /^Copy user message/ }));
   expect(writeText).toHaveBeenCalledWith("<raw>&amp;\n\n<owner>");
 });
+
+test("shows the decoded trigger name on the source link", () => {
+  renderUser(src("trigger", { trigger_id: "t", trigger_name: "CI &amp; CD" }) + "Build");
+  expect(screen.getByRole("link", { name: /CI & CD/ })).toHaveAttribute(
+    "href",
+    "/dashboard/triggers?id=t",
+  );
+});

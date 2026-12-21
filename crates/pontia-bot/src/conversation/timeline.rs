@@ -21,6 +21,7 @@ pub const NOTICE_EVENTS: &[EventType] = &[
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineEntry {
     PeerMessage(super::peer::PeerMessage),
+    TriggerEvent(TriggerEventEntry),
     Workflow(WorkflowEntry),
     #[serde(untagged)]
     Message(BotMessage),
@@ -56,6 +57,7 @@ impl TimedEntry {
             TimelineEntry::PeerMessage(m) => &m.id,
             TimelineEntry::Message(m) => &m.id,
             TimelineEntry::Notice(n) => &n.id,
+            TimelineEntry::TriggerEvent(e) => &e.id,
             TimelineEntry::Workflow(w) => &w.workflow_id,
         };
         (self.ms, id)
@@ -76,6 +78,78 @@ impl From<TimedMessage> for TimedEntry {
         Self {
             ms: row.timeline_ms,
             entry: TimelineEntry::Message(row.message),
+        }
+    }
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TriggerEventEntry {
+    #[serde(skip)]
+    pub(crate) timeline_ms: i64,
+    pub id: String,
+    pub trigger_id: Option<String>,
+    pub trigger_name: String,
+    pub source_kind: String,
+    pub note: Option<String>,
+    pub event_kind: String,
+    pub summary: String,
+    pub payload: sqlx::types::Json<serde_json::Value>,
+    pub delivery_status: String,
+    pub delivery_error: Option<String>,
+    pub created_at: String,
+}
+
+pub(crate) async fn trigger_page<'a>(
+    db: impl sqlx::SqliteExecutor<'a>,
+    target: &DeliveryTarget,
+    page: TimePage<'_>,
+    limit: u32,
+    anchor: Option<&str>,
+) -> Result<Vec<TriggerEventEntry>> {
+    let DeliveryTarget::Application {
+        application_id,
+        target_id,
+    } = target
+    else {
+        return Ok(vec![]);
+    };
+    let mut query = sqlx::QueryBuilder::new(
+        "SELECT timeline_ms,event_id AS id,trigger_id,trigger_name,source_kind,note,
+        event_kind,summary,payload,delivery_status,delivery_error,occurred_at AS created_at
+        FROM trigger_events WHERE event_kind!='suppressed' AND target_kind='application' AND target_application_id=",
+    );
+    query
+        .push_bind(application_id)
+        .push(" AND target_id=")
+        .push_bind(target_id);
+    if let Some(id) = anchor {
+        query.push(" AND event_id=").push_bind(id);
+    }
+    let after = matches!(page, TimePage::After(..));
+    if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
+        query
+            .push(" AND (timeline_ms,event_id)")
+            .push(if after { ">(" } else { "<(" })
+            .push_bind(ms)
+            .push(",")
+            .push_bind(id)
+            .push(")");
+    }
+    query
+        .push(if after {
+            " ORDER BY timeline_ms,event_id LIMIT "
+        } else {
+            " ORDER BY timeline_ms DESC,event_id DESC LIMIT "
+        })
+        .push_bind(limit);
+    Ok(query.build_query_as().fetch_all(db).await?)
+}
+
+impl From<TriggerEventEntry> for TimedEntry {
+    fn from(event: TriggerEventEntry) -> Self {
+        Self {
+            ms: event.timeline_ms,
+            entry: TimelineEntry::TriggerEvent(event),
         }
     }
 }
@@ -217,6 +291,17 @@ impl ConversationService {
     async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
         let anchor = if let Some(row) = self.messages.timeline_message(&bot.bot_id, id).await? {
             Some(TimedEntry::from(row))
+        } else if let Some(event) = trigger_page(
+            &self.control.db(),
+            &DeliveryTarget::bot(&bot.bot_id),
+            TimePage::Latest,
+            1,
+            Some(id),
+        )
+        .await?
+        .pop()
+        {
+            Some(TimedEntry::from(event))
         } else if let Some(peer) = super::peer::peer_page(
             &self.control.db(),
             super::peer::PeerScope::Bot(&bot.bot_id),
@@ -303,6 +388,18 @@ impl ConversationService {
                 .await?
                 .into_iter()
                 .map(TimedEntry::from),
+        );
+        rows.extend(
+            trigger_page(
+                &self.control.db(),
+                &DeliveryTarget::bot(&bot.bot_id),
+                page,
+                limit,
+                None,
+            )
+            .await?
+            .into_iter()
+            .map(TimedEntry::from),
         );
         if let Some(workflows) = &self.workflows {
             rows.extend(

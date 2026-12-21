@@ -77,7 +77,7 @@ pub(crate) fn entrypoints_with_workflows(
         TestDispatcher,
     ));
     let mut external_api = core_router(app.clone())
-        .merge(bot_router(bot.clone()))
+        .merge(bot_router(bot.clone()).layer(axum::Extension(triggers.clone())))
         .merge(pontia_http::trigger_dashboard_router(
             1234,
             app.clone(),

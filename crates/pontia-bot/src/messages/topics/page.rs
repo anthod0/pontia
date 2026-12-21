@@ -258,6 +258,7 @@ impl TopicService {
                     TopicEntry::Message(entry) => Some(&mut entry.message),
                     TopicEntry::Notice(_)
                     | TopicEntry::PeerMessage(_)
+                    | TopicEntry::TriggerEvent(_)
                     | TopicEntry::Workflow(_) => None,
                 }))
                 .collect(),
@@ -345,6 +346,18 @@ async fn entries(
         .await?
         .into_iter()
         .map(TopicEntry::PeerMessage),
+    );
+    rows.extend(
+        crate::conversation::timeline::trigger_page(
+            &mut *conn,
+            &pontia_core::delivery::DeliveryTarget::bot_topic(&topic.bot_id, &topic.id),
+            page,
+            limit,
+            anchor,
+        )
+        .await?
+        .into_iter()
+        .map(TopicEntry::TriggerEvent),
     );
     rows.extend(
         pontia_workflow::repository::target_workflow_timeline_rows(
