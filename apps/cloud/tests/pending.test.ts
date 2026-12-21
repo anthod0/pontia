@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { base64url } from "jose";
 import { issuePendingAccount, readPendingAccount } from "../src/lib/server/auth/pending";
 import type { AccountProfile } from "../src/lib/server/auth/types";
 
@@ -40,6 +41,8 @@ test("pending account state is encrypted, authenticated, and expires after five 
     readPendingAccount(secret, pending.token, new Date(now.getTime() + 300_000)),
   ).rejects.toThrow("invalid_oauth");
   const parts = pending.token.split(".");
-  parts[3] = `${parts[3].slice(0, -1)}${parts[3].endsWith("a") ? "b" : "a"}`;
+  const ciphertext = base64url.decode(parts[3]);
+  ciphertext[0] ^= 1;
+  parts[3] = base64url.encode(ciphertext);
   await expect(readPendingAccount(secret, parts.join("."), now)).rejects.toThrow("invalid_oauth");
 });
