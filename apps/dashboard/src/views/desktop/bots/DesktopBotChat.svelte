@@ -9,6 +9,7 @@
   import BotChatSkeleton from '../../../components/bots/BotChatSkeleton.svelte'
   import { provideLocalhostPreview } from '../../../components/chat/localhostPreviewContext'
   import { provideFilePreviewNavigator } from '../../../components/chat/filePreviewContext'
+  import ProfileHint from '../../../components/bots/ProfileHint.svelte'
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
@@ -64,6 +65,7 @@
       {#if !chat.typing || chat.workStatus.kind === 'working'}
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}
+      <ProfileHint {chat} name={timeline.bot.name} />
       {#if chat.automationHint}<p class="px-3 py-1 text-xs text-muted-foreground">{chat.automationHint}</p>{/if}
       {#key chat.draftId}<MessageComposer bind:this={chat.composer} draftId={chat.draftId} bind:value={chat.draft} topicTitle={chat.detail.topic?.title} topics={chat.composerTopics} mentions={chat.mentions}
         topicsLoading={chat.topicsLoading} onCreateTopic={chat.createTopic}

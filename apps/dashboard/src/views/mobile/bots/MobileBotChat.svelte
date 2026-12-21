@@ -33,6 +33,7 @@
   import MobileBotChatSkeleton from './MobileBotChatSkeleton.svelte'
   import MobileBotTitlePlaceholder from './MobileBotTitlePlaceholder.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
+  import ProfileHint from '../../../components/bots/ProfileHint.svelte'
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
   import MobileMessageComposer from '../chat/MobileMessageComposer.svelte'
@@ -301,6 +302,7 @@
         {:else}
           <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
         {/if}
+        <ProfileHint {chat} name={timeline.bot.name} />
       {/if}
       <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.detail.topic} onselect={openTopic} />
       {#if chat.detail.topic?.status === 'archived'}
