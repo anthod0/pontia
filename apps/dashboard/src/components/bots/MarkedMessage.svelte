@@ -125,7 +125,7 @@
             <BookmarkSimpleIcon weight="fill" class="size-5 text-muted-foreground group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
             <BookmarkSimpleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
           {:else if done}
-            <span class="size-4 rounded-full bg-primary"></span>
+            <CheckCircleIcon class="size-5 text-primary" aria-hidden="true"/>
           {:else}
             <CircleIcon class="size-5 text-muted-foreground/90 group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
             <CheckCircleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
