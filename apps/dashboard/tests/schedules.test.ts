@@ -203,7 +203,7 @@ async function openEditor(workflow = false) {
 }
 
 async function chooseProfile(key: "Home" | "End") {
-  const trigger = screen.getByRole("combobox", { name: "Agent Profile" });
+  const trigger = screen.getByRole("combobox", { name: "Agent Preset" });
   await waitFor(() => expect(trigger).toBeEnabled());
   await fireEvent.keyDown(trigger, { key: "ArrowDown" });
   await screen.findAllByRole("option");

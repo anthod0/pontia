@@ -54,7 +54,7 @@ afterEach(() => {
   document.body.style.pointerEvents = "";
 });
 
-const list = () => screen.getByRole("navigation", { name: "Agent Profiles" });
+const list = () => screen.getByRole("navigation", { name: "Agent Presets" });
 const open = async (name: string) =>
   fireEvent.click(
     await within(await screen.findByRole("navigation", {}, { timeout: 3000 })).findByRole(
@@ -91,15 +91,15 @@ test("returns to the list after creating the first profile with a suggested ID",
   const user = userEvent.setup();
   device.data.agentProfiles = [];
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await user.type(screen.getByLabelText("Name", { exact: true }), "Release Writer");
-  expect(screen.getByLabelText("Profile ID")).toHaveValue("release-writer");
+  expect(screen.getByLabelText("Preset ID")).toHaveValue("release-writer");
   await user.click(screen.getByRole("switch", { name: "Use YOLO mode" }));
   await user.type(screen.getByLabelText("System prompt"), "Write clearly.");
   await screen.findByRole("button", { name: "Model" });
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
   await within(list()).findByRole("button", { name: /^Release Writer/ });
-  await waitFor(() => expect(screen.queryByLabelText("Profile ID")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText("Preset ID")).toBeNull());
   expect(device.data.agentProfiles).toEqual([
     expect.objectContaining({
       profile_id: "release-writer",
@@ -116,17 +116,17 @@ test("returns to the list after creating the first profile with a suggested ID",
 test("does not create a profile whose ID pontiad would reject", async () => {
   const user = userEvent.setup();
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await user.type(screen.getByLabelText("Name", { exact: true }), "评审");
-  expect(screen.getByLabelText("Profile ID")).toHaveValue("");
-  await user.type(screen.getByLabelText("Profile ID"), "Code Review");
+  expect(screen.getByLabelText("Preset ID")).toHaveValue("");
+  await user.type(screen.getByLabelText("Preset ID"), "Code Review");
   await screen.findByRole("button", { name: "Model" });
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
-  expect(screen.getByLabelText("Profile ID")).toHaveAttribute("aria-invalid", "true");
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
+  expect(screen.getByLabelText("Preset ID")).toHaveAttribute("aria-invalid", "true");
   expect(device.data.agentProfiles).toHaveLength(2);
-  await user.clear(screen.getByLabelText("Profile ID"));
-  await user.type(screen.getByLabelText("Profile ID"), "code-review");
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
+  await user.clear(screen.getByLabelText("Preset ID"));
+  await user.type(screen.getByLabelText("Preset ID"), "code-review");
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
   await waitFor(() =>
     expect(device.data.agentProfiles.map((p) => p.profile_id)).toContain("code-review"),
   );
@@ -141,7 +141,7 @@ test("returns to the list after switching a profile to another enabled client an
   expect(names).toEqual(["Pi", "Codex", "Antigravity", "Grok Build"]);
   await chooseModel(2);
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(screen.queryByLabelText("Profile ID")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText("Preset ID")).toBeNull());
   expect(within(list()).getByRole("button", { name: /^Executor/ })).toBeEnabled();
   await waitFor(() =>
     expect(device.data.agentProfiles[0]).toMatchObject({
@@ -164,7 +164,7 @@ test("shows the saved profile while the list refetch is pending", async () => {
     .mockImplementationOnce(() => new Promise(() => {}));
   await fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await within(list()).findByRole("button", { name: /^Saved name from server/ });
-  await waitFor(() => expect(screen.queryByLabelText("Profile ID")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText("Preset ID")).toBeNull());
   expect(listRequest).toHaveBeenCalledOnce();
 });
 
@@ -172,16 +172,16 @@ test("keeps entered values after a failed save so the user can correct and retry
   render(Toaster);
   const user = userEvent.setup();
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await user.type(screen.getByLabelText("Name", { exact: true }), "Executor");
   await screen.findByRole("button", { name: "Model" });
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
   await screen.findByRole("alert");
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Executor");
-  await waitFor(() => expect(screen.getByLabelText("Profile ID")).toBeEnabled());
-  await user.clear(screen.getByLabelText("Profile ID"));
-  await user.type(screen.getByLabelText("Profile ID"), "executor-2");
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
+  await waitFor(() => expect(screen.getByLabelText("Preset ID")).toBeEnabled());
+  await user.clear(screen.getByLabelText("Preset ID"));
+  await user.type(screen.getByLabelText("Preset ID"), "executor-2");
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
   await waitFor(() =>
     expect(device.data.agentProfiles.find((p) => p.profile_id === "executor-2")?.name).toBe(
       "Executor",
@@ -199,7 +199,7 @@ test("edits and deletes an existing profile whose ID predates the ID format on d
   device.data.agentProfiles[0].profile_id = "Old Executor";
   render(AgentProfilesPage);
   await open("Executor");
-  expect(screen.getByLabelText("Profile ID")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Preset ID")).toHaveAttribute("readonly");
   await user.clear(screen.getByLabelText("Name", { exact: true }));
   await user.type(screen.getByLabelText("Name", { exact: true }), "Builder");
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -263,10 +263,10 @@ test("does not save a profile whose saved client is no longer available", async 
 test("cannot create a profile while no client is enabled", async () => {
   for (const client of device.data.agentClients) client.enabled = false;
   render(AgentProfilesPage);
-  const newProfile = await screen.findByRole("button", { name: "New profile" });
+  const newProfile = await screen.findByRole("button", { name: "New preset" });
   await waitFor(() => expect(newProfile).toBeEnabled());
   await fireEvent.click(newProfile);
-  expect(screen.getByRole("button", { name: "Create profile" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create preset" })).toBeDisabled();
 });
 
 test("reads an individual profile and cannot read it after deletion", async () => {
@@ -295,11 +295,11 @@ const card = (name: string) => screen.findByRole("button", { name: new RegExp(`^
 test("creates a profile from a template whose client and model are available", async () => {
   const user = userEvent.setup();
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await user.click(await card("Sample"));
   await screen.findByText("Applied template");
   expect(screen.queryByRole("button", { name: /^Review sample/ })).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Profile ID")).toHaveValue("sample");
+  expect(screen.getByLabelText("Preset ID")).toHaveValue("sample");
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Sample");
   expect(screen.getByRole("switch", { name: "Use YOLO mode" })).toBeChecked();
   expect((screen.getByLabelText("System prompt") as HTMLTextAreaElement).value).toContain(
@@ -308,7 +308,7 @@ test("creates a profile from a template whose client and model are available", a
   await screen.findByRole("button", { name: "Model" });
   expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("Claude Sonnet 5.5");
   expect(screen.queryByText(/template recommends/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Create profile" }));
+  await user.click(screen.getByRole("button", { name: "Create preset" }));
   await waitFor(() =>
     expect(device.data.agentProfiles.find((p) => p.profile_id === "sample")).toMatchObject({
       name: "Sample",
@@ -326,7 +326,7 @@ test("leaves the client and model alone when the template's client is not instal
     (c) => c.client_type !== "claude-agent",
   );
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   const notesCard = await card("Notes sample");
   expect(notesCard).toHaveTextContent("Not installed");
   await screen.findByRole("button", { name: "Model" });
@@ -337,7 +337,7 @@ test("leaves the client and model alone when the template's client is not instal
     "Agent Clients",
   );
   expect(screen.getByRole("combobox", { name: "Agent client" })).toHaveTextContent("Pi");
-  expect(screen.getByLabelText("Profile ID")).toHaveValue("notes");
+  expect(screen.getByLabelText("Preset ID")).toHaveValue("notes");
   await chooseClient("Codex");
   await waitFor(() => expect(screen.queryByText(/not installed on this device/)).toBeNull());
 });
@@ -346,7 +346,7 @@ test("falls back to the client's default model when the template's model is not 
   const user = userEvent.setup();
   device.data.clientModels.codex = [];
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await user.click(await card("Review sample"));
   await waitFor(() =>
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -362,7 +362,7 @@ test("falls back to the client's default model when the template's model is not 
 test("asks before a template replaces a changed draft", async () => {
   const user = userEvent.setup();
   render(AgentProfilesPage);
-  await user.click(await screen.findByRole("button", { name: "New profile" }));
+  await user.click(await screen.findByRole("button", { name: "New preset" }));
   await screen.findByRole("button", { name: "Model" });
   await user.type(screen.getByLabelText("Name", { exact: true }), "Mine");
   await fireEvent.click(await card("Review sample"));
@@ -393,7 +393,7 @@ test("starts a profile from a template on the empty state and hides templates wh
   device.data.agentProfiles = [];
   render(AgentProfilesPage);
   await fireEvent.click(await card("Notes sample"));
-  await waitFor(() => expect(screen.getByLabelText("Profile ID")).toHaveValue("notes"));
+  await waitFor(() => expect(screen.getByLabelText("Preset ID")).toHaveValue("notes"));
   expect(screen.getByRole("combobox", { name: "Agent client" })).toHaveTextContent("Claude Code");
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("Sonnet"),

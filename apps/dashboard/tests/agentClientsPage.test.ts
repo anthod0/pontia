@@ -586,7 +586,7 @@ test("client settings link to Agent profiles with the client's profile count", a
   render(AgentClientsPage);
   await user.click(await screen.findByRole("button", { name: /^pi/ }));
   const link = await screen.findByRole("link", { name: /Customize models and parameters/ });
-  await waitFor(() => expect(link).toHaveTextContent("2 profiles"));
+  await waitFor(() => expect(link).toHaveTextContent("2 custom presets"));
   expect(link).toHaveAttribute("href", expect.stringMatching(/\/settings\/agent-profiles$/));
 });
 

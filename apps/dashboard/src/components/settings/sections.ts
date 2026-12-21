@@ -4,7 +4,7 @@ import KeyboardIcon from "phosphor-svelte/lib/KeyboardIcon";
 import KeyIcon from "phosphor-svelte/lib/KeyIcon";
 import BooksIcon from "phosphor-svelte/lib/BooksIcon";
 import FolderIcon from "phosphor-svelte/lib/FolderIcon";
-import ScrollIcon from "phosphor-svelte/lib/ScrollIcon";
+import GearSixIcon from "phosphor-svelte/lib/GearSixIcon";
 import SlidersHorizontalIcon from "phosphor-svelte/lib/SlidersHorizontalIcon";
 import TerminalIcon from "phosphor-svelte/lib/TerminalIcon";
 
@@ -20,7 +20,7 @@ export const settingsSections: SettingsSection[] = [
   {
     label: "settings.common",
     path: "/settings/common",
-    icon: SlidersHorizontalIcon,
+    icon: GearSixIcon,
     match: ["/settings/common"],
   },
   {
@@ -32,7 +32,7 @@ export const settingsSections: SettingsSection[] = [
   {
     label: "profiles.title",
     path: "/settings/agent-profiles",
-    icon: ScrollIcon,
+    icon: SlidersHorizontalIcon,
     match: ["/settings/agent-profiles"],
   },
   {
