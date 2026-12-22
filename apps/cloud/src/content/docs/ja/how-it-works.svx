@@ -1,11 +1,11 @@
 <svelte:head>
-	<title>Pontia の仕組み — Pontia</title>
-	<meta name="description" content="Pontia がエージェントをどこで実行し、ローカルアクセスとリモートアクセスがどのように機能するかを説明します。" />
+	<title>Pontia の仕組み：ローカル実行 Coding Agent と E2E 暗号化リモートアクセス</title>
+	<meta name="description" content="Claude Code・Codex・Pi を自分の端末で動かし、ローカル制御とエンドツーエンド暗号化リレー経由でブラウザから操作。Pontia の構成とデータ境界を解説。" />
 </svelte:head>
 
 # Pontia の仕組み
 
-Pontia は、エージェントの実行とリモートアクセスを分離します。コーディングエージェントは、開発ツールやプロジェクトファイルと同じデバイス上で動きます。Pontia はそこに、ローカルのコントロールプレーンと、ホスト型の Remote Dashboard への暗号化された経路を追加します。
+Pontia では、Claude Code、Codex、Pi、Grok Build が開発ツールやプロジェクトファイルと同じデバイス上で動きます。ローカルのコントロールプレーンでセッションを管理でき、ブラウザーの Remote Dashboard からもエンドツーエンドで暗号化された接続を通じて操作できます。
 
 <figure
 	class="architecture-diagram"

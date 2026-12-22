@@ -1,13 +1,13 @@
 ---
-title: "手机连本机编程 Agent 选 Tailscale 还是 Cloudflare Tunnel？附 VPN 排障"
-description: "对比 Tailscale、Cloudflare Tunnel 与浏览器 SSH 终端三种免公网端口连接方案，给出服务端配置、UFW 防火墙加固、手机 VPN 槽位冲突及 Clash/mihomo TUN 模式排障清单。"
+title: "Tailscale vs Cloudflare Tunnel 手机 SSH 对比：单 VPN 槽位与排障"
+description: "不用开公网端口，手机连本机 Codex/Pi 怎么选？选 Tailscale 跑 Mosh 最快，保留代理或公司 VPN 选 Cloudflare 浏览器 SSH；附 UFW 加固与 Clash/mihomo TUN 冲突排障。"
 published: "2026-11-12"
 cta:
   title: "保留手机 VPN，也能连回工作站"
   text: "把工作站接入 Pontia Edge，就能用手机浏览器打开它的 Dashboard，同时保留现有 VPN 连接。"
 ---
 
-把 Codex CLI 或 Pi 放到家里的迷你主机或者海外 VPS 上 7×24 小时跑，很快就会碰到网络接入的问题。
+手机通常只有一个 VPN 槽位。用手机连回家里主机或 VPS 上的 Codex、Pi 时，想跑 Mosh 就选 Tailscale。要给常驻代理或公司 VPN 留出槽位，就用 Cloudflare 浏览器 SSH，手机上无需安装新应用。
 
 一方面，云服务器把 22 端口直接露在公网上，日志里每天都是密密麻麻的暴力扫描；另一方面，国内绝大多数家庭宽带都在运营商的大内网（CGNAT）后面，根本没有公网 IPv4，连端口映射都做不了。
 
@@ -17,7 +17,12 @@ cta:
 
 ## 一、不开公网端口连服务器：三种方案一览与选型建议
 
-先把三种方案放到一张表里横向对照（价格与套餐额度均核对自 2026 年 11 月 12 日的 [Tailscale 价格页](https://tailscale.com/pricing) 和 [Cloudflare Access 价格页](https://www.cloudflare.com/sase/products/access)）：
+选型其实一句话就能定下来：
+
+- 如果你手机上**不需要**同时开着另一个 VPN 或系统级代理 App，直接选 **Tailscale**——配置最短、不要域名、原生支持 Mosh，地铁里切基站也不掉线。
+- 如果你手机上必须常驻代理 App（比如 Shadowrocket、Surge、Clash）或公司 VPN，又不想来回切换，选 **Cloudflare Tunnel** 或直接用 **Cloudflare 浏览器 SSH 终端**。
+
+三种方案对比如下（价格与套餐额度均核对自 2026 年 11 月 12 日的 [Tailscale 价格页](https://tailscale.com/pricing) 和 [Cloudflare Access 价格页](https://www.cloudflare.com/sase/products/access)）：
 
 | 对比维度 | Tailscale | Cloudflare Tunnel + `cloudflared` | Cloudflare 浏览器 SSH 终端 |
 | --- | --- | --- | --- |
@@ -27,11 +32,6 @@ cta:
 | 是否支持 Mosh 抗断网 | 支持（UDP 直通） | 仅承载 TCP，走普通 SSH | 浏览器 WebSocket 终端 |
 | 认证链路 | Tailscale 身份 + SSH 密钥或 Tailscale SSH | Cloudflare Access + SSH | Cloudflare Access + SSH（可配短期证书免密） |
 | 免费套餐额度 | Personal 免费版最多 6 个用户 | Zero Trust 免费版最多 50 个用户 | 同左，最多 50 个用户 |
-
-选型其实一句话就能定下来：
-
-- 如果你手机上**不需要**同时开着另一个 VPN 或系统级代理 App，直接选 **Tailscale**——配置最短、不要域名、原生支持 Mosh，地铁里切基站也不掉线。
-- 如果你手机上必须常驻代理 App（比如 Shadowrocket、Surge、Clash）或公司 VPN，又不想来回切换，选 **Cloudflare Tunnel** 或直接用 **Cloudflare 浏览器 SSH 终端**。
 
 开始配置网络之前，先在服务器上把 Agent 放进 `tmux` 跑起来，避免 SSH 一断任务就没了：
 

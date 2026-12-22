@@ -1,17 +1,21 @@
 ---
-title: "Tailscale vs Cloudflare Tunnel for Coding Agents on Mobile"
-description: "Reach Codex or Pi from your phone with Tailscale and Mosh, or use Cloudflare Tunnel to keep your VPN slot free. Compare SSH setup and proxy conflicts."
+title: "Tailscale vs Cloudflare Tunnel for Mobile SSH: One VPN Slot"
+description: "Choose Tailscale for Mosh and quick SSH; use Cloudflare browser SSH to keep your phone VPN active. Compare setup, proxy conflicts, and coding agent access."
 published: "2026-11-12"
 cta:
   title: "Reach your agents with your VPN active"
   text: "Connect your workstation to Pontia Edge and open its Dashboard in your phone browser. Your phone can keep its existing VPN connection."
 ---
 
-To check on a coding agent from a phone, you first need a way to reach the machine it runs on. Opening SSH to the internet works, but it invites constant login attempts and depends on a public IP, which a home machine behind carrier NAT may not have. Tailscale and Cloudflare Tunnel avoid both problems: the server connects out, and nothing listens on a public port.
+Most phones have just one VPN slot, and Tailscale uses it to give you SSH and Mosh access to your server. Cloudflare’s browser SSH works without installing anything on your phone and leaves that slot free for another VPN.
 
-This article compares the two for one job: keeping a Codex or Pi session in tmux on a server and attaching to it from a phone. Pontia, the tool we build, is covered briefly at the end.
+Opening SSH to the internet works, but it invites constant login attempts and depends on a public IP, which a home machine behind carrier NAT may not have. Tailscale and Cloudflare Tunnel avoid both problems: the server connects out, and nothing listens on a public port.
+
+This article compares the two for one job: keeping a Codex or Pi session in tmux on a server and attaching to it from a phone. Pontia, the tool I build, is covered briefly at the end.
 
 ## The short answer
+
+Choose Tailscale if you don't already need another VPN on your phone. It is the shortest setup, needs no domain, and is the only one of the three that carries Mosh. Choose Cloudflare if your phone must keep a different VPN running, or if you want to reach the server from a browser with nothing installed.
 
 | | Tailscale | Cloudflare Tunnel + `cloudflared` | Cloudflare browser SSH terminal |
 | --- | --- | --- | --- |
@@ -21,8 +25,6 @@ This article compares the two for one job: keeping a Codex or Pi session in tmux
 | Mosh | Works | Does not work (TCP only) | Not applicable |
 | Login | Tailscale identity, SSH keys, or Tailscale SSH | Cloudflare Access, then SSH | Cloudflare Access, then SSH |
 | Free tier | Personal plan, up to 6 users | Zero Trust free plan, up to 50 users | Same as Cloudflare Tunnel |
-
-Choose Tailscale if you don't already need another VPN on your phone. It is the shortest setup, needs no domain, and is the only one of the three that carries Mosh. Choose Cloudflare if your phone must keep a different VPN running, or if you want to reach the server from a browser with nothing installed.
 
 Plan details were checked against the [Tailscale](https://tailscale.com/pricing) and [Cloudflare Access](https://www.cloudflare.com/sase/products/access) pricing pages on November 12, 2026.
 

@@ -1,11 +1,11 @@
 <svelte:head>
-	<title>How Pontia works — Pontia</title>
-	<meta name="description" content="Understand where Pontia runs agents and how local and remote access work." />
+	<title>How Pontia Works: Local Coding Agents &amp; E2EE Remote Access</title>
+	<meta name="description" content="Run Claude Code, Codex, and Pi locally with a browser dashboard over an end-to-end encrypted relay. See Pontia's architecture and data boundaries." />
 </svelte:head>
 
 # How Pontia works
 
-Pontia separates agent execution from remote access. Coding agents run on your device, alongside your development tools and project files. Pontia adds a local control plane and an encrypted path to the hosted Remote Dashboard.
+With Pontia, Claude Code, Codex, Pi, and Grok Build run on your device alongside your development tools and project files. You can manage their sessions through the local control plane or connect to it from the Remote Dashboard over an end-to-end encrypted connection.
 
 <figure
 	class="architecture-diagram"

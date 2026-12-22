@@ -1,11 +1,11 @@
 <svelte:head>
-	<title>Como o Pontia funciona — Pontia</title>
-	<meta name="description" content="Entenda onde o Pontia executa os agentes e como funcionam o acesso local e o remoto." />
+	<title>Como o Pontia funciona: agentes locais e acesso remoto E2EE</title>
+	<meta name="description" content="Execute Claude Code, Codex e Pi na sua máquina e controle sessões pelo navegador via relay criptografado ponta a ponta. Veja arquitetura e dados." />
 </svelte:head>
 
 # Como o Pontia funciona
 
-O Pontia separa a execução dos agentes do acesso remoto. Os agentes de programação rodam no seu dispositivo, junto com as suas ferramentas de desenvolvimento e os arquivos do projeto. O Pontia adiciona um plano de controle local e um caminho criptografado até o Remote Dashboard hospedado.
+Com o Pontia, Claude Code, Codex, Pi e Grok Build rodam no seu dispositivo, junto com suas ferramentas de desenvolvimento e os arquivos do projeto. Você pode gerenciar as sessões pelo plano de controle local ou acessar esse mesmo plano pelo Remote Dashboard com criptografia de ponta a ponta.
 
 <figure
 	class="architecture-diagram"

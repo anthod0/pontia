@@ -1,11 +1,11 @@
 <svelte:head>
-	<title>Pontia 的工作原理 — Pontia</title>
-	<meta name="description" content="了解 Pontia 在哪里运行 Agent，以及本地访问和远程访问如何工作。" />
+	<title>Pontia 工作原理：本地运行 Coding Agent 与端到端加密远程访问</title>
+	<meta name="description" content="代码与 Claude Code、Codex、Pi 全留在本机，通过本地控制面和端到端加密中继在手机或浏览器远程控制。查看 Pontia 架构与云端数据边界。" />
 </svelte:head>
 
 # Pontia 的工作原理
 
-Pontia 将 Agent 执行与远程访问分开。编程 Agent 运行在你的设备上，与你的开发工具和项目文件在一起。Pontia 增加了一个本地控制平面，以及一条通往托管 Remote Dashboard 的加密路径。
+使用 Pontia 时，Claude Code、Codex、Pi 和 Grok Build 都在你的设备上运行，直接使用本机的开发工具和项目文件。你可以通过本地控制平面管理会话，也可以在浏览器中打开 Remote Dashboard，通过端到端加密连接远程操作。
 
 <figure
 	class="architecture-diagram"

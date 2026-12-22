@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { siteOrigin } from '$lib/site';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 	import LocaleLinks from '$lib/components/LocaleLinks.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
@@ -111,6 +112,15 @@
 		</div>
 	{/each}
 {/snippet}
+
+<svelte:head>
+	<meta property="og:site_name" content="Pontia" />
+	<meta property="og:type" content="website" />
+	<meta property="og:url" content={siteOrigin + page.url.pathname} />
+	<meta property="og:image" content={siteOrigin + '/og.png'} />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:image" content={siteOrigin + '/og.png'} />
+</svelte:head>
 
 <LocaleLinks />
 

@@ -1,17 +1,21 @@
 ---
-title: "Tailscale と Cloudflare Tunnel の接続比較"
-description: "ポートを開けずに VPS や自宅サーバーの Codex・Pi へスマホから接続する方法を比較します。Tailscale と Cloudflare Tunnel の手順と VPN 競合の対処を解説します。"
+title: "Tailscale vs Cloudflare Tunnel スマホ SSH 比較：VPN 枠と Mosh の選び方"
+description: "スマホで別の VPN を使わないなら Mosh 対応の Tailscale、既存 VPN を維持したいならインストール不要の Cloudflare ブラウザ SSH。VPS や自宅の Codex・Pi 接続と VPN 競合を徹底比較。"
 published: "2026-11-12"
 cta:
   title: "スマホの VPN を使いながら接続"
   text: "ワークステーションを Pontia Edge に接続すれば、スマホの VPN 接続を維持したままブラウザで Dashboard を開けます。"
 ---
 
-スマートフォンからコーディングエージェントの様子を確認するには、まずエージェントが動いているマシンに接続する手段が必要です。SSH をインターネットに公開する方法でも動きますが、ログイン試行が絶えず届くうえ、パブリック IP が必要になります。キャリアグレード NAT の内側にある自宅マシンには、パブリック IP がない場合があります。Tailscale と Cloudflare Tunnel はどちらの問題も回避します。サーバーが外向きに接続し、パブリックポートで待ち受けるものはありません。
+スマホで同時に使える VPN 枠は通常 1 つで、Mosh を使うならその枠を Tailscale に割り当てます。別の VPN を維持したい場合は、アプリのインストールも VPN 枠も不要な Cloudflare のブラウザー SSH が便利です。
 
-この記事では、サーバー上の tmux で Codex や Pi の Session を動かし続け、スマートフォンからアタッチするという用途に絞って、この 2 つを比較します。私たちが開発している Pontia については、最後に簡単に紹介します。
+SSH をインターネットに公開する方法でも動きますが、ログイン試行が絶えず届くうえ、パブリック IP が必要になります。キャリアグレード NAT の内側にある自宅マシンには、パブリック IP がない場合があります。Tailscale と Cloudflare Tunnel はどちらの問題も回避します。サーバーが外向きに接続し、パブリックポートで待ち受けるものはありません。
+
+この記事では、サーバー上の tmux で Codex や Pi の Session を動かし続け、スマートフォンからアタッチするという用途に絞って、この 2 つを比較します。私が開発している Pontia については、最後に簡単に紹介します。
 
 ## 結論
+
+スマートフォンで別の VPN をすでに使う必要がなければ、Tailscale を選んでください。セットアップが最も短く、ドメインが不要で、3 つの中で Mosh を通せる唯一の方法です。スマートフォンで別の VPN を動かし続ける必要がある場合や、何もインストールせずにブラウザーからサーバーに接続したい場合は、Cloudflare を選んでください。
 
 | | Tailscale | Cloudflare Tunnel + `cloudflared` | Cloudflare ブラウザー SSH ターミナル |
 | --- | --- | --- | --- |
@@ -21,8 +25,6 @@ cta:
 | Mosh | 動作する | 動作しない (TCP のみ) | 該当なし |
 | ログイン | Tailscale の ID、SSH 鍵、または Tailscale SSH | Cloudflare Access の後に SSH | Cloudflare Access の後に SSH |
 | 無料プラン | Personal プラン、最大 6 ユーザー | Zero Trust 無料プラン、最大 50 ユーザー | Cloudflare Tunnel と同じ |
-
-スマートフォンで別の VPN をすでに使う必要がなければ、Tailscale を選んでください。セットアップが最も短く、ドメインが不要で、3 つの中で Mosh を通せる唯一の方法です。スマートフォンで別の VPN を動かし続ける必要がある場合や、何もインストールせずにブラウザーからサーバーに接続したい場合は、Cloudflare を選んでください。
 
 プランの詳細は、2026 年 11 月 12 日に [Tailscale](https://tailscale.com/pricing) と [Cloudflare Access](https://www.cloudflare.com/sase/products/access) の料金ページで確認しました。
 

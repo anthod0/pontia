@@ -31,6 +31,23 @@ export default defineConfig({
       alias: { $assets: "../../assets" },
       extensions: [".svelte", ".svx"],
       preprocess: [
+        {
+          markup({ content, filename }) {
+            if (!filename?.replaceAll("\\", "/").includes("/src/content/docs/")) return;
+            const head = content.match(/<svelte:head>([\s\S]*?)<\/svelte:head>/)?.[1];
+            const title = head?.match(/<title>([^<]+)<\/title>/)?.[1];
+            const description = head?.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1];
+            if (!title || !description)
+              throw new Error(`Missing documentation metadata: ${filename}`);
+            const tags = `
+              <meta property="og:title" content="${title.replaceAll('"', "&quot;")}" />
+              <meta property="og:description" content="${description}" />
+              <meta name="twitter:title" content="${title.replaceAll('"', "&quot;")}" />
+              <meta name="twitter:description" content="${description}" />
+            `;
+            return { code: content.replace("</svelte:head>", () => tags + "</svelte:head>") };
+          },
+        },
         mdsvex({
           extensions: [".svx"],
           // Applies to `.svx` files under a `blog` directory; docs pages have no layout.
