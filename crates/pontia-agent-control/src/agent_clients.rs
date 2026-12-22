@@ -597,7 +597,15 @@ impl AgentClientService {
             .set_default_model(key, model, effort, context)
             .await?;
         self.repository.clear_model_catalog(client, key).await?;
-        self.model_catalog(client, key, context, false).await
+        let refreshed = self.model_catalog(client, key, context, false).await?;
+        let actual = refreshed.catalog.default_model.as_deref();
+        if client == "pi" && actual != Some(id) {
+            return Err(Error::Domain(format!(
+                "Requested Pi default model {id}, but Pi reported {} after saving settings",
+                actual.unwrap_or("no default model")
+            )));
+        }
+        Ok(refreshed)
     }
 
     pub async fn model_catalog(

@@ -23,6 +23,29 @@ fn settings_path(context: ModelContext<'_>) -> Result<std::path::PathBuf> {
     Ok(dir.join("settings.json"))
 }
 
+fn enables_model(pattern: &str, qualified: &str, id: &str) -> bool {
+    let exact = |text: &str| text.eq_ignore_ascii_case(qualified) || text.eq_ignore_ascii_case(id);
+    if exact(pattern) {
+        return true;
+    }
+    let pattern = match pattern.rsplit_once(':') {
+        Some((base, "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")) => base,
+        _ => pattern,
+    };
+    if !pattern.contains(['*', '?', '[']) {
+        return exact(pattern);
+    }
+    // Pi applies case-insensitive minimatch to both forms, with * limited to one segment.
+    globset::GlobBuilder::new(pattern)
+        .case_insensitive(true)
+        .literal_separator(true)
+        .build()
+        .is_ok_and(|glob| {
+            let matcher = glob.compile_matcher();
+            matcher.is_match(qualified) || matcher.is_match(id)
+        })
+}
+
 impl ClientConfiguration for PiConfiguration {
     fn supports_mode(&self, _key: &str, mode: pontia_core::SessionMode) -> bool {
         use pontia_core::SessionMode::*;
@@ -79,13 +102,28 @@ impl ClientConfiguration for PiConfiguration {
                 .id
                 .split_once('/')
                 .ok_or_else(|| Error::Domain("Invalid Pi model".into()))?;
-            model_settings::update_strings(
+            model_settings::update_strings_with(
                 &settings_path(context)?,
                 [
                     ("defaultProvider", Some(provider)),
                     ("defaultModel", Some(id)),
                     ("defaultThinkingLevel", effort),
                 ],
+                |settings| {
+                    let Some(enabled) = settings.array_value("enabledModels") else {
+                        return;
+                    };
+                    let patterns = enabled.elements();
+                    if !patterns.is_empty()
+                        && !patterns.iter().any(|item| {
+                            item.as_string_lit()
+                                .and_then(|s| s.decoded_value().ok())
+                                .is_some_and(|pattern| enables_model(&pattern, &model.id, id))
+                        })
+                    {
+                        enabled.append(model.id.as_str().into());
+                    }
+                },
             )
         })
     }
@@ -136,5 +174,49 @@ impl ClientConfiguration for PiConfiguration {
             return Err(Error::Domain("Pi requires the default client key".into()));
         }
         Ok(json!({}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn saves_default_without_narrowing_or_duplicating_enabled_models() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("settings.json");
+        let vars = std::collections::HashMap::from([("PI_CODING_AGENT_DIR".into(), ".".into())]);
+        let context = ModelContext::global(root.path(), &vars);
+        let model = serde_json::from_value(json!({
+            "id":"deepseek/deepseek-flash","name":"Flash","description":"deepseek"
+        }))
+        .unwrap();
+        for settings in [
+            json!({}),
+            json!({"enabledModels":[]}),
+            json!({"enabledModels":["deepseek/deepseek-flash"]}),
+            json!({"enabledModels":["DEEPSEEK-FLASH:high"]}),
+            json!({"enabledModels":["other/model","DeepSeek/*"]}),
+            json!({"enabledModels":["deepseek-fla?[h]:low"]}),
+        ] {
+            std::fs::write(&path, settings.to_string()).unwrap();
+            PiConfiguration
+                .set_default_model("default", &model, None, context)
+                .await
+                .unwrap();
+            let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved.get("enabledModels"), settings.get("enabledModels"));
+            assert_eq!(saved["defaultProvider"], "deepseek");
+            assert_eq!(saved["defaultModel"], "deepseek-flash");
+        }
+    }
+
+    #[test]
+    fn wildcards_respect_model_path_segments() {
+        let matches = |pattern| enables_model(pattern, "one/group/model", "group/model");
+        assert!(matches("one/**"));
+        assert!(matches("group/*"));
+        assert!(!matches("one/*"));
+        assert!(!matches("two/group/model"));
     }
 }

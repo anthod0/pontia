@@ -75,6 +75,14 @@ pub fn update_strings<'a>(
     path: &Path,
     settings: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
 ) -> Result<()> {
+    update_strings_with(path, settings, |_| {})
+}
+
+pub fn update_strings_with<'a>(
+    path: &Path,
+    settings: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+    edit: impl FnOnce(&jsonc_parser::cst::CstObject),
+) -> Result<()> {
     let root = document(path)?;
     let object = root
         .object_value_or_create()
@@ -89,6 +97,7 @@ pub fn update_strings<'a>(
             (None, None) => {}
         }
     }
+    edit(&object);
     private_fs::write_user_settings(path, root.to_string().as_bytes()).map_err(Error::Domain)
 }
 

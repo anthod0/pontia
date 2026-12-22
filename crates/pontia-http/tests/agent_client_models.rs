@@ -62,9 +62,14 @@ if response.get('success'):
     request = json.loads(sys.stdin.readline())
     assert request['type'] == 'get_state'
     state = json.loads({state:?})
-    if Path('settings.json').exists():
+    if 'model' not in state.get('data', {{}}) and Path('settings.json').exists():
         settings = json.loads(Path('settings.json').read_text())
-        state['data']['model'] = dict(provider=settings['defaultProvider'],id=settings['defaultModel'],name='Chosen')
+        chosen = settings['defaultProvider'] + '/' + settings['defaultModel']
+        enabled = settings.get('enabledModels')
+        if enabled and chosen not in enabled:
+            chosen = enabled[0]
+        provider, model = chosen.split('/', 1)
+        state['data']['model'] = dict(provider=provider,id=model,name='Chosen')
     state.update(type='response', id=request['id'])
     print(json.dumps(state), flush=True)
 assert sys.stdin.read() == ''
@@ -362,7 +367,11 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
             .is_client_error()
     );
     assert!(!root.path().join("settings.json").exists());
-    std::fs::write(root.path().join("settings.json"), r#"{"keep":true}"#).unwrap();
+    std::fs::write(
+        root.path().join("settings.json"),
+        r#"{"keep":true,"enabledModels":["one/plain","two/group/model"]}"#,
+    )
+    .unwrap();
     let response = put(json!({"model":model,"reasoning_effort":"high"}))
         .await
         .unwrap();
@@ -392,6 +401,10 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
                 .unwrap();
         assert_eq!(settings["keep"], true);
         assert_eq!(settings["defaultProvider"], "one");
+        assert_eq!(
+            settings["enabledModels"],
+            json!(["one/plain", "two/group/model", "one/group/model"])
+        );
         assert_eq!(settings["defaultThinkingLevel"], expected);
         assert_eq!(
             settings.get("defaultThinkingLevel").is_none(),
@@ -403,6 +416,35 @@ async fn default_model_write_validates_selection_and_refreshes_cached_catalog() 
         .await
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn pi_reports_a_default_model_mismatch_after_refresh() {
+    let (app, _, _root, _env) = fixture_with_state(
+        json!({"success":true,"data":{"models":[{"provider":"one","id":"same","name":"Chosen"}]}}),
+        json!({"success":true,"data":{"model":{"provider":"two","id":"same","name":"Fallback"}}}),
+    )
+    .await;
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/agent-clients/pi/default/default-model")
+                .header("Authorization", "Bearer test-token")
+                .header("Content-Type", "application/json")
+                .body(Body::from(json!({"model":"one/same"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(response.status().is_client_error());
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("one/same") && message.contains("two/same"),
+        "{body}"
+    );
 }
 
 #[tokio::test]
