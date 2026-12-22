@@ -140,4 +140,5 @@ it("serves the preview document separately and waits for normal activation", asy
   expect(skipWaiting).not.toHaveBeenCalled();
   expect(claim).not.toHaveBeenCalled();
   expect(await (await request(preview)).text()).toBe("preview");
+  expect(await (await request(preview + "?theme=dark")).text()).toBe("preview");
 });

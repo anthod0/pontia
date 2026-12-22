@@ -16,16 +16,31 @@
     </style>
   </head>
   <body>
-    <iframe
-      title="HTML preview"
-      sandbox="allow-scripts allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
-    ></iframe>
+    <template>
+      <iframe
+        title="HTML preview"
+        sandbox="allow-scripts allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+      ></iframe>
+    </template>
     <script>
-      const frame = document.querySelector("iframe");
-      // Serialized into srcdoc. Only the opaque sandbox runs this function.
-      function bootstrap(nonce) {
+      function runPreview() {
+        const nonce = window.name;
+        window.name = "";
+        if (!nonce.startsWith("preview-")) {
+          // A reload may have a new query or fragment from the preview's History API.
+          parent.postMessage(
+            { type: "reload", search: location.search, hash: location.hash },
+            location.origin,
+          );
+          return;
+        }
         function receive(event) {
-          if (event.source !== parent || event.data?.nonce !== nonce) return;
+          if (
+            event.source !== parent ||
+            event.origin !== location.origin ||
+            event.data?.nonce !== nonce
+          )
+            return;
           window.removeEventListener("message", receive);
           const { html, assets } = event.data;
           const urls = new Map();
@@ -44,33 +59,44 @@
           });
         }
         window.addEventListener("message", receive);
-        parent.postMessage({ nonce }, "*");
+        parent.postMessage({ type: "ready", nonce }, location.origin);
       }
 
-      let handshake;
-      document.addEventListener("preview-html", ({ detail }) => {
-        handshake?.abort();
-        const { html, assets } = typeof detail === "string" ? { html: detail, assets: [] } : detail;
-        if (!assets.length) {
-          frame.srcdoc = html;
-          return;
+      function hostPreview() {
+        const template = document.querySelector("template");
+        let frame, nonce, bundle;
+
+        function load(search = "", hash = "") {
+          const url = new URL(location.href);
+          url.search = search;
+          url.hash = hash;
+          frame?.remove();
+          frame = template.content.firstElementChild.cloneNode();
+          nonce = "preview-" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+          frame.name = nonce;
+          frame.src = url.href;
+          document.body.append(frame);
         }
-        handshake = new AbortController();
-        const nonce = crypto.randomUUID();
-        window.addEventListener(
-          "message",
-          (event) => {
-            if (event.source !== frame.contentWindow || event.data?.nonce !== nonce) return;
-            handshake.abort();
-            const buffers = assets
-              .filter((asset) => asset.kind === "binary")
-              .map((asset) => asset.buffer);
-            frame.contentWindow.postMessage({ nonce, html, assets }, "*", buffers);
-          },
-          { signal: handshake.signal },
-        );
-        frame.srcdoc = `<script>(${bootstrap})(${JSON.stringify(nonce)})<\/script>`;
-      });
+
+        document.addEventListener("preview-html", ({ detail }) => {
+          bundle = detail;
+          load();
+        });
+        window.addEventListener("message", (event) => {
+          if (!frame || event.source !== frame.contentWindow || event.origin !== "null") return;
+          const data = event.data;
+          if (data?.type === "reload") {
+            load(data.search, data.hash);
+          } else if (data?.type === "ready" && nonce && data.nonce === nonce) {
+            // Keep the original buffers intact for reloads.
+            frame.contentWindow.postMessage({ nonce, ...bundle }, "*");
+            nonce = undefined;
+          }
+        });
+      }
+
+      if (window.origin === "null") runPreview();
+      else hostPreview();
     </script>
   </body>
 </html>

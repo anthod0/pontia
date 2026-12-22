@@ -70,6 +70,8 @@ test.each(["demo.html", "demo.HTM", "demo.SVG"])(
     shell.open();
     shell.write(readFileSync("public/file-preview.htm", "utf8"));
     shell.close();
+    await fireEvent.load(frame);
+    await vi.waitFor(() => expect(shell.querySelector("iframe")).toBeTruthy());
     const sandbox = shell.querySelector("iframe")!;
     expect(sandbox.getAttribute("sandbox")?.split(/\s+/).sort()).toEqual([
       "allow-downloads",
@@ -79,8 +81,17 @@ test.each(["demo.html", "demo.HTM", "demo.SVG"])(
       "allow-popups-to-escape-sandbox",
       "allow-scripts",
     ]);
-    await fireEvent.load(frame);
-    expect(sandbox.srcdoc).toBe(html);
+    expect(sandbox.src).toBe((frame as HTMLIFrameElement).src);
+    expect(sandbox.hasAttribute("srcdoc")).toBe(false);
+    const send = vi.spyOn(sandbox.contentWindow!, "postMessage");
+    const ready = new MessageEvent("message", {
+      source: sandbox.contentWindow,
+      origin: "null",
+      data: { type: "ready", nonce: sandbox.name },
+    });
+    shell.defaultView!.dispatchEvent(ready);
+    shell.defaultView!.dispatchEvent(ready);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ nonce: sandbox.name, html, assets: [] }, "*");
 
     await fireEvent.click(panel.getByRole("tab", { name: "Source" }));
     expect(frame).not.toBeInTheDocument();
@@ -92,6 +103,74 @@ test.each(["demo.html", "demo.HTM", "demo.SVG"])(
     );
   },
 );
+
+test("the opaque runner rewrites history and reloads assets with a fresh nonce", () => {
+  const source = readFileSync("public/file-preview.htm", "utf8");
+  const frame = document.createElement("iframe");
+  frame.src = "/dashboard/file-preview.htm";
+  document.body.append(frame);
+  const shell = frame.contentDocument!;
+  shell.open();
+  shell.write(source);
+  shell.close();
+  const host = frame.contentWindow!;
+  const token = "__PONTIA_ASSET_abc_0__";
+  const bundle = {
+    html: `<img src="${token}"><script>history.replaceState(null, '', '?dark')</script>`,
+    assets: [{ kind: "binary", token, mime: "image/png", buffer: new ArrayBuffer(1) }],
+  };
+  shell.dispatchEvent(new CustomEvent("preview-html", { detail: bundle }));
+  const sandbox = shell.querySelector("iframe")!;
+  const runner = sandbox.contentWindow!;
+  // jsdom doesn't apply iframe sandbox flags or populate postMessage source/origin.
+  Object.defineProperty(runner, "origin", { value: "null" });
+  runner.name = sandbox.name;
+  const revoke = vi.fn();
+  Object.assign(runner.document.defaultView!.URL, {
+    createObjectURL: () => "blob:null/image",
+    revokeObjectURL: revoke,
+  });
+  const ready = vi.spyOn(host, "postMessage");
+  runner.document.open();
+  runner.document.write(source);
+  runner.document.close();
+  expect(runner.name).toBe("");
+  expect(ready).toHaveBeenCalledWith({ type: "ready", nonce: sandbox.name }, host.origin);
+  const send = vi.spyOn(runner, "postMessage");
+  function message(source: Window, origin: string, data: unknown) {
+    host.dispatchEvent(new MessageEvent("message", { source, origin, data }));
+  }
+  const request = ready.mock.calls[0][0];
+  message(window, "null", request);
+  message(runner, host.origin, request);
+  message(runner, "null", { type: "ready", nonce: "wrong" });
+  expect(send).not.toHaveBeenCalled();
+  message(runner, "null", request);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ nonce: sandbox.name, ...bundle }, "*");
+  runner.dispatchEvent(
+    new MessageEvent("message", { source: host, origin: host.origin, data: send.mock.calls[0][0] }),
+  );
+  expect(runner.document.querySelector("img")?.src).toBe("blob:null/image");
+  expect(runner.location.search).toBe("?dark");
+  runner.dispatchEvent(new Event("pagehide"));
+  expect(revoke).toHaveBeenCalledWith("blob:null/image");
+
+  runner.document.open();
+  runner.document.write(source);
+  runner.document.close();
+  expect(ready).toHaveBeenLastCalledWith(
+    { type: "reload", search: "?dark", hash: "" },
+    host.origin,
+  );
+  message(runner, "null", ready.mock.calls.at(-1)![0]);
+  const next = shell.querySelector("iframe")!;
+  expect(next.name).not.toBe(sandbox.name);
+  expect(next.src).toBe(frame.src + "?dark");
+  const resend = vi.spyOn(next.contentWindow!, "postMessage");
+  message(next.contentWindow!, "null", { type: "ready", nonce: next.name });
+  expect(resend).toHaveBeenCalledExactlyOnceWith({ nonce: next.name, ...bundle }, "*");
+  frame.remove();
+});
 
 test("oversized HTML shows the 25 MiB preview limit", async () => {
   const response = new Response("", {
