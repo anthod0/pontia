@@ -32,6 +32,8 @@ import {untrack} from 'svelte'
   const failureStates = {
     missing: { icon: FileXIcon, title: 'files.missing', description: 'files.previewMissingDescription' },
     tooLarge: { icon: FileArrowDownIcon, title: 'files.previewTooLargeTitle', description: 'files.previewTooLarge' },
+    officeFailed: { icon: WarningCircleIcon, title: 'files.previewFailedTitle', description: 'files.officeFailed' },
+    officeTooLarge: { icon: FileArrowDownIcon, title: 'files.previewTooLargeTitle', description: 'files.officeTooLarge' },
     notText: { icon: BinaryIcon, title: 'files.previewNotTextTitle', description: 'files.previewNotText' },
     failed: { icon: WarningCircleIcon, title: 'files.previewFailedTitle', description: null },
   } as const
@@ -47,9 +49,11 @@ import {untrack} from 'svelte'
 </script>
 
 {#snippet actions()}
+      {#if !preview.office}
       <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.text === null} onclick={preview.copy} aria-label={$t('common.copy')} title={preview.copied ? $t('common.copied') : $t('common.copy')}>
         {#if preview.copied}<CheckIcon class="size-4 text-primary" />{:else}<CopyIcon class="size-4" />{/if}
       {#if openFile}{$t('common.copy')}{/if}</Button>
+      {/if}
       <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.receiving} onclick={preview.download} aria-label={$t('files.downloadNamed', {name: preview.name})} title={preview.receiving ? $t('files.receiving') : $t('files.download')}>
         {#if preview.receiving}<CircleNotchIcon class="size-4 animate-spin" />{:else}<DownloadSimpleIcon class="size-4" />{/if}{#if openFile}{$t('files.download')}{/if}
       </Button>
@@ -74,7 +78,7 @@ import {untrack} from 'svelte'
           <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
         </Tabs.List>
       {/if}
-      <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>
+      <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>
       {#if !openFile}{#if preview.showActions}{@render actions()}{/if}
       <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={onclose} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>{/if}
     </header>
@@ -96,7 +100,7 @@ import {untrack} from 'svelte'
           <Empty.Description class="break-words">{state.description ? $t(state.description) : preview.failure.kind === 'failed' && preview.failure.message}</Empty.Description>
         </Empty.Header>
         <Empty.Content>
-          {#if preview.failure.kind === 'tooLarge' || preview.failure.kind === 'notText'}
+          {#if preview.failure.kind === 'tooLarge' || preview.failure.kind === 'notText' || preview.failure.kind === 'officeTooLarge' || preview.failure.kind === 'officeFailed'}
             <Button size="sm" disabled={preview.receiving} onclick={preview.download}><DownloadSimpleIcon data-icon="inline-start" />{$t('files.download')}</Button>
           {:else}
             <Button variant="outline" size="sm" onclick={preview.refresh}><ArrowClockwiseIcon data-icon="inline-start" />{$t('common.retry')}</Button>
@@ -107,6 +111,9 @@ import {untrack} from 'svelte'
       <DeviceProvider device={target.device}>
         <DirectoryPreview sessionId={target.sessionId} listing={preview.directory} breadcrumbs={preview.breadcrumbs} goBack={preview.goBack} />
       </DeviceProvider>
+    {:else if preview.office}
+      {@const View = preview.office.View}
+      <View document={preview.office.document} />
     {:else if preview.text === null}
       <div role="status" aria-label={$t('files.loadingPreview')} class="min-h-0 flex-1 space-y-2.5 overflow-hidden p-4">
         {#each skeletonLines as width, index (index)}

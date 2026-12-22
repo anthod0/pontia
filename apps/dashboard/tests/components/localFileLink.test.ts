@@ -396,3 +396,24 @@ test("a slow inspection cannot replace a more recent selection", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.getByText("second content")).toBeInTheDocument();
 });
+
+test("opens a binary workbook link through the preview panel on click", async () => {
+  const { utils, write } = await import("@e965/xlsx");
+  const book = utils.book_new();
+  utils.book_append_sheet(book, utils.aoa_to_sheet([["Quarterly total"]]), "Summary");
+  vi.mocked(testDevice.fileApi.inspectPath).mockResolvedValue({
+    kind: "file",
+    media_type: "application/octet-stream",
+    binary: true,
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(new Response(write(book, { type: "array", bookType: "xlsx" })));
+  vi.stubGlobal("fetch", fetch);
+  message("/work/report.xlsx");
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("link", { name: "Preview report.xlsx" }));
+  const panel = within(await screen.findByRole("complementary"));
+  expect(await panel.findByText("Quarterly total")).toBeVisible();
+  expect(saved).toEqual([]);
+});

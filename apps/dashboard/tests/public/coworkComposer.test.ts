@@ -232,3 +232,26 @@ test.each([undefined, "peer"])(
     );
   },
 );
+
+test.each([
+  ["budget.xlsx", 26 * 1024 * 1024, "25 MiB"],
+  ["memo.docx", 7, "Unable to preview"],
+] as const)(
+  "opens %s on demand with a download fallback",
+  async (filename, size_bytes, message) => {
+    await setupRender();
+    const readFile = vi.fn().mockResolvedValue(new Response("damaged"));
+    vi.spyOn(coworkContext, "useCowork").mockReturnValue({ readFile } as unknown as ReturnType<
+      typeof coworkContext.useCowork
+    >);
+    const files = [
+      { id: filename, filename, size_bytes, content_type: "application/octet-stream" },
+    ];
+    render(FileAttachments, { files, teamId: "studio" });
+    expect(readFile).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: new RegExp("^" + filename) }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("button", { name: "Download" })).toBeVisible();
+    expect(readFile).toHaveBeenCalledTimes(size_bytes > 25 * 1024 * 1024 ? 0 : 1);
+  },
+);

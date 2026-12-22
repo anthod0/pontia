@@ -10,7 +10,7 @@
   import { ApiError } from '../../api/errors'
   import { useDeviceRuntime } from '../../device/context'
   import { useFilePreview } from './filePreviewContext'
-  import { canPreviewText } from './fileKind'
+  import { canPreviewFile } from './fileKind'
   import ImageLightbox from './ImageLightbox.svelte'
 
   type ImageFailure = { kind: 'missing' | 'notImage' } | { kind: 'failed'; message: string }
@@ -48,7 +48,7 @@
       path = next
       if (inspection.kind === 'file') {
         if (isRasterPreview(path, inspection.media_type)) return showImage()
-        if (inspection.binary || !canPreviewText(name)) return download()
+        if (!canPreviewFile(name, inspection.binary)) return download()
       }
       preview.open({ device, sessionId, path, anchor, inspection, parents })
     } catch (cause) {

@@ -9,7 +9,11 @@ const PREVIEW = `${base}/file-preview.htm`;
 const IMMUTABLE = `${base}/_app/immutable/`;
 const assets = new Set([...build, ...files]);
 const precache = [...assets].filter(
-  (path) => !path.startsWith(`${IMMUTABLE}mermaid/`) && !path.startsWith(`${base}/mcp-icons/`),
+  (path) =>
+    !path.startsWith(`${IMMUTABLE}mermaid/`) &&
+    !path.startsWith(`${IMMUTABLE}office/`) &&
+    !path.startsWith(`${IMMUTABLE}assets/OfficePreview.`) &&
+    !path.startsWith(`${base}/mcp-icons/`),
 );
 
 worker.addEventListener("install", (event) => {

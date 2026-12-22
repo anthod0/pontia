@@ -1,3 +1,5 @@
+import { officeFormat } from "../../components/chat/fileKind";
+import { readOfficePreview, type OfficePreview } from "$lib/downloads/officePreview";
 import type { DirectoryListing } from "../../api/sessionFiles";
 import { onDestroy, tick } from "svelte";
 import { fromStore } from "svelte/store";
@@ -27,7 +29,7 @@ function historyEntry({ path, anchor, inspection, parents }: FilePreviewTarget):
   return { path, anchor, inspection, parents, view: "preview", scrollTop: 0 };
 }
 type PreviewFailure =
-  | { kind: "missing" | "tooLarge" | "notText" }
+  | { kind: "missing" | "officeFailed" | "officeTooLarge" | "tooLarge" | "notText" }
   | { kind: "failed"; message: string };
 
 export function createFilePreview(
@@ -59,6 +61,7 @@ export function createFilePreview(
   const key = $derived(downloadKey(target.device.id, target.sessionId, { path }));
   const task = $derived(tasks.current.find((task) => task.key === key));
   const receiving = $derived(task?.status === "receiving");
+  let office = $state.raw<OfficePreview>(null);
   let text = $state<string | null>(null);
   let failure = $state<PreviewFailure | null>(null);
   let copied = $state(false);
@@ -96,6 +99,7 @@ export function createFilePreview(
     const entry = current;
     const controller = new AbortController();
     directory = null;
+    office = null;
     text = null;
     failure = null;
     copied = false;
@@ -107,11 +111,22 @@ export function createFilePreview(
       if (controller.signal.aborted) return;
       if (inspection.kind === "directory") directory = inspection;
       else {
-        const content = await device.fileApi
-          .pathFileContent(sessionId, entry.path, controller.signal)
-          .then((response) => readTextPreview(response, entry.path));
-        if (controller.signal.aborted) return;
-        text = content;
+        const response = await device.fileApi.pathFileContent(
+          sessionId,
+          entry.path,
+          controller.signal,
+        );
+        const format = officeFormat(entry.path);
+        if (format) {
+          const result = await readOfficePreview(response, format, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!result) failure = { kind: "officeTooLarge" };
+          office = result;
+        } else {
+          const content = await readTextPreview(response, entry.path);
+          if (controller.signal.aborted) return;
+          text = content;
+        }
       }
       await tick();
       if (controller.signal.aborted) return;
@@ -180,6 +195,7 @@ export function createFilePreview(
 
   function previewFailure(cause: unknown): PreviewFailure {
     if (cause instanceof ApiError && cause.status === 404) return { kind: "missing" };
+    if (officeFormat(path)) return { kind: "officeFailed" };
     if (cause instanceof TextPreviewError) return { kind: cause.reason };
     return { kind: "failed", message: cause instanceof Error ? cause.message : String(cause) };
   }
@@ -195,8 +211,11 @@ export function createFilePreview(
     get breadcrumbs() {
       return breadcrumbs;
     },
+    get office() {
+      return office;
+    },
     get showActions() {
-      return text !== null || current.inspection?.kind === "file";
+      return office !== null || text !== null || current.inspection?.kind === "file";
     },
     get canGoBack() {
       return history.length > 1;

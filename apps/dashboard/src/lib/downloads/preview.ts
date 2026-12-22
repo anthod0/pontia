@@ -90,8 +90,15 @@ export function createPreviews(device: DeviceRuntime) {
 
 export async function readPreview(response: Response): Promise<Blob | null> {
   const type = response.headers.get("Content-Type")?.split(";")[0] ?? "";
-  const size = responseSize(response);
-  if (!canPreviewImage({ size: size ?? 0, media_type: type })) {
+  if (!PREVIEW_TYPES.has(type)) {
+    await response.body?.cancel();
+    return null;
+  }
+  return readPreviewBlob(response, type);
+}
+
+export async function readPreviewBlob(response: Response, type = ""): Promise<Blob | null> {
+  if ((responseSize(response) ?? 0) > IMAGE_PREVIEW_LIMIT) {
     await response.body?.cancel();
     return null;
   }

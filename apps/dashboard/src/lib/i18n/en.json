@@ -1187,6 +1187,8 @@
   "files.preview": "Preview",
   "files.previewNamed": "Preview {name}",
   "files.loadingPreview": "Loading preview…",
+  "files.officeFailed": "Unable to preview this document. Download the original to open it.",
+  "files.officeTooLarge": "The preview limit is 25 MiB. Download the file to open it.",
   "files.previewTooLarge": "Preview limits are 5 MiB for text and 25 MiB for HTML and SVG. Download the file to read it.",
   "files.tableSize": "{rows, plural, one {# row} other {# rows}} · {columns, plural, one {# column} other {# columns}}",
   "files.tableLimit": "Showing only the first {rows, plural, one {# row} other {# rows}} and {columns, plural, one {# column} other {# columns}}.",

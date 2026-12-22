@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
-import { canPreviewText } from "../src/components/chat/fileKind";
+import { canPreviewFile } from "../src/components/chat/fileKind";
 
 test.each([
+  "report.docx",
+  "sheet.XLSX",
   "notes.md",
   "article.mdx",
   "article.svx",
@@ -14,15 +16,15 @@ test.each([
   "Makefile",
   "LICENSE",
   "archive.unknown",
-])("%s opens in the preview panel", (name) => expect(canPreviewText(name)).toBe(true));
+])("%s opens in the preview panel", (name) => expect(canPreviewFile(name)).toBe(true));
 
 test.each([
   "demo.mp4",
   "voice.mp3",
   "paper.pdf",
   "bundle.zip",
-  "report.docx",
-  "sheet.xlsx",
+  "report.doc",
+  "sheet.xls",
   "slides.pptx",
   "photo.png",
-])("%s does not open in the preview panel", (name) => expect(canPreviewText(name)).toBe(false));
+])("%s does not open in the preview panel", (name) => expect(canPreviewFile(name)).toBe(false));

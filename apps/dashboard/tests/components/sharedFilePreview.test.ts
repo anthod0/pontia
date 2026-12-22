@@ -360,3 +360,17 @@ test("identical HTML resolves assets from each file's own directory", async () =
     );
   }
 });
+
+test.each(["notes.docx", "table.xlsx"])(
+  "fetches %s on click and offers the original after a parse error",
+  async (name) => {
+    const fetch = vi.fn().mockResolvedValue(new Response("damaged document"));
+    vi.stubGlobal("fetch", fetch);
+    render(SharedFilePreviewHarness, { paths: ["/tmp/" + name] });
+    expect(fetch).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Preview " + name }));
+    const panel = within(screen.getByRole("complementary"));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Unable to preview this document");
+    expect(panel.getByRole("button", { name: "Download" })).toBeEnabled();
+  },
+);

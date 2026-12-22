@@ -32,17 +32,24 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       {
-        name: "dashboard-mermaid-chunks",
+        name: "dashboard-lazy-chunks",
         apply: "build",
         outputOptions(options) {
           const pattern = options.chunkFileNames;
           if (typeof pattern !== "string" || !pattern.includes("/immutable/chunks/")) return;
           return {
             ...options,
-            chunkFileNames: (chunk) =>
-              chunk.moduleIds.some((id) => id.includes("/mermaid/dist/"))
-                ? pattern.replace("/chunks/", "/mermaid/")
-                : pattern,
+            chunkFileNames: (chunk) => {
+              if (chunk.moduleIds.some((id) => id.includes("/mermaid/dist/")))
+                return pattern.replace("/chunks/", "/mermaid/");
+              if (
+                chunk.moduleIds.some((id) =>
+                  /\/(OfficePreview\.svelte|features\/chat\/(word|workbook)\.ts)$/.test(id),
+                )
+              )
+                return pattern.replace("/chunks/", "/office/");
+              return pattern;
+            },
           };
         },
       },

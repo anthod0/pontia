@@ -5,7 +5,7 @@
   import { t } from '$lib/i18n'
   import { useDeviceRuntime } from '../../../device/context'
   import { useFilePreview } from '../filePreviewContext'
-  import { fileKind } from '../fileKind'
+  import { canPreviewFile, fileKind } from '../fileKind'
   import { Skeleton } from '$lib/components/ui/skeleton/index.js'
   import FileXIcon from 'phosphor-svelte/lib/FileXIcon'
   import FileDetails from './FileDetails.svelte'
@@ -44,7 +44,7 @@
       {/if}
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>
     </div>
-  {:else if state.missing || (!preview?.allSharedFiles && (state.image || !kind.text))}
+  {:else if state.missing || (!preview?.allSharedFiles && (state.image || !canPreviewFile(state.file.path)))}
     <div class="flex min-w-0 flex-1 items-center gap-3">
       {@render icon()}
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>

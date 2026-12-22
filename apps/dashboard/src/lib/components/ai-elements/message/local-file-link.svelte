@@ -6,7 +6,7 @@
   import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon'
   import { t } from '$lib/i18n'
   import { isImagePath } from '$lib/downloads/localFilePath'
-  import { canPreviewText } from '../../../../components/chat/fileKind'
+  import { canPreviewFile } from '../../../../components/chat/fileKind'
   import LocalPathOpener from '../../../../components/chat/LocalPathOpener.svelte'
 
   let { sessionId, href, path, anchor = null, title, children: linkContent }: {
@@ -22,7 +22,7 @@
   const folder = $derived(href.split(/[?#]/, 1)[0].endsWith('/'))
   const image = $derived(!folder && isImagePath(path))
   // Files the preview panel cannot show, such as videos and archives, are only downloaded.
-  const previewable = $derived(folder || image || canPreviewText(name))
+  const previewable = $derived(folder || image || canPreviewFile(name))
 </script>
 
 <LocalPathOpener {sessionId}>

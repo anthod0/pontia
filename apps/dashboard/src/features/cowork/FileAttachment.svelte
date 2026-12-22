@@ -5,11 +5,12 @@
   import { showErrorToast } from '$lib/errorToast'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
-  import { readPreview } from '$lib/downloads/preview'
+  import { readOfficePreview, type OfficePreview } from '$lib/downloads/officePreview'
+  import { IMAGE_PREVIEW_LIMIT, readPreview } from '$lib/downloads/preview'
   import { textPreviewLimit, usesPreviewFrame, readTextPreview, textFileLanguage } from '$lib/downloads/textPreview'
   import { highlightMarkdownCode } from '$lib/components/ai-elements/message/markdownHighlighter'
   import { formatSize } from '../../components/chat/AttachmentTile.svelte'
-  import { fileKindOf } from '../../components/chat/fileKind'
+  import { fileKindOf, officeFormat } from '../../components/chat/fileKind'
   import MarkdownFilePreview from '../../components/chat/MarkdownFilePreview.svelte'
   import StructuredFilePreview from '../../components/chat/StructuredFilePreview.svelte'
   import DelimitedTablePreview from '../../components/chat/DelimitedTablePreview.svelte'
@@ -19,6 +20,8 @@
 
   let { teamId, file, image, preview }: { teamId: string; file: AttachmentSummary; image: boolean; preview: (id: string, url?: string) => void } = $props()
   const access = useCowork()
+  const format = $derived(officeFormat(file.filename))
+  let office = $state.raw<OfficePreview>(null)
   const kind = $derived(fileKindOf(file.filename))
   const small = $derived(file.size_bytes <= textPreviewLimit(file.filename))
   const extension = $derived(file.filename.lastIndexOf('.') > 0 ? file.filename.split('.').at(-1)?.toUpperCase() : '')
@@ -50,6 +53,12 @@
     const raster = image
     content = null
     error = ''
+    office = null
+    const officeType = format
+    if (officeType && file.size_bytes > IMAGE_PREVIEW_LIMIT) {
+      error = 'The preview limit is 25 MiB. Download the file to open it.'
+      return
+    }
     let objectUrl = ''
     void access.readFile(teamId, file.id, signal).then(async response => {
       if (raster) {
@@ -59,13 +68,19 @@
           objectUrl = URL.createObjectURL(blob)
           url = objectUrl
         }
+      } else if (officeType) {
+        const result = await readOfficePreview(response, officeType, signal)
+        if (signal.aborted) return
+        if (!result) error = 'The preview limit is 25 MiB. Download the file to open it.'
+        office = result
       } else {
         const text = await readTextPreview(response, file.filename)
         if (!signal.aborted) content = text
       }
-    }).catch(cause => { if (!signal.aborted) error = String(cause) })
+    }).catch(cause => { if (!signal.aborted) error = officeType ? 'Unable to preview this document. Download the original to open it.' : String(cause) })
     return () => {
       controller.abort()
+      office = null
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       url = ''
     }
@@ -75,7 +90,7 @@
   }
   function openFile() {
     if (image) preview(file.id, url)
-    else if (small && kind.text) open = true
+    else if (format || (small && kind.text)) open = true
     else download()
   }
 </script>
@@ -94,7 +109,11 @@
   {#if open}<Dialog.Content class="flex max-h-[85dvh] flex-col sm:max-w-3xl" aria-describedby={undefined}>
     <Dialog.Title class="truncate pr-8">{file.filename}</Dialog.Title>
     <div class="min-h-0 overflow-auto">
-      {#if error}<ErrorToast message={error} retry={() => attempt++} />
+      {#if office}
+        {@const View = office.View}
+        <div class="flex h-[60dvh] flex-col"><View document={office.document} /></div>
+      {:else if error && format}<p role="alert" class="py-6 text-sm text-muted-foreground">{error}</p>
+      {:else if error}<ErrorToast message={error} retry={() => attempt++} />
       {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
       {:else if language === 'markdown'}<MarkdownFilePreview content={content} autoLoadImages={false} />
       {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />

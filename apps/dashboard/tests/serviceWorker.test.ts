@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { base, entry, css, preview, icon, diagram } = vi.hoisted(() => ({
+const { base, entry, css, preview, icon, diagram, office, officeCss } = vi.hoisted(() => ({
   base: "/dashboard",
   entry: "/dashboard/_app/immutable/entry/start.old.js",
   css: "/dashboard/_app/immutable/assets/app.old.css",
   preview: "/dashboard/file-preview.htm",
   icon: "/dashboard/mcp-icons/github.svg",
   diagram: "/dashboard/_app/immutable/mermaid/chart.js",
+  office: "/dashboard/_app/immutable/office/word.js",
+  officeCss: "/dashboard/_app/immutable/assets/OfficePreview.hash.css",
 }));
 
 vi.mock("$service-worker", () => ({
   base,
-  build: [entry, css, diagram],
+  build: [entry, css, diagram, office, officeCss],
   files: [preview, icon],
   version: "old",
 }));
@@ -82,6 +84,8 @@ function request(path: string, mode: RequestMode = "navigate") {
 it("keeps the installed shell for offline use even when online navigation returns a new build", async () => {
   await lifecycle("install");
   expect(stored.has(diagram)).toBe(false);
+  expect(stored.has(office)).toBe(false);
+  expect(stored.has(officeCss)).toBe(false);
   cache.put.mockClear().mockRejectedValue(new Error("quota"));
   const fresh = html("new build");
   network.mockResolvedValueOnce(fresh).mockRejectedValueOnce(new Error("offline"));

@@ -15,7 +15,7 @@ import FileZipIcon from "phosphor-svelte/lib/FileZipIcon";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- phosphor icon components share one prop shape
 type Icon = Component<any>;
-/** `text` marks kinds the file preview panel can show; binary kinds are download-only. */
+/** Text formats use the UTF-8 preview reader. */
 export type FileKind = { icon: Icon; tone: string; text: boolean };
 
 const kinds: [string[], FileKind][] = [
@@ -106,7 +106,11 @@ export function fileKindOf(name: string): FileKind {
   return fileKind(dot > 0 ? name.slice(dot + 1) : "");
 }
 
-/** Whether the file preview panel can show the named file; other files are download-only. */
-export function canPreviewText(name: string): boolean {
-  return fileKindOf(name).text;
+export function officeFormat(name: string) {
+  const extension = name.split(".").at(-1)?.toLowerCase();
+  return name.includes(".") && (extension === "xlsx" || extension === "docx") ? extension : null;
+}
+
+export function canPreviewFile(name: string, binary = false): boolean {
+  return !!officeFormat(name) || (!binary && fileKindOf(name).text);
 }
