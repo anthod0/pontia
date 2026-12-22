@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.10] - 2026-12-23
+
+### Added
+
+- Refresh the current agent client’s model list from Dashboard model pickers.
+- Preview more local images and images embedded in Markdown. HTML previews now load assets from relative paths.
+
+### Changed
+
+- The Dashboard Files tab is now called Artifacts.
+- Pi sessions now run in the background without tmux.
+- Pontia now uses its own Codex app server and leaves Codex’s default startup services alone.
+
+### Fixed
+
+- Dashboard image previews stay visible when a Bot switches sessions.
+
 ## [0.12.9] - 2026-12-21
 
 ### Added
