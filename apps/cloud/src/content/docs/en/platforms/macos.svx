@@ -5,7 +5,7 @@
 
 # macOS
 
-Pontia supports macOS 13.5 and later on Intel and Apple Silicon. The local control plane and Codex daemon use per-user LaunchAgents. For a self-hosted Edge, use a [Linux server](/docs/self-hosted-edge).
+Pontia supports macOS 13.5 and later on Intel and Apple Silicon. The local control plane uses a per-user LaunchAgent. For a self-hosted Edge, use a [Linux server](/docs/self-hosted-edge).
 
 Download [Pontia.pkg](https://pontia.dev/download/macos) and open it on your Mac. Follow the installer prompts.
 
@@ -67,18 +67,6 @@ For direct diagnosis:
 
 ```sh
 launchctl print gui/$(id -u)/dev.pontia.pontiad
-```
-
-When Codex is selected, Pontia also installs:
-
-```text
-~/Library/LaunchAgents/dev.pontia.codex-daemon.plist
-```
-
-Inspect it with:
-
-```sh
-launchctl print gui/$(id -u)/dev.pontia.codex-daemon
 ```
 
 The LaunchAgent definitions store absolute executable paths and a controlled executable search path. Run `pontia setup CLIENT` after moving a Client or its home directory, passing any custom runtime paths.

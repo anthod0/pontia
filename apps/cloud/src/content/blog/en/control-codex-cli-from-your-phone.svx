@@ -45,7 +45,6 @@ npx @pontia/cli init       # select Codex
 
 `pontia init` does the rest:
 
-- it configures the Codex daemon to start automatically, with a systemd user service and lingering on Linux, or a LaunchAgent on macOS;
 - it signs you in with Google or GitHub through a URL and one-time code, which you can approve from your phone;
 - it registers the machine with an official relay.
 

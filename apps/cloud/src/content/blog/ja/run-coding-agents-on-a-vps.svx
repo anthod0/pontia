@@ -4,7 +4,7 @@ description: "Linux VPS で Codex CLI や Pi を常時稼働させ、スマホ�
 published: "2026-11-11"
 cta:
   title: "SSH を閉じても VPS で作業を続ける"
-  text: "Linux に Pontia を設定し、Codex のユーザーサービスで lingering を有効にします。SSH からログアウトした後もスマホから接続できます。"
+  text: "Linux に Pontia を設定し、Pontia のユーザーサービスで lingering を有効にします。SSH からログアウトした後もスマホから接続できます。"
 ---
 
 ノートパソコン上のコーディングエージェントは、蓋を閉じると止まります。常時稼働の Linux サーバーに移せば、長いリファクタリングやテスト実行もリポジトリやビルドツールのそばで夜通し続き、どのデバイスからでも様子を確認できます。
@@ -52,7 +52,7 @@ sudo loginctl enable-linger agent   # from an admin account
 systemctl --user is-system-running  # as agent, over SSH
 ```
 
-`is-system-running` は `running` を出力するはずです。無関係なユニットが失敗している場合は `degraded` になります。Codex を選択すると、`pontia init` が lingering を有効にします。Pi だけを使う構成では、上のコマンドを自分で実行してください。
+`is-system-running` は `running` を出力するはずです。無関係なユニットが失敗している場合は `degraded` になります。
 
 ## 4. Pontia をインストールする
 
@@ -65,7 +65,7 @@ npx @pontia/cli init
 Pi、Codex、またはその両方を選択します。初期化処理では次のことを行います。
 
 - Pontia を systemd ユーザーサービスとしてインストールします。
-- Codex の場合は、Codex の app-server デーモンを起動するサービスをインストールします。
+- Codex の場合は CLI を確認し、`CODEX_HOME` を保存します。
 - Pi の場合は、Pontia の Pi プラグインをインストールします。
 - URL とワンタイムコードを使って Google または GitHub でサインインします。承認はスマートフォンから行います。
 - サーバーを公式のリレーに登録します。

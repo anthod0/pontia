@@ -4,7 +4,7 @@ description: "Set up headless sign-in and systemd lingering on a Linux host. Kee
 published: "2026-11-11"
 cta:
   title: "Keep the VPS ready after logout"
-  text: "Set up Pontia on Linux and enable lingering for the Codex user service. Reconnect from your phone after closing SSH."
+  text: "Set up Pontia on Linux and enable lingering for the Pontia user service. Reconnect from your phone after closing SSH."
 ---
 
 A coding agent on a laptop stops when the lid closes. Move it to an always-on Linux server and a long refactor or test run keeps going overnight, next to the repository and build tools, and you can check on it from any device.
@@ -52,7 +52,7 @@ sudo loginctl enable-linger agent   # from an admin account
 systemctl --user is-system-running  # as agent, over SSH
 ```
 
-`is-system-running` should print `running`, or `degraded` if an unrelated unit failed. When you select Codex, `pontia init` enables lingering for you. For a Pi-only setup, run the command above yourself.
+`is-system-running` should print `running`, or `degraded` if an unrelated unit failed.
 
 ## 4. Install Pontia
 
@@ -65,7 +65,7 @@ npx @pontia/cli init
 Select Pi, Codex, or both. The initializer:
 
 - installs Pontia as a systemd user service;
-- for Codex, installs a service that starts the Codex app-server daemon;
+- for Codex, checks the CLI and saves `CODEX_HOME`;
 - for Pi, installs the Pontia Pi plugin;
 - signs you in with Google or GitHub through a URL and one-time code, which you approve from your phone;
 - registers the server with an official relay.

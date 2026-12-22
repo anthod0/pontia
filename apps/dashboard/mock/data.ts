@@ -395,15 +395,9 @@ function agentClient(
           : `/home/dev/.local/bin/${clientType === "acp" ? clientKey : clientType}`,
     },
     setup:
-      clientType === "acp"
+      clientType === "acp" || clientType === "codex"
         ? { status: "not_required" }
-        : clientType === "codex"
-          ? {
-              status: "required",
-              detail:
-                "Missing Codex daemon startup command in /home/dev/.config/systemd/user/codex-app-server.service",
-            }
-          : { status: "initialized" },
+        : { status: "initialized" },
     setup_command:
       clientType === "acp"
         ? null

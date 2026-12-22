@@ -45,7 +45,6 @@ npx @pontia/cli init       # select Codex
 
 残りは `pontia init` が行います。
 
-- Codex デーモンが自動起動するよう設定します。Linux では systemd ユーザーサービスと lingering、macOS では LaunchAgent を使います。
 - URL とワンタイムコードを使って Google または GitHub でサインインします。承認はスマートフォンから行えます。
 - マシンを公式のリレーに登録します。
 

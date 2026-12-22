@@ -4,7 +4,7 @@ description: "Configure uma VPS Linux para Codex e Pi sempre ligados: usuário d
 published: "2026-11-11"
 cta:
   title: "Mantenha o VPS ativo após o logout"
-  text: "Configure o Pontia no Linux e habilite o lingering para o serviço de usuário do Codex. Depois de fechar o SSH, reconecte pelo celular."
+  text: "Configure o Pontia no Linux e habilite o lingering para o serviço de usuário do Pontia. Depois de fechar o SSH, reconecte pelo celular."
 ---
 
 Um agente de programação em um notebook para quando a tampa é fechada. Mova-o para um servidor Linux sempre ligado, e uma refatoração longa ou uma execução de testes continua durante a noite, ao lado do repositório e das ferramentas de build, e você pode acompanhá-la de qualquer dispositivo.
@@ -52,7 +52,7 @@ sudo loginctl enable-linger agent   # from an admin account
 systemctl --user is-system-running  # as agent, over SSH
 ```
 
-`is-system-running` deve imprimir `running`, ou `degraded` se alguma unidade não relacionada falhou. Quando você seleciona o Codex, o `pontia init` ativa o lingering para você. Em uma configuração só com Pi, execute o comando acima você mesmo.
+`is-system-running` deve imprimir `running`, ou `degraded` se alguma unidade não relacionada falhou.
 
 ## 4. Instale o Pontia
 
@@ -65,7 +65,7 @@ npx @pontia/cli init
 Selecione Pi, Codex ou ambos. O inicializador:
 
 - instala o Pontia como um serviço de usuário do systemd;
-- para o Codex, instala um serviço que inicia o daemon app-server do Codex;
+- para o Codex, verifica a CLI e salva `CODEX_HOME`;
 - para o Pi, instala o plugin do Pontia para o Pi;
 - faz seu login com Google ou GitHub por meio de uma URL e um código de uso único, que você aprova pelo celular;
 - registra o servidor em um relay oficial.

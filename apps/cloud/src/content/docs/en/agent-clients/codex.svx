@@ -1,15 +1,14 @@
 <svelte:head>
 	<title>Codex — Pontia</title>
-	<meta name="description" content="Set up the Codex daemon for Pontia on Linux and macOS." />
+	<meta name="description" content="Set up Codex for Pontia on Linux and macOS." />
 </svelte:head>
 
 # Codex
 
-Pontia connects to Codex's app-server daemon. Install and authenticate Codex as the same user who runs Pontia, then check daemon support:
+Install and authenticate Codex as the same user who runs Pontia. Check that the CLI is available on your `PATH`.
 
 ```sh
-codex app-server daemon start --help
-codex app-server daemon version --help
+codex --version
 ```
 
 Codex uses its own model credentials, sandbox, and approval policy. Choose a policy appropriate for the work you will run from the Dashboard. When Codex asks to run a command, change files, or use additional permissions, the request appears in the Dashboard with **Allow** and **Deny** choices.
@@ -22,7 +21,7 @@ For first-time initialization, run `pontia init` and select **Codex**. To instal
 pontia setup codex
 ```
 
-Both commands configure automatic startup, verify the daemon connection, and save the Codex home for both services. On Linux, they also enable user lingering. `setup` preserves the Client entry's enabled state; use `pontia client enable codex` to enable new Sessions.
+Both commands check the Codex executable and save `CODEX_HOME` for Pontia. `setup` preserves the Client entry's enabled state; use `pontia client enable codex` to enable new Sessions.
 
 ## Edit an earlier prompt
 
@@ -31,86 +30,6 @@ In either Dashboard, use **Edit message** on the starting prompt of a finished T
 If the new Session is created but the replacement cannot be submitted, use **Check / recover edit** to submit it to that same Session. Keep the saved operation when its result is unconfirmed so recovery does not create another fork.
 
 A fork changes conversation history only; it does not roll back workspace files.
-
-<h2 id="manual-setup">Manual setup</h2>
-
-For non-interactive initialization, create or update the service definition for your platform below. Use absolute paths for the executable and Codex home. Find your executable with `command -v codex`; if it needs Node, include Node's directory in the service's `PATH`.
-
-### Linux
-
-Create `~/.config/systemd/user/` if needed, then save this as `pontia-codex.service` inside it:
-
-```ini
-[Unit]
-Description=Codex App Server Daemon Startup
-After=network.target
-
-[Service]
-Type=oneshot
-KillMode=process
-ExecStart="/absolute/path/to/codex" app-server daemon start
-Environment="CODEX_HOME=/home/you/.codex"
-
-[Install]
-WantedBy=default.target
-```
-
-Enable and check automatic startup:
-
-```sh
-systemctl --user daemon-reload
-loginctl enable-linger "$(id -un)"
-systemctl --user enable --now pontia-codex.service
-systemctl --user is-enabled pontia-codex.service
-```
-
-Lingering keeps user services available after logout and may require administrator authorization. For logs, use `journalctl --user -u pontia-codex.service`.
-
-### macOS
-
-Create `~/Library/LaunchAgents/` if needed, then save this as `dev.pontia.codex-daemon.plist` inside it:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>dev.pontia.codex-daemon</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/absolute/path/to/codex</string>
-    <string>app-server</string><string>daemon</string><string>start</string>
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>CODEX_HOME</key><string>/Users/you/.codex</string>
-    <key>PATH</key><string>/absolute/path/to/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-```
-
-Validate and load it in your logged-in user's GUI domain:
-
-```sh
-plutil -lint "$HOME/Library/LaunchAgents/dev.pontia.codex-daemon.plist"
-launchctl enable "gui/$(id -u)/dev.pontia.codex-daemon"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.pontia.codex-daemon.plist"
-launchctl print "gui/$(id -u)/dev.pontia.codex-daemon"
-```
-
-To replace a loaded definition, run `launchctl bootout "gui/$(id -u)/dev.pontia.codex-daemon"` before `bootstrap`.
-
-## Verify the daemon
-
-Use the same Codex home as your service definition:
-
-```sh
-CODEX_HOME="${CODEX_HOME:-$HOME/.codex}" codex app-server daemon version
-```
-
-A running daemon returns JSON with `"status": "running"`. Continue with [initialization](/docs/initialization#start-the-local-service) to start Pontia, match its Codex home as described below, enable Codex, and connect to the Remote Dashboard.
 
 <h2 id="pontia-codex-home">Match Pontia's Codex home</h2>
 

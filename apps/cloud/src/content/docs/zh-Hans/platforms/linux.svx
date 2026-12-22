@@ -59,8 +59,6 @@ systemctl --user status pontia.service --no-pager --full
 journalctl --user -u pontia.service --no-pager -n 200
 ```
 
-选择 Codex 时，初始化还会安装 `~/.config/systemd/user/pontia-codex.service` 并启用它，同时启用用户 lingering，使守护进程无需活跃的登录 shell 也能运行。
-
 ## 桌面和无头系统
 
 目标用户必须能够使用服务管理器。在无头主机上，以该用户身份登录并验证：

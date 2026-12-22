@@ -4,7 +4,7 @@ description: "在 Linux VPS 和家庭主机上长期运行 Codex CLI、Pi 的实
 published: "2026-11-11"
 cta:
   title: "退出 SSH 后，VPS 继续运行"
-  text: "在 Linux 上配置 Pontia，为 Codex 用户服务启用 lingering。关掉 SSH 后，仍能从手机重新连接。"
+  text: "在 Linux 上配置 Pontia，为 Pontia 用户服务启用 lingering。关掉 SSH 后，仍能从手机重新连接。"
 ---
 
 很多开发者最开始都是在主力笔记本上跑 Codex CLI 或 Pi。用上几天，很快就会遇到同一个麻烦：笔记本要合盖、要休眠、要换 Wi-Fi，晚上跑一半的重构和测试，第二天早上打开电脑发现早就断了。
@@ -64,7 +64,7 @@ sudo loginctl enable-linger agent
 systemctl --user is-system-running
 ```
 
-正常情况下会返回 `running`（如果机器上恰好有其他无关的用户 unit 失败，可能返回 `degraded`，不影响主流程）。如果你在下一步选择用 Pontia 接入 Codex，`pontia init` 会自动帮你开启 lingering；如果只用 Pi，需要手动执行上面这条命令。
+正常情况下会返回 `running`（如果机器上恰好有其他无关的用户 unit 失败，可能返回 `degraded`，不影响主流程）。
 
 ### 第 4 步：安装 Pontia
 
@@ -77,8 +77,8 @@ npx @pontia/cli init
 交互过程中可以选择启用 Pi、Codex，或者两者都开。初始化脚本会自动完成五件事：
 
 1. 将 Pontia 安装并注册为 systemd 用户服务；
-2. 如果选了 Codex，自动安装并启动 Codex `app-server` 守护进程服务，同时开启 lingering；
-3. 如果选了 Pi，安装 Pontia Pi 插件（仅用 Pi 时记得按第 3 步手动开启 lingering）；
+2. 如果选了 Codex，检查 CLI 并保存 `CODEX_HOME`；
+3. 如果选了 Pi，安装 Pontia Pi 插件；
 4. 打印一个登录 URL 和一次性验证码，你可以直接在手机上用 Google 或 GitHub 账号完成确认；
 5. 将服务器注册到加密中继——全程由服务器主动出站建立连接，无需开放任何入站端口，也不需要 VPN 或反向代理。高级用户如果想自己掌控中继节点，可以参考[自托管 Edge 文档](/docs/self-hosted-edge)，完整的加密细节见[安全文档](/docs/security)，Linux 平台说明见[这里](/docs/platforms/linux)。
 

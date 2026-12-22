@@ -64,6 +64,7 @@ impl CommandRunner for Runner {
             }
         } else {
             assert_eq!(program, "systemctl");
+            assert!(!command.contains("pontia-codex.service"));
             assert!(
                 matches!(args[1].as_str(), "disable" | "daemon-reload"),
                 "{command}"
@@ -234,11 +235,14 @@ fn cleanup_removes_integrations_and_preserves_data_binaries() {
             .join(".config/systemd/user/pontia.service")
             .exists()
     );
-    assert!(
-        !fixture
-            .home
-            .join(".config/systemd/user/pontia-codex.service")
-            .exists()
+    assert_eq!(
+        fs::read_to_string(
+            fixture
+                .home
+                .join(".config/systemd/user/pontia-codex.service")
+        )
+        .unwrap(),
+        "Codex autostart"
     );
     let settings: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(fixture.home.join(".pi/agent/settings.json")).unwrap(),

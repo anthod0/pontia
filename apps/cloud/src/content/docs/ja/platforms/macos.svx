@@ -5,7 +5,7 @@
 
 # macOS
 
-Pontia は、Intel と Apple Silicon の macOS 13.5 以降をサポートします。ローカルのコントロールプレーンと Codex デーモンは、ユーザーごとの LaunchAgent を使います。セルフホストの Edge には [Linux サーバー](/docs/self-hosted-edge) を使ってください。
+Pontia は、Intel と Apple Silicon の macOS 13.5 以降をサポートします。ローカルのコントロールプレーンは、ユーザーごとの LaunchAgent を使います。セルフホストの Edge には [Linux サーバー](/docs/self-hosted-edge) を使ってください。
 
 [Pontia.pkg](https://pontia.dev/download/macos) をダウンロードし、Mac で開いて案内に従ってインストールします。
 
@@ -67,18 +67,6 @@ pontia down
 
 ```sh
 launchctl print gui/$(id -u)/dev.pontia.pontiad
-```
-
-Codex を選択した場合、Pontia は次もインストールします。
-
-```text
-~/Library/LaunchAgents/dev.pontia.codex-daemon.plist
-```
-
-次のコマンドで確認します。
-
-```sh
-launchctl print gui/$(id -u)/dev.pontia.codex-daemon
 ```
 
 LaunchAgent の定義には、実行ファイルの絶対パスと、管理された実行ファイルの検索パスが保存されます。Client やそのホームディレクトリを移動した後は、カスタムのランタイムパスがあればそれも渡して、`pontia setup CLIENT` を実行してください。

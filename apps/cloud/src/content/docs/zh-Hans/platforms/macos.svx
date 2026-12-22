@@ -5,7 +5,7 @@
 
 # macOS
 
-Pontia 支持 Intel 和 Apple Silicon 上的 macOS 13.5 及更高版本。本地控制平面和 Codex 守护进程使用用户级 LaunchAgent。如需自托管 Edge，请使用 [Linux 服务器](/docs/self-hosted-edge)。
+Pontia 支持 Intel 和 Apple Silicon 上的 macOS 13.5 及更高版本。本地控制平面使用用户级 LaunchAgent。如需自托管 Edge，请使用 [Linux 服务器](/docs/self-hosted-edge)。
 
 下载 [Pontia.pkg](https://pontia.dev/download/macos)，在 Mac 上打开并按提示安装。
 
@@ -67,18 +67,6 @@ pontia down
 
 ```sh
 launchctl print gui/$(id -u)/dev.pontia.pontiad
-```
-
-选择 Codex 时，Pontia 还会安装：
-
-```text
-~/Library/LaunchAgents/dev.pontia.codex-daemon.plist
-```
-
-用以下命令检查它：
-
-```sh
-launchctl print gui/$(id -u)/dev.pontia.codex-daemon
 ```
 
 LaunchAgent 定义中保存了可执行文件的绝对路径和受控的可执行文件搜索路径。移动 Client 或其主目录后，运行 `pontia setup CLIENT`，并传入任何自定义运行时路径。

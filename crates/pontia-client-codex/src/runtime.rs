@@ -79,25 +79,6 @@ pub struct CodexRuntime {
     pub(crate) instructions_service: OnceLock<crate::instructions::CodexInstructions>,
 }
 
-pub async fn probe_daemon(codex_home: &Path) -> Result<()> {
-    let home = codex_home
-        .canonicalize()
-        .map_err(protocol::protocol_error)?;
-    let connection = Connection::connect(&daemon::control_socket(&home)).await?;
-    let reported_home = connection
-        .codex_home
-        .canonicalize()
-        .map_err(protocol::protocol_error)?;
-    if reported_home != home {
-        connection.close().await;
-        return Err(protocol::protocol_error(
-            "daemon Codex home does not match the selected environment",
-        ));
-    }
-    connection.close().await;
-    Ok(())
-}
-
 async fn connect_daemon(
     endpoint: &daemon::Endpoint,
     target: CodexServerTarget,

@@ -59,8 +59,6 @@ systemctl --user status pontia.service --no-pager --full
 journalctl --user -u pontia.service --no-pager -n 200
 ```
 
-Quando o Codex é selecionado, a inicialização também instala `~/.config/systemd/user/pontia-codex.service`, ativa esse serviço e ativa o lingering do usuário para que o daemon possa rodar sem um shell de login ativo.
-
 ## Sistemas desktop e headless
 
 O gerenciador de serviços precisa estar disponível para o usuário de destino. Em um host headless, entre como esse usuário e verifique:

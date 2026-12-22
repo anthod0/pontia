@@ -315,8 +315,8 @@ exec "$PONTIA_HOME/pontia" "$@""#,
     assert_eq!(state.action, Action::Upgrade);
     assert_eq!(state.from_version.as_deref(), Some("1.0.0"));
     assert_eq!(state.to_version.as_deref(), Some("2.0.0"));
-    assert!(state.restart_required);
-    assert!(state.restart_pending);
+    assert!(!state.restart_required);
+    assert!(!state.restart_pending);
     assert!(legacy.exists());
     assert_eq!(
         fs::read_link(home.join("tools/codex/current")).unwrap(),
@@ -341,7 +341,7 @@ exec "$PONTIA_HOME/pontia" "$@""#,
 }
 
 #[test]
-fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
+fn global_codex_upgrades_use_the_detected_manager_without_requiring_a_restart() {
     use std::{
         fs,
         os::unix::fs::{PermissionsExt, symlink},
@@ -424,7 +424,8 @@ fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
         let result: Value = serde_json::from_slice(&result.stdout).unwrap();
         assert_eq!(result["operation"]["from_version"], "1.0.0");
         assert_eq!(result["operation"]["to_version"], "2.0.0");
-        assert_eq!(result["operation"]["restart_pending"], true);
+        assert_eq!(result["operation"]["restart_required"], false);
+        assert_eq!(result["operation"]["restart_pending"], false);
     }
 }
 

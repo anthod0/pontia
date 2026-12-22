@@ -21,7 +21,7 @@ Isso instala o Pontia, se necessário, e inicia o assistente. Se o Pontia já es
 
 O assistente permite:
 
-1. Selecionar as integrações de Client a instalar: Pi, Codex, Claude Code ou qualquer combinação. O Codex inclui a inicialização do daemon.
+1. Selecionar as integrações de Client a instalar: Pi, Codex, Claude Code ou qualquer combinação.
 2. Revisar e confirmar a configuração.
 3. Criar ou manter o token da API local, iniciar o serviço do Pontia e habilitar os Clients selecionados.
 4. Entrar no Pontia Cloud e registrar o dispositivo para acesso remoto.
@@ -87,7 +87,7 @@ pontia setup codex
 pontia setup claude
 ```
 
-O Pi exige um `pi` instalado; a configuração dele instala o `@pontia/pi-client-plugin`. O Codex exige um CLI instalado com suporte a daemon; a configuração dele ativa a inicialização automática e verifica a conexão. O Claude Code exige Node.js LTS. A configuração instala o host padrão na mesma versão do Pontia ou verifica o host que você selecionou explicitamente.
+O Pi exige um `pi` instalado; a configuração dele instala o `@pontia/pi-client-plugin`. A configuração do Codex verifica a CLI instalada e salva `CODEX_HOME`. O Claude Code exige Node.js LTS. A configuração instala o host padrão na mesma versão do Pontia ou verifica o host que você selecionou explicitamente.
 
 Esses comandos salvam os caminhos de runtime, configuram o serviço do Pontia e habilitam os Clients selecionados. Conclua a autenticação usando o fluxo de login de cada Client; a configuração não faz login nem altera credenciais de modelo, configurações de sandbox ou política de aprovação.
 

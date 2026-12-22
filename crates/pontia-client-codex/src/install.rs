@@ -3,7 +3,7 @@ use pontia_agent_control::client_contract::{
     DetectionContext,
     install::{
         AuthGuidance, ClientInstaller, InstallMethod, InstallProvenance, InstallSpec,
-        PrerequisiteStatus, ServiceRestart, managed_writability,
+        PrerequisiteStatus, managed_writability,
     },
 };
 use pontia_runtime::client_operations::{Action, InstallOperation, PackageManager, Phase};
@@ -166,10 +166,6 @@ impl ClientInstaller for CodexInstaller {
 
     fn inspect_passive(&self, context: &DetectionContext<'_>) -> InstallSpec {
         Self::install_spec(context, false)
-    }
-
-    fn service_restart(&self) -> Option<ServiceRestart> {
-        Some(crate::setup::restart_daemon)
     }
 
     fn latest_url(&self, context: &DetectionContext<'_>) -> Option<String> {

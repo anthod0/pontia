@@ -21,7 +21,7 @@ This installs Pontia if needed and starts the wizard. If Pontia is already on yo
 
 The wizard lets you:
 
-1. Select the Client integrations to install: Pi, Codex, OpenCode, Claude Code, or any combination. Codex includes its daemon startup. OpenCode includes its v2 service autostart.
+1. Select the Client integrations to install: Pi, Codex, OpenCode, Claude Code, or any combination. OpenCode includes its v2 service autostart.
 2. Review and confirm the setup.
 3. Create or retain the local API token, start the Pontia service, and enable the selected Clients.
 4. Sign in to Pontia Cloud and register the device for remote access.
@@ -96,7 +96,7 @@ pontia setup opencode
 pontia setup claude
 ```
 
-Pi requires an installed `pi`; its setup installs `@pontia/pi-client-plugin`. Codex requires an installed CLI with daemon support; its setup configures autostart and verifies the connection. OpenCode requires an installed v2 CLI with `service start` and `service status`; its setup configures per-user autostart, starts the service, and verifies the connection. Claude Code requires Node.js LTS. Setup installs the default host at the same version as Pontia, or checks the host you explicitly selected.
+Pi requires an installed `pi`; its setup installs `@pontia/pi-client-plugin`. Codex setup checks the installed CLI and saves `CODEX_HOME`. OpenCode requires an installed v2 CLI with `service start` and `service status`; its setup configures per-user autostart, starts the service, and verifies the connection. Claude Code requires Node.js LTS. Setup installs the default host at the same version as Pontia, or checks the host you explicitly selected.
 
 These commands save runtime paths, configure the Pontia service, and enable the selected Clients. Complete authentication using each Client's own login flow; setup does not sign in or change model credentials, sandbox settings, or approval policy.
 

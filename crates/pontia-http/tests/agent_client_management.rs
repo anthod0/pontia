@@ -542,11 +542,22 @@ async fn removed_acp_records_are_hidden() {
 }
 
 #[tokio::test]
+async fn codex_requires_no_startup_service() {
+    let (app, _root, _) = app_with_database().await;
+    let (status, response) = request(&app, "GET", "/codex/default", None, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        response["data"]["agent_client"]["setup"]["status"],
+        "not_required"
+    );
+}
+
+#[tokio::test]
 async fn setup_inspection_errors_are_reported_per_entry_and_rechecked_on_read() {
     use pontia_agent_control::{agent_clients::AgentClientService, client_contract::ClientSetup};
-    use pontia_client_codex::setup;
+    use pontia_client_opencode::setup;
     use std::fs;
-    let (app, root, db) = app_with_database().await;
+    let (_app, root, db) = app_with_database().await;
     let home = root.path().join("user");
     let vars = std::collections::HashMap::from([
         ("HOME".into(), home.display().to_string()),
@@ -558,37 +569,27 @@ async fn setup_inspection_errors_are_reported_per_entry_and_rechecked_on_read() 
     };
     let mut clients = ClientRegistry::default();
     clients.register_integration(setup::integration());
-    clients.register(pontia_client_codex::registration());
+    clients.register(pontia_client_opencode::registration());
     let clients = AgentClientService::new(db, clients);
-    let binary = home.join("bin/codex");
-    let codex_home = home.join(".codex");
+    let binary = home.join("bin/opencode");
     let (service, definition) = if cfg!(target_os = "macos") {
         (
             home.join("Library/LaunchAgents")
-                .join(format!("{}.plist", setup::CODEX_LAUNCHD_LABEL)),
-            setup::render_codex_launchd(&binary, &codex_home).unwrap(),
+                .join(format!("{}.plist", setup::LAUNCHD_LABEL)),
+            setup::render_launchd(&binary, None).unwrap(),
         )
     } else {
         (
             home.join(".config/systemd/user")
-                .join(setup::CODEX_SYSTEMD_SERVICE_NAME),
-            setup::render_codex_systemd(&binary, &codex_home).unwrap(),
+                .join(setup::SYSTEMD_SERVICE_NAME),
+            setup::render_systemd(&binary, None).unwrap(),
         )
     };
     fs::create_dir_all(service.parent().unwrap()).unwrap();
     fs::write(&service, [0xff]).unwrap();
 
-    let (status, response) = request(
-        &app,
-        "PATCH",
-        "/codex/default",
-        Some(json!({"enabled":false})),
-        true,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(response["data"]["agent_client"]["enabled"], false);
-    let read = || clients.listed_details("codex", "default", &context);
+    clients.save("opencode", "default", false).await.unwrap();
+    let read = || clients.listed_details("opencode", "default", &context);
     let entry = read().await.unwrap();
     assert!(matches!(entry.setup, Some(ClientSetup::Unknown(_))));
 

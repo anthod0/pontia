@@ -45,7 +45,7 @@ codex login --device-auth   # 设备码登录，SSH 终端里也能顺利完成�
 npx @pontia/cli init       # 向导里选择 Codex
 ```
 
-`pontia init` 会顺手把三件琐事一并办妥：配置守护进程开机自启（Linux 上注册 `systemd` 用户服务并开启持久化，退出 SSH 后进程照常运行；macOS 上注册 `LaunchAgent`）、通过链接加一次性验证码完成 Google 或 GitHub 认证（直接在手机上点确认即可），以及把这台机器注册到官方中继。
+`pontia init` 会检查 Codex 可执行文件，通过链接加一次性验证码完成 Google 或 GitHub 认证（直接在手机上点确认即可），以及把这台机器注册到官方中继。
 
 ## 三、方案二：OpenAI 官方 ChatGPT 手机端远程控制
 
