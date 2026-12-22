@@ -2,7 +2,7 @@ use super::{
     Bus, EVENT_BUFFER, cursor::advance_cursor, dispatch::process_event,
     execution::rehydrate_execution, report_error, sse::pump_sse,
 };
-use crate::{adoption, api, shared::Shared};
+use crate::{api, shared::Shared};
 use pontia_agent_control::{EventIngestService, ReportedFact};
 use pontia_core::{
     Error, Result,
@@ -19,19 +19,6 @@ impl Bus {
     ) -> Result<()> {
         let events = self.state.event_ingest_service();
         let active = service.client.active_sessions().await?;
-        for native in active.keys() {
-            let info = service.client.session(native).await?;
-            adoption::adopt(
-                &events,
-                &self.shared,
-                &service.client,
-                &service.instance_id,
-                native,
-                info,
-                None,
-            )
-            .await?;
-        }
         for item in self
             .state
             .queries()
@@ -124,53 +111,7 @@ impl Bus {
                 })
                 .await?;
         }
-        self.shared
-            .negative_adoptions
-            .lock()
-            .await
-            .retain(|native, _| active.contains_key(native));
         crate::interactions::reconcile(&events, &self.shared, &service.client).await?;
-        Ok(())
-    }
-
-    pub(super) async fn discover_newly_matched(
-        &self,
-        service: &crate::service::DiscoveredService,
-        workspace: Option<&str>,
-    ) -> Result<()> {
-        let candidates: Vec<String> = {
-            let mut negative = self.shared.negative_adoptions.lock().await;
-            let candidates = negative
-                .iter()
-                .filter(|(_, reason)| {
-                    workspace.is_none_or(|workspace| reason.as_str() == workspace)
-                })
-                .map(|(native, _)| native.clone())
-                .collect::<Vec<_>>();
-            for native in &candidates {
-                negative.remove(native);
-            }
-            candidates
-        };
-        if candidates.is_empty() {
-            return Ok(());
-        }
-        let active = service.client.active_sessions().await?;
-        let events = self.state.event_ingest_service();
-        for native in candidates {
-            if active.contains_key(&native) {
-                adoption::adopt(
-                    &events,
-                    &self.shared,
-                    &service.client,
-                    &service.instance_id,
-                    &native,
-                    None,
-                    None,
-                )
-                .await?;
-            }
-        }
         Ok(())
     }
 }

@@ -15,6 +15,7 @@ use pontia_agent_control::{
     client_contract::{ClientOperation, ClientServicePhase},
     clients::{ClientRegistry, ClientServiceTasks},
     interactions::{Interaction, InteractionResponse, InteractionState},
+    sessions::{NativeSessionIdentity, NativeSubscription},
 };
 use pontia_client_opencode::service::{ServiceManager, ServiceStarter};
 use pontia_storage_sqlite::{
@@ -1215,6 +1216,73 @@ impl Harness {
         .await;
     }
 
+    async fn bound_session(&self, native: &str) -> pontia_agent_control::AgentBinding {
+        let instance = pontia_client_opencode::service::discover(&self.root.path().join("state"))
+            .await
+            .unwrap()
+            .unwrap()
+            .instance_id;
+        let events = self.app.event_ingest_service();
+        let session = events
+            .native_sessions()
+            .resolve_subscription_session(
+                "opencode",
+                native,
+                NativeSessionIdentity {
+                    launch_cwd: self.workspace.display().to_string(),
+                    client_session_file: None,
+                },
+                NativeSubscription {
+                    metadata: json!({
+                        "opencode_origin":"discovered",
+                        "opencode_server_instance":instance,
+                    }),
+                    binding_metadata: json!({"server_instance":instance}),
+                    launch_mode: pontia_core::LaunchMode::Foreground,
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        self.fake
+            .create_tui(native, &self.workspace, None, false)
+            .await;
+        events
+            .report_client_fact(
+                &session,
+                None,
+                pontia_core::domain::EventType::SessionReady,
+                json!({
+                    "client_session_key":native,
+                    "launch_cwd":self.workspace,
+                    "binding_metadata":{"server_instance":instance},
+                }),
+            )
+            .await
+            .unwrap();
+        self.app
+            .store()
+            .bindings()
+            .binding_for_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn assert_unbound(&self, native: &str) {
+        assert!(
+            self.app
+                .store()
+                .bindings()
+                .binding_for_client_session("opencode", native)
+                .await
+                .unwrap()
+                .is_none(),
+            "unexpected binding for {native}"
+        );
+    }
+
     async fn wait_binding(&self, native: &str) -> Option<pontia_agent_control::AgentBinding> {
         wait_until_value(|| async {
             self.app
@@ -1240,10 +1308,7 @@ impl Harness {
         message: &str,
         text: &str,
     ) -> (pontia_agent_control::AgentBinding, String) {
-        self.fake
-            .create_tui(native, &self.workspace, None, false)
-            .await;
-        let binding = self.wait_binding(native).await.unwrap();
+        let binding = self.bound_session(native).await;
         self.fake.tui_turn(native, message, text).await;
         self.wait_state(&binding.session_id, "busy").await;
         let turn = self
@@ -1561,11 +1626,7 @@ async fn prompt_http_failures_map_to_rejected_state_changed_and_offline() {
 async fn reconnect_backfills_log_once_and_advances_cursor_monotonically() {
     let harness = Harness::new().await;
     let native = "ses_backfill";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding(native).await.unwrap();
+    let binding = harness.bound_session(native).await;
     harness.fake.disconnect().await;
     harness
         .fake
@@ -1682,11 +1743,7 @@ async fn stale_cursor_replay_deduplicates_durable_turn_facts() {
 async fn failure_before_delivery_is_reported_without_a_phantom_turn() {
     let harness = Harness::new().await;
     let native = "ses_early_failure";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let session = harness.wait_binding(native).await.unwrap().session_id;
+    let session = harness.bound_session(native).await.session_id;
     harness
         .fake
         .emit(native, "session.execution.started", json!({}))
@@ -1740,11 +1797,7 @@ async fn failure_before_delivery_is_reported_without_a_phantom_turn() {
 async fn session_scoped_sse_error_preserves_the_provider_diagnostic() {
     let harness = Harness::new().await;
     let native = "ses_sse_error";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let session = harness.wait_binding(native).await.unwrap().session_id;
+    let session = harness.bound_session(native).await.session_id;
     harness
         .fake
         .emit_ephemeral(
@@ -1776,11 +1829,7 @@ async fn session_scoped_sse_error_preserves_the_provider_diagnostic() {
 async fn fork_replays_failure_and_interruption() {
     let harness = Harness::new().await;
     let native = "ses_fork_failure";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let session = harness.wait_binding(native).await.unwrap().session_id;
+    let session = harness.bound_session(native).await.session_id;
     harness.fake.tui_turn(native, "msg_first", "first").await;
     harness.fake.interrupt_tui(native).await;
     harness.wait_state(&session, "interrupted").await;
@@ -1837,11 +1886,7 @@ async fn fork_replays_failure_and_interruption() {
 async fn inputless_execution_does_not_create_a_turn() {
     let harness = Harness::new().await;
     let native = "ses_compaction";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding(native).await.unwrap();
+    let binding = harness.bound_session(native).await;
     harness
         .fake
         .emit(native, "session.execution.started", json!({}))
@@ -1877,7 +1922,7 @@ async fn inputless_execution_does_not_create_a_turn() {
 }
 
 #[tokio::test]
-async fn discovery_adopts_only_active_workspace_root_sessions_without_overrides() {
+async fn session_created_ignores_external_sessions_even_in_active_workspaces() {
     let harness = Harness::new().await;
     let outside = harness.root.path().join("outside");
     std::fs::create_dir(&outside).unwrap();
@@ -1897,21 +1942,11 @@ async fn discovery_adopts_only_active_workspace_root_sessions_without_overrides(
         .fake
         .create_tui("ses_archived", &harness.workspace, None, true)
         .await;
-    assert!(harness.wait_binding("ses_root").await.is_some());
     // EOF drains every session processor before the next subscription.
     harness.fake.disconnect().await;
     harness.fake.wait_for_subscription().await;
-    for native in ["ses_outside", "ses_child", "ses_archived"] {
-        assert!(
-            harness
-                .app
-                .store()
-                .bindings()
-                .binding_for_client_session("opencode", native)
-                .await
-                .unwrap()
-                .is_none()
-        );
+    for native in ["ses_root", "ses_outside", "ses_child", "ses_archived"] {
+        harness.assert_unbound(native).await;
     }
     let inner = harness.fake.inner.lock().await;
     assert!(!inner.environments.contains_key("ses_root"));
@@ -1929,13 +1964,9 @@ async fn discovery_adopts_only_active_workspace_root_sessions_without_overrides(
 }
 
 #[tokio::test]
-async fn fork_and_lazy_execution_adoption_record_lineage_and_spontaneous_turn() {
+async fn fork_of_bound_session_records_lineage_and_spontaneous_turn() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_parent", &harness.workspace, None, false)
-        .await;
-    let parent = harness.wait_binding("ses_parent").await.unwrap();
+    let parent = harness.bound_session("ses_parent").await;
     harness
         .fake
         .insert_session("ses_fork", &harness.workspace, Some("ses_parent"), false)
@@ -2021,6 +2052,12 @@ async fn fork_and_lazy_execution_adoption_record_lineage_and_spontaneous_turn() 
             .contains_key(&explicit_binding.client_session_key)
     );
 
+    harness.stop().await;
+}
+
+#[tokio::test]
+async fn tui_turn_does_not_import_an_unknown_root() {
+    let harness = Harness::new().await;
     harness
         .fake
         .insert_session("ses_lazy", &harness.workspace, None, false)
@@ -2030,39 +2067,14 @@ async fn fork_and_lazy_execution_adoption_record_lineage_and_spontaneous_turn() 
         .tui_turn("ses_lazy", "msg_lazy", "continued in TUI")
         .await;
     harness.fake.finish("ses_lazy", "done").await;
-    let lazy = harness.wait_binding("ses_lazy").await.unwrap();
-    wait_until(|| async {
-        harness
-            .app
-            .queries()
-            .list_turn_payloads_by_type(
-                &lazy.session_id,
-                pontia_core::domain::EventType::TurnCompleted,
-            )
-            .await
-            .unwrap()
-            .len()
-            == 1
-    })
-    .await;
-    assert_eq!(
-        harness
-            .app
-            .queries()
-            .list_turn_payloads_by_type(
-                &lazy.session_id,
-                pontia_core::domain::EventType::TurnCompleted
-            )
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+    harness.fake.disconnect().await;
+    harness.fake.wait_for_subscription().await;
+    harness.assert_unbound("ses_lazy").await;
     harness.stop().await;
 }
 
 #[tokio::test]
-async fn reconnect_active_scan_adopts_running_root_but_not_idle_history() {
+async fn reconnect_ignores_running_and_idle_external_roots() {
     let harness = Harness::new().await;
     harness
         .fake
@@ -2079,29 +2091,19 @@ async fn reconnect_active_scan_adopts_running_root_but_not_idle_history() {
         .await
         .active
         .insert("ses_active".into());
-    harness.fake.disconnect().await;
-    assert!(harness.wait_binding("ses_active").await.is_some());
-    assert!(
-        harness
-            .app
-            .store()
-            .bindings()
-            .binding_for_client_session("opencode", "ses_idle_old")
-            .await
-            .unwrap()
-            .is_none()
-    );
+    harness.bound_session("ses_bound").await;
+    // Reconciliation scans active sessions before replaying the bound session.
+    let resume = harness.fake.pause_replay_on_reconnect().await;
+    harness.assert_unbound("ses_active").await;
+    harness.assert_unbound("ses_idle_old").await;
+    resume.send(()).unwrap();
     harness.stop().await;
 }
 
 #[tokio::test]
 async fn native_delete_exits_and_tui_input_resumes_an_unsubscribed_session() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_resume", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_resume").await.unwrap();
+    let binding = harness.bound_session("ses_resume").await;
     harness
         .app
         .session_commands()
@@ -2137,14 +2139,7 @@ async fn native_delete_exits_and_tui_input_resumes_an_unsubscribed_session() {
 #[tokio::test]
 async fn tui_input_does_not_resume_a_session_in_a_deleted_workspace() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_inactive_workspace", &harness.workspace, None, false)
-        .await;
-    let binding = harness
-        .wait_binding("ses_inactive_workspace")
-        .await
-        .unwrap();
+    let binding = harness.bound_session("ses_inactive_workspace").await;
     harness
         .app
         .session_commands()
@@ -2250,11 +2245,7 @@ async fn explicit_resume_reuses_the_native_session_and_replays_pontia_environmen
 #[tokio::test]
 async fn conditional_exit_refuses_busy_and_unconditional_exit_unsubscribes() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_exit", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_exit").await.unwrap();
+    let binding = harness.bound_session("ses_exit").await;
     harness.wait_state(&binding.session_id, "idle").await;
     harness
         .fake
@@ -2299,11 +2290,7 @@ async fn conditional_exit_refuses_busy_and_unconditional_exit_unsubscribes() {
 #[tokio::test]
 async fn replacement_service_fails_an_unfinished_turn_missing_from_active_sessions() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_restart", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_restart").await.unwrap();
+    let binding = harness.bound_session("ses_restart").await;
     harness
         .fake
         .tui_turn("ses_restart", "msg_restart", "still running")
@@ -2427,11 +2414,7 @@ async fn daemon_restart_rehydrates_an_active_execution_until_its_terminal_event(
 async fn slow_event_consumer_disconnects_and_recovers_every_durable_sequence() {
     let harness = Harness::new().await;
     let native = "ses_slow";
-    harness
-        .fake
-        .create_tui(native, &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding(native).await.unwrap();
+    let binding = harness.bound_session(native).await;
     // Hold the log snapshot so the live reader queues events without draining.
     let resume = harness.fake.pause_replay_on_reconnect().await;
     let subscriber = harness
@@ -2499,11 +2482,7 @@ async fn steer_stays_on_the_running_turn_and_an_idle_race_creates_a_spontaneous_
         .fake
         .auto_finish_prompts
         .store(false, Ordering::Release);
-    harness
-        .fake
-        .create_tui("ses_steer", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_steer").await.unwrap();
+    let binding = harness.bound_session("ses_steer").await;
     harness
         .fake
         .tui_turn("ses_steer", "msg_first", "first")
@@ -2582,11 +2561,7 @@ async fn steer_stays_on_the_running_turn_and_an_idle_race_creates_a_spontaneous_
 #[tokio::test]
 async fn interrupt_state_change_rechecks_inbox_and_delivers_after_native_completion() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_interrupt_race", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_interrupt_race").await.unwrap();
+    let binding = harness.bound_session("ses_interrupt_race").await;
     harness
         .fake
         .tui_turn("ses_interrupt_race", "msg_running", "running")
@@ -2639,11 +2614,7 @@ async fn interrupt_state_change_rechecks_inbox_and_delivers_after_native_complet
 #[tokio::test]
 async fn tui_interrupt_updates_the_pontia_turn_immediately() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_tui_interrupt", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_tui_interrupt").await.unwrap();
+    let binding = harness.bound_session("ses_tui_interrupt").await;
     harness
         .fake
         .tui_turn("ses_tui_interrupt", "msg_running", "running")
@@ -2913,11 +2884,7 @@ async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
 #[tokio::test]
 async fn tui_title_and_model_changes_update_the_pontia_session() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_metadata", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_metadata").await.unwrap();
+    let binding = harness.bound_session("ses_metadata").await;
     harness
         .fake
         .emit(
@@ -2953,11 +2920,7 @@ async fn tui_title_and_model_changes_update_the_pontia_session() {
 #[tokio::test]
 async fn reconnect_uses_text_ended_to_correct_missing_ephemeral_deltas() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_text_recovery", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_text_recovery").await.unwrap();
+    let binding = harness.bound_session("ses_text_recovery").await;
     harness
         .fake
         .tui_turn("ses_text_recovery", "msg_user", "recover output")
@@ -3143,11 +3106,7 @@ async fn bot_create_and_resume_install_location_permissions_atomically() {
 #[tokio::test]
 async fn permission_settles_from_pontia_and_tui_without_expiring_the_local_reply() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_permission", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_permission").await.unwrap();
+    let binding = harness.bound_session("ses_permission").await;
 
     harness
         .fake
@@ -3231,11 +3190,7 @@ async fn permission_settles_from_pontia_and_tui_without_expiring_the_local_reply
 #[tokio::test]
 async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_form", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_form").await.unwrap();
+    let binding = harness.bound_session("ses_form").await;
     harness
         .fake
         .ask_form(
@@ -3372,11 +3327,7 @@ async fn multi_field_form_collects_typed_answers_and_expires_false_when_field() 
 #[tokio::test]
 async fn daemon_restart_replays_resolved_form_fields_before_submitting() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_form_restart", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_form_restart").await.unwrap();
+    let binding = harness.bound_session("ses_form_restart").await;
     harness
         .fake
         .ask_form(
@@ -3465,11 +3416,7 @@ async fn daemon_restart_replays_resolved_form_fields_before_submitting() {
 #[tokio::test]
 async fn optional_fields_are_presented_and_answered_before_form_submission() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_optional_form", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_optional_form").await.unwrap();
+    let binding = harness.bound_session("ses_optional_form").await;
     harness
         .fake
         .ask_form(
@@ -3503,11 +3450,7 @@ async fn optional_fields_are_presented_and_answered_before_form_submission() {
 #[tokio::test]
 async fn failed_form_submission_expires_the_response_without_recording_a_reply() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_failed_form", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_failed_form").await.unwrap();
+    let binding = harness.bound_session("ses_failed_form").await;
     harness
         .fake
         .ask_form(
@@ -3552,11 +3495,7 @@ async fn failed_form_submission_expires_the_response_without_recording_a_reply()
 #[tokio::test]
 async fn child_permission_and_form_bind_to_root_but_reply_to_child_routes() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_root_interaction", &harness.workspace, None, false)
-        .await;
-    let root = harness.wait_binding("ses_root_interaction").await.unwrap();
+    let root = harness.bound_session("ses_root_interaction").await;
     harness
         .fake
         .create_tui(
@@ -3619,11 +3558,7 @@ async fn child_permission_and_form_bind_to_root_but_reply_to_child_routes() {
 #[tokio::test]
 async fn tui_form_reply_and_cancel_expire_every_corresponding_interaction() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_tui_forms", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_tui_forms").await.unwrap();
+    let binding = harness.bound_session("ses_tui_forms").await;
     for (id, cancelled) in [("frm_replied", false), ("frm_cancelled", true)] {
         harness
             .fake
@@ -3664,11 +3599,7 @@ async fn tui_form_reply_and_cancel_expire_every_corresponding_interaction() {
 #[tokio::test]
 async fn hidden_and_global_forms_are_cancelled_without_interactions() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_cancel_forms", &harness.workspace, None, false)
-        .await;
-    let binding = harness.wait_binding("ses_cancel_forms").await.unwrap();
+    let binding = harness.bound_session("ses_cancel_forms").await;
     harness
         .fake
         .ask_form(
@@ -3706,14 +3637,7 @@ async fn hidden_and_global_forms_are_cancelled_without_interactions() {
 #[tokio::test]
 async fn reconnect_preserves_pending_interaction_then_expires_it_after_sixty_seconds_offline() {
     let harness = Harness::new().await;
-    harness
-        .fake
-        .create_tui("ses_reconnect_interaction", &harness.workspace, None, false)
-        .await;
-    let binding = harness
-        .wait_binding("ses_reconnect_interaction")
-        .await
-        .unwrap();
+    let binding = harness.bound_session("ses_reconnect_interaction").await;
     harness
         .fake
         .ask_permission("ses_reconnect_interaction", "per_reconnect")
@@ -4134,11 +4058,7 @@ async fn native_timeline_renders_messages_and_compaction_checkpoints() {
     assert_eq!(page.items[1].item.content_preview, "compacted context");
     assert_eq!(page.items[3].item.content_preview, "tail checkpoint");
 
-    harness
-        .fake
-        .create_tui("ses_checkpoint_only", &harness.workspace, None, false)
-        .await;
-    let checkpoint_only = harness.wait_binding("ses_checkpoint_only").await.unwrap();
+    let checkpoint_only = harness.bound_session("ses_checkpoint_only").await;
     {
         let mut inner = harness.fake.inner.lock().await;
         inner.messages.insert(

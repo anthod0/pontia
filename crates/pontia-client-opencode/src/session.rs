@@ -235,13 +235,13 @@ impl ClientSession for OpenCodeSession {
                 &service.instance_id,
                 &fork.client_session_key,
                 Some(fork.receipt["session"].clone()),
-                Some(crate::adoption::ForkAdoption {
+                crate::adoption::ForkAdoption {
                     parent_native,
                     parent_session,
                     turn_id: Some(turn_id),
                     boundary,
                     pontia_created,
-                }),
+                },
             )
             .await?
             .ok_or_else(|| Error::Unavailable("OpenCode fork could not be adopted".into()))?;

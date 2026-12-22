@@ -165,17 +165,11 @@ impl Bus {
                 }
                 change = control_changes.recv() => {
                     match change {
-                        Ok(ControlChange::WorkspaceRegistered { canonical_path, .. }) => {
-                            self.discover_newly_matched(service, Some(&canonical_path)).await?;
-                        }
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                            self.discover_newly_matched(service, None).await?;
-                        }
                         Ok(ControlChange::AgentClientConfigurationChanged { client_type }) if client_type == "opencode" => {
                             reader.abort();
                             return Ok(());
                         }
-                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                        _ => {}
                     }
                 }
             }

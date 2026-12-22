@@ -51,83 +51,63 @@ pub(super) async fn process_event(
         None => None,
     };
     match kind {
-        "session.created" => {
-            if let Some(native) = native {
-                adoption::adopt_locked(events, shared, client, instance, native, None, None)
-                    .await?;
-            }
-        }
         "session.forked" => {
-            if let (Some(native), Some(parent)) = (native, data["parentID"].as_str()) {
-                let parent_binding = events
+            if let (Some(native), Some(parent)) = (native, data["parentID"].as_str())
+                && let Some(binding) = events
                     .store()
                     .bindings()
                     .binding_for_client_session("opencode", parent)
-                    .await?;
-                let parent_is_pontia = if let Some(binding) = &parent_binding {
-                    events
-                        .store()
-                        .queries()
-                        .session_metadata(&binding.session_id)
-                        .await?
-                        .is_some_and(|metadata| metadata["opencode_origin"] == "pontia")
-                } else {
-                    false
+                    .await?
+            {
+                let pontia_created = events
+                    .store()
+                    .queries()
+                    .session_metadata(&binding.session_id)
+                    .await?
+                    .is_some_and(|metadata| metadata["opencode_origin"] == "pontia");
+                let fork = adoption::ForkAdoption {
+                    parent_native: parent,
+                    parent_session: &binding.session_id,
+                    turn_id: None,
+                    boundary: data["boundary"].as_str(),
+                    pontia_created,
                 };
-                let fork = parent_binding
-                    .as_ref()
-                    .map(|binding| adoption::ForkAdoption {
-                        parent_native: parent,
-                        parent_session: &binding.session_id,
-                        turn_id: None,
-                        boundary: data["boundary"].as_str(),
-                        pontia_created: parent_is_pontia,
-                    });
-                adoption::adopt_locked(events, shared, client, instance, native, None, fork)
-                    .await?;
+                adoption::adopt_locked(events, client, instance, native, None, fork).await?;
             }
         }
         "session.execution.started" | "session.inbox.delivered" => {
-            if let Some(native) = native {
-                shared.negative_adoptions.lock().await.remove(native);
-                let session = match events
+            if let Some(native) = native
+                && let Some(binding) = events
                     .store()
                     .bindings()
                     .binding_for_client_session("opencode", native)
                     .await?
-                {
-                    Some(binding) => Some(binding.session_id),
-                    None => {
-                        adoption::adopt_locked(events, shared, client, instance, native, None, None)
-                            .await?
-                    }
-                };
-                if let Some(session) = session {
-                    if kind == "session.execution.started" {
-                        let info = client.session(native).await?.unwrap_or_default();
-                        adoption::resume_terminal_session(
-                            events,
-                            &session,
-                            native,
-                            info["location"]["directory"].as_str().unwrap_or_default(),
-                            instance,
-                        )
-                        .await?;
-                        let native_turn_id = format!("exec:{}", seq.unwrap_or(0));
-                        shared.executions.lock().await.insert(
-                            native.into(),
-                            Execution {
-                                native_turn_id,
-                                stream_id: format!("{native}:{}", seq.unwrap_or(0)),
-                                turn_id: None,
-                                input_delivered: false,
-                                input_message_id: None,
-                                started_at: event["created"].clone(),
-                            },
-                        );
-                    } else {
-                        delivered(events, shared, client, &session, native, data, seq).await?;
-                    }
+            {
+                let session = binding.session_id;
+                if kind == "session.execution.started" {
+                    let info = client.session(native).await?.unwrap_or_default();
+                    adoption::resume_terminal_session(
+                        events,
+                        &session,
+                        native,
+                        info["location"]["directory"].as_str().unwrap_or_default(),
+                        instance,
+                    )
+                    .await?;
+                    let native_turn_id = format!("exec:{}", seq.unwrap_or(0));
+                    shared.executions.lock().await.insert(
+                        native.into(),
+                        Execution {
+                            native_turn_id,
+                            stream_id: format!("{native}:{}", seq.unwrap_or(0)),
+                            turn_id: None,
+                            input_delivered: false,
+                            input_message_id: None,
+                            started_at: event["created"].clone(),
+                        },
+                    );
+                } else {
+                    delivered(events, shared, client, &session, native, data, seq).await?;
                 }
             }
         }

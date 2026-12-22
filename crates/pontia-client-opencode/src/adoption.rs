@@ -22,20 +22,19 @@ pub async fn adopt(
     instance: &str,
     native: &str,
     supplied: Option<Value>,
-    fork: Option<ForkAdoption<'_>>,
+    fork: ForkAdoption<'_>,
 ) -> Result<Option<String>> {
     let _operation = shared.lock_session(native).await;
-    adopt_locked(events, shared, client, instance, native, supplied, fork).await
+    adopt_locked(events, client, instance, native, supplied, fork).await
 }
 
 pub(crate) async fn adopt_locked(
     events: &EventIngestService,
-    shared: &Arc<Shared>,
     client: &api::Client,
     instance: &str,
     native: &str,
     supplied: Option<Value>,
-    fork: Option<ForkAdoption<'_>>,
+    fork: ForkAdoption<'_>,
 ) -> Result<Option<String>> {
     if let Some(binding) = events
         .store()
@@ -43,9 +42,7 @@ pub(crate) async fn adopt_locked(
         .binding_for_client_session("opencode", native)
         .await?
     {
-        if let Some(fork) = fork {
-            finalize_fork(events, client, &binding.session_id, native, fork).await?;
-        }
+        finalize_fork(events, client, &binding.session_id, native, fork).await?;
         return Ok(Some(binding.session_id));
     }
     let info = match supplied {
@@ -55,16 +52,6 @@ pub(crate) async fn adopt_locked(
             None => return Ok(None),
         },
     };
-    if fork.is_none()
-        && let Some(parent) = info["parentID"].as_str()
-    {
-        shared
-            .negative_adoptions
-            .lock()
-            .await
-            .insert(native.into(), parent.into());
-        return Ok(None);
-    }
     if !info["time"]["archived"].is_null() {
         return Ok(None);
     }
@@ -73,20 +60,16 @@ pub(crate) async fn adopt_locked(
             "OpenCode Session has no launch directory".into(),
         ));
     };
-    if shared.negative_adoptions.lock().await.contains_key(native) {
-        return Ok(None);
-    }
-    let runtime_environment = match &fork {
-        Some(fork) if fork.pontia_created => {
-            events
-                .store()
-                .queries()
-                .runtime_environment(fork.parent_session)
-                .await?
-        }
-        Some(_) | None => Default::default(),
+    let runtime_environment = if fork.pontia_created {
+        events
+            .store()
+            .queries()
+            .runtime_environment(fork.parent_session)
+            .await?
+    } else {
+        Default::default()
     };
-    let origin = if fork.as_ref().is_some_and(|fork| fork.pontia_created) {
+    let origin = if fork.pontia_created {
         "pontia"
     } else {
         "discovered"
@@ -113,12 +96,6 @@ pub(crate) async fn adopt_locked(
     {
         Ok(session) => session,
         Err(Error::NotFound(_) | Error::StateConflict(_) | Error::Unavailable(_)) => {
-            let cwd = std::fs::canonicalize(cwd)?.to_string_lossy().into_owned();
-            shared
-                .negative_adoptions
-                .lock()
-                .await
-                .insert(native.into(), cwd);
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -177,9 +154,7 @@ pub(crate) async fn adopt_locked(
             )
             .await?;
     }
-    if let Some(fork) = fork {
-        finalize_fork(events, client, &session, native, fork).await?;
-    }
+    finalize_fork(events, client, &session, native, fork).await?;
     events.store().session_mcp_servers(&session).await;
     Ok(Some(session))
 }
