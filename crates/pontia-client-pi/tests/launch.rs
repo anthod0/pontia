@@ -28,7 +28,6 @@ fn captured_args(root: &Path, started: &pontia_runtime::RuntimeStartResult) -> S
         )
         .unwrap();
     assert_eq!(started.runtime_kind, "process");
-    assert!(started.metadata.get("tmux_pane_id").is_none());
     let args = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(path).unwrap();
     args
@@ -101,7 +100,6 @@ fn session_mode_is_applied_on_initial_launch_and_resume_without_accumulating_fla
                 root: root.path(),
                 runtime: runtime.clone(),
                 restart_count: i64::from(resume),
-                reuse_pane: None,
                 native_session_key: resume.then_some("native-policy"),
                 native_session_file: resume.then_some(native.as_path()),
             })
@@ -139,7 +137,6 @@ fn repeated_resume_preserves_command_and_passes_exact_quoted_session_file() {
             root: root.path(),
             runtime: launch_request(root.path(), Some(persisted)),
             restart_count,
-            reuse_pane: None,
             native_session_key: Some("native-id"),
             native_session_file: Some(&native_file),
         })
@@ -177,7 +174,6 @@ fn resume_rejects_missing_invalid_or_different_native_session_before_launch() {
             root: root.path(),
             runtime: launch_request(root.path(), Some("must-not-run".into())),
             restart_count: 1,
-            reuse_pane: None,
             native_session_key: Some("native-id"),
             native_session_file: None,
         },)
@@ -196,7 +192,6 @@ fn resume_rejects_missing_invalid_or_different_native_session_before_launch() {
             root: root.path(),
             runtime: launch_request(root.path(), Some("must-not-run".into())),
             restart_count: 1,
-            reuse_pane: None,
             native_session_key: Some("native-id"),
             native_session_file: Some(&file),
         });
@@ -319,7 +314,6 @@ fn start_session(
         root,
         runtime,
         restart_count: 0,
-        reuse_pane: None,
         native_session_key: None,
         native_session_file: None,
     })

@@ -67,24 +67,22 @@ pub(super) fn start_session(
     })
 }
 
-pub(super) fn terminate_session(runtime_handle: &str) -> bool {
+pub(super) fn terminate_session(runtime_handle: &str) {
     if let Some(runtime) = registry()
         .lock()
         .expect("in-process runtime registry lock")
         .get_mut(runtime_handle)
     {
         runtime.alive = false;
-        return true;
     }
-    false
 }
 
-pub(super) fn is_alive(runtime_handle: &str) -> Option<bool> {
+pub(super) fn is_alive(runtime_handle: &str) -> bool {
     registry()
         .lock()
         .expect("in-process runtime registry lock")
         .get(runtime_handle)
-        .map(|runtime| runtime.alive)
+        .is_some_and(|runtime| runtime.alive)
 }
 
 pub(super) fn reset_registry() {

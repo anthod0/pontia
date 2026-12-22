@@ -76,7 +76,6 @@ If Pi or Claude Code needs an account login, use the device container:
 ./scripts/docker-e2e compose exec device bash
 # Run the following commands inside the device container:
 cd /home/e2e/workspace
-tmux new -s e2e
 # Run pi or claude auth login and complete any required authentication.
 ```
 

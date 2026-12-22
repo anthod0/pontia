@@ -95,10 +95,12 @@ async fn default_rpc_process_reconnects_and_confirms_idle_exit() {
         .await
         .unwrap();
     let session = outcome.session.session_id.as_str();
-    let (_runtime, fingerprint, pane, socket): (String, String, Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT runtime_id,process_fingerprint,tmux_pane_id,tmux_socket_path FROM session_runtimes WHERE session_id=?"
-    ).bind(session).fetch_one(&pool).await.unwrap();
-    assert_eq!((pane, socket), (None, None));
+    let fingerprint: String =
+        sqlx::query_scalar("SELECT process_fingerprint FROM session_runtimes WHERE session_id=?")
+            .bind(session)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     struct Cleanup(ProcessFingerprint);
     impl Drop for Cleanup {
         fn drop(&mut self) {

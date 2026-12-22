@@ -17,9 +17,8 @@ async fn pi_client_session_key_binds_the_precreated_pontia_session_without_marke
     .execute(&state.db())
     .await
     .expect("precreate session");
-    sqlx::query(r#"INSERT INTO session_runtimes(session_id, runtime_id, tmux_socket_path, tmux_pane_id, role, state, created_at) VALUES (?, 'rtinst_precreated', ?, '%42', 'pi_tui', 'starting', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"#)
+    sqlx::query(r#"INSERT INTO session_runtimes(session_id, runtime_id, role, state, created_at) VALUES (?, 'rtinst_precreated', 'pi_tui', 'starting', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"#)
 .bind(session_id)
-.bind(std::path::Path::new(&workspace).join("missing-tmux.sock").to_str().unwrap())
     .execute(&state.db())
     .await
     .expect("precreate runtime binding");
@@ -125,7 +124,7 @@ async fn fork_upsert_creates_independent_child_session_with_lineage() {
 }
 
 #[tokio::test]
-async fn upsert_creates_session_runtime_binding_and_agent_binding_without_tmux() {
+async fn upsert_creates_session_runtime_binding_and_agent_binding() {
     let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace = workspace
@@ -155,7 +154,7 @@ async fn upsert_creates_session_runtime_binding_and_agent_binding_without_tmux()
     );
 
     let row = sqlx::query(
-        "SELECT role, runtime_id, state, start_command, tmux_socket_path, tmux_pane_id FROM session_runtimes WHERE session_id = ?",
+        "SELECT role, runtime_id, state, start_command FROM session_runtimes WHERE session_id = ?",
     )
     .bind(session_id)
     .fetch_one(&state.db())
@@ -164,8 +163,6 @@ async fn upsert_creates_session_runtime_binding_and_agent_binding_without_tmux()
     assert_eq!(row.get::<String, _>("role"), "pi_tui");
     assert_eq!(row.get::<String, _>("runtime_id"), runtime_id);
     assert_eq!(row.get::<String, _>("start_command"), "pi --approve");
-    assert_eq!(row.get::<Option<String>, _>("tmux_socket_path"), None);
-    assert_eq!(row.get::<Option<String>, _>("tmux_pane_id"), None);
     assert_eq!(row.get::<String, _>("state"), "running");
     let binding_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_bindings WHERE session_id = ? AND client_type = 'pi' AND client_session_key = 'pi_session_123'")
         .bind(session_id)
@@ -240,19 +237,17 @@ async fn upsert_is_idempotent_for_same_pi_session_key_and_refreshes_runtime_fiel
         .expect("session count");
     assert_eq!(session_count, 1);
 
-    let row = sqlx::query(
-        "SELECT runtime_id, start_command, tmux_pane_id FROM session_runtimes WHERE session_id = ?",
-    )
-    .bind(&first_session_id)
-    .fetch_one(&state.db())
-    .await
-    .expect("runtime binding");
+    let row =
+        sqlx::query("SELECT runtime_id, start_command FROM session_runtimes WHERE session_id = ?")
+            .bind(&first_session_id)
+            .fetch_one(&state.db())
+            .await
+            .expect("runtime binding");
     assert_eq!(
         row.get::<String, _>("runtime_id"),
         second["runtime"]["runtime_id"].as_str().unwrap()
     );
     assert_eq!(row.get::<String, _>("start_command"), "pi --resume");
-    assert_eq!(row.get::<Option<String>, _>("tmux_pane_id"), None);
 
     let binding_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_bindings")
         .fetch_one(&state.db())
@@ -262,7 +257,7 @@ async fn upsert_is_idempotent_for_same_pi_session_key_and_refreshes_runtime_fiel
 }
 
 #[tokio::test]
-async fn upsert_rejects_a_different_tui_while_the_bound_session_is_not_exited() {
+async fn upsert_rejects_a_different_client_session_key_while_the_bound_session_is_not_exited() {
     let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace = workspace
@@ -284,13 +279,6 @@ async fn upsert_rejects_a_different_tui_while_the_bound_session_is_not_exited() 
 
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
     assert_eq!(body["error"]["code"], "state_conflict");
-    let pane_id: Option<String> =
-        sqlx::query_scalar("SELECT tmux_pane_id FROM session_runtimes WHERE session_id = ?")
-            .bind(session_id)
-            .fetch_one(&state.db())
-            .await
-            .expect("runtime binding");
-    assert_eq!(pane_id, None);
 }
 
 #[tokio::test]
@@ -328,14 +316,12 @@ async fn upsert_rejects_a_different_runtime_owner_while_a_turn_is_active() {
         "{replacement_body:?}"
     );
     assert_eq!(replacement_body["error"]["code"], "state_conflict");
-    let row =
-        sqlx::query("SELECT runtime_id, tmux_pane_id FROM session_runtimes WHERE session_id = ?")
-            .bind(session_id)
-            .fetch_one(&state.db())
-            .await
-            .expect("runtime binding");
+    let row = sqlx::query("SELECT runtime_id FROM session_runtimes WHERE session_id = ?")
+        .bind(session_id)
+        .fetch_one(&state.db())
+        .await
+        .expect("runtime binding");
     assert_eq!(row.get::<String, _>("runtime_id"), runtime_id);
-    assert_eq!(row.get::<Option<String>, _>("tmux_pane_id"), None);
 }
 
 #[tokio::test]

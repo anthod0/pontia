@@ -203,11 +203,7 @@ impl SessionCommandService {
                     .iter()
                     .filter(|runtime| Some(&runtime.runtime_id) == target.runtime_id.as_ref())
                 {
-                    crate::runtime::terminate_runtime(
-                        runtime.tmux_socket_path.as_deref(),
-                        runtime.tmux_pane_id.as_deref(),
-                        runtime.process_fingerprint.as_deref(),
-                    )?;
+                    crate::runtime::terminate_runtime(runtime.process_fingerprint.as_deref())?;
                 }
                 self.event_ingest
                     .ingest_pontia_event(PontiaEvent::new(

@@ -38,7 +38,7 @@ impl Shutdown {
             }
         }
         let runtimes = match &events {
-            Some(events) => ShutdownRuntime::list(&events.db(), root, clients).await?,
+            Some(events) => ShutdownRuntime::list(&events.db(), clients).await?,
             None => Vec::new(),
         };
         Ok(Self {
@@ -122,14 +122,11 @@ struct Record {
     runtime_id: String,
     role: String,
     process_fingerprint: Option<String>,
-    tmux_socket_path: Option<String>,
-    tmux_pane_id: Option<String>,
 }
 
 struct ShutdownRuntime {
     record: Record,
-    process: Option<ProcessFingerprint>,
-    pane: Option<ProcessFingerprint>,
+    process: ProcessFingerprint,
     coupled_runtime: bool,
 }
 
@@ -138,14 +135,10 @@ impl ShutdownRuntime {
         &self.record.session
     }
 
-    async fn list(
-        pool: &SqlitePool,
-        root: &std::path::Path,
-        clients: &ClientRegistry,
-    ) -> Result<Vec<Self>> {
+    async fn list(pool: &SqlitePool, clients: &ClientRegistry) -> Result<Vec<Self>> {
         let mut query = sqlx::QueryBuilder::new(
             "SELECT s.session_id,s.title,s.client_type,COALESCE(w.display_path,s.workspace_ref) AS workspace,
-                    r.runtime_id,r.role,r.process_fingerprint,r.tmux_socket_path,r.tmux_pane_id
+                    r.runtime_id,r.role,r.process_fingerprint
              FROM session_runtimes r JOIN sessions s USING(session_id)
              LEFT JOIN workspaces w USING(workspace_id)
              WHERE FALSE",
@@ -169,8 +162,6 @@ impl ShutdownRuntime {
         query.push(" ORDER BY s.session_id,r.runtime_id");
         let records: Vec<Record> = query.build_query_as().fetch_all(pool).await?;
         let snapshot = pontia_runtime::process::ProcessSnapshot::capture();
-        let mut sockets = std::collections::HashMap::new();
-        let log = pontia_runtime::pontia_log_paths(root).runtime_log;
         let mut live = Vec::new();
         for record in records {
             let process: Option<ProcessFingerprint> = record
@@ -188,30 +179,7 @@ impl ShutdownRuntime {
                 }
                 _ => None,
             };
-            let pane = if let Some((socket, pane)) = record
-                .tmux_socket_path
-                .as_deref()
-                .zip(record.tmux_pane_id.as_deref())
-            {
-                let panes = match sockets.entry(socket.to_string()) {
-                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        entry.insert(pontia_runtime::pane_processes(socket)?)
-                    }
-                };
-                match panes.get(pane) {
-                    Some(pane) => pane.owner(
-                        &record.runtime_id,
-                        process.as_ref(),
-                        &log,
-                        &record.session.session_id,
-                    )?,
-                    None => None,
-                }
-            } else {
-                None
-            };
-            if pane.is_some() || process.is_some() {
+            if let Some(process) = process {
                 let spec = clients
                     .spec(&record.session.client_type)
                     .expect("selected a registered control runtime");
@@ -219,7 +187,6 @@ impl ShutdownRuntime {
                     coupled_runtime: spec.adapter.lifecycle.coupled_runtime,
                     record,
                     process,
-                    pane,
                 });
             }
         }
@@ -228,19 +195,7 @@ impl ShutdownRuntime {
 
     async fn terminate(self, events: &EventIngestService) -> Result<()> {
         let r = self.record;
-        if let Some(pane) = &self.pane {
-            terminate_with_tree(pane, || {
-                pontia_runtime::kill_owned_pane(
-                    r.tmux_socket_path.as_deref().unwrap(),
-                    r.tmux_pane_id.as_deref().unwrap(),
-                    pane,
-                )
-            })
-            .await?;
-        }
-        if let Some(process) = self.process {
-            terminate_tree(&process).await?;
-        }
+        terminate_tree(&self.process).await?;
         let fact = json!({"runtime_id":r.runtime_id,"role":r.role,"process_fingerprint":r.process_fingerprint,"reason":"management_exit"});
         if !self.coupled_runtime {
             events
@@ -259,16 +214,9 @@ impl ShutdownRuntime {
 }
 
 pub async fn terminate_tree(process: &ProcessFingerprint) -> Result<()> {
-    terminate_with_tree(process, || GenericRuntimeManager.terminate_process(process)).await
-}
-
-async fn terminate_with_tree(
-    process: &ProcessFingerprint,
-    terminate: impl FnOnce() -> Result<()>,
-) -> Result<()> {
     let mut tree = process.descendants();
     tree.push(process.clone());
-    terminate()?;
+    GenericRuntimeManager.terminate_process(process)?;
     if wait_exited(&tree, Duration::from_secs(6)).await {
         return Ok(());
     }

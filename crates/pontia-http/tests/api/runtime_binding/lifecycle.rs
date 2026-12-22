@@ -1,5 +1,3 @@
-use std::{path::PathBuf, process::Command, time::Duration};
-
 use super::{AppState, StatusCode, json, post_upsert, request_json, test_state, upsert_body};
 #[tokio::test]
 async fn current_runtime_exit_interrupts_its_active_turn() {
@@ -211,9 +209,7 @@ async fn upsert_existing_exited_pi_session_records_resume_lifecycle() {
 
 #[tokio::test]
 async fn registration_and_repeated_resume_preserve_custom_command_and_native_file() {
-    let (state, mut app) = test_state().await;
-    let tmux = TestTmuxServer::new();
-    app.set_env("TMUX", format!("{},0,0", tmux.socket_path().display()));
+    let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace = workspace
         .path()
@@ -226,7 +222,7 @@ async fn registration_and_repeated_resume_preserve_custom_command_and_native_fil
         "{\"type\":\"session\",\"id\":\"pi_session_123\"}\n",
     )
     .expect("native session");
-    let command = format!("true --session-dir '{workspace}'");
+    let command = format!("sh -c 'sleep 1' --session-dir '{workspace}'");
 
     let mut body = upsert_body(&workspace);
     body["start_command"] = json!(command);
@@ -250,9 +246,7 @@ async fn registration_and_repeated_resume_preserve_custom_command_and_native_fil
     .await;
     assert_persisted_start_command(&state, session_id, &command).await;
 
-    let last_runtime_id =
-        exit_and_resume(state.clone(), session_id, &first_resumed_runtime_id).await;
-    wait_for_runtime_pane_exit(&state, &last_runtime_id).await;
+    exit_and_resume(state.clone(), session_id, &first_resumed_runtime_id).await;
     assert_persisted_start_command(&state, session_id, &command).await;
     let bound_file: String =
         sqlx::query_scalar("SELECT client_session_file FROM agent_bindings WHERE session_id = ?")
@@ -270,7 +264,7 @@ async fn invalid_native_file_does_not_replace_runtime_or_change_resume_state() {
     let file = workspace.path().join("session.jsonl");
     let mut body = upsert_body(workspace.path().to_str().unwrap());
     body["client_session_file"] = json!(file);
-    body["start_command"] = json!("true");
+    body["start_command"] = json!("sh -c 'sleep 1'");
     let (status, registered) = post_upsert(state.clone(), body).await;
     assert_eq!(status, StatusCode::OK, "{registered:?}");
     let session_id = registered["session"]["session_id"].as_str().unwrap();
@@ -337,8 +331,6 @@ async fn invalid_native_file_does_not_replace_runtime_or_change_resume_state() {
 }
 
 async fn exit_and_resume(state: AppState, session_id: &str, runtime_id: &str) -> String {
-    // The fixture command exits immediately; do not report its exit while it is still launching.
-    wait_for_runtime_pane_exit(&state, runtime_id).await;
     let (exit_status, exit) = crate::common::reporting::report_fact(
         state.clone(),
         json!({
@@ -369,31 +361,9 @@ async fn exit_and_resume(state: AppState, session_id: &str, runtime_id: &str) ->
         .expect("resumed runtime instance id")
 }
 
-async fn wait_for_runtime_pane_exit(state: &AppState, runtime_id: &str) {
-    let (socket, pane): (Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT tmux_socket_path, tmux_pane_id FROM session_runtimes WHERE runtime_id = ?",
-    )
-    .bind(runtime_id)
-    .fetch_one(&state.db())
-    .await
-    .expect("runtime pane binding");
-    if let (Some(socket), Some(pane)) = (socket, pane) {
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while pontia_runtime::GenericRuntimeManager.is_tmux_pane_alive(&socket, &pane) {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("fixture command must exit before reporting session.exited");
-    }
-}
-
 #[tokio::test]
-async fn api_resumed_pi_can_register_from_its_launched_pane_in_c_locale() {
+async fn resumed_pi_rejects_registration_from_a_different_process() {
     let (state, mut app) = test_state().await;
-    let tmux = TestTmuxServer::new();
-    app.remove_env("TMUX");
-    app.set_env("TMUX_TMPDIR", tmux.0.path());
     app.set_env("LC_ALL", "C");
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace_path = workspace.path().to_str().unwrap();
@@ -403,37 +373,15 @@ async fn api_resumed_pi_can_register_from_its_launched_pane_in_c_locale() {
         "{\"type\":\"session\",\"id\":\"pi_session_123\"}\n",
     )
     .unwrap();
-    let client_script = workspace.path().join("client.sh");
-    std::fs::write(
-        &client_script,
-        "printf '%s\\n%s\\n' \"$TMUX\" \"$TMUX_PANE\" > pane.txt\nexec sleep 60\n",
-    )
-    .unwrap();
     let mut body = upsert_body(workspace_path);
     body["client_session_file"] = json!(session_file);
-    body["start_command"] = json!(format!("sh '{}'", client_script.display()));
+    body["start_command"] = json!("sh -c 'sleep 1'");
     let (status, registered) = post_upsert(state.clone(), body.clone()).await;
     assert_eq!(status, StatusCode::OK, "{registered:?}");
     let session_id = registered["session"]["session_id"].as_str().unwrap();
     let runtime_id = registered["runtime"]["runtime_id"].as_str().unwrap();
     exit_and_resume(state.clone(), session_id, runtime_id).await;
 
-    let pane_file = workspace.path().join("pane.txt");
-    let pane = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Ok(contents) = std::fs::read_to_string(&pane_file)
-                && contents.lines().count() == 2
-            {
-                break contents;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    let mut lines = pane.lines();
-    let _socket = lines.next().unwrap().split(',').next().unwrap();
-    let _pane_id = lines.next().unwrap();
     let (status, context) =
         super::get_session_context_by_client_session(state.clone(), "pi", "pi_session_123").await;
     assert_eq!(status, StatusCode::OK, "{context:?}");
@@ -442,78 +390,9 @@ async fn api_resumed_pi_can_register_from_its_launched_pane_in_c_locale() {
         "starting"
     );
     body["runtime_id"] = context["data"]["session_context"]["runtime_id"].clone();
-
-    let (status, rebound) = post_upsert(state.clone(), body).await;
-    assert_eq!(status, StatusCode::OK, "{rebound:?}");
-    assert_eq!(rebound["session"]["session_id"], session_id);
-    assert_eq!(rebound["runtime"]["runtime_id"], runtime_id);
-    let (status, ready) = crate::common::reporting::report_fact(
-        state.clone(),
-        json!({
-            "session_id": session_id, "type": "session.ready",
-            "data": {"runtime_id": runtime_id, "client_session_key": "pi_session_123"}
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{ready:?}");
-    let (_, session) = request_json(
-        state,
-        "GET",
-        &format!("/api/v1/sessions/{session_id}"),
-        None,
-    )
-    .await;
-    assert_eq!(session["data"]["session"]["state"], "idle");
-}
-
-struct TestTmuxServer(tempfile::TempDir, PathBuf);
-
-impl TestTmuxServer {
-    fn new() -> Self {
-        let root = tempfile::tempdir().expect("tmux test root");
-        let output = Command::new("tmux")
-            .env_remove("TMUX")
-            .env("TMUX_TMPDIR", root.path())
-            .args([
-                "-L",
-                "default",
-                "-f",
-                "/dev/null",
-                "new-session",
-                "-d",
-                "-P",
-                "-F",
-                "#{socket_path}",
-                "-s",
-                "fixture",
-                "-c",
-            ])
-            .arg(root.path())
-            .arg("sh")
-            .output()
-            .expect("start isolated tmux server");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let socket_path = String::from_utf8(output.stdout).expect("tmux socket path");
-        Self(root, PathBuf::from(socket_path.trim()))
-    }
-
-    fn socket_path(&self) -> PathBuf {
-        self.1.clone()
-    }
-}
-
-impl Drop for TestTmuxServer {
-    fn drop(&mut self) {
-        let _ = Command::new("tmux")
-            .arg("-S")
-            .arg(self.socket_path())
-            .arg("kill-server")
-            .output();
-    }
+    let (status, rejected) = post_upsert(state, body).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{rejected:?}");
+    assert_eq!(rejected["error"]["code"], "state_conflict");
 }
 
 async fn assert_persisted_start_command(state: &AppState, session_id: &str, expected: &str) {

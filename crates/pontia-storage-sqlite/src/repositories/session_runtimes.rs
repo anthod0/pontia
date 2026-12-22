@@ -9,18 +9,8 @@ pub struct SessionRuntimeRecord {
     pub role: String,
     pub state: String,
     pub start_command: Option<String>,
-    pub tmux_socket_path: Option<String>,
-    pub tmux_pane_id: Option<String>,
     pub process_fingerprint: Option<String>,
     pub created_at: String,
-}
-
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct RuntimeBindingTmuxPaneRow {
-    pub runtime_id: Option<String>,
-    pub socket_path: Option<String>,
-    pub pane_id: Option<String>,
-    pub process_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -66,17 +56,15 @@ impl SqliteSessionRuntimeRepository {
         record: SessionRuntimeRecord,
     ) -> Result<()> {
         let result = sqlx::query(r#"INSERT INTO session_runtimes
-            (runtime_id, session_id, role, state, start_command, tmux_socket_path, tmux_pane_id, process_fingerprint, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (runtime_id, session_id, role, state, start_command, process_fingerprint, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(runtime_id) DO UPDATE SET
                 state = excluded.state,
                 start_command = COALESCE(excluded.start_command, session_runtimes.start_command),
-                tmux_socket_path = excluded.tmux_socket_path,
-                tmux_pane_id = excluded.tmux_pane_id,
                 process_fingerprint = excluded.process_fingerprint
             WHERE session_runtimes.session_id = excluded.session_id AND session_runtimes.role = excluded.role"#)
             .bind(record.runtime_id).bind(record.session_id).bind(record.role).bind(record.state)
-            .bind(record.start_command).bind(record.tmux_socket_path).bind(record.tmux_pane_id)
+            .bind(record.start_command)
             .bind(record.process_fingerprint).bind(record.created_at).execute(&mut **tx).await?;
         if result.rows_affected() != 1 {
             return Err(Error::StateConflict(
@@ -159,18 +147,6 @@ impl SqliteSessionRuntimeRepository {
         .fetch_all(&mut **tx)
         .await?;
         single_runtime(ids)
-    }
-
-    pub async fn tmux_pane_binding(
-        &self,
-        session_id: &str,
-        role: Option<&str>,
-    ) -> Result<Option<RuntimeBindingTmuxPaneRow>> {
-        let Some(id) = self.runtime_id(session_id, role).await? else {
-            return Ok(None);
-        };
-        Ok(sqlx::query_as("SELECT runtime_id, tmux_socket_path AS socket_path, tmux_pane_id AS pane_id, process_fingerprint FROM session_runtimes WHERE runtime_id = ?")
-            .bind(id).fetch_optional(&self.pool).await?)
     }
 
     pub async fn active_process_bindings(

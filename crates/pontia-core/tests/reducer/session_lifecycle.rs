@@ -318,7 +318,7 @@ fn runtime_binding_is_auxiliary_not_domain_transition() {
         .unwrap();
     let before = projection.session("sess_1").unwrap().clone();
 
-    projection.record_runtime_binding("sess_1", "tmux:abc");
+    projection.record_runtime_binding("sess_1", "runtime_abc");
 
     assert_eq!(projection.session("sess_1").unwrap(), &before);
 }

@@ -24,8 +24,6 @@ fn runtime(id: &str) -> SessionRuntimeRecord {
         role: "generic_control".into(),
         state: "running".into(),
         start_command: Some("pi --approve".into()),
-        tmux_socket_path: Some("/tmp/test.sock".into()),
-        tmux_pane_id: Some("%1".into()),
         process_fingerprint: None,
         created_at: "2026-10-01T00:00:00Z".into(),
     }
@@ -46,8 +44,8 @@ async fn updating_one_runtime_preserves_other_runtimes_and_creation_time() {
     restarting.state = "starting".into();
     restarting.created_at = "2099-01-01T00:00:00Z".into();
     repository.upsert_binding(restarting).await.unwrap();
-    let mut running = a.clone();
-    running.tmux_pane_id = Some("%9".into());
+    let mut running = a;
+    running.process_fingerprint = Some("new fingerprint".into());
     repository.upsert_binding(running.clone()).await.unwrap();
     assert_eq!(repository.get("a").await.unwrap(), Some(running));
     assert_eq!(repository.get("b").await.unwrap(), Some(b));
@@ -131,17 +129,6 @@ async fn rejects_invalid_runtime_lifecycle_state() {
     let repository = SqliteSessionRuntimeRepository::new(pool);
     let mut invalid = runtime("invalid");
     invalid.state = "busy".into();
-
-    assert!(repository.upsert_binding(invalid).await.is_err());
-    assert!(repository.list("session").await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn rejects_a_partial_tmux_location() {
-    let (pool, _root) = test_pool().await;
-    let repository = SqliteSessionRuntimeRepository::new(pool);
-    let mut invalid = runtime("invalid");
-    invalid.tmux_pane_id = None;
 
     assert!(repository.upsert_binding(invalid).await.is_err());
     assert!(repository.list("session").await.unwrap().is_empty());

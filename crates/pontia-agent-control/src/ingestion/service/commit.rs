@@ -516,14 +516,10 @@ async fn project_runtime_in_tx(
         sqlx::query(
             r#"UPDATE session_runtimes
                SET start_command = COALESCE(?, start_command),
-                   tmux_socket_path = COALESCE(?, tmux_socket_path),
-                   tmux_pane_id = COALESCE(?, tmux_pane_id),
                    process_fingerprint = ?
                WHERE runtime_id = ? AND session_id = ? AND role = ?"#,
         )
         .bind(event.payload["start_command"].as_str())
-        .bind(event.payload["tmux_socket_path"].as_str())
-        .bind(event.payload["tmux_pane_id"].as_str())
         .bind(event.payload["process_fingerprint"].as_str())
         .bind(runtime_id)
         .bind(&event.session_id)

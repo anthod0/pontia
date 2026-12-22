@@ -120,11 +120,7 @@ impl RuntimeObservationService {
                 ))
                 .await?;
             if transitioned
-                && let Err(error) = super::terminate_runtime(
-                    session.tmux_socket_path.as_deref(),
-                    session.tmux_pane_id.as_deref(),
-                    session.process_fingerprint.as_deref(),
-                )
+                && let Err(error) = super::terminate_runtime(session.process_fingerprint.as_deref())
             {
                 tracing::warn!(
                     session_id = %session.session_id,
@@ -191,7 +187,7 @@ impl RuntimeObservationService {
             return Ok(());
         }
         match client_spec.adapter.runtime {
-            RuntimeBehavior::Tmux(_) | RuntimeBehavior::Detached | RuntimeBehavior::External => {
+            RuntimeBehavior::Detached | RuntimeBehavior::External => {
                 return Ok(());
             }
             RuntimeBehavior::InProcess => {

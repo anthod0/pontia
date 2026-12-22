@@ -48,18 +48,4 @@ impl RuntimeStartResult {
             .as_str()
             .or_else(|| self.metadata["started_at"].as_str())
     }
-
-    pub fn tmux_socket_path(&self) -> Option<&str> {
-        self.metadata["tmux_socket_path"].as_str()
-    }
-
-    pub fn tmux_pane_id(&self) -> Option<&str> {
-        self.metadata["tmux_pane_id"].as_str()
-    }
-}
-
-#[derive(Clone)]
-pub struct TmuxLaunchOptions {
-    pub capabilities: AgentClientCapabilities,
-    pub hook_log: Option<(&'static str, &'static str)>,
 }

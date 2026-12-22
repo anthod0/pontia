@@ -22,18 +22,6 @@ pub enum RuntimeBehavior {
     External,
     Detached,
     InProcess,
-    Tmux(TmuxRuntimeBehavior),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TmuxRuntimeBehavior {
-    pub hook_log: Option<HookLogBehavior>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HookLogBehavior {
-    pub file_name: &'static str,
-    pub metadata_key: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,20 +84,6 @@ pub struct AgentClientSpec {
 }
 
 impl AgentClientSpec {
-    pub fn launch_options(&self) -> pontia_runtime::TmuxLaunchOptions {
-        pontia_runtime::TmuxLaunchOptions {
-            capabilities: self.capabilities.clone(),
-            hook_log: self
-                .tmux_runtime()
-                .and_then(|runtime| runtime.hook_log)
-                .map(|log| (log.file_name, log.metadata_key)),
-        }
-    }
-
-    pub fn tmux_runtime(&self) -> Option<TmuxRuntimeBehavior> {
-        self.adapter.tmux_runtime()
-    }
-
     pub fn owns_interactive_turn(&self) -> bool {
         self.adapter.turn_lifecycle == TurnLifecycleBehavior::ClientManagedInteractive
     }
@@ -118,17 +92,6 @@ impl AgentClientSpec {
         match self.adapter.runtime_binding {
             RuntimeBindingBehavior::Named { runtime_kind } => Some(runtime_kind),
             RuntimeBindingBehavior::SharedBackend | RuntimeBindingBehavior::Unsupported => None,
-        }
-    }
-}
-
-impl AgentClientAdapter {
-    pub fn tmux_runtime(&self) -> Option<TmuxRuntimeBehavior> {
-        match self.runtime {
-            RuntimeBehavior::Tmux(runtime) => Some(runtime),
-            RuntimeBehavior::Detached | RuntimeBehavior::InProcess | RuntimeBehavior::External => {
-                None
-            }
         }
     }
 }

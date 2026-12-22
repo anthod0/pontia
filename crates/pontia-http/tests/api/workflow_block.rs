@@ -62,8 +62,6 @@ pub(super) async fn seed_running_workflow(
             session_id: "sess_http_node".to_string(),
             runtime_id: "rtinst_http_node".to_string(),
             start_command: None,
-            tmux_socket_path: Some("/tmp/fake-pontia-tmux.sock".to_string()),
-            tmux_pane_id: Some("%42".to_string()),
             process_fingerprint: Some(
                 serde_json::to_string(
                     &pontia_runtime::ProcessFingerprint::capture(std::process::id()).unwrap(),

@@ -62,8 +62,6 @@ impl Fixture {
                 session_id: session.into(),
                 runtime_id: runtime.into(),
                 start_command: None,
-                tmux_socket_path: None,
-                tmux_pane_id: None,
                 process_fingerprint: None,
                 role: "pi_tui".into(),
                 state: "running".into(),

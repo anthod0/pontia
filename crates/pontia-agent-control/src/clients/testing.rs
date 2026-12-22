@@ -1,7 +1,7 @@
 use crate::client_contract::{
     AgentClientSpec, ClientExitMode, ClientExitOutcome, ClientOperation, ClientSession,
     ClientSessionDetails, DispatchBehavior, RuntimeBehavior, RuntimeBindingBehavior,
-    TerminateBehavior, TmuxRuntimeBehavior, TurnLifecycleBehavior,
+    TerminateBehavior, TurnLifecycleBehavior,
 };
 use crate::{
     DeliveryOperation, EventIngestService, InputPayload, control::InputReceipt,
@@ -28,7 +28,7 @@ pub(crate) fn clients_with_channel(channel: Arc<Channel>) -> super::ClientRegist
         spec.adapter.dispatch = DispatchBehavior::Connected;
         spec.adapter.terminate = TerminateBehavior::Connected;
         spec.adapter.turn_lifecycle = TurnLifecycleBehavior::ClientManagedInteractive;
-        spec.adapter.runtime = RuntimeBehavior::Tmux(TmuxRuntimeBehavior { hook_log: None });
+        spec.adapter.runtime = RuntimeBehavior::Detached;
         spec.adapter.runtime_binding = RuntimeBindingBehavior::Named {
             runtime_kind: "test_tui",
         };

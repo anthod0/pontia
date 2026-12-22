@@ -243,11 +243,7 @@ async fn repeated_resume_reuses_runtime_and_reconnect_gets_a_new_runtime() {
     f.session(native, "idle").await;
     let restored = f.runtimes(&session, 1, 0).await.remove(0);
     assert_eq!(original, restored);
-    assert!(
-        restored.start_command.is_none()
-            && restored.tmux_socket_path.is_none()
-            && restored.tmux_pane_id.is_none()
-    );
+    assert!(restored.start_command.is_none());
     let peer: pontia_runtime::ProcessFingerprint =
         serde_json::from_str(restored.process_fingerprint.as_deref().unwrap()).unwrap();
     assert_eq!(

@@ -116,14 +116,12 @@ async fn seed_replay_target(
     .execute(&state.db())
     .await
     .unwrap();
-    sqlx::query(
-        "UPDATE session_runtimes SET runtime_id=?,tmux_socket_path='/unused/branch.sock',tmux_pane_id='%1' WHERE session_id=?",
-    )
-    .bind(runtime_id)
-    .bind(session_id)
-    .execute(&state.db())
-    .await
-    .unwrap();
+    sqlx::query("UPDATE session_runtimes SET runtime_id=? WHERE session_id=?")
+        .bind(runtime_id)
+        .bind(session_id)
+        .execute(&state.db())
+        .await
+        .unwrap();
     sqlx::query(
         r#"INSERT INTO events
            (event_id, session_id, source, client_type, event_type, occurred_at, payload)

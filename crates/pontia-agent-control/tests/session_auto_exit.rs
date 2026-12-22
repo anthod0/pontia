@@ -3,7 +3,7 @@ use pontia_agent_control::{
     client_contract::{
         ClientExitMode, ClientExitOutcome, ClientOperation, ClientSession, ClientSessionDetails,
         DispatchBehavior, RuntimeBehavior, RuntimeBindingBehavior, TerminateBehavior,
-        TmuxRuntimeBehavior, TurnLifecycleBehavior, test_registration,
+        TurnLifecycleBehavior, test_registration,
     },
     clients::ClientRegistry,
     control::InputReceipt,
@@ -104,7 +104,7 @@ fn clients(channel: Arc<Channel>) -> ClientRegistry {
         let mut spec = registration.spec.clone();
         spec.adapter.dispatch = DispatchBehavior::Connected;
         spec.adapter.terminate = TerminateBehavior::Connected;
-        spec.adapter.runtime = RuntimeBehavior::Tmux(TmuxRuntimeBehavior { hook_log: None });
+        spec.adapter.runtime = RuntimeBehavior::Detached;
         spec.adapter.runtime_binding = RuntimeBindingBehavior::Named {
             runtime_kind: "test",
         };

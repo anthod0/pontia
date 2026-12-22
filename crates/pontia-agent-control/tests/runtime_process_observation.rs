@@ -109,11 +109,9 @@ async fn active_session_without_a_fingerprint_remains_unknown() {
     .execute(&db)
     .await
     .expect("insert session");
-    sqlx::query(r#"INSERT INTO session_runtimes(session_id, runtime_id, tmux_socket_path, tmux_pane_id, role, state, created_at) VALUES (?, ?, ?, ?, 'generic_control', 'running', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"#)
+    sqlx::query(r#"INSERT INTO session_runtimes(session_id, runtime_id, role, state, created_at) VALUES (?, ?, 'generic_control', 'running', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"#)
 .bind("sess_without_fingerprint")
 .bind("rtinst_without_fingerprint")
-.bind(temp.path().join("missing-tmux-socket").to_str().unwrap())
-.bind("%404")
     .execute(&db)
     .await
     .expect("insert binding");

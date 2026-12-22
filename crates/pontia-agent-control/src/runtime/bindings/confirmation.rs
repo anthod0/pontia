@@ -53,17 +53,9 @@ impl RuntimeBindingUpsertService {
             .get(&runtime_id)
             .await?;
         let fingerprint = serde_json::to_string(process)?;
-        let terminal = prior.as_ref().filter(|record| {
-            record
-                .process_fingerprint
-                .as_ref()
-                .is_none_or(|existing| existing == &fingerprint)
-        });
-        let socket = terminal.and_then(|record| record.tmux_socket_path.clone());
-        let pane = terminal.and_then(|record| record.tmux_pane_id.clone());
         let mut tx = self.pool.begin().await?;
         fence_runtime_binding_write(&mut tx, session_id, Some(&runtime_id), Some(role)).await?;
-        // Binding confirmation only adds identity and location. Runtime events own
+        // Binding confirmation only adds identity. Runtime events own
         // every lifecycle transition, including an already-running attachment.
         let prior_state: String =
             sqlx::query_scalar("SELECT state FROM session_runtimes WHERE runtime_id = ?")
@@ -79,8 +71,6 @@ impl RuntimeBindingUpsertService {
                 state: prior_state,
                 start_command: non_empty(request.start_command.as_deref())
                     .or_else(|| prior.and_then(|record| record.start_command)),
-                tmux_socket_path: socket,
-                tmux_pane_id: pane,
                 process_fingerprint: Some(fingerprint),
                 created_at: utc_now()
                     .format(&time::format_description::well_known::Rfc3339)

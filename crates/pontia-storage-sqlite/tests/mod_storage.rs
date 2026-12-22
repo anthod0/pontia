@@ -162,8 +162,6 @@ async fn session_runtimes_schema_uses_structured_runtime_fields_without_runtime_
             "role",
             "state",
             "start_command",
-            "tmux_socket_path",
-            "tmux_pane_id",
             "process_fingerprint",
             "created_at"
         ]

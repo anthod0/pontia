@@ -559,13 +559,8 @@ CREATE TABLE session_runtimes (
   role TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('starting', 'running', 'exited')),
   start_command TEXT,
-  tmux_socket_path TEXT,
-  tmux_pane_id TEXT,
   process_fingerprint TEXT,
-  created_at TEXT NOT NULL,
-  CHECK (
-    (tmux_socket_path IS NULL) = (tmux_pane_id IS NULL)
-  )
+  created_at TEXT NOT NULL
 );
 
 CREATE INDEX idx_events_session_id ON events (session_id, created_at, event_id);
@@ -624,7 +619,6 @@ WHERE
 
 CREATE INDEX idx_session_runtimes_session ON session_runtimes (session_id);
 
-CREATE INDEX idx_session_runtimes_tmux ON session_runtimes (tmux_socket_path, tmux_pane_id);
 
 CREATE INDEX idx_sessions_active_updated ON sessions (updated_at DESC, session_id DESC)
 WHERE

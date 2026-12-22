@@ -15,8 +15,6 @@ mod paths;
 pub mod process;
 mod script;
 pub mod self_update;
-mod session_identifier;
-mod tmux;
 mod types;
 
 pub use detached::diagnostics::{DiagnosedChild, ProcessExit, process_exit};
@@ -24,8 +22,7 @@ pub use detached::{detached_command, reap_detached_child};
 pub use manager::GenericRuntimeManager;
 pub use process::{ProcessFingerprint, ProcessObservation};
 use std::path::PathBuf;
-pub use tmux::{is_alive, kill_owned_pane, pane_binding, pane_processes, spawn_tmux_session};
-pub use types::{AgentInput, RuntimeStartRequest, RuntimeStartResult, TmuxLaunchOptions};
+pub use types::{AgentInput, RuntimeStartRequest, RuntimeStartResult};
 
 /// Login-shell defaults captured once at daemon startup.
 pub static SHELL_ENVIRONMENT: std::sync::OnceLock<std::collections::BTreeMap<String, String>> =
@@ -83,26 +80,13 @@ pub fn pontia_log_paths(pontia_home: &std::path::Path) -> PontiaLogPaths {
 }
 
 #[cfg(test)]
-fn test_tmux_spec() -> TmuxLaunchOptions {
-    TmuxLaunchOptions {
-        capabilities: pontia_core::client_capabilities::AgentClientCapabilities::generic_default(),
-        hook_log: None,
-    }
-}
-
-#[cfg(test)]
 mod tests {
-    use std::{
-        path::Path,
-        process::{Command, Stdio},
-        thread,
-        time::Duration,
-    };
+    use std::path::Path;
 
     use super::*;
 
     #[test]
-    fn generic_runtime_starts_in_process_without_tmux_backend() {
+    fn generic_runtime_starts_in_process() {
         let manager = GenericRuntimeManager;
         let session_id = "sess_generic_in_process".to_string();
 
@@ -133,13 +117,6 @@ mod tests {
         assert_eq!(runtime.metadata["backend"], "in_process");
         assert!(runtime.metadata.get("role").is_none());
         assert_eq!(runtime.metadata["in_process_runtime"], true);
-        assert!(
-            !runtime
-                .metadata
-                .as_object()
-                .unwrap()
-                .contains_key("tmux_session")
-        );
     }
 
     #[test]
@@ -217,68 +194,5 @@ mod tests {
         assert!(manager.is_alive(&second.runtime_handle));
         assert_eq!(first.metadata["runtime_id"], second.metadata["runtime_id"]);
         assert_ne!(first.metadata["started_at"], second.metadata["started_at"]);
-    }
-
-    #[test]
-    fn tmux_runtime_reuses_released_shell_pane_when_requested() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let output = dir.path().join("reused.log");
-        let session_id = "sess_tmux_reuse_shell".to_string();
-        let tmux_session = format!("pontia_test_reuse_manager_{}", std::process::id());
-        let status = Command::new("tmux")
-            .args(["new-session", "-d", "-s", &tmux_session, "sh"])
-            .stderr(Stdio::null())
-            .status()
-            .expect("spawn tmux");
-        assert!(status.success(), "tmux session should start");
-        let binding = tmux::pane_binding(&tmux_session).expect("pane binding");
-        let manager = GenericRuntimeManager;
-        for _ in 0..50 {
-            if tmux::is_reusable_shell_pane(&binding.socket_path, &binding.pane_id) {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-        assert!(tmux::is_reusable_shell_pane(
-            &binding.socket_path,
-            &binding.pane_id,
-        ));
-
-        let runtime = manager
-            .start_tmux(
-                dir.path(),
-                RuntimeStartRequest {
-                    reasoning_effort: None,
-                    launch_mode: Default::default(),
-                    mode: Default::default(),
-                    model: None,
-                    runtime_id: None,
-                    session_id: session_id.clone(),
-                    client_type: "pi".to_string(),
-                    workspace: Some(dir.path().display().to_string()),
-                    workspace_name: None,
-                    handle: None,
-                    start_command: Some(format!("printf reused > {}", output.display())),
-                    environment: Default::default(),
-                },
-                1,
-                Some((&binding.socket_path, &binding.pane_id)),
-                &crate::test_tmux_spec(),
-            )
-            .expect("start by reusing pane");
-
-        assert_eq!(runtime.tmux_pane_id(), Some(binding.pane_id.as_str()));
-        assert!(runtime.metadata.get("role").is_none());
-        for _ in 0..50 {
-            if output.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-        let _ = Command::new("tmux")
-            .args(["kill-session", "-t", &tmux_session])
-            .stderr(Stdio::null())
-            .status();
-        assert_eq!(std::fs::read_to_string(output).expect("output"), "reused");
     }
 }

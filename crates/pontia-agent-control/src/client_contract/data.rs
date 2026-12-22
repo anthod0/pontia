@@ -115,7 +115,6 @@ pub struct ClientLaunchRequest<'a> {
     pub root: &'a Path,
     pub runtime: RuntimeStartRequest,
     pub restart_count: i64,
-    pub reuse_pane: Option<(&'a str, &'a str)>,
     pub native_session_key: Option<&'a str>,
     pub native_session_file: Option<&'a Path>,
 }

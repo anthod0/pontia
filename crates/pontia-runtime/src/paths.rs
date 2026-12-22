@@ -22,12 +22,6 @@ pub(super) struct LogPaths {
     pub(super) runtime_log: PathBuf,
 }
 
-impl LogPaths {
-    pub(super) fn client_hook_log(&self, file_name: &str) -> PathBuf {
-        self.log_dir.join(file_name)
-    }
-}
-
 pub(super) fn log_paths(pontia_home: &Path) -> LogPaths {
     let log_dir = pontia_home.join("state");
     LogPaths {
@@ -41,7 +35,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tmux_creates_its_default_directory_and_preserves_a_missing_explicit_workspace() {
+    fn workspace_path_creates_its_default_directory_and_preserves_a_missing_explicit_workspace() {
         let root = tempfile::tempdir().unwrap();
         let mut request: RuntimeStartRequest = serde_json::from_value(serde_json::json!({
             "session_id": "session",

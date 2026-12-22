@@ -20,8 +20,6 @@ pub(crate) fn runtime_binding_record(
         start_command: runtime.metadata["start_command"]
             .as_str()
             .map(str::to_owned),
-        tmux_socket_path: runtime.tmux_socket_path().map(str::to_owned),
-        tmux_pane_id: runtime.tmux_pane_id().map(str::to_owned),
         process_fingerprint: runtime
             .metadata
             .get("process_fingerprint")
@@ -34,15 +32,9 @@ pub(crate) fn runtime_binding_record(
     })
 }
 
-pub(crate) fn terminate_runtime(
-    socket: Option<&str>,
-    pane: Option<&str>,
-    fingerprint: Option<&str>,
-) -> Result<()> {
+pub(crate) fn terminate_runtime(fingerprint: Option<&str>) -> Result<()> {
     let manager = pontia_runtime::GenericRuntimeManager;
-    if let Some((socket, pane)) = socket.zip(pane) {
-        manager.kill_tmux_pane(socket, pane)?;
-    } else if let Some(fingerprint) = fingerprint {
+    if let Some(fingerprint) = fingerprint {
         manager.terminate_process(&serde_json::from_str(fingerprint)?)?;
     }
     Ok(())

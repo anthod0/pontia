@@ -667,7 +667,7 @@ fn workflow_edit_rejects_revision_and_unknown_operation_fields() {
 }
 
 #[test]
-fn workflow_block_posts_registered_session_identity_without_tmux() {
+fn workflow_block_posts_registered_session_identity() {
     let dir = temp_dir("block-success");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind test server");
     let addr = listener.local_addr().expect("test server address");
@@ -676,8 +676,6 @@ fn workflow_block_posts_registered_session_identity_without_tmux() {
 
     let output = pontia()
         .args(["workflow", "block", "--reason", "missing source"])
-        .env_remove("TMUX")
-        .env_remove("TMUX_PANE")
         .env("PONTIA_SESSION_ID", "sess_workflow_cli")
         .env("PONTIA_RUNTIME_INSTANCE_ID", "rtinst_workflow_cli")
         .env("PONTIA_HOME", dir.path())

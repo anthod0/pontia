@@ -149,9 +149,7 @@ pub(super) fn clients() -> pontia_agent_control::clients::ClientRegistry {
         spec.adapter.dispatch = pontia_agent_control::client_contract::DispatchBehavior::Connected;
         spec.adapter.terminate =
             pontia_agent_control::client_contract::TerminateBehavior::Connected;
-        spec.adapter.runtime = pontia_agent_control::client_contract::RuntimeBehavior::Tmux(
-            pontia_agent_control::client_contract::TmuxRuntimeBehavior { hook_log: None },
-        );
+        spec.adapter.runtime = pontia_agent_control::client_contract::RuntimeBehavior::Detached;
         spec.adapter.turn_lifecycle =
             pontia_agent_control::client_contract::TurnLifecycleBehavior::ClientManagedInteractive;
         spec

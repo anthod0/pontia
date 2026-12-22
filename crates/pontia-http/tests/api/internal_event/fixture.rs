@@ -58,8 +58,6 @@ pub(super) async fn bind_runtime(state: &AppState, session_id: &str, runtime_id:
             session_id: session_id.to_string(),
             runtime_id: runtime_id.to_string(),
             start_command: None,
-            tmux_socket_path: None,
-            tmux_pane_id: None,
             process_fingerprint: None,
             role: "pi_tui".into(),
             state: "running".into(),

@@ -121,7 +121,7 @@ CMD ["pontia-edge"]
 
 FROM base AS device
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git tmux ripgrep procps python3 \
+    git ripgrep procps python3 \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global @earendil-works/pi-coding-agent @openai/codex @anthropic-ai/claude-code @opencode/cli \
     && usermod --login e2e --home /home/e2e --move-home node \

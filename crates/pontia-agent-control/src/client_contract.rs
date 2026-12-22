@@ -56,8 +56,7 @@ pub use topology::{
 pub use types::{
     AgentClientAdapter, AgentClientCapabilities, AgentClientSpec, AgentInput,
     ClientSessionIdentityBehavior, ContextUsageCapability, DispatchBehavior, DispatchMode,
-    HookLogBehavior, RuntimeBehavior, RuntimeBindingBehavior, TerminateBehavior,
-    TmuxRuntimeBehavior, TurnLifecycleBehavior,
+    RuntimeBehavior, RuntimeBindingBehavior, TerminateBehavior, TurnLifecycleBehavior,
 };
 
 use raw_transcripts::{AgentBindingResolver, TimelineBoundaryCapturer, TurnTimelineReader};

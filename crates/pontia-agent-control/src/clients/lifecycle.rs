@@ -68,11 +68,6 @@ impl ClientAdapter {
         let binding = crate::AgentBindingService::new(self.pool.clone())
             .binding_for_session(&target.session_id)
             .await?;
-        let pane = if self.spec.tmux_runtime().is_some() {
-            target.tmux_pane(&self.pool).await.ok()
-        } else {
-            None
-        };
         target.validate(&self.pool.clone()).await?;
         if let Some(client) = self.session_client() {
             return client
@@ -83,9 +78,6 @@ impl ClientAdapter {
                         root,
                         runtime: request,
                         restart_count: count,
-                        reuse_pane: pane
-                            .as_ref()
-                            .map(|(socket, pane)| (socket.as_str(), pane.as_str())),
                         native_session_key: binding
                             .as_ref()
                             .map(|binding| binding.client_session_key.as_str()),
@@ -135,7 +127,7 @@ impl ClientAdapter {
                 if let Some(runtime_id) = &target.runtime_id
                     && let Some(record) = pontia_storage_sqlite::repositories::session_runtimes::SqliteSessionRuntimeRepository::new(self.pool.clone()).get(runtime_id).await?
                 {
-                    crate::runtime::terminate_runtime(record.tmux_socket_path.as_deref(), record.tmux_pane_id.as_deref(), record.process_fingerprint.as_deref())?;
+                    crate::runtime::terminate_runtime(record.process_fingerprint.as_deref())?;
                 }
             }
             TerminateBehavior::RuntimeManager => {
@@ -151,7 +143,6 @@ impl ClientAdapter {
                         root,
                         runtime: request,
                         restart_count: count,
-                        reuse_pane: None,
                         native_session_key: binding
                             .as_ref()
                             .map(|binding| binding.client_session_key.as_str()),

@@ -50,8 +50,6 @@ async fn seed_running_turn(state: &AppState, session_id: &str, turn_id: &str, ru
             session_id: session_id.into(),
             runtime_id: runtime_id.into(),
             start_command: None,
-            tmux_socket_path: None,
-            tmux_pane_id: None,
             process_fingerprint: None,
             role: "pi_tui".into(),
             state: "running".into(),

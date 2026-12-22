@@ -196,7 +196,6 @@ impl ClientSession for Client {
                 root,
                 runtime: request,
                 restart_count: 0,
-                reuse_pane: None,
                 native_session_key: None,
                 native_session_file: None,
             })
