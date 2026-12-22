@@ -22,13 +22,7 @@ Codex 使用它自己的模型凭据、沙箱和审批策略。请根据你要�
 pontia setup codex
 ```
 
-这两个命令都会配置自动启动、验证守护进程连接、为两个服务保存 Codex home，并安装启动器。在 Linux 上，它们还会启用用户 lingering。`setup` 会保留 Client 条目的启用状态；使用 `pontia client enable codex` 来为新 Session 启用它。
-
-<h2 id="codex-launcher">Codex 启动器</h2>
-
-Codex 设置会安装 `$PONTIA_HOME/bin/codex`，并将其放在 bash、zsh 或 fish 启动文件的 `PATH` 最前面。请先[将项目目录激活为 Workspace](/docs/workspaces)。随后在该目录运行交互式 `codex` 会通过 Pontia 接入：新会话在首次输入时成为 Session，恢复和分叉的会话也可接入。在未注册或未激活的目录中，启动器原样运行原生 Codex。`codex exec`、`codex login` 等其他子命令仍原样运行原始可执行文件。
-
-打开一个新终端，或运行设置后打印的激活命令，即可使用启动器。运行 `pontia doctor` 可检查已安装的启动器目录是否位于当前 `PATH` 首位。如果顺序有误，或启动器、PATH 配置缺失，请重新运行 `pontia setup codex`，然后打开新终端。重复设置会保留无关的 shell 配置，并且不会重复添加托管的 PATH 块。原始的 Codex 可执行文件仍然可用。
+这两个命令都会配置自动启动、验证守护进程连接、为两个服务保存 Codex home。在 Linux 上，它们还会启用用户 lingering。`setup` 会保留 Client 条目的启用状态；使用 `pontia client enable codex` 来为新 Session 启用它。
 
 ## 编辑之前的提示词
 

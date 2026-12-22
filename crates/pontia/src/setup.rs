@@ -254,9 +254,6 @@ where
         setup.install(platform.command_runner(), platform.definition_store())?;
         writeln!(output, "{}", terminal::success(setup.completion()))
             .map_err(|error| error.to_string())?;
-        if let Some(next_steps) = setup.next_steps() {
-            writeln!(output, "{next_steps}").map_err(|error| error.to_string())?;
-        }
     }
     if mode == SetupMode::PostUpgrade {
         return Ok(());

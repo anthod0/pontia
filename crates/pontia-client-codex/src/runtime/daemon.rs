@@ -265,8 +265,8 @@ pub(super) async fn connect_background(
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(protocol_error(error)),
     }
-    let executable =
-        crate::setup::resolve_executable(context.search_path()).map_err(protocol_error)?;
+    let executable = crate::setup::resolve_executable(context.search_path(), context.pontia_home)
+        .map_err(protocol_error)?;
     let log = pontia_core::private_fs::append_log(&directory.parent().unwrap().join("runtime.log"))
         .map_err(protocol_error)?;
     let mut command =

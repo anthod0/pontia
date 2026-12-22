@@ -97,7 +97,7 @@ npx @pontia/cli init
 
 O `pontia init` faz seu login por meio de uma URL e um código de uso único, o que funciona por SSH, registra a máquina em um Edge oficial e configura os serviços em segundo plano dos agentes, incluindo o lingering do systemd no Linux. Não há domínio, túnel, VPN nem redirecionamento de portas para configurar.
 
-- **Codex** roda pelo daemon app-server. Pedidos de aprovação para comandos, alterações de arquivos e permissões extras aparecem com os botões **Allow** e **Deny**. Um launcher faz as threads que você inicia com `codex` em um terminal aparecerem no Dashboard, para que você possa continuá-las pelo celular. Veja [Codex pelo celular](/blog/control-codex-cli-from-your-phone).
+- **Codex** roda pelo daemon app-server. Pedidos de aprovação para comandos, alterações de arquivos e permissões extras aparecem com os botões **Allow** e **Deny**. Veja [Codex pelo celular](/blog/control-codex-cli-from-your-phone).
 - **Pi** roda no modo RPC. Veja [Pi pelo celular](/blog/pi-coding-agent-remote-control).
 
 Cada agente mantém suas próprias credenciais, sandbox e política de aprovação. A máquina se conecta para fora apenas por HTTPS e não precisa de nenhuma porta aberta. O navegador e a máquina criptografam o tráfego de ponta a ponta. Você pode usar um Edge oficial ou [rodar o seu próprio](/docs/self-hosted-edge). O Pontia não envia analytics de produto.

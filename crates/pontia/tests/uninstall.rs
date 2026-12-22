@@ -94,7 +94,6 @@ struct Fixture {
     _root: tempfile::TempDir,
     home: PathBuf,
     pontia: PathBuf,
-    shell: PathBuf,
     runner: Runner,
 }
 
@@ -108,20 +107,6 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("user");
         let pontia = root.path().join("custom pontia");
-        let shell = root.path().join("custom-zsh/.zshrc");
-        write(
-            &shell,
-            "export EDITOR=vi\n# >>> Pontia Codex PATH >>>\nexport PATH=/pontia/bin:$PATH\n# <<< Pontia Codex PATH <<<\nalias gs='git status'\n",
-        );
-        write(
-            &pontia.join("bin/codex"),
-            "#!/bin/sh\n# Pontia Codex launcher\nexit 0\n",
-        );
-        write(&pontia.join("env.sh"), "export PATH=/pontia/bin:$PATH\n");
-        write(
-            &pontia.join("state/codex-shim.json"),
-            &serde_json::json!({"paths": [shell], "fish": false}).to_string(),
-        );
         write(
             &pontia.join("clients/claude-client/node_modules/@pontia/claude-client/package.json"),
             r#"{"name":"@pontia/claude-client"}"#,
@@ -167,7 +152,6 @@ impl Fixture {
             _root: root,
             home,
             pontia,
-            shell,
             runner,
         }
     }
@@ -212,10 +196,10 @@ impl Fixture {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn cleanup_removes_integrations_and_preserves_data_binaries_and_other_shell_content() {
+fn cleanup_removes_integrations_and_preserves_data_binaries() {
     let fixture = Fixture::new();
     let prepared = fixture.prepare();
-    assert!(fixture.pontia.join("bin/codex").exists());
+    assert!(fixture.pontia.join("clients/claude-client").exists());
     assert!(
         fixture
             .runner
@@ -227,18 +211,7 @@ fn cleanup_removes_integrations_and_preserves_data_binaries_and_other_shell_cont
     prepared
         .uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
         .unwrap();
-    assert_eq!(
-        fs::read_to_string(&fixture.shell).unwrap(),
-        "export EDITOR=vi\nalias gs='git status'\n"
-    );
-    for path in [
-        "bin/codex",
-        "env.sh",
-        "state/codex-shim.json",
-        "clients/claude-client",
-    ] {
-        assert!(!fixture.pontia.join(path).exists(), "{path}");
-    }
+    assert!(!fixture.pontia.join("clients/claude-client").exists());
     for (path, contents) in [
         ("config.toml", "saved configuration"),
         ("auth.json", "saved credential"),
@@ -299,18 +272,12 @@ fn stop_failure_preserves_all_integrations_and_service_definition() {
             .uninstall(&SystemdManager::new(&fixture.runner), &fixture.runner)
             .is_err()
     );
-    assert!(fixture.pontia.join("bin/codex").exists());
     assert!(fixture.pontia.join("clients/claude-client").exists());
     assert!(
         fixture
             .home
             .join(".config/systemd/user/pontia.service")
             .exists()
-    );
-    assert!(
-        fs::read_to_string(&fixture.shell)
-            .unwrap()
-            .contains("# >>> Pontia Codex PATH >>>")
     );
 }
 
@@ -355,47 +322,11 @@ fn client_failure_keeps_installed_home_available_for_retry() {
     )
     .unwrap();
     assert!(retry.summary().is_empty());
-    assert!(!fixture.pontia.join("bin/codex").exists());
     assert!(
         !fixture
             .home
             .join(".config/systemd/user/pontia.service")
             .exists()
-    );
-}
-
-#[test]
-fn unmanaged_launcher_or_malformed_shell_block_refuses_cleanup_before_mutation() {
-    let fixture = Fixture::new();
-    write(
-        &fixture.pontia.join("bin/codex"),
-        "#!/bin/sh\n# my own launcher\n",
-    );
-    assert!(fixture.prepare_result().is_err());
-    assert_eq!(
-        fs::read_to_string(fixture.pontia.join("bin/codex")).unwrap(),
-        "#!/bin/sh\n# my own launcher\n"
-    );
-    write(
-        &fixture.pontia.join("bin/codex"),
-        "#!/bin/sh\n# Pontia Codex launcher\n",
-    );
-    write(
-        &fixture.shell,
-        "export EDITOR=vi\n# >>> Pontia Codex PATH >>>\n",
-    );
-    assert!(fixture.prepare_result().is_err());
-    assert_eq!(
-        fs::read_to_string(&fixture.shell).unwrap(),
-        "export EDITOR=vi\n# >>> Pontia Codex PATH >>>\n"
-    );
-    assert!(
-        fixture
-            .runner
-            .calls
-            .borrow()
-            .iter()
-            .all(|call| call == &format!("{} list", fixture.runner.pi.display()))
     );
 }
 
@@ -574,7 +505,7 @@ fn unreadable_manifest_stops_preparation_before_cleanup() {
     fs::create_dir_all(&root).unwrap();
     std::os::unix::fs::symlink("install.json", root.join("install.json")).unwrap();
     assert!(fixture.prepare_result().is_err());
-    assert!(fixture.pontia.join("bin/codex").exists());
+    assert!(fixture.pontia.join("clients/claude-client").exists());
 }
 
 #[test]

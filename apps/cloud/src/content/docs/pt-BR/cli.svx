@@ -29,7 +29,7 @@ Use `pontia COMMAND --help` para ver as opções exatas da versão instalada.
 
 Se houver agentes iniciados pelo Pontia em execução, `pontia down` e `pontia uninstall` listam as Sessions correspondentes. Use `--force` para encerrar esses agentes e prosseguir; a verificação também funciona com o serviço offline. O comando informa separadamente um servidor Codex em segundo plano de uma versão anterior que você pode gerenciar pelo Codex.
 
-`pontia uninstall` exibe a lista de limpeza e pede confirmação; use `--yes` para dispensar a confirmação. O comando remove as instalações do Pi e do Codex gerenciadas pelo Pontia. Ele preserva os demais Agent Clients, `pontia`, `pontiad`, as configurações, as credenciais, o histórico e o registro do dispositivo na nuvem. Abra um novo terminal após a limpeza. Execute `pontia init` para configurar novamente.
+`pontia uninstall` exibe a lista de limpeza e pede confirmação; use `--yes` para dispensar a confirmação. O comando remove as instalações do Pi e do Codex gerenciadas pelo Pontia. Ele preserva os demais Agent Clients, `pontia`, `pontiad`, as configurações, as credenciais, o histórico e o registro do dispositivo na nuvem. Execute `pontia init` para configurar novamente.
 
 `pontia setup` aceita `pi`, `codex` ou `claude` e aplica a configuração recomendada sem opções adicionais de Client.
 

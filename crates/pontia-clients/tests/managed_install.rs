@@ -27,7 +27,6 @@ fn registered_installers_check_each_method_and_recognize_managed_links() {
         vars: &vars,
         pontia_home: &home,
     };
-    script(&bin.join("codex"), "# Pontia Codex launcher\nexit 1");
     symlink("/bin/true", bin.join("bun")).unwrap();
     for client in ["pi", "codex"] {
         let installer = registry.installer(client, "default").unwrap();

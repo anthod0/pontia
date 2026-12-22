@@ -289,10 +289,6 @@ pub(super) async fn run_init<I: InitRunner, R: RemoteSetup>(
             }
         }
     };
-    for next_steps in outcome.next_steps {
-        println!("\n{}", terminal::heading("Next step"));
-        println!("{}", terminal::indent(&next_steps));
-    }
     println!(
         "\n{}",
         terminal::dim(format!(

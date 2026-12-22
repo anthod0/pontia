@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    env,
     ffi::OsStr,
     future::Future,
     path::{Path, PathBuf},
@@ -16,7 +15,6 @@ use pontia_runtime::local_service::{
 };
 
 mod launchd;
-mod shim;
 mod systemd;
 mod uninstall;
 
@@ -30,11 +28,6 @@ pub use systemd::{CODEX_SYSTEMD_SERVICE_NAME, render_codex_systemd};
 use systemd::{
     codex_service_path, current_service_user, install_and_start_service, verify_service,
 };
-
-struct PreparedSetup {
-    daemon: CodexSetup,
-    shim: shim::ShimSetup,
-}
 
 pub fn integration() -> std::sync::Arc<dyn ClientIntegration> {
     std::sync::Arc::new(CodexIntegration)
@@ -65,11 +58,6 @@ impl ClientIntegration for CodexIntegration {
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, ClientSetup> {
         Box::pin(async move {
-            let launcher =
-                shim::detect_setup(context.pontia_home).map_err(pontia_core::Error::Domain)?;
-            if launcher != ClientSetup::Initialized {
-                return Ok(launcher);
-            }
             let home = context
                 .vars
                 .get("HOME")
@@ -98,19 +86,6 @@ impl ClientIntegration for CodexIntegration {
     fn skipped_summary(&self) -> Vec<String> {
         vec!["Skip Codex".into()]
     }
-    fn setup_warning(&self, pontia_home: &Path, vars: &HashMap<String, String>) -> Option<String> {
-        let bin = pontia_home.join("bin");
-        if !bin.join("codex").is_file() {
-            return None;
-        }
-        let first = vars
-            .get("PATH")
-            .and_then(|path| env::split_paths(path).next());
-        (first.as_deref() != Some(bin.as_path())).then(|| format!(
-            "The Codex launcher directory {} must be first in PATH. Run `pontia setup codex`, then open a new terminal.",
-            bin.display()
-        ))
-    }
     fn service_path_variables(&self) -> &'static [&'static str] {
         &["CODEX_HOME"]
     }
@@ -120,26 +95,22 @@ impl ClientIntegration for CodexIntegration {
         user_home: &Path,
         runner: &dyn CommandRunner,
     ) -> Result<Box<dyn PreparedClientIntegration>, String> {
-        Ok(Box::new(PreparedSetup {
-            daemon: inspect(vars, user_home, runner)?,
-            shim: shim::ShimSetup::inspect(vars, user_home)?,
-        }))
+        Ok(Box::new(inspect(vars, user_home, runner)?))
     }
 }
 
-impl PreparedClientIntegration for PreparedSetup {
+impl PreparedClientIntegration for CodexSetup {
     fn summary(&self) -> Vec<String> {
         let summary = vec![
-            "Set up Codex autostart and the Codex launcher".into(),
-            format!("Codex executable: {}", self.daemon.executable.display()),
-            format!("CODEX_HOME: {}", self.daemon.home.display()),
-            format!("Autostart service: {}", self.daemon.service_path.display()),
-            self.shim.summary(),
+            "Set up Codex autostart".into(),
+            format!("Codex executable: {}", self.executable.display()),
+            format!("CODEX_HOME: {}", self.home.display()),
+            format!("Autostart service: {}", self.service_path.display()),
         ];
         #[cfg(target_os = "linux")]
         let summary = {
             let mut summary = summary;
-            if let ServiceUserIdentity::SystemdUsername(username) = &self.daemon.service_user {
+            if let ServiceUserIdentity::SystemdUsername(username) = &self.service_user {
                 summary.push(format!("Enable user linger for {username}"));
             }
             summary
@@ -147,27 +118,20 @@ impl PreparedClientIntegration for PreparedSetup {
         summary
     }
     fn preflight(&self, _runner: &dyn CommandRunner) -> Result<(), String> {
-        self.shim.preflight()
+        Ok(())
     }
     fn install(
         &self,
         runner: &dyn CommandRunner,
         definitions: &dyn DefinitionStore,
     ) -> Result<(), String> {
-        initialize(&self.daemon, runner, definitions, &DaemonProbe)?;
-        self.shim.install()
+        initialize(self, runner, definitions, &DaemonProbe)
     }
     fn completion(&self) -> &'static str {
-        "Configured Codex autostart, control connection, and launcher"
-    }
-    fn next_steps(&self) -> Option<String> {
-        Some(format!(
-            "Open a new terminal, or run this command to use the Codex launcher here:\n  {}",
-            self.shim.activation_command()
-        ))
+        "Configured Codex autostart and control connection"
     }
     fn service_environment_paths(&self) -> Vec<(String, PathBuf)> {
-        vec![("CODEX_HOME".into(), self.daemon.home.clone())]
+        vec![("CODEX_HOME".into(), self.home.clone())]
     }
 }
 
@@ -223,11 +187,16 @@ pub fn inspect<R: CommandRunner + ?Sized>(
         return Err("Codex automatic startup is supported only on Linux and macOS".to_string());
     }
 
-    let executable = resolve_executable(pontia_runtime::executable::effective_search_path(
+    let pontia_home = vars
+        .get("PONTIA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| user_home.join(".pontia"));
+    let search_path = pontia_runtime::executable::effective_search_path(
         vars.get("PATH").map(OsStr::new),
         Some(user_home),
-        vars.get("PONTIA_HOME").map(Path::new),
-    ))?;
+        Some(&pontia_home),
+    );
+    let executable = resolve_executable(search_path, &pontia_home)?;
     let home = resolve_codex_home(vars, user_home)?;
     let service_user = current_service_user(runner)?;
     let environment = codex_environment(&home)?;
@@ -344,22 +313,31 @@ pub(crate) fn detect(
     context: &pontia_agent_control::client_contract::DetectionContext<'_>,
 ) -> pontia_agent_control::client_contract::ClientDetection {
     use pontia_agent_control::client_contract::ClientDetection;
-    match find_executable(context.search_path()) {
+    match find_executable(context.search_path(), context.pontia_home) {
         Ok(Some(path)) => ClientDetection::detected(path.display().to_string()),
         Ok(None) => ClientDetection::not_detected(),
         Err(error) => ClientDetection::unknown(error),
     }
 }
 
-pub(crate) fn resolve_executable(search_path: Vec<PathBuf>) -> Result<PathBuf, String> {
-    find_executable(search_path)?
+pub(crate) fn resolve_executable(
+    search_path: Vec<PathBuf>,
+    pontia_home: &Path,
+) -> Result<PathBuf, String> {
+    find_executable(search_path, pontia_home)?
         .ok_or_else(|| "Codex must be installed and executable on PATH".to_string())
 }
 
-pub(crate) fn find_executable(search_path: Vec<PathBuf>) -> Result<Option<PathBuf>, String> {
-    pontia_runtime::executable::find_matching("codex", search_path, |path| {
-        Ok(!shim::is_shim(path)?)
-    })
+pub(crate) fn find_executable(
+    search_path: Vec<PathBuf>,
+    pontia_home: &Path,
+) -> Result<Option<PathBuf>, String> {
+    let legacy_bin = pontia_home.join("bin");
+    pontia_runtime::executable::find_matching(
+        "codex",
+        search_path.into_iter().filter(|dir| dir != &legacy_bin),
+        |_| Ok(true),
+    )
 }
 
 fn resolve_codex_home(vars: &HashMap<String, String>, user_home: &Path) -> Result<PathBuf, String> {
@@ -451,7 +429,8 @@ pub fn restart_daemon(
     op: &pontia_runtime::client_operations::InstallOperation,
 ) -> std::io::Result<()> {
     use std::io;
-    let binary = resolve_executable(context.search_path()).map_err(io::Error::other)?;
+    let binary =
+        resolve_executable(context.search_path(), context.pontia_home).map_err(io::Error::other)?;
     let user_home = context
         .vars
         .get("HOME")
@@ -463,4 +442,27 @@ pub fn restart_daemon(
             .env("CODEX_HOME", &home),
     )?;
     DaemonProbe.probe(&home).map_err(io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_executable_skips_pontia_bin_even_when_first_on_path() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("custom pontia");
+        let legacy = home.join("bin");
+        let native = root.path().join("native");
+        for dir in [&legacy, &native] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::os::unix::fs::symlink("/bin/true", dir.join("codex")).unwrap();
+        }
+        assert_eq!(
+            resolve_executable(vec![legacy.clone(), native.clone()], &home).unwrap(),
+            native.join("codex")
+        );
+        assert!(resolve_executable(vec![legacy], &home).is_err());
+        assert!(home.join("bin/codex").exists());
+    }
 }

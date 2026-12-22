@@ -31,7 +31,7 @@ Workspace は、エージェントが動作するプロジェクトディレク�
 
 Pontia は永続的な Session を作成し、選択した Agent Client をデバイス上で起動します。チャットから別のページに移動しても、Session は Pontia 上に残ります。
 
-Claude Code と Antigravity の Session は Pontia から開始します。有効な Workspace では、[Codex ランチャー](/docs/agent-clients/codex)や [OpenCode v2 TUI](/docs/agent-clients/opencode) からターミナルのセッションにも接続できます。
+Codex、Claude Code と Antigravity の Session は Pontia から開始します。有効な Workspace では、[OpenCode v2 TUI](/docs/agent-clients/opencode) からターミナルのセッションにも接続できます。
 
 ## 進行中の作業を操作する
 

@@ -50,13 +50,6 @@ pub trait ClientIntegration: Send + Sync {
         setup.install(runner, definitions)
     }
     fn skipped_summary(&self) -> Vec<String>;
-    fn setup_warning(
-        &self,
-        _pontia_home: &Path,
-        _vars: &HashMap<String, String>,
-    ) -> Option<String> {
-        None
-    }
     fn service_path_variables(&self) -> &'static [&'static str] {
         &[]
     }
@@ -90,9 +83,6 @@ pub trait PreparedClientIntegration {
         definitions: &dyn DefinitionStore,
     ) -> Result<(), String>;
     fn completion(&self) -> &'static str;
-    fn next_steps(&self) -> Option<String> {
-        None
-    }
     fn service_environment_paths(&self) -> Vec<(String, PathBuf)> {
         Vec::new()
     }

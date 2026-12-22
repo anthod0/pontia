@@ -37,20 +37,11 @@ fn pi_checks_executable_without_running_it() {
 }
 
 #[test]
-fn codex_detection_skips_pontia_launcher_and_tracks_native_executable() {
+fn codex_detection_tracks_native_executable() {
     let root = tempfile::tempdir().unwrap();
-    let shim = root.path().join("shim");
     let native = root.path().join("native");
-    fs::create_dir(&shim).unwrap();
     fs::create_dir(&native).unwrap();
-    executable(
-        &shim.join("codex"),
-        "#!/bin/sh\n# Pontia Codex launcher\nexit 99\n",
-    );
-    let vars = HashMap::from([(
-        "PATH".into(),
-        format!("{}:{}", shim.display(), native.display()),
-    )]);
+    let vars = HashMap::from([("PATH".into(), native.display().to_string())]);
     let context = DetectionContext {
         vars: &vars,
         pontia_home: root.path(),

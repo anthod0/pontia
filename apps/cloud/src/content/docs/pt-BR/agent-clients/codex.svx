@@ -22,13 +22,7 @@ Na primeira inicialização, execute `pontia init` e selecione **Codex**. Para i
 pontia setup codex
 ```
 
-Os dois comandos configuram a inicialização automática, verificam a conexão com o daemon, salvam o Codex home para os dois serviços e instalam o launcher. No Linux, eles também ativam o lingering do usuário. O `setup` preserva o estado de ativação da entrada do Client; use `pontia client enable codex` para habilitar novas Sessions.
-
-<h2 id="codex-launcher">Launcher do Codex</h2>
-
-A configuração do Codex instala `$PONTIA_HOME/bin/codex` e o adiciona ao início do `PATH` nos arquivos de inicialização do bash, zsh ou fish. Primeiro, [ative o diretório do projeto como uma Workspace](/docs/workspaces). Comandos interativos `codex` nesse diretório passam pelo Pontia: uma nova conversa aparece como Session na primeira entrada, e conversas retomadas ou bifurcadas também podem se conectar. Em diretórios não registrados ou inativos, o launcher executa o Codex nativo sem alterações. Outros subcomandos, como `codex exec` ou `codex login`, também executam o programa original sem alterações.
-
-Abra um novo terminal, ou execute o comando de ativação exibido após a configuração, para usar o launcher. Execute `pontia doctor` para verificar se o diretório do launcher instalado é o primeiro no `PATH` atual. Se a ordem estiver incorreta ou se o launcher ou sua configuração de PATH estiver ausente, execute `pontia setup codex` novamente e abra um novo terminal. Repetir a configuração preserva configurações de shell não relacionadas e não duplica o bloco de PATH gerenciado. O executável original do Codex continua disponível.
+Os dois comandos configuram a inicialização automática, verificam a conexão com o daemon e salvam o Codex home para os dois serviços. No Linux, eles também ativam o lingering do usuário. O `setup` preserva o estado de ativação da entrada do Client; use `pontia client enable codex` para habilitar novas Sessions.
 
 ## Editar um prompt anterior
 

@@ -91,9 +91,7 @@ pub(super) async fn run_uninstall(yes: bool, force: bool) -> Result<bool, String
         drop(guard);
         println!(
             "{}",
-            terminal::success(
-                "Removed Pontia integrations and autostart services. Open a new terminal to refresh PATH."
-            )
+            terminal::success("Removed Pontia integrations and autostart services.")
         );
         println!("{remaining_data_hint}");
         Ok(true)

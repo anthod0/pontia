@@ -97,7 +97,7 @@ npx @pontia/cli init
 
 `pontia init` signs you in through a URL and a one-time code, which works over SSH, registers the machine with an official Edge, and sets up the agents' background services, including systemd lingering on Linux. There is no domain, tunnel, VPN, or port forwarding to configure.
 
-- **Codex** runs through its app-server daemon. Approval requests for commands, file changes, and extra permissions appear with **Allow** and **Deny** buttons. A launcher makes threads you start with `codex` in a terminal appear in the Dashboard, so you can continue them from the phone. See [Codex from your phone](/blog/control-codex-cli-from-your-phone).
+- **Codex** runs through its app-server daemon. Approval requests for commands, file changes, and extra permissions appear with **Allow** and **Deny** buttons. See [Codex from your phone](/blog/control-codex-cli-from-your-phone).
 - **Pi** runs in RPC mode. See [Pi from your phone](/blog/pi-coding-agent-remote-control).
 
 Each agent keeps its own credentials, sandbox, and approval policy. The machine connects out over HTTPS only and needs no open port. The browser and the machine encrypt traffic end to end. You can use an official Edge or [run your own](/docs/self-hosted-edge). Pontia sends no product analytics.

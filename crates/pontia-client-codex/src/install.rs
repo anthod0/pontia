@@ -57,7 +57,7 @@ fn check_prerequisite(
 }
 
 fn provenance(context: &DetectionContext<'_>) -> InstallProvenance {
-    let path = match crate::setup::find_executable(context.search_path()) {
+    let path = match crate::setup::find_executable(context.search_path(), context.pontia_home) {
         Ok(Some(path)) => path,
         Ok(None) => return InstallProvenance::NotInstalled,
         Err(_) => return InstallProvenance::ExternalUnmanaged,
@@ -126,7 +126,8 @@ impl CodexInstaller {
                 .and_then(|cmd| {
                     cmd.inspect(
                         context,
-                        &crate::setup::find_executable(context.search_path()).ok()??,
+                        &crate::setup::find_executable(context.search_path(), context.pontia_home)
+                            .ok()??,
                     )
                 })
                 .into_iter()
@@ -216,8 +217,9 @@ impl CodexInstaller {
         {
             let command = external_upgrade(provenance(&context))
                 .ok_or_else(|| io::Error::other("Codex installation source changed"))?;
-            let binary = crate::setup::resolve_executable(context.search_path())
-                .map_err(io::Error::other)?;
+            let binary =
+                crate::setup::resolve_executable(context.search_path(), context.pontia_home)
+                    .map_err(io::Error::other)?;
             return command.run(
                 method_id,
                 operation,

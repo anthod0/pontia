@@ -31,7 +31,7 @@ Activate directories within your configured Workspace Browser roots. The first i
 
 Pontia creates a durable Session and starts the selected Agent Client on your device. The Session remains available in Pontia even when you navigate away from the chat.
 
-Start Claude Code and Antigravity Sessions from Pontia. In an active Workspace, you can also connect a terminal session through the [Codex launcher](/docs/agent-clients/codex) or the [OpenCode v2 TUI](/docs/agent-clients/opencode).
+Start Codex, Claude Code, and Antigravity Sessions from Pontia. In an active Workspace, you can also connect a terminal session through the [OpenCode v2 TUI](/docs/agent-clients/opencode).
 
 ## Control active work
 

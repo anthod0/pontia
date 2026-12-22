@@ -97,7 +97,7 @@ npx @pontia/cli init
 
 `pontia init` は、SSH 経由でも使える URL とワンタイムコードでサインインし、マシンを公式の Edge に登録し、Linux での systemd の lingering を含め、エージェントのバックグラウンドサービスをセットアップします。ドメイン、トンネル、VPN、ポートフォワーディングの設定は不要です。
 
-- **Codex** は app-server デーモン経由で動作します。コマンド、ファイルの変更、追加の権限に対する承認リクエストは、**Allow** と **Deny** のボタン付きで表示されます。ランチャーにより、ターミナルで `codex` から始めたスレッドが Dashboard に表示されるため、スマートフォンから続きを操作できます。[スマートフォンから Codex を使う](/blog/control-codex-cli-from-your-phone)を参照してください。
+- **Codex** は app-server デーモン経由で動作します。コマンド、ファイルの変更、追加の権限に対する承認リクエストは、**Allow** と **Deny** のボタン付きで表示されます。[スマートフォンから Codex を使う](/blog/control-codex-cli-from-your-phone)を参照してください。
 - **Pi** は RPC モードで動作します。[スマートフォンから Pi を使う](/blog/pi-coding-agent-remote-control)を参照してください。
 
 各エージェントは、独自の認証情報、サンドボックス、承認ポリシーを保持します。マシンは HTTPS で外向きに接続するだけで、ポートを開ける必要はありません。ブラウザーとマシンは通信をエンドツーエンドで暗号化します。公式の Edge を使うことも、[自分で運用する](/docs/self-hosted-edge)こともできます。Pontia はプロダクトアナリティクスを送信しません。

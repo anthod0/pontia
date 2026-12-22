@@ -121,7 +121,9 @@ impl ClientConfiguration for CodexConfiguration {
         context: &'a DetectionContext<'_>,
     ) -> ClientOperation<'a, Option<String>> {
         Box::pin(async move {
-            let Ok(path) = crate::setup::resolve_executable(context.search_path()) else {
+            let Ok(path) =
+                crate::setup::resolve_executable(context.search_path(), context.pontia_home)
+            else {
                 return Ok(None);
             };
             Ok(context.cli_version(&path, "codex-cli ").await)

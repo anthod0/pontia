@@ -323,12 +323,6 @@ async fn management_lists_builtin_entries_and_rejects_unknown_acp_clients() {
     for entry in entries.iter().filter(|entry| entry["client_type"] == "acp") {
         assert_eq!(entry["setup"]["status"], "not_required");
     }
-    let codex = entries
-        .iter()
-        .find(|entry| entry["client_type"] == "codex")
-        .unwrap();
-    assert_eq!(codex["setup"]["status"], "required");
-    assert!(codex["setup"]["detail"].is_string());
     assert!(identities.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(
         identities
@@ -549,15 +543,40 @@ async fn removed_acp_records_are_hidden() {
 
 #[tokio::test]
 async fn setup_inspection_errors_are_reported_per_entry_and_rechecked_on_read() {
-    use std::{fs, os::unix::fs::PermissionsExt};
-    let (app, root) = app().await;
-    let launcher = root.path().join("bin/codex");
-    fs::create_dir(root.path().join("bin")).unwrap();
-    fs::create_dir_all(root.path().join("state")).unwrap();
-    fs::write(&launcher, "#!/bin/sh\n# Pontia Codex launcher\n").unwrap();
-    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
-    let manifest = root.path().join("state/codex-shim.json");
-    fs::write(&manifest, "{").unwrap();
+    use pontia_agent_control::{agent_clients::AgentClientService, client_contract::ClientSetup};
+    use pontia_client_codex::setup;
+    use std::fs;
+    let (app, root, db) = app_with_database().await;
+    let home = root.path().join("user");
+    let vars = std::collections::HashMap::from([
+        ("HOME".into(), home.display().to_string()),
+        ("PATH".into(), home.display().to_string()),
+    ]);
+    let context = DetectionContext {
+        vars: &vars,
+        pontia_home: root.path(),
+    };
+    let mut clients = ClientRegistry::default();
+    clients.register_integration(setup::integration());
+    clients.register(pontia_client_codex::registration());
+    let clients = AgentClientService::new(db, clients);
+    let binary = home.join("bin/codex");
+    let codex_home = home.join(".codex");
+    let (service, definition) = if cfg!(target_os = "macos") {
+        (
+            home.join("Library/LaunchAgents")
+                .join(format!("{}.plist", setup::CODEX_LAUNCHD_LABEL)),
+            setup::render_codex_launchd(&binary, &codex_home).unwrap(),
+        )
+    } else {
+        (
+            home.join(".config/systemd/user")
+                .join(setup::CODEX_SYSTEMD_SERVICE_NAME),
+            setup::render_codex_systemd(&binary, &codex_home).unwrap(),
+        )
+    };
+    fs::create_dir_all(service.parent().unwrap()).unwrap();
+    fs::write(&service, [0xff]).unwrap();
 
     let (status, response) = request(
         &app,
@@ -568,17 +587,19 @@ async fn setup_inspection_errors_are_reported_per_entry_and_rechecked_on_read() 
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let entry = &response["data"]["agent_client"];
-    assert_eq!(entry["setup"]["status"], "unknown");
-    assert!(entry["setup"]["detail"].is_string());
+    assert_eq!(response["data"]["agent_client"]["enabled"], false);
+    let read = || clients.listed_details("codex", "default", &context);
+    let entry = read().await.unwrap();
+    assert!(matches!(entry.setup, Some(ClientSetup::Unknown(_))));
 
-    fs::remove_file(manifest).unwrap();
-    let (status, response) = request(&app, "GET", "/codex/default", None, true).await;
-    assert_eq!(status, StatusCode::OK);
-    let current = &response["data"]["agent_client"];
-    assert_eq!(current["setup"]["status"], "required");
-    assert_eq!(current["detection"], entry["detection"]);
-    assert_eq!(current["enabled"], false);
+    fs::remove_file(&service).unwrap();
+    let current = read().await.unwrap();
+    assert!(matches!(current.setup, Some(ClientSetup::Required(_))));
+    assert_eq!(json!(current.detection), json!(entry.detection));
+    assert!(!current.enabled);
+
+    fs::write(service, definition).unwrap();
+    assert_eq!(read().await.unwrap().setup, Some(ClientSetup::Initialized));
 }
 
 #[tokio::test]

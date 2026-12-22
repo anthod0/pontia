@@ -31,7 +31,7 @@ Workspace 是 Agent 运行时所在的项目目录。创建 Session 之前，请
 
 Pontia 会创建一个持久的 Session，并在你的设备上启动所选的 Agent Client。即使你离开聊天页面，该 Session 仍会保留在 Pontia 中。
 
-请从 Pontia 启动 Claude Code 和 Antigravity 会话。在已激活的 Workspace 中，还可以通过 [Codex 启动器](/docs/agent-clients/codex)或 [OpenCode v2 终端界面](/docs/agent-clients/opencode)接入终端会话。
+请从 Pontia 启动 Codex、Claude Code 和 Antigravity 会话。在已激活的 Workspace 中，还可以通过 [OpenCode v2 终端界面](/docs/agent-clients/opencode)接入终端会话。
 
 ## 控制进行中的工作
 

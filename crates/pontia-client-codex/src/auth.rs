@@ -47,7 +47,8 @@ async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
     let runtime = match CodexRuntime::ensure_in(context, CodexServerTarget::User).await {
         Ok(runtime) => runtime,
         Err(user) => {
-            if crate::setup::resolve_executable(context.search_path()).is_err() {
+            if crate::setup::resolve_executable(context.search_path(), context.pontia_home).is_err()
+            {
                 return Err(user);
             }
             CodexRuntime::ensure_in(context, CodexServerTarget::Background).await?

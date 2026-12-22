@@ -1,4 +1,4 @@
-use super::{codex_service_path, shim::ShimUninstall};
+use super::codex_service_path;
 use pontia_agent_control::client_contract::PreparedClientUninstall;
 use pontia_agent_control::client_contract::install::ManagedTool;
 use pontia_runtime::local_service::{CommandRunner, remove_file_if_present};
@@ -9,7 +9,6 @@ use std::{
 
 struct Uninstall {
     tool: Option<ManagedTool>,
-    shim: ShimUninstall,
     service: PathBuf,
     #[cfg(target_os = "macos")]
     domain: String,
@@ -24,13 +23,9 @@ pub(super) fn prepare(
         .get("PONTIA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| user_home.join(".pontia"));
-    let shim = ShimUninstall::inspect(&root)?;
     let service = codex_service_path(user_home);
     let tool = ManagedTool::inspect(&root, "codex")?;
-    if tool.is_none()
-        && shim.summary().is_empty()
-        && !service.try_exists().map_err(|error| error.to_string())?
-    {
+    if tool.is_none() && !service.try_exists().map_err(|error| error.to_string())? {
         return Ok(None);
     }
     #[cfg(target_os = "macos")]
@@ -48,7 +43,6 @@ pub(super) fn prepare(
     };
     Ok(Some(Box::new(Uninstall {
         tool,
-        shim,
         service,
         #[cfg(target_os = "macos")]
         domain,
@@ -57,7 +51,7 @@ pub(super) fn prepare(
 
 impl PreparedClientUninstall for Uninstall {
     fn summary(&self) -> Vec<String> {
-        let mut summary = self.shim.summary();
+        let mut summary = Vec::new();
         if self.service.exists() {
             summary.push(format!(
                 "Remove Codex autostart: {}",
@@ -103,7 +97,6 @@ impl PreparedClientUninstall for Uninstall {
             #[cfg(target_os = "linux")]
             require(runner, "systemctl", &["--user", "daemon-reload"])?;
         }
-        self.shim.uninstall()?;
         if let Some(tool) = &self.tool {
             tool.uninstall()?;
         }

@@ -13,7 +13,6 @@ use pontia_agent_control::client_contract::{DetectionContext, DetectionStatus};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitOutcome {
     pub local_dashboard_url: String,
-    pub next_steps: Vec<String>,
 }
 
 pub trait InitPlatform: crate::setup::SetupPlatform {
@@ -275,10 +274,6 @@ where
     }
     Ok(Some(InitOutcome {
         local_dashboard_url: local_config::dashboard_url(&config)?,
-        next_steps: installed
-            .iter()
-            .filter_map(|(_, setup)| setup.next_steps())
-            .collect(),
     }))
 }
 

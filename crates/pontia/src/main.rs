@@ -13,7 +13,6 @@ mod shutdown;
 mod trigger;
 mod update;
 mod workflow;
-mod workspace;
 
 use std::{collections::HashMap, env, path::PathBuf, process::ExitCode};
 
@@ -90,8 +89,6 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    #[command(hide = true)]
-    WorkspaceCheck { path: PathBuf },
     /// Configure Pontia interactively and start its per-user service
     #[command(after_help = INIT_HELP)]
     Init,
@@ -267,10 +264,6 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
     remote_setup: &R,
 ) -> Result<bool, String> {
     match command {
-        Command::WorkspaceCheck { path } => {
-            let config = pontia_config::AppConfig::from_env().map_err(|error| error.to_string())?;
-            workspace::is_active(&config, &path).await
-        }
         Command::Init => run_init(init_runner, remote_setup).await,
         Command::Setup { client } => {
             let vars = env::vars().collect();
@@ -565,7 +558,6 @@ mod tests {
         let init_runner = FakeInitRunner {
             outcome: Some(init::InitOutcome {
                 local_dashboard_url: "http://127.0.0.1/dashboard".to_string(),
-                next_steps: Vec::new(),
             }),
         };
         let remote_setup = FakeRemoteSetup::new(true);

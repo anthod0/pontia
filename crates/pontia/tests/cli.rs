@@ -849,10 +849,7 @@ fn workflow_session_commands_reject_missing_identity() {
 #[test]
 fn setup_rejects_unknown_clients_and_extra_options_without_writing_configuration() {
     let root = tempfile::tempdir().unwrap();
-    for args in [
-        vec!["setup", "acp"],
-        vec!["setup", "codex", "--no-launcher"],
-    ] {
+    for args in [vec!["setup", "acp"], vec!["setup", "codex", "--unknown"]] {
         let output = pontia()
             .args(args)
             .env("PONTIA_HOME", root.path())

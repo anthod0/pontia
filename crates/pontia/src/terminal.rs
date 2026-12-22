@@ -79,10 +79,3 @@ impl Drop for Spinner {
         self.0.finish_and_clear();
     }
 }
-
-pub fn indent(text: &str) -> String {
-    text.lines()
-        .map(|line| format!("  {line}"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}

@@ -47,8 +47,6 @@ npx @pontia/cli init       # 向导里选择 Codex
 
 `pontia init` 会顺手把三件琐事一并办妥：配置守护进程开机自启（Linux 上注册 `systemd` 用户服务并开启持久化，退出 SSH 后进程照常运行；macOS 上注册 `LaunchAgent`）、通过链接加一次性验证码完成 Google 或 GitHub 认证（直接在手机上点确认即可），以及把这台机器注册到官方中继。
 
-如果你平时也喜欢直接在本地终端敲 `codex`，可以在 [Pontia Codex 配置文档](/docs/agent-clients/codex) 里启用可选启动器，这样终端里拉起的会话也会同步出现在网页端，离开电脑后直接掏出手机就能接着聊。
-
 ## 三、方案二：OpenAI 官方 ChatGPT 手机端远程控制
 
 如果代码本来就跑在你面前的 Mac 或 Windows 电脑上，而且桌面上常开着 ChatGPT 客户端，那用官方自带的远程控制最省心。

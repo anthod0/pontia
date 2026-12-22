@@ -29,7 +29,7 @@
 
 如果 Pontia 启动的代理仍在运行，`pontia down` 和 `pontia uninstall` 会列出相应的 Session。使用 `--force` 可停止这些代理并继续操作；服务离线时也会执行检查。对于可从 Codex 管理的旧版后台服务器，命令会单独报告。
 
-`pontia uninstall` 会列出清理项目并请求确认；使用 `--yes` 跳过确认。卸载会移除 Pontia 托管的 Pi 和 Codex，保留其他 Agent Client、`pontia`、`pontiad`、配置、凭证、历史数据和云端设备登记。清理后请打开新终端；需要重新配置时运行 `pontia init`。
+`pontia uninstall` 会列出清理项目并请求确认；使用 `--yes` 跳过确认。卸载会移除 Pontia 托管的 Pi 和 Codex，保留其他 Agent Client、`pontia`、`pontiad`、配置、凭证、历史数据和云端设备登记。需要重新配置时运行 `pontia init`。
 
 `pontia setup` 接受 `pi`、`codex`、`opencode` 或 `claude`，并应用推荐配置，无需额外的 Client 选项。
 

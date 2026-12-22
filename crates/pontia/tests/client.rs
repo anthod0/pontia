@@ -374,7 +374,7 @@ fn global_upgrades_use_the_detected_manager_and_leave_the_daemon_pending() {
         ),
     ] {
         let root = tempfile::tempdir().unwrap();
-        let bin = root.path().join("bin");
+        let bin = root.path().join("global-bin");
         let binary = root.path().join(location);
         fs::create_dir_all(binary.parent().unwrap()).unwrap();
         fs::create_dir(&bin).unwrap();

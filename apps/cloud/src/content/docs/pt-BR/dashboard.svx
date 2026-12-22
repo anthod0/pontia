@@ -31,7 +31,7 @@ Ative diretórios dentro das raízes configuradas do Workspace Browser. A primei
 
 O Pontia cria uma Session persistente e inicia o Agent Client selecionado no seu dispositivo. A Session continua disponível no Pontia mesmo quando você sai do chat.
 
-Inicie as Sessions do Claude Code e do Antigravity pelo Pontia. Em uma Workspace ativa, também é possível conectar uma sessão do terminal pelo [inicializador do Codex](/docs/agent-clients/codex) ou pela [TUI do OpenCode v2](/docs/agent-clients/opencode).
+Inicie as Sessions do Codex, do Claude Code e do Antigravity pelo Pontia. Em uma Workspace ativa, também é possível conectar uma sessão do terminal pela [TUI do OpenCode v2](/docs/agent-clients/opencode).
 
 ## Controlar o trabalho em andamento
 
