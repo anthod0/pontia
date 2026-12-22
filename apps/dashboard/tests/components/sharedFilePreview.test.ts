@@ -93,6 +93,17 @@ test.each(["demo.html", "demo.HTM", "demo.SVG"])(
   },
 );
 
+test("oversized HTML shows the 25 MiB preview limit", async () => {
+  const response = new Response("", {
+    headers: { "Content-Length": String(25 * 1024 * 1024 + 1) },
+  });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  render(SharedFilePreviewHarness, { paths: ["/tmp/demo.html"] });
+  await fireEvent.click(screen.getByRole("button", { name: "Preview demo.html" }));
+  const panel = within(screen.getByRole("complementary"));
+  expect(await panel.findByText(/25 MiB for HTML and SVG/)).toBeVisible();
+});
+
 test("a card reads each file's details with a HEAD request on the path route", async () => {
   vi.stubGlobal("IntersectionObserver", VisibleObserver);
   const fetch = vi.fn().mockResolvedValue(

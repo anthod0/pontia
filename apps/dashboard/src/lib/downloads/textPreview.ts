@@ -2,7 +2,7 @@ import { responseSize } from "./save";
 import { IMAGE_PREVIEW_LIMIT } from "./preview";
 
 export function textPreviewLimit(path: string): number {
-  return /\.svg$/i.test(path) ? IMAGE_PREVIEW_LIMIT : 5 * 1024 * 1024;
+  return usesPreviewFrame(path) ? IMAGE_PREVIEW_LIMIT : 5 * 1024 * 1024;
 }
 
 export class TextPreviewError extends Error {

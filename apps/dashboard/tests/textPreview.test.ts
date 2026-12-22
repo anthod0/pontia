@@ -56,9 +56,30 @@ test.each(["article.mdx", "article.SVX"])("classifies %s as Markdown", (path) =>
   expect(textFileLanguage(path)).toBe("markdown");
 });
 
-test("SVG source uses the larger image limit", async () => {
-  const response = (size: number) =>
-    new Response("<svg/>", { headers: { "Content-Length": String(size) } });
-  await expect(readTextPreview(response(25 * 1024 * 1024), "logo.svg")).resolves.toBe("<svg/>");
-  await expect(readTextPreview(response(25 * 1024 * 1024 + 1), "logo.SVG")).rejects.toThrow();
+test.each(["logo.SVG", "index.html", "page.HTM"])(
+  "%s accepts a declared size up to 25 MiB",
+  async (path) => {
+    const response = (size: number) =>
+      new Response("content", { headers: { "Content-Length": String(size) } });
+    await expect(readTextPreview(response(25 * 1024 * 1024), path)).resolves.toBe("content");
+    await expect(readTextPreview(response(25 * 1024 * 1024 + 1), path)).rejects.toMatchObject({
+      reason: "tooLarge",
+    });
+  },
+);
+
+test("enforces the HTML limit across chunks without a declared size", async () => {
+  const chunk = new Uint8Array(FILE_PREVIEW_LIMIT).fill(65);
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 5; i++) controller.enqueue(chunk);
+        controller.enqueue(new Uint8Array([65]));
+        controller.close();
+      },
+    }),
+  );
+  await expect(readTextPreview(response, "page.html")).rejects.toMatchObject({
+    reason: "tooLarge",
+  });
 });

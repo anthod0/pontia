@@ -1186,7 +1186,7 @@
   "files.preview": "プレビュー",
   "files.previewNamed": "{name} をプレビュー",
   "files.loadingPreview": "プレビューを読み込み中…",
-  "files.previewTooLarge": "プレビューの上限はテキストが 5 MiB、SVG が 25 MiB です。ファイルをダウンロードしてお読みください。",
+  "files.previewTooLarge": "プレビューの上限はテキストが 5 MiB、HTML と SVG が 25 MiB です。ファイルをダウンロードしてお読みください。",
   "files.tableSize": "{rows, number} 行 · {columns, number} 列",
   "files.tableLimit": "先頭の {rows, number} 行、{columns, number} 列のみ表示しています。",
   "files.tableColumn": "列 {column}",

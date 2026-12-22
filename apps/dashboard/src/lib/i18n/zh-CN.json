@@ -1186,7 +1186,7 @@
   "files.preview": "预览",
   "files.previewNamed": "预览 {name}",
   "files.loadingPreview": "正在加载预览…",
-  "files.previewTooLarge": "文字预览上限为 5 MiB，SVG 为 25 MiB，下载后查看完整内容。",
+  "files.previewTooLarge": "文字预览上限为 5 MiB，HTML 和 SVG 为 25 MiB，下载后查看完整内容。",
   "files.tableSize": "{rows} 行 · {columns} 列",
   "files.tableLimit": "仅显示前 {rows} 行、前 {columns} 列。",
   "files.tableColumn": "第 {column} 列",
