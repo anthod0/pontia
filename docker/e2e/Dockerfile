@@ -65,15 +65,17 @@ ARG E2E_CAPABILITY_VERIFICATION_KEY
 WORKDIR /src
 COPY Cargo.toml Cargo.lock VERSION ./
 COPY assets ./assets
+COPY apps/dashboard/src/pages/mcp/catalog/connections.json ./apps/dashboard/src/pages/mcp/catalog/
 COPY crates ./crates
 COPY scripts/build-dashboard-wasm ./scripts/build-dashboard-wasm
 RUN rustup target add wasm32-unknown-unknown
-# The target cache spans checkouts. Refresh migration timestamps so Cargo
-# re-embeds the current schema even when the cached artifact is newer.
+# The target cache spans checkouts. Refresh timestamps so Cargo
+# re-embeds current inputs even when the cached artifact is newer.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
     touch crates/pontia-storage-sqlite/migrations/*.sql assets/agent-profile-templates.json \
+        apps/dashboard/src/pages/mcp/catalog/connections.json \
     && test -n "$E2E_CAPABILITY_VERIFICATION_KEY" \
     && cargo build --locked --release -p pontia -p pontiad -p pontia-edge \
         --features pontia/docker-e2e,pontiad/docker-e2e,pontia-edge/docker-e2e \
