@@ -400,3 +400,54 @@ test("an attached audio file offers download on playback error", async () => {
   expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:audio");
 });
+
+test("the Dashboard allows Blob frames while blocking object embeds", () => {
+  const policy = readFileSync("public/_headers", "utf8").split("/file-preview.htm")[0];
+  expect(policy).toContain("frame-src 'self' http: https: blob:;");
+  expect(policy).toContain("object-src 'none';");
+});
+
+test("an attached PDF loads on click and releases its URL on close", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(new Uint8Array([37, 0, 255])));
+  vi.stubGlobal("fetch", fetch);
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  render(SharedFilePreviewHarness, { paths: ["/tmp/report.PDF"] });
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Preview report.PDF" }));
+  const panel = within(screen.getByRole("complementary"));
+  expect(await panel.findByTitle("Preview report.PDF")).toHaveAttribute("src", "blob:pdf");
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "application/pdf", size: 3 }),
+  );
+  expect(panel.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "blob:pdf");
+  await fireEvent.click(panel.getByRole("button", { name: "Close file" }));
+  expect(revoke).toHaveBeenCalledWith("blob:pdf");
+});
+
+test.each([true, false])(
+  "oversized PDF cancels the stream (declared size %s)",
+  async (declared) => {
+    const cancel = vi.fn();
+    const limit = 25 * 1024 * 1024;
+    const stream = new ReadableStream({
+      start(controller) {
+        if (!declared) controller.enqueue(new Uint8Array(limit + 1));
+      },
+      cancel,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(stream, {
+          headers: declared ? { "Content-Length": String(limit + 1) } : {},
+        }),
+      ),
+    );
+    render(SharedFilePreviewHarness, { paths: ["/tmp/large.pdf"] });
+    await fireEvent.click(screen.getByRole("button", { name: "Preview large.pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("25 MiB");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Download" })).toBeVisible();
+  },
+);

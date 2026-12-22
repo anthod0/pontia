@@ -112,6 +112,12 @@ export function officeFormat(name: string) {
   return name.includes(".") && (extension === "xlsx" || extension === "docx") ? extension : null;
 }
 
+export function isPdf(name: string): boolean {
+  return /\.pdf$/i.test(name);
+}
+
 export function canPreviewFile(name: string, binary = false): boolean {
-  return !!mediaType(name) || !!officeFormat(name) || (!binary && fileKindOf(name).text);
+  return (
+    isPdf(name) || !!mediaType(name) || !!officeFormat(name) || (!binary && fileKindOf(name).text)
+  );
 }

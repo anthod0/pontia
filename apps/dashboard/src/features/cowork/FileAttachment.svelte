@@ -7,20 +7,23 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import MediaPreview from '../../components/chat/MediaPreview.svelte'
   import { readOfficePreview, type OfficePreview } from '$lib/downloads/officePreview'
-  import { IMAGE_PREVIEW_LIMIT, mediaType, readPreview } from '$lib/downloads/preview'
+  import { IMAGE_PREVIEW_LIMIT, mediaType, readPreview, readPreviewBlob } from '$lib/downloads/preview'
   import { textPreviewLimit, usesPreviewFrame, readTextPreview, textFileLanguage } from '$lib/downloads/textPreview'
   import { highlightMarkdownCode } from '$lib/components/ai-elements/message/markdownHighlighter'
   import { formatSize } from '../../components/chat/AttachmentTile.svelte'
-  import { fileKindOf, officeFormat } from '../../components/chat/fileKind'
+  import { fileKindOf, isPdf, officeFormat } from '../../components/chat/fileKind'
   import MarkdownFilePreview from '../../components/chat/MarkdownFilePreview.svelte'
   import StructuredFilePreview from '../../components/chat/StructuredFilePreview.svelte'
   import DelimitedTablePreview from '../../components/chat/DelimitedTablePreview.svelte'
+  import PdfFilePreview from '../../components/chat/PdfFilePreview.svelte'
   import HtmlFilePreview from '../../components/chat/HtmlFilePreview.svelte'
   import { useCowork } from './context'
   import type { AttachmentSummary } from './types'
 
   let { teamId, file, image, preview }: { teamId: string; file: AttachmentSummary; image: boolean; preview: (id: string, url?: string) => void } = $props()
   const access = useCowork()
+  const pdfFile = $derived(isPdf(file.filename))
+  let pdf = $state.raw<Blob | null>(null)
   const format = $derived(officeFormat(file.filename))
   let office = $state.raw<OfficePreview>(null)
   const kind = $derived(fileKindOf(file.filename))
@@ -57,7 +60,8 @@
     error = ''
     office = null
     const officeType = format
-    if (officeType && file.size_bytes > IMAGE_PREVIEW_LIMIT) {
+    const previewPdf = pdfFile
+    if ((officeType || previewPdf) && file.size_bytes > IMAGE_PREVIEW_LIMIT) {
       error = 'The preview limit is 25 MiB. Download the file to open it.'
       return
     }
@@ -75,13 +79,19 @@
         if (signal.aborted) return
         if (!result) error = 'The preview limit is 25 MiB. Download the file to open it.'
         office = result
+      } else if (previewPdf) {
+        const blob = await readPreviewBlob(response, 'application/pdf')
+        if (signal.aborted) return
+        if (!blob) error = 'The preview limit is 25 MiB. Download the file to open it.'
+        pdf = blob
       } else {
         const text = await readTextPreview(response, file.filename)
         if (!signal.aborted) content = text
       }
-    }).catch(cause => { if (!signal.aborted) error = officeType ? 'Unable to preview this document. Download the original to open it.' : String(cause) })
+    }).catch(cause => { if (!signal.aborted) error = officeType || previewPdf ? 'Unable to preview this document. Download the original to open it.' : String(cause) })
     return () => {
       controller.abort()
+      pdf = null
       office = null
       if (objectUrl) URL.revokeObjectURL(objectUrl)
       url = ''
@@ -92,7 +102,7 @@
   }
   function openFile() {
     if (image) preview(file.id, url)
-    else if (media || format || (small && kind.text)) open = true
+    else if (media || pdfFile || format || (small && kind.text)) open = true
     else download()
   }
 </script>
@@ -114,10 +124,12 @@
       <MediaPreview name={file.filename} size={file.size_bytes} read={signal => access.readFile(teamId, file.id, signal)} />
     {:else}
       <div class="min-h-0 overflow-auto">
-        {#if office}
+        {#if pdf}
+          <div class="flex h-[60dvh] flex-col"><PdfFilePreview openLabel="Open in new tab" blob={pdf} title={file.filename} /></div>
+        {:else if office}
           {@const View = office.View}
           <div class="flex h-[60dvh] flex-col"><View document={office.document} /></div>
-        {:else if error && format}<p role="alert" class="py-6 text-sm text-muted-foreground">{error}</p>
+        {:else if error && (format || pdfFile)}<p role="alert" class="py-6 text-sm text-muted-foreground">{error}</p>
         {:else if error}<ErrorToast message={error} retry={() => attempt++} />
         {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
         {:else if language === 'markdown'}<MarkdownFilePreview content={content} autoLoadImages={false} />

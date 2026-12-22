@@ -87,7 +87,7 @@ test("shows an attached image inline", async () => {
   );
 });
 
-test.each(["release-bundle-v1.8.0.zip", "demo.mkv", "paper.pdf"])(
+test.each(["release-bundle-v1.8.0.zip", "demo.mkv"])(
   "%s offers only a download, without a preview",
   (file) => {
     render(SharedFilesHarness, { paths: [`/work/${file}`] });

@@ -485,3 +485,28 @@ test("Cowork loads audio only when opened and releases it on close", async () =>
   await fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:song"));
 });
+
+test("a Cowork PDF opens on demand at the 25 MiB limit", async () => {
+  const { data, summary, access } = setup();
+  const pending = item(1);
+  pending.attachments_json = JSON.stringify([
+    {
+      id: "pdf",
+      filename: "report.pdf",
+      size_bytes: 25 * 1024 * 1024,
+      content_type: "application/octet-stream",
+    },
+  ]);
+  data.pending_items = [pending];
+  access.readFile = vi.fn().mockResolvedValue(new Response(new Uint8Array([0, 255])));
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:cowork");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  await summary.refresh();
+  render(TeamMessagesTab, {});
+  expect(access.readFile).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: /^report.pdf/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByTitle("report.pdf")).toHaveAttribute("src", "blob:cowork");
+  await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:cowork"));
+});

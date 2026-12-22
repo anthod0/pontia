@@ -4,6 +4,7 @@ import { canPreviewFile } from "../src/components/chat/fileKind";
 test.each([
   "report.docx",
   "sheet.XLSX",
+  "paper.PDF",
   "notes.md",
   "demo.mp4",
   "voice.mp3",
@@ -21,7 +22,6 @@ test.each([
 ])("%s opens in the preview panel", (name) => expect(canPreviewFile(name)).toBe(true));
 
 test.each([
-  "paper.pdf",
   "demo.mkv",
   "demo.avi",
   "bundle.zip",

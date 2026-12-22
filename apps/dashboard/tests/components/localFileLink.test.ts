@@ -445,3 +445,21 @@ test("binary media links load on click and release the player on completion and 
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
 });
+
+test("a binary PDF link opens in the panel and refresh releases its previous URL", async () => {
+  vi.mocked(testDevice.fileApi.inspectPath).mockResolvedValue({
+    kind: "file",
+    media_type: "application/octet-stream",
+    binary: true,
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(new Uint8Array([0, 255]))),
+  );
+  message("/tmp/paper.pdf");
+  await fireEvent.click(screen.getByRole("link", { name: "Preview paper.pdf" }));
+  expect(await screen.findByTitle("Preview paper.pdf")).toHaveAttribute("src", "blob:download");
+  await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:download"));
+  expect(saved).toEqual([]);
+});

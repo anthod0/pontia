@@ -1,5 +1,6 @@
 <script lang="ts">
   import MediaPreview from "./MediaPreview.svelte"
+  import PdfFilePreview from './PdfFilePreview.svelte'
   import DirectoryPreview from "./DirectoryPreview.svelte"
   import HtmlFilePreview from './HtmlFilePreview.svelte'
   import { t } from '$lib/i18n'
@@ -50,7 +51,7 @@ import {untrack} from 'svelte'
 </script>
 
 {#snippet actions()}
-      {#if !preview.office && !preview.media}
+      {#if !preview.office && !preview.pdf && !preview.media}
       <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.text === null} onclick={preview.copy} aria-label={$t('common.copy')} title={preview.copied ? $t('common.copied') : $t('common.copy')}>
         {#if preview.copied}<CheckIcon class="size-4 text-primary" />{:else}<CopyIcon class="size-4" />{/if}
       {#if openFile}{$t('common.copy')}{/if}</Button>
@@ -79,7 +80,7 @@ import {untrack} from 'svelte'
           <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
         </Tabs.List>
       {/if}
-      {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
+      {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office && !preview.pdf} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
       {#if !openFile}{#if preview.showActions}{@render actions()}{/if}
       <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={onclose} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>{/if}
     </header>
@@ -112,6 +113,8 @@ import {untrack} from 'svelte'
       <DeviceProvider device={target.device}>
         <DirectoryPreview sessionId={target.sessionId} listing={preview.directory} breadcrumbs={preview.breadcrumbs} goBack={preview.goBack} />
       </DeviceProvider>
+    {:else if preview.pdf}
+      <PdfFilePreview openLabel={$t('preview.newTab')} blob={preview.pdf} title={$t('files.previewNamed', {name: preview.name})} />
     {:else if preview.office}
       {@const View = preview.office.View}
       <View document={preview.office.document} />

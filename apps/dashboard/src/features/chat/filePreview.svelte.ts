@@ -1,4 +1,4 @@
-import { officeFormat } from "../../components/chat/fileKind";
+import { isPdf, officeFormat } from "../../components/chat/fileKind";
 import { readOfficePreview, type OfficePreview } from "$lib/downloads/officePreview";
 import type { DirectoryListing } from "../../api/sessionFiles";
 import { onDestroy, tick } from "svelte";
@@ -12,7 +12,7 @@ import {
   TextPreviewError,
 } from "$lib/downloads/textPreview";
 import { downloads, downloadKey } from "$lib/downloads/manager";
-import { mediaType } from "$lib/downloads/preview";
+import { mediaType, readPreviewBlob } from "$lib/downloads/preview";
 import { copyText } from "$lib/copyText";
 import { ApiError } from "../../api/errors";
 import {
@@ -62,6 +62,7 @@ export function createFilePreview(
   const key = $derived(downloadKey(target.device.id, target.sessionId, { path }));
   const task = $derived(tasks.current.find((task) => task.key === key));
   const receiving = $derived(task?.status === "receiving");
+  let pdf = $state.raw<Blob | null>(null);
   let office = $state.raw<OfficePreview>(null);
   let media = $state(false);
   let text = $state<string | null>(null);
@@ -101,6 +102,7 @@ export function createFilePreview(
     const entry = current;
     const controller = new AbortController();
     directory = null;
+    pdf = null;
     office = null;
     media = false;
     text = null;
@@ -126,6 +128,11 @@ export function createFilePreview(
           if (controller.signal.aborted) return;
           if (!result) failure = { kind: "officeTooLarge" };
           office = result;
+        } else if (isPdf(entry.path)) {
+          const blob = await readPreviewBlob(response, "application/pdf");
+          if (controller.signal.aborted) return;
+          if (!blob) failure = { kind: "officeTooLarge" };
+          pdf = blob;
         } else {
           const content = await readTextPreview(response, entry.path);
           if (controller.signal.aborted) return;
@@ -215,6 +222,9 @@ export function createFilePreview(
     get breadcrumbs() {
       return breadcrumbs;
     },
+    get pdf() {
+      return pdf;
+    },
     get office() {
       return office;
     },
@@ -222,7 +232,13 @@ export function createFilePreview(
       return media;
     },
     get showActions() {
-      return media || office !== null || text !== null || current.inspection?.kind === "file";
+      return (
+        media ||
+        pdf !== null ||
+        office !== null ||
+        text !== null ||
+        current.inspection?.kind === "file"
+      );
     },
     get canGoBack() {
       return history.length > 1;
