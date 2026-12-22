@@ -53,7 +53,7 @@ test("preview accepts an image at the five MiB preview limit", async () => {
   expect(vi.mocked(URL.createObjectURL).mock.calls[0][0].size).toBe(5 * 1024 * 1024);
 });
 
-test("preview caches one object URL per attached image for the page lifetime", async () => {
+test("preview caches one object URL per attached image while in use", async () => {
   vi.mocked(pathFileContent).mockResolvedValueOnce(
     new Response("png-bytes", { headers: { "Content-Type": "image/png" } }),
   );
@@ -79,4 +79,27 @@ test("preview replaces a cached object URL when the file version changes", async
   expect(await imageUrl("s", "/work/replaced.png", 'W/"9-2"')).toBe("blob:new-preview");
   expect(await imageUrl("s", "/work/replaced.png")).toBe("blob:new-preview");
   expect(pathFileContent).toHaveBeenCalledTimes(2);
+});
+
+test("concurrent views share one preview across sessions until the last release", async () => {
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  vi.mocked(pathFileContent).mockImplementation(
+    async () => new Response("png", { headers: { "Content-Type": "image/png" } }),
+  );
+  const path = "/work/shared.png";
+  const [tile, quote, viewer] = await Promise.all([
+    imageUrl("old", path, "v1"),
+    imageUrl("new", path),
+    imageUrl("new", path, "v1"),
+  ]);
+  expect(pathFileContent).toHaveBeenCalledTimes(1);
+  const { release } = testDevice.previews;
+  release(tile);
+  release(quote);
+  expect(revoke).not.toHaveBeenCalled();
+  release(viewer);
+  expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:preview");
+  release(await imageUrl("new", path));
+  expect(pathFileContent).toHaveBeenCalledTimes(2);
+  expect(pathFileContent).toHaveBeenLastCalledWith("new", path);
 });

@@ -10,37 +10,65 @@ export function canPreviewImage(file: FileInfo): boolean {
   return file.size <= FILE_PREVIEW_LIMIT && PREVIEW_TYPES.has(file.media_type);
 }
 
-export function createPreviews(device: DeviceRuntime) {
-  const previews = new Map<string, Promise<string | null>>();
-  const activeKeys = new Map<string, string>();
+interface Preview {
+  key: string;
+  version?: string;
+  url: Promise<string | null>;
+  refs: number;
+}
 
-  /** Object URL of an attached image version, kept for the page lifetime and shared by every view. */
+export function createPreviews(device: DeviceRuntime) {
+  const previews = new Map<string, Preview>();
+  // A replaced version can still be displayed by another view.
+  const owners = new Map<string, Preview>();
+
+  /** Each non-null result must be released when its view stops using it. */
   async function imageUrl(
     sessionId: string,
     path: string,
     version?: string,
   ): Promise<string | null> {
     const scope = await device.access.uploadStorageScope();
-    const pathKey = JSON.stringify([scope, sessionId, path]);
-    const currentKey = activeKeys.get(pathKey);
-    const key =
-      version === undefined && currentKey
-        ? currentKey
-        : JSON.stringify([scope, sessionId, path, version ?? null]);
-    activeKeys.set(pathKey, key);
-    let preview = previews.get(key);
-    if (!preview) {
-      preview = device.fileApi
+    const key = JSON.stringify([scope, path]);
+    const current = previews.get(key);
+    if (current && (!version || !current.version || version === current.version)) {
+      current.version ??= version;
+      current.refs++;
+      return current.url;
+    }
+
+    const preview: Preview = {
+      key,
+      version,
+      refs: 1,
+      url: device.fileApi
         .pathFileContent(sessionId, path)
         .then(readPreview)
-        .then((blob) => blob && URL.createObjectURL(blob));
-      previews.set(key, preview);
-      preview.catch(() => {
-        if (previews.get(key) === preview) previews.delete(key);
-        if (activeKeys.get(pathKey) === key) activeKeys.delete(pathKey);
-      });
+        .then((blob) => {
+          if (!blob) return null;
+          const url = URL.createObjectURL(blob);
+          owners.set(url, preview);
+          return url;
+        }),
+    };
+    previews.set(key, preview);
+    try {
+      const url = await preview.url;
+      if (!url && previews.get(key) === preview) previews.delete(key);
+      return url;
+    } catch (error) {
+      if (previews.get(key) === preview) previews.delete(key);
+      throw error;
     }
-    return preview;
+  }
+
+  function release(url: string | null | undefined) {
+    if (!url) return;
+    const preview = owners.get(url);
+    if (!preview || --preview.refs > 0) return;
+    owners.delete(url);
+    if (previews.get(preview.key) === preview) previews.delete(preview.key);
+    URL.revokeObjectURL(url);
   }
 
   /** Reads a local image by path. Not cached because the file can change on disk. */
@@ -52,7 +80,7 @@ export function createPreviews(device: DeviceRuntime) {
     return readPreview(await device.fileApi.pathFileContent(sessionId, path, signal));
   }
 
-  return { imageUrl, pathImagePreview };
+  return { imageUrl, release, pathImagePreview };
 }
 
 export async function readPreview(response: Response): Promise<Blob | null> {

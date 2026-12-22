@@ -21,9 +21,19 @@
   const device = useDeviceRuntime()
   let urls = $state<Record<string, string | null>>({})
   let errors = $state<Record<string, { message: string; retryable: boolean }>>({})
-  const requested = new Set<string>()
+  const requested = new Map<string, Promise<string | null>>()
   const images = $derived(files.map(file => ({ name: file.name, src: urls[file.path] ?? null })))
   const active = $derived(files[index])
+
+  $effect(() => {
+    if (!open) return
+    return () => {
+      requested.clear()
+      for (const url of Object.values(urls)) device.previews.release(url)
+      urls = {}
+      errors = {}
+    }
+  })
 
   $effect(() => {
     if (!open) return
@@ -32,12 +42,15 @@
 
   function load(file: AttachedFile) {
     if (requested.has(file.path)) return
-    requested.add(file.path)
-    void device.previews.imageUrl(sessionId, file.path).then(url => {
+    const request = device.previews.imageUrl(sessionId, file.path)
+    requested.set(file.path, request)
+    void request.then(url => {
+      if (requested.get(file.path) !== request) return device.previews.release(url)
       delete errors[file.path]
       urls[file.path] = url
       if (!url) errors[file.path] = { message: $t('files.previewNotImage'), retryable: false }
     }).catch(cause => {
+      if (requested.get(file.path) !== request) return
       requested.delete(file.path)
       if (isAbortError(cause)) return
       const missing = cause instanceof ApiError && cause.status === 404

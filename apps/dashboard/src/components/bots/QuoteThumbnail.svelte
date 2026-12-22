@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import FileIcon from 'phosphor-svelte/lib/FileIcon'
   import { canPreviewImage } from '$lib/downloads/preview'
   import { useDeviceRuntime } from '../../device/context'
@@ -25,13 +26,23 @@
 
   $effect(() => {
     if (!visible) return
+    const target = path
     let alive = true
-    const preview = lazy
-      ? device.fileApi.pathFileInfo(sessionId, path)
-        .then(info => canPreviewImage(info) ? device.previews.imageUrl(sessionId, path, info.etag ?? undefined) : null)
-      : device.previews.imageUrl(sessionId, path)
-    void preview.then(value => { if (alive) url = value }, () => {})
-    return () => { alive = false }
+    url = null
+    async function load() {
+      const info = lazy ? await device.fileApi.pathFileInfo(sessionId, target) : null
+      if (!alive || (info && !canPreviewImage(info))) return
+      const value = info
+        ? await device.previews.imageUrl(sessionId, target, info.etag ?? undefined)
+        : await device.previews.imageUrl(sessionId, target)
+      if (alive) url = value
+      else device.previews.release(value)
+    }
+    untrack(() => load()).catch(() => {})
+    return () => {
+      alive = false
+      device.previews.release(url)
+    }
   })
 </script>
 

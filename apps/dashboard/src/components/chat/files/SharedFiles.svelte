@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import type { FileActionLook } from './fileActionButton'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { tick, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { t, number } from '$lib/i18n'
   import { useDeviceRuntime } from '../../../device/context'
   import SharedImageViewer from '../SharedImageViewer.svelte'
@@ -40,9 +40,18 @@
   const cache = new Map<string, SharedFileState>()
   const states = $derived(paths.map(path => {
     let state = cache.get(path)
-    if (!state || state.sessionId !== sessionId) cache.set(path, state = new SharedFileState(device, sessionId, attachedFile(path)))
+    if (!state) cache.set(path, state = new SharedFileState(device, () => sessionId, attachedFile(path)))
     return state
   }))
+  $effect(() => {
+    const current = new Set(states)
+    for (const [path, state] of cache) {
+      if (current.has(state)) continue
+      cache.delete(path)
+      untrack(() => state.dispose())
+    }
+  })
+  onDestroy(() => cache.forEach(state => state.dispose()))
   const files = $derived(states.map(state => state.file))
   const allImages = $derived(states.length > 1 && states.every(state => state.image))
   let showList = $state(false)

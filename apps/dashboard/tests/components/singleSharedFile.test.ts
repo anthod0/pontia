@@ -105,3 +105,27 @@ test.each(["notes.md", "Makefile"])("%s opens in the preview panel", async (file
   await within(screen.getByRole("complementary")).findByText("plain text");
   expect(read).toHaveBeenCalledWith("main", `/work/${file}`, expect.any(AbortSignal));
 });
+
+test("retains a visible preview across refresh and session rotation, then loads a replacement in place", async () => {
+  const info = mockFileInfo();
+  const image = vi
+    .spyOn(testDevice.previews, "imageUrl")
+    .mockImplementation(async (_, path) => "blob:" + path);
+  const release = vi.spyOn(testDevice.previews, "release");
+  const card = render(SharedFilesHarness, { paths: ["/a.png"], sessionId: "old" });
+  const first = await screen.findByRole("img", { name: "a.png" });
+  await card.rerender({ paths: ["/a.png"], sessionId: "old" });
+  await card.rerender({ paths: ["/a.png"], sessionId: "new" });
+  expect(screen.getByRole("img", { name: "a.png" })).toBe(first);
+  expect(first).toHaveAttribute("src", "blob:/a.png");
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(release).not.toHaveBeenCalled();
+  await card.rerender({ paths: ["/b.png"], sessionId: "new" });
+  expect(await screen.findByRole("img", { name: "b.png" })).toHaveAttribute("src", "blob:/b.png");
+  expect(info).toHaveBeenLastCalledWith("new", "/b.png");
+  expect(image).toHaveBeenLastCalledWith("new", "/b.png", 'W/"/b.png"');
+  expect(release).toHaveBeenCalledWith("blob:/a.png");
+  card.unmount();
+  expect(release).toHaveBeenLastCalledWith("blob:/b.png");
+});

@@ -12,7 +12,7 @@ const tasks = fromStore(downloads);
 
 /** Download and preview state of one attached file, shared by every view of it in a card. */
 export class SharedFileState {
-  readonly key: string;
+  private disposed = false;
   readonly stem: string;
   readonly extension: string;
   /** Size and type read when the file first scrolls into view. */
@@ -25,15 +25,21 @@ export class SharedFileState {
 
   constructor(
     readonly device: DeviceRuntime,
-    readonly sessionId: string,
+    private readonly getSessionId: () => string,
     readonly file: AttachedFile,
   ) {
-    this.key = downloadKey(device.id, sessionId, { path: file.path });
     const dot = file.name.lastIndexOf(".");
     this.stem = dot > 0 ? file.name.slice(0, dot) : file.name;
     this.extension = dot > 0 ? file.name.slice(dot + 1) : "";
   }
 
+  get sessionId() {
+    return this.getSessionId();
+  }
+
+  private readonly key = $derived.by(() =>
+    downloadKey(this.device.id, this.sessionId, { path: this.file.path }),
+  );
   readonly task = $derived(tasks.current.find((task) => task.key === this.key));
   readonly receiving = $derived(this.task?.status === "receiving");
   readonly progress = $derived(this.receiving ? this.task!.progress : null);
@@ -72,7 +78,7 @@ export class SharedFileState {
 
   /** Reads the file's details, then its image preview when it is an image. */
   load() {
-    if (this.requested) return;
+    if (this.disposed || this.requested) return;
     this.requested = true;
     const fail = (cause: unknown) => {
       this.loadFailure = cause instanceof Error ? cause : new Error(String(cause));
@@ -80,15 +86,22 @@ export class SharedFileState {
     void this.device.fileApi
       .pathFileInfo(this.sessionId, this.file.path)
       .then((info) => {
+        if (this.disposed) return;
         this.info = info;
         if (!canPreviewImage(info)) return;
         return this.device.previews
           .imageUrl(this.sessionId, this.file.path, info.etag ?? undefined)
           .then((url) => {
-            this.imageUrl = url;
+            if (this.disposed) this.device.previews.release(url);
+            else this.imageUrl = url;
           });
       })
       .catch(fail);
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.device.previews.release(this.imageUrl);
   }
 
   download() {
@@ -108,7 +121,15 @@ export function observeFile(node: HTMLElement, state: SharedFileState) {
     state.load();
   });
   observer.observe(node);
-  return { destroy: () => observer.disconnect() };
+  return {
+    update(next: SharedFileState) {
+      if (next === state) return;
+      state = next;
+      observer.disconnect();
+      observer.observe(node);
+    },
+    destroy: () => observer.disconnect(),
+  };
 }
 
 export function formatFileSize(
