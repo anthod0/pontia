@@ -5,8 +5,7 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import { t } from '$lib/i18n'
   import { downloads } from '$lib/downloads/manager'
-  import { PREVIEW_TYPES } from '$lib/downloads/preview'
-  import { isImagePath } from '$lib/downloads/localFilePath'
+  import { isRasterPreview } from '$lib/downloads/preview'
   import { toast } from 'svelte-sonner'
   import { ApiError } from '../../api/errors'
   import { useDeviceRuntime } from '../../device/context'
@@ -48,7 +47,7 @@
       if (controller.signal.aborted) return
       path = next
       if (inspection.kind === 'file') {
-        if (PREVIEW_TYPES.has(inspection.media_type) || isImagePath(path)) return showImage()
+        if (isRasterPreview(path, inspection.media_type)) return showImage()
         if (inspection.binary || !canPreviewText(name)) return download()
       }
       preview.open({ device, sessionId, path, anchor, inspection, parents })

@@ -17,7 +17,11 @@ function png() {
 }
 
 test("visible Markdown, reference and HTML images all use restricted file reads", async () => {
-  const markdownImage = vi.fn(async (..._args: unknown[]) => png());
+  const markdownImage = vi.fn(async (...args: unknown[]) =>
+    args[2] === "logo.svg"
+      ? new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } })
+      : png(),
+  );
   const visible: (() => void)[] = [];
   vi.stubGlobal(
     "IntersectionObserver",
@@ -37,7 +41,8 @@ test("visible Markdown, reference and HTML images all use restricted file reads"
       sessionId: "s",
       linkBase: "/work/docs/page.md",
       content: [
-        "![inline](../simple%20name.png)",
+        "![inline](file:///tmp/simple%20name.png)",
+        "![logo](logo.svg)",
         "![reference][photo]",
         '<img src="/work/html.png" alt="html" width="120" height="40" title="example" onerror="bad()" onload="bad()" srcset="evil" style="color:red">',
         "[![linked](linked.png)](https://example.com)",
@@ -47,8 +52,9 @@ test("visible Markdown, reference and HTML images all use restricted file reads"
   });
   expect(markdownImage).not.toHaveBeenCalled();
   visible.forEach((show) => show());
-  await waitFor(() => expect(container.querySelectorAll("img")).toHaveLength(4));
-  for (const path of ["../simple name.png", "../reference.jpg", "/work/html.png", "linked.png"]) {
+  await waitFor(() => expect(container.querySelectorAll("img")).toHaveLength(5));
+  expect(screen.getByAltText("logo").getAttribute("src")).toMatch(/^data:image\/svg\+xml;/);
+  for (const path of ["/tmp/simple name.png", "../reference.jpg", "/work/html.png", "linked.png"]) {
     expect(markdownImage).toHaveBeenCalledWith(
       "s",
       "/work/docs/page.md",
@@ -73,6 +79,7 @@ test("no session never fetches a local URL, HTTPS needs a click and fails closed
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
   const { container } = render(MarkdownFilePreview, {
     props: {
+      autoLoadImages: false,
       content:
         '![local](/api/private)\n\n<img src="https://cdn.example.com/image.png" alt="external">\n\n<img src="javascript:alert(1)" onerror="bad()">',
     },
@@ -82,15 +89,9 @@ test("no session never fetches a local URL, HTTPS needs a click and fails closed
   expect(screen.getByText("cdn.example.com")).toBeInTheDocument();
   await fireEvent.click(screen.getByRole("button"));
   const image = await screen.findByAltText("external");
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith(
-    expect.any(URL),
-    expect.objectContaining({
-      referrerPolicy: "no-referrer",
-      credentials: "omit",
-      redirect: "error",
-    }),
-  );
+  expect(image).toHaveAttribute("src", "https://cdn.example.com/image.png");
+  expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+  expect(fetch).not.toHaveBeenCalled();
   await fireEvent.error(image);
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText("external")).toBeInTheDocument();
@@ -116,7 +117,7 @@ test("unsafe sources cannot become network or file requests", () => {
     "https:///example.com",
     "http://example.com",
     "//example.com",
-    "file:///tmp/x",
+    "file://evil.com/tmp/x",
     "blob:x",
     "data:image/png,x",
     "javascript:alert(1)",
@@ -140,4 +141,18 @@ test("the restricted request carries the document and decoded path separately", 
     document: "/work/docs/page.md",
     path: "../../escape#one.png",
   });
+});
+
+test("local documents load linked SVG badges without a click", async () => {
+  render(MarkdownFilePreview, {
+    props: {
+      linkBase: "/tmp/doc.md",
+      sessionId: "s",
+      content: "[![badge](https://cdn.example.com/x.svg)](https://example.com)",
+    },
+  });
+  const image = await screen.findByAltText("badge");
+  expect(image.closest("a")).toHaveAttribute("href", "https://example.com");
+  expect(image).toHaveAttribute("src", "https://cdn.example.com/x.svg");
+  expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
 });

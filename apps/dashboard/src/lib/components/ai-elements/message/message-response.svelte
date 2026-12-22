@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import SvelteMarkdown, { allowHtmlOnly, defaultSanitizeUrl, type MarkedExtension, type SanitizeUrlFn } from '@humanspeak/svelte-markdown'
+  import SvelteMarkdown, { allowHtmlOnly, defaultSanitizeAttributes, type SanitizeAttributesFn, defaultSanitizeUrl, type MarkedExtension, type SanitizeUrlFn } from '@humanspeak/svelte-markdown'
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { cn, type WithElementRef } from '$lib/utils.js'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -23,6 +23,7 @@
   export interface MessageResponseProps extends WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> {
     content: string
     filePreview?: boolean
+    autoLoadImages?: boolean
     markdown?: boolean
     streaming?: boolean
     streamId?: string | number
@@ -55,11 +56,24 @@
     }],
   }
 
+  const safeAttributes = new Set(['title', 'open', 'align', 'colspan', 'rowspan', 'start'])
+  const sanitizeAttributes: SanitizeAttributesFn = (attributes, context, sanitize) => {
+    const clean = defaultSanitizeAttributes(attributes, context, sanitize)
+    return Object.fromEntries(Object.entries(clean).filter(([key]) =>
+      safeAttributes.has(key) || (context.tag === 'a' && key === 'href') ||
+      (context.tag === 'img' && ['src', 'alt', 'width', 'height'].includes(key))))
+  }
+
   const renderers = {
     chatMention: ChatMention,
     markdownAnchor: MarkdownAnchor,
     code: MarkdownCodeBlock,
-    html: allowHtmlOnly([]),
+    html: allowHtmlOnly([
+      'details', 'summary', 'kbd', 'sub', 'sup', 'mark', 'hr', 'p', 'div', 'span', 'a',
+      'picture', 'source', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li',
+      'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em',
+      'del', 'ins', 'figure', 'figcaption', 'dl', 'dt', 'dd',
+    ]),
   }
 </script>
 
@@ -72,6 +86,7 @@
     content,
     markdown = false,
     filePreview = false,
+    autoLoadImages = filePreview,
     streaming = false,
     streamId,
     sessionId,
@@ -86,7 +101,7 @@
   let destroyed = false
 
   const sanitizeUrl: SanitizeUrlFn = (href, context) => {
-    if (sessionId && context.type === 'link') {
+    if (sessionId && (context.type === 'link' || context.tag === 'img')) {
       const normalized = normalizeLocalFileUrl(href)
       if (normalized !== href) return resolveLocalFileLink(normalized) ? normalized : ''
     }
@@ -151,6 +166,7 @@
         extensions={filePreview ? [anchorExtension] : [anchorExtension, mentionExtension]}
         {renderers}
         {sanitizeUrl}
+        {sanitizeAttributes}
       >
         {#snippet link({ href, title, children })}
           {@const local = sessionId ? resolveLocalFileLink(href, linkBase) : null}
@@ -171,11 +187,11 @@
           <br />
         {/snippet}
         {#snippet html_img({ attributes })}
-          {#if filePreview && attributes}
-            <MarkdownImage href={String(attributes.src ?? '')} alt={String(attributes.alt ?? '')}
+          {#if attributes}
+            <MarkdownImage {autoLoadImages} href={String(attributes.src ?? '')} alt={String(attributes.alt ?? '')}
               title={typeof attributes.title === 'string' ? attributes.title : undefined}
               width={imageDimension(attributes.width)} height={imageDimension(attributes.height)}
-              {sessionId} document={linkBase} />
+              {sessionId} document={filePreview ? linkBase : null} />
           {/if}
         {/snippet}
         {#snippet image({ href, title, text })}
@@ -185,7 +201,7 @@
               <LocalFileLink {sessionId} {href} path={local.path} {title}>{text || local.path.slice(local.path.lastIndexOf('/') + 1)}</LocalFileLink>
             {/key}
           {:else}
-            <MarkdownImage {href} {title} alt={text} {sessionId} document={filePreview ? linkBase : null} />
+            <MarkdownImage {autoLoadImages} {href} {title} alt={text} {sessionId} document={filePreview ? linkBase : null} />
           {/if}
         {/snippet}
       </SvelteMarkdown>

@@ -1,3 +1,4 @@
+import { normalizeLocalFileUrl } from "../../../downloads/localFilePath";
 export function externalImage(href: string): URL | null {
   if (!/^https:\/\/[^/\\\s]/i.test(href) || /[\\\s]/.test(href)) return null;
   const url = URL.parse(href);
@@ -32,8 +33,14 @@ export function externalImage(href: string): URL | null {
 
 export function localImagePath(href: string): string | null {
   try {
-    const path = decodeURIComponent(href.split(/[?#]/, 1)[0]);
-    if (!path || path.startsWith("//") || path.includes("\\") || /^\s*[a-z][\w+.-]*:/i.test(path))
+    const path = decodeURIComponent(normalizeLocalFileUrl(href).split(/[?#]/, 1)[0]);
+    if (
+      !path ||
+      path.includes("\0") ||
+      path.startsWith("//") ||
+      path.includes("\\") ||
+      /^\s*[a-z][\w+.-]*:/i.test(path)
+    )
       return null;
     return path;
   } catch {

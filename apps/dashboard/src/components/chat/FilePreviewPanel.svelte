@@ -121,8 +121,8 @@ import {untrack} from 'svelte'
         </Empty.Header>
       </Empty.Root>
     {:else if preview.hasPreview}
-      <Tabs.Content value="preview" class={['min-h-0 flex-1', preview.htmlPreview ? 'overflow-hidden' : preview.delimiter ? 'overflow-auto overscroll-contain' : 'overflow-auto overscroll-contain p-4']} data-file-preview-content>
-        {#if preview.htmlPreview}
+      <Tabs.Content value="preview" class={['min-h-0 flex-1', preview.framePreview ? 'overflow-hidden' : preview.delimiter ? 'overflow-auto overscroll-contain' : 'overflow-auto overscroll-contain p-4']} data-file-preview-content>
+        {#if preview.framePreview}
           {#if preview.view === 'preview'}
             {#key preview.text}
               <HtmlFilePreview title={$t('files.previewNamed', {name: preview.name})} text={preview.text} />

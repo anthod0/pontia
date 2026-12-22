@@ -3,7 +3,12 @@ import { onDestroy, tick } from "svelte";
 import { fromStore } from "svelte/store";
 import { translate } from "$lib/i18n";
 import { highlightMarkdownCode } from "$lib/components/ai-elements/message/markdownHighlighter";
-import { readTextPreview, textFileLanguage, TextPreviewError } from "$lib/downloads/textPreview";
+import {
+  usesPreviewFrame,
+  readTextPreview,
+  textFileLanguage,
+  TextPreviewError,
+} from "$lib/downloads/textPreview";
 import { downloads, downloadKey } from "$lib/downloads/manager";
 import { copyText } from "$lib/copyText";
 import { ApiError } from "../../api/errors";
@@ -43,13 +48,13 @@ export function createFilePreview(
   });
   let directory = $state.raw<DirectoryListing | null>(null);
   const language = $derived(textFileLanguage(path));
-  const htmlPreview = $derived(language === "html" && name.includes("."));
+  const framePreview = $derived(usesPreviewFrame(name));
   const delimiter = $derived(/\.csv$/i.test(name) ? "," : /\.tsv$/i.test(name) ? "\t" : null);
   const treeFormat = $derived(
     name.includes(".") && (language === "json" || language === "yaml") ? language : null,
   );
   const hasPreview = $derived(
-    language === "markdown" || htmlPreview || delimiter !== null || treeFormat !== null,
+    language === "markdown" || framePreview || delimiter !== null || treeFormat !== null,
   );
   const key = $derived(downloadKey(target.device.id, target.sessionId, { path }));
   const task = $derived(tasks.current.find((task) => task.key === key));
@@ -104,7 +109,7 @@ export function createFilePreview(
       else {
         const content = await device.fileApi
           .pathFileContent(sessionId, entry.path, controller.signal)
-          .then(readTextPreview);
+          .then((response) => readTextPreview(response, entry.path));
         if (controller.signal.aborted) return;
         text = content;
       }
@@ -232,8 +237,8 @@ export function createFilePreview(
     get treeFormat() {
       return treeFormat;
     },
-    get htmlPreview() {
-      return htmlPreview;
+    get framePreview() {
+      return framePreview;
     },
     get delimiter() {
       return delimiter;

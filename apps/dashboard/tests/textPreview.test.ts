@@ -40,12 +40,13 @@ test("accepts text at the five MiB preview limit", async () => {
   expect(await readTextPreview(new Response(content))).toBe(content);
 });
 
-test.each([new Uint8Array([0, 1]), new Uint8Array([0xff]), new Uint8Array([0xe4, 0xbd])])(
-  "rejects binary or invalid UTF-8 instead of displaying corrupted text",
-  async (bytes) => {
-    await expect(readTextPreview(new Response(bytes))).rejects.toThrow();
-  },
-);
+test("rejects NUL bytes", async () => {
+  await expect(readTextPreview(new Response(new Uint8Array([0, 1])))).rejects.toThrow();
+});
+
+test("replaces invalid and incomplete UTF-8 in logs", async () => {
+  expect(await readTextPreview(new Response(new Uint8Array([0xff, 65, 0xe4, 0xbd])))).toBe("�A�");
+});
 
 test("accepts an empty file", async () => {
   expect(await readTextPreview(new Response(""))).toBe("");
@@ -53,4 +54,11 @@ test("accepts an empty file", async () => {
 
 test.each(["article.mdx", "article.SVX"])("classifies %s as Markdown", (path) => {
   expect(textFileLanguage(path)).toBe("markdown");
+});
+
+test("SVG source uses the larger image limit", async () => {
+  const response = (size: number) =>
+    new Response("<svg/>", { headers: { "Content-Length": String(size) } });
+  await expect(readTextPreview(response(25 * 1024 * 1024), "logo.svg")).resolves.toBe("<svg/>");
+  await expect(readTextPreview(response(25 * 1024 * 1024 + 1), "logo.SVG")).rejects.toThrow();
 });

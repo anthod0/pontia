@@ -5,8 +5,8 @@
   import { showErrorToast } from '$lib/errorToast'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
-  import { FILE_PREVIEW_LIMIT, PREVIEW_TYPES, readPreview } from '$lib/downloads/preview'
-  import { readTextPreview, textFileLanguage } from '$lib/downloads/textPreview'
+  import { readPreview } from '$lib/downloads/preview'
+  import { textPreviewLimit, usesPreviewFrame, readTextPreview, textFileLanguage } from '$lib/downloads/textPreview'
   import { highlightMarkdownCode } from '$lib/components/ai-elements/message/markdownHighlighter'
   import { formatSize } from '../../components/chat/AttachmentTile.svelte'
   import { fileKindOf } from '../../components/chat/fileKind'
@@ -17,11 +17,10 @@
   import { useCowork } from './context'
   import type { AttachmentSummary } from './types'
 
-  let { teamId, file, preview }: { teamId: string; file: AttachmentSummary; preview: (id: string, url?: string) => void } = $props()
+  let { teamId, file, image, preview }: { teamId: string; file: AttachmentSummary; image: boolean; preview: (id: string, url?: string) => void } = $props()
   const access = useCowork()
   const kind = $derived(fileKindOf(file.filename))
-  const small = $derived(file.size_bytes <= FILE_PREVIEW_LIMIT)
-  const image = $derived(small && PREVIEW_TYPES.has(file.content_type))
+  const small = $derived(file.size_bytes <= textPreviewLimit(file.filename))
   const extension = $derived(file.filename.lastIndexOf('.') > 0 ? file.filename.split('.').at(-1)?.toUpperCase() : '')
   const language = $derived(textFileLanguage(file.filename))
   let card: HTMLElement
@@ -61,7 +60,7 @@
           url = objectUrl
         }
       } else {
-        const text = await readTextPreview(response)
+        const text = await readTextPreview(response, file.filename)
         if (!signal.aborted) content = text
       }
     }).catch(cause => { if (!signal.aborted) error = String(cause) })
@@ -97,9 +96,9 @@
     <div class="min-h-0 overflow-auto">
       {#if error}<ErrorToast message={error} retry={() => attempt++} />
       {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
-      {:else if language === 'markdown'}<MarkdownFilePreview content={content} />
+      {:else if language === 'markdown'}<MarkdownFilePreview content={content} autoLoadImages={false} />
       {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />
-      {:else if language === 'html'}<div class="h-[60dvh]"><HtmlFilePreview title={file.filename} text={content} /></div>
+      {:else if usesPreviewFrame(file.filename)}<div class="h-[60dvh]"><HtmlFilePreview title={file.filename} text={content} /></div>
       {:else if /\.(csv|tsv)$/i.test(file.filename)}<DelimitedTablePreview text={content} delimiter={/\.csv$/i.test(file.filename) ? ',' : '\t'} />
       {:else}<div class="font-mono text-xs">{@html highlightMarkdownCode(content, language)}</div>{/if}
     </div>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { expect, test } from "vitest";
 import MessageResponse from "../../src/lib/components/ai-elements/message/message-response.svelte";
 
@@ -187,7 +187,7 @@ test("keeps file URLs inert without a session", () => {
   expect(container.querySelector("a[href]")).toBeNull();
 });
 
-test("blocks remote file hosts, unsafe schemes and file images in chat", () => {
+test("blocks remote file hosts and unsafe schemes but routes local file images to links", () => {
   const { container } = render(MessageResponse, {
     markdown: true,
     sessionId: "session-1",
@@ -195,5 +195,36 @@ test("blocks remote file hosts, unsafe schemes and file images in chat", () => {
     content:
       "[remote](file://evil.com/file.md) [js](javascript:alert(1)) [data](data:text/plain,unsafe) ![image](file:///repo/img.png)",
   });
-  expect(container.querySelector("a[href], img")).toBeNull();
+  expect(container.querySelector("img")).toBeNull();
+  expect([...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"))).toEqual([
+    "/repo/img.png",
+  ]);
+});
+
+test("GFM formatting admits only inert attributes and rejects active tags", () => {
+  const { container } = render(MessageResponse, {
+    markdown: true,
+    content:
+      '<details open onclick="bad()"><summary>Info</summary><kbd style="background:url(https://bad.test)">key</kbd><a href="javascript:bad()">bad</a><picture><source srcset="https://bad.test"></picture><script>bad()</script><iframe></iframe><svg></svg><form></form><object></object><embed><style></style></details>',
+  });
+  expect(container.querySelector("details[open] summary")).toBeInTheDocument();
+  expect(container.querySelector("kbd")).toBeInTheDocument();
+  expect(
+    container.querySelector(
+      "[onclick],[style],a[href],[srcset],script,iframe,svg,form,object,embed,style",
+    ),
+  ).toBeNull();
+});
+
+test("linked badges in messages wait for consent", async () => {
+  const { container } = render(MessageResponse, {
+    markdown: true,
+    content: "[![badge](https://cdn.example.com/x.svg)](https://example.com)",
+  });
+  expect(container.querySelector("img")).toBeNull();
+  await fireEvent.click(screen.getByRole("button"));
+  expect(await screen.findByAltText("badge")).toHaveAttribute(
+    "src",
+    "https://cdn.example.com/x.svg",
+  );
 });

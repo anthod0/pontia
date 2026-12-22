@@ -160,6 +160,9 @@ async fn path_download_types_only_recognized_images() {
     let workspace = tempfile::tempdir().unwrap();
     let path = workspace.path().join("图片.svg");
     for (bytes, media_type) in [
+        (b"BM".as_slice(), "image/bmp"),
+        (b"\0\0\x01\0".as_slice(), "image/x-icon"),
+        (b"\0\0\0 ftypavif".as_slice(), "image/avif"),
         (b"\x89PNG\r\n\x1a\nimage".as_slice(), "image/png"),
         (b"<svg onload='alert(1)'/>", "application/octet-stream"),
     ] {
@@ -230,7 +233,7 @@ async fn path_download_forbids_configured_pontia_home() {
 }
 
 #[tokio::test]
-async fn markdown_images_are_scoped_to_the_registered_workspace() {
+async fn markdown_images_allow_unregistered_and_external_paths() {
     use std::{fs, os::unix::fs::symlink};
     let app = fixture().await;
     let temp = tempfile::tempdir().unwrap();
@@ -288,7 +291,7 @@ async fn markdown_images_are_scoped_to_the_registered_workspace() {
     );
     assert_eq!(
         request("other", &doc, absolute, true).await.status(),
-        StatusCode::FORBIDDEN
+        StatusCode::OK
     );
     for path in [
         "../../outside.png",
@@ -297,25 +300,40 @@ async fn markdown_images_are_scoped_to_the_registered_workspace() {
     ] {
         assert_eq!(
             request("s", &doc, path, true).await.status(),
-            StatusCode::FORBIDDEN
+            StatusCode::OK
         );
     }
-    for document in [
-        root.join("escape/outside.md"),
-        base.join("outside.md"),
-        image.clone(),
-    ] {
+    for document in [root.join("escape/outside.md"), base.join("outside.md")] {
         assert_eq!(
             request("s", &document, absolute, true).await.status(),
-            StatusCode::FORBIDDEN
+            StatusCode::OK
         );
     }
+    assert_eq!(
+        request("s", &image, absolute, true).await.status(),
+        StatusCode::FORBIDDEN
+    );
     assert_eq!(
         request("s", &doc, "../fake.png", true).await.status(),
         StatusCode::UNSUPPORTED_MEDIA_TYPE
     );
+    fs::write(root.join("diagram.svg"), "<svg/>").unwrap();
+    let svg = request("s", &doc, "../diagram.svg", true).await;
+    assert_eq!(svg.headers()["content-type"], "image/svg+xml");
+    assert_eq!(svg.headers()["x-content-type-options"], "nosniff");
+    assert!(
+        svg.headers()["content-disposition"]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment")
+    );
     let file = fs::OpenOptions::new().write(true).open(image).unwrap();
-    file.set_len(5 * 1024 * 1024 + 1).unwrap();
+    file.set_len(25 * 1024 * 1024).unwrap();
+    assert_eq!(
+        request("s", &doc, "../photo.png", true).await.status(),
+        StatusCode::OK
+    );
+    file.set_len(25 * 1024 * 1024 + 1).unwrap();
     assert_eq!(
         request("s", &doc, "../photo.png", true).await.status(),
         StatusCode::PAYLOAD_TOO_LARGE
@@ -356,7 +374,7 @@ async fn inspect_requires_session_access_and_returns_directory_or_file() {
             true,
             StatusCode::BAD_REQUEST,
         ),
-        ("s", &path.join("alias"), true, StatusCode::FORBIDDEN),
+        ("s", &path.join("alias"), true, StatusCode::OK),
     ] {
         assert_eq!(
             inspect(session, target, auth).await.unwrap().status(),
@@ -366,7 +384,7 @@ async fn inspect_requires_session_access_and_returns_directory_or_file() {
     for (target, expected) in [
         (
             path,
-            json!({"kind":"directory","entries":[{"name":"z.zip","path":child,"kind":"directory"},{"name":"a #1","path":file,"kind":"file"}],"truncated":false}),
+            json!({"kind":"directory","entries":[{"name":"z.zip","path":child,"kind":"directory"},{"name":".env","path":path.join(".env"),"kind":"file"},{"name":"a #1","path":file,"kind":"file"},{"name":"alias","path":path.join("alias"),"kind":"file"}],"truncated":false}),
         ),
         (
             &child,

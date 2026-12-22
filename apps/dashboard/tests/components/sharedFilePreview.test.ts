@@ -54,11 +54,12 @@ test("the public HTML preview allows web form submissions without restricting sc
   );
 });
 
-test.each(["demo.html", "demo.HTM"])(
+test.each(["demo.html", "demo.HTM", "demo.SVG"])(
   "opens %s in a sandbox and switches to source",
   async (name) => {
-    const html =
-      "<img src='https://example.com/logo.png'><button onclick='this.textContent = 42'>Click</button>";
+    const html = name.endsWith(".SVG")
+      ? '<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"/></svg>'
+      : "<img src='https://example.com/logo.png'><button onclick='this.textContent = 42'>Click</button>";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(html)));
     render(SharedFilePreviewHarness, { paths: [`/tmp/${name}`] });
     await fireEvent.click(screen.getByRole("button", { name: `Preview ${name}` }));
@@ -73,6 +74,7 @@ test.each(["demo.html", "demo.HTM"])(
     expect(sandbox.getAttribute("sandbox")?.split(/\s+/).sort()).toEqual([
       "allow-downloads",
       "allow-forms",
+      "allow-modals",
       "allow-popups",
       "allow-popups-to-escape-sandbox",
       "allow-scripts",

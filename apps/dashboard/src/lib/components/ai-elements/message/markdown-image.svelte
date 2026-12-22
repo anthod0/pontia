@@ -2,13 +2,15 @@
   import { getContext } from 'svelte'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
+  import { readTextPreview } from '$lib/downloads/textPreview'
   import { readPreview } from '$lib/downloads/preview'
   import { deviceContext } from '../../../../device/context'
   import type { DeviceRuntime } from '../../../../device/runtime'
   import ImageLightbox from '../../../../components/chat/ImageLightbox.svelte'
   import { externalImage, localImagePath } from './markdownImage'
 
-  let { href = '', alt = '', title, width, height, sessionId, document }: {
+  let { autoLoadImages, href = '', alt = '', title, width, height, sessionId, document }: {
+    autoLoadImages: boolean
     href?: string
     alt?: string
     title?: string | null
@@ -37,9 +39,15 @@
     let objectURL: string | undefined
     let observer: IntersectionObserver | undefined
 
-    async function load(request: Promise<Response>) {
+    async function load(request: Promise<Response>, imagePath: string) {
       try {
-        const blob = await request.then(readPreview)
+        const response = await request
+        if (response.headers.get('Content-Type') === 'image/svg+xml') {
+          const svg = await readTextPreview(response, imagePath)
+          if (!signal.aborted) src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+          return
+        }
+        const blob = await readPreview(response)
         if (signal.aborted) return
         if (blob) src = objectURL = URL.createObjectURL(blob)
         else failed = true
@@ -48,15 +56,15 @@
       }
     }
 
-    if (remote && consent === remote) {
-      // oxlint-disable-next-line no-restricted-globals -- External images must never use device credentials or the device tunnel.
-      void load(fetch(remote, { signal, referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error' }))
+    if (remote && (autoLoadImages || consent === remote)) {
+      src = remote.href
     } else if (device && sessionId && document && path) {
-      const args = [sessionId, document, path, signal] as const
+      const imagePath = path
+      const args = [sessionId, document, imagePath, signal] as const
       observer = new IntersectionObserver(entries => {
         if (!entries.some(entry => entry.isIntersecting) || signal.aborted) return
         observer?.disconnect()
-        void load(device.fileApi.markdownImage(...args))
+        void load(device.fileApi.markdownImage(...args), imagePath)
       })
       observer.observe(host)
     }
@@ -69,7 +77,7 @@
 </script>
 
 {#snippet picture(url: string)}
-  <img src={url} {alt} title={title ?? undefined} {width} {height} class="max-h-[60vh] max-w-full object-contain" onerror={() => failed = true} />
+  <img src={url} referrerpolicy="no-referrer" {alt} title={title ?? undefined} {width} {height} class="max-h-[60vh] max-w-full object-contain" onerror={() => failed = true} />
 {/snippet}
 
 <span bind:this={host} class="inline-block max-w-full align-middle [overflow-wrap:anywhere]">
@@ -84,13 +92,17 @@
         <ImageLightbox bind:open={enlarged} images={[{ name: alt || href, src }]} />
       {/if}
     {/if}
-  {:else if remote && !linked && !failed && consent !== remote}
+  {:else if remote && !failed && consent !== remote}
     <span class="flex max-w-full flex-wrap items-center gap-3 rounded-item border bg-muted/30 p-3">
       <span class="min-w-0 flex-1">
         {#if alt}<span class="block font-medium">{alt}</span>{/if}
         <span class="block text-xs text-muted-foreground">{remote.hostname}</span>
       </span>
-      <Button variant="outline" size="sm" onclick={() => consent = remote}>{$t('files.loadImage')}</Button>
+      <Button variant="outline" size="sm" onclick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        consent = remote
+      }}>{$t('files.loadImage')}</Button>
     </span>
   {:else}
     {alt || path?.split('/').pop() || remote?.hostname || '—'}

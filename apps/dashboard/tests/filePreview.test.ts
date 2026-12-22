@@ -1,3 +1,4 @@
+import { isImagePath } from "../src/lib/downloads/localFilePath";
 import { testDevice } from "./deviceFixture";
 import { Blob } from "node:buffer";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
@@ -37,20 +38,20 @@ test("preview trusts the response type and refuses active content", async () => 
 test("preview rejects files that grew beyond the preview limit", async () => {
   vi.mocked(pathFileContent).mockResolvedValueOnce(
     new Response("", {
-      headers: { "Content-Type": "image/png", "Content-Length": String(5 * 1024 * 1024 + 1) },
+      headers: { "Content-Type": "image/png", "Content-Length": String(25 * 1024 * 1024 + 1) },
     }),
   );
   expect(await imageUrl("s", "/work/grew.png")).toBeNull();
 });
 
-test("preview accepts an image at the five MiB preview limit", async () => {
+test("preview accepts an image at the 25 MiB preview limit", async () => {
   vi.mocked(pathFileContent).mockResolvedValueOnce(
-    new Response(new Uint8Array(5 * 1024 * 1024), {
+    new Response(new Uint8Array(25 * 1024 * 1024), {
       headers: { "Content-Type": "image/png" },
     }),
   );
-  expect(await imageUrl("s", "/work/five-mib.png")).toBe("blob:preview");
-  expect(vi.mocked(URL.createObjectURL).mock.calls[0][0].size).toBe(5 * 1024 * 1024);
+  expect(await imageUrl("s", "/work/25-mib.png")).toBe("blob:preview");
+  expect(vi.mocked(URL.createObjectURL).mock.calls[0][0].size).toBe(25 * 1024 * 1024);
 });
 
 test("preview caches one object URL per attached image while in use", async () => {
@@ -102,4 +103,17 @@ test("concurrent views share one preview across sessions until the last release"
   release(await imageUrl("new", path));
   expect(pathFileContent).toHaveBeenCalledTimes(2);
   expect(pathFileContent).toHaveBeenLastCalledWith("new", path);
+});
+
+test.each([
+  ["avif", "image/avif"],
+  ["BMP", "image/bmp"],
+  ["ico", "image/x-icon"],
+])("routes %s to raster previews", async (ext, type) => {
+  const path = "/work/chart." + ext;
+  expect(isImagePath(path)).toBe(true);
+  vi.mocked(pathFileContent).mockResolvedValueOnce(
+    new Response("image", { headers: { "Content-Type": type } }),
+  );
+  expect(await imageUrl("s", path)).toBe("blob:preview");
 });

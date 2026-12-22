@@ -22,9 +22,9 @@ tracing = "0.1"
 uuid = { workspace = true, features = ["v7", "serde"] }
 sha2 = "0.10"
 rustix = { version = "1", features = ["fs", "process"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

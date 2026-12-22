@@ -1,13 +1,18 @@
 import { responseSize } from "./save";
+import { rasterTypes, isImagePath } from "./localFilePath";
 import type { FileInfo } from "../../api/sessionFiles";
 import type { DeviceRuntime } from "../../device/runtime";
 
-export const FILE_PREVIEW_LIMIT = 5 * 1024 * 1024;
+export const IMAGE_PREVIEW_LIMIT = 25 * 1024 * 1024;
 
-export const PREVIEW_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+export const PREVIEW_TYPES = new Set([...Object.values(rasterTypes), "image/vnd.microsoft.icon"]);
 
-export function canPreviewImage(file: FileInfo): boolean {
-  return file.size <= FILE_PREVIEW_LIMIT && PREVIEW_TYPES.has(file.media_type);
+export function canPreviewImage(file: Pick<FileInfo, "size" | "media_type">): boolean {
+  return file.size <= IMAGE_PREVIEW_LIMIT && PREVIEW_TYPES.has(file.media_type);
+}
+
+export function isRasterPreview(path: string, mediaType: string): boolean {
+  return PREVIEW_TYPES.has(mediaType) || isImagePath(path);
 }
 
 interface Preview {
@@ -86,7 +91,7 @@ export function createPreviews(device: DeviceRuntime) {
 export async function readPreview(response: Response): Promise<Blob | null> {
   const type = response.headers.get("Content-Type")?.split(";")[0] ?? "";
   const size = responseSize(response);
-  if (!PREVIEW_TYPES.has(type) || (size !== null && size > FILE_PREVIEW_LIMIT)) {
+  if (!canPreviewImage({ size: size ?? 0, media_type: type })) {
     await response.body?.cancel();
     return null;
   }
@@ -98,7 +103,7 @@ export async function readPreview(response: Response): Promise<Blob | null> {
       const { done, value } = await reader.read();
       if (done) return new Blob(chunks, { type });
       received += value.byteLength;
-      if (received > FILE_PREVIEW_LIMIT) return null;
+      if (received > IMAGE_PREVIEW_LIMIT) return null;
       chunks.push(value.slice().buffer);
     }
   } finally {

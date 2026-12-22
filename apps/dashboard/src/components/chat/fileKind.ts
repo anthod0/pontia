@@ -1,3 +1,4 @@
+import { rasterTypes } from "$lib/downloads/localFilePath";
 import type { Component } from "svelte";
 import FileIcon from "phosphor-svelte/lib/FileIcon";
 import FileArchiveIcon from "phosphor-svelte/lib/FileArchiveIcon";
@@ -23,7 +24,7 @@ const kinds: [string[], FileKind][] = [
     { icon: FileVideoIcon, tone: "bg-interrupted/12 text-interrupted", text: false },
   ],
   [
-    ["png", "jpg", "jpeg", "gif", "webp", "heic", "avif"],
+    [...Object.keys(rasterTypes), "heic"],
     { icon: FileImageIcon, tone: "bg-aqua/12 text-aqua", text: false },
   ],
   [["svg"], { icon: FileImageIcon, tone: "bg-aqua/12 text-aqua", text: true }],

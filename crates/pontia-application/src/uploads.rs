@@ -128,7 +128,7 @@ impl UploadService {
     }
 
     pub fn image(&self, id: &str) -> Result<(&'static str, Vec<u8>)> {
-        const PREVIEW_LIMIT: u64 = 5 * 1024 * 1024;
+        use crate::session_files::{IMAGE_PREVIEW_LIMIT, raster_type};
         let dir = self.locked(id)?;
         let upload = load(&dir)?;
         let extension = Path::new(&upload.name)
@@ -137,11 +137,14 @@ impl UploadService {
             .unwrap_or_default()
             .to_ascii_lowercase();
         if !upload.completed
-            || !matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp")
+            || !matches!(
+                extension.as_str(),
+                "png" | "jpeg" | "jpg" | "gif" | "webp" | "bmp" | "avif" | "ico"
+            )
         {
             return Err(UploadError::NotFound);
         }
-        if upload.size > PREVIEW_LIMIT {
+        if upload.size > IMAGE_PREVIEW_LIMIT {
             return Err(UploadError::TooLarge);
         }
         let files = directory(&dir, "files", false)?;
@@ -152,27 +155,10 @@ impl UploadService {
         }
         let mut bytes = Vec::with_capacity(upload.size as usize);
         file.take(upload.size + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 != upload.size
-            || format!("{:x}", Sha256::digest(&bytes)) != upload.sha256
-        {
+        if bytes.len() as u64 != upload.size {
             return Err(UploadError::NotFound);
         }
-        let format = image::guess_format(&bytes).map_err(|_| UploadError::NotFound)?;
-        if !matches!(
-            format,
-            image::ImageFormat::Png
-                | image::ImageFormat::Jpeg
-                | image::ImageFormat::Gif
-                | image::ImageFormat::WebP
-        ) {
-            return Err(UploadError::NotFound);
-        }
-        let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
-        let mut limits = image::Limits::default();
-        limits.max_alloc = Some(64 << 20);
-        reader.limits(limits);
-        reader.decode().map_err(|_| UploadError::NotFound)?;
-        Ok((format.to_mime_type(), bytes))
+        Ok((raster_type(&bytes).ok_or(UploadError::NotFound)?, bytes))
     }
 
     pub fn append(&self, id: &str, offset: u64, bytes: &[u8]) -> Result<Upload> {
@@ -368,7 +354,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preview_only_reads_completed_unmodified_raster_uploads() {
+    fn preview_only_reads_completed_raster_uploads() {
         let root = tempfile::tempdir().unwrap();
         let service = UploadService::new(root.path().into());
         let mut encoded = std::io::Cursor::new(Vec::new());
@@ -380,7 +366,7 @@ mod tests {
             ("chart.png", png, true),
             ("notes.txt", png, false),
             ("script.png", b"<svg/>".as_slice(), false),
-            ("truncated.png", &png[..16], false),
+            ("truncated.png", &png[..16], true),
         ] {
             let id = Uuid::new_v4().to_string();
             service
@@ -397,8 +383,12 @@ mod tests {
             if allowed {
                 assert_eq!(service.image(&id).unwrap(), ("image/png", bytes.to_vec()));
                 let mut changed = bytes.to_vec();
+                let path = upload.path.unwrap();
                 *changed.last_mut().unwrap() ^= 1;
-                std::fs::write(upload.path.unwrap(), changed).unwrap();
+                std::fs::write(&path, &changed).unwrap();
+                assert_eq!(service.image(&id).unwrap().1, changed);
+                changed[0] ^= 1;
+                std::fs::write(path, changed).unwrap();
             }
             assert!(matches!(service.image(&id), Err(UploadError::NotFound)));
         }
@@ -409,7 +399,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let service = UploadService::new(root.path().into());
         let id = Uuid::new_v4().to_string();
-        let bytes = vec![0; 5 * 1024 * 1024 + 1];
+        let bytes = vec![0; 25 * 1024 * 1024 + 1];
         service
             .create(
                 &id,

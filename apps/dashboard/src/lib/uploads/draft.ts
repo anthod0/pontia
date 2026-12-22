@@ -1,4 +1,4 @@
-import { FILE_PREVIEW_LIMIT, readPreview } from "../downloads/preview";
+import { IMAGE_PREVIEW_LIMIT, readPreview } from "../downloads/preview";
 import { isImagePath } from "../downloads/localFilePath";
 import type { DeviceSecret } from "../../api/types";
 import type { SecretFile } from "./message";
@@ -180,7 +180,7 @@ export function createUploadDrafts(device: DeviceRuntime) {
           });
         active(item, signal);
         item.upload = upload;
-        if (!item.thumbnailUrl && upload.size <= FILE_PREVIEW_LIMIT && isImagePath(upload.name)) {
+        if (!item.thumbnailUrl && upload.size <= IMAGE_PREVIEW_LIMIT && isImagePath(upload.name)) {
           void device.uploads
             .image(upload.upload_id, signal)
             .then(readPreview)

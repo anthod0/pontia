@@ -3,7 +3,16 @@ export type LocalFileLink = { path: string; anchor: string | null };
 const LINE_SUFFIX = /:\d+(?::\d+)?$/;
 const LINE_FRAGMENT = /^L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/;
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
-const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp)$/i;
+export const rasterTypes = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+};
 
 // Keep the encoded path and fragment intact for the same handling as absolute links.
 export function normalizeLocalFileUrl(href: string): string {
@@ -40,7 +49,8 @@ export function resolveLocalFileLink(
 }
 
 export function isImagePath(path: string): boolean {
-  return IMAGE_EXTENSION.test(path);
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 && Object.hasOwn(rasterTypes, path.slice(dot + 1).toLowerCase());
 }
 
 function fileUrl(path: string): string {

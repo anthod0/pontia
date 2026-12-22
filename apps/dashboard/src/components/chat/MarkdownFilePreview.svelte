@@ -2,7 +2,7 @@
   import MessageResponse from '$lib/components/ai-elements/message/message-response.svelte'
   import { parseMarkdownFrontmatter } from './markdownFrontmatter'
 
-  let { content, sessionId, linkBase }: { content: string; sessionId?: string; linkBase?: string | null } = $props()
+  let { content, sessionId, linkBase, autoLoadImages = true }: { content: string; autoLoadImages?: boolean; sessionId?: string; linkBase?: string | null } = $props()
   const document = $derived(parseMarkdownFrontmatter(content))
 </script>
 
@@ -16,5 +16,5 @@
 {/if}
 
 {#if document.body}
-  <MessageResponse content={document.body} markdown filePreview deferHeavyRendering {sessionId} {linkBase} class="h-auto" />
+  <MessageResponse content={document.body} markdown filePreview {autoLoadImages} deferHeavyRendering {sessionId} {linkBase} class="h-auto" />
 {/if}

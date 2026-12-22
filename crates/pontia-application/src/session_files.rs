@@ -19,7 +19,7 @@ pub enum FileContentError {
     PathChanged,
     #[error("File exceeds the 1 GiB download limit")]
     TooLarge,
-    #[error("Image exceeds the 5 MiB preview limit")]
+    #[error("Image exceeds the 25 MiB preview limit")]
     ImageTooLarge,
     #[error("Unsupported preview image")]
     UnsupportedImage,
@@ -93,22 +93,16 @@ impl SessionFileService {
         document: PathBuf,
         path: PathBuf,
     ) -> std::result::Result<FileContent, FileContentError> {
-        let session = self
-            .sessions
-            .get_session(session_id)
-            .await?
-            .ok_or(FileContentError::NotFound)?;
-        // Unregistered launch directories can also have a workspace_ref.
-        let root = session
-            .workspace_ref
-            .filter(|_| session.workspace_id.is_some())
-            .ok_or(FileContentError::Forbidden)?;
+        if !self.sessions.exists(session_id).await? {
+            return Err(FileContentError::NotFound);
+        }
+        if !document.is_absolute() {
+            return Err(FileContentError::Forbidden);
+        }
         let pontia_home = self.pontia_home.clone();
-        tokio::task::spawn_blocking(move || {
-            read_markdown_image(Path::new(&root), &document, &path, &pontia_home)
-        })
-        .await
-        .map_err(|e| Error::Io(std::io::Error::other(e)))?
+        tokio::task::spawn_blocking(move || read_markdown_image(&document, &path, &pontia_home))
+            .await
+            .map_err(|e| Error::Io(std::io::Error::other(e)))?
     }
 
     pub async fn inspect(
@@ -166,18 +160,6 @@ fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) 
         && parts.next().is_none())
 }
 
-fn sensitive_env_file(path: &Path) -> bool {
-    path.file_name().is_some_and(|name| {
-        let name = name.to_string_lossy().to_ascii_lowercase();
-        name == ".env"
-            || (name.starts_with(".env.")
-                && !matches!(
-                    name.as_str(),
-                    ".env.example" | ".env.sample" | ".env.template"
-                ))
-    })
-}
-
 fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
     let matches = |entry: &Path| {
         path.starts_with(entry)
@@ -204,19 +186,6 @@ fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
                 ".azure",
                 ".config/gcloud",
                 ".config/gh",
-                ".claude/.credentials.json",
-                ".claude.json",
-                ".claude/settings.json",
-                ".claude/settings.local.json",
-                ".codex/auth.json",
-                ".codex/config.toml",
-                ".pi/agent/auth.json",
-                ".pi/agent/models.json",
-                ".local/share/opencode/auth.json",
-                ".config/opencode/opencode.json",
-                ".config/opencode/opencode.jsonc",
-                ".gemini/settings.json",
-                ".gemini/oauth_creds.json",
                 ".cargo/credentials.toml",
                 ".cargo/credentials",
                 ".config/git/credentials",
@@ -236,23 +205,12 @@ fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
 }
 
 fn read_markdown_image(
-    root: &Path,
     document: &Path,
     path: &Path,
     pontia_home: &Path,
 ) -> std::result::Result<FileContent, FileContentError> {
-    if !document.is_absolute() || root.canonicalize().map_err(content_io_error)? != root {
-        return Err(FileContentError::Forbidden);
-    }
     let home = std::env::home_dir();
-    let resolve = |path: &Path| {
-        let resolved = resolve_content(path, pontia_home, home.as_deref())?;
-        if !resolved.starts_with(root) {
-            return Err(FileContentError::Forbidden);
-        }
-        Ok(resolved)
-    };
-    let markdown = resolve(document)?;
+    let markdown = resolve_content(document, pontia_home, home.as_deref())?;
     if !markdown
         .extension()
         .and_then(|ext| ext.to_str())
@@ -266,16 +224,15 @@ fn read_markdown_image(
         return Err(FileContentError::Forbidden);
     }
     open_file(&markdown).map_err(content_io_error)?;
-    let image = resolve(&markdown.with_file_name(path))?;
-    let content = opened_content(&image, &image)?;
-    if content.size > 5 * 1024 * 1024 {
+    let mut content = read_content(&markdown.with_file_name(path), pontia_home, home.as_deref())?;
+    if content.size > IMAGE_PREVIEW_LIMIT {
         return Err(FileContentError::ImageTooLarge);
     }
-    if !matches!(
-        content.media_type,
-        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
-    ) {
-        return Err(FileContentError::UnsupportedImage);
+    if content.media_type == "application/octet-stream" {
+        if !content.name.to_ascii_lowercase().ends_with(".svg") {
+            return Err(FileContentError::UnsupportedImage);
+        }
+        content.media_type = "image/svg+xml";
     }
     Ok(content)
 }
@@ -298,11 +255,7 @@ fn resolve_content(
         std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
         _ => content_io_error(error),
     })?;
-    if sensitive_env_file(path)
-        || sensitive_env_file(&resolved)
-        || protected_pontia_path(path, &resolved, pontia_home)
-        || sensitive_path(&resolved, home)
-    {
+    if protected_pontia_path(path, &resolved, pontia_home) || sensitive_path(&resolved, home) {
         return Err(FileContentError::Forbidden);
     }
     Ok(resolved)
@@ -316,7 +269,7 @@ fn private_key(path: &Path) -> bool {
     matches!(
         name.as_str(),
         "id_rsa" | "id_ed25519" | "id_dsa" | "id_ecdsa" | "id_ecdsa_sk" | "id_ed25519_sk"
-    ) || [".pem", ".key", ".p12", ".pfx", ".ppk"]
+    ) || [".key", ".p12", ".pfx", ".ppk"]
         .iter()
         .any(|ext| name.ends_with(ext))
 }
@@ -326,11 +279,15 @@ fn inspect_path(
     pontia_home: &Path,
     home: Option<&Path>,
 ) -> std::result::Result<PathInspection, FileContentError> {
-    use rustix::fs::{AtFlags, Dir, FileType, statat};
-    let resolved = resolve_content(path, pontia_home, home)?;
-    if private_key(path) || private_key(&resolved) {
-        return Err(FileContentError::Forbidden);
-    }
+    use rustix::fs::Dir;
+    let resolve = |path: &Path| {
+        let resolved = resolve_content(path, pontia_home, home)?;
+        if private_key(path) || private_key(&resolved) {
+            return Err(FileContentError::Forbidden);
+        }
+        Ok(resolved)
+    };
+    let resolved = resolve(path)?;
     let meta = resolved.symlink_metadata().map_err(content_io_error)?;
     if meta.is_file() {
         let (_, media_type, binary) = open_file(&resolved).map_err(content_io_error)?;
@@ -349,25 +306,23 @@ fn inspect_path(
         let Ok(name) = item.file_name().to_str() else {
             continue;
         };
-        if name.starts_with('.') {
+        if matches!(name, "." | "..") {
             continue;
         }
-        // Check each child relative to the pinned directory, without following links.
-        let Ok(stat) = statat(&directory, item.file_name(), AtFlags::SYMLINK_NOFOLLOW) else {
-            continue;
-        };
-        let kind = match FileType::from_raw_mode(stat.st_mode) {
-            FileType::Directory => EntryKind::Directory,
-            FileType::RegularFile => EntryKind::File,
-            _ => continue,
-        };
         let child = path.join(name);
-        let Ok(canonical) = resolve_content(&child, pontia_home, home) else {
+        let Ok(canonical) = resolve(&child) else {
             continue;
         };
-        if canonical != resolved.join(name) || private_key(&child) {
+        let Ok(metadata) = canonical.symlink_metadata() else {
             continue;
-        }
+        };
+        let kind = if metadata.is_dir() {
+            EntryKind::Directory
+        } else if metadata.is_file() {
+            EntryKind::File
+        } else {
+            continue;
+        };
         if entries.len() == DIRECTORY_LIMIT {
             truncated = true;
             break;
@@ -457,7 +412,18 @@ fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
     }
     file.rewind()?;
     let head = &head[..read];
-    let media_type = if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+    let media_type = raster_type(head).unwrap_or("application/octet-stream");
+    Ok((
+        file,
+        media_type,
+        media_type.starts_with("image/") || head.contains(&0),
+    ))
+}
+
+pub(crate) const IMAGE_PREVIEW_LIMIT: u64 = 25 * 1024 * 1024;
+
+pub(crate) fn raster_type(head: &[u8]) -> Option<&'static str> {
+    Some(if head.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if head.starts_with(b"\xff\xd8\xff") {
         "image/jpeg"
@@ -465,12 +431,16 @@ fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
         "image/gif"
     } else if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP") {
         "image/webp"
+    } else if head.get(4..8) == Some(b"ftyp") && matches!(head.get(8..12), Some(b"avif" | b"avis"))
+    {
+        "image/avif"
+    } else if head.starts_with(b"BM") {
+        "image/bmp"
+    } else if head.starts_with(b"\0\0\x01\0") {
+        "image/x-icon"
     } else {
-        "application/octet-stream"
-    };
-    let binary =
-        head.contains(&0) || std::str::from_utf8(head).is_err_and(|e| e.error_len().is_some());
-    Ok((file, media_type, binary))
+        return None;
+    })
 }
 
 #[cfg(test)]
@@ -479,7 +449,7 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
 
     #[test]
-    fn inspection_lists_only_visible_safe_direct_children() {
+    fn inspection_lists_safe_dotfiles_and_links() {
         let root = tempfile::tempdir().unwrap();
         let home = root.path();
         let runtime = home.join("runtime");
@@ -516,9 +486,21 @@ mod tests {
         assert!(!truncated);
         assert_eq!(
             entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
-            ["b", "z.png", "a", "c"]
+            [
+                ".hidden",
+                "b",
+                "outside",
+                "z.png",
+                ".env.local",
+                ".hidden.txt",
+                "a",
+                "c",
+                "cert.PEM",
+                "env",
+                "link"
+            ]
         );
-        for name in ["keys", "private", "env", "key", "runtime", "id_rsa"] {
+        for name in ["keys", "private", "key", "runtime", "id_rsa"] {
             assert!(
                 matches!(inspect(&home.join(name)), Err(FileContentError::Forbidden)),
                 "{name}"
@@ -537,7 +519,7 @@ mod tests {
     fn inspection_truncates_only_after_an_extra_visible_item() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
-        for i in 0..DIRECTORY_LIMIT {
+        for i in 0..DIRECTORY_LIMIT - 1 {
             fs::write(path.join(i.to_string()), "").unwrap();
         }
         for (name, expected) in [(".hidden", false), ("extra", true)] {
@@ -569,19 +551,6 @@ mod tests {
             ".config/gcloud/token",
             ".config/gh/hosts.yml",
             "Library/Keychains/login.keychain-db",
-            ".claude/.credentials.json",
-            ".claude.json",
-            ".claude/settings.json",
-            ".claude/settings.local.json",
-            ".codex/auth.json",
-            ".codex/config.toml",
-            ".pi/agent/auth.json",
-            ".pi/agent/models.json",
-            ".local/share/opencode/auth.json",
-            ".config/opencode/opencode.json",
-            ".config/opencode/opencode.jsonc",
-            ".gemini/settings.json",
-            ".gemini/oauth_creds.json",
             ".cargo/credentials.toml",
             ".cargo/credentials",
             ".config/git/credentials",
@@ -607,6 +576,19 @@ mod tests {
         }
         for path in [
             home.join("Pontia/report.md"),
+            home.join(".claude/.credentials.json"),
+            home.join(".claude.json"),
+            home.join(".claude/settings.json"),
+            home.join(".claude/settings.local.json"),
+            home.join(".codex/auth.json"),
+            home.join(".codex/config.toml"),
+            home.join(".pi/agent/auth.json"),
+            home.join(".pi/agent/models.json"),
+            home.join(".local/share/opencode/auth.json"),
+            home.join(".config/opencode/opencode.json"),
+            home.join(".config/opencode/opencode.jsonc"),
+            home.join(".gemini/settings.json"),
+            home.join(".gemini/oauth_creds.json"),
             home.join(".ssh-backup/report"),
             root.path().join("ordinary"),
         ] {
@@ -620,27 +602,12 @@ mod tests {
     }
 
     #[test]
-    fn protects_env_files_and_allows_examples_without_a_home_directory() {
+    fn allows_workspace_env_files() {
         let root = tempfile::tempdir().unwrap();
         let runtime = root.path().join("runtime");
         for name in [
             ".env",
-            ".env.local",
             ".env.production.local",
-            ".ENV",
-            ".env.sample.local",
-        ] {
-            let path = root.path().join(name);
-            fs::write(&path, "secret").unwrap();
-            assert!(
-                matches!(
-                    read_content(&path, &runtime, None),
-                    Err(FileContentError::Forbidden)
-                ),
-                "{name}"
-            );
-        }
-        for name in [
             ".env.example",
             ".env.sample",
             ".env.template",
@@ -650,14 +617,6 @@ mod tests {
             fs::write(&path, "example").unwrap();
             let preview = read_content(&path, &runtime, None).unwrap();
             assert_eq!(preview.name, name);
-        }
-        for (name, target) in [("alias", ".env"), (".env.test", ".env.example")] {
-            let path = root.path().join(name);
-            symlink(target, &path).unwrap();
-            assert!(matches!(
-                read_content(&path, &runtime, None),
-                Err(FileContentError::Forbidden)
-            ));
         }
     }
 

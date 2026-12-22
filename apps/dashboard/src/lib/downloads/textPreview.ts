@@ -1,5 +1,9 @@
 import { responseSize } from "./save";
-import { FILE_PREVIEW_LIMIT } from "./preview";
+import { IMAGE_PREVIEW_LIMIT } from "./preview";
+
+export function textPreviewLimit(path: string): number {
+  return /\.svg$/i.test(path) ? IMAGE_PREVIEW_LIMIT : 5 * 1024 * 1024;
+}
 
 export class TextPreviewError extends Error {
   constructor(readonly reason: "tooLarge" | "notText") {
@@ -7,35 +11,28 @@ export class TextPreviewError extends Error {
   }
 }
 
-export async function readTextPreview(response: Response): Promise<string> {
-  if ((responseSize(response) ?? 0) > FILE_PREVIEW_LIMIT) {
+export async function readTextPreview(response: Response, path = ""): Promise<string> {
+  const limit = textPreviewLimit(path);
+  if ((responseSize(response) ?? 0) > limit) {
     await response.body?.cancel();
     throw new TextPreviewError("tooLarge");
   }
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: false });
   let received = 0;
   let text = "";
-  function decode(value?: Uint8Array, stream = false): string {
-    try {
-      return decoder.decode(value, { stream });
-    } catch {
-      throw new TextPreviewError("notText");
-    }
-  }
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) {
-        text += decode();
+        text += decoder.decode();
         break;
       }
       received += value.byteLength;
-      if (received > FILE_PREVIEW_LIMIT) throw new TextPreviewError("tooLarge");
-      const chunk = decode(value, true);
-      if (chunk.includes("\0")) throw new TextPreviewError("notText");
-      text += chunk;
+      if (received > limit) throw new TextPreviewError("tooLarge");
+      if (value.includes(0)) throw new TextPreviewError("notText");
+      text += decoder.decode(value, { stream: true });
     }
     return text;
   } finally {
@@ -86,4 +83,8 @@ const languages: Record<string, string> = {
 export function textFileLanguage(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   return languages[name.slice(name.lastIndexOf(".") + 1)] ?? "text";
+}
+
+export function usesPreviewFrame(name: string): boolean {
+  return /\.(?:html?|svg)$/i.test(name);
 }
