@@ -18,7 +18,7 @@
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { useTopBarAction } from '../../../components/layout/topBarAction'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
-  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
+  import ShapesIcon from 'phosphor-svelte/lib/ShapesIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
@@ -222,7 +222,7 @@
   <Empty.Root class="min-h-0 p-8">
     <Empty.Header>
       <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground">
-        {#if files}<FileTextIcon class="size-6" />{:else}<ChatsTeardropIcon class="size-6" />{/if}
+        {#if files}<ShapesIcon class="size-6" />{:else}<ChatsTeardropIcon class="size-6" />{/if}
       </Empty.Media>
       <Empty.Title>{$t(files ? 'files.noneOpen' : 'bots.noSelection')}</Empty.Title>
       {#if !files}<Empty.Description>{$t('bots.noSelectionHint')}</Empty.Description>{/if}
@@ -234,7 +234,7 @@
   {#if !fullscreen}<FilePreviewResizer />{/if}
   <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
-      <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
+      <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="context" icon={ChatsTeardropIcon} label={$t('bots.context')} />
       <SidePanelTab value="todo" icon={ChatTeardropDotsIcon} onbadgeclick={viewTodos} label={$t('bots.messagesPanel')} {count} detail={$t('interaction.count', { n: count })} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
+  import ShapesIcon from 'phosphor-svelte/lib/ShapesIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
   import NotePencilIcon from 'phosphor-svelte/lib/NotePencilIcon'
@@ -58,7 +58,7 @@
 </script>
 
 {#snippet filesContent()}
-  <FileTextIcon class="size-5 shrink-0" />{$t('files.title')}<span class="ml-auto">{fileCount}</span>
+  <ShapesIcon class="size-5 shrink-0" />{$t('files.title')}<span class="ml-auto">{fileCount}</span>
 {/snippet}
 {#snippet gitContent()}
   <GitBranchIcon class="size-5 shrink-0" />{$t('git.title')}<span class="ml-auto">{gitSummary}</span>

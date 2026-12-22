@@ -175,14 +175,14 @@ afterEach(() => {
 const sidebarButton = () => screen.getByRole("button", { name: "Sidebar" });
 const sidePanel = () => screen.getByRole("complementary", { name: "Sidebar" });
 
-async function openTab(name: "Files" | "Preview" | "Git") {
+async function openTab(name: "Artifacts" | "Preview" | "Git") {
   await fireEvent.click(sidebarButton());
   const panel = sidePanel();
   await fireEvent.click(within(panel).getByRole("tab", { name }));
   return panel;
 }
 
-test("the sidebar button opens the panel on Files and shows no change count", async () => {
+test("the sidebar button opens the panel on Artifacts and shows no change count", async () => {
   render(SessionPanelHarness);
   const button = sidebarButton();
   expect(button).toHaveAttribute("aria-pressed", "false");
@@ -193,11 +193,11 @@ test("the sidebar button opens the panel on Files and shows no change count", as
   await fireEvent.click(button);
   const panel = sidePanel();
   expect(button).toHaveAttribute("aria-pressed", "true");
-  expect(within(panel).getByRole("tab", { name: "Files" })).toHaveAttribute(
+  expect(within(panel).getByRole("tab", { name: "Artifacts" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  expect(within(panel).getByText("No open file")).toBeVisible();
+  expect(within(panel).getByText("No recently opened artifacts")).toBeVisible();
   // Changes are read only once the Git tab shows.
   expect(testDevice.api.getWorkspaceGitChanges).not.toHaveBeenCalled();
 
@@ -240,7 +240,7 @@ test("reopening Git mounts file actions on demand and exposes them to keyboard u
 
 test("restores the splitter on restore and after closing an expanded panel", async () => {
   render(SessionPanelHarness);
-  const panel = within(await openTab("Files"));
+  const panel = within(await openTab("Artifacts"));
   const expand = () => fireEvent.click(panel.getByRole("button", { name: "Expand panel" }));
   await expand();
   expect(panel.queryByRole("separator")).toBeNull();
@@ -263,7 +263,7 @@ test("returns to the latest localhost page after switching tabs and reopening th
   await fireEvent.input(address, { target: { value: "/latest" } });
   await fireEvent.submit(address.closest("form")!);
   expect(new URLSearchParams(location.search).get("preview")).toBe("http://localhost:4173/latest");
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
   await fireEvent.click(sidebarButton());
   await fireEvent.click(sidebarButton());
   await fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
@@ -342,13 +342,13 @@ test("opens a file diff in the Git tab and returns to the list", async () => {
   expect(sidePanel()).toBeInTheDocument();
 });
 
-test("local file links open in the Files tab, which lists them again after a reload", async () => {
+test("local file links open in the Artifacts tab, which lists them again after a reload", async () => {
   const first = render(SessionPanelHarness);
   await openTab("Git");
 
   await fireEvent.click(screen.getByRole("link", { name: "Preview notes.md" }));
   const panel = sidePanel();
-  expect(within(panel).getByRole("tab", { name: "Files" })).toHaveAttribute(
+  expect(within(panel).getByRole("tab", { name: "Artifacts" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -365,7 +365,7 @@ test("local file links open in the Files tab, which lists them again after a rel
   history.pushState({}, "", "/chat/session-2?panel=files");
   dispatchEvent(new PopStateEvent("popstate"));
   await second.rerender({ sessionId: "session-2" });
-  expect(await within(sidePanel()).findByText("No open file")).toBeVisible();
+  expect(await within(sidePanel()).findByText("No recently opened artifacts")).toBeVisible();
   await second.rerender({ sessionId: "session-1" });
   expect(await within(sidePanel()).findByRole("region", { name: "Recently opened" })).toBeVisible();
 });
@@ -678,7 +678,7 @@ test("restores a linked file and replaces its selection as tabs switch and close
     keep: "1",
     panel: "git",
   });
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
   expect(new URLSearchParams(location.search).get("file")).toBe("/work/notes.md");
   await fireEvent.click(within(sidePanel()).getByRole("button", { name: "Close" }));
   expect(location.search).toBe("?keep=1");

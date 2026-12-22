@@ -10,7 +10,7 @@
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
   import { t } from '$lib/i18n'
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
-  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
+  import ShapesIcon from 'phosphor-svelte/lib/ShapesIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon'
@@ -93,7 +93,7 @@
   {#if !fullscreen}<FilePreviewResizer />{/if}
   <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
-      <SidePanelTab value="files" icon={FileTextIcon} label={$t('files.title')} />
+      <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if showWorkflows}
@@ -125,7 +125,7 @@
       {:else}
         <Empty.Root class="min-h-0 p-8">
           <Empty.Header>
-            <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><FileTextIcon class="size-6" /></Empty.Media>
+            <Empty.Media class="size-12 rounded-item bg-muted text-muted-foreground"><ShapesIcon class="size-6" /></Empty.Media>
             <Empty.Title>{$t('files.noneOpen')}</Empty.Title>
             <Empty.Description>{$t('files.noneOpenDescription')}</Empty.Description>
           </Empty.Header>

@@ -2,7 +2,7 @@
   import { isAbortError } from '../../../api/errors'
   import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon'
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
-  import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
+  import ShapesIcon from 'phosphor-svelte/lib/ShapesIcon'
   import GitBranchIcon from 'phosphor-svelte/lib/GitBranchIcon'
   import ArrowsClockwiseIcon from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
   import MobileDeviceMenuItems from '../../../shell/mobile/MobileDeviceMenuItems.svelte'
@@ -62,7 +62,7 @@
     {#each [
       ['todos', 'bots.messagesPanel', ChatTeardropDotsIcon],
       ['search', 'bots.search', MagnifyingGlassIcon],
-      ['files', 'files.title', FileTextIcon],
+      ['files', 'files.title', ShapesIcon],
       ['git', 'git.title', GitBranchIcon],
       ['automation', 'schedule.automation', ArrowsClockwiseIcon],
     ] as const as [key, label, Icon]}

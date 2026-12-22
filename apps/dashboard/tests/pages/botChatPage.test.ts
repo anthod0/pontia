@@ -477,7 +477,7 @@ test("hides the scroll-down button at the bottom of the Bot feed", async () => {
   );
 });
 
-test("shows the files opened before in an empty Files tab and reopens one from the list", async () => {
+test("shows the files opened before in an empty Artifacts tab and reopens one from the list", async () => {
   localStorage.clear();
   const read = vi
     .spyOn(testDevice.fileApi, "pathFileContent")
@@ -486,8 +486,8 @@ test("shows the files opened before in an empty Files tab and reopens one from t
   const first = render(BotChatPreviewHarness, { botId: bot.bot_id });
 
   await fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
-  expect(await screen.findByText("No open file")).toBeVisible();
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
+  expect(await screen.findByText("No recently opened artifacts")).toBeVisible();
 
   await fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
   const panel = screen.getByRole("complementary");
@@ -500,7 +500,7 @@ test("shows the files opened before in an empty Files tab and reopens one from t
   first.unmount();
   render(BotChatPreviewHarness, { botId: bot.bot_id });
   await fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
   const list = await screen.findByRole("region", { name: "Recently opened" });
   expect(
     within(list)
@@ -515,7 +515,7 @@ test("shows the files opened before in an empty Files tab and reopens one from t
 
   await fireEvent.click(screen.getByRole("button", { name: "Close file" }));
   await fireEvent.click(await screen.findByRole("button", { name: "Clear list" }));
-  expect(await screen.findByText("No open file")).toBeVisible();
+  expect(await screen.findByText("No recently opened artifacts")).toBeVisible();
 });
 
 test("the sidebar button shows the open todo count and reopens the tab last used on the page", async () => {
@@ -552,11 +552,11 @@ test("the sidebar button shows the open todo count and reopens the tab last used
   expect(await screen.findByText("No todos")).toBeVisible();
   expect(todos).toHaveBeenCalledTimes(1);
   expect(bookmarks).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
   await fireEvent.click(button);
   await waitFor(() => expect(screen.queryByRole("complementary")).not.toBeInTheDocument());
   await fireEvent.click(button);
-  expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Artifacts" })).toHaveAttribute("aria-selected", "true");
   await fireEvent.click(button);
   await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "false"));
 
@@ -626,7 +626,7 @@ test("opens bookmarked messages from a link and remembers the list across panel 
   history.replaceState({}, "", "/bots/a?panel=todo&list=bookmarks");
   render(BotChatPage, { botId: bot.bot_id });
   expect(await screen.findByRole("button", { name: /Review the release notes/ })).toBeVisible();
-  await fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Artifacts" }));
   await waitFor(() => expect(location.search).toBe("?panel=files"));
   await fireEvent.click(screen.getByRole("tab", { name: "Messages" }));
   expect(await screen.findByRole("button", { name: /Review the release notes/ })).toBeVisible();
