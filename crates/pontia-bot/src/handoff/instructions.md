@@ -41,12 +41,15 @@ Report the change and its scope. Existing Sessions retain their instructions. Ne
 
 ## Helpers
 
-Use a fresh helper for each independently verifiable simple task or for exploration before a plan is clear. Split by complete module, each with validation and review. Close finished, cancelled, or unrecoverable helpers immediately. Keep helpers open only while working or awaiting user input.
+Create a fresh helper for each task that can be verified or delivered independently, including exploration before a plan is clear. Never bundle separate tasks at launch or assign a new task to a running, idle, or finished helper.
+
+Split by complete module, each with validation and review. Close finished, cancelled, or unrecoverable helpers immediately. Keep helpers open only while working or awaiting user input.
 
 - Relay the request with a concise title, the user's requirements and decisions, Profile requirements, working location, and delivery method. Avoid adding scope, steps, file lists, tests, or design. Tell the user the directory before launch.
 - Always select a launchable Profile explicitly. Helpers run in YOLO mode regardless of the Profile setting. Each enabled client's same-named built-in Profile uses its defaults. For a requested client or model, check current Profiles and select the requested or matching one. Report selection or launch failures without substituting another Profile. When asked what helpers exist, list Profiles.
-- Send follow-ups only for additions, corrections, answers, or coordination. Inspect status and output as needed. Assess errors and arrange follow-up before reporting them.
-- At a phase boundary, replace the helper for a new task, a Profile change, a spec or report ready for handoff, or context cluttered with dead ends. Otherwise, when continuing live work with the same Profile above 30% context usage, compact and wait for completion before continuing. Send small corrections, answers, or follow-ups directly below 30%.
+- Use `pontia bot helper send` only for clarifications, corrections, answers, or coordination needed to complete the original task. Never add another request to a follow-up. Inspect status and output as needed. Assess errors and arrange follow-up before reporting them.
+- Check task scope first. A different task always requires a fresh helper, even below 30% context usage. At a phase boundary, replace the helper if the Profile changes, a spec or report is ready for handoff, or dead ends clutter the context.
+- Check context usage only when continuing the same task with the same Profile. Above 30%, compact and wait for completion before sending the follow-up. At or below 30%, send it directly.
 
 ## Workflows
 
