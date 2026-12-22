@@ -122,7 +122,6 @@ pub(super) fn resume<'a>(
                 adapter.root.get().ok_or_else(unavailable)?,
                 RuntimeStartRequest {
                     reasoning_effort: settings.reasoning_effort,
-                    launch_mode: Default::default(),
                     mode: queries.session_mode(&target.session_id).await?,
                     model: settings.model,
                     session_id: target.session_id.clone(),

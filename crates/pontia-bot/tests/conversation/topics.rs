@@ -354,12 +354,12 @@ async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() 
     assert_ne!(last.session_id, old);
     assert_eq!(last.input, "next result");
     *client.all_unavailable.lock().unwrap() = true;
-    let launches = client.launch_modes.lock().unwrap().len();
+    let launches = client.session_modes.lock().unwrap().len();
     assert!(matches!(
         service.deliver_topic_input(&bot, "review", "failed").await,
         Err(Error::Unavailable(_))
     ));
-    assert_eq!(client.launch_modes.lock().unwrap().len(), launches + 1);
+    assert_eq!(client.session_modes.lock().unwrap().len(), launches + 1);
 }
 
 #[tokio::test]

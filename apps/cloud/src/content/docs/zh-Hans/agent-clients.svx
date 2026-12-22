@@ -29,7 +29,7 @@ Grok Build、Antigravity 和 Kiro 可运行普通 Session、Bot、helper、记�
 | --- | --- | --- | --- | --- |
 | Claude Code | Claude Code 账户或已配置的模型提供商 | Claude Agent SDK 对话 | 继续同一 SDK 会话 | Linux 或 macOS |
 | Codex | 服务用户的 Codex 主目录中的账户 | Codex 线程及本机 rollout 日志 | 恢复同一线程 | Linux 或 macOS |
-| OpenCode v2 | OpenCode 中已连接的提供商 | 本机 OpenCode 服务中的消息 | 从控制台或终端界面重新打开同一会话 | Linux 或 macOS |
+| OpenCode v2 | OpenCode 中已连接的提供商 | 本机 OpenCode 服务中的消息 | 在控制台中重新打开同一会话 | Linux 或 macOS |
 | Google Antigravity | 本机 `agy` 的 Google 登录态 | `agy acp` 加载的原生历史 | 重新加载同一 ACP 会话 | Linux 或 macOS |
 
 Pontia 主机需运行支持 systemd 用户服务的 Linux，或 macOS 13.5 及以上版本。

@@ -35,10 +35,6 @@ impl CodexService {
             .binding_for_client_session("codex", native)
             .await?;
         let parent = self.fork_parent_session(thread, params).await?;
-        let launch_mode = match &parent {
-            Some(parent) => self.queries().session_launch_mode(parent).await?,
-            None => Default::default(),
-        };
         let expected_session = existing
             .as_ref()
             .map(|binding| binding.session_id.clone())
@@ -62,7 +58,6 @@ impl CodexService {
                 },
                 pontia_agent_control::sessions::NativeSubscription {
                     metadata: json!({"codex_control_root":runtime.root,"codex_launch_cwd":cwd}),
-                    launch_mode,
                     ..Default::default()
                 },
                 Some(&expected_session),

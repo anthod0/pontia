@@ -34,38 +34,32 @@ fn captured_args(root: &Path, started: &pontia_runtime::RuntimeStartResult) -> S
 }
 
 #[test]
-fn both_launch_modes_start_rpc_with_model_and_effort() {
-    for mode in [
-        pontia_core::LaunchMode::Foreground,
-        pontia_core::LaunchMode::Background,
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let command = capture_command(root.path());
-        let mut runtime = launch_request(root.path(), Some(command.clone()));
-        runtime.launch_mode = mode;
-        runtime.model = Some("provider/model".into());
-        runtime.reasoning_effort = Some("high".into());
-        let started = start_session(root.path(), runtime).unwrap();
-        let args = captured_args(root.path(), &started);
-        assert_eq!(
-            started.metadata["start_command"],
-            format!("{command} --model 'provider/model'")
-        );
-        assert_eq!(
-            args.lines().collect::<Vec<_>>(),
-            [
-                "--approve",
-                "--model",
-                "provider/model",
-                "--mode",
-                "rpc",
-                "--session-id",
-                "sess_launch",
-                "--thinking",
-                "high"
-            ]
-        );
-    }
+fn starts_rpc_with_model_and_effort() {
+    let root = tempfile::tempdir().unwrap();
+    let command = capture_command(root.path());
+    let mut runtime = launch_request(root.path(), Some(command.clone()));
+    runtime.model = Some("provider/model".into());
+    runtime.reasoning_effort = Some("high".into());
+    let started = start_session(root.path(), runtime).unwrap();
+    let args = captured_args(root.path(), &started);
+    assert_eq!(
+        started.metadata["start_command"],
+        format!("{command} --model 'provider/model'")
+    );
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "--approve",
+            "--model",
+            "provider/model",
+            "--mode",
+            "rpc",
+            "--session-id",
+            "sess_launch",
+            "--thinking",
+            "high"
+        ]
+    );
 }
 
 #[test]
@@ -292,7 +286,6 @@ fn creation_requires_an_enabled_pi_client() {
 fn launch_request(root: &Path, start_command: Option<String>) -> RuntimeStartRequest {
     RuntimeStartRequest {
         reasoning_effort: None,
-        launch_mode: Default::default(),
         mode: Default::default(),
         model: None,
         runtime_id: None,

@@ -45,8 +45,7 @@ impl RuntimeBindingUpsertService {
             .binding_for_session(session_id)
             .await?
         else {
-            // The Control Plane may have created the runtime before the TUI has
-            // confirmed its native client identity for the first time.
+            // The runtime can start before the client confirms its native identity.
             return Ok(());
         };
         let existing_runtime_id = SqliteSessionRuntimeRepository::new(self.pool.clone())

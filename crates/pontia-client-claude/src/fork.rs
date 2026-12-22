@@ -162,7 +162,6 @@ impl Adapter {
                             metadata: json!({"reasoning_effort": reasoning_effort}),
                             binding_metadata: source.metadata.clone(),
                             session_instructions: instructions,
-                            launch_mode: queries.session_launch_mode(parent).await?,
                             runtime_environment: json!(settings.runtime_environment),
                         },
                         Some(child),

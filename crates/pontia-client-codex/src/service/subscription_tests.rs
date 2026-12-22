@@ -1613,17 +1613,16 @@ async fn client_catalog_reports_native_default_and_configuration_override() {
 }
 
 #[tokio::test]
-async fn foreground_and_background_sessions_share_the_runtime_and_observer() {
+async fn sessions_share_the_runtime_and_observer() {
     let fixture = Fixture::new().await;
     let observer = super::CodexObserver::new(&fixture.app, fixture.root.path().into());
     let runtime = CodexRuntime::for_session(&fixture.app.store(), &fixture.session)
         .await
         .unwrap()
         .unwrap();
-    let mut request: CreateSessionRequest =
+    let request: CreateSessionRequest =
         serde_json::from_value(json!({"client_type":"codex","workspace":fixture.root.path()}))
             .unwrap();
-    request.launch_mode = pontia_core::LaunchMode::Background;
     let outcome = fixture
         .app
         .session_commands()

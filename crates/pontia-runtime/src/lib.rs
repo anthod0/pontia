@@ -95,7 +95,6 @@ mod tests {
                 Path::new("/pontia-test-home"),
                 RuntimeStartRequest {
                     reasoning_effort: None,
-                    launch_mode: Default::default(),
                     mode: Default::default(),
                     model: None,
                     runtime_id: None,
@@ -129,7 +128,6 @@ mod tests {
                 Path::new("/pontia-test-home"),
                 RuntimeStartRequest {
                     reasoning_effort: None,
-                    launch_mode: Default::default(),
                     mode: Default::default(),
                     model: None,
                     runtime_id: Some("runtime_named".into()),
@@ -154,7 +152,6 @@ mod tests {
         let manager = GenericRuntimeManager;
         let request = RuntimeStartRequest {
             reasoning_effort: None,
-            launch_mode: Default::default(),
             mode: Default::default(),
             model: None,
             runtime_id: Some("runtime_lifecycle".into()),

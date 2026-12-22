@@ -27,7 +27,7 @@ use pontia_bot::{
     records::BotConfiguration,
 };
 use pontia_core::{
-    Error, LaunchMode, Result,
+    Error, Result,
     client_capabilities::AgentClientCapabilities,
     domain::{EventType, ReportedEvent},
 };
@@ -61,7 +61,6 @@ struct Client {
     reject_memory: Mutex<bool>,
     launch_directories: Mutex<std::collections::HashMap<String, String>>,
     fail_next_launch: Mutex<bool>,
-    launch_modes: Mutex<std::collections::HashMap<String, LaunchMode>>,
     launched_efforts: Mutex<std::collections::HashMap<String, Option<String>>>,
     launched_models: Mutex<std::collections::HashMap<String, Option<String>>>,
     session_modes: Mutex<std::collections::HashMap<String, pontia_core::SessionMode>>,
@@ -140,10 +139,6 @@ impl ClientConfiguration for Client {
 
 impl Client {
     fn launch(&self, request: ClientLaunchRequest<'_>) -> Result<RuntimeStartResult> {
-        self.launch_modes.lock().unwrap().insert(
-            request.runtime.session_id.clone(),
-            request.runtime.launch_mode,
-        );
         self.launched_efforts.lock().unwrap().insert(
             request.runtime.session_id.clone(),
             request.runtime.reasoning_effort.clone(),
@@ -464,8 +459,6 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         .current_session_id
         .unwrap();
     assert_ne!(a_session, b_session);
-    assert_launch_mode(&control, &client, &a_session, LaunchMode::Background).await;
-    assert_launch_mode(&control, &client, &b_session, LaunchMode::Background).await;
     let workspaces = control.queries().list_workspaces().await.unwrap();
     assert_eq!(workspaces.len(), 1);
     assert_eq!(
@@ -716,11 +709,11 @@ async fn unavailable_replacement_session_fails_the_input_without_another_rebuild
     let id = bot.bot_id;
     service.send(&id, "wake").await.unwrap();
     *client.all_unavailable.lock().unwrap() = true;
-    let launches = client.launch_modes.lock().unwrap().len();
+    let launches = client.session_modes.lock().unwrap().len();
 
     let failed = service.send(&id, "still broken").await.unwrap().message;
     assert_eq!(failed.status, MessageStatus::Failed);
-    assert_eq!(client.launch_modes.lock().unwrap().len(), launches + 1);
+    assert_eq!(client.session_modes.lock().unwrap().len(), launches + 1);
 }
 
 #[tokio::test]
@@ -729,7 +722,7 @@ async fn unsupported_input_keeps_the_current_bot_session() {
     let (id, session) = bot(&service).await;
     finish(&control, &session, EventType::TurnCompleted).await;
     *client.reject_tasks.lock().unwrap() = true;
-    let launches = client.launch_modes.lock().unwrap().len();
+    let launches = client.session_modes.lock().unwrap().len();
 
     let failed = service
         .send(&id, "unsupported input")
@@ -737,7 +730,7 @@ async fn unsupported_input_keeps_the_current_bot_session() {
         .unwrap()
         .message;
     assert_eq!(failed.status, MessageStatus::Failed);
-    assert_eq!(client.launch_modes.lock().unwrap().len(), launches);
+    assert_eq!(client.session_modes.lock().unwrap().len(), launches);
     assert_eq!(
         service.records().get(&id).await.unwrap().current_session_id,
         Some(session)
@@ -773,11 +766,11 @@ async fn unavailable_client_keeps_the_current_session() {
     let session = service.records().get(&id).await.unwrap().current_session_id;
     *client.all_unavailable.lock().unwrap() = true;
     *client.reject_bot_mode.lock().unwrap() = true;
-    let launches = client.launch_modes.lock().unwrap().len();
+    let launches = client.session_modes.lock().unwrap().len();
 
     let failed = service.send(&id, "client removed").await.unwrap().message;
     assert_eq!(failed.status, MessageStatus::Failed);
-    assert_eq!(client.launch_modes.lock().unwrap().len(), launches);
+    assert_eq!(client.session_modes.lock().unwrap().len(), launches);
     assert_eq!(
         service.records().get(&id).await.unwrap().current_session_id,
         session
@@ -1025,26 +1018,6 @@ async fn fixture_with_clients(
 use pontia_bot::helpers::{
     CreateHelper, HelperCommand, HelperLocation, HelperRequest, HelperService,
 };
-
-async fn assert_launch_mode(
-    control: &AgentControl,
-    client: &Client,
-    session: &str,
-    expected: LaunchMode,
-) {
-    assert_eq!(
-        client.launch_modes.lock().unwrap().get(session),
-        Some(&expected)
-    );
-    assert_eq!(
-        control
-            .queries()
-            .session_launch_mode(session)
-            .await
-            .unwrap(),
-        expected
-    );
-}
 
 async fn bot(service: &ConversationService) -> (String, String) {
     let bot = service
@@ -1297,7 +1270,6 @@ async fn helpers_are_isolated_reusable_and_reply_to_the_current_bot() {
         .current_session_id
         .unwrap();
     assert_ne!(current, a_session);
-    assert_launch_mode(&control, &client, &current, LaunchMode::Background).await;
     {
         let inputs = client.inputs.lock().unwrap();
         let latest = inputs.last().unwrap();

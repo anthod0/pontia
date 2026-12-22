@@ -195,8 +195,6 @@ async fn check_launch_context(private: bool) {
         "mode": if private { "bot" } else { "memory" }
     }))
     .unwrap();
-    assert_eq!(request.launch_mode, pontia_core::LaunchMode::Foreground);
-    request.launch_mode = pontia_core::LaunchMode::Background;
     request.runtime_environment = environment.clone();
     if private {
         request.ownership = Some(pontia_agent_control::SessionOwnership {
@@ -231,7 +229,6 @@ async fn check_launch_context(private: bool) {
     }
     let created = notices.try_recv().unwrap();
     assert_eq!(created.event_type, PontiaEventType::SessionCreated.into());
-    assert_eq!(created.payload["launch_mode"], "background");
     assert!(created.payload.get("runtime_environment").is_none());
     assert!(
         !created
@@ -274,7 +271,6 @@ async fn check_launch_context(private: bool) {
         assert_eq!(launches.len(), 3);
         for launch in launches.iter() {
             assert_eq!(launch.session_id, session);
-            assert_eq!(launch.launch_mode, pontia_core::LaunchMode::Background);
             assert_eq!(launch.environment, environment);
             assert_eq!(launch.mode, mode);
             assert_eq!(launch.workspace.as_deref(), directory.to_str());
@@ -421,8 +417,7 @@ async fn native_forks_inherit_the_source_mode_after_control_recovery() {
     let app = AgentControl::builder(pool.clone(), root.path().into()).build();
     let mode = json!("memory");
     for (session, payload) in [
-        ("parent", json!({"mode":mode,"launch_mode":"background"})),
-        ("legacy", json!({})),
+        ("parent", json!({"mode":mode})),
         ("child", json!({})),
         ("grandchild", json!({})),
     ] {
@@ -443,22 +438,6 @@ async fn native_forks_inherit_the_source_mode_after_control_recovery() {
             .bind(child).bind(parent).execute(&pool).await.unwrap();
     }
     let recovered = AgentControl::builder(pool, root.path().into()).build();
-    assert_eq!(
-        recovered
-            .queries()
-            .session_launch_mode("legacy")
-            .await
-            .unwrap(),
-        pontia_core::LaunchMode::Foreground
-    );
-    assert_eq!(
-        recovered
-            .queries()
-            .session_launch_mode("grandchild")
-            .await
-            .unwrap(),
-        pontia_core::LaunchMode::Background
-    );
     assert_eq!(
         serde_json::to_value(
             recovered

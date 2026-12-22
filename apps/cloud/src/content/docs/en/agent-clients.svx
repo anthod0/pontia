@@ -29,7 +29,7 @@ Grok Build, Antigravity, and Kiro can run ordinary Sessions, Bots, helpers, memo
 | --- | --- | --- | --- | --- |
 | Claude Code | Claude Code account or configured provider | Claude Agent SDK conversation | Continue the same SDK session | Linux or macOS |
 | Codex | Account in the service user's Codex home | Codex thread and local rollout log | Resume the thread | Linux or macOS |
-| OpenCode v2 | Provider connection in OpenCode | Messages from the local OpenCode service | Reopen the same session in the Dashboard or TUI | Linux or macOS |
+| OpenCode v2 | Provider connection in OpenCode | Messages from the local OpenCode service | Reopen the same session in the Dashboard | Linux or macOS |
 | Google Antigravity | Local `agy` Google sign-in | Native history loaded by `agy acp` | Reload the same ACP session | Linux or macOS |
 
 The Pontia host requires Linux with systemd user services or macOS 13.5 or later.

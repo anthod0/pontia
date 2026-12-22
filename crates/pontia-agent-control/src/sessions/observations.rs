@@ -2,7 +2,6 @@ use crate::{
     EventIngestService, PontiaEvent, PontiaEventSource, PontiaEventType, UpsertAgentBindingRequest,
 };
 use pontia_core::{Error, Result, domain::EventType, ids::new_session_id};
-use pontia_runtime::RuntimeStartResult;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
@@ -22,7 +21,6 @@ pub struct NativeSubscription {
     pub metadata: Value,
     pub binding_metadata: Value,
     pub session_instructions: Option<Value>,
-    pub launch_mode: pontia_core::LaunchMode,
     pub runtime_environment: Value,
 }
 
@@ -32,16 +30,9 @@ impl Default for NativeSubscription {
             metadata: json!({}),
             binding_metadata: json!({}),
             session_instructions: None,
-            launch_mode: Default::default(),
             runtime_environment: json!({}),
         }
     }
-}
-
-pub struct NativeSessionObservation {
-    pub identity: NativeSessionIdentity,
-    pub provisioned_runtime: RuntimeStartResult,
-    pub runtime_id: String,
 }
 
 impl NativeSessionService {
@@ -88,7 +79,6 @@ impl NativeSessionService {
             metadata,
             binding_metadata,
             session_instructions,
-            launch_mode,
             runtime_environment,
         } = subscription;
         let workspace =
@@ -114,7 +104,7 @@ impl NativeSessionService {
                     PontiaEventSource::RuntimeManager,
                     client,
                     PontiaEventType::SessionCreated,
-                    json!({"workspace":workspace.canonical_path,"workspace_id":workspace.workspace_id,"metadata":metadata,"session_instructions":session_instructions,"launch_mode":launch_mode,"runtime_environment":runtime_environment}),
+                    json!({"workspace":workspace.canonical_path,"workspace_id":workspace.workspace_id,"metadata":metadata,"session_instructions":session_instructions,"runtime_environment":runtime_environment}),
                 ),
                 UpsertAgentBindingRequest {
                     session_id: session.clone(),
@@ -140,21 +130,6 @@ impl NativeSessionService {
         Ok(session)
     }
 
-    async fn provision(
-        &self,
-        client: &str,
-        session: &str,
-        runtime: &RuntimeStartResult,
-    ) -> Result<()> {
-        crate::runtime::NativeRuntimeBindings::new(self.pool.clone())
-            .provision(
-                session,
-                runtime,
-                self.events.clients().control_runtime_role(client),
-            )
-            .await
-    }
-
     pub async fn confirm(
         &self,
         binding: UpsertAgentBindingRequest,
@@ -163,67 +138,6 @@ impl NativeSessionService {
         crate::runtime::NativeRuntimeBindings::new(self.pool.clone())
             .confirm(binding, runtime_id, &self.events.clients())
             .await
-    }
-
-    pub async fn resolve_observed_session(
-        &self,
-        client: &str,
-        native_key: &str,
-        observation: Result<NativeSessionObservation>,
-    ) -> Result<String> {
-        if let Some(binding) = crate::AgentBindingService::new(self.pool.clone())
-            .binding_for_client_session(client, native_key)
-            .await?
-        {
-            crate::workspaces::require_active_workspace(&self.pool, &binding.launch_cwd).await?;
-            return Ok(binding.session_id);
-        }
-        let observation = observation?;
-        let identity = observation.identity;
-        let session = self.observed_session(client, &identity.launch_cwd).await?;
-        self.provision(client, &session, &observation.provisioned_runtime)
-            .await?;
-        self.confirm(
-            UpsertAgentBindingRequest {
-                session_id: session.clone(),
-                client_type: client.into(),
-                client_session_key: native_key.into(),
-                launch_cwd: identity.launch_cwd,
-                client_session_file: identity.client_session_file,
-                metadata: json!({}),
-            },
-            &observation.runtime_id,
-        )
-        .await?;
-        Ok(session)
-    }
-
-    async fn observed_session(&self, client: &str, cwd: &str) -> Result<String> {
-        crate::agent_clients::AgentClientService::new(self.pool.clone(), self.events.clients())
-            .for_creation(client, &json!({}))
-            .await?;
-        let session = new_session_id().to_string();
-        let workspace = crate::workspaces::require_active_workspace(&self.pool, cwd).await?;
-        self.events
-            .ingest_pontia_event(PontiaEvent::new(
-                &session,
-                None,
-                PontiaEventSource::RuntimeManager,
-                client,
-                PontiaEventType::SessionCreated,
-                json!({"workspace":workspace.canonical_path}),
-            ))
-            .await?;
-        pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository::new(
-            self.pool.clone(),
-        )
-        .update_session_workspace(
-            &session,
-            Some(&workspace.canonical_path),
-            Some(&workspace.workspace_id),
-        )
-        .await?;
-        Ok(session)
     }
 
     pub async fn ready(&self, session: &str, instance: &str, data: Value) -> Result<()> {

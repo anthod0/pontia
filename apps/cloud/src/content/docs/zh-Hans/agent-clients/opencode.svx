@@ -1,11 +1,11 @@
 <svelte:head>
 	<title>OpenCode — Pontia</title>
-	<meta name="description" content="安装 OpenCode v2、连接提供商，并让其 TUI 与 Pontia 协同使用。" />
+	<meta name="description" content="安装 OpenCode v2、连接提供商，并在 Dashboard 中开始 Session。" />
 </svelte:head>
 
 # OpenCode
 
-Pontia 与 OpenCode v2 TUI 连接到同一个本地 OpenCode 服务。无论从哪一侧创建 Session，两边都会保持同步；OpenCode 继续使用你自己的提供商凭据、配置、工具和文件系统权限。
+OpenCode v2 在你的设备上运行，使用你的提供商凭据、配置、工具和文件系统权限。你可以在 Dashboard 中查看进度并处理请求。
 
 ## 安装与设置
 
@@ -31,17 +31,11 @@ opencode auth login
 
 Pontia 显示 OpenCode 报告的连接名称。凭据保存在 OpenCode 的凭据存储中。
 
-## 同时使用 TUI 与 Dashboard
+## 开始 OpenCode Session
 
-先[将项目目录激活为 Workspace](/docs/workspaces)，然后在该目录启动 OpenCode v2 TUI：
+先[将项目目录激活为 Workspace](/docs/workspaces)。在 Dashboard 中打开 **New chat**，选择该 Workspace 和 **OpenCode**，选好模型后发送第一条提示词。
 
-```sh
-opencode
-```
-
-在 TUI 中新建或继续的根会话会显示为 Pontia Session。消息、流式回复、工具活动、审批、提问、中断、标题和模型选择会在 TUI 与 Dashboard 间实时更新。你可以从任一界面回答审批或问题，再从另一界面继续。
-
-Pontia 创建的 Session 也可在 TUI 中使用，并支持后续消息、运行中的 steer 输入、中断、Default 与 Yolo 执行模式、推理强度调整、手动压缩、会话历史、把较早提示词编辑为新的历史分支，以及在任一服务重启后恢复。
+你可以查看流式回复和工具活动、回答问题、审批命令，也可以在任务运行时追加指令或中断任务。你还可以选择 Default 或 Yolo 模式、调整推理强度、手动压缩对话，或编辑较早的提示词来创建新的历史分支。
 
 使用 `opencode service status` 查看本地服务状态。当已启用的 OpenCode Session 需要服务时，Pontia 会启动它，并在服务重启后重新连接现有 Session。
 

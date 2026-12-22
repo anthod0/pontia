@@ -1238,7 +1238,6 @@ impl Harness {
                         "opencode_server_instance":instance,
                     }),
                     binding_metadata: json!({"server_instance":instance}),
-                    launch_mode: pontia_core::LaunchMode::Foreground,
                     ..Default::default()
                 },
                 None,

@@ -1,4 +1,4 @@
-// The homepage remote-control demo: one scripted Session that the terminal and the phone both render.
+// The homepage remote-control demo: one scripted Session that the desktop and the phone both render.
 
 export type Prompt = "fix" | "auth" | "pr";
 export type Task = "read" | "edit" | "tests-all" | "tests-auth" | "pr";

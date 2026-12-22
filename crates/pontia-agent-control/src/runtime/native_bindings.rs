@@ -1,6 +1,5 @@
 use crate::UpsertAgentBindingRequest;
 use pontia_core::{Error, Result};
-use pontia_runtime::RuntimeStartResult;
 use sqlx::SqlitePool;
 
 pub(crate) struct NativeRuntimeBindings {
@@ -10,21 +9,6 @@ impl NativeRuntimeBindings {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
-    pub(crate) async fn provision(
-        &self,
-        session: &str,
-        runtime: &RuntimeStartResult,
-        role: Option<&str>,
-    ) -> Result<()> {
-        pontia_storage_sqlite::repositories::session_runtimes::SqliteSessionRuntimeRepository::new(
-            self.pool.clone(),
-        )
-        .upsert_binding(crate::runtime::runtime_binding_record(
-            session, runtime, role,
-        )?)
-        .await
-    }
-
     pub(crate) async fn confirm(
         &self,
         binding: UpsertAgentBindingRequest,

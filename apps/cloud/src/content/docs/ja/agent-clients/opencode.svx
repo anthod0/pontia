@@ -1,11 +1,11 @@
 <svelte:head>
 	<title>OpenCode — Pontia</title>
-	<meta name="description" content="OpenCode v2 をインストールし、プロバイダーを接続して TUI を Pontia と連携します。" />
+	<meta name="description" content="OpenCode v2 をインストールし、プロバイダーに接続して Dashboard で Session を開始します。" />
 </svelte:head>
 
 # OpenCode
 
-Pontia と OpenCode v2 TUI は同じローカル OpenCode サービスに接続します。どちらから作成した Session も両方の画面で同期され、OpenCode は利用者のプロバイダー認証情報、設定、ツール、ファイルシステム権限をそのまま使います。
+OpenCode v2 は、利用者のプロバイダー認証情報、設定、ツール、ファイルシステム権限を使ってデバイス上で動作します。Dashboard で進捗を確認し、リクエストに応答できます。
 
 ## インストールとセットアップ
 
@@ -31,16 +31,10 @@ opencode auth login
 
 Pontia は OpenCode が報告した接続名を表示します。認証情報は OpenCode の認証情報ストアに保存されます。
 
-## TUI と Dashboard を一緒に使う
+## OpenCode の Session を開始する
 
-最初に[プロジェクトディレクトリを Workspace として有効化](/docs/workspaces)し、そのディレクトリで OpenCode v2 TUI を起動します。
+[プロジェクトディレクトリを Workspace として有効化](/docs/workspaces)します。Dashboard の **New chat** でその Workspace と **OpenCode** を選択し、モデルを選んで最初のプロンプトを送信します。
 
-```sh
-opencode
-```
-
-TUI で開始または再開したルート会話は Pontia Session として表示されます。メッセージ、ストリーミング応答、ツール動作、承認、質問、中断、タイトル、モデル選択が TUI と Dashboard の間でリアルタイムに更新されます。承認や質問にはどちらの画面からでも回答でき、もう一方から続行できます。
-
-Pontia で開始した Session も TUI で利用できます。追加メッセージ、実行中の steer 入力、中断、Default・Yolo 実行モード、推論強度の変更、手動コンパクション、会話履歴、以前のプロンプトを編集して作る新しい履歴ブランチ、各サービスの再起動後の再開に対応します。
+応答やツールの動作をリアルタイムで確認し、質問に答えたりコマンドを承認したりできます。実行中の指示の追加や中断、Default・Yolo モードの選択、推論強度の調整、会話の手動圧縮もできます。以前のプロンプトを編集すると、そこから会話を分岐できます。
 
 ローカルサービスは `opencode service status` で確認できます。有効な OpenCode Session が必要とするときは Pontia がサービスを起動し、サービス再起動後は既存の Session に再接続します。

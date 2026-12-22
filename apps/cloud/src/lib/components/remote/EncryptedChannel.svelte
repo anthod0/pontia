@@ -4,7 +4,7 @@
 	import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
 	import { m } from '$lib/paraglide/messages';
 
-	let { pulse }: { pulse: { id: number; from: 'terminal' | 'phone' } | null } = $props();
+	let { pulse }: { pulse: { id: number; from: 'desktop' | 'phone' } | null } = $props();
 	const mobile = new MediaQuery('(max-width: 700px)');
 	const width = $derived(mobile.current ? 160 : 335);
 	const height = $derived(mobile.current ? 80 : 183);
@@ -74,7 +74,7 @@
 		<circle class="packet back" r="3.5"><animateMotion dur="2.6s" begin="-1.3s" repeatCount="indefinite" path={channel} keyPoints="1;0" keyTimes="0;1" calcMode="spline" keySplines="0.6 0 0.4 1" /></circle>
 		{#if pulse}
 			{#key pulse.id}
-				<circle class="pulse" r="6"><animateMotion {@attach beginMotion} begin="indefinite" dur="0.7s" fill="freeze" path={channel} keyPoints={pulse.from === 'terminal' ? '0;1' : '1;0'} keyTimes="0;1" calcMode="spline" keySplines="0.5 0 0.3 1" /></circle>
+				<circle class="pulse" r="6"><animateMotion {@attach beginMotion} begin="indefinite" dur="0.7s" fill="freeze" path={channel} keyPoints={pulse.from === 'desktop' ? '0;1' : '1;0'} keyTimes="0;1" calcMode="spline" keySplines="0.5 0 0.3 1" /></circle>
 			{/key}
 		{/if}
 	</svg>

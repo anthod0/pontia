@@ -21,6 +21,8 @@ O Pontia executa as CLIs oficiais compatíveis e o Claude Agent SDK diretamente 
 | [Grok Build](/docs/agent-clients/grok) | `pontia client install grok` | Device Code do Grok no Dashboard |
 | [Kiro](/docs/agent-clients/kiro) | `pontia client install kiro` | Device Code Free ou Pro do Kiro no Dashboard |
 
+Você pode retomar uma Session do OpenCode v2 pelo Dashboard.
+
 Grok Build, Antigravity e Kiro podem executar Sessions comuns, Bots, helpers, tarefas de memória e nós de Workflow. Os guias individuais também cobrem modelos, controles remotos e modos de execução.
 
 ## Instale e ative um Client

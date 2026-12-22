@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use pontia_agent_control::{
     CreateSessionRequest, InitialTaskRequest, SessionCreationStatus, SessionOwnership,
 };
-use pontia_core::{Error, LaunchMode, Result, SessionMode};
+use pontia_core::{Error, Result, SessionMode};
 use std::collections::BTreeMap;
 
 pub(crate) enum TriggerOrigin {
@@ -138,7 +138,6 @@ impl ScheduleService {
             .creation_metadata(&self.control.db(), &client_type, &key)
             .await?;
         Ok(CreateSessionRequest {
-            launch_mode: LaunchMode::Foreground,
             mode: SessionMode::Yolo,
             client_type,
             model: profile.model,

@@ -3,7 +3,7 @@ use pontia_agent_control::{
     EventIngestService, PontiaEvent, PontiaEventSource, PontiaEventType,
     sessions::{NativeSessionIdentity, NativeSubscription},
 };
-use pontia_core::{Error, LaunchMode, Result, domain::EventType};
+use pontia_core::{Error, Result, domain::EventType};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -87,7 +87,6 @@ pub(crate) async fn adopt_locked(
                 metadata: json!({"opencode_origin":origin}),
                 binding_metadata: json!({"server_instance":instance}),
                 runtime_environment: json!(runtime_environment),
-                launch_mode: LaunchMode::Foreground,
                 ..Default::default()
             },
             None,

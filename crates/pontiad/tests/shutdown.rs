@@ -94,22 +94,20 @@ async fn shutdown_only_stops_owned_processes_and_records_exit_before_service_cle
             serde_json::to_vec(&[background.fingerprint()]).unwrap(),
         )
         .unwrap();
-        for mode in ["background", "foreground"] {
+        for session in ["first", "second"] {
             sqlx::query("INSERT INTO sessions(session_id,client_type,state,title) VALUES(?,'codex','idle',?)")
-                .bind(mode).bind(mode).execute(&pool).await.unwrap();
-            sqlx::query("INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at,payload) VALUES(?,?,'external_api','codex','session.created','2026-01-01T00:00:00Z',?)")
-                .bind(mode).bind(mode).bind(json!({"launch_mode":mode}).to_string()).execute(&pool).await.unwrap();
+                .bind(session).bind(session).execute(&pool).await.unwrap();
         }
         let error = oneshot(root.path(), operation, false, true).unwrap_err();
         assert!(error.contains(&format!("pontia {operation} --force")));
         assert!(error.contains("\"owned\" (acp, /workspace)"));
         assert!(error.contains("\"managed\" (pi, /workspace)"));
-        assert!(error.contains("\"background\" (codex, No Workspace)"));
+        assert!(error.contains("\"first\" (codex, No Workspace)"));
         assert!(error.contains(&format!(
             "Codex background app-server (PID {})",
             background.0.id()
         )));
-        assert!(error.contains("\"foreground\" (codex, No Workspace)"));
+        assert!(error.contains("\"second\" (codex, No Workspace)"));
         for skipped in ["stale", "native", "other-role"] {
             assert!(!error.contains(skipped));
         }
@@ -120,13 +118,13 @@ async fn shutdown_only_stops_owned_processes_and_records_exit_before_service_cle
         assert!(managed_pi.0.try_wait().unwrap().is_some());
         assert!(background.0.try_wait().unwrap().is_some());
         assert!(unrelated.0.try_wait().unwrap().is_none());
-        let modes: Vec<String> = sqlx::query_scalar(
+        let states: Vec<String> = sqlx::query_scalar(
             "SELECT state FROM sessions WHERE client_type='codex' ORDER BY session_id",
         )
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert_eq!(modes, ["exited", "exited"]);
+        assert_eq!(states, ["exited", "exited"]);
         let runtime_exits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE session_id='managed' AND event_type='runtime.exited'")
             .fetch_one(&pool).await.unwrap();
         assert_eq!(runtime_exits, 1);

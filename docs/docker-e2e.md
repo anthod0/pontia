@@ -114,8 +114,6 @@ Check the installed v2 client and shared service before starting a Session:
 
 From the Dashboard, create an OpenCode Session in `/home/e2e/workspace` and complete a model task. Verify streamed output, follow-up steer input, interruption, an approval, compaction, history, and resume. Stop the native service with `opencode service stop`, send another Dashboard input, and confirm that Pontia starts the service again. Restart the device container during a running Turn and confirm that the Turn continues after Pontia reconnects.
 
-For the TUI path, run `opencode` inside `/home/e2e/workspace`, start a root conversation, and confirm that its Session appears in the Dashboard. Send messages from both interfaces, answer an approval from the opposite interface, and interrupt once from each side. Restart `opencode service` and confirm that the same Session reconnects with its history.
-
 ### Complete the user flow
 
 Select `/home/e2e/workspace` in Public Dashboard and exercise the shortest complete user flow relevant to the change:

@@ -182,7 +182,6 @@ fn session_request(
     )]);
     CreateSessionRequest {
         reasoning_effort: launch.reasoning_effort,
-        launch_mode: Default::default(),
         mode: workflow.session_mode.unwrap_or(launch.mode),
         model: launch.model,
         ownership: Some(pontia_agent_control::SessionOwnership {

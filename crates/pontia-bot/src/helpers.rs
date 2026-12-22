@@ -395,9 +395,6 @@ impl HelperService {
             )
             .await?;
         request.reasoning_effort = reasoning_effort.clone();
-        if retrieval {
-            request.launch_mode = pontia_core::LaunchMode::Background;
-        }
         let mut message = input.message;
         match input.location {
             HelperLocation::WorkspaceId(id) => {

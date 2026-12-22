@@ -101,8 +101,16 @@ impl Fixture {
             .build();
         let events = state.event_ingest_service();
         let service = NativeSessionService::new(state.db(), events.clone());
-        let session = service
-            .observed_session("native-test", root.path().to_str().unwrap())
+        let session = new_session_id().to_string();
+        events
+            .ingest_pontia_event(PontiaEvent::new(
+                &session,
+                None,
+                PontiaEventSource::RuntimeManager,
+                "native-test",
+                PontiaEventType::SessionCreated,
+                json!({"workspace":root.path()}),
+            ))
             .await
             .unwrap();
         sqlx::query(r#"INSERT INTO session_runtimes(session_id, runtime_id, role, state, created_at) VALUES (?, 'runtime', 'generic_control', 'running', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"#)
@@ -125,62 +133,6 @@ impl Fixture {
         }
     }
 }
-#[tokio::test]
-async fn observed_native_identity_reuses_its_session_without_reprovisioning() {
-    let fixture = Fixture::new().await;
-    let observation = NativeSessionObservation {
-        identity: NativeSessionIdentity {
-            launch_cwd: fixture._root.path().display().to_string(),
-            client_session_file: None,
-        },
-        provisioned_runtime: RuntimeStartResult {
-            runtime_kind: "external".into(),
-            runtime_handle: fixture._root.path().display().to_string(),
-            capabilities: crate::views::SessionCapabilities::default(),
-            metadata: json!({"launch_cwd":fixture._root.path(),"runtime_id":"observed-runtime"}),
-        },
-        runtime_id: "observed-runtime".into(),
-    };
-    let session = fixture
-        .service
-        .resolve_observed_session("native-test", "thread", Ok(observation))
-        .await
-        .unwrap();
-    let repeated = fixture
-        .service
-        .resolve_observed_session(
-            "native-test",
-            "thread",
-            Err(Error::Domain(
-                "No provisioning metadata in this repeated observation".into(),
-            )),
-        )
-        .await
-        .unwrap();
-    assert_eq!(session, repeated);
-    let binding = crate::AgentBindingService::new(fixture.state.db())
-        .binding_for_session(&session)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(binding.client_session_key, "thread");
-    let target = crate::runtime::ControlTarget::resolve(
-        &fixture.state.db(),
-        &fixture.state.clients(),
-        &session,
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(target.instance().unwrap(), "observed-runtime");
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE session_id != ?")
-        .bind(&fixture.session)
-        .fetch_one(&fixture.state.db())
-        .await
-        .unwrap();
-    assert_eq!(count, 1);
-}
-
 fn binding(fixture: &Fixture) -> UpsertAgentBindingRequest {
     UpsertAgentBindingRequest {
         session_id: fixture.session.clone(),
@@ -420,29 +372,6 @@ async fn native_admission_requires_explicit_workspace_activation_without_side_ef
                 .await
                 .is_err()
         );
-        assert!(
-            fixture
-                .service
-                .resolve_observed_session(
-                    "native-test",
-                    "unregistered-thread",
-                    Ok(NativeSessionObservation {
-                        identity: NativeSessionIdentity {
-                            launch_cwd: cwd.display().to_string(),
-                            client_session_file: None
-                        },
-                        provisioned_runtime: RuntimeStartResult {
-                            runtime_kind: "external".into(),
-                            runtime_handle: "external".into(),
-                            capabilities: Default::default(),
-                            metadata: json!({})
-                        },
-                        runtime_id: "unregistered-runtime".into(),
-                    })
-                )
-                .await
-                .is_err()
-        );
         let after: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT workspace_id,state,updated_at FROM workspaces ORDER BY workspace_id",
         )
@@ -498,15 +427,4 @@ async fn native_admission_requires_explicit_workspace_activation_without_side_ef
         .await
         .unwrap();
     assert!(adopt().await.is_err());
-    assert!(
-        fixture
-            .service
-            .resolve_observed_session(
-                "native-test",
-                "registered-thread",
-                Err(Error::Domain("no new observation".into()))
-            )
-            .await
-            .is_err()
-    );
 }

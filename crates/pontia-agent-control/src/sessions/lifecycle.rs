@@ -360,7 +360,6 @@ impl SessionCommandService {
                 pontia_home,
                 RuntimeStartRequest {
                     reasoning_effort: None,
-                    launch_mode: self.queries.session_launch_mode(session_id).await?,
                     mode: self.queries.session_mode(session_id).await?,
                     model: None,
                     runtime_id: target.runtime_id.clone(),
@@ -489,7 +488,6 @@ impl SessionCommandService {
         let prior_restart_count = 0;
         let environment = self.queries.runtime_environment(session_id).await?;
         let mode = self.queries.session_mode(session_id).await?;
-        let launch_mode = self.queries.session_launch_mode(session_id).await?;
         let _launch = pontia_runtime::launch_lock::launch(pontia_home)?;
         if actor.phase() != crate::inbox::SessionPhase::Idle
             || SqliteTurnRepository::new(self.pool.clone())
@@ -514,7 +512,6 @@ impl SessionCommandService {
                 pontia_home,
                 RuntimeStartRequest {
                     reasoning_effort: None,
-                    launch_mode,
                     mode,
                     model: None,
                     runtime_id: target.runtime_id.clone(),

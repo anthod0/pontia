@@ -6,9 +6,7 @@ pub use agent_bindings::{
 pub(crate) use agent_bindings::{
     register_agent_binding_for_ready_event_in_tx, upsert_agent_binding_in_tx,
 };
-pub use observations::{
-    NativeSessionIdentity, NativeSessionObservation, NativeSessionService, NativeSubscription,
-};
+pub use observations::{NativeSessionIdentity, NativeSessionService, NativeSubscription};
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
@@ -39,8 +37,6 @@ mod validation;
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSessionRequest {
-    #[serde(skip)]
-    pub launch_mode: pontia_core::LaunchMode,
     #[serde(default)]
     pub mode: pontia_core::SessionMode,
     pub model: Option<String>,

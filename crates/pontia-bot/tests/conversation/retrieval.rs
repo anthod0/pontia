@@ -88,9 +88,6 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     let shared = root.path().join("bot/readonly").canonicalize().unwrap();
     assert_eq!(created.workspace.as_deref(), shared.to_str());
     let second = retrieve(&helpers, &session, None).await;
-    for session in [&reader, &second] {
-        assert_launch_mode(&control, &client, session, LaunchMode::Background).await;
-    }
     assert_eq!(
         client
             .launch_directories

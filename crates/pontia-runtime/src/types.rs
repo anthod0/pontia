@@ -8,8 +8,6 @@ pub use pontia_core::client_capabilities::{AgentClientCapabilities, AgentInput};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeStartRequest {
     #[serde(default)]
-    pub launch_mode: pontia_core::LaunchMode,
-    #[serde(default)]
     pub mode: pontia_core::SessionMode,
     pub model: Option<String>,
     pub reasoning_effort: Option<String>,

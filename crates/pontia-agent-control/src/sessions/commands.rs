@@ -225,7 +225,6 @@ impl SessionCommandService {
                     "ownership": request.ownership,
                     "runtime_environment": request.runtime_environment,
                     "mode": request.mode,
-                    "launch_mode": request.launch_mode,
                 }),
             ))
             .await?;
@@ -259,7 +258,6 @@ impl SessionCommandService {
                 &self.pontia_home,
                 RuntimeStartRequest {
                     reasoning_effort: request.reasoning_effort,
-                    launch_mode: request.launch_mode,
                     mode: request.mode,
                     model: request.model,
                     runtime_id: Some(runtime_id.clone()),

@@ -1,6 +1,6 @@
 mod support;
 use pontia_core::{
-    LaunchMode, SessionMode,
+    SessionMode,
     delivery::{DeliveryOutcome, DeliveryTarget, TargetDispatcher},
 };
 use pontia_schedule::{
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use support::Fixture;
 
 #[tokio::test]
-async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input() {
+async fn concurrent_manual_triggers_share_one_yolo_session_and_input() {
     let f = Fixture::new().await;
     let id = f.service.create(f.request.clone()).await.unwrap();
     let (a, b) = tokio::join!(
@@ -29,7 +29,6 @@ async fn concurrent_manual_triggers_share_one_foreground_yolo_session_and_input(
         let requests = f.client.launches.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].mode, SessionMode::Yolo);
-        assert_eq!(requests[0].launch_mode, LaunchMode::Foreground);
         assert_eq!(requests[0].environment.len(), 1);
         assert!(requests[0].environment.get("PONTIA_SESSION_TOKEN") == Some(&token));
     }

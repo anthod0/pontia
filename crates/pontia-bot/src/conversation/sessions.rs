@@ -100,7 +100,6 @@ impl ConversationService {
         let metadata = self.session_metadata(client_type, client_key).await?;
         Ok(CreateSessionRequest {
             reasoning_effort: None,
-            launch_mode: Default::default(),
             mode,
             model: model.map(Into::into),
             client_type: client_type.into(),
@@ -275,7 +274,6 @@ impl ConversationService {
             .session_commands()
             .create_session(CreateSessionRequest {
                 reasoning_effort: bot.reasoning_effort.clone(),
-                launch_mode: pontia_core::LaunchMode::Background,
                 mode: SessionMode::Bot,
                 model: Some(bot.model.clone()),
                 client_type: bot.client_type.clone(),
