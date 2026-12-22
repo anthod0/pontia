@@ -132,6 +132,15 @@ fn help_lists_agent_tools_in_their_own_section() {
 }
 
 #[test]
+fn bot_create_help_recommends_low_reasoning_effort() {
+    let output = pontia().args(["bot", "create", "--help"]).output().unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--reasoning-effort"));
+    assert!(help.contains("Prefer 'low' to keep the main Bot responsive"));
+}
+
+#[test]
 fn update_help_has_no_version_selection() {
     let output = pontia().args(["update", "--help"]).output().unwrap();
     assert!(output.status.success());

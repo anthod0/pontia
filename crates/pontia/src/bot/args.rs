@@ -94,6 +94,7 @@ pub(super) struct CreateBot {
     client_key: String,
     #[arg(long)]
     model: String,
+    /// Prefer 'low' to keep the main Bot responsive
     #[arg(long)]
     reasoning_effort: Option<String>,
     /// Language for the new Bot's greeting
