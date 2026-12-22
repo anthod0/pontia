@@ -87,7 +87,7 @@ test("shows an attached image inline", async () => {
   );
 });
 
-test.each(["release-bundle-v1.8.0.zip", "demo.mp4", "paper.pdf"])(
+test.each(["release-bundle-v1.8.0.zip", "demo.mkv", "paper.pdf"])(
   "%s offers only a download, without a preview",
   (file) => {
     render(SharedFilesHarness, { paths: [`/work/${file}`] });
@@ -128,4 +128,10 @@ test("retains a visible preview across refresh and session rotation, then loads 
   expect(release).toHaveBeenCalledWith("blob:/a.png");
   card.unmount();
   expect(release).toHaveBeenLastCalledWith("blob:/b.png");
+});
+
+test.each(["demo.mkv", "demo.AVI"])("mobile shared files only offer download for %s", (file) => {
+  render(SharedFilesHarness, { paths: [`/work/${file}`], allSharedFiles: true });
+  expect(screen.queryByRole("button", { name: `Preview ${file}` })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: `Download ${file}` })).toBeInTheDocument();
 });

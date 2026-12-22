@@ -5,8 +5,9 @@
   import { showErrorToast } from '$lib/errorToast'
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
+  import MediaPreview from '../../components/chat/MediaPreview.svelte'
   import { readOfficePreview, type OfficePreview } from '$lib/downloads/officePreview'
-  import { IMAGE_PREVIEW_LIMIT, readPreview } from '$lib/downloads/preview'
+  import { IMAGE_PREVIEW_LIMIT, mediaType, readPreview } from '$lib/downloads/preview'
   import { textPreviewLimit, usesPreviewFrame, readTextPreview, textFileLanguage } from '$lib/downloads/textPreview'
   import { highlightMarkdownCode } from '$lib/components/ai-elements/message/markdownHighlighter'
   import { formatSize } from '../../components/chat/AttachmentTile.svelte'
@@ -23,6 +24,7 @@
   const format = $derived(officeFormat(file.filename))
   let office = $state.raw<OfficePreview>(null)
   const kind = $derived(fileKindOf(file.filename))
+  const media = $derived(mediaType(file.filename))
   const small = $derived(file.size_bytes <= textPreviewLimit(file.filename))
   const extension = $derived(file.filename.lastIndexOf('.') > 0 ? file.filename.split('.').at(-1)?.toUpperCase() : '')
   const language = $derived(textFileLanguage(file.filename))
@@ -46,7 +48,7 @@
     return () => observer.disconnect()
   })
   $effect(() => {
-    if (image ? !visible : !open) return
+    if (image ? !visible : !open || media) return
     void attempt
     const controller = new AbortController()
     const signal = controller.signal
@@ -90,7 +92,7 @@
   }
   function openFile() {
     if (image) preview(file.id, url)
-    else if (format || (small && kind.text)) open = true
+    else if (media || format || (small && kind.text)) open = true
     else download()
   }
 </script>
@@ -108,19 +110,23 @@
 <Dialog.Root bind:open>
   {#if open}<Dialog.Content class="flex max-h-[85dvh] flex-col sm:max-w-3xl" aria-describedby={undefined}>
     <Dialog.Title class="truncate pr-8">{file.filename}</Dialog.Title>
-    <div class="min-h-0 overflow-auto">
-      {#if office}
-        {@const View = office.View}
-        <div class="flex h-[60dvh] flex-col"><View document={office.document} /></div>
-      {:else if error && format}<p role="alert" class="py-6 text-sm text-muted-foreground">{error}</p>
-      {:else if error}<ErrorToast message={error} retry={() => attempt++} />
-      {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
-      {:else if language === 'markdown'}<MarkdownFilePreview content={content} autoLoadImages={false} />
-      {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />
-      {:else if usesPreviewFrame(file.filename)}<div class="h-[60dvh]"><HtmlFilePreview title={file.filename} text={content} /></div>
-      {:else if /\.(csv|tsv)$/i.test(file.filename)}<DelimitedTablePreview text={content} delimiter={/\.csv$/i.test(file.filename) ? ',' : '\t'} />
-      {:else}<div class="font-mono text-xs">{@html highlightMarkdownCode(content, language)}</div>{/if}
-    </div>
+    {#if media}
+      <MediaPreview name={file.filename} size={file.size_bytes} read={signal => access.readFile(teamId, file.id, signal)} />
+    {:else}
+      <div class="min-h-0 overflow-auto">
+        {#if office}
+          {@const View = office.View}
+          <div class="flex h-[60dvh] flex-col"><View document={office.document} /></div>
+        {:else if error && format}<p role="alert" class="py-6 text-sm text-muted-foreground">{error}</p>
+        {:else if error}<ErrorToast message={error} retry={() => attempt++} />
+        {:else if content === null}<Skeleton role="status" aria-label="Loading preview" class="h-[45dvh] w-full" />
+        {:else if language === 'markdown'}<MarkdownFilePreview content={content} autoLoadImages={false} />
+        {:else if language === 'json' || language === 'yaml'}<StructuredFilePreview source={content} format={language} />
+        {:else if usesPreviewFrame(file.filename)}<div class="h-[60dvh]"><HtmlFilePreview title={file.filename} text={content} /></div>
+        {:else if /\.(csv|tsv)$/i.test(file.filename)}<DelimitedTablePreview text={content} delimiter={/\.csv$/i.test(file.filename) ? ',' : '\t'} />
+        {:else}<div class="font-mono text-xs">{@html highlightMarkdownCode(content, language)}</div>{/if}
+      </div>
+    {/if}
     <Button variant="outline" class="self-end" onclick={download}><DownloadSimpleIcon />Download</Button>
   </Dialog.Content>{/if}
 </Dialog.Root>

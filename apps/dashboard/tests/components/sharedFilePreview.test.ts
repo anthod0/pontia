@@ -226,9 +226,9 @@ test("file details include the ETag from the HEAD response", async () => {
 });
 
 test("an attached file the preview panel cannot show has no preview action", () => {
-  render(SharedFilePreviewHarness, { paths: ["/tmp/out/demo.mp4"] });
-  expect(screen.queryByRole("button", { name: "Preview demo.mp4" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Download demo.mp4" })).toBeInTheDocument();
+  render(SharedFilePreviewHarness, { paths: ["/tmp/out/demo.mkv"] });
+  expect(screen.queryByRole("button", { name: "Preview demo.mkv" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download demo.mkv" })).toBeInTheDocument();
 });
 
 test("a missing attached file loses its download and preview actions", async () => {
@@ -374,3 +374,29 @@ test.each(["notes.docx", "table.xlsx"])(
     expect(panel.getByRole("button", { name: "Download" })).toBeEnabled();
   },
 );
+
+test("the public dashboard allows Blob media", () => {
+  expect(readFileSync("public/_headers", "utf8").split("/file-preview.htm")[0]).toContain(
+    "media-src 'self' blob:;",
+  );
+});
+
+test("an attached audio file offers download on playback error", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response("audio"));
+  vi.stubGlobal("fetch", fetch);
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:audio");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  render(SharedFilePreviewHarness, { paths: ["/tmp/voice.mp3"] });
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Preview voice.mp3" }));
+  const audio = await screen.findByLabelText("voice.mp3");
+  expect(audio.tagName).toBe("AUDIO");
+  expect(audio).toHaveAttribute("controls");
+  expect(audio).not.toHaveAttribute("autoplay");
+  await fireEvent.error(audio);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to play");
+  expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:audio");
+});

@@ -309,11 +309,11 @@ test("downloads a file the preview panel cannot show instead of opening it", asy
     "fetch",
     vi.fn().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([0, 1, 2])))),
   );
-  message("/tmp/demo.mp4");
-  expect(screen.queryByRole("link", { name: "Preview demo.mp4" })).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("link", { name: "Download demo.mp4" }));
+  message("/tmp/demo.mkv");
+  expect(screen.queryByRole("link", { name: "Preview demo.mkv" })).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("link", { name: "Download demo.mkv" }));
   await waitFor(() => expect(saved).toHaveLength(1));
-  expect(saved[0].name).toBe("demo.mp4");
+  expect(saved[0].name).toBe("demo.mkv");
   expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
 });
 
@@ -416,4 +416,32 @@ test("opens a binary workbook link through the preview panel on click", async ()
   const panel = within(await screen.findByRole("complementary"));
   expect(await panel.findByText("Quarterly total")).toBeVisible();
   expect(saved).toEqual([]);
+});
+
+test("binary media links load on click and release the player on completion and close", async () => {
+  vi.mocked(testDevice.fileApi.inspectPath).mockResolvedValue({
+    kind: "file",
+    binary: true,
+    media_type: "application/octet-stream",
+  });
+  const read = vi
+    .spyOn(testDevice.fileApi, "pathFileContent")
+    .mockImplementation(async () => new Response("video"));
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  const view = message("/tmp/demo.mp4");
+  expect(read).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("link", { name: "Preview demo.mp4" }));
+  const video = await screen.findByLabelText("demo.mp4");
+  expect(video).toHaveAttribute("playsinline");
+  expect(video).toHaveAttribute("controls");
+  expect(video).not.toHaveAttribute("autoplay");
+  await fireEvent.ended(video);
+  expect(video).not.toHaveAttribute("src");
+  expect(pause).toHaveBeenCalledOnce();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:download");
+  await fireEvent.click(screen.getByRole("button", { name: "Load again" }));
+  await screen.findByLabelText("demo.mp4");
+  view.unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
 });

@@ -17,6 +17,7 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
             "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; ",
             "style-src 'self' 'unsafe-inline'; ",
             "img-src 'self' https: data: blob:; ",
+            "media-src 'self' blob:; ",
             "connect-src 'self' https:; ",
             "frame-src 'self' http: https: blob:; ",
             "form-action 'self' https:; ",

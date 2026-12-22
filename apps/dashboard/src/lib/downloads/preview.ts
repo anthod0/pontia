@@ -88,6 +88,26 @@ export function createPreviews(device: DeviceRuntime) {
   return { imageUrl, release, pathImagePreview };
 }
 
+const mediaTypes = new Map(
+  Object.entries({
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    webm: "video/webm",
+    mov: "video/quicktime",
+    mp3: "audio/mpeg",
+    wav: "audio/wav",
+    m4a: "audio/mp4",
+    flac: "audio/flac",
+    ogg: "audio/ogg",
+    aac: "audio/aac",
+  }),
+);
+
+export function mediaType(path: string) {
+  const extension = /\.([^./]+)$/.exec(path)?.[1];
+  return extension && mediaTypes.get(extension.toLowerCase());
+}
+
 export async function readPreview(response: Response): Promise<Blob | null> {
   const type = response.headers.get("Content-Type")?.split(";")[0] ?? "";
   if (!PREVIEW_TYPES.has(type)) {
@@ -102,7 +122,8 @@ export async function readPreviewBlob(response: Response, type = ""): Promise<Bl
     await response.body?.cancel();
     return null;
   }
-  const reader = response.body!.getReader();
+  if (!response.body) return new Blob([], { type });
+  const reader = response.body.getReader();
   let received = 0;
   const chunks: ArrayBuffer[] = [];
   try {

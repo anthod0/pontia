@@ -22,6 +22,9 @@
   const device = useDeviceRuntime()
   const preview = useFilePreview()
   const kind = $derived(fileKind(state.extension))
+  const previewable = $derived(preview?.allSharedFiles
+    ? !/^(mkv|avi)$/i.test(state.extension)
+    : !state.image && canPreviewFile(state.file.path))
   const thumbnail = $derived(state.showImage && onenlarge)
 </script>
 
@@ -44,7 +47,7 @@
       {/if}
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>
     </div>
-  {:else if state.missing || (!preview?.allSharedFiles && (state.image || !canPreviewFile(state.file.path)))}
+  {:else if state.missing || !previewable}
     <div class="flex min-w-0 flex-1 items-center gap-3">
       {@render icon()}
       <div class="min-w-0 flex-1"><FileDetails {state} /></div>

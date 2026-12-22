@@ -5,6 +5,8 @@ test.each([
   "report.docx",
   "sheet.XLSX",
   "notes.md",
+  "demo.mp4",
+  "voice.mp3",
   "article.mdx",
   "article.svx",
   "build.log",
@@ -19,9 +21,9 @@ test.each([
 ])("%s opens in the preview panel", (name) => expect(canPreviewFile(name)).toBe(true));
 
 test.each([
-  "demo.mp4",
-  "voice.mp3",
   "paper.pdf",
+  "demo.mkv",
+  "demo.avi",
   "bundle.zip",
   "report.doc",
   "sheet.xls",

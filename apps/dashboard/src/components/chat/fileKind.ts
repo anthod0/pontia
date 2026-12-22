@@ -1,3 +1,4 @@
+import { mediaType } from "$lib/downloads/preview";
 import { rasterTypes } from "$lib/downloads/localFilePath";
 import type { Component } from "svelte";
 import FileIcon from "phosphor-svelte/lib/FileIcon";
@@ -112,5 +113,5 @@ export function officeFormat(name: string) {
 }
 
 export function canPreviewFile(name: string, binary = false): boolean {
-  return !!officeFormat(name) || (!binary && fileKindOf(name).text);
+  return !!mediaType(name) || !!officeFormat(name) || (!binary && fileKindOf(name).text);
 }

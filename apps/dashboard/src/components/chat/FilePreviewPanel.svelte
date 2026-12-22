@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MediaPreview from "./MediaPreview.svelte"
   import DirectoryPreview from "./DirectoryPreview.svelte"
   import HtmlFilePreview from './HtmlFilePreview.svelte'
   import { t } from '$lib/i18n'
@@ -49,7 +50,7 @@ import {untrack} from 'svelte'
 </script>
 
 {#snippet actions()}
-      {#if !preview.office}
+      {#if !preview.office && !preview.media}
       <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.text === null} onclick={preview.copy} aria-label={$t('common.copy')} title={preview.copied ? $t('common.copied') : $t('common.copy')}>
         {#if preview.copied}<CheckIcon class="size-4 text-primary" />{:else}<CopyIcon class="size-4" />{/if}
       {#if openFile}{$t('common.copy')}{/if}</Button>
@@ -78,7 +79,7 @@ import {untrack} from 'svelte'
           <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
         </Tabs.List>
       {/if}
-      <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>
+      {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
       {#if !openFile}{#if preview.showActions}{@render actions()}{/if}
       <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={onclose} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>{/if}
     </header>
@@ -114,6 +115,10 @@ import {untrack} from 'svelte'
     {:else if preview.office}
       {@const View = preview.office.View}
       <View document={preview.office.document} />
+    {:else if preview.media}
+      {#key preview.path}
+        <MediaPreview name={preview.name} read={signal => target.device.fileApi.pathFileContent(target.sessionId, preview.path, signal)} download={preview.download} receiving={preview.receiving} />
+      {/key}
     {:else if preview.text === null}
       <div role="status" aria-label={$t('files.loadingPreview')} class="min-h-0 flex-1 space-y-2.5 overflow-hidden p-4">
         {#each skeletonLines as width, index (index)}

@@ -433,3 +433,55 @@ test("previewing or downloading a pending attachment leaves delivery pending", a
   expect(access.downloadFile).toHaveBeenCalledWith("one", "notes");
   expect(access.deliver).not.toHaveBeenCalled();
 });
+
+test("oversized Cowork media offers download without reading the attachment", async () => {
+  const { data, summary, access } = setup();
+  const pending = item(1);
+  pending.attachments_json = JSON.stringify([
+    {
+      id: "clip",
+      filename: "clip.mov",
+      size_bytes: 26 * 1024 * 1024,
+      content_type: "application/octet-stream",
+    },
+  ]);
+  data.pending_items = [pending];
+  access.readFile = vi.fn();
+  access.downloadFile = vi.fn().mockResolvedValue(undefined);
+  await summary.refresh();
+  render(TeamMessagesTab, {});
+  await fireEvent.click(screen.getByRole("button", { name: /^clip.mov/ }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByText(/25 MiB/)).toBeVisible();
+  expect(access.readFile).not.toHaveBeenCalled();
+  await fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(access.downloadFile).toHaveBeenCalledWith("one", "clip");
+});
+
+test("Cowork loads audio only when opened and releases it on close", async () => {
+  const { data, summary, access } = setup();
+  const pending = item(1);
+  pending.attachments_json = JSON.stringify([
+    {
+      id: "song",
+      filename: "song.m4a",
+      size_bytes: 8 * 1024 * 1024,
+      content_type: "application/octet-stream",
+    },
+  ]);
+  data.pending_items = [pending];
+  access.readFile = vi.fn().mockResolvedValue(new Response("audio"));
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:song");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  await summary.refresh();
+  render(TeamMessagesTab, {});
+  expect(access.readFile).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: /^song.m4a/ }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByLabelText("song.m4a")).toHaveAttribute("src", "blob:song");
+  expect(access.readFile).toHaveBeenCalledOnce();
+  await fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:song"));
+});

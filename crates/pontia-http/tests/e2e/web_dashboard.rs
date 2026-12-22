@@ -50,6 +50,7 @@ async fn dashboard_and_preview_shell_have_distinct_embedding_policies() {
         if frame_options == "DENY" {
             // Self-hosted edges may use any HTTPS origin; form posts stay limited to previews.
             assert!(policy.contains("connect-src 'self' https:;"));
+            assert!(policy.contains("media-src 'self' blob:;"));
             assert!(policy.contains("form-action 'self' https:;"));
         } else {
             assert_eq!(

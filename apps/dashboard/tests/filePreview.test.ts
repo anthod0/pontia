@@ -1,3 +1,4 @@
+import { mediaType, readPreviewBlob } from "../src/lib/downloads/preview";
 import { isImagePath } from "../src/lib/downloads/localFilePath";
 import { testDevice } from "./deviceFixture";
 import { Blob } from "node:buffer";
@@ -116,4 +117,48 @@ test.each([
     new Response("image", { headers: { "Content-Type": type } }),
   );
   expect(await imageUrl("s", path)).toBe("blob:preview");
+});
+
+test.each([
+  ["MP4", "video/mp4"],
+  ["m4v", "video/mp4"],
+  ["webm", "video/webm"],
+  ["mov", "video/quicktime"],
+  ["mp3", "audio/mpeg"],
+  ["wav", "audio/wav"],
+  ["m4a", "audio/mp4"],
+  ["flac", "audio/flac"],
+  ["ogg", "audio/ogg"],
+  ["aac", "audio/aac"],
+])("media preview sets the MIME type for .%s", async (extension, type) => {
+  const response = new Response(new Uint8Array([0, 1]), {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(25 * 1024 * 1024),
+    },
+  });
+  expect(await readPreviewBlob(response, mediaType("clip." + extension))).toMatchObject({
+    type,
+    size: 2,
+  });
+});
+
+test.each([true, false])("cancels oversized media with declared size %s", async (declared) => {
+  const cancel = vi.fn();
+  const limit = 25 * 1024 * 1024;
+  const body = new ReadableStream({
+    start(controller) {
+      if (!declared) {
+        controller.enqueue(new Uint8Array(limit));
+        controller.enqueue(new Uint8Array(1));
+      }
+    },
+    cancel,
+  });
+  const response = new Response(
+    body,
+    declared ? { headers: { "Content-Length": String(limit + 1) } } : {},
+  );
+  expect(await readPreviewBlob(response, mediaType("clip.mp4"))).toBeNull();
+  expect(cancel).toHaveBeenCalledOnce();
 });

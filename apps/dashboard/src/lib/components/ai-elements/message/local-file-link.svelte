@@ -21,7 +21,6 @@
   const name = $derived(path.slice(path.lastIndexOf('/') + 1) || '/')
   const folder = $derived(href.split(/[?#]/, 1)[0].endsWith('/'))
   const image = $derived(!folder && isImagePath(path))
-  // Files the preview panel cannot show, such as videos and archives, are only downloaded.
   const previewable = $derived(folder || image || canPreviewFile(name))
 </script>
 

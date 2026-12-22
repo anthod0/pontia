@@ -12,6 +12,7 @@ import {
   TextPreviewError,
 } from "$lib/downloads/textPreview";
 import { downloads, downloadKey } from "$lib/downloads/manager";
+import { mediaType } from "$lib/downloads/preview";
 import { copyText } from "$lib/copyText";
 import { ApiError } from "../../api/errors";
 import {
@@ -62,6 +63,7 @@ export function createFilePreview(
   const task = $derived(tasks.current.find((task) => task.key === key));
   const receiving = $derived(task?.status === "receiving");
   let office = $state.raw<OfficePreview>(null);
+  let media = $state(false);
   let text = $state<string | null>(null);
   let failure = $state<PreviewFailure | null>(null);
   let copied = $state(false);
@@ -100,6 +102,7 @@ export function createFilePreview(
     const controller = new AbortController();
     directory = null;
     office = null;
+    media = false;
     text = null;
     failure = null;
     copied = false;
@@ -110,6 +113,7 @@ export function createFilePreview(
         (await device.fileApi.inspectPath(sessionId, entry.path, controller.signal));
       if (controller.signal.aborted) return;
       if (inspection.kind === "directory") directory = inspection;
+      else if (mediaType(entry.path)) media = true;
       else {
         const response = await device.fileApi.pathFileContent(
           sessionId,
@@ -214,8 +218,11 @@ export function createFilePreview(
     get office() {
       return office;
     },
+    get media() {
+      return media;
+    },
     get showActions() {
-      return office !== null || text !== null || current.inspection?.kind === "file";
+      return media || office !== null || text !== null || current.inspection?.kind === "file";
     },
     get canGoBack() {
       return history.length > 1;
