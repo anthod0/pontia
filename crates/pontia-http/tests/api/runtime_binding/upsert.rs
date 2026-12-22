@@ -1,4 +1,6 @@
-use super::{StatusCode, json, post_upsert, request_json, test_state, upsert_body};
+use super::{
+    StatusCode, json, post_upsert, precreated_body, request_json, test_state, upsert_body,
+};
 use sqlx::Row;
 #[tokio::test]
 async fn pi_client_session_key_binds_the_precreated_pontia_session_without_marker_identity() {
@@ -51,7 +53,8 @@ async fn fork_upsert_creates_independent_child_session_with_lineage() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (parent_status, parent_body) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (parent_status, parent_body) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(parent_status, StatusCode::OK, "{parent_body:?}");
     let parent_session_id = parent_body["session"]["session_id"]
         .as_str()
@@ -124,7 +127,7 @@ async fn fork_upsert_creates_independent_child_session_with_lineage() {
 }
 
 #[tokio::test]
-async fn upsert_creates_session_runtime_binding_and_agent_binding() {
+async fn registration_confirms_precreated_runtime_and_agent_binding() {
     let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace = workspace
@@ -133,7 +136,8 @@ async fn upsert_creates_session_runtime_binding_and_agent_binding() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (status, body) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (status, body) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
 
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let session_id = body["session"]["session_id"].as_str().expect("session_id");
@@ -180,29 +184,6 @@ async fn upsert_creates_session_runtime_binding_and_agent_binding() {
         client_session_file.as_deref(),
         Some("/tmp/pi/session.jsonl")
     );
-
-    let lifecycle_sources: Vec<(String, String)> =
-        sqlx::query_as("SELECT event_type, source FROM events WHERE session_id = ? ORDER BY rowid")
-            .bind(session_id)
-            .fetch_all(&state.db())
-            .await
-            .expect("lifecycle event sources");
-    assert_eq!(
-        lifecycle_sources,
-        vec![
-            ("session.created".to_string(), "runtime_manager".to_string()),
-            (
-                "session.starting".to_string(),
-                "runtime_manager".to_string()
-            ),
-            (
-                "runtime.starting".to_string(),
-                "runtime_manager".to_string()
-            ),
-            ("session.started".to_string(), "runtime_manager".to_string()),
-            ("runtime.ready".to_string(), "runtime_manager".to_string()),
-        ]
-    );
 }
 
 #[tokio::test]
@@ -215,7 +196,8 @@ async fn upsert_is_idempotent_for_same_pi_session_key_and_refreshes_runtime_fiel
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (first_status, first) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (first_status, first) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(first_status, StatusCode::OK, "{first:?}");
     let first_session_id = first["session"]["session_id"].as_str().unwrap().to_string();
 
@@ -266,7 +248,8 @@ async fn upsert_rejects_a_different_client_session_key_while_the_bound_session_i
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (first_status, first) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (first_status, first) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(first_status, StatusCode::OK, "{first:?}");
     let session_id = first["session"]["session_id"].as_str().unwrap();
     let runtime_id = first["runtime"]["runtime_id"].as_str().unwrap();
@@ -291,7 +274,8 @@ async fn upsert_rejects_a_different_runtime_owner_while_a_turn_is_active() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (first_status, first) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (first_status, first) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(first_status, StatusCode::OK, "{first:?}");
     let session_id = first["session"]["session_id"].as_str().unwrap();
     let runtime_id = first["runtime"]["runtime_id"].as_str().unwrap();
@@ -325,7 +309,7 @@ async fn upsert_rejects_a_different_runtime_owner_while_a_turn_is_active() {
 }
 
 #[tokio::test]
-async fn concurrent_first_upserts_for_one_pi_session_key_create_once_without_overwriting() {
+async fn concurrent_first_registrations_bind_a_precreated_session_once() {
     let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let workspace = workspace
@@ -333,8 +317,8 @@ async fn concurrent_first_upserts_for_one_pi_session_key_create_once_without_ove
         .canonicalize()
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
-    let first_request = upsert_body(&workspace);
-    let second_request = upsert_body(&workspace);
+    let first_request = precreated_body(&state, &workspace).await;
+    let second_request = first_request.clone();
 
     let (first, second) = tokio::join!(
         post_upsert(state.clone(), first_request),
@@ -371,7 +355,8 @@ async fn upsert_rejects_a_request_that_disagrees_with_the_agent_binding() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (first_status, first) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (first_status, first) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(first_status, StatusCode::OK, "{first:?}");
     let session_id = first["session"]["session_id"].as_str().expect("session id");
     sqlx::query(
@@ -395,4 +380,39 @@ async fn upsert_rejects_a_request_that_disagrees_with_the_agent_binding() {
             .await
             .expect("runtime binding");
     assert_eq!(runtime_id, first["runtime"]["runtime_id"].as_str().unwrap());
+}
+
+#[tokio::test]
+async fn unknown_native_key_and_invalid_forks_leave_no_session_or_binding() {
+    let (state, _app) = test_state().await;
+    let workspace = crate::common::test_app::registered_workspace(&state).await;
+    let body = upsert_body(workspace.path().to_str().unwrap());
+    let (status, error) = post_upsert(state.clone(), body.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("client_session_key")
+    );
+
+    let mut fork = body;
+    fork["start_kind"] = json!("fork");
+    assert_eq!(
+        post_upsert(state.clone(), fork.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    fork["parent_session_id"] = json!("sess_missing");
+    assert_eq!(
+        post_upsert(state.clone(), fork).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let counts: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM sessions), (SELECT COUNT(*) FROM agent_bindings),
+                (SELECT COUNT(*) FROM session_runtimes), (SELECT COUNT(*) FROM events)",
+    )
+    .fetch_one(&state.db())
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0, 0));
 }

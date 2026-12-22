@@ -90,6 +90,44 @@ pub(super) async fn request_json(
     (status, json)
 }
 
+async fn precreated_body(state: &AppState, workspace: &str) -> Value {
+    use pontia_agent_control::{PontiaEvent, PontiaEventSource, PontiaEventType};
+    let session_id = pontia_core::ids::new_session_id().to_string();
+    let runtime_id = pontia_core::ids::new_runtime_id().to_string();
+    for (kind, payload) in [
+        (
+            PontiaEventType::SessionCreated,
+            json!({"workspace":workspace}),
+        ),
+        (
+            PontiaEventType::SessionStarting,
+            json!({"runtime_id":runtime_id}),
+        ),
+        (PontiaEventType::SessionStarted, json!({})),
+        (
+            PontiaEventType::RuntimeReady,
+            json!({"runtime_id":runtime_id,"role":"pi_tui"}),
+        ),
+    ] {
+        state
+            .control()
+            .event_ingest_service()
+            .ingest_pontia_event(PontiaEvent::new(
+                session_id.clone(),
+                None,
+                PontiaEventSource::RuntimeManager,
+                "pi",
+                kind,
+                payload,
+            ))
+            .await
+            .unwrap();
+    }
+    let mut body = upsert_body(workspace);
+    body["session_id"] = json!(session_id);
+    body
+}
+
 pub(super) fn upsert_body(workspace: &str) -> Value {
     json!({
         "client_type": "pi",

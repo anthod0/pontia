@@ -55,7 +55,7 @@ impl RuntimeBindingUpsertService {
         Ok(())
     }
 
-    pub(super) async fn create_bound_session(
+    pub(super) async fn create_fork_session(
         &self,
         request: &RuntimeBindingUpsertRequest,
         workspace: &WorkspaceRecord,

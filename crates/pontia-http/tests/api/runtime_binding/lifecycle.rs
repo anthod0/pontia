@@ -1,4 +1,6 @@
-use super::{AppState, StatusCode, json, post_upsert, request_json, test_state, upsert_body};
+use super::{
+    AppState, StatusCode, json, post_upsert, precreated_body, request_json, test_state, upsert_body,
+};
 #[tokio::test]
 async fn current_runtime_exit_interrupts_its_active_turn() {
     let (state, _app) = test_state().await;
@@ -9,7 +11,8 @@ async fn current_runtime_exit_interrupts_its_active_turn() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (upsert_status, upsert) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (upsert_status, upsert) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(upsert_status, StatusCode::OK, "{upsert:?}");
     let session_id = upsert["session"]["session_id"].as_str().unwrap();
     let runtime_id = upsert["runtime"]["runtime_id"].as_str().unwrap();
@@ -68,7 +71,8 @@ async fn retrying_an_old_terminal_fact_does_not_end_the_current_turn() {
         .canonicalize()
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
-    let (upsert_status, upsert) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (upsert_status, upsert) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(upsert_status, StatusCode::OK, "{upsert:?}");
     let session_id = upsert["session"]["session_id"].as_str().unwrap();
     let runtime_id = upsert["runtime"]["runtime_id"].as_str().unwrap();
@@ -153,7 +157,8 @@ async fn upsert_existing_exited_pi_session_records_resume_lifecycle() {
         .expect("canonical workspace");
     let workspace = workspace.display().to_string();
 
-    let (first_status, first) = post_upsert(state.clone(), upsert_body(&workspace)).await;
+    let (first_status, first) =
+        post_upsert(state.clone(), precreated_body(&state, &workspace).await).await;
     assert_eq!(first_status, StatusCode::OK, "{first:?}");
     let session_id = first["session"]["session_id"].as_str().unwrap().to_string();
 
@@ -224,7 +229,7 @@ async fn registration_and_repeated_resume_preserve_custom_command_and_native_fil
     .expect("native session");
     let command = format!("sh -c 'sleep 1' --session-dir '{workspace}'");
 
-    let mut body = upsert_body(&workspace);
+    let mut body = precreated_body(&state, &workspace).await;
     body["start_command"] = json!(command);
     body["client_session_file"] = json!(session_file);
     let (upsert_status, upsert) = post_upsert(state.clone(), body.clone()).await;
@@ -262,7 +267,7 @@ async fn invalid_native_file_does_not_replace_runtime_or_change_resume_state() {
     let (state, _app) = test_state().await;
     let workspace = crate::common::test_app::registered_workspace(&state).await;
     let file = workspace.path().join("session.jsonl");
-    let mut body = upsert_body(workspace.path().to_str().unwrap());
+    let mut body = precreated_body(&state, workspace.path().to_str().unwrap()).await;
     body["client_session_file"] = json!(file);
     body["start_command"] = json!("sh -c 'sleep 1'");
     let (status, registered) = post_upsert(state.clone(), body).await;
@@ -373,7 +378,7 @@ async fn resumed_pi_rejects_registration_from_a_different_process() {
         "{\"type\":\"session\",\"id\":\"pi_session_123\"}\n",
     )
     .unwrap();
-    let mut body = upsert_body(workspace_path);
+    let mut body = precreated_body(&state, workspace_path).await;
     body["client_session_file"] = json!(session_file);
     body["start_command"] = json!("sh -c 'sleep 1'");
     let (status, registered) = post_upsert(state.clone(), body.clone()).await;

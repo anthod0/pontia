@@ -66,11 +66,12 @@ async fn mcp_credentials_require_a_registered_connection_and_stay_out_of_session
             .unwrap();
     }
     assert!(pi.call("session.mcpServers", json!({})).await.is_err());
+    support::precreate_session(&state, root.path()).await;
     let registration = pi
         .call(
             "runtime.register",
             json!({"version":PROTOCOL_VERSION,"binding":{
-                "client_type":"pi","client_session_key":"native","client_cwd":root.path()
+                "session_id":"sess_pi","client_type":"pi","client_session_key":"native","client_cwd":root.path()
             }}),
         )
         .await
@@ -103,8 +104,9 @@ async fn registration_establishes_identity_and_reconnect_never_resumes_or_replac
             .unwrap(),
         json!({"session_context":null})
     );
+    support::precreate_session(&state, root.path()).await;
     let registration = json!({"version":PROTOCOL_VERSION,"binding":{
-        "client_type":"pi","client_session_key":"native","client_cwd":root.path()
+        "session_id":"sess_pi","client_type":"pi","client_session_key":"native","client_cwd":root.path()
     }});
     let registered = pi
         .call("runtime.register", registration.clone())
@@ -183,18 +185,52 @@ async fn registration_establishes_identity_and_reconnect_never_resumes_or_replac
 }
 
 #[tokio::test]
-async fn disabling_pi_blocks_new_native_registration_but_preserves_existing_registration_and_facts()
-{
+async fn unknown_native_key_can_only_create_a_child_with_a_valid_fork() {
+    let (state, root) = state().await;
+    let (parent, _requests) = client(&state);
+    let (session, runtime) = register(&state, &parent, root.path()).await;
+    let (child, _requests) = client(&state);
+    let mut request = json!({"version":PROTOCOL_VERSION,"binding":{
+        "client_type":"pi", "client_session_key":"child", "client_cwd":root.path(),
+        "parent_client_session_key":"native"
+    }});
+    let error = child
+        .call("runtime.register", request.clone())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("-32004"));
+    request["binding"]["start_kind"] = json!("fork");
+    let mut invalid = request.clone();
+    invalid["binding"]["runtime_id"] = json!(runtime);
+    assert!(child.call("runtime.register", invalid).await.is_err());
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
+        .fetch_one(&state.db())
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+
+    let registered = child.call("runtime.register", request).await.unwrap();
+    assert_eq!(
+        registered["session"]["lineage"]["parent_session_id"],
+        session
+    );
+    assert_ne!(registered["runtime"]["runtime_id"], runtime);
+    child.close();
+    parent.close();
+}
+
+#[tokio::test]
+async fn disabling_pi_blocks_forks_but_preserves_existing_registration_and_facts() {
     let (state, root) = state().await;
     let (pi, _requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     pontia_agent_control::agent_clients::AgentClientService::new(state.db(), state.clients())
         .save("pi", "default", false)
         .await
         .unwrap();
     let (new_pi, _requests) = client(&state);
     assert!(new_pi.call("runtime.register", json!({"version":PROTOCOL_VERSION,"binding":{
-        "client_type":"pi", "client_session_key":"another-native", "client_cwd":root.path()
+        "client_type":"pi", "client_session_key":"another-native", "start_kind":"fork","parent_session_id":session, "client_cwd":root.path()
     }})).await.is_err());
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
         .fetch_one(&state.db())
@@ -222,7 +258,7 @@ async fn disabling_pi_blocks_new_native_registration_but_preserves_existing_regi
     .unwrap();
     let (replacement, _requests) = client(&state);
     let rebound = replacement.call("runtime.register", json!({"version":PROTOCOL_VERSION, "binding":{
-        "client_type":"pi", "session_id":session, "runtime_id":runtime, "client_session_key":"native", "client_cwd":root.path()
+        "client_type":"pi", "runtime_id":runtime, "client_session_key":"native", "client_cwd":root.path()
     }})).await.unwrap();
     assert_eq!(rebound["runtime"]["runtime_id"], runtime);
     assert_eq!(rebound["session"]["session_id"], session);
@@ -268,7 +304,7 @@ async fn incompatible_handshake_marks_the_runtime_until_a_supported_attachment()
     };
     let (state, root) = state().await;
     let (pi, _requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     pi.close();
     tokio::time::timeout(Duration::from_secs(1), async {
         while support::connected(&state, &session).await {
@@ -357,7 +393,7 @@ async fn incompatible_handshake_marks_the_runtime_until_a_supported_attachment()
 async fn incompatible_handshake_leaves_connected_starting_runtime_unmarked() {
     let (state, root) = state().await;
     let (active, _requests) = client(&state);
-    let (session, runtime) = register(&active, root.path()).await;
+    let (session, runtime) = register(&state, &active, root.path()).await;
     let runtimes =
         pontia_storage_sqlite::repositories::session_runtimes::SqliteSessionRuntimeRepository::new(
             state.db(),
@@ -428,12 +464,17 @@ async fn listener_preserves_occupied_paths_and_recovers_a_stale_socket() {
     assert!(!path.exists());
 }
 
-async fn register(pi: &PiRpcPeer, root: &std::path::Path) -> (String, String) {
+async fn register(
+    state: &AgentControl,
+    pi: &PiRpcPeer,
+    root: &std::path::Path,
+) -> (String, String) {
+    support::precreate_session(state, root).await;
     let result = pi
         .call(
             "runtime.register",
             json!({"version":PROTOCOL_VERSION,"binding":{
-                "client_type":"pi", "client_session_key":"native", "client_cwd":root
+                "session_id":"sess_pi", "client_type":"pi", "client_session_key":"native", "client_cwd":root
             }}),
         )
         .await
@@ -457,7 +498,7 @@ fn fact(session: &str, runtime: &str, kind: &str, data: serde_json::Value) -> se
 async fn reported_effort_is_validated_and_can_be_cleared_in_the_session_view() {
     let (state, root) = state().await;
     let (pi, _requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     let report = |data| fact(&session, &runtime, "session.reasoning_effort_updated", data);
     for invalid in [
         json!({}),
@@ -485,7 +526,7 @@ async fn reported_effort_is_validated_and_can_be_cleared_in_the_session_view() {
 async fn reasoning_effort_control_projects_only_the_pi_confirmed_value() {
     let (state, root) = state().await;
     let (pi, mut requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     conformance::assert_reasoning_effort_denied(&state, &session, CapabilityDenial::Unsupported)
         .await;
     pi.call(
@@ -595,7 +636,7 @@ async fn reasoning_effort_control_projects_only_the_pi_confirmed_value() {
 async fn compaction_control_and_facts_share_identity_without_changing_session_state() {
     let (state, root) = state().await;
     let (pi, mut requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     pi.call(
         "event.report",
         fact(
@@ -677,7 +718,7 @@ async fn compaction_control_and_facts_share_identity_without_changing_session_st
 async fn branch_replay_lost_acknowledgement_is_unknown_and_not_replayed_after_attach() {
     let (state, root) = state().await;
     let (pi, mut requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     let session_client = support::session(&state);
     let events = state.event_ingest_service();
     let target = support::target(&state, &session).await;
@@ -726,7 +767,7 @@ async fn branch_replay_lost_acknowledgement_is_unknown_and_not_replayed_after_at
 async fn reports_use_shared_fact_processing_and_acknowledge_exit_before_closing() {
     let (state, root) = state().await;
     let (pi, mut requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     let ready = pi
         .call(
             "event.report",
@@ -825,7 +866,7 @@ async fn reporting_rejects_unregistered_cross_session_and_stale_identities_and_i
         .await
         .is_err()
     );
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     let valid = fact(
         &session,
         &runtime,
@@ -885,7 +926,7 @@ async fn reporting_rejects_unregistered_cross_session_and_stale_identities_and_i
 async fn repeated_started_reports_return_the_first_canonical_identity() {
     let (state, root) = state().await;
     let (pi, _requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     let report = fact(
         &session,
         &runtime,
@@ -920,7 +961,7 @@ async fn repeated_started_reports_return_the_first_canonical_identity() {
 async fn replacement_connection_can_only_acknowledge_committed_facts_of_the_previous_runtime() {
     let (state, root) = state().await;
     let (old, _requests) = client(&state);
-    let (session, original_runtime) = register(&old, root.path()).await;
+    let (session, original_runtime) = register(&state, &old, root.path()).await;
     let mut request = fact(
         &session,
         &original_runtime,
@@ -991,7 +1032,7 @@ async fn rpc_queries_read_workspace_and_session_instructions() {
             .len(),
         1
     );
-    let (session, _) = register(&pi, root.path()).await;
+    let (session, _) = register(&state, &pi, root.path()).await;
     let workspaces = pi.call("workspaces.list", json!({})).await.unwrap();
     assert_eq!(
         workspaces["workspaces"][0]["canonical_path"],
@@ -1021,7 +1062,7 @@ async fn restarting_a_stable_runtime_rejects_old_connection_facts_and_receipts()
     use pontia_agent_control::{PontiaEvent, PontiaEventSource, PontiaEventType};
     let (state, root) = state().await;
     let (old, mut requests) = client(&state);
-    let (session, runtime) = register(&old, root.path()).await;
+    let (session, runtime) = register(&state, &old, root.path()).await;
     old.call(
         "event.report",
         fact(
@@ -1126,7 +1167,7 @@ async fn restarting_a_stable_runtime_rejects_old_connection_facts_and_receipts()
 async fn a_different_process_instance_cannot_attach_or_replace_the_registered_runtime() {
     let (state, root) = state().await;
     let (pi, _requests) = client(&state);
-    let (session, runtime) = register(&pi, root.path()).await;
+    let (session, runtime) = register(&state, &pi, root.path()).await;
     pi.call(
         "event.report",
         fact(

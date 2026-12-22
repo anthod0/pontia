@@ -6,7 +6,7 @@ use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use serde_json::json;
 
 #[tokio::test]
-async fn runtime_registration_and_resume_publish_to_the_application_broker() {
+async fn fork_registration_and_resume_publish_to_the_application_broker() {
     let root = tempfile::tempdir().unwrap();
     let db = connect_sqlite("sqlite::memory:").await.unwrap();
     run_migrations(&db).await.unwrap();
@@ -38,14 +38,29 @@ async fn runtime_registration_and_resume_publish_to_the_application_broker() {
     let state = AgentControl::builder(db, root.path().into())
         .clients(clients)
         .build();
+    state
+        .event_ingest_service()
+        .ingest_pontia_event(PontiaEvent::new(
+            "parent",
+            None,
+            PontiaEventSource::ExternalApi,
+            "generic",
+            PontiaEventType::SessionCreated,
+            json!({"workspace":root.path()}),
+        ))
+        .await
+        .unwrap();
     let mut notices = state.agent_events().subscribe();
     let request = json!({
         "client_type":"generic", "client_session_key":"native", "launch_cwd":root.path()
     });
+    let mut fork = request.clone();
+    fork["start_kind"] = json!("fork");
+    fork["parent_session_id"] = json!("parent");
     let registered = state
         .session_runtimes()
         .upsert(
-            serde_json::from_value(request.clone()).unwrap(),
+            serde_json::from_value(fork).unwrap(),
             pontia_runtime::ProcessFingerprint::capture(std::process::id()).unwrap(),
             None,
         )

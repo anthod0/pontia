@@ -80,6 +80,14 @@ impl RuntimeBindingUpsertService {
                 None => self.unbound_session_id_for_client_session(&request).await?,
             }
         };
+        let fork_parent = if is_fork_start(&request) {
+            Some(
+                self.fork_parent(&request, existing_session_id.as_deref())
+                    .await?,
+            )
+        } else {
+            None
+        };
         let (launch_directory, workspace) = self
             .events
             .store()
@@ -119,21 +127,30 @@ impl RuntimeBindingUpsertService {
                     .await?;
                 session_id
             }
-            None => {
-                self.create_bound_session(
+            None if fork_parent.is_some() => {
+                if non_empty(request.runtime_id.as_deref()).is_some() {
+                    return Err(Error::StateConflict(
+                        "registration runtime does not belong to this Session".into(),
+                    ));
+                }
+                self.create_fork_session(
                     &request,
                     workspace.as_ref().ok_or_else(|| {
-                        Error::Domain(
-                            "Unbound native Sessions require a registered Workspace".into(),
-                        )
+                        Error::Domain("Forking a Session requires a registered Workspace".into())
                     })?,
                 )
                 .await?
             }
+            None => {
+                return Err(Error::NotFound(
+                    "No Pontia Session found for this client_session_key".into(),
+                ));
+            }
         };
 
-        if is_fork_start(&request) {
-            self.upsert_fork_lineage(&session_id, &request).await?;
+        if let Some(parent) = fork_parent {
+            self.upsert_fork_lineage(&session_id, &parent, &request)
+                .await?;
         }
 
         let launch_cwd = if let Some(workspace) = workspace {

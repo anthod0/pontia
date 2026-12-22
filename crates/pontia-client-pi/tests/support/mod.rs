@@ -82,3 +82,42 @@ pub async fn target(
     .await
     .unwrap()
 }
+
+pub async fn precreate_session(
+    state: &pontia_agent_control::AgentControl,
+    workspace: &std::path::Path,
+) {
+    use pontia_agent_control::{PontiaEvent, PontiaEventSource, PontiaEventType};
+    let instructions = pontia_agent_control::SessionInstructionsService::new(state.db())
+        .with_clients(state.clients())
+        .resolve("pi", None, Some(state.pontia_home()))
+        .unwrap();
+    for (kind, payload) in [
+        (
+            PontiaEventType::SessionCreated,
+            json!({"workspace":workspace,"session_instructions":instructions}),
+        ),
+        (
+            PontiaEventType::SessionStarting,
+            json!({"runtime_id":"runtime_pi"}),
+        ),
+        (PontiaEventType::SessionStarted, json!({})),
+        (
+            PontiaEventType::RuntimeReady,
+            json!({"runtime_id":"runtime_pi","role":"pi_tui"}),
+        ),
+    ] {
+        state
+            .event_ingest_service()
+            .ingest_pontia_event(PontiaEvent::new(
+                "sess_pi",
+                None,
+                PontiaEventSource::RuntimeManager,
+                "pi",
+                kind,
+                payload,
+            ))
+            .await
+            .unwrap();
+    }
+}

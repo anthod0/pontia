@@ -43,11 +43,12 @@ impl Session {
         let state = AgentControl::builder(db, root.path().into())
             .clients(support::clients())
             .build();
+        support::precreate_session(&state, root.path()).await;
         let peer = connect(&state);
         let registered = peer.call("runtime.register", json!({
             "version": PROTOCOL_VERSION,
             "binding": {
-                "client_type": "pi", "client_session_key": "native", "client_cwd": root.path()
+                "session_id":"sess_pi", "client_type": "pi", "client_session_key": "native", "client_cwd": root.path()
             }
         })).await.unwrap();
         let session = registered["session"]["session_id"]
