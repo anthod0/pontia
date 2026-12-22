@@ -27,6 +27,9 @@ test("chat tables download independently with formatted text, breaks and image a
   expect(container.querySelector("tbody td:last-child")).toHaveStyle({ textAlign: "right" });
   const buttons = screen.getAllByRole("button", download);
   expect(buttons).toHaveLength(2);
+  expect(
+    Array.from(container.querySelectorAll("[data-markdown-table] > table + div > button")),
+  ).toEqual(buttons);
   await fireEvent.click(buttons[1]);
   await fireEvent.click(buttons[0]);
   const calls = vi.mocked(triggerSave).mock.calls;
