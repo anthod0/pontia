@@ -15,7 +15,11 @@ function retentionMilliseconds(size: number): number {
   return Math.max(60_000, (size / (10 * 1024 * 1024)) * 1000);
 }
 
-function triggerSave(blob: Blob, name: string, retention: number) {
+export function triggerSave(
+  blob: Blob,
+  name: string,
+  retention = retentionMilliseconds(blob.size),
+) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

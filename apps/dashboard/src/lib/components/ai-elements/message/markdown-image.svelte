@@ -80,7 +80,7 @@
   <img src={url} referrerpolicy="no-referrer" {alt} title={title ?? undefined} {width} {height} class="max-h-[60vh] max-w-full object-contain" onerror={() => failed = true} />
 {/snippet}
 
-<span bind:this={host} class="inline-block max-w-full align-middle [overflow-wrap:anywhere]">
+<span data-markdown-image-alt={alt} bind:this={host} class="inline-block max-w-full align-middle [overflow-wrap:anywhere]">
   {#if src && !failed}
     {#if linked}
       {@render picture(src)}

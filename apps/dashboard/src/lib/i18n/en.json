@@ -1024,6 +1024,7 @@
   "chat.mermaidZoomIn": "Zoom in",
   "chat.mermaidZoomOut": "Zoom out",
   "chat.mermaidReset": "Reset view",
+  "chat.downloadCsv": "Download CSV",
   "chat.mermaidDownload": "Download SVG",
   "chat.mermaidFullscreen": "Open fullscreen",
   "chat.mermaidExitFullscreen": "Exit fullscreen",

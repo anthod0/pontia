@@ -1024,6 +1024,7 @@
   "chat.mermaidZoomIn": "放大",
   "chat.mermaidZoomOut": "缩小",
   "chat.mermaidReset": "重置视图",
+  "chat.downloadCsv": "下载 CSV",
   "chat.mermaidDownload": "下载 SVG",
   "chat.mermaidFullscreen": "全屏查看",
   "chat.mermaidExitFullscreen": "退出全屏",
