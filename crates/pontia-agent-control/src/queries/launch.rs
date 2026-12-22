@@ -3,12 +3,6 @@ use pontia_core::{Error, Result, SessionMode};
 use std::collections::BTreeMap;
 
 impl ControlQueryService {
-    pub async fn fresh_session_token(&self) -> Result<String> {
-        Ok(sqlx::query_scalar("SELECT token FROM fresh_session_token")
-            .fetch_one(&self.pool)
-            .await?)
-    }
-
     pub async fn runtime_environment(&self, session: &str) -> Result<BTreeMap<String, String>> {
         let (stored, token): (String, String) = sqlx::query_as(
             "SELECT runtime_environment, session_token FROM sessions WHERE session_id=?",

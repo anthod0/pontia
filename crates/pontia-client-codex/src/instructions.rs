@@ -53,21 +53,6 @@ impl CodexInstructions {
         }
     }
 
-    pub async fn instructions_for_thread(
-        &self,
-        native_key: &str,
-    ) -> Result<Option<CodexInstructionsBinding>> {
-        let Some(binding) = self
-            .store
-            .bindings()
-            .binding_for_client_session("codex", native_key)
-            .await?
-        else {
-            return Ok(None);
-        };
-        self.configured_codex_binding(&binding.session_id).await
-    }
-
     /// Reads the creation-time snapshot, never the current mutable configuration.
     pub async fn codex_binding(&self, session: &str) -> Result<Option<CodexInstructionsBinding>> {
         let Some(snapshot) = self

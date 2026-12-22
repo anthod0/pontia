@@ -1,25 +1,23 @@
 use super::{CodexService, confirmed_exits, observation_changes, string};
-use crate::{
-    proxy::ThreadOperation,
-    runtime::{CodexRuntime, SubscriptionState},
-};
+use crate::runtime::CodexRuntime;
 use pontia_agent_control::{
     PontiaEvent, PontiaEventSource, PontiaEventType, sessions::NativeSessionIdentity,
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 
+pub(super) enum ThreadOperation<'a> {
+    Fork { params: &'a Value },
+}
+
 impl CodexService {
     pub(super) async fn adopt_opened_thread(
         &self,
         runtime: &CodexRuntime,
-        operation: ThreadOperation,
+        operation: ThreadOperation<'_>,
         result: &Value,
-        params: &Value,
-        session_instructions: Option<Value>,
-        mut reservation: Option<crate::proxy::open::Reservation>,
-    ) -> Result<(String, tokio::sync::OwnedMutexGuard<()>)> {
-        let connection = runtime.connection().await?;
+    ) -> Result<String> {
+        let ThreadOperation::Fork { params } = operation;
         let thread = &result["thread"];
         let native = string(thread, "id")?;
         let cwd = string(thread, "cwd")?;
@@ -29,9 +27,7 @@ impl CodexService {
                 Some("idle" | "active" | "systemError")
             )
         {
-            return Err(Error::Unavailable(
-                "Codex proxy thread is not loaded".into(),
-            ));
+            return Err(Error::Unavailable("Codex thread is not loaded".into()));
         }
         let existing = self
             .store
@@ -53,10 +49,9 @@ impl CodexService {
                 ));
             }
         }
-        let expected_session = reservation
+        let expected_session = existing
             .as_ref()
-            .map(|reservation| reservation.session.clone())
-            .or_else(|| existing.as_ref().map(|binding| binding.session_id.clone()))
+            .map(|binding| binding.session_id.clone())
             .unwrap_or_else(|| pontia_core::ids::new_session_id().to_string());
         // Fence recovery before publishing a new identity. Existing Sessions retain
         // identity-before-operation lock ordering used by resume commands.
@@ -77,39 +72,19 @@ impl CodexService {
                 },
                 pontia_agent_control::sessions::NativeSubscription {
                     metadata: json!({"codex_control_root":runtime.root,"codex_launch_cwd":cwd}),
-                    reserved_session_token: reservation
-                        .as_mut()
-                        .and_then(|reservation| reservation.reserved_session_token.take()),
-                    session_instructions,
                     launch_mode: runtime.target.launch_mode(),
                     ..Default::default()
                 },
                 Some(&expected_session),
             )
             .await?;
-        let closed = reservation
-            .as_ref()
-            .map(|reservation| reservation.close.clone());
-        if let Some(reservation) = reservation {
-            if reservation.session != session {
-                return Err(Error::StateConflict(
-                    "Codex Session identity changed during proxy preparation".into(),
-                ));
-            }
-            let _ = reservation.bound.send(());
-        }
         if session != expected_session {
             new_session_guard = None;
         }
-        let operation_guard = match new_session_guard {
+        let _operation_guard = match new_session_guard {
             Some(guard) => guard,
             None => runtime.lock_session(&session).await,
         };
-        if closed.is_some_and(|closed| *closed.borrow()) {
-            return Err(Error::StateConflict(
-                "Codex TUI connection was closed by Session exit".into(),
-            ));
-        }
         if self.root(&session).await? != runtime.root
             || crate::runtime::CodexServerTarget::for_session(&self.store, &session).await?
                 != runtime.target
@@ -121,36 +96,7 @@ impl CodexService {
         if let Some(parent) = parent {
             self.record_fork_lineage(&session, &parent, params).await?;
         }
-        if operation == ThreadOperation::Start {
-            if connection
-                .pending_archives
-                .lock()
-                .await
-                .contains_key(native)
-                || connection
-                    .unloaded_threads
-                    .lock()
-                    .await
-                    .contains_key(native)
-            {
-                return Err(Error::Unavailable(
-                    "Codex thread was unloaded before attachment".into(),
-                ));
-            }
-            // Before the first input even thread/read can fail on an empty rollout.
-            // The successful start response already confirms identity and readiness.
-            self.ready(&session, runtime, thread).await?;
-            self.model_snapshot(&session, runtime, result).await?;
-            runtime
-                .set_subscription(&session, SubscriptionState::AwaitingFirstInput)
-                .await;
-            let _ =
-                observation_changes().send((runtime.root.clone(), runtime.target, session.clone()));
-            return Ok((session, operation_guard));
-        }
-        let boundary = self.confirm_loaded_thread(runtime, native).await?;
-        self.reconcile_proxy_archive(runtime, &session, native, Some(boundary))
-            .await?;
+        self.confirm_loaded_thread(runtime, native).await?;
         let state = self
             .queries()
             .session_state(&session)
@@ -172,16 +118,11 @@ impl CodexService {
         self.clear_reload_suspended(&session).await?;
         self.subscribe_opened_thread(runtime, &session, native)
             .await?;
-        Ok((session, operation_guard))
+        Ok(session)
     }
 
-    pub(super) async fn confirm_loaded_thread(
-        &self,
-        runtime: &CodexRuntime,
-        native: &str,
-    ) -> Result<u64> {
+    async fn confirm_loaded_thread(&self, runtime: &CodexRuntime, native: &str) -> Result<()> {
         let connection = runtime.connection().await?;
-        // A queued proxy receipt must not resurrect a thread unloaded since the operation.
         let (snapshot, boundary) = connection
             .call_observed(
                 "thread/read",
@@ -212,16 +153,16 @@ impl CodexService {
             }
             unloaded.remove(native);
         }
-        Ok(boundary)
+        Ok(())
     }
 
-    pub(super) async fn subscribe_opened_thread(
+    async fn subscribe_opened_thread(
         &self,
         runtime: &CodexRuntime,
         session: &str,
         native: &str,
     ) -> Result<()> {
-        // Attach without overriding the settings selected by the CLI.
+        // Attach without overriding the settings selected for the fork.
         let result = self
             .subscribe_with_params(
                 session,

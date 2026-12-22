@@ -1,6 +1,8 @@
 mod adoption;
 mod background;
 mod fork;
+#[cfg(test)]
+mod fork_tests;
 mod shutdown;
 pub(crate) use background::CodexBackgroundService;
 mod compaction;
@@ -20,8 +22,6 @@ mod live_output;
 mod live_output_tests;
 mod models;
 mod observer;
-mod proxy_observer;
-mod proxy_runtimes;
 #[cfg(test)]
 mod subscription_tests;
 use crate::runtime::{CodexRuntime, CodexServerTarget, SubscriptionState};
@@ -375,13 +375,6 @@ impl CodexService {
         let _operation = runtime.lock_session(&target.session_id).await;
         self.store.validate_target(target).await?;
         let binding = self.binding(&target.session_id).await?;
-        self.reconcile_proxy_archive(
-            &runtime,
-            &target.session_id,
-            &binding.client_session_key,
-            None,
-        )
-        .await?;
         confirmed_exits().lock().await.remove(&target.session_id);
         self.subscribe(
             &target.session_id,

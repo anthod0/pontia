@@ -1609,7 +1609,7 @@ async fn client_catalog_reports_native_default_and_configuration_override() {
 }
 
 #[tokio::test]
-async fn observers_and_proxy_only_manage_sessions_on_their_own_server() {
+async fn observers_and_fork_adoption_only_manage_sessions_on_their_own_server() {
     use crate::runtime::CodexServerTarget;
     let fixture = Fixture::new().await;
     let background = super::CodexObserver::for_target(
@@ -1654,11 +1654,8 @@ async fn observers_and_proxy_only_manage_sessions_on_their_own_server() {
         service
             .adopt_opened_thread(
                 &user,
-                crate::proxy::ThreadOperation::Resume,
+                super::adoption::ThreadOperation::Fork { params: &json!({}) },
                 &thread,
-                &json!({}),
-                None,
-                None
             )
             .await,
         Err(pontia_core::Error::StateConflict(_))
@@ -1670,11 +1667,8 @@ async fn observers_and_proxy_only_manage_sessions_on_their_own_server() {
         service
             .adopt_opened_thread(
                 &user,
-                crate::proxy::ThreadOperation::Fork,
+                super::adoption::ThreadOperation::Fork { params: &json!({}) },
                 &child,
-                &json!({}),
-                None,
-                None
             )
             .await,
         Err(pontia_core::Error::StateConflict(_))

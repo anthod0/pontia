@@ -24,7 +24,6 @@ pub struct NativeSubscription {
     pub session_instructions: Option<Value>,
     pub launch_mode: pontia_core::LaunchMode,
     pub runtime_environment: Value,
-    pub reserved_session_token: Option<String>,
 }
 
 impl Default for NativeSubscription {
@@ -35,7 +34,6 @@ impl Default for NativeSubscription {
             session_instructions: None,
             launch_mode: Default::default(),
             runtime_environment: json!({}),
-            reserved_session_token: None,
         }
     }
 }
@@ -92,7 +90,6 @@ impl NativeSessionService {
             session_instructions,
             launch_mode,
             runtime_environment,
-            reserved_session_token,
         } = subscription;
         let workspace =
             crate::workspaces::require_active_workspace(&self.pool, &identity.launch_cwd).await?;
@@ -127,7 +124,6 @@ impl NativeSessionService {
                     client_session_file: identity.client_session_file,
                     metadata: binding_metadata,
                 },
-                reserved_session_token,
             )
             .await?;
         if !created {

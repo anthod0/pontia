@@ -1,5 +1,5 @@
+use super::adoption::ThreadOperation;
 use super::{CodexService, string};
-use crate::proxy::ThreadOperation;
 use pontia_agent_control::client_contract::NativeSessionFork;
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ impl CodexService {
             )
             .await?;
         let result = if snapshot["thread"]["status"]["type"] == "notLoaded" {
-            // This is an explicit retry of a recorded fork, unlike a queued CLI receipt.
+            // This is an explicit retry of a recorded fork.
             let mut params = json!({"threadId":fork.client_session_key,"excludeTurns":true});
             self.configure_fork(session, &mut params).await?;
             connection.resume_thread(params, true).await?.0
@@ -85,14 +85,12 @@ impl CodexService {
         };
         self.adopt_opened_thread(
             &runtime,
-            ThreadOperation::Fork,
+            ThreadOperation::Fork {
+                params: &fork.receipt["params"],
+            },
             &result,
-            &fork.receipt["params"],
-            None,
-            None,
         )
         .await
-        .map(|(session, _operation)| session)
     }
 
     pub(super) async fn fork_parent_session(

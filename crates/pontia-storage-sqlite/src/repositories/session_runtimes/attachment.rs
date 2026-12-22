@@ -89,25 +89,6 @@ impl SqliteSessionRuntimeRepository {
             .await?)
     }
 
-    pub async fn list_active_by_role(&self, role: &str) -> Result<Vec<(String, String)>> {
-        Ok(sqlx::query_as(
-            "SELECT session_id,runtime_id FROM session_runtimes WHERE role=? AND state IN ('starting','running') ORDER BY session_id,runtime_id",
-        )
-            .bind(role)
-            .fetch_all(&self.pool)
-            .await?)
-    }
-
-    pub async fn count_running_by_role(&self, session: &str, role: &str) -> Result<i64> {
-        Ok(sqlx::query_scalar(
-            "SELECT COUNT(*) FROM session_runtimes WHERE session_id=? AND role=? AND state='running'",
-        )
-            .bind(session)
-            .bind(role)
-            .fetch_one(&self.pool)
-            .await?)
-    }
-
     pub async fn session_exited_with_runtime(&self, session: &str, runtime: &str) -> Result<bool> {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM sessions JOIN session_runtimes USING(session_id) WHERE session_id=? AND runtime_id=? AND sessions.state='exited')",

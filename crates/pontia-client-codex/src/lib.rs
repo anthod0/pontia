@@ -4,7 +4,6 @@ pub mod configuration;
 mod history;
 pub mod install;
 pub mod instructions;
-mod proxy;
 mod quota;
 pub mod rollout;
 pub mod runtime;

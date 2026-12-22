@@ -158,18 +158,6 @@ impl RuntimeAttachmentService {
             .await
     }
 
-    pub async fn list_active_by_role(&self, role: &str) -> Result<Vec<(String, String)>> {
-        Runtimes::new(self.pool.clone())
-            .list_active_by_role(role)
-            .await
-    }
-
-    pub async fn count_running_by_role(&self, session: &str, role: &str) -> Result<i64> {
-        Runtimes::new(self.pool.clone())
-            .count_running_by_role(session, role)
-            .await
-    }
-
     pub async fn session_exited_with_runtime(&self, session: &str, runtime: &str) -> Result<bool> {
         Runtimes::new(self.pool.clone())
             .session_exited_with_runtime(session, runtime)

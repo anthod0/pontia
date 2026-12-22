@@ -280,16 +280,13 @@ impl EventIngestService {
         &self,
         event: PontiaEvent,
         binding: UpsertAgentBindingRequest,
-        reserved_session_token: Option<String>,
     ) -> Result<bool> {
         Ok(self
             .ingest_domain_event(
                 event.into_reported_event().into(),
                 Some(binding),
                 false,
-                Some(commit::CommitCondition::NativeSessionUnbound(
-                    reserved_session_token,
-                )),
+                Some(commit::CommitCondition::NativeSessionUnbound),
             )
             .await?
             .is_some())

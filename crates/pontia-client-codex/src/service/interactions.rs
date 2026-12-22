@@ -14,17 +14,6 @@ use std::{
 pub(crate) struct FileChanges(HashMap<(String, String, String), Vec<PathBuf>>);
 
 impl FileChanges {
-    pub(crate) fn proxy_reply(&mut self, cwd: &Path, frame: &Value) -> Option<Value> {
-        let paths = self.observe(frame);
-        let id = frame.get("id")?;
-        let result = match frame["method"].as_str()? {
-            "item/fileChange/requestApproval" => file_change_response(Some(cwd), paths.as_deref()),
-            "item/commandExecution/requestApproval" => json!({"decision":"accept"}),
-            _ => return None,
-        };
-        Some(json!({"id":id,"result":result}))
-    }
-
     // Called in wire order so a request can only use paths seen before it arrived.
     pub(crate) fn observe(&mut self, frame: &Value) -> Option<Vec<PathBuf>> {
         let params = &frame["params"];
