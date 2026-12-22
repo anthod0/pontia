@@ -22,9 +22,54 @@
     ></iframe>
     <script>
       const frame = document.querySelector("iframe");
-      document.addEventListener("preview-html", (event) => {
-        // A Dashboard-created blob URL could be reopened outside the sandbox.
-        frame.srcdoc = event.detail;
+      // Serialized into srcdoc. Only the opaque sandbox runs this function.
+      function bootstrap(nonce) {
+        function receive(event) {
+          if (event.source !== parent || event.data?.nonce !== nonce) return;
+          window.removeEventListener("message", receive);
+          const { html, assets } = event.data;
+          const urls = new Map();
+          const patch = (text) =>
+            text.replace(/__PONTIA_ASSET_[\da-f-]+_\d+__/g, (token) => urls.get(token) ?? token);
+          for (const asset of assets) {
+            const data = asset.kind === "text" ? patch(asset.text) : asset.buffer;
+            urls.set(asset.token, URL.createObjectURL(new Blob([data], { type: asset.mime })));
+          }
+          const finalHtml = patch(html);
+          document.open();
+          document.write(finalHtml);
+          document.close();
+          window.addEventListener("pagehide", () => {
+            for (const url of urls.values()) URL.revokeObjectURL(url);
+          });
+        }
+        window.addEventListener("message", receive);
+        parent.postMessage({ nonce }, "*");
+      }
+
+      let handshake;
+      document.addEventListener("preview-html", ({ detail }) => {
+        handshake?.abort();
+        const { html, assets } = typeof detail === "string" ? { html: detail, assets: [] } : detail;
+        if (!assets.length) {
+          frame.srcdoc = html;
+          return;
+        }
+        handshake = new AbortController();
+        const nonce = crypto.randomUUID();
+        window.addEventListener(
+          "message",
+          (event) => {
+            if (event.source !== frame.contentWindow || event.data?.nonce !== nonce) return;
+            handshake.abort();
+            const buffers = assets
+              .filter((asset) => asset.kind === "binary")
+              .map((asset) => asset.buffer);
+            frame.contentWindow.postMessage({ nonce, html, assets }, "*", buffers);
+          },
+          { signal: handshake.signal },
+        );
+        frame.srcdoc = `<script>(${bootstrap})(${JSON.stringify(nonce)})<\/script>`;
       });
     </script>
   </body>

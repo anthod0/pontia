@@ -237,3 +237,36 @@ test.each([
   await fireEvent.click(panel.getByRole("tab", { name: "Source" }));
   expect(panel.getByRole("tabpanel", { name: "Source" }).textContent).toBe(source);
 });
+
+test("identical HTML resolves assets from each file's own directory", async () => {
+  const paths: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const path = new URL(input, "http://localhost").searchParams.get("path")!;
+      paths.push(path);
+      return new Response(path.endsWith(".html") ? '<img src="p.png">' : new Uint8Array([42]));
+    }),
+  );
+  render(SharedFilePreviewHarness, { paths: ["/one/a.html", "/two/b.html"] });
+  for (const [directory, file] of [
+    ["one", "a.html"],
+    ["two", "b.html"],
+  ]) {
+    await fireEvent.click(screen.getByRole("button", { name: "Preview " + file }));
+    const frame = (await within(screen.getByRole("complementary")).findByTitle(
+      "Preview " + file,
+    )) as HTMLIFrameElement;
+    const receive = vi.fn();
+    frame.contentDocument!.addEventListener("preview-html", receive);
+    await fireEvent.load(frame);
+    await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+    expect(paths).toContain(`/${directory}/p.png`);
+    const { assets, html } = receive.mock.calls[0][0].detail;
+    expect(assets).toMatchObject([{ kind: "binary", mime: "image/png" }]);
+    expect(html).toContain(assets[0].token);
+    await fireEvent.click(
+      within(screen.getByRole("complementary")).getByRole("button", { name: /close/i }),
+    );
+  }
+});
