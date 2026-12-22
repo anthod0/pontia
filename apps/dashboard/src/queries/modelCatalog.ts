@@ -16,8 +16,18 @@ export async function setDefaultModel(
   model: string,
   effort?: string | null,
 ) {
-  const { client_type, client_key } = client;
   const entry = await device.api.setAgentClientDefaultModel(client, model, effort);
+  await updateCatalog(device, client, entry);
+  invalidateClientDependencies(device);
+}
+
+type CatalogClient = Pick<AgentClientView, "client_type" | "client_key">;
+
+async function updateCatalog(
+  device: DeviceRuntime,
+  { client_type, client_key }: CatalogClient,
+  entry: AgentClientModels,
+) {
   const queryKey = ["agent-client-models", client_type, client_key];
   await device.queryClient.cancelQueries({ queryKey });
   writeStored(
@@ -25,7 +35,31 @@ export async function setDefaultModel(
     JSON.stringify(entry),
   );
   device.queryClient.setQueriesData({ queryKey }, entry);
-  invalidateClientDependencies(device);
+}
+
+export function modelCatalogRefresh(
+  device: DeviceRuntime,
+  { client_type, client_key }: CatalogClient,
+  workspaceId?: string,
+) {
+  return {
+    queryKey: ["refresh-agent-client-models", client_type, client_key, workspaceId],
+    enabled: false,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }: QueryFunctionContext) => {
+      const entry = await device.api.listAgentClientModels(
+        client_type,
+        client_key,
+        signal,
+        workspaceId,
+        false,
+      );
+      signal.throwIfAborted();
+      await updateCatalog(device, { client_type, client_key }, entry);
+      return entry;
+    },
+  };
 }
 
 export function modelCatalogQuery(

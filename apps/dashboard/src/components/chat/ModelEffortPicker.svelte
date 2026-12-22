@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModelRefreshButton from './ModelRefreshButton.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
@@ -228,6 +229,12 @@
   <CaretDownIcon class="size-4 shrink-0 text-muted-foreground" />
 {/snippet}
 
+{#snippet availability()}
+  {#if catalog.data && current && !selected}
+    <p role="status" class="px-3 py-2 text-sm text-destructive">{$t('model.unavailable')}</p>
+  {/if}
+{/snippet}
+
 {#snippet catalogState()}
   {#if catalog.isPending}<LoadingRows compact />
   {:else if catalog.isError && !catalog.data}
@@ -254,7 +261,9 @@
         placeholder={$t('model.searchPlaceholder')} bind:value={search} onkeydown={keydown}
         class="h-full min-w-0 flex-1 bg-transparent text-13 text-foreground outline-none placeholder:text-muted-foreground" />
       <Kbd class="font-mono">{client.name}</Kbd>
+      <ModelRefreshButton {client} {workspaceId} />
     </div>
+    {@render availability()}
     <div role="listbox" id={`${uid}-models`} aria-label={$t('model.available')} class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
       {@render catalogState()}
       {#if catalog.data}
@@ -360,6 +369,7 @@
       <ClientIcon clientType={client.client_type} clientKey={client.client_key} class="size-4 text-foreground" />
       <Sheet.Title class="min-w-0 flex-1 truncate text-base font-semibold text-heading">{title}</Sheet.Title>
       <Sheet.Description class="sr-only">{client.name}</Sheet.Description>
+      <ModelRefreshButton {client} {workspaceId} mobile />
       <Sheet.Close>
         {#snippet child({ props })}
           <Button {...props} variant="ghost" size="icon" class="size-11 text-muted-foreground [&_svg:not([class*=size-])]:size-5" aria-label={$t('common.close')}><XIcon /></Button>
@@ -372,6 +382,7 @@
     <input type="search" aria-label={$t('model.search')} placeholder={$t('model.searchPlaceholder')} bind:value={search}
       class="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground" />
   </div>
+  {@render availability()}
   <div role="listbox" aria-label={$t('model.available')} class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">
     {@render catalogState()}
     {#if catalog.data}

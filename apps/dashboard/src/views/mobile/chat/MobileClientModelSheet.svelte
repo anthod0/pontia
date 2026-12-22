@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModelRefreshButton from '../../../components/chat/ModelRefreshButton.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { untrack } from 'svelte'
@@ -59,13 +60,19 @@
       {/each}
     </div>
     {#if option?.model_catalog_key}
-      <input
-        type="search"
-        class="mb-3 min-h-11 rounded-item border px-3 py-2 text-base"
-        bind:value={search}
-        placeholder={$t('model.searchPlaceholder')}
-        aria-label={$t('model.search')}
-      />
+      <div class="mb-3 flex shrink-0 items-center gap-2">
+        <input
+          type="search"
+          class="min-h-11 min-w-0 flex-1 rounded-item border px-3 py-2 text-base"
+          bind:value={search}
+          placeholder={$t('model.searchPlaceholder')}
+          aria-label={$t('model.search')}
+        />
+        <ModelRefreshButton client={{ client_type: option.client_type, client_key: option.model_catalog_key }} workspaceId={chat.workspaceId} mobile />
+      </div>
+      {#if catalog.data && selection.model && !selected}
+        <p role="status" class="pb-2 text-sm text-destructive">{$t('model.unavailable')}</p>
+      {/if}
       <div class="min-h-0 flex-1 overflow-auto">
         {#if catalog.isPending}<LoadingRows compact />
         {:else if catalog.isError && !catalog.data}<ErrorToast message={catalog.error} />

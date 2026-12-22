@@ -1,3 +1,4 @@
+import { toast } from "svelte-sonner";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
@@ -261,4 +262,39 @@ test("on mobile switches models in place and commits efforts until done", async 
   } finally {
     window.matchMedia = matchMedia;
   }
+});
+
+test("keeps search and selection through a failed refresh and a successful retry", async () => {
+  const error = vi.spyOn(toast, "error").mockReturnValue("error");
+  const onchange = vi.fn();
+  render(Harness, { model: "max", onchange });
+  const trigger = document.getElementById("picker")!;
+  await waitFor(() => expect(trigger).toHaveTextContent("Max"));
+  await fireEvent.click(trigger);
+  const refresh = await screen.findByRole("button", { name: "Refresh model list" });
+  const input = screen.getByRole("combobox");
+  await fireEvent.input(input, { target: { value: "mi" } });
+  const pending = Promise.withResolvers<never>();
+  vi.mocked(testDevice.api.listAgentClientModels).mockReturnValueOnce(pending.promise);
+  await fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeDisabled());
+  pending.reject(new Error("offline"));
+  await waitFor(() =>
+    expect(error).toHaveBeenCalledWith(
+      "Couldn’t refresh the model list. Try again.",
+      expect.anything(),
+    ),
+  );
+  expect(screen.getAllByText("Mini").length).toBeGreaterThan(0);
+  vi.mocked(testDevice.api.listAgentClientModels).mockResolvedValueOnce({
+    models: [models[2]],
+    default_model: "plain",
+    version: null,
+    fetched_at: Date.now(),
+  });
+  await fireEvent.click(refresh);
+  expect(await screen.findByText("The selected model is no longer available.")).toBeInTheDocument();
+  expect(screen.queryByText("Mini")).toBeNull();
+  expect(input).toHaveValue("mi");
+  expect(onchange).toHaveBeenLastCalledWith("max", "");
 });

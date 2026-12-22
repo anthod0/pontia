@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { invalidateAgentClient } from "../../src/queries/agentClients";
-import { modelCatalogQuery } from "../../src/queries/modelCatalog";
+import { modelCatalogQuery, modelCatalogRefresh } from "../../src/queries/modelCatalog";
 import { DeviceRuntime } from "../../src/device/runtime";
 import { testDevice } from "../deviceFixture";
 
@@ -83,4 +83,32 @@ test("client changes discard only that client's cached models and request fresh 
   expect(testDevice.queryClient.getQueryState(other.queryKey)?.isInvalidated).toBe(false);
   await testDevice.queryClient.fetchQuery(query);
   expect(api.mock.calls.at(-1)?.[4]).toBe(false);
+});
+
+test("manual refresh bypasses fresh caches and supersedes a pending catalog request", async () => {
+  const pending = Promise.withResolvers<typeof entry>();
+  const latest = { ...entry, models: [], default_model: null };
+  const api = vi
+    .spyOn(testDevice.api, "listAgentClientModels")
+    .mockResolvedValueOnce(entry)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(latest);
+  const query = modelCatalogQuery(testDevice, client);
+  await testDevice.queryClient.fetchQuery(query);
+  const otherVersion = modelCatalogQuery(testDevice, { ...client, version: "2" });
+  const old = testDevice.queryClient.fetchQuery(otherVersion).catch(() => undefined);
+  const refresh = modelCatalogRefresh(testDevice, client, "workspace");
+  await testDevice.queryClient.fetchQuery(refresh);
+  expect(api).toHaveBeenLastCalledWith("acp", "grok", expect.any(AbortSignal), "workspace", false);
+  expect(api.mock.calls[1][2]?.aborted).toBe(true);
+  pending.resolve({ ...entry, fetched_at: Date.now() + 1000 });
+  await old;
+  expect(query.initialData()).toEqual(latest);
+  expect(testDevice.queryClient.getQueryData(query.queryKey)).toEqual(latest);
+  expect(testDevice.queryClient.getQueryData(otherVersion.queryKey)).toEqual(latest);
+
+  api.mockRejectedValueOnce(new Error("offline"));
+  await expect(testDevice.queryClient.fetchQuery(refresh)).rejects.toThrow("offline");
+  expect(query.initialData()).toEqual(latest);
+  expect(testDevice.queryClient.getQueryData(query.queryKey)).toEqual(latest);
 });
