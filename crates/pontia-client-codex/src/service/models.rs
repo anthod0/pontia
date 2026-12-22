@@ -19,7 +19,7 @@ impl CodexService {
     pub(crate) async fn available_models(
         context: pontia_agent_control::client_contract::ModelContext<'_>,
     ) -> Result<AgentClientModels> {
-        let runtime = CodexRuntime::running(&context.detection_context()).await?;
+        let runtime = CodexRuntime::ensure_in(&context.detection_context()).await?;
         let connection = runtime.connection().await?;
         let mut models = list_models(&connection).await?;
         let configuration = connection

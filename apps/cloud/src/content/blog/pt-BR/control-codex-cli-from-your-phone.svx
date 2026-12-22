@@ -22,7 +22,7 @@ O Codex CLI roda na máquina que tem seus repositórios, toolchains e credenciai
 
 O Pontia é um controle remoto gratuito e de código aberto para agentes de programação rodando na sua própria máquina. Você instala uma vez, faz login e abre [app.pontia.dev](https://app.pontia.dev) no celular. Não há VPN, redirecionamento de portas nem app de terminal para configurar.
 
-O Codex CLI inclui um daemon app-server. O app desktop do ChatGPT também o usa para rodar o Codex em hosts SSH. O serviço local do Pontia, `pontiad`, se conecta a esse daemon e mostra cada thread do Codex como um chat. Pelo celular, você pode:
+O Pontia inicia seu próprio servidor de aplicativos do Codex sob demanda e mostra cada thread do Codex que gerencia como um chat. Pelo celular, você pode:
 
 - iniciar uma Session do Codex em um diretório de projeto;
 - acompanhar mensagens, chamadas de ferramentas e a saída de comandos em tempo real;

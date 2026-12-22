@@ -27,7 +27,7 @@
 | `pontia --version` | インストール済みのバージョンを表示します |
 | `pontia completions SHELL` | シェル用の補完スクリプトを出力します |
 
-Pontia が起動したエージェントが動作中の場合、`pontia down` と `pontia uninstall` は該当する Session を一覧表示します。`--force` を付けると、エージェントを停止して処理を続けます。サービスがオフラインでも確認できます。Codex から管理できる旧バージョンのバックグラウンドサーバーは、コマンドが個別に報告します。
+Pontia が起動したエージェントが動作中の場合、`pontia down` と `pontia uninstall` は該当する Session を一覧表示します。`--force` を付けると、エージェントを停止して処理を続けます。サービスがオフラインでも確認できます。
 
 `pontia uninstall` は削除対象を表示し、確認を求めます。`--yes` で確認を省略できます。Pontia が管理する Pi と Codex は削除されます。その他の Agent Client、`pontia`、`pontiad`、設定、認証情報、履歴、クラウドのデバイス登録は保持されます。再設定には `pontia init` を実行します。
 

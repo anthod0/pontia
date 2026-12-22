@@ -3,9 +3,8 @@ use pontia_core::Result;
 use std::path::{Path, PathBuf};
 use tokio::net::UnixStream;
 
-pub(crate) fn control_socket(home: &Path) -> PathBuf {
-    // Codex 0.156.1 app_server_control_socket_path contract.
-    home.join("app-server-control/app-server-control.sock")
+pub(super) fn socket_path(root: &Path) -> PathBuf {
+    root.join("state/codex/background-app-server.sock")
 }
 
 pub(crate) struct Endpoint {
@@ -13,30 +12,21 @@ pub(crate) struct Endpoint {
     pub home: PathBuf,
 }
 
-impl Endpoint {
-    pub fn resolve() -> Result<Self> {
-        Self::from_vars(&std::env::vars().collect())
-    }
-    pub fn from_vars(vars: &std::collections::HashMap<String, String>) -> Result<Self> {
-        let home = match vars.get("CODEX_HOME").filter(|value| !value.is_empty()) {
-            Some(home) => PathBuf::from(home),
-            None => vars
-                .get("HOME")
-                .map(PathBuf::from)
-                .ok_or_else(|| protocol_error("cannot resolve Codex home"))?
-                .join(".codex"),
-        };
-        let home = home.canonicalize().map_err(|error| {
-            protocol_error(format!(
-                "Codex home {} is unavailable: {error}",
-                home.display()
-            ))
-        })?;
-        Ok(Self {
-            socket: control_socket(&home),
-            home,
-        })
-    }
+pub(crate) fn codex_home(vars: &std::collections::HashMap<String, String>) -> Result<PathBuf> {
+    let home = match vars.get("CODEX_HOME").filter(|value| !value.is_empty()) {
+        Some(home) => PathBuf::from(home),
+        None => vars
+            .get("HOME")
+            .map(PathBuf::from)
+            .ok_or_else(|| protocol_error("cannot resolve Codex home"))?
+            .join(".codex"),
+    };
+    home.canonicalize().map_err(|error| {
+        protocol_error(format!(
+            "Codex home {} is unavailable: {error}",
+            home.display()
+        ))
+    })
 }
 
 /// Identity of the process actually serving this connection, never of a CLI or proxy.
@@ -291,7 +281,7 @@ pub(super) async fn connect_background(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::{CodexRuntime, CodexServerTarget};
+    use crate::runtime::CodexRuntime;
     use pontia_runtime::{GenericRuntimeManager, ProcessFingerprint};
 
     #[test]
@@ -343,14 +333,7 @@ mod tests {
             pontia_home: &home,
             vars: &std::env::vars().collect(),
         };
-        let connect = || {
-            super::super::connect_daemon(
-                &endpoint,
-                CodexServerTarget::Background,
-                Default::default(),
-                Some(&context),
-            )
-        };
+        let connect = || super::super::connect_daemon(&endpoint, Default::default(), &context);
         let (first, second) = tokio::join!(connect(), connect());
         let first = first.unwrap();
         let pid = connect_socket(&endpoint.socket)
@@ -378,43 +361,19 @@ mod tests {
         let user_dir = home.join("app-server-control");
         std::fs::create_dir_all(&user_dir).unwrap();
         let user_socket = user_dir.join("app-server-control.sock");
-        let mut user_server = tokio::process::Command::new("codex")
-            .args(["app-server", "--listen"])
-            .arg(format!("unix://{}", user_socket.display()))
-            .env("CODEX_HOME", &home)
-            .current_dir(&home)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
-        tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            while !user_socket.exists() {
-                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .unwrap();
-        let user = CodexRuntime::install_for_test(&home, user_socket)
-            .await
-            .unwrap();
-        let connect = || {
-            CodexRuntime::connect(
-                home.clone(),
-                CodexServerTarget::Background,
-                Endpoint {
-                    socket: endpoint.socket.clone(),
-                    home: home.clone(),
-                },
-                Some(&context),
-            )
+        let listener = std::os::unix::net::UnixListener::bind(user_socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut vars = context.vars.clone();
+        vars.insert("CODEX_HOME".into(), home.display().to_string());
+        let context = pontia_agent_control::client_contract::DetectionContext {
+            pontia_home: &home,
+            vars: &vars,
         };
+        let connect = || CodexRuntime::ensure_in(&context);
         let initial = connect().await.unwrap();
         let connection = initial.connection().await.unwrap();
         let identity = connection.identity.clone();
-        let user_connection = user.connection().await.unwrap();
-        assert_ne!(user_connection.identity, identity);
+        assert_eq!(identity, first.identity);
         let thread = connection
             .call(
                 "thread/start",
@@ -436,19 +395,10 @@ mod tests {
                 .await
                 .unwrap()
         ));
-        assert!(!loaded(
-            user_connection
-                .call("thread/loaded/list", serde_json::json!({}))
-                .await
-                .unwrap()
-        ));
-        user_server.kill().await.unwrap();
-        assert!(loaded(
-            connection
-                .call("thread/loaded/list", serde_json::json!({}))
-                .await
-                .unwrap()
-        ));
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
         CodexRuntime::shutdown(&home).await;
         let recovered = connect().await.unwrap();
         let connection = recovered.connection().await.unwrap();
@@ -470,12 +420,11 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
         let replacement = CodexRuntime::connect(
             moved.clone(),
-            CodexServerTarget::Background,
             Endpoint {
                 socket,
                 home: home.clone(),
             },
-            Some(&context),
+            &context,
         )
         .await
         .unwrap();

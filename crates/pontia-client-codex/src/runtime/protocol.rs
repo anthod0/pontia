@@ -106,7 +106,6 @@ enum Outgoing {
 }
 
 pub struct Connection {
-    pub(crate) target: super::CodexServerTarget,
     pub(crate) unloaded_threads: Arc<Mutex<HashMap<String, u64>>>,
     thread_activity: Arc<Mutex<HashMap<String, u64>>>,
     outgoing: mpsc::Sender<Outgoing>,
@@ -126,18 +125,12 @@ pub struct Connection {
 
 impl Connection {
     pub async fn connect(path: &Path) -> Result<Arc<Self>> {
-        Self::initialize(
-            open(path).await?,
-            Arc::default(),
-            super::CodexServerTarget::User,
-        )
-        .await
+        Self::initialize(open(path).await?, Arc::default()).await
     }
 
     pub(super) async fn initialize(
         mut socket: Socket,
         unloaded_threads: Arc<Mutex<HashMap<String, u64>>>,
-        target: super::CodexServerTarget,
     ) -> Result<Arc<Self>> {
         let identity = DaemonIdentity::capture(socket.get_ref())?;
         // Validate the peer's response before exposing a usable control connection.
@@ -208,7 +201,6 @@ impl Connection {
         let interaction_events = Arc::new(Mutex::new(std::collections::VecDeque::new()));
         let thread_activity = Arc::new(Mutex::new(HashMap::<String, u64>::new()));
         let connection = Arc::new(Self {
-            target,
             unloaded_threads: unloaded_threads.clone(),
             thread_activity: thread_activity.clone(),
             outgoing,

@@ -14,42 +14,8 @@ use std::{
 };
 use tokio::sync::Mutex;
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum CodexServerTarget {
-    User,
-    Background,
-}
-
-impl CodexServerTarget {
-    pub(crate) async fn for_session(
-        store: &pontia_agent_control::ClientControlStore,
-        session: &str,
-    ) -> Result<Self> {
-        use pontia_core::LaunchMode;
-        Ok(match store.queries().session_launch_mode(session).await? {
-            LaunchMode::Foreground => Self::User,
-            LaunchMode::Background => Self::Background,
-        })
-    }
-
-    pub(super) fn launch_mode(self) -> pontia_core::LaunchMode {
-        match self {
-            Self::Background => pontia_core::LaunchMode::Background,
-            Self::User => pontia_core::LaunchMode::Foreground,
-        }
-    }
-
-    fn connection_gate(self) -> &'static Mutex<()> {
-        static USER: Mutex<()> = Mutex::const_new(());
-        static BACKGROUND: Mutex<()> = Mutex::const_new(());
-        match self {
-            Self::User => &USER,
-            Self::Background => &BACKGROUND,
-        }
-    }
-}
-
-type Registry = HashMap<(PathBuf, CodexServerTarget), Arc<CodexRuntime>>;
+static CONNECTION_GATE: Mutex<()> = Mutex::const_new(());
+type Registry = HashMap<PathBuf, Arc<CodexRuntime>>;
 
 fn registry() -> &'static Mutex<Registry> {
     static RUNTIMES: OnceLock<Mutex<Registry>> = OnceLock::new();
@@ -71,7 +37,6 @@ pub(crate) enum SubscriptionState {
 pub struct CodexRuntime {
     pub root: PathBuf,
     pub socket_path: PathBuf,
-    pub target: CodexServerTarget,
     connection: Arc<Connection>,
     operations: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     subscriptions: Mutex<HashMap<String, (SubscriptionState, u64)>>,
@@ -81,18 +46,12 @@ pub struct CodexRuntime {
 
 async fn connect_daemon(
     endpoint: &daemon::Endpoint,
-    target: CodexServerTarget,
     unloaded: Arc<Mutex<HashMap<String, u64>>>,
-    startup: Option<&DetectionContext<'_>>,
+    context: &DetectionContext<'_>,
 ) -> Result<Arc<Connection>> {
-    let (socket, starting) = match startup {
-        None => (protocol::open(&endpoint.socket).await?, None),
-        Some(context) => {
-            let (stream, starting) = daemon::connect_background(endpoint, context).await?;
-            (protocol::websocket(stream).await?, starting)
-        }
-    };
-    let connection = Connection::initialize(socket, unloaded, target).await?;
+    let (stream, starting) = daemon::connect_background(endpoint, context).await?;
+    let socket = protocol::websocket(stream).await?;
+    let connection = Connection::initialize(socket, unloaded).await?;
     if connection.codex_home.canonicalize().ok().as_ref() != Some(&endpoint.home) {
         connection.close().await;
         return Err(protocol::protocol_error(
@@ -123,76 +82,43 @@ impl CodexRuntime {
     ) -> Result<Option<Arc<Self>>> {
         let root = Self::control_root(store, session).await?;
         let Some(root) = root else { return Ok(None) };
-        Ok(
-            Self::existing_target(&root, CodexServerTarget::for_session(store, session).await?)
-                .await,
-        )
+        Ok(Self::existing(&root).await)
     }
 
-    #[cfg(test)]
     pub(crate) async fn existing(root: &Path) -> Option<Arc<Self>> {
-        Self::existing_target(root, CodexServerTarget::User).await
-    }
-
-    async fn existing_target(root: &Path, target: CodexServerTarget) -> Option<Arc<Self>> {
-        registry()
-            .lock()
-            .await
-            .get(&(root.to_owned(), target))
-            .cloned()
+        registry().lock().await.get(root).cloned()
     }
 
     #[cfg(test)]
     pub(crate) async fn install_for_test(root: &Path, socket: PathBuf) -> Result<Arc<Self>> {
         let root = root.canonicalize()?;
-        let target = CodexServerTarget::User;
-        let _guard = target.connection_gate().lock().await;
+        let _guard = CONNECTION_GATE.lock().await;
         Self::connect(
             root.clone(),
-            target,
-            daemon::Endpoint { socket, home: root },
-            None,
-        )
-        .await
-    }
-
-    pub async fn ensure(root: &Path, target: CodexServerTarget) -> Result<Arc<Self>> {
-        Self::ensure_in(
-            &DetectionContext {
-                pontia_home: root,
-                vars: &std::env::vars().collect(),
+            daemon::Endpoint {
+                socket,
+                home: root.clone(),
             },
-            target,
+            &DetectionContext {
+                pontia_home: &root,
+                vars: &HashMap::new(),
+            },
         )
         .await
     }
 
-    pub(crate) async fn ensure_in(
-        context: &DetectionContext<'_>,
-        target: CodexServerTarget,
-    ) -> Result<Arc<Self>> {
-        Self::open(context, target, target == CodexServerTarget::Background).await
+    pub async fn ensure(root: &Path) -> Result<Arc<Self>> {
+        Self::ensure_in(&DetectionContext {
+            pontia_home: root,
+            vars: &std::env::vars().collect(),
+        })
+        .await
     }
 
-    pub(crate) async fn running(context: &DetectionContext<'_>) -> Result<Arc<Self>> {
-        for target in [CodexServerTarget::User, CodexServerTarget::Background] {
-            if let Ok(runtime) = Self::open(context, target, false).await {
-                return Ok(runtime);
-            }
-        }
-        Err(Error::Unavailable(
-            "Codex app-server is not running or ready".into(),
-        ))
-    }
-
-    async fn open(
-        context: &DetectionContext<'_>,
-        target: CodexServerTarget,
-        start_background: bool,
-    ) -> Result<Arc<Self>> {
+    pub(crate) async fn ensure_in(context: &DetectionContext<'_>) -> Result<Arc<Self>> {
         let root = context.pontia_home.canonicalize()?;
-        let _guard = target.connection_gate().lock().await;
-        let endpoint = if let Some(runtime) = Self::existing_target(&root, target).await {
+        let _guard = CONNECTION_GATE.lock().await;
+        let endpoint = if let Some(runtime) = Self::existing(&root).await {
             if runtime.connection.is_connected() {
                 return Ok(runtime);
             }
@@ -201,22 +127,20 @@ impl CodexRuntime {
                 home: runtime.connection.codex_home.clone(),
             }
         } else {
-            let mut endpoint = daemon::Endpoint::from_vars(context.vars)?;
-            if target == CodexServerTarget::Background {
-                endpoint.socket = root.join("state/codex/background-app-server.sock");
+            daemon::Endpoint {
+                socket: daemon::socket_path(&root),
+                home: daemon::codex_home(context.vars)?,
             }
-            endpoint
         };
-        Self::connect(root, target, endpoint, start_background.then_some(context)).await
+        Self::connect(root, endpoint, context).await
     }
 
     async fn connect(
         root: PathBuf,
-        target: CodexServerTarget,
         endpoint: daemon::Endpoint,
-        startup: Option<&DetectionContext<'_>>,
+        context: &DetectionContext<'_>,
     ) -> Result<Arc<Self>> {
-        let previous = Self::existing_target(&root, target).await;
+        let previous = Self::existing(&root).await;
         let unloaded = previous
             .as_ref()
             .map(|runtime| runtime.connection.unloaded_threads.clone())
@@ -225,14 +149,10 @@ impl CodexRuntime {
             .as_ref()
             .map(|runtime| runtime.operations.clone())
             .unwrap_or_default();
-        let _launch = startup
-            .is_some()
-            .then(|| pontia_runtime::launch_lock::launch(&root))
-            .transpose()?;
-        let connection = connect_daemon(&endpoint, target, unloaded, startup).await?;
+        let _launch = pontia_runtime::launch_lock::launch(&root)?;
+        let connection = connect_daemon(&endpoint, unloaded, context).await?;
         let runtime = Arc::new(Self {
             root: root.clone(),
-            target,
             socket_path: endpoint.socket,
             operations,
             connection,
@@ -240,11 +160,7 @@ impl CodexRuntime {
             subscription_sequence: AtomicU64::new(1),
             instructions_service: OnceLock::new(),
         });
-        if let Some(old) = registry()
-            .lock()
-            .await
-            .insert((root, target), runtime.clone())
-        {
+        if let Some(old) = registry().lock().await.insert(root, runtime.clone()) {
             old.connection.close().await;
         }
         Ok(runtime)
@@ -253,7 +169,7 @@ impl CodexRuntime {
     pub(crate) async fn current_guard(&self) -> Result<CurrentConnectionGuard> {
         let registry = registry().lock().await;
         if !registry
-            .get(&(self.root.clone(), self.target))
+            .get(&self.root)
             .is_some_and(|runtime| std::ptr::eq(runtime.as_ref(), self))
             || !self.connection.is_connected()
         {
@@ -334,11 +250,9 @@ impl CodexRuntime {
 
     pub async fn shutdown(root: &Path) {
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        for target in [CodexServerTarget::User, CodexServerTarget::Background] {
-            let _guard = target.connection_gate().lock().await;
-            if let Some(runtime) = registry().lock().await.remove(&(root.clone(), target)) {
-                runtime.connection.close().await;
-            }
+        let _guard = CONNECTION_GATE.lock().await;
+        if let Some(runtime) = registry().lock().await.remove(&root) {
+            runtime.connection.close().await;
         }
     }
 }
@@ -353,7 +267,7 @@ pub struct BackgroundServer {
 pub async fn background_server(root: &Path) -> Result<BackgroundServer> {
     use pontia_runtime::ProcessObservation;
     use std::io::ErrorKind;
-    let socket = root.join("state/codex/background-app-server.sock");
+    let socket = daemon::socket_path(root);
     let owned = daemon::live_owners(&socket)?;
     let listener = match daemon::connect_socket(&socket).await {
         Ok(stream) => {

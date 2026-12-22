@@ -17,7 +17,7 @@ use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::runtime::{CodexRuntime, CodexServerTarget, protocol::Connection};
+use crate::runtime::{CodexRuntime, protocol::Connection};
 
 const DEVICE_CODE: &str = "chatgpt_device_code";
 const DEVICE_CODE_LIFETIME_SECS: u64 = 900;
@@ -38,23 +38,8 @@ fn methods() -> Vec<AuthMethodDescriptor> {
     }]
 }
 
-pub(crate) async fn read_connection(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
-    CodexRuntime::running(context).await?.connection().await
-}
-
-/// Prefer the user daemon so it updates its account state immediately.
-async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
-    let runtime = match CodexRuntime::ensure_in(context, CodexServerTarget::User).await {
-        Ok(runtime) => runtime,
-        Err(user) => {
-            if crate::setup::resolve_executable(context.search_path(), context.pontia_home).is_err()
-            {
-                return Err(user);
-            }
-            CodexRuntime::ensure_in(context, CodexServerTarget::Background).await?
-        }
-    };
-    runtime.connection().await
+pub(crate) async fn connect(context: &DetectionContext<'_>) -> Result<Arc<Connection>> {
+    CodexRuntime::ensure_in(context).await?.connection().await
 }
 
 fn status_from_account(response: &Value) -> ClientAuthStatus {
@@ -132,7 +117,7 @@ impl ClientAuth for CodexAuth {
     ) -> ClientOperation<'a, ClientAuthStatus> {
         Box::pin(async move {
             let result = async {
-                let connection = read_connection(&context.detection_context()).await?;
+                let connection = connect(&context.detection_context()).await?;
                 read_account(&connection).await
             }
             .await;

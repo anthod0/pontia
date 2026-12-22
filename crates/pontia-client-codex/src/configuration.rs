@@ -1,4 +1,4 @@
-use crate::runtime::{CodexRuntime, CodexServerTarget};
+use crate::runtime::CodexRuntime;
 use pontia_agent_control::client_contract::{
     ClientConfiguration, ClientOperation, DetectionContext, ModelContext, model_settings,
 };
@@ -16,7 +16,7 @@ impl ClientConfiguration for CodexConfiguration {
             })?;
             let key = directory.replace('\\', "\\\\").replace('"', "\\\"");
             let home = pontia_config::pontia_home(&std::env::vars().collect())?;
-            let runtime = CodexRuntime::ensure(&home, CodexServerTarget::Background).await?;
+            let runtime = CodexRuntime::ensure(&home).await?;
             let response = write_config(
                 &runtime,
                 &format!("projects.\"{key}\".trust_level"),
@@ -55,7 +55,7 @@ impl ClientConfiguration for CodexConfiguration {
         context: ModelContext<'a>,
     ) -> ClientOperation<'a, model_settings::NativeEfforts> {
         Box::pin(async move {
-            let runtime = CodexRuntime::running(&context.detection_context()).await?;
+            let runtime = CodexRuntime::ensure_in(&context.detection_context()).await?;
             let value = match std::fs::read_to_string(runtime.codex_home().join("config.toml")) {
                 Ok(text) => toml::from_str::<toml::Table>(&text)
                     .map_err(|_| Error::Domain("Invalid Codex configuration".into()))?
@@ -85,7 +85,7 @@ impl ClientConfiguration for CodexConfiguration {
         context: ModelContext<'a>,
     ) -> ClientOperation<'a, ()> {
         Box::pin(async move {
-            let runtime = CodexRuntime::running(&context.detection_context()).await?;
+            let runtime = CodexRuntime::ensure_in(&context.detection_context()).await?;
             let edits = json!([
                 {"keyPath":"model","value":model.id,"mergeStrategy":"replace"},
                 {"keyPath":"model_reasoning_effort","value":effort,"mergeStrategy":"replace"}

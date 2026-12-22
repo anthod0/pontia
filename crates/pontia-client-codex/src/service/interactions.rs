@@ -186,8 +186,7 @@ async fn register(
     else {
         return Ok(());
     };
-    if crate::runtime::CodexServerTarget::for_session(&store, &session).await? != connection.target
-        || super::CodexService::has_confirmed_exit(&session).await
+    if super::CodexService::has_confirmed_exit(&session).await
         || connection
             .unloaded_threads
             .lock()

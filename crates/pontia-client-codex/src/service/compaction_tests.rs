@@ -943,7 +943,7 @@ async fn observer_recovers_from_reconciliation_failure_on_a_live_connection() {
         .await
         .unwrap();
     super::observation_changes()
-        .send((runtime.root.clone(), runtime.target, session.clone()))
+        .send((runtime.root.clone(), session.clone()))
         .unwrap();
     tokio::time::timeout(Duration::from_secs(8), async {
         while runtime.subscription(session).await.is_some() {

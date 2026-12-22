@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::auth::{account_request, read_connection};
+use crate::auth::{account_request, connect};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,7 +159,7 @@ pub(crate) async fn fetch(key: &str, context: &QuotaContext<'_>) -> QuotaFetchOu
 }
 
 async fn query(key: &str, context: &QuotaContext<'_>) -> Result<QuotaFetchOutcome, &'static str> {
-    let connection = read_connection(context)
+    let connection = connect(context)
         .await
         .map_err(|_| "Codex app-server unavailable")?;
     let Ok(response) = account_request(&connection).await else {

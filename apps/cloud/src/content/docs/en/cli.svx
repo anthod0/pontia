@@ -27,7 +27,7 @@ Use `pontia COMMAND --help` for the exact options in your installed version.
 | `pontia --version` | Print the installed version |
 | `pontia completions SHELL` | Print the completion script for a shell |
 
-If Pontia-started agents are running, `pontia down` and `pontia uninstall` list their Sessions. Use `--force` to stop those agents and continue; this check also works when the service is offline. The command reports an older Codex background server separately when you can manage it from Codex.
+If Pontia-started agents are running, `pontia down` and `pontia uninstall` list their Sessions. Use `--force` to stop those agents and continue; this check also works when the service is offline.
 
 `pontia uninstall` shows the cleanup list and asks for confirmation; use `--yes` to skip the prompt. It removes Pontia-managed Pi and Codex installations. It keeps other Agent Client installations, `pontia`, `pontiad`, configuration, credentials, history, and cloud registration. Run `pontia init` to set up again.
 

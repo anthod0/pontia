@@ -1,5 +1,5 @@
 use super::{CodexService, live_output::CodexLiveOutput};
-use crate::runtime::{CodexRuntime, CodexServerTarget, SubscriptionState};
+use crate::runtime::{CodexRuntime, SubscriptionState};
 use pontia_core::{
     Error, Result,
     domain::{DomainEvent, EventType, FailureCategory, FailureInfo},
@@ -17,8 +17,7 @@ struct Observation {
 
 pub struct CodexObserver {
     service: CodexService,
-    target: CodexServerTarget,
-    changes: broadcast::Receiver<(PathBuf, CodexServerTarget, String)>,
+    changes: broadcast::Receiver<(PathBuf, String)>,
     session_events: broadcast::Receiver<DomainEvent>,
     root: PathBuf,
     live_output: pontia_agent_control::LiveOutputService,
@@ -26,19 +25,9 @@ pub struct CodexObserver {
 }
 
 impl CodexObserver {
-    #[cfg(test)]
     pub fn new(state: &pontia_agent_control::ClientServiceContext, root: PathBuf) -> Self {
-        Self::for_target(state, root, CodexServerTarget::User)
-    }
-
-    pub fn for_target(
-        state: &pontia_agent_control::ClientServiceContext,
-        root: PathBuf,
-        target: CodexServerTarget,
-    ) -> Self {
         Self {
             service: CodexService::new(state.event_ingest_service()),
-            target,
             changes: super::observation_changes().subscribe(),
             session_events: state.agent_events().subscribe(),
             live_output: state.live_output(),
@@ -79,7 +68,7 @@ impl CodexObserver {
                     _ = shutdown.changed() => break,
                     change = self.changes.recv() => {
                         match change {
-                            Ok((root, target, _)) if root == self.root && target == self.target => {},
+                            Ok((root, _)) if root == self.root => {},
                             Err(broadcast::error::RecvError::Lagged(_)) => {},
                             _ => continue,
                         }
@@ -87,7 +76,7 @@ impl CodexObserver {
                 }
                 continue;
             }
-            let observed = match CodexRuntime::ensure(&self.root, self.target).await {
+            let observed = match CodexRuntime::ensure(&self.root).await {
                 Ok(runtime) => {
                     match self.observe(runtime.clone(), &mut shutdown).await {
                         Ok(()) => {
@@ -112,8 +101,7 @@ impl CodexObserver {
             }
             if let Some(runtime) = observed {
                 // The socket can close before the reaper publishes the exit diagnostics.
-                if runtime.target == CodexServerTarget::Background
-                    && runtime.connection().await.is_err()
+                if runtime.connection().await.is_err()
                     && let Some(exit) = runtime.process_exit()
                     && !exit.status.success()
                 {
@@ -177,7 +165,7 @@ impl CodexObserver {
 
     pub(super) async fn has_active_sessions(&self) -> Result<bool> {
         use pontia_core::domain::SessionState;
-        let mut states = vec![
+        let states = [
             SessionState::Created,
             SessionState::Starting,
             SessionState::Idle,
@@ -185,9 +173,6 @@ impl CodexObserver {
             SessionState::WaitingForInteraction,
             SessionState::Interrupted,
         ];
-        if self.target == CodexServerTarget::User {
-            states.push(SessionState::Error);
-        }
         let sessions: Vec<String> = self
             .service
             .queries()
@@ -197,16 +182,7 @@ impl CodexObserver {
                 Some(("codex_control_root", self.root.to_string_lossy().as_ref())),
             )
             .await?;
-        for session in sessions {
-            if self.owns_session(&session).await? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    async fn owns_session(&self, session: &str) -> Result<bool> {
-        Ok(CodexServerTarget::for_session(&self.service.store, session).await? == self.target)
+        Ok(!sessions.is_empty())
     }
 
     async fn observes(&self, runtime: &CodexRuntime, session: &str) -> Result<bool> {
@@ -274,7 +250,6 @@ impl CodexObserver {
         if fields.client_type != "codex"
             || fields.metadata["codex_control_root"].as_str()
                 != Some(runtime.root.to_string_lossy().as_ref())
-            || !self.owns_session(session).await?
         {
             return Ok(());
         }
@@ -289,9 +264,7 @@ impl CodexObserver {
         if unloaded {
             self.service.suspend_reload(session).await?;
         }
-        if state == pontia_core::domain::SessionState::Error
-            && runtime.target == CodexServerTarget::Background
-        {
+        if state == pontia_core::domain::SessionState::Error {
             runtime.clear_subscription(session).await;
             return Ok(());
         }
@@ -444,7 +417,7 @@ impl CodexObserver {
                 _ = shutdown.changed() => return Ok(()),
                 change = self.changes.recv() => {
                     match change {
-                        Ok((root, target, session)) if root == runtime.root && target == self.target => {
+                        Ok((root, session)) if root == runtime.root => {
                             self.reconcile_session(&runtime, connection, &session, false, &mut observation).await?;
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
@@ -483,7 +456,7 @@ impl CodexObserver {
                     let session = match observation.threads.get(thread) {
                         Some(session) => session.clone(),
                         None => match self.service.store.bindings().binding_for_client_session("codex", thread).await? {
-                            Some(binding) if self.owns_session(&binding.session_id).await? => binding.session_id,
+                            Some(binding) => binding.session_id,
                             _ => return Ok(()),
                         },
                     };

@@ -50,7 +50,8 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let socket = root.path().join("app-server.sock");
+        let socket = root.path().join("state/codex/background-app-server.sock");
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(&socket).unwrap();
         let server = Arc::new(Server::default());
         *server.account.lock().await = json!({"account": null, "requiresOpenaiAuth": true});
@@ -99,16 +100,16 @@ impl Fixture {
                 });
             }
         });
-        CodexRuntime::install_for_test(root.path(), socket)
-            .await
-            .unwrap();
         Self { root, server }
     }
 
     fn context(&self) -> AuthContext {
         AuthContext {
             pontia_home: self.root.path().to_path_buf(),
-            vars: Arc::new(HashMap::new()),
+            vars: Arc::new(HashMap::from([(
+                "CODEX_HOME".into(),
+                self.root.path().display().to_string(),
+            )])),
         }
     }
 

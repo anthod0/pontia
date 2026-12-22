@@ -26,16 +26,11 @@ impl ClientService for CodexBackgroundService {
         state: ClientServiceContext,
     ) -> ClientOperation<'a, Option<JoinHandle<pontia_core::Result<()>>>> {
         Box::pin(async move {
-            use crate::runtime::CodexServerTarget;
-            let observer = |target| {
-                CodexObserver::for_target(&state, state.pontia_home().to_path_buf(), target)
-            };
-            let background = observer(CodexServerTarget::Background);
-            let observer = observer(CodexServerTarget::User);
+            let observer = CodexObserver::new(&state, state.pontia_home().to_path_buf());
             observer.prepare().await?;
             let shutdown = state.shutdown().subscribe();
             Ok(Some(tokio::spawn(async move {
-                tokio::join!(background.run(shutdown.clone()), observer.run(shutdown));
+                observer.run(shutdown).await;
                 Ok(())
             })))
         })

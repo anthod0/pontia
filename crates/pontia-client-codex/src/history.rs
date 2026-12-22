@@ -74,7 +74,7 @@ impl CodexHistory {
                     Some(runtime) => runtime.codex_home().to_path_buf(),
                     None => match self.binding.client_session_file.as_deref() {
                         Some(path) => files::rollout_home(path).to_owned(),
-                        None => crate::runtime::daemon::Endpoint::resolve()?.home,
+                        None => crate::runtime::daemon::codex_home(&std::env::vars().collect())?,
                     },
                 };
                 let path = files::current_path(

@@ -23,6 +23,8 @@ pontia setup codex
 
 Both commands check the Codex executable and save `CODEX_HOME` for Pontia. `setup` preserves the Client entry's enabled state; use `pontia client enable codex` to enable new Sessions.
 
+Pontia starts its own Codex app server on demand for all Sessions, model queries, and sign-in. You can use the Codex CLI independently.
+
 ## Edit an earlier prompt
 
 In either Dashboard, use **Edit message** on the starting prompt of a finished Turn. Saving creates an independent Session with the history before that prompt, then sends your replacement and opens the new Session. Editing the first prompt starts with an empty history. The original Session remains available and any work already running there continues.
@@ -33,7 +35,7 @@ A fork changes conversation history only; it does not roll back workspace files.
 
 <h2 id="pontia-codex-home">Match Pontia's Codex home</h2>
 
-After the first `pontia up`, check that Pontia's service definition saves the same absolute `CODEX_HOME` as the Codex daemon. This applies to both the default `~/.codex` directory and custom homes. Add or update the value as needed, retaining the other service settings:
+After the first `pontia up`, check that Pontia's service definition saves the absolute `CODEX_HOME` you selected during setup. This applies to both the default `~/.codex` directory and custom homes. Add or update the value as needed, retaining the other service settings:
 
 | Platform | Pontia definition | Change | Apply |
 | --- | --- | --- | --- |

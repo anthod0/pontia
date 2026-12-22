@@ -47,7 +47,8 @@ impl Fixture {
         configure: impl FnOnce(&mut CreateSessionRequest),
     ) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let socket = root.path().join("app-server.sock");
+        let socket = root.path().join("state/codex/background-app-server.sock");
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(&socket).unwrap();
         let methods = Arc::new(Mutex::new(Vec::<String>::new()));
         let observed = methods.clone();
@@ -215,9 +216,12 @@ impl Fixture {
             }
         });
 
-        CodexRuntime::install_for_test(root.path(), socket)
-            .await
-            .unwrap();
+        CodexRuntime::ensure_in(&pontia_agent_control::client_contract::DetectionContext {
+            pontia_home: root.path(),
+            vars: &HashMap::from([("CODEX_HOME".into(), root.path().display().to_string())]),
+        })
+        .await
+        .unwrap();
         let pool = pontia_storage_sqlite::connect_sqlite(&format!(
             "sqlite://{}",
             root.path().join("test.db").display()
@@ -1609,21 +1613,17 @@ async fn client_catalog_reports_native_default_and_configuration_override() {
 }
 
 #[tokio::test]
-async fn observers_and_fork_adoption_only_manage_sessions_on_their_own_server() {
-    use crate::runtime::CodexServerTarget;
+async fn foreground_and_background_sessions_share_the_runtime_and_observer() {
     let fixture = Fixture::new().await;
-    let background = super::CodexObserver::for_target(
-        &fixture.app,
-        fixture.root.path().into(),
-        CodexServerTarget::Background,
-    );
-    let user = CodexRuntime::existing(fixture.root.path()).await.unwrap();
+    let observer = super::CodexObserver::new(&fixture.app, fixture.root.path().into());
+    let runtime = CodexRuntime::for_session(&fixture.app.store(), &fixture.session)
+        .await
+        .unwrap()
+        .unwrap();
     let mut request: CreateSessionRequest =
         serde_json::from_value(json!({"client_type":"codex","workspace":fixture.root.path()}))
             .unwrap();
     request.launch_mode = pontia_core::LaunchMode::Background;
-    assert!(!background.has_active_sessions().await.unwrap());
-
     let outcome = fixture
         .app
         .session_commands()
@@ -1631,57 +1631,12 @@ async fn observers_and_fork_adoption_only_manage_sessions_on_their_own_server() 
         .await
         .unwrap();
     let session = outcome.session.session_id.as_str();
-    let service = super::CodexService::new(fixture.app.event_ingest_service());
-    let thread = json!({"thread":{"id":"background-thread","cwd":fixture.root.path(),"canAcceptDirectInput":true,"status":{"type":"idle"}}});
-    pontia_agent_control::AgentBindingService::new(fixture.app.db())
-        .upsert_binding(pontia_agent_control::UpsertAgentBindingRequest {
-            session_id: session.into(),
-            client_type: "codex".into(),
-            launch_cwd: fixture.root.path().display().to_string(),
-            client_session_key: "background-thread".into(),
-            client_session_file: None,
-            metadata: json!({}),
-        })
+    let shared = CodexRuntime::for_session(&fixture.app.store(), session)
         .await
+        .unwrap()
         .unwrap();
-    assert!(
-        CodexRuntime::for_session(&fixture.app.store(), session)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(matches!(
-        service
-            .adopt_opened_thread(
-                &user,
-                super::adoption::ThreadOperation::Fork { params: &json!({}) },
-                &thread,
-            )
-            .await,
-        Err(pontia_core::Error::StateConflict(_))
-    ));
-    let mut child = thread.clone();
-    child["thread"]["id"] = json!("unbound-child");
-    child["thread"]["forkedFromId"] = json!("background-thread");
-    assert!(matches!(
-        service
-            .adopt_opened_thread(
-                &user,
-                super::adoption::ThreadOperation::Fork { params: &json!({}) },
-                &child,
-            )
-            .await,
-        Err(pontia_core::Error::StateConflict(_))
-    ));
-    assert!(
-        pontia_agent_control::AgentBindingService::new(fixture.app.db())
-            .binding_for_client_session("codex", "unbound-child")
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(background.has_active_sessions().await.unwrap());
-    assert!(user.subscription(session).await.is_none());
+    assert!(Arc::ptr_eq(&runtime, &shared));
+    assert!(observer.has_active_sessions().await.unwrap());
     fixture.shutdown().await;
 }
 

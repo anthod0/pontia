@@ -23,6 +23,8 @@ pontia setup codex
 
 Os dois comandos verificam o executável do Codex e salvam `CODEX_HOME` para o Pontia. O `setup` preserva o estado de ativação da entrada do Client; use `pontia client enable codex` para habilitar novas Sessions.
 
+O Pontia inicia seu próprio servidor de aplicativos do Codex sob demanda para todas as Sessions, consultas de modelos e login. Você pode usar a CLI do Codex de forma independente.
+
 ## Editar um prompt anterior
 
 Em qualquer um dos Dashboards, use **Edit message** no prompt inicial de um Turn concluído. Ao salvar, é criada uma Session independente com o histórico anterior a esse prompt; em seguida, sua substituição é enviada e a nova Session é aberta. Editar o primeiro prompt começa com um histórico vazio. A Session original continua disponível, e qualquer trabalho que já estiver rodando nela continua.
@@ -33,7 +35,7 @@ Uma bifurcação altera apenas o histórico da conversa; ela não reverte os arq
 
 <h2 id="pontia-codex-home">Fazer o Codex home do Pontia corresponder</h2>
 
-Após o primeiro `pontia up`, verifique se a definição de serviço do Pontia salva o mesmo `CODEX_HOME` absoluto que o daemon do Codex. Isso vale tanto para o diretório padrão `~/.codex` quanto para homes personalizados. Adicione ou atualize o valor conforme necessário, mantendo as demais configurações do serviço:
+Após o primeiro `pontia up`, verifique se a definição de serviço do Pontia salva o caminho absoluto de `CODEX_HOME` escolhido na configuração. Isso vale tanto para o diretório padrão `~/.codex` quanto para homes personalizados. Adicione ou atualize o valor conforme necessário, mantendo as demais configurações do serviço:
 
 | Plataforma | Definição do Pontia | Alteração | Aplicar |
 | --- | --- | --- | --- |

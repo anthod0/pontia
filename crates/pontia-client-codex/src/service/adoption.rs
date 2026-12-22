@@ -35,20 +35,10 @@ impl CodexService {
             .binding_for_client_session("codex", native)
             .await?;
         let parent = self.fork_parent_session(thread, params).await?;
-        for session in existing
-            .as_ref()
-            .map(|binding| &binding.session_id)
-            .into_iter()
-            .chain(parent.as_ref())
-        {
-            if crate::runtime::CodexServerTarget::for_session(&self.store, session).await?
-                != runtime.target
-            {
-                return Err(Error::StateConflict(
-                    "Codex thread belongs to another app-server target".into(),
-                ));
-            }
-        }
+        let launch_mode = match &parent {
+            Some(parent) => self.queries().session_launch_mode(parent).await?,
+            None => Default::default(),
+        };
         let expected_session = existing
             .as_ref()
             .map(|binding| binding.session_id.clone())
@@ -72,7 +62,7 @@ impl CodexService {
                 },
                 pontia_agent_control::sessions::NativeSubscription {
                     metadata: json!({"codex_control_root":runtime.root,"codex_launch_cwd":cwd}),
-                    launch_mode: runtime.target.launch_mode(),
+                    launch_mode,
                     ..Default::default()
                 },
                 Some(&expected_session),
@@ -85,12 +75,9 @@ impl CodexService {
             Some(guard) => guard,
             None => runtime.lock_session(&session).await,
         };
-        if self.root(&session).await? != runtime.root
-            || crate::runtime::CodexServerTarget::for_session(&self.store, &session).await?
-                != runtime.target
-        {
+        if self.root(&session).await? != runtime.root {
             return Err(Error::StateConflict(
-                "Codex Session belongs to another control root or app-server target".into(),
+                "Codex Session belongs to another control root".into(),
             ));
         }
         if let Some(parent) = parent {
@@ -172,7 +159,7 @@ impl CodexService {
                 json!({"threadId":native,"excludeTurns":true}),
             )
             .await;
-        let _ = observation_changes().send((runtime.root.clone(), runtime.target, session.into()));
+        let _ = observation_changes().send((runtime.root.clone(), session.into()));
         result
     }
 }

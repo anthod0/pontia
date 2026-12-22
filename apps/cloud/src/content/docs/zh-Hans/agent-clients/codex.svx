@@ -23,6 +23,8 @@ pontia setup codex
 
 这两个命令都会检查 Codex 可执行文件，并为 Pontia 保存 `CODEX_HOME`。`setup` 会保留 Client 条目的启用状态；使用 `pontia client enable codex` 来为新 Session 启用它。
 
+Pontia 按需启动专用的 Codex 应用服务器，供所有 Session、模型查询和登录使用。你可以独立使用 Codex CLI。
+
 ## 编辑之前的提示词
 
 在任一 Dashboard 中，对已完成 Turn 的起始提示词使用 **Edit message**。保存后会创建一个独立的 Session，包含该提示词之前的历史，然后发送你替换后的内容并打开新 Session。编辑第一条提示词会从空历史开始。原 Session 仍然可用，其中已在运行的工作会继续进行。
@@ -33,7 +35,7 @@ pontia setup codex
 
 <h2 id="pontia-codex-home">使 Pontia 的 Codex home 保持一致</h2>
 
-首次运行 `pontia up` 后，检查 Pontia 的服务定义是否保存了与 Codex 守护进程相同的绝对 `CODEX_HOME`。这同时适用于默认的 `~/.codex` 目录和自定义 home。根据需要添加或更新该值，并保留其他服务设置：
+首次运行 `pontia up` 后，检查 Pontia 的服务定义是否保存了设置时选择的 `CODEX_HOME` 绝对路径。这同时适用于默认的 `~/.codex` 目录和自定义 home。根据需要添加或更新该值，并保留其他服务设置：
 
 | 平台 | Pontia 定义 | 修改 | 应用 |
 | --- | --- | --- | --- |

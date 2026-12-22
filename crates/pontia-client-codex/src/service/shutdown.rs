@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use pontia_agent_control::ClientControlStore;
 use pontia_agent_control::{
     EventIngestService,
     client_contract::PreparedServiceShutdown,
@@ -15,7 +14,13 @@ pub(super) async fn inspect(
 ) -> Result<PreparedServiceShutdown> {
     let server = crate::runtime::background_server(root).await?;
     let sessions = match events {
-        Some(events) if !server.owned.is_empty() => background_sessions(&events.store()).await?,
+        Some(events) if !server.owned.is_empty() => {
+            events
+                .store()
+                .queries()
+                .list_active_shutdown_sessions("codex")
+                .await?
+        }
         _ => Vec::new(),
     };
     let mut listing: Vec<_> = sessions.iter().map(ShutdownSession::label).collect();
@@ -46,20 +51,6 @@ pub(super) async fn inspect(
         )))
     });
     Ok(PreparedServiceShutdown { listing, terminate })
-}
-
-async fn background_sessions(store: &ClientControlStore) -> Result<Vec<ShutdownSession>> {
-    let queries = store.queries();
-    let sessions = queries.list_active_shutdown_sessions("codex").await?;
-    let mut background = Vec::new();
-    for session in sessions {
-        if queries.session_launch_mode(&session.session_id).await?
-            == pontia_core::LaunchMode::Background
-        {
-            background.push(session);
-        }
-    }
-    Ok(background)
 }
 
 fn listener_label((path, pid): &(PathBuf, Option<u32>)) -> String {

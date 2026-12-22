@@ -26,7 +26,7 @@ cta:
 
 Pontia 是一个免费开源的本地 Agent 遥控层，支持 Linux（`x86_64`、`ARM64`）和 macOS `13.5+`，哪怕是无桌面的 Linux 云开发机也能直接运行。手机上不需要配 VPN、不需要做端口转发，也不用装终端 App，打开浏览器访问 [app.pontia.dev](https://app.pontia.dev) 就能连上。
 
-它的底层很规整：后台守护进程 `pontiad` 直接对接 Codex CLI 内置的 `app-server`（和 ChatGPT 桌面端连接 SSH 主机用的是同一个守护进程），把每一个 Codex 会话呈现成持久化的聊天窗口。
+Pontia 按需启动专用的 Codex 应用服务器，把由 Pontia 管理的每个 Codex 会话呈现为持久化的聊天窗口。
 
 在手机浏览器里，日常需要的操作基本都齐了：
 

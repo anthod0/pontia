@@ -24,7 +24,7 @@ mod models;
 mod observer;
 #[cfg(test)]
 mod subscription_tests;
-use crate::runtime::{CodexRuntime, CodexServerTarget, SubscriptionState};
+use crate::runtime::{CodexRuntime, SubscriptionState};
 use pontia_agent_control::ClientControlStore;
 use pontia_agent_control::{InputPayload, UpsertAgentBindingRequest};
 use pontia_core::{Error, Result};
@@ -41,9 +41,8 @@ fn confirmed_exits() -> &'static Mutex<HashSet<String>> {
     SESSIONS.get_or_init(Default::default)
 }
 
-fn observation_changes() -> &'static broadcast::Sender<(PathBuf, CodexServerTarget, String)> {
-    static CHANGES: OnceLock<broadcast::Sender<(PathBuf, CodexServerTarget, String)>> =
-        OnceLock::new();
+fn observation_changes() -> &'static broadcast::Sender<(PathBuf, String)> {
+    static CHANGES: OnceLock<broadcast::Sender<(PathBuf, String)>> = OnceLock::new();
     CHANGES.get_or_init(|| broadcast::channel(1024).0)
 }
 
@@ -95,11 +94,7 @@ impl CodexService {
                 ],
             )
             .await?;
-        let _ = observation_changes().send((
-            root,
-            CodexServerTarget::for_session(&self.store, session_id).await?,
-            session_id.into(),
-        ));
+        let _ = observation_changes().send((root, session_id.into()));
         Ok(())
     }
 
@@ -109,11 +104,7 @@ impl CodexService {
     }
 
     pub(super) async fn runtime(&self, session_id: &str) -> Result<Arc<CodexRuntime>> {
-        let runtime = CodexRuntime::ensure(
-            &self.root(session_id).await?,
-            CodexServerTarget::for_session(&self.store, session_id).await?,
-        )
-        .await?;
+        let runtime = CodexRuntime::ensure(&self.root(session_id).await?).await?;
         runtime
             .instructions_service
             .get_or_init(|| self.instructions());
@@ -140,8 +131,7 @@ impl CodexService {
                 metadata: json!({}),
             })
             .await?;
-        let _ =
-            observation_changes().send((runtime.root.clone(), runtime.target, session_id.into()));
+        let _ = observation_changes().send((runtime.root.clone(), session_id.into()));
         Ok(())
     }
 
@@ -302,8 +292,7 @@ impl CodexService {
                 .set_subscription(session_id, SubscriptionState::Available)
                 .await;
         }
-        let _ =
-            observation_changes().send((runtime.root.clone(), runtime.target, session_id.into()));
+        let _ = observation_changes().send((runtime.root.clone(), session_id.into()));
         Ok(pontia_agent_control::control::InputReceipt {
             turn_pending: false,
             native_turn_id: accepted
@@ -518,7 +507,7 @@ impl CodexService {
         runtime.set_subscription(session, subscription).await;
         drop(unloaded);
         self.event_ingest.control_available(session);
-        let _ = observation_changes().send((runtime.root.clone(), runtime.target, session.into()));
+        let _ = observation_changes().send((runtime.root.clone(), session.into()));
         Ok(())
     }
 

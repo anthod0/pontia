@@ -109,7 +109,8 @@ async fn shutdown_only_stops_owned_processes_and_records_exit_before_service_cle
             "Codex background app-server (PID {})",
             background.0.id()
         )));
-        for skipped in ["stale", "native", "other-role", "foreground"] {
+        assert!(error.contains("\"foreground\" (codex, No Workspace)"));
+        for skipped in ["stale", "native", "other-role"] {
             assert!(!error.contains(skipped));
         }
         assert!(owned.0.try_wait().unwrap().is_none());
@@ -125,7 +126,7 @@ async fn shutdown_only_stops_owned_processes_and_records_exit_before_service_cle
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert_eq!(modes, ["exited", "idle"]);
+        assert_eq!(modes, ["exited", "exited"]);
         let runtime_exits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE session_id='managed' AND event_type='runtime.exited'")
             .fetch_one(&pool).await.unwrap();
         assert_eq!(runtime_exits, 1);

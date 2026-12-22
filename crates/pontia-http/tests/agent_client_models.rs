@@ -569,29 +569,41 @@ async fn disabled_and_unconfigured_clients_skip_automatic_commands_and_update_ch
 }
 
 #[tokio::test]
-async fn settings_queries_never_start_missing_services() {
+async fn settings_queries_start_only_the_dedicated_codex_server() {
     use pontia_agent_control::client_contract::{
         auth::{AuthContext, AuthState},
         quota::QuotaFetchOutcome,
     };
-    let root = tempfile::tempdir().unwrap();
-    let home = root.path();
-    let bin = home.join("bin");
-    std::fs::create_dir(&bin).unwrap();
-    let mut vars = std::collections::HashMap::from(
-        ["HOME", "CODEX_HOME", "XDG_STATE_HOME"]
-            .map(|key| (key.to_string(), home.display().to_string())),
-    );
-    vars.insert("PATH".into(), bin.display().to_string());
-    let auth = AuthContext {
-        pontia_home: home.into(),
-        vars: vars.into(),
-    };
-    let context = ModelContext::global(home, &auth.vars);
     for (name, client) in [
-        ("codex", pontia_client_codex::registration()),
         ("opencode", pontia_client_opencode::registration()),
+        ("codex", pontia_client_codex::registration()),
     ] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let bin = home.join("native");
+        std::fs::create_dir(&bin).unwrap();
+        let mut vars = std::collections::HashMap::from(
+            ["HOME", "CODEX_HOME", "XDG_STATE_HOME"]
+                .map(|key| (key.to_string(), home.display().to_string())),
+        );
+        vars.insert("PATH".into(), bin.display().to_string());
+        let auth = AuthContext {
+            pontia_home: home.into(),
+            vars: vars.into(),
+        };
+        let context = ModelContext::global(home, &auth.vars);
+        // On systemd hosts the detached launcher runs the command after "--".
+        let launcher = bin.join("systemd-run");
+        std::fs::write(
+            &launcher,
+            r#"#!/bin/sh
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700)).unwrap();
         let tool = bin.join(name);
         std::fs::write(
             &tool,
@@ -604,8 +616,13 @@ exit 1
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
         let status = client.auth.unwrap().status("default", &auth).await.unwrap();
         assert_eq!(status.state, AuthState::Unknown);
+        let expected = if name == "codex" {
+            "background app-server exited during startup"
+        } else {
+            "not running"
+        };
         assert!(
-            status.detail.as_deref().unwrap().contains("not running"),
+            status.detail.as_deref().unwrap().contains(expected),
             "{name}: {:?}",
             status.detail
         );
@@ -615,7 +632,7 @@ exit 1
             .list_models(&json!({}), context)
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("not running"));
+        assert!(error.to_string().contains(expected));
         if name == "codex" {
             let outcome = client
                 .quota
@@ -624,8 +641,18 @@ exit 1
                 .await
                 .unwrap();
             assert!(matches!(outcome, QuotaFetchOutcome::TransientError { .. }));
+            let socket = home
+                .canonicalize()
+                .unwrap()
+                .join("state/codex/background-app-server.sock");
+            let command = format!("app-server --listen unix://{}\n", socket.display());
+            assert_eq!(
+                std::fs::read_to_string(home.join("started")).unwrap(),
+                command.repeat(3)
+            );
+        } else {
+            assert!(!home.join("started").exists());
+            assert!(!home.join("state").exists());
         }
-        assert!(!home.join("started").exists());
-        assert!(!home.join("state").exists());
     }
 }

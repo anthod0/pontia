@@ -22,7 +22,7 @@ Codex CLI runs on the machine that has your repositories, toolchains, and creden
 
 Pontia is a free, open-source remote control for coding agents running on your own machine. You install it once, sign in, and open [app.pontia.dev](https://app.pontia.dev) on your phone. There is no VPN, port forwarding, or terminal app to set up.
 
-Codex CLI includes an app-server daemon. The ChatGPT desktop app also uses it, to run Codex on SSH hosts. Pontia's local service, `pontiad`, connects to that daemon and shows each Codex thread as a chat. From a phone you can:
+Pontia starts its own Codex app server on demand and shows each Pontia-managed Codex thread as a chat. From a phone you can:
 
 - start a Codex session in a project directory;
 - follow messages, tool calls, and command output as they stream;
