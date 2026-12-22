@@ -4,7 +4,7 @@ description: "Steer a Pi session with Pontia or SSH and tmux, keep keyboard shor
 published: "2026-11-11"
 cta:
   title: "Take your Pi conversation with you"
-  text: "Start Pi in an active workspace and send the first message from the terminal. Open the same conversation on your phone to follow up."
+  text: "Create a Pi session in the Dashboard to follow the conversation and send messages from any browser."
 ---
 
 [Pi](https://pi.dev) is a minimal terminal coding agent. Its sessions run in a terminal on your machine, so a long task is easy to start and hard to check on once you leave the desk. This article covers the ways to reach a Pi session from a phone or another computer.
@@ -15,7 +15,7 @@ Pi has no official remote or mobile client.
 
 | Your situation | Best fit |
 | --- | --- |
-| You want to follow, steer, and continue Pi sessions from a phone browser and keep the TUI | Pontia |
+| You want to follow, steer, and continue Pi sessions from a phone browser | Pontia |
 | You prefer to assemble and maintain the remote access yourself | SSH or Mosh, tmux, and a private network |
 | You want to code on the phone itself, without another machine | Pi in Termux on Android |
 
@@ -23,7 +23,7 @@ Pi has no official remote or mobile client.
 
 Pontia is a free, open-source remote control for coding agents running on your own machine. You install it once, sign in, and open [app.pontia.dev](https://app.pontia.dev) on your phone. There is no VPN, port forwarding, or terminal app to set up.
 
-Pontia keeps the native Pi TUI. When you start a session from the Dashboard, Pontia launches Pi in a tmux pane in the chosen project. A Pi plugin reports the conversation to the Dashboard and accepts its controls. From a phone you can:
+Pontia starts and resumes Pi in RPC mode in the selected Workspace. From your phone you can do the following.
 
 - start a Pi session in a project directory and follow replies and tool output as they stream;
 - send messages, queue them while Pi works, or interrupt the current turn;
@@ -31,12 +31,7 @@ Pontia keeps the native Pi TUI. When you start a session from the Dashboard, Pon
 - Compact context with `/compact` and see estimated context usage;
 - reference files with `@`.
 
-The session is a real Pi process, so you can also attach to it from a terminal at any time. Messages from the TUI and from the Dashboard go to the same conversation, and history stays in Pi's own session files:
-
-```sh
-tmux ls                       # Pontia sessions start with pontia_
-tmux attach -t SESSION_NAME
-```
+Pi stores the conversation history in its native session files.
 
 Pi keeps running on your machine with its own provider credentials and configuration. The browser and your machine set up an end-to-end encrypted session through Pontia's relay, which only forwards ciphertext. Your machine connects out, so it needs no open inbound port.
 
@@ -44,7 +39,7 @@ Pontia supports Linux and macOS 13.5 or later, including headless servers. Beyon
 
 ### Setup
 
-Install `pi` and `tmux`, and configure your model provider in Pi (`/login` and `/model`). With Node.js and npm installed, run:
+Install `pi`, and configure your model provider in Pi (`/login` and `/model`). With Node.js and npm installed, run:
 
 ```sh
 npx @pontia/cli init   # Pi is selected by default
@@ -144,7 +139,7 @@ Pi runs on Android through [Termux](https://termux.dev/). You install Node.js an
 
 ## Make Pi keys work inside tmux
 
-By default, tmux can report `Shift+Enter`, `Ctrl+Enter`, and `Enter` as the same key, so `Shift+Enter` submits your prompt instead of inserting a new line. This affects you whenever you use the Pi TUI inside tmux, including Pontia sessions you attach to. Pi's [tmux guide](https://pi.dev/docs/latest/tmux) recommends this `~/.tmux.conf` for tmux 3.5 or newer:
+By default, tmux can report `Shift+Enter`, `Ctrl+Enter`, and `Enter` as the same key, so `Shift+Enter` submits your prompt instead of inserting a new line. This affects you whenever you use the Pi TUI inside tmux. Pi's [tmux guide](https://pi.dev/docs/latest/tmux) recommends this `~/.tmux.conf` for tmux 3.5 or newer:
 
 ```tmux
 set -g extended-keys on

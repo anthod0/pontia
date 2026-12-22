@@ -123,7 +123,7 @@ Select `/home/e2e/workspace` in Public Dashboard and exercise the shortest compl
 
 1. Create a real Agent Session and send a task, such as creating a file with a marker unique to this run.
 2. Observe live output and the final Turn state.
-3. Test follow-up input, interruption, approvals, or bidirectional Pi TUI synchronization as relevant to the change.
+3. Test follow-up input, interruption, approvals, or Pi RPC session resumption as relevant to the change.
 4. Confirm that the Dashboard results match the actual files and client execution results inside the container.
 
 Inspect the results from the host:

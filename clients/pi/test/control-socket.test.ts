@@ -734,7 +734,7 @@ test("extension reload retains the socket and FIFO while a ready receipt is outs
       { env: { PONTIA_HOME: root } },
     );
   const context = {
-    mode: "tui",
+    mode: "rpc",
     sessionManager: {
       getSessionId: () => "native",
       getSessionFile: () => join(root, "session.jsonl"),

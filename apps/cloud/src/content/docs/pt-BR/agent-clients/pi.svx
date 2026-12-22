@@ -5,20 +5,14 @@
 
 # Agent Client Pi
 
-A integração com o Pi conecta sessões da TUI nativa do Pi ao Pontia. Você pode usar a TUI nativa e o Dashboard com a mesma conversa por trás.
+Crie uma sessão do Pi no Dashboard para acompanhar a conversa e enviar mensagens pelo navegador.
 
 ## Requisitos
 
-Instale estes comandos antes de executar a inicialização do Pontia:
-
-- `pi`
-- `tmux` para Sessions iniciadas ou retomadas pelo Pontia
-
-Confirme que eles estão disponíveis para o seu usuário:
+Antes de inicializar o Pontia, verifique se a CLI do Pi está disponível.
 
 ```sh
 pi --version
-tmux -V
 ```
 
 Configure as credenciais do seu provedor de modelos no Pi antes de iniciar Sessions.
@@ -43,9 +37,9 @@ O plugin informa ao `pontiad` os eventos nativos de ciclo de vida e de conversa 
 
 ## Como as Sessions do Pi rodam
 
-Você pode executar `pi` diretamente em um terminal dentro de uma Workspace registrada e ativa. O Pontia cria a Session quando a primeira mensagem começa a ser executada; esse fluxo não exige `tmux`. Mantenha a TUI do Pi em execução para continuar controlando a Session pelo Dashboard.
+O Pontia inicia e retoma o Pi no modo RPC na Workspace selecionada.
 
-Ao criar ou retomar uma Session pelo Pontia, o Pi é iniciado em `tmux` na Workspace selecionada. Execute comandos de Workflow como `pontia workflow block --reason "..."` na Pi Session do Agent Node atual do Workflow.
+Execute comandos de Workflow como `pontia workflow block --reason "..."` na Pi Session do Agent Node atual do Workflow.
 
 O histórico de conversas é lido dos dados nativos do Pi. Mantenha esses dados disponíveis para navegar pelas conversas e retomá-las pelo Pontia.
 

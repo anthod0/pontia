@@ -68,7 +68,11 @@ impl ClientAdapter {
         let binding = crate::AgentBindingService::new(self.pool.clone())
             .binding_for_session(&target.session_id)
             .await?;
-        let pane = target.tmux_pane(&self.pool.clone()).await.ok();
+        let pane = if self.spec.tmux_runtime().is_some() {
+            target.tmux_pane(&self.pool).await.ok()
+        } else {
+            None
+        };
         target.validate(&self.pool.clone()).await?;
         if let Some(client) = self.session_client() {
             return client

@@ -47,7 +47,7 @@ fn check_prerequisite(
     PrerequisiteStatus {
         id: program.into(),
         label: label.into(),
-        required: program != "tmux",
+        required: true,
         satisfied,
         detected_detail: detail,
         missing_hint: (!satisfied)
@@ -95,7 +95,6 @@ impl PiConfiguration {
             InstallProvenance::PontiaManaged | InstallProvenance::NotInstalled
         ) {
             let node = check_prerequisite(context, "node", check_node);
-            let tmux = prerequisite(context, "tmux");
             let preferred =
                 pontia_runtime::client_operations::managed_method(context.pontia_home, BINARY);
             [("npm_managed", "npm"), ("bun_managed", "bun")]
@@ -113,7 +112,6 @@ impl PiConfiguration {
                         managed_writability(context, BINARY),
                         node.clone(),
                         prerequisite(context, manager),
-                        tmux.clone(),
                     ],
                 })
                 .collect()

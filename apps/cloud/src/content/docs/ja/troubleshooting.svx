@@ -51,7 +51,6 @@ External API トークンは他人に知られないようにしてください�
 
 ```sh
 pi --version
-tmux -V
 ```
 
 `pontia setup pi` を実行してプラグインを再インストールします。次のログを確認してください:

@@ -82,7 +82,7 @@ npx @pontia/cli init
 4. 打印一个登录 URL 和一次性验证码，你可以直接在手机上用 Google 或 GitHub 账号完成确认；
 5. 将服务器注册到加密中继——全程由服务器主动出站建立连接，无需开放任何入站端口，也不需要 VPN 或反向代理。高级用户如果想自己掌控中继节点，可以参考[自托管 Edge 文档](/docs/self-hosted-edge)，完整的加密细节见[安全文档](/docs/security)，Linux 平台说明见[这里](/docs/platforms/linux)。
 
-配好之后，手机打开 [app.pontia.dev](https://app.pontia.dev) 选中服务器，就能发起、跟进、中断或续接 Codex 和 Pi 会话，遇到 Codex 权限审批直接点 **Allow** 或 **Deny**。从 Dashboard 启动的 Pi 会话底层依然跑在带 `pontia_` 前缀的 tmux 里，回到电脑时随时可以 SSH 上去 `tmux attach -t SESSION_NAME` 接管。日常健康检查、版本更新和服务日志查看方式见 [Linux 平台说明](/docs/platforms/linux)。
+配好之后，手机打开 [app.pontia.dev](https://app.pontia.dev) 选中服务器，就能发起、跟进、中断或续接 Codex 和 Pi 会话，遇到 Codex 权限审批直接点 **Allow** 或 **Deny**。Pontia 在所选 Workspace 中以 RPC 模式启动和恢复 Pi 会话。日常健康检查、版本更新和服务日志查看方式见 [Linux 平台说明](/docs/platforms/linux)。
 
 ## 三、如果想全手工自建：标准 Linux 工具组合方案
 

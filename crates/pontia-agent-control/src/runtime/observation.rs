@@ -191,8 +191,9 @@ impl RuntimeObservationService {
             return Ok(());
         }
         match client_spec.adapter.runtime {
-            RuntimeBehavior::Tmux(_) => return Ok(()),
-            RuntimeBehavior::External => return Ok(()),
+            RuntimeBehavior::Tmux(_) | RuntimeBehavior::Detached | RuntimeBehavior::External => {
+                return Ok(());
+            }
             RuntimeBehavior::InProcess => {
                 let Some(runtime_target) = SqliteSessionRuntimeRepository::new(self.pool.clone())
                     .runtime_id(session_id, client_spec.adapter.control_runtime_role)

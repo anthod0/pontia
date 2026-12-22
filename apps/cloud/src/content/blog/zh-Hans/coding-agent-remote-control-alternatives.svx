@@ -90,7 +90,7 @@ Happy 支持 macOS、Windows、Linux 及 [远程服务器部署](https://happy.e
 
 Pontia 是免费开源（Apache 2.0）的本地 Agent 遥控层，面向 Linux（`x86_64`、`ARM64`）和 macOS `13.5+`，纯命令行 Linux 服务器也能直接跑，架构细节见 [Pontia 工作原理](/docs/how-it-works)。
 
-在 2026-11-12 这份对比覆盖的工具里，Pontia 通过 `app-server` 守护进程驱动 **Codex**，把权限审批直接做成网页上的 **Allow** / **Deny** 按钮，配合可选启动器还能把终端里手动开的 `codex` 会话同步到网页端；对于 **Pi**，它直接把原生 TUI 跑在 Pontia 管理的 `tmux` 窗格里，你在本机终端 attach 进去看到的和手机上是同一个会话。
+在 2026-11-12 这份对比覆盖的工具里，Pontia 通过 `app-server` 守护进程驱动 **Codex**，把权限审批直接做成网页上的 **Allow** / **Deny** 按钮，配合可选启动器还能把终端里手动开的 `codex` 会话同步到网页端。Pontia 以 RPC 模式启动和恢复 **Pi** 会话。
 
 只要机器上装有 Node.js 和 npm，以运行 Agent 的用户执行一行命令就能完成初始化：
 

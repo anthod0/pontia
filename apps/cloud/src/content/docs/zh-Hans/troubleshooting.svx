@@ -51,7 +51,6 @@ launchctl print gui/$(id -u)/dev.pontia.pontiad
 
 ```sh
 pi --version
-tmux -V
 ```
 
 运行 `pontia setup pi` 重新安装插件。查看：

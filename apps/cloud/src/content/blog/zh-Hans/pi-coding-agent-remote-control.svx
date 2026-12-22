@@ -4,7 +4,7 @@ description: "离开工位也能用手机跟进 Pi 编程任务。对比 Pontia�
 published: "2026-11-11"
 cta:
   title: "在手机上接着聊 Pi"
-  text: "在已激活的工作区启动 Pi，从终端发送第一条消息。之后就能在手机上打开同一段对话，继续发指令。"
+  text: "在 Dashboard 中创建 Pi 会话，即可通过浏览器查看对话、发送消息。"
 ---
 
 用过 [Pi](https://pi.dev) 的开发者，通常喜欢它的克制：它就是一个极简的本地终端编程 Agent，打开终端就能干活，没有什么花哨的界面负担。
@@ -19,26 +19,15 @@ Pi 本身专注做好本地终端 TUI，远程访问需要配合其他工具来�
 
 | 你的需求 | 推荐路径 | 核心特点 |
 | --- | --- | --- |
-| 不想折腾隧道和手机端 SSH，同时保留本机原生 Pi TUI | **方案一：Pontia** | 手机浏览器打开即用，本机仍可随时 `tmux attach` 接管 |
+| 希望直接从手机浏览器跟进 Pi 会话 | **方案一：Pontia** | 可查看历史、发送消息和中断任务 |
 | 习惯标准 Unix 工具链，希望网络、终端和推送完全自己掌控 | **方案二：Tailscale + tmux + Mosh + ntfy** | 全套自建，零第三方控制面，但需自行维护网络与快捷键适配 |
 | 只想在 Android 手机本地直接改小脚本，不连远程电脑 | **方案三：Termux** | 直接在手机里安装 Node.js 和 Pi，适合轻量本地编辑 |
 
 下面逐一展开具体做法。
 
-## 二、方案一：通过 Pontia 远程控制（保留原生 Pi TUI）
+## 二、方案一：通过 Pontia 远程控制
 
-如果你希望在手机浏览器里舒服地操作，回到电脑前又能直接切回熟悉的原生 Pi 终端，Pontia 是最省事的一条路。
-
-Pontia 是一套免费、开源的远程控制工具。你在浏览器 Dashboard（[app.pontia.dev](https://app.pontia.dev)）里选定项目目录并启动会话时，Pontia 并不是另起一个封闭包装层，而是直接在该目录下开一个 `tmux` 窗格来运行真正的 Pi 进程，由 `@pontia/pi-client-plugin` 插件负责同步对话状态并接收来自 Dashboard 的控制指令。
-
-这样做有两个很实在的好处：
-
-第一，对话历史直接保存在 Pi 自己的原生会话文件里，没有两套割裂记录。第二，你随时可以在电脑终端里连上同一个正在运行的 Pi 进程：
-
-```sh
-tmux ls                       # Pontia 创建的会话以 pontia_ 开头
-tmux attach -t SESSION_NAME
-```
+在 [Dashboard](https://app.pontia.dev) 中选定项目目录并创建 Pi 会话。Pontia 在所选 Workspace 中以 RPC 模式启动和恢复 Pi 会话。对话历史保存在 Pi 的原生会话文件里。
 
 在手机浏览器访问 `app.pontia.dev` 时，常用的交互都覆盖到了：
 
@@ -52,7 +41,7 @@ tmux attach -t SESSION_NAME
 
 ### 快速配置步骤
 
-开始之前，确认本机已经装好 `pi`、`tmux`、Node.js 与 npm，并且在 Pi 里已经通过 `/login` 和 `/model` 配好了模型供应商。
+开始之前，确认本机已经装好 `pi`、Node.js 与 npm，并且在 Pi 里已经通过 `/login` 和 `/model` 配好了模型供应商。
 
 然后执行初始化命令：
 
@@ -157,7 +146,7 @@ export default function (pi: ExtensionAPI) {
 
 ## 五、解决 tmux 里 Pi 快捷键失灵的问题（`extended-keys`）
 
-不管你选的是方案二自建 tmux，还是在方案一里通过 `tmux attach` 接管 Pontia 启动的会话，只要把 Pi 放进 tmux 里跑，很多人都会碰到一个常见毛病：按 `Shift+Enter` 想换行，结果直接把消息发了出去；`Ctrl+Enter` 也无法正确识别。
+在自建的 tmux 环境中，很多人都会碰到一个常见毛病：按 `Shift+Enter` 想换行，结果直接把消息发了出去；`Ctrl+Enter` 也无法正确识别。
 
 这是因为默认配置下，tmux 不会把这类组合键的完整编码透传给里面的程序。按照 [Pi 官方 tmux 配置指南](https://pi.dev/docs/latest/tmux)，在 `~/.tmux.conf` 里打开扩展按键支持即可。
 

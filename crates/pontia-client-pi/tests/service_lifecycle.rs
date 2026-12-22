@@ -41,7 +41,7 @@ async fn registered_service_owns_the_listener_until_shutdown() {
 
 #[tokio::test]
 #[ignore = "requires installed pi and the clients/pi extension dependencies"]
-async fn background_rpc_process_reconnects_and_confirms_idle_exit() {
+async fn default_rpc_process_reconnects_and_confirms_idle_exit() {
     use pontia_agent_control::CreateSessionRequest;
     use pontia_runtime::{GenericRuntimeManager, ProcessFingerprint, ProcessObservation};
     use serde_json::json;
@@ -85,7 +85,6 @@ async fn background_rpc_process_reconnects_and_confirms_idle_exit() {
         .unwrap();
     let mut request: CreateSessionRequest =
         serde_json::from_value(json!({"client_type":"pi","workspace":root.path()})).unwrap();
-    request.launch_mode = pontia_core::LaunchMode::Background;
     request.runtime_environment.insert(
         "PI_CODING_AGENT_DIR".into(),
         root.path().join("pi").display().to_string(),

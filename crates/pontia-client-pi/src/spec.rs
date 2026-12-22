@@ -1,7 +1,7 @@
 use pontia_agent_control::client_contract::{
     AgentClientAdapter, AgentClientCapabilities, AgentClientSpec, ClientSessionIdentityBehavior,
-    ContextUsageCapability, DispatchBehavior, HookLogBehavior, RuntimeBehavior,
-    RuntimeBindingBehavior, TerminateBehavior, TmuxRuntimeBehavior, TurnLifecycleBehavior,
+    ContextUsageCapability, DispatchBehavior, RuntimeBehavior, RuntimeBindingBehavior,
+    TerminateBehavior, TurnLifecycleBehavior,
 };
 
 pub const CAPABILITIES: AgentClientCapabilities = AgentClientCapabilities {
@@ -45,18 +45,13 @@ pub const SPEC: AgentClientSpec = AgentClientSpec {
         },
         native_turn_identity: false,
         control_runtime_role: Some(CONTROL_RUNTIME_ROLE),
-        runtime: RuntimeBehavior::Tmux(TmuxRuntimeBehavior {
-            hook_log: Some(HookLogBehavior {
-                file_name: "pi-hook.log",
-                metadata_key: "pi_hook_log",
-            }),
-        }),
+        runtime: RuntimeBehavior::Detached,
         dispatch: DispatchBehavior::Connected,
         client_session_identity: ClientSessionIdentityBehavior::RequiredOnReady,
         terminate: TerminateBehavior::Connected,
         turn_lifecycle: TurnLifecycleBehavior::ClientManagedInteractive,
         runtime_binding: RuntimeBindingBehavior::Named {
-            runtime_kind: "pi_tui",
+            runtime_kind: CONTROL_RUNTIME_ROLE,
         },
     },
 };

@@ -20,6 +20,7 @@ pub enum ClientSessionIdentityBehavior {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeBehavior {
     External,
+    Detached,
     InProcess,
     Tmux(TmuxRuntimeBehavior),
 }
@@ -125,7 +126,9 @@ impl AgentClientAdapter {
     pub fn tmux_runtime(&self) -> Option<TmuxRuntimeBehavior> {
         match self.runtime {
             RuntimeBehavior::Tmux(runtime) => Some(runtime),
-            RuntimeBehavior::InProcess | RuntimeBehavior::External => None,
+            RuntimeBehavior::Detached | RuntimeBehavior::InProcess | RuntimeBehavior::External => {
+                None
+            }
         }
     }
 }

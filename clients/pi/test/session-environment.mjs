@@ -19,8 +19,11 @@ const [workspace, suffix] = process.argv.slice(2);
 const observations = {};
 const runtimes = {};
 const tokens = {};
-const sessions = new Map();
-let activeWorkspace = true;
+const sessions = new Map([
+  ["native_one", `sess_${suffix}_1`],
+  ["native_two", `sess_${suffix}_2`],
+]);
+
 let rejectRegistration = false;
 let existingState = "exited";
 
@@ -54,9 +57,7 @@ function install() {
         async request(method, params) {
           if (method === "workspaces.list") {
             return {
-              workspaces: [
-                { canonical_path: workspace, state: activeWorkspace ? "active" : "archived" },
-              ],
+              workspaces: [{ canonical_path: workspace, state: "active" }],
             };
           }
           if (method === "session.context") {
@@ -95,7 +96,7 @@ function install() {
 
 function context(key) {
   return {
-    mode: "tui",
+    mode: "rpc",
     sessionManager: {
       getSessionId: () => key,
       getSessionFile: () => join(workspace, `${key}.jsonl`),
@@ -143,32 +144,22 @@ observe("forked");
 await handlers.session_shutdown({ reason: "resume" });
 await handlers.session_start({ reason: "resume" }, context("native_one"));
 observe("returned");
+sessions.set("native_failed", "failed");
 rejectRegistration = true;
 await handlers.session_start({ reason: "new" }, context("native_failed"));
 observe("failed");
 rejectRegistration = false;
 
-handlers = install();
-await handlers.session_start({ reason: "startup" }, context("native_manual"));
-observe("deferred");
-await handlers.before_agent_start(
-  { messageType: "user", prompt: "first message", systemPromptOptions: { sections: {} } },
-  context("native_manual"),
-);
-await handlers.agent_start({}, context("native_manual"));
-observe("manual");
-await handlers.session_shutdown({ reason: "quit" });
-
-for (const scenario of ["inactive", "duplicate", "missing_reload", "non_tui"]) {
+for (const scenario of ["duplicate", "missing_reload", "terminal"]) {
   process.env.PONTIA_SESSION_ID = "stale";
   handlers = install();
-  activeWorkspace = scenario !== "inactive";
+
   existingState = "idle";
   await handlers.session_start(
     { reason: scenario === "missing_reload" ? "reload" : "startup" },
     {
       ...context(scenario === "missing_reload" ? "unknown" : "native_one"),
-      mode: scenario === "non_tui" ? "rpc" : "tui",
+      mode: scenario === "terminal" ? "tui" : "rpc",
     },
   );
   observe(scenario);

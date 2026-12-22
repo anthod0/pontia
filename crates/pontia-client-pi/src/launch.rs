@@ -86,32 +86,12 @@ impl PiSession {
         if let Some(effort) = &runtime.reasoning_effort {
             session_args.push_str(&format!(" --thinking {}", quote(effort)));
         }
-        let background = runtime.launch_mode == pontia_core::LaunchMode::Background;
-        let mode = if background { " --mode rpc" } else { "" };
-        runtime.start_command = Some(format!("{command}{mode}{tool_flags} {session_args}"));
-        let options = crate::SPEC.launch_options();
-        let manager = pontia_runtime::GenericRuntimeManager;
-        let mut result = if background {
-            manager.start_detached_process(request.root, runtime, options.capabilities)?
-        } else {
-            for (key, value) in pontia_runtime::SHELL_ENVIRONMENT
-                .get()
-                .into_iter()
-                .flatten()
-            {
-                runtime
-                    .environment
-                    .entry(key.clone())
-                    .or_insert_with(|| value.clone());
-            }
-            manager.start_tmux(
-                request.root,
-                runtime,
-                request.restart_count,
-                request.reuse_pane,
-                &options,
-            )?
-        };
+        runtime.start_command = Some(format!("{command} --mode rpc{tool_flags} {session_args}"));
+        let mut result = pontia_runtime::GenericRuntimeManager.start_detached_process(
+            request.root,
+            runtime,
+            crate::SPEC.capabilities,
+        )?;
         // Persist the reusable command, not the selector for this launch's native session.
         result.metadata["start_command"] = command.into();
         Ok(result)

@@ -115,7 +115,7 @@ test("RPC replay enters Pi's native command context and navigates the running se
     throw new Error("Unexpected session operation");
   };
   await session.bindExtensions({
-    mode: "tui",
+    mode: "rpc",
     onError: diagnostics,
     commandContextActions: {
       waitForIdle: () => session.waitForIdle(),

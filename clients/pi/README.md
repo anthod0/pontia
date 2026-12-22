@@ -6,7 +6,6 @@ Connect your pi coding-agent sessions to Pontia so you can follow and continue y
 
 - [Pontia](https://pontia.dev/) running locally
 - pi CLI
-- tmux
 
 ## Install
 
@@ -24,7 +23,7 @@ The plugin loads automatically when pi starts.
 
 Open the Pontia dashboard and create a pi session. You can then view the session and continue the conversation from the dashboard.
 
-You can also start pi in a tmux pane inside a workspace registered with Pontia.
+Pontia starts and resumes pi sessions in RPC mode. Keep the native pi session files available to view history and resume conversations.
 
 For Pontia installation and setup, see the [quick start guide](../../README.md#quick-start).
 
@@ -34,7 +33,6 @@ If a session does not appear in the dashboard, check that:
 
 - Pontia is running (`pontia status`).
 - The workspace is registered with Pontia.
-- pi is running inside tmux.
 - If you just installed the plugin, you have restarted pi.
 
 ## License

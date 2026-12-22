@@ -1,79 +1,79 @@
-use std::{
-    os::unix::fs::PermissionsExt,
-    path::Path,
-    sync::{Mutex, OnceLock},
-};
-
 use pontia_runtime::{GenericRuntimeManager, RuntimeStartRequest};
+use std::{os::unix::fs::PermissionsExt, path::Path};
 
-fn path_env_lock() -> &'static Mutex<()> {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| Mutex::new(()))
-}
-
-#[test]
-fn background_launch_starts_rpc_with_the_requested_session_and_no_tmux() {
-    let root = tempfile::tempdir().unwrap();
-    let script = root.path().join("pi.py");
+fn capture_command(root: &Path) -> String {
+    let script = root.join("capture.sh");
     std::fs::write(
         &script,
-        r#"import json, os, sys, time
-with open("args.json.tmp", "w") as f:
-    json.dump(sys.argv[1:], f)
-os.rename("args.json.tmp", "args.json")
-time.sleep(8)
+        r#"printf '%s\n' "$@" > args.tmp
+mv args.tmp args
+exec sleep 10
 "#,
     )
     .unwrap();
-    let mut runtime = launch_request(root.path(), Some("python3 pi.py --approve".into()));
-    runtime.reasoning_effort = Some("high".into());
-    runtime.launch_mode = pontia_core::LaunchMode::Background;
-    let started = start_session(root.path(), runtime).unwrap();
-    let fingerprint =
-        serde_json::from_value(started.metadata["process_fingerprint"].clone()).unwrap();
-    let args = root.path().join("args.json");
+    format!("sh '{}' --approve", script.display())
+}
+
+fn captured_args(root: &Path, started: &pontia_runtime::RuntimeStartResult) -> String {
+    let path = root.join("args");
     for _ in 0..200 {
-        if args.exists() {
+        if path.exists() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     GenericRuntimeManager
-        .terminate_process(&fingerprint)
+        .terminate_process(
+            &serde_json::from_value(started.metadata["process_fingerprint"].clone()).unwrap(),
+        )
         .unwrap();
     assert_eq!(started.runtime_kind, "process");
     assert!(started.metadata.get("tmux_pane_id").is_none());
-    assert_eq!(started.metadata["start_command"], "python3 pi.py --approve");
-    assert_eq!(
-        serde_json::from_slice::<Vec<String>>(&std::fs::read(args).unwrap()).unwrap(),
-        [
-            "--approve",
-            "--mode",
-            "rpc",
-            "--session-id",
-            "sess_launch",
-            "--thinking",
-            "high"
-        ]
-    );
+    let args = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    args
+}
+
+#[test]
+fn both_launch_modes_start_rpc_with_model_and_effort() {
+    for mode in [
+        pontia_core::LaunchMode::Foreground,
+        pontia_core::LaunchMode::Background,
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let command = capture_command(root.path());
+        let mut runtime = launch_request(root.path(), Some(command.clone()));
+        runtime.launch_mode = mode;
+        runtime.model = Some("provider/model".into());
+        runtime.reasoning_effort = Some("high".into());
+        let started = start_session(root.path(), runtime).unwrap();
+        let args = captured_args(root.path(), &started);
+        assert_eq!(
+            started.metadata["start_command"],
+            format!("{command} --model 'provider/model'")
+        );
+        assert_eq!(
+            args.lines().collect::<Vec<_>>(),
+            [
+                "--approve",
+                "--model",
+                "provider/model",
+                "--mode",
+                "rpc",
+                "--session-id",
+                "sess_launch",
+                "--thinking",
+                "high"
+            ]
+        );
+    }
 }
 
 #[test]
 fn session_mode_is_applied_on_initial_launch_and_resume_without_accumulating_flags() {
     use pontia_core::SessionMode;
-    let _guard = path_env_lock().lock().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let log = root.path().join("tmux.log");
-    write_fake_tmux(&root.path().join("tmux"));
-    let original_path = install_fake_tmux(root.path(), &log);
     let native = root.path().join("session.jsonl");
-    let capture = root.path().join("capture.sh");
-    let args_file = root.path().join("args");
-    std::fs::write(
-        &capture,
-        format!("printf '%s\\n' \"$@\" > '{}'\n", args_file.display()),
-    )
-    .unwrap();
     std::fs::write(&native, "{\"type\":\"session\",\"id\":\"native-policy\"}\n").unwrap();
     for (mode, expected) in [
         (SessionMode::Default, vec![]),
@@ -94,10 +94,7 @@ fn session_mode_is_applied_on_initial_launch_and_resume_without_accumulating_fla
             vec!["--tools", "read,bash", "--no-mcp", "--no-skills"],
         ),
     ] {
-        let mut runtime = launch_request(
-            root.path(),
-            Some(format!("sh '{}' --approve", capture.display())),
-        );
+        let mut runtime = launch_request(root.path(), Some(capture_command(root.path())));
         runtime.mode = mode;
         for resume in [false, true] {
             let result = launch_session(pontia_agent_control::clients::ClientLaunchRequest {
@@ -109,155 +106,19 @@ fn session_mode_is_applied_on_initial_launch_and_resume_without_accumulating_fla
                 native_session_file: resume.then_some(native.as_path()),
             })
             .unwrap();
-            let text = std::fs::read_to_string(&log).unwrap();
-            assert!(
-                std::process::Command::new("sh")
-                    .arg(launch_script_path_from_tmux_log(&text))
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-            let args = std::fs::read_to_string(&args_file).unwrap();
+
+            let args = captured_args(root.path(), &result);
             let args: Vec<_> = args.lines().collect();
-            assert_eq!(args[0], "--approve");
-            assert_eq!(&args[1..args.len() - 2], expected.as_slice());
+            assert_eq!(&args[..3], ["--approve", "--mode", "rpc"]);
+            assert_eq!(&args[3..args.len() - 2], expected.as_slice());
             runtime.start_command = result.metadata["start_command"].as_str().map(str::to_owned);
-            std::fs::write(&log, "").unwrap();
         }
     }
-    restore_fake_tmux(original_path);
-}
-
-#[test]
-fn start_session_launches_pi_with_selected_model() {
-    let _guard = path_env_lock().lock().expect("path env lock");
-    let tempdir = tempfile::tempdir().expect("tempdir");
-    let tmux_log = tempdir.path().join("tmux.log");
-    let fake_tmux = tempdir.path().join("tmux");
-    write_fake_tmux(&fake_tmux);
-    let original_path = install_fake_tmux(tempdir.path(), &tmux_log);
-    let started = start_session(
-        tempdir.path().join("pontia-home").as_path(),
-        RuntimeStartRequest {
-            reasoning_effort: None,
-            launch_mode: Default::default(),
-            mode: Default::default(),
-            model: Some("provider/model".into()),
-            runtime_id: None,
-            session_id: "sess_configured".to_string(),
-            client_type: "pi".to_string(),
-            workspace: Some(tempdir.path().display().to_string()),
-            workspace_name: None,
-            handle: None,
-            start_command: None,
-            environment: Default::default(),
-        },
-    )
-    .expect("start session");
-
-    restore_fake_tmux(original_path);
-    assert_eq!(
-        started.metadata["start_command"],
-        "pi --approve --model 'provider/model'"
-    );
-
-    let pontia_home = tempdir.path().join("pontia-home");
-    let expected_launch_dir = pontia_home.join("state/launch");
-    let log = std::fs::read_to_string(tmux_log).expect("tmux log");
-    assert!(
-        log.contains(expected_launch_dir.to_str().expect("utf-8 launch dir")),
-        "tmux should execute an ephemeral launch script from PONTIA_HOME/state/launch, got:\n{log}"
-    );
-    assert!(
-        log.contains("; rm -f "),
-        "tmux command should include outer cleanup fallback, got:\n{log}"
-    );
-    let launch_script = std::fs::read_to_string(launch_script_path_from_tmux_log(&log))
-        .expect("ephemeral launch script");
-    assert!(
-        launch_script.contains(&format!("export PONTIA_HOME='{}'", pontia_home.display())),
-        "{launch_script}"
-    );
-    assert!(
-        launch_script.contains("pi --approve --model") && launch_script.contains("--session-id"),
-        "{launch_script}"
-    );
-    assert!(launch_script.contains("sess_configured"), "{launch_script}");
-}
-
-#[test]
-fn tmux_launch_script_applies_shell_defaults_before_session_values() {
-    let _guard = path_env_lock().lock().unwrap();
-    let root = tempfile::tempdir().unwrap();
-    let log = root.path().join("tmux.log");
-    write_fake_tmux(&root.path().join("tmux"));
-    let original_path = install_fake_tmux(root.path(), &log);
-    pontia_runtime::SHELL_ENVIRONMENT
-        .set(
-            [
-                ("PROBE_PI_DEFAULT".into(), "shell's value".into()),
-                ("PROBE_PI_OVERRIDE".into(), "shell".into()),
-            ]
-            .into(),
-        )
-        .unwrap();
-    let mut request = launch_request(
-        root.path(),
-        Some(r#"printf '%s\n' "$PROBE_PI_DEFAULT" "$PROBE_PI_OVERRIDE" > values #"#.into()),
-    );
-    request
-        .environment
-        .insert("PROBE_PI_OVERRIDE".into(), "session".into());
-    let result = start_session(root.path(), request);
-    restore_fake_tmux(original_path);
-    result.unwrap();
-    let script = launch_script_path_from_tmux_log(&std::fs::read_to_string(log).unwrap());
-    assert!(
-        std::process::Command::new("sh")
-            .arg(script)
-            .current_dir(root.path())
-            .env("PROBE_PI_DEFAULT", "stale")
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.path().join("values")).unwrap(),
-        "shell's value\nsession\n"
-    );
-}
-
-#[test]
-fn kill_tmux_pane_targets_bound_socket_and_pane() {
-    let _guard = path_env_lock().lock().expect("path env lock");
-    let tempdir = tempfile::tempdir().expect("tempdir");
-    let tmux_log = tempdir.path().join("tmux.log");
-    let fake_tmux = tempdir.path().join("tmux");
-    write_fake_tmux(&fake_tmux);
-
-    let original_path = install_fake_tmux(tempdir.path(), &tmux_log);
-
-    GenericRuntimeManager
-        .kill_tmux_pane("/tmp/tmux-test", "%42")
-        .expect("kill tmux pane");
-
-    restore_fake_tmux(original_path);
-
-    let log = std::fs::read_to_string(tmux_log).expect("tmux log");
-    assert!(
-        log.lines()
-            .any(|line| line == "-S /tmp/tmux-test kill-pane -t %42"),
-        "{log}"
-    );
 }
 
 #[test]
 fn repeated_resume_preserves_command_and_passes_exact_quoted_session_file() {
-    let _guard = path_env_lock().lock().expect("path env lock");
     let root = tempfile::tempdir().expect("test root");
-    let tmux_log = root.path().join("tmux.log");
-    write_fake_tmux(&root.path().join("tmux"));
-    let original_path = install_fake_tmux(root.path(), &tmux_log);
     let native_dir = root.path().join("native sessions");
     std::fs::create_dir(&native_dir).unwrap();
     let native_file = native_dir.join("user's $(echo untouched) session.jsonl");
@@ -266,21 +127,14 @@ fn repeated_resume_preserves_command_and_passes_exact_quoted_session_file() {
         "{\"type\":\"session\",\"id\":\"native-id\"}\n",
     )
     .unwrap();
-    let capture = root.path().join("capture.sh");
-    let args_file = root.path().join("args");
-    std::fs::write(
-        &capture,
-        format!("printf '%s\\n' \"$@\" > '{}'\n", args_file.display()),
-    )
-    .unwrap();
+
     let command = format!(
-        "sh '{}' --profile kept --session-dir '{}'",
-        capture.display(),
+        "{} --profile kept --session-dir '{}'",
+        capture_command(root.path()),
         native_dir.display()
     );
     let mut persisted = command.clone();
     for restart_count in 1..=2 {
-        std::fs::write(&tmux_log, "").unwrap();
         let launched = launch_session(pontia_agent_control::clients::ClientLaunchRequest {
             root: root.path(),
             runtime: launch_request(root.path(), Some(persisted)),
@@ -290,20 +144,18 @@ fn repeated_resume_preserves_command_and_passes_exact_quoted_session_file() {
             native_session_file: Some(&native_file),
         })
         .expect("resume");
-        let log = std::fs::read_to_string(&tmux_log).unwrap();
-        let status = std::process::Command::new("sh")
-            .arg(launch_script_path_from_tmux_log(&log))
-            .status()
-            .expect("execute launch script");
-        assert!(status.success());
-        let args = std::fs::read_to_string(&args_file).unwrap();
+
+        let args = captured_args(root.path(), &launched);
         assert_eq!(
             args.lines().collect::<Vec<_>>(),
             vec![
+                "--approve",
                 "--profile",
                 "kept",
                 "--session-dir",
                 native_dir.to_str().unwrap(),
+                "--mode",
+                "rpc",
                 "--session",
                 native_file.to_str().unwrap(),
             ]
@@ -314,7 +166,6 @@ fn repeated_resume_preserves_command_and_passes_exact_quoted_session_file() {
             .to_owned();
         assert_eq!(persisted, command);
     }
-    restore_fake_tmux(original_path);
 }
 
 #[test]
@@ -362,11 +213,11 @@ fn resume_rejects_missing_invalid_or_different_native_session_before_launch() {
 
 #[test]
 fn creation_requires_an_enabled_pi_client() {
-    let _guard = path_env_lock().lock().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let log = root.path().join("tmux.log");
-    write_fake_tmux(&root.path().join("tmux"));
-    let original_path = install_fake_tmux(root.path(), &log);
+
+    let pi = root.path().join("pi");
+    std::fs::write(&pi, "#!/bin/sh\nexec /bin/sleep 2\n").unwrap();
+    std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o755)).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
         use pontia_agent_control::{
@@ -393,12 +244,16 @@ fn creation_requires_an_enabled_pi_client() {
         let service = AgentClientService::new(pool.clone(), clients);
         service.save("pi", "default", true).await.unwrap();
         let create = || async {
+            let mut request: pontia_agent_control::CreateSessionRequest =
+                serde_json::from_value(json!({"client_type":"pi","workspace":root.path()}))
+                    .unwrap();
+            request.runtime_environment.insert(
+                "PATH".into(),
+                format!("{}:/usr/bin:/bin", root.path().display()),
+            );
             let result = app
                 .session_commands()
-                .create_session(
-                    serde_json::from_value(json!({"client_type":"pi","workspace":root.path()}))
-                        .unwrap(),
-                )
+                .create_session(request)
                 .await
                 .unwrap();
             let session = result.session.session_id;
@@ -437,7 +292,6 @@ fn creation_requires_an_enabled_pi_client() {
         app.shutdown().notify();
         pool.close().await;
     });
-    restore_fake_tmux(original_path);
 }
 
 fn launch_request(root: &Path, start_command: Option<String>) -> RuntimeStartRequest {
@@ -455,50 +309,6 @@ fn launch_request(root: &Path, start_command: Option<String>) -> RuntimeStartReq
         start_command,
         environment: Default::default(),
     }
-}
-
-fn install_fake_tmux(tempdir: &Path, tmux_log: &Path) -> String {
-    let original_path = std::env::var("PATH").unwrap_or_default();
-    unsafe {
-        std::env::set_var("PATH", format!("{}:{original_path}", tempdir.display()));
-        std::env::set_var("TMUX_LOG", tmux_log);
-    }
-    original_path
-}
-
-fn restore_fake_tmux(original_path: String) {
-    unsafe {
-        std::env::set_var("PATH", original_path);
-        std::env::remove_var("TMUX_LOG");
-    }
-}
-
-fn launch_script_path_from_tmux_log(log: &str) -> String {
-    log.split_whitespace()
-        .map(|part| part.trim_matches(|ch| ch == '\'' || ch == ';'))
-        .find(|part| part.contains("/state/launch/") && part.ends_with(".sh"))
-        .expect("launch script path in tmux log")
-        .to_string()
-}
-
-fn write_fake_tmux(path: &Path) {
-    std::fs::write(
-        path,
-        r#"#!/usr/bin/env sh
-printf '%s\n' "$*" >> "$TMUX_LOG"
-if [ "$1" = "-S" ] && [ "$3" = "list-panes" ]; then
-  printf '%%42\n'
-  exit 0
-fi
-exit 0
-"#,
-    )
-    .expect("write fake tmux");
-    let mut permissions = std::fs::metadata(path)
-        .expect("fake tmux metadata")
-        .permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(path, permissions).expect("fake tmux permissions");
 }
 
 fn start_session(

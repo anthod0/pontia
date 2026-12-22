@@ -51,7 +51,6 @@ Verifique:
 
 ```sh
 pi --version
-tmux -V
 ```
 
 Execute `pontia setup pi` para reinstalar o plugin. Inspecione:

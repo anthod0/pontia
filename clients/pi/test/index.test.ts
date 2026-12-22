@@ -29,7 +29,7 @@ function fakePi() {
           event === "session_start"
             ? (sessionEvent, ctx = {}) =>
                 handler(sessionEvent, {
-                  mode: "tui",
+                  mode: "rpc",
                   ...ctx,
                   sessionManager: {
                     getSessionFile: () => "/tmp/pi/default-session.jsonl",
@@ -60,14 +60,14 @@ function fakePi() {
   };
 }
 
-function persistentTuiContext<T extends Record<string, unknown>>(
+function persistentRpcContext<T extends Record<string, unknown>>(
   ctx: T,
 ): T & {
-  mode: "tui";
+  mode: "rpc";
   sessionManager: { getSessionFile(): string };
 } {
   return {
-    mode: "tui",
+    mode: "rpc",
     sessionManager: { getSessionFile: () => "/tmp/pi/default-session.jsonl" },
     ...ctx,
   };
@@ -293,7 +293,7 @@ describe("pontia pi extension lifecycle", () => {
     await handlers.session_start({ reason: "startup" }, ctx);
     // Pi 1.2+ is already busy before before_agent_start has finished.
     const preparing = handlers.before_agent_start(
-      { messageType: "user", prompt: "typed in tui" },
+      { messageType: "user", prompt: "first prompt" },
       ctx,
     );
     expect(() =>
@@ -304,7 +304,7 @@ describe("pontia pi extension lifecycle", () => {
     await handlers.agent_start({}, ctx);
 
     const started = reported.find((event) => event.type === "turn.started")!;
-    expect(started.data).toMatchObject({ input_summary: "typed in tui" });
+    expect(started.data).toMatchObject({ input_summary: "first prompt" });
     expect(started.data).not.toHaveProperty("inbox_message_id");
   });
 
@@ -422,7 +422,7 @@ describe("pontia pi extension lifecycle", () => {
     },
   );
 
-  test("pontia-edit resolves, navigates once without summarization, clears restored text, then submits replacement", async () => {
+  test("pontia-edit resolves, navigates once without summarization, then submits replacement", async () => {
     const calls: string[] = [];
     const requestImpl = vi.fn(async (method: string, params?: any) => {
       if (method !== "branch.resolve") {
@@ -458,7 +458,7 @@ describe("pontia pi extension lifecycle", () => {
       },
       request: requestImpl as any,
     });
-    const ctx = persistentTuiContext({
+    const ctx = persistentRpcContext({
       isIdle: () => true,
       sessionManager: {
         getSessionFile: () => "/tmp/pi/default-session.jsonl",
@@ -474,7 +474,7 @@ describe("pontia pi extension lifecycle", () => {
         if (options?.expandPromptTemplates) {
           command = commands["pontia-edit"].handler(
             input.slice("/pontia-edit ".length),
-            persistentTuiContext(commandContext),
+            persistentRpcContext(commandContext),
           );
           return;
         }
@@ -492,7 +492,6 @@ describe("pontia pi extension lifecycle", () => {
         calls.push("navigate");
         return { cancelled: false };
       }),
-      ui: { setEditorText: vi.fn(() => calls.push("clear")) },
     };
 
     replay!("replay_test");
@@ -511,9 +510,8 @@ describe("pontia pi extension lifecycle", () => {
     expect(commandContext.waitForIdle).toHaveBeenCalledOnce();
     expect(commandContext.navigateTree).toHaveBeenCalledOnce();
     expect(commandContext.navigateTree).toHaveBeenCalledWith("native-user", { summarize: false });
-    expect(commandContext.ui.setEditorText).toHaveBeenCalledWith("");
     expect(sendUserMessage).toHaveBeenCalledWith("replacement prompt");
-    expect(calls).toEqual(["resolve", "idle", "navigate", "clear", "send"]);
+    expect(calls).toEqual(["resolve", "idle", "navigate", "send"]);
     await handlers.session_shutdown({ reason: "quit" }, ctx);
     expect(() => replay!("replay_stale")).toThrow("no longer current");
   });
@@ -555,10 +553,9 @@ describe("pontia pi extension lifecycle", () => {
 
       await commands["pontia-edit"].handler(
         "replay_test",
-        persistentTuiContext({
+        persistentRpcContext({
           waitForIdle: vi.fn(async () => undefined),
           navigateTree,
-          ui: { setEditorText: vi.fn() },
         }),
       );
 
@@ -583,10 +580,9 @@ describe("pontia pi extension lifecycle", () => {
     const resolveNavigation = vi.fn();
     await failedResolve.commands["pontia-edit"].handler(
       "replay_test",
-      persistentTuiContext({
+      persistentRpcContext({
         waitForIdle: vi.fn(),
         navigateTree: resolveNavigation,
-        ui: { setEditorText: vi.fn() },
       }),
     );
     expect(resolveNavigation).not.toHaveBeenCalled();
@@ -622,10 +618,9 @@ describe("pontia pi extension lifecycle", () => {
     const submitNavigation = vi.fn(async () => ({ cancelled: false }));
     await failedSubmit.commands["pontia-edit"].handler(
       "replay_test",
-      persistentTuiContext({
+      persistentRpcContext({
         waitForIdle: vi.fn(async () => undefined),
         navigateTree: submitNavigation,
-        ui: { setEditorText: vi.fn() },
       }),
     );
     expect(submitNavigation).toHaveBeenCalledOnce();
@@ -637,48 +632,45 @@ describe("pontia pi extension lifecycle", () => {
     );
   });
 
-  test.each(["tui", "rpc"])(
-    "session_start in %s reports ready from server runtime context",
-    async (mode) => {
-      const workspace = await realpath(await tempDir());
-      const requestImpl = vi.fn(async (method: string) => {
-        expect(method).toBe("workspaces.list");
-        return { workspaces: [{ canonical_path: workspace, state: "active" }] };
-      });
-      const { handlers, reported } = install({
-        env: {
-          PONTIA_SESSION_ID: "sess_ready",
-          PONTIA_RUNTIME_INSTANCE_ID: "rtinst_1",
-        },
-        request: requestImpl as any,
-      });
+  test("session_start in RPC reports ready from server runtime context", async () => {
+    const workspace = await realpath(await tempDir());
+    const requestImpl = vi.fn(async (method: string) => {
+      expect(method).toBe("workspaces.list");
+      return { workspaces: [{ canonical_path: workspace, state: "active" }] };
+    });
+    const { handlers, reported } = install({
+      env: {
+        PONTIA_SESSION_ID: "sess_ready",
+        PONTIA_RUNTIME_INSTANCE_ID: "rtinst_1",
+      },
+      request: requestImpl as any,
+    });
 
-      await handlers.session_start(
-        { reason: "startup" },
-        {
-          mode,
-          sessionManager: {
-            getSessionId: () => "pi_session_1",
-            getSessionFile: () => "/tmp/pi/session.jsonl",
-            getSessionDir: () => "/tmp/pi",
-            getCwd: () => workspace,
-          },
+    await handlers.session_start(
+      { reason: "startup" },
+      {
+        mode: "rpc",
+        sessionManager: {
+          getSessionId: () => "pi_session_1",
+          getSessionFile: () => "/tmp/pi/session.jsonl",
+          getSessionDir: () => "/tmp/pi",
+          getCwd: () => workspace,
         },
-      );
+      },
+    );
 
-      expect(reported.map((event) => event.type)).toEqual(["session.ready"]);
-      expect(reported[0]).toMatchObject({
-        session_id: "sess_ready",
-        data: {
-          runtime_id: "rtinst_1",
-          client_session_key: "pi_session_1",
-          client_session_file: "/tmp/pi/session.jsonl",
-          client_session_dir: "/tmp/pi",
-          client_cwd: workspace,
-        },
-      });
-    },
-  );
+    expect(reported.map((event) => event.type)).toEqual(["session.ready"]);
+    expect(reported[0]).toMatchObject({
+      session_id: "sess_ready",
+      data: {
+        runtime_id: "rtinst_1",
+        client_session_key: "pi_session_1",
+        client_session_file: "/tmp/pi/session.jsonl",
+        client_session_dir: "/tmp/pi",
+        client_cwd: workspace,
+      },
+    });
+  });
 
   test("external RPC in an active Workspace stays unbound on first input", async () => {
     const request = vi.fn(async (method: string) => {
@@ -704,33 +696,22 @@ describe("pontia pi extension lifecycle", () => {
     ["print mode", "print", "/tmp/pi/session.jsonl"],
     ["json mode", "json", "/tmp/pi/session.jsonl"],
     ["rpc --no-session", "rpc", undefined],
-    ["--no-session", "tui", undefined],
+    ["terminal", "tui", "/tmp/pi/session.jsonl"],
   ])("session_start ignores %s", async (_case, mode, sessionFile) => {
-    const requestImpl = vi.fn(async () => ({
-      workspaces: [{ canonical_path: "/workspace", state: "active" }],
-    }));
-    const { handlers, reported } = install({
-      env: {
-        PONTIA_SESSION_ID: "sess_ignored",
-        PONTIA_RUNTIME_INSTANCE_ID: "rtinst_ignored",
+    const connectPi = vi.fn();
+    const { handlers, reported } = install({ connectPi });
+    const ctx = {
+      mode,
+      sessionManager: {
+        getSessionId: () => "pi_session_ignored",
+        getSessionFile: () => sessionFile,
+        getCwd: () => "/workspace",
       },
-      request: requestImpl as any,
-    });
-
-    await handlers.session_start(
-      { reason: "startup" },
-      {
-        mode,
-        sessionManager: {
-          getSessionId: () => "pi_session_ignored",
-          getSessionFile: () => sessionFile,
-          getSessionDir: () => "/tmp/pi",
-          getCwd: () => "/workspace",
-        },
-      },
-    );
-
-    expect(requestImpl).not.toHaveBeenCalled();
+    };
+    await handlers.session_start({ reason: "startup" }, ctx);
+    await handlers.before_agent_start({ messageType: "user", prompt: "hello" }, ctx);
+    await handlers.agent_start({}, ctx);
+    expect(connectPi).not.toHaveBeenCalled();
     expect(reported).toEqual([]);
   });
 
@@ -773,64 +754,8 @@ describe("pontia pi extension lifecycle", () => {
     });
   });
 
-  test("stale inherited runtime identity does not identify a new native pi session", async () => {
-    const workspace = await realpath(await tempDir());
-    const requestImpl = vi.fn(async (method: string, params?: any) => {
-      if (method === "workspaces.list") {
-        return { workspaces: [{ canonical_path: workspace, state: "active" }] };
-      }
-      if (method === "session.context") {
-        return { session_context: null };
-      }
-      if (method === "runtime.register") {
-        const body = params;
-        expect(body).toMatchObject({
-          client_session_key: "pi_session_fresh",
-        });
-        expect(body).not.toHaveProperty("session_id");
-        expect(body).not.toHaveProperty("runtime_id");
-        return {
-          session_token: "pst_v1_sess_fresh",
-          session: { session_id: "sess_fresh" },
-          runtime: {
-            runtime_id: "rtinst_fresh",
-          },
-        };
-      }
-      return Promise.reject(new Error(`unexpected ${method}`));
-    });
-    const { handlers, reported } = install({
-      request: requestImpl as any,
-    });
-
-    await handlers.session_start(
-      { reason: "startup" },
-      {
-        sessionManager: {
-          getSessionId: () => "pi_session_fresh",
-          getSessionFile: () => "/tmp/pi/fresh.jsonl",
-          getSessionDir: () => "/tmp/pi",
-          getCwd: () => workspace,
-        },
-      },
-    );
-
-    expect(reported).toEqual([]);
-    await handlers.before_agent_start({ messageType: "user", prompt: "first message" }, {});
-    await handlers.agent_start(
-      {},
-      {
-        sessionManager: { getSessionId: () => "pi_session_fresh", getCwd: () => workspace },
-      },
-    );
-    expect(reported[0]).toMatchObject({
-      session_id: "sess_fresh",
-      data: { runtime_id: "rtinst_fresh", client_session_key: "pi_session_fresh" },
-    });
-  });
-
   test.each(["idle", "busy", "interrupted"])(
-    "a %s pontia session for the native key suppresses duplicate TUI binding",
+    "a %s pontia session for the native key suppresses duplicate binding",
     async (sessionState) => {
       const workspace = await realpath(await tempDir());
       const requestImpl = vi.fn(async (method: string) => {
@@ -912,7 +837,7 @@ describe("pontia pi extension lifecycle", () => {
     });
   });
 
-  test("manual session_start startup immediately reattaches when client session already has a pontia binding", async () => {
+  test("RPC session_start startup immediately reattaches when client session already has a pontia binding", async () => {
     const workspace = await realpath(await tempDir());
     const requestImpl = vi.fn(async (method: string, params?: any) => {
       if (method === "workspaces.list") {
@@ -945,10 +870,6 @@ describe("pontia pi extension lifecycle", () => {
       return Promise.reject(new Error(`unexpected ${method}`));
     });
     const { handlers, reported } = install({
-      env: {
-        TMUX: "/tmp/tmux-1000/default,2071,502",
-        TMUX_PANE: "%42",
-      },
       request: requestImpl as any,
     });
 
@@ -976,7 +897,7 @@ describe("pontia pi extension lifecycle", () => {
   });
 
   test.each(["startup", "new"])(
-    "manual %s injects its profile into the first prompt",
+    "RPC %s injects its profile into the first prompt",
     async (reason) => {
       const workspace = await realpath(await tempDir());
       const requestImpl = vi.fn(async (method: string) => {
@@ -984,13 +905,20 @@ describe("pontia pi extension lifecycle", () => {
           return { workspaces: [{ canonical_path: workspace, state: "active" }] };
         }
         if (method === "session.context") {
-          return { session_context: null };
+          return {
+            session_context: {
+              session_id: "sess_profile",
+              runtime_id: "rtinst_profile",
+              client_type: "pi",
+              session_state: "starting",
+            },
+          };
         }
         if (method === "runtime.register") {
           return {
-            session_token: "pst_v1_sess_manual",
-            session: { session_id: "sess_manual" },
-            runtime: { runtime_id: "rtinst_manual" },
+            session_token: "pst_v1_sess_profile",
+            session: { session_id: "sess_profile" },
+            runtime: { runtime_id: "rtinst_profile" },
           };
         }
         if (method === "session.get") {
@@ -999,10 +927,6 @@ describe("pontia pi extension lifecycle", () => {
         return Promise.reject(new Error("unexpected"));
       });
       const { handlers, reported, env } = install({
-        env: {
-          TMUX: "/tmp/tmux-1000/default,2071,502",
-          TMUX_PANE: "%42",
-        },
         request: requestImpl as any,
       });
 
@@ -1010,16 +934,13 @@ describe("pontia pi extension lifecycle", () => {
         { reason },
         {
           sessionManager: {
-            getSessionId: () => "pi_session_manual",
+            getSessionId: () => "pi_session_profile",
             getSessionFile: () => "/tmp/pi/session.jsonl",
             getSessionDir: () => "/tmp/pi",
             getCwd: () => workspace,
           },
         },
       );
-
-      expect(requestImpl).not.toHaveBeenCalledWith("runtime.register", expect.anything());
-      expect(reported).toEqual([]);
 
       const event = {
         messageType: "user",
@@ -1034,14 +955,14 @@ describe("pontia pi extension lifecycle", () => {
       expect(event.systemPromptOptions.sections.pontia_session_instructions).toBe(
         "first-turn-profile",
       );
-      expect(env.PONTIA_SESSION_ID).toBe("sess_manual");
-      expect(env.PONTIA_RUNTIME_INSTANCE_ID).toBe("rtinst_manual");
+      expect(env.PONTIA_SESSION_ID).toBe("sess_profile");
+      expect(env.PONTIA_RUNTIME_INSTANCE_ID).toBe("rtinst_profile");
       expect(reported.map((event) => event.type)).toEqual(["session.ready"]);
       await handlers.agent_start(
         {},
         {
           sessionManager: {
-            getSessionId: () => "pi_session_manual",
+            getSessionId: () => "pi_session_profile",
             getSessionFile: () => "/tmp/pi/session.jsonl",
             getSessionDir: () => "/tmp/pi",
             getCwd: () => workspace,
@@ -1051,7 +972,7 @@ describe("pontia pi extension lifecycle", () => {
 
       expect(reported.map((event) => event.type)).toEqual(["session.ready", "turn.started"]);
       expect(reported[1]).toMatchObject({
-        session_id: "sess_manual",
+        session_id: "sess_profile",
         data: { input_summary: "first message" },
       });
       const nextEvent = { ...event, prompt: "follow-up", systemPromptOptions: { sections: {} } };
@@ -1064,40 +985,6 @@ describe("pontia pi extension lifecycle", () => {
       ).toHaveLength(1);
     },
   );
-
-  test("session_start skips manual binding when current workspace is not active", async () => {
-    const workspace = await realpath(await tempDir());
-    const requestImpl = vi.fn(async (method: string) => {
-      if (method === "workspaces.list") {
-        return { workspaces: [] };
-      }
-      return Promise.reject(new Error("unexpected"));
-    });
-    const logDiagnostic = vi.fn(async () => undefined);
-    const { handlers, reported } = install({
-      env: {},
-      request: requestImpl as any,
-      logDiagnostic,
-    });
-
-    await handlers.session_start(
-      { reason: "startup" },
-      {
-        sessionManager: { getSessionId: () => "pi_session_manual", getCwd: () => workspace },
-      },
-    );
-    await handlers.before_agent_start(
-      { messageType: "user", prompt: "typed in tui", systemPrompt: "Base prompt" },
-      {},
-    );
-    await handlers.agent_start({}, {});
-
-    expect(reported).toEqual([]);
-    expect(logDiagnostic).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ code: "workspace_not_active" }),
-    );
-  });
 
   test("session_start binds a precreated Session without a registered Workspace", async () => {
     const workspace = await realpath(await tempDir());
@@ -1179,7 +1066,14 @@ describe("pontia pi extension lifecycle", () => {
         return { workspaces: [{ canonical_path: workspace, state: "active" }] };
       }
       if (method === "session.context") {
-        return { session_context: null };
+        return {
+          session_context: {
+            session_id: "sess_late_env",
+            runtime_id: "rtinst_late_env",
+            client_type: "pi",
+            session_state: "starting",
+          },
+        };
       }
       if (method === "runtime.register") {
         return {
@@ -1228,44 +1122,6 @@ describe("pontia pi extension lifecycle", () => {
 
     expect(reported).toEqual([]);
     expect(requestImpl).not.toHaveBeenCalled();
-  });
-
-  test("manual tui agent_start uses the bound session and hook input", async () => {
-    const workspace = await realpath(await tempDir());
-    const requestImpl = vi.fn(async (method: string) => {
-      if (method === "workspaces.list") {
-        return { workspaces: [{ canonical_path: workspace, state: "active" }] };
-      }
-      return {
-        session_token: "pst_v1_sess_bound",
-        session: { session_id: "sess_bound" },
-        runtime: {
-          runtime_id: "rtinst_bound",
-        },
-      };
-    });
-    const { handlers, reported } = install({
-      env: {},
-      request: requestImpl as any,
-    });
-
-    await handlers.session_start(
-      { reason: "startup" },
-      {
-        sessionManager: { getSessionId: () => "pi_session_manual", getCwd: () => workspace },
-      },
-    );
-    await handlers.before_agent_start(
-      { messageType: "user", prompt: "typed in tui", systemPrompt: "Base prompt" },
-      {},
-    );
-    await handlers.agent_start({}, {});
-
-    expect(reported.map((event) => event.type)).toEqual(["session.ready", "turn.started"]);
-    expect(reported[1]).toMatchObject({
-      session_id: "sess_bound",
-      data: { runtime_id: "rtinst_bound", input_summary: "typed in tui" },
-    });
   });
 
   test("session_start fork binds a new pontia session with parent lineage", async () => {
@@ -1527,8 +1383,6 @@ describe("pontia pi extension lifecycle", () => {
     createPontiaPiExtension(pi as any, {
       env: {
         PONTIA_HOME: defaultPontiaHome,
-        TMUX: "/tmp/tmux-1000/default,2071,502",
-        TMUX_PANE: "%42",
       },
       makeReporter: vi.fn(),
       logDiagnostic: vi.fn(),
@@ -1936,7 +1790,7 @@ describe("pontia pi extension lifecycle", () => {
     );
   });
 
-  test("uses assistant message_end full text without TUI parsing", async () => {
+  test("uses assistant message_end full text", async () => {
     const { handlers, reported } = await installBound();
 
     await handlers.agent_start({}, {});
@@ -2160,7 +2014,7 @@ describe("pontia pi extension lifecycle", () => {
     await handlers.agent_end({ messages: [{ role: "assistant", content: "first answer" }] }, {});
 
     await handlers.before_agent_start(
-      { messageType: "user", prompt: "second from tui", systemPrompt: "Base prompt" },
+      { messageType: "user", prompt: "second prompt", systemPrompt: "Base prompt" },
       {},
     );
     await handlers.agent_start({}, {});
@@ -2234,16 +2088,6 @@ describe("pontia pi extension lifecycle", () => {
     await handlers.message_update({ assistantMessageEvent: { text_delta: "hello" } }, {});
     await handlers.agent_end({ messages: [] }, {});
 
-    expect(reported).toEqual([]);
-  });
-
-  test("does not show a UI warning when missing context is an unbound manual session skip", async () => {
-    const notify = vi.fn();
-    const { handlers, reported } = install();
-
-    await handlers.agent_start({}, { hasUI: true, ui: { notify } });
-
-    expect(notify).not.toHaveBeenCalled();
     expect(reported).toEqual([]);
   });
 

@@ -37,7 +37,7 @@ function fakePi() {
         await handler(
           { type: name, reason },
           {
-            mode: "tui",
+            mode: "rpc",
             sessionManager: {
               getSessionId: () => session,
               getSessionFile: () => join(root, `${session}.jsonl`),

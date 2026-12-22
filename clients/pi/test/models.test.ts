@@ -19,7 +19,7 @@ async function fixture(failInitialModelReport = false, thinkingLevel?: string) {
   ];
   let current = available[0];
   const context = {
-    mode: "tui",
+    mode: "rpc",
     get thinkingLevel() {
       return thinkingLevel;
     },

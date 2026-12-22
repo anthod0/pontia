@@ -1,10 +1,10 @@
 ---
 title: "スマホから Pi コーディングエージェントを操作する方法"
-description: "ネイティブの Pi TUI を保ったままスマホからセッションを追跡・操作する方法を解説します。Pontia、SSH + tmux、Termux を比較し、キー設定と安全策も紹介します。"
+description: "スマホからセッションを追跡・操作する方法を解説します。Pontia、SSH + tmux、Termux を比較し、キー設定と安全策も紹介します。"
 published: "2026-11-11"
 cta:
   title: "Pi の会話をスマホで続ける"
-  text: "有効なワークスペースで Pi を起動し、ターミナルから最初のメッセージを送ります。スマホで同じ会話を開いて、次の指示を出せます。"
+  text: "Dashboard で Pi の Session を作成すると、ブラウザーから会話を確認したり、メッセージを送信したりできます。"
 ---
 
 [Pi](https://pi.dev) はミニマルなターミナル型コーディングエージェントです。Session は自分のマシンのターミナルで動くため、長いタスクを始めるのは簡単ですが、席を離れると様子を確認しにくくなります。この記事では、スマートフォンや別のコンピューターから Pi の Session にアクセスする方法を紹介します。
@@ -15,7 +15,7 @@ Pi には公式のリモートクライアントやモバイルクライアン�
 
 | 状況 | 最適な選択肢 |
 | --- | --- |
-| スマートフォンのブラウザから Pi の Session を追いかけ、指示を出し、続けたい。TUI も維持したい | Pontia |
+| スマートフォンのブラウザから Pi の Session を追いかけ、指示を出し、続けたい | Pontia |
 | リモートアクセスを自分で組み立てて保守したい | SSH または Mosh、tmux、プライベートネットワーク |
 | 別のマシンを使わず、スマートフォン自体でコーディングしたい | Android の Termux 上の Pi |
 
@@ -23,7 +23,7 @@ Pi には公式のリモートクライアントやモバイルクライアン�
 
 Pontia は、自分のマシンで動くコーディングエージェント向けの、無料でオープンソースのリモート操作ツールです。一度インストールしてサインインし、スマートフォンで [app.pontia.dev](https://app.pontia.dev) を開くだけです。VPN、ポート転送、ターミナルアプリの設定は不要です。
 
-Pontia はネイティブの Pi TUI を維持します。Dashboard から Session を開始すると、Pontia は選択したプロジェクトの tmux ペインで Pi を起動します。Pi プラグインが会話を Dashboard に報告し、Dashboard からの操作を受け付けます。スマートフォンからは次のことができます。
+Pontia は選択した Workspace で Pi を RPC モードで起動・再開します。スマートフォンから次の操作ができます。
 
 - プロジェクトディレクトリで Pi の Session を開始し、返信とツールの出力をストリーミングで追う
 - メッセージを送る、Pi の作業中にキューに入れる、現在のターンを中断する
@@ -31,12 +31,7 @@ Pontia はネイティブの Pi TUI を維持します。Dashboard から Sessio
 - `/compact` で圧縮し、推定のコンテキスト使用量を確認する。
 - `@` でファイルを参照する
 
-Session は本物の Pi プロセスなので、いつでもターミナルからアタッチできます。TUI から送ったメッセージと Dashboard から送ったメッセージは同じ会話に入り、履歴は Pi 自身の Session ファイルに残ります。
-
-```sh
-tmux ls                       # Pontia sessions start with pontia_
-tmux attach -t SESSION_NAME
-```
+会話履歴は Pi の Session ファイルに保存されます。
 
 Pi は自分のマシン上で、Pi 自身のプロバイダー認証情報と設定を使って動き続けます。ブラウザとマシンは Pontia のリレーを通じてエンドツーエンド暗号化された Session を確立し、リレーは暗号文を転送するだけです。マシンは外向きに接続するため、受信ポートを開く必要はありません。
 
@@ -44,7 +39,7 @@ Pontia は Linux と macOS 13.5 以降をサポートしており、ヘッドレ
 
 ### セットアップ
 
-`pi` と `tmux` をインストールし、Pi でモデルプロバイダーを設定します(`/login` と `/model`)。Node.js と npm をインストールした状態で、次を実行します。
+`pi` をインストールし、Pi でモデルプロバイダーを設定します(`/login` と `/model`)。Node.js と npm をインストールした状態で、次を実行します。
 
 ```sh
 npx @pontia/cli init   # Pi is selected by default
@@ -144,7 +139,7 @@ Pi は [Termux](https://termux.dev/) を通じて Android で動きます。`npm
 
 ## tmux 内で Pi のキーを使えるようにする
 
-デフォルトでは、tmux は `Shift+Enter`、`Ctrl+Enter`、`Enter` を同じキーとして報告することがあり、`Shift+Enter` で改行を入れるつもりがプロンプトの送信になってしまいます。これは、アタッチした Pontia の Session も含め、tmux 内で Pi TUI を使うときは常に影響します。Pi の [tmux ガイド](https://pi.dev/docs/latest/tmux) は、tmux 3.5 以降向けに次の `~/.tmux.conf` を推奨しています。
+デフォルトでは、tmux は `Shift+Enter`、`Ctrl+Enter`、`Enter` を同じキーとして報告することがあり、`Shift+Enter` で改行を入れるつもりがプロンプトの送信になってしまいます。これは、tmux 内で Pi TUI を使うときは常に影響します。Pi の [tmux ガイド](https://pi.dev/docs/latest/tmux) は、tmux 3.5 以降向けに次の `~/.tmux.conf` を推奨しています。
 
 ```tmux
 set -g extended-keys on

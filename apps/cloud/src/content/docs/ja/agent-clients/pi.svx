@@ -5,20 +5,14 @@
 
 # Pi Agent Client
 
-Pi の連携は、ネイティブの Pi TUI セッションを Pontia に接続します。同じ会話を、ネイティブの TUI と Dashboard の両方で使えます。
+Dashboard で Pi の Session を作成すると、ブラウザーから会話を確認したり、メッセージを送信したりできます。
 
 ## 要件
 
-Pontia の初期化を実行する前に、次のコマンドをインストールします。
-
-- `pi`
-- `tmux`（Pontia から Session を起動・再開する場合）
-
-ユーザーがこれらを利用できることを確認します。
+Pontia の初期化前に Pi CLI が利用できることを確認します。
 
 ```sh
 pi --version
-tmux -V
 ```
 
 Session を開始する前に、Pi でモデルプロバイダーの認証情報を設定してください。
@@ -43,9 +37,9 @@ pi install npm:@pontia/pi-client-plugin
 
 ## Pi の Session の実行方法
 
-登録済みで有効な Workspace では、通常のターミナルから直接 `pi` を起動できます。最初のメッセージの実行が始まると、Pontia が Session を作成します。この手順では `tmux` は不要です。Dashboard から操作を続けるには、Pi TUI を起動したままにしてください。
+Pontia は選択した Workspace で Pi を RPC モードで起動・再開します。
 
-Pontia から Session を作成・再開する場合は、選択した Workspace 内で `tmux` を使って Pi を起動します。`pontia workflow block --reason "..."` などの Workflow コマンドは、現在の Workflow の Agent Node の Pi Session 内で実行してください。
+`pontia workflow block --reason "..."` などの Workflow コマンドは、現在の Workflow の Agent Node の Pi Session 内で実行してください。
 
 会話履歴は Pi のネイティブなデータから読み込まれます。Pontia で会話を閲覧して再開できるよう、このデータを残しておいてください。
 

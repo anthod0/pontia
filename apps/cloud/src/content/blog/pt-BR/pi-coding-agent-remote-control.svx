@@ -1,10 +1,10 @@
 ---
 title: "Como usar o agente de código Pi pelo celular"
-description: "Acompanhe e conduza sessões do Pi pelo celular mantendo a TUI nativa. Compare Pontia, SSH com tmux e Termux, com dicas de teclas e segurança."
+description: "Acompanhe e conduza sessões do Pi pelo celular. Compare Pontia, SSH com tmux e Termux, com dicas de teclas e segurança."
 published: "2026-11-11"
 cta:
   title: "Continue a conversa com o Pi no celular"
-  text: "Inicie o Pi em um workspace ativo e envie a primeira mensagem pelo terminal. Depois, abra a mesma conversa no celular para dar a próxima instrução."
+  text: "Crie uma sessão do Pi no Dashboard para acompanhar a conversa e enviar mensagens pelo navegador."
 ---
 
 O [Pi](https://pi.dev) é um agente de programação minimalista para terminal. As sessões dele rodam em um terminal na sua máquina, então uma tarefa longa é fácil de iniciar e difícil de acompanhar quando você sai da mesa. Este artigo mostra as formas de acessar uma sessão do Pi pelo celular ou por outro computador.
@@ -15,7 +15,7 @@ O Pi não tem um cliente remoto ou móvel oficial.
 
 | Sua situação | Melhor opção |
 | --- | --- |
-| Você quer acompanhar, direcionar e continuar sessões do Pi pelo navegador do celular e manter a TUI | Pontia |
+| Você quer acompanhar, direcionar e continuar sessões do Pi pelo navegador do celular | Pontia |
 | Você prefere montar e manter o acesso remoto por conta própria | SSH ou Mosh, tmux e uma rede privada |
 | Você quer programar no próprio celular, sem outra máquina | Pi no Termux no Android |
 
@@ -23,7 +23,7 @@ O Pi não tem um cliente remoto ou móvel oficial.
 
 O Pontia é um controle remoto gratuito e de código aberto para agentes de programação que rodam na sua própria máquina. Você instala uma vez, faz login e abre [app.pontia.dev](https://app.pontia.dev) no celular. Não há VPN, redirecionamento de portas nem app de terminal para configurar.
 
-O Pontia mantém a TUI nativa do Pi. Quando você inicia uma sessão pelo Dashboard, o Pontia abre o Pi em um painel do tmux no projeto escolhido. Um plugin do Pi envia a conversa para o Dashboard e aceita os comandos dele. Pelo celular, você pode:
+O Pontia inicia e retoma o Pi no modo RPC na Workspace selecionada. No celular, você pode fazer o seguinte.
 
 - iniciar uma sessão do Pi em um diretório de projeto e acompanhar as respostas e a saída das ferramentas em tempo real;
 - enviar mensagens, enfileirá-las enquanto o Pi trabalha ou interromper o turno atual;
@@ -31,12 +31,7 @@ O Pontia mantém a TUI nativa do Pi. Quando você inicia uma sessão pelo Dashbo
 - compactar com `/compact` e ver o uso estimado de contexto;
 - referenciar arquivos com `@`.
 
-A sessão é um processo real do Pi, então você também pode se conectar a ela por um terminal a qualquer momento. Mensagens da TUI e do Dashboard vão para a mesma conversa, e o histórico fica nos próprios arquivos de sessão do Pi:
-
-```sh
-tmux ls                       # Pontia sessions start with pontia_
-tmux attach -t SESSION_NAME
-```
+O Pi salva o histórico da conversa nos arquivos nativos da sessão.
 
 O Pi continua rodando na sua máquina com as próprias credenciais de provedor e a própria configuração. O navegador e a sua máquina estabelecem uma sessão criptografada de ponta a ponta por meio do relay do Pontia, que apenas encaminha texto cifrado. A sua máquina se conecta para fora, então não precisa de nenhuma porta de entrada aberta.
 
@@ -44,7 +39,7 @@ O Pontia oferece suporte ao Linux e ao macOS 13.5 ou posterior, incluindo servid
 
 ### Configuração
 
-Instale o `pi` e o `tmux` e configure o seu provedor de modelos no Pi (`/login` e `/model`). Com o Node.js e o npm instalados, execute:
+Instale o `pi` e configure o seu provedor de modelos no Pi (`/login` e `/model`). Com o Node.js e o npm instalados, execute:
 
 ```sh
 npx @pontia/cli init   # Pi is selected by default
@@ -144,7 +139,7 @@ O Pi roda no Android por meio do [Termux](https://termux.dev/). Você instala o 
 
 ## Faça as teclas do Pi funcionarem dentro do tmux
 
-Por padrão, o tmux pode informar `Shift+Enter`, `Ctrl+Enter` e `Enter` como a mesma tecla, então `Shift+Enter` envia o seu prompt em vez de inserir uma nova linha. Isso afeta você sempre que usa a TUI do Pi dentro do tmux, inclusive nas sessões do Pontia às quais você se conecta. O [guia de tmux](https://pi.dev/docs/latest/tmux) do Pi recomenda este `~/.tmux.conf` para o tmux 3.5 ou mais recente:
+Por padrão, o tmux pode informar `Shift+Enter`, `Ctrl+Enter` e `Enter` como a mesma tecla, então `Shift+Enter` envia o seu prompt em vez de inserir uma nova linha. Isso afeta você sempre que usa a TUI do Pi dentro do tmux. O [guia de tmux](https://pi.dev/docs/latest/tmux) do Pi recomenda este `~/.tmux.conf` para o tmux 3.5 ou mais recente:
 
 ```tmux
 set -g extended-keys on

@@ -16,7 +16,7 @@ async function fixture() {
   let native = "native";
   let idle = true;
   const context = {
-    mode: "tui",
+    mode: "rpc",
     isIdle: () => idle,
     hasPendingMessages: () => false,
     compact: vi.fn<(options: any) => void>(),
@@ -285,8 +285,8 @@ test("conditional shutdown rejects resumed execution and queued inputs without a
   expect(f.lifecycle[0].shutdownIfIdle()).toBe(false);
   expect(f.context.shutdown).not.toHaveBeenCalled();
   f.context.hasPendingMessages = () => false;
-  expect(f.lifecycle[0].shutdownIfIdle()).toBe(true);
-  expect(f.context.shutdown).toHaveBeenCalledOnce();
+  expect(f.lifecycle[0].shutdownIfIdle()).toBeTypeOf("function");
+  expect(f.context.shutdown).not.toHaveBeenCalled();
   expect(f.context.abort).not.toHaveBeenCalled();
   await f.handlers.session_shutdown({ reason: "quit" });
 });

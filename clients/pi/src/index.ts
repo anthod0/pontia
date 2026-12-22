@@ -49,7 +49,6 @@ import {
   bindSession,
   loadExistingSessionContext,
   piSessionDetailsFromHookContext,
-  type PiSessionDetails,
 } from "./runtime-binding.js";
 import type { SessionContext } from "./session.js";
 import { isActiveRegisteredWorkspace } from "./workspace.js";
@@ -72,10 +71,10 @@ const extensionState = (registry[extensionKey] ??= {});
 
 type ReporterLike = Pick<EventReporter, "report">;
 
-function isPersistentSessionContext(ctx: unknown): boolean {
+function isPersistentRpcSession(ctx: unknown): boolean {
   if (!ctx || typeof ctx !== "object") return false;
   const mode = (ctx as Record<string, unknown>).mode;
-  if (mode !== "tui" && mode !== "rpc") return false;
+  if (mode !== "rpc") return false;
   return piSessionDetailsFromHookContext(ctx).clientSessionFile !== undefined;
 }
 
@@ -235,7 +234,6 @@ export function createPontiaPiExtension(
   let activeTurn: ActiveTurnState | undefined;
   let readyReported = false;
   let boundSessionContext: SessionContext | undefined;
-  let deferredManualSessionDetails: PiSessionDetails | undefined;
   let reportingDisabled = false;
   let lastContextUsageJson: string | undefined;
   let pendingPrompt: string | undefined;
@@ -437,13 +435,11 @@ export function createPontiaPiExtension(
         shutdownIfIdle() {
           const ctx = lifecycleContext();
           if (!ctx.isIdle() || ctx.hasPendingMessages()) return false;
-          if (ctx.mode === "rpc") return terminateRpcProcess;
-          ctx.shutdown();
-          return true;
+          return terminateRpcProcess;
         },
         shutdown() {
           const ctx = lifecycleContext();
-          if (ctx.mode === "rpc" && ctx.isIdle()) return terminateRpcProcess;
+          if (ctx.isIdle()) return terminateRpcProcess;
           // Ordinary extension context: abort first, then exit after Pi settles.
           // Unlike double Ctrl+C, this allows turn cleanup before session_shutdown.
           ctx.abort();
@@ -506,7 +502,7 @@ export function createPontiaPiExtension(
   pi.registerCommand("pontia-edit", {
     description: "Replay a historical Pi entry",
     handler: async (args, ctx) => {
-      if (!isPersistentSessionContext(ctx)) return;
+      if (!isPersistentRpcSession(ctx)) return;
       const replayId = args.trim();
       const logFile = currentHookLogFile();
       if (!/^replay_[^\s]+$/.test(replayId)) {
@@ -585,7 +581,6 @@ export function createPontiaPiExtension(
       }
 
       try {
-        ctx.ui.setEditorText("");
         const current = boundSessionContext;
         if (
           current?.sessionId !== commandContext.sessionId ||
@@ -626,49 +621,10 @@ export function createPontiaPiExtension(
     );
   }
 
-  pi.on("before_agent_start", async (event, ctx) => {
+  pi.on("before_agent_start", async (event) => {
+    if (reportingDisabled || !boundSessionContext) return;
     pendingPrompt = event.messageType === "user" ? event.prompt : undefined;
-    if (reportingDisabled) return;
-    const logFile = currentHookLogFile();
     try {
-      if (!boundSessionContext) {
-        if (ctx.mode === "rpc") return;
-        const hookSessionDetails = piSessionDetailsFromHookContext(ctx);
-        const sessionDetails = hookSessionDetails.clientSessionKey
-          ? hookSessionDetails
-          : deferredManualSessionDetails;
-        if (!sessionDetails) return;
-        const workspaceActive = await isActiveRegisteredWorkspace(
-          await registrationConnection(),
-          sessionDetails.clientCwd,
-        );
-        if (!workspaceActive) {
-          await closeControlSocket();
-          reportingDisabled = true;
-          await logDiagnostic(logFile, {
-            level: "info",
-            code: "workspace_not_active",
-            message:
-              "current pi workspace is not an active registered pontia workspace; pontia reporting disabled",
-            details: { client_cwd: sessionDetails.clientCwd },
-          });
-          return;
-        }
-        const binding = await bindSession(await registrationConnection(), sessionDetails);
-        boundSessionContext = binding?.context;
-        if (binding && boundSessionContext) {
-          sourceEnv.PONTIA_SESSION_TOKEN = binding.token;
-          sourceEnv.PONTIA_SESSION_ID = boundSessionContext.sessionId;
-          sourceEnv.PONTIA_RUNTIME_INSTANCE_ID = boundSessionContext.runtimeId;
-        }
-        if (boundSessionContext && !readyReported) {
-          piContext = ctx;
-          controlSocket!.registered(boundSessionContext);
-          await registerMcpServers();
-          reportReady(boundSessionContext, logFile);
-        }
-      }
-      if (!boundSessionContext) return;
       const sessionPrompt = await loadSessionSystemPrompt(
         rpcConnection,
         boundSessionContext.sessionId,
@@ -677,7 +633,6 @@ export function createPontiaPiExtension(
         event.systemPromptOptions.sections.pontia_session_instructions = sessionPrompt;
       }
     } catch (error) {
-      if (!boundSessionContext) await closeControlSocket();
       await logDiagnostic(currentHookLogFile(), {
         level: "warn",
         code: "system_prompt_append_failed",
@@ -730,14 +685,13 @@ export function createPontiaPiExtension(
     delete extensionState.forkParentSessionId;
     boundSessionContext = undefined;
     readyReported = false;
-    if (!isPersistentSessionContext(ctx)) {
+    if (!isPersistentRpcSession(ctx)) {
       reportingDisabled = true;
       return;
     }
 
     try {
       const sessionDetails = piSessionDetailsFromHookContext(ctx);
-      deferredManualSessionDetails = sessionDetails;
       const logFile = currentHookLogFile();
       let registration: Awaited<ReturnType<typeof bindSession>>;
 
@@ -768,34 +722,6 @@ export function createPontiaPiExtension(
           .then(() => previous.close())
           .catch(controlError);
       }
-      const existingSession =
-        reason === "fork"
-          ? undefined
-          : await loadExistingSessionContext(await registrationConnection(), sessionDetails);
-      if (ctx.mode === "rpc" && !existingSession && !(reason === "fork" && parentSessionId)) {
-        await closeControlSocket();
-        reportingDisabled = true;
-        return;
-      }
-      const workspaceActive =
-        existingSession !== undefined ||
-        (await isActiveRegisteredWorkspace(
-          await registrationConnection(),
-          sessionDetails.clientCwd,
-        ));
-      if (!workspaceActive) {
-        await closeControlSocket();
-        reportingDisabled = true;
-        await logDiagnostic(logFile, {
-          level: "info",
-          code: "workspace_not_active",
-          message:
-            "current pi workspace is not an active registered pontia workspace; pontia reporting disabled",
-          details: { client_cwd: sessionDetails.clientCwd },
-        });
-        return;
-      }
-
       if (reason === "fork") {
         if (!parentSessionId) {
           await closeControlSocket();
@@ -806,38 +732,55 @@ export function createPontiaPiExtension(
           });
           return;
         }
+        if (
+          !(await isActiveRegisteredWorkspace(
+            await registrationConnection(),
+            sessionDetails.clientCwd,
+          ))
+        ) {
+          await closeControlSocket();
+          reportingDisabled = true;
+          await logDiagnostic(logFile, {
+            level: "info",
+            code: "workspace_not_active",
+            message:
+              "current pi workspace is not an active registered pontia workspace; pontia reporting disabled",
+            details: { client_cwd: sessionDetails.clientCwd },
+          });
+          return;
+        }
         registration = await bindSession(await registrationConnection(), sessionDetails, {
           startKind: "fork",
           parentSessionId,
         });
-        readyReported = false;
       } else {
-        if (reason === "reload" && !existingSession) {
+        const existingSession = await loadExistingSessionContext(
+          await registrationConnection(),
+          sessionDetails,
+        );
+        if (!existingSession) {
           reportingDisabled = true;
-          deferredManualSessionDetails = undefined;
           await closeControlSocket();
-          await logDiagnostic(logFile, {
-            level: "error",
-            code: "reload_session_context_missing",
-            message: "pi reload could not recover the existing pontia runtime binding",
-            details: { client_session_key: sessionDetails.clientSessionKey },
-          });
+          if (reason === "reload")
+            await logDiagnostic(logFile, {
+              level: "error",
+              code: "reload_session_context_missing",
+              message: "pi reload could not recover the existing pontia runtime binding",
+              details: { client_session_key: sessionDetails.clientSessionKey },
+            });
           return;
         }
         if (
           reason !== "reload" &&
-          existingSession &&
           ["idle", "busy", "interrupted"].includes(existingSession.sessionState)
         ) {
           await closeControlSocket();
           reportingDisabled = true;
-          boundSessionContext = undefined;
-          readyReported = false;
           await logDiagnostic(logFile, {
             level: "info",
             code: "duplicate_active_client_session",
             message:
-              "native pi session is already bound to an active pontia session; duplicate TUI reporting disabled",
+              "native pi session is already bound to an active pontia session; duplicate reporting disabled",
             details: {
               client_session_key: sessionDetails.clientSessionKey,
               session_id: existingSession.sessionId,
@@ -846,35 +789,25 @@ export function createPontiaPiExtension(
           });
           return;
         }
-        if (!existingSession) {
-          await closeControlSocket();
-          boundSessionContext = undefined;
-          readyReported = false;
-          return;
-        }
-
         registration = await bindSession(await registrationConnection(), sessionDetails, {
           sessionToken: proof,
           runtimeId:
-            reason === "reload" || existingSession?.sessionState === "starting"
-              ? existingSession?.runtimeId
+            reason === "reload" || existingSession.sessionState === "starting"
+              ? existingSession.runtimeId
               : undefined,
         });
         if (
           reason === "reload" &&
-          (registration?.context.sessionId !== existingSession!.sessionId ||
-            registration.context.runtimeId !== existingSession!.runtimeId)
+          (registration?.context.sessionId !== existingSession.sessionId ||
+            registration.context.runtimeId !== existingSession.runtimeId)
         ) {
           reportingDisabled = true;
-          deferredManualSessionDetails = undefined;
           throw new Error("pi reload runtime binding changed identity");
         }
-        if (reason === "reload" || reason === "resume" || reason === "new") readyReported = false;
       }
       if (!registration) {
         if (reason === "reload") {
           reportingDisabled = true;
-          deferredManualSessionDetails = undefined;
         }
         await closeControlSocket();
         return;

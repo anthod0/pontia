@@ -24,8 +24,6 @@ test("child commands inherit the current binding independently in two Pi process
             PONTIA_SESSION_TOKEN: "inherited-wrong-token",
             PONTIA_SESSION_ID: "inherited-wrong-session",
             PONTIA_RUNTIME_INSTANCE_ID: "inherited-wrong-runtime",
-            TMUX: "",
-            TMUX_PANE: "",
           },
         },
       );
@@ -61,12 +59,9 @@ test("child commands inherit the current binding independently in two Pi process
       forked: `sess_${suffix}_3`,
       returned: `sess_${suffix}_1`,
       failed: "unset",
-      deferred: "unset",
-      manual: `sess_${suffix}_4`,
-      inactive: "unset",
       duplicate: "unset",
       missing_reload: "unset",
-      non_tui: "unset",
+      terminal: "unset",
     });
   }
 });
