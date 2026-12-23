@@ -375,6 +375,25 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         assert!(body.contains("Never mix their contexts or conclusions"));
         assert!(body.contains("call `pontia bot send-to-user` once per unrelated matter"));
         assert!(body.contains("Keep progress and results about the same matter in one message"));
+        let (_, rest) = body.split_once("## Breaking down work\n").unwrap();
+        let (planning, rest) = rest.split_once("## Helpers\n").unwrap();
+        assert!(!planning.contains("\n## "));
+        for rule in [
+            "investigate first",
+            "a deliverable and acceptance criteria",
+            "before starting the next",
+            "Use a single helper",
+            "use a Workflow",
+            "complete, independently verifiable module",
+            "Assign one module per node",
+            "spanning multiple modules to one helper or node",
+        ] {
+            assert!(planning.contains(rule), "{rule}");
+            assert_eq!(body.matches(rule).count(), 1, "{rule}");
+        }
+        let (helpers, workflows) = rest.split_once("## Workflows\n").unwrap();
+        assert!(helpers.contains("Above 30%, compact"));
+        assert!(workflows.contains("Address running nodes by their definition IDs"));
         let triggers = "## Triggers\n\nUse `pontia trigger` to configure real-time alerts and event notifications.\n\n\
             When a trigger needs a secret, create it in a disabled state to obtain the callback URL, \
             guide the user through setup and ask them to send the secret via the secret box, \

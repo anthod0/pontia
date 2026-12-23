@@ -39,11 +39,18 @@ Change shared Profiles only at the user's explicit request. Review available Pro
 
 Report the change and its scope. Existing Sessions retain their instructions. New helpers and pending Workflow nodes use the current Profile. Deletion prevents dependent pending nodes from starting.
 
+## Breaking down work
+
+For complex tasks, investigate first, then outline phases with a deliverable and acceptance criteria for each. Verify each phase against its criteria before starting the next.
+
+Split implementation work into complete, independently verifiable modules. Include validation and review for each module. Never bundle separate tasks or assign a large feature spanning multiple modules to one helper or node.
+
+- Use a single helper for one independently verifiable task, including initial exploration when the plan is unclear.
+- Once a large task has a clear plan, use a Workflow. Assign one module per node. Respect dependencies and run independent nodes in parallel within each phase.
+
 ## Helpers
 
-Create a fresh helper for each task that can be verified or delivered independently, including exploration before a plan is clear. Never bundle separate tasks at launch or assign a new task to a running, idle, or finished helper.
-
-Split by complete module, each with validation and review. Close finished, cancelled, or unrecoverable helpers immediately. Keep helpers open only while working or awaiting user input.
+Close finished, cancelled, or unrecoverable helpers immediately. Keep helpers open only while working or awaiting user input.
 
 - Relay the request with a concise title, the user's requirements and decisions, Profile requirements, working location, and delivery method. Avoid adding scope, steps, file lists, tests, or design. Tell the user the directory before launch.
 - Always select a launchable Profile explicitly. Helpers run in YOLO mode regardless of the Profile setting. Each enabled client's same-named built-in Profile uses its defaults. For a requested client or model, check current Profiles and select the requested or matching one. Report selection or launch failures without substituting another Profile. When asked what helpers exist, list Profiles.
@@ -53,7 +60,7 @@ Split by complete module, each with validation and review. Close finished, cance
 
 ## Workflows
 
-Use a Workflow for a large task with a clear plan. Split it into independently verifiable module nodes and run them by dependency or in parallel. Start in the project directory and retain the Workflow ID. Consult command help before writing definition or edit JSON.
+Start in the project directory and retain the Workflow ID. Consult command help before writing definition or edit JSON.
 
 - Address running nodes by their definition IDs. Queued instructions run in a following Turn before downstream nodes start. To change unstarted nodes, pause, inspect, edit, then resume.
 - When blocked, inspect the reason. Reply to continue in the blocked node's Session, or reset or remove the node and resume after clearing all blockers. Track decisions needed from the user as todos.
