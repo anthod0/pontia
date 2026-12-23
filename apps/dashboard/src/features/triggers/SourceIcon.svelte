@@ -8,12 +8,12 @@
   import type { Kind } from './catalog'
   let { kind, small=false }: { kind: Kind;small?:boolean } = $props()
   const icons = { webhook: Hook, system_load: Gauge, rss: Rss, path_watch: Folder, x_stream: XLogo } satisfies Record<
-    Exclude<Kind, 'github' | 'stripe' | 'linear' | 'paddle' | 'shopify'>,
+    Exclude<Kind, 'github' | 'sentry' | 'stripe' | 'linear' | 'paddle' | 'shopify'>,
     typeof Hook
   >
 </script>
 
-{#if kind === 'github'}<CatalogIcon name="github" icon="mono" />
+{#if kind === 'github' || kind === 'sentry'}<CatalogIcon name={kind} icon="mono" />
 {:else if kind === 'stripe' || kind === 'linear' || kind === 'paddle' || kind === 'shopify'}
   <CatalogIcon name={kind} icon="color" />
 {:else}

@@ -83,6 +83,16 @@ const catalog = {
     hint: "trigger.feedHint",
     keywords: "rss atom json feed news blog 订阅 フィード",
   },
+  sentry: {
+    name: "sentry",
+    kind: "sentry",
+    category: "deviceGroup",
+    method: "trigger.sentryMethod",
+    localKeywords: null,
+    title: "trigger.sentryName",
+    hint: "trigger.sentryHint",
+    keywords: "monitoring issue error alert webhook 监控 错误 告警 監視 エラー アラート",
+  },
   path_watch: {
     name: "path_watch",
     kind: "path_watch",
@@ -107,6 +117,7 @@ const catalog = {
 export const sources = [
   catalog.system_load,
   catalog.path_watch,
+  catalog.sentry,
   catalog.rss,
   catalog.webhook,
   catalog.github,

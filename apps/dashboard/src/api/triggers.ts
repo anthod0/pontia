@@ -98,6 +98,12 @@ export interface ShopifyInput extends BaseInput {
   source_config: { secret_name: string };
   poll_interval_sec?: null;
 }
+export interface SentryInput extends BaseInput {
+  disabled?: boolean;
+  source_kind: "sentry";
+  source_config: { secret_name: string };
+  poll_interval_sec?: null;
+}
 export interface WebhookInput extends BaseInput {
   disabled?: boolean;
   source_kind: "webhook";
@@ -152,6 +158,7 @@ export type TriggerInput =
   | LinearInput
   | PaddleInput
   | ShopifyInput
+  | SentryInput
   | StripeInput
   | WebhookInput
   | GithubInput;
@@ -176,7 +183,7 @@ export type Trigger = (
   | (XStreamInput & { webhook?: null })
   | (GithubInput & { webhook?: null })
   | ((LoadInput | RssInput | PathWatchInput) & { webhook?: null })
-  | ((WebhookInput | LinearInput | PaddleInput | ShopifyInput | StripeInput) & {
+  | ((WebhookInput | LinearInput | PaddleInput | ShopifyInput | SentryInput | StripeInput) & {
       webhook: WebhookInfo;
     })
 ) & {

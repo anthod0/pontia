@@ -82,6 +82,8 @@
         ? { name: 'Paddle', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
       : row.source_kind === 'shopify'
         ? { name: 'Shopify', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
+      : row.source_kind === 'sentry'
+        ? { name: 'Sentry', auth: 'HMAC-SHA256', secret: row.source_config.secret_name }
         : null,
   )
   const missingSecret = $derived(missingSigningSecret(row))

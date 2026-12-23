@@ -1,6 +1,7 @@
 <script lang="ts">
   import StripeForm from './StripeForm.svelte'
   import ShopifyForm from './ShopifyForm.svelte'
+  import SentryForm from './SentryForm.svelte'
   import PaddleForm from './PaddleForm.svelte'
   import RssForm from './RssForm.svelte'
   import PathWatchForm from './PathWatchForm.svelte'
@@ -30,6 +31,7 @@
     webhook: WebhookForm,
     paddle: PaddleForm,
     shopify: ShopifyForm,
+    sentry: SentryForm,
     stripe: StripeForm,
     github: GithubForm,
     linear: LinearForm,

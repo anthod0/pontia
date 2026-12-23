@@ -291,6 +291,7 @@ test("catalog shows only implemented sources, orders local sources first and sea
   ).toEqual([
     "Add Device load",
     "Add File and directory changes",
+    "Add Sentry",
     "Add RSS / Atom / JSON Feed",
     "Add Generic Webhook",
     "Add GitHub",
@@ -301,6 +302,7 @@ test("catalog shows only implemented sources, orders local sources first and sea
     "Add X",
   ]);
   await fireEvent.click(screen.getByRole("tab", { name: "Monitoring & local" }));
+  expect(screen.getByRole("button", { name: "Add Sentry" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add GitHub" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add Generic Webhook" })).toBeTruthy();
   await fireEvent.input(input, { target: { value: "磁盘" } });
@@ -427,37 +429,48 @@ test("edits the interval without resetting the watched path", async () => {
   await fireEvent.click(save);
   expect(update).toHaveBeenCalledWith(row.trigger_id, { poll_interval_sec: 30 });
 });
-test.each(["paddle", "shopify"] as const)(
-  "%s imports the signing secret without event filters",
-  async (kind) => {
-    mockTargets();
-    vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
-    vi.spyOn(testDevice.api, "createTriggerSecret").mockResolvedValue({ name: "billing" });
-    const create = vi
-      .spyOn(testDevice.api, "createTrigger")
-      .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
-    render(TriggerForm, { props: { kind } });
-    await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
-    await fireEvent.input(screen.getByRole("textbox", { name: "Trigger secret name" }), {
-      target: { value: "billing" },
-    });
-    const add = screen.getByRole("button", { name: "Add" });
-    expect(add).toBeDisabled();
-    await fireEvent.input(
-      screen.getByLabelText(kind === "paddle" ? "Paddle signing secret" : "Shopify signing secret"),
-      {
-        target: { value: "example" },
-      },
-    );
-    await fireEvent.click(add);
-    await openPicker();
-    await fireEvent.click(screen.getByRole("option", { name: "writer" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ source_kind: kind, source_config: { secret_name: "billing" } }),
-    );
-  },
-);
+test("Sentry explains how to connect alerts and shows the existing endpoint", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  const sentry: Trigger = {
+    ...webhook,
+    source_kind: "sentry",
+    source_config: { secret_name: "" },
+    enabled: false,
+  };
+  render(TriggerForm, { props: { row: sentry } });
+  expect(screen.getByLabelText("Webhook URL")).toHaveValue(webhook.webhook.hook_url);
+  expect(screen.getByText(/Internal Integration.*Alert Rule Action/)).toBeTruthy();
+});
+test.each([
+  ["paddle", "Paddle signing secret"],
+  ["shopify", "Shopify signing secret"],
+  ["sentry", "Sentry Client Secret"],
+] as const)("%s imports the signing secret without event filters", async (kind, label) => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "createTriggerSecret").mockResolvedValue({ name: "billing" });
+  const create = vi
+    .spyOn(testDevice.api, "createTrigger")
+    .mockRejectedValue(new ApiError("missing", "remote_access_required", 409));
+  render(TriggerForm, { props: { kind } });
+  await fireEvent.click(await screen.findByRole("button", { name: "New secret" }));
+  await fireEvent.input(screen.getByRole("textbox", { name: "Trigger secret name" }), {
+    target: { value: "billing" },
+  });
+  const add = screen.getByRole("button", { name: "Add" });
+  expect(add).toBeDisabled();
+  await fireEvent.input(screen.getByLabelText(label), {
+    target: { value: "example" },
+  });
+  await fireEvent.click(add);
+  await openPicker();
+  await fireEvent.click(screen.getByRole("option", { name: "writer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Create trigger" }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ source_kind: kind, source_config: { secret_name: "billing" } }),
+  );
+});
 test("creates a webhook with a separate secret", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "loadSnapshot").mockResolvedValue(sample);
@@ -1069,7 +1082,7 @@ test.each([{ bot_id: "ops" }, { bot_id: "ops", topic_id: "review" }])(
   },
 );
 
-test.each(["stripe", "linear", "paddle", "shopify", "webhook"] as const)(
+test.each(["stripe", "linear", "paddle", "shopify", "sentry", "webhook"] as const)(
   "creates a disabled %s endpoint without a secret",
   async (kind) => {
     mockTargets();

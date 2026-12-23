@@ -91,6 +91,8 @@
         return 'Linear'
       case 'shopify':
         return 'Shopify'
+      case 'sentry':
+        return 'Sentry'
       case 'paddle':
         return 'Paddle'
     }
@@ -125,7 +127,7 @@
       'mt-0.5 grid size-4 place-items-center [&>*]:size-4',
       warning
         ? 'text-warning'
-        : event && ['github', 'x_stream'].includes(event.source_kind)
+        : event && ['github', 'sentry', 'x_stream'].includes(event.source_kind)
           ? 'text-heading'
           : 'text-muted-foreground',
     ]}
