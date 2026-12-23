@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.11] - 2026-12-23
+
+### Added
+
+- Preview PDFs, XLSX workbooks, DOCX documents, audio, and video on demand in Dashboard and Cowork.
+- Download Markdown tables as CSV files in Dashboard.
+
+### Changed
+
+- Dashboard now shows sessions across devices.
+- Dashboard now previews HTML files up to 25 MiB.
+- OpenCode no longer automatically imports external root sessions.
+
+### Fixed
+
+- Keep the default Pi model enabled when refreshing the model list.
+- Prevent unrelated Pi sessions from registering with Pontia.
+
 ## [0.12.10] - 2026-12-23
 
 ### Added
