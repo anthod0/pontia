@@ -124,7 +124,7 @@ pub(super) fn sample_headers(sample: &Value) -> Result<HeaderMap> {
 pub(crate) fn missing_secret(kind: &str, cfg: &Value) -> bool {
     let name = match kind {
         "webhook" => &cfg["auth"]["secret_name"],
-        "shopify" | "linear" | "paddle" | "stripe" => &cfg["secret_name"],
+        "shopify" | "sentry" | "linear" | "paddle" | "stripe" => &cfg["secret_name"],
         _ => return false,
     };
     name == ""
@@ -134,6 +134,7 @@ pub(crate) fn require_secret(kind: &str, cfg: &Value) -> Result<()> {
     if missing_secret(kind, cfg) {
         let label = match kind {
             "stripe" => "Stripe",
+            "sentry" => "Sentry",
             "shopify" => "Shopify",
             "linear" => "Linear",
             "paddle" => "Paddle",

@@ -18,6 +18,7 @@ pub(crate) fn ack(status: PushStatus) -> Response {
 enum HookConfig {
     Generic(Config),
     Linear(linear::Config),
+    Sentry(sentry::Config),
     Shopify(shopify::Config),
     Paddle(paddle::Config),
     Stripe(stripe::Config),
@@ -85,6 +86,7 @@ impl TriggerService {
         let config = match row.source_kind.as_str() {
             "webhook" => HookConfig::Generic(serde_json::from_value(row.source_config.0.clone())?),
             "linear" => HookConfig::Linear(serde_json::from_value(row.source_config.0.clone())?),
+            "sentry" => HookConfig::Sentry(serde_json::from_value(row.source_config.0.clone())?),
             "shopify" => HookConfig::Shopify(serde_json::from_value(row.source_config.0.clone())?),
             "paddle" => HookConfig::Paddle(serde_json::from_value(row.source_config.0.clone())?),
             "stripe" => HookConfig::Stripe(serde_json::from_value(row.source_config.0.clone())?),
@@ -96,6 +98,7 @@ impl TriggerService {
         let verified = match &config {
             HookConfig::Generic(cfg) => cfg.auth.verify(store, h, &body, now.as_second()),
             HookConfig::Linear(cfg) => cfg.verify(store, h, &body),
+            HookConfig::Sentry(cfg) => cfg.verify(store, h, &body),
             HookConfig::Shopify(cfg) => cfg.verify(store, h, &body),
             HookConfig::Paddle(cfg) => cfg.verify(store, h, &body, now.as_second()),
             HookConfig::Stripe(cfg) => cfg.verify(store, h, &body, now.as_second()),
@@ -167,6 +170,20 @@ impl TriggerService {
                     &row,
                     now,
                     Some(event.key()),
+                    event.summary(),
+                    || event.render(),
+                )
+                .await?
+            }
+            HookConfig::Sentry(_) => {
+                let Ok(event) = sentry::Event::parse(h, &json) else {
+                    return Ok(StatusCode::BAD_REQUEST.into_response());
+                };
+                record_push(
+                    &mut tx,
+                    &row,
+                    now,
+                    Some(event.key(&body)),
                     event.summary(),
                     || event.render(),
                 )

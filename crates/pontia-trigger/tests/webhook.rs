@@ -803,3 +803,127 @@ async fn shopify_verifies_raw_body_and_deduplicates_by_webhook_id() {
     );
     assert!(preview.message.contains("Title: Bag"));
 }
+
+#[tokio::test]
+async fn sentry_verifies_raw_body_and_deduplicates_by_request_or_body() {
+    use sha2::{Digest, Sha256};
+
+    let f = Setup::new().await;
+    let (id, hook) = f
+        .create_hook("sentry", json!({"secret_name":"key"}), None)
+        .await;
+    let body = r#"{ "action":"created" }"#;
+    let sig = signature(body.as_bytes());
+    let signed = ("Sentry-Hook-Signature", &sig[7..]);
+    let resource = ("Sentry-Hook-Resource", "future");
+    let request = ("Request-ID", "first");
+    let headers = [
+        signed,
+        resource,
+        request,
+        ("Sentry-Hook-Timestamp", "invalid"),
+    ];
+    assert_eq!(f.post(hook, &[resource], body).await.0, 401);
+    assert_eq!(
+        f.post(hook, &[(signed.0, &sig), resource], body).await.0,
+        401
+    );
+    assert_eq!(f.post(hook, &headers, &format!("{body} ")).await.0, 401);
+    for invalid in [
+        vec![signed],
+        vec![signed, (resource.0, "  ")],
+        vec![signed, resource, resource],
+        vec![signed, (resource.0, "issue, error")],
+        vec![signed, resource, request, request],
+        vec![signed, resource, ("request-id", "a, b")],
+    ] {
+        assert_eq!(f.post(hook, &invalid, body).await.0, 400);
+    }
+    for bad in ["{", "[]", "{}", r#"{"action":false}"#, r#"{"action":" "}"#] {
+        let sig = signature(bad.as_bytes());
+        assert_eq!(
+            f.post(hook, &[(signed.0, &sig[7..]), resource], bad)
+                .await
+                .0,
+            400
+        );
+    }
+    assert_eq!(f.post(hook, &headers, body).await.1, "accepted");
+    let other = r#"{"action":"updated"}"#;
+    let other_sig = signature(other.as_bytes());
+    assert_eq!(
+        f.post(
+            hook,
+            &[(signed.0, &other_sig[7..]), resource, request],
+            other
+        )
+        .await
+        .1,
+        "duplicate"
+    );
+    for expected in ["accepted", "duplicate"] {
+        assert_eq!(f.post(hook, &[signed, resource], body).await.1, expected);
+    }
+    let keys: Vec<String> = sqlx::query_scalar(
+        "SELECT dedup_key FROM trigger_events WHERE trigger_id=? ORDER BY dedup_key",
+    )
+    .bind(id)
+    .fetch_all(&f.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        keys,
+        [
+            format!("sentry:body:{:x}", Sha256::digest(body)),
+            "sentry:request:first".into()
+        ]
+    );
+}
+
+#[tokio::test]
+async fn sentry_fences_and_bounds_resource_fields_in_previews_and_tests() {
+    let f = Setup::new().await;
+    let (id, _) = f
+        .create_hook("sentry", json!({"secret_name":"key"}), None)
+        .await;
+    let (tx, mut messages) = mpsc::unbounded_channel();
+    f.service.test_fire(&id, &SendTo(tx)).await.unwrap();
+    assert!(messages.recv().await.unwrap().contains("Short ID: WEB-42"));
+    for (resource, data, expected) in [
+        (
+            "issue",
+            json!({"issue":{"id":"12","shortId":"WEB-1","title":"Oops","project":{"slug":"web"},"web_url":"https://example.com"}}),
+            "Project: web\nActor: Alex\nIssue ID: 12\nShort ID: WEB-1\nTitle: Oops\nURL: https://example.com",
+        ),
+        (
+            "event_alert",
+            json!({"triggered_rule":"Spike","event":{"event_id":"abc","issue_id":7,"project":42}}),
+            "Project: 42\nActor: Alex\nRule: Spike\nEvent ID: abc\nIssue ID: 7",
+        ),
+        (
+            "metric_alert",
+            json!({"description_title":"Resolved","description_text":"1000 errors","metric_alert":{"alert_rule":{"name":"Errors"},"status":2}}),
+            "Rule: Errors\nTitle: Resolved\nStatus: 2\nDescription: 1000 errors",
+        ),
+        (
+            "error",
+            json!({"error":{"event_id":"e","title":"Crash","level":"fatal"}}),
+            "Event ID: e\nTitle: Crash\nLevel: fatal",
+        ),
+        (
+            "comment",
+            json!({"project_slug":"api","issue_id":7,"comment_id":123,"comment":format!("{}hidden","文".repeat(512))}),
+            "Project: api\nActor: Alex\nIssue ID: 7\nComment ID: 123\nComment: 文",
+        ),
+        ("future", json!({"issue":{"title":"hidden"}}), "Actor: Alex"),
+    ] {
+        let sample = json!({
+            "headers":{"sentry-hook-resource":resource,"request-id":"req"},
+            "body":{"action":"created","actor":{"name":"Alex"},"data":data}
+        });
+        let preview = f.service.dry_run_sample(&id, Some(sample)).await.unwrap();
+        assert!(preview.message.contains(&format!("Sentry webhook\nRule note: Summarize\n-----BEGIN UNTRUSTED MESSAGE-----\nResource: {resource}\nAction: created\nRequest ID: req")));
+        assert!(preview.message.contains(expected), "{}", preview.message);
+        assert!(!preview.message.contains("hidden"));
+    }
+}

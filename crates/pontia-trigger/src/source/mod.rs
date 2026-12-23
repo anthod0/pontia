@@ -6,6 +6,7 @@ pub use path_watch::PathWatchProvider;
 mod rss;
 pub use rss::RssProvider;
 mod rules;
+pub(crate) mod sentry;
 pub(crate) mod shopify;
 pub(crate) mod stripe;
 mod system_load;
