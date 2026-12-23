@@ -36,6 +36,10 @@ pub(super) enum ProfileCommand {
     Models {
         #[arg(long, value_name = "TYPE/KEY")]
         client: ProfileClient,
+        /// Refresh the saved model catalog used for Profile validation
+        #[arg(long)]
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        refresh: bool,
     },
     /// Create a shared Agent Profile
     #[command(after_help = CREATE_HELP)]

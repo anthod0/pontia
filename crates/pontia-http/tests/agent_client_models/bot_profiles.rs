@@ -87,6 +87,7 @@ async fn main_and_active_topic_can_manage_profiles_but_helpers_and_archived_topi
         .await
         .unwrap();
     let client = json!({"client_type":"pi","client_key":"default"});
+    let refresh = json!({"action":"models","input":{"client":client,"refresh":true}});
     for (token, profile_id) in [
         ("Bearer pst_v1_topic", "topic-reviewer"),
         ("Bearer pst_v1_main", "main-reviewer"),
@@ -96,6 +97,7 @@ async fn main_and_active_topic_can_manage_profiles_but_helpers_and_archived_topi
         for command in [
             json!({"action":"clients"}),
             json!({"action":"models","input":{"client":client}}),
+            refresh.clone(),
             json!({"action":"create","input":{"profile_id":profile_id,"name":"Reviewer","description":"Review changes","client":client,"model":"p/one"}}),
             json!({"action":"list"}),
             json!({"action":"update","input":{"profile_id":profile_id,"name":"Editor"}}),
@@ -121,12 +123,77 @@ async fn main_and_active_topic_can_manage_profiles_but_helpers_and_archived_topi
     for token in ["Bearer pst_v1_topic", "Bearer pst_v1_helper"] {
         for command in [
             json!({"action":"list"}),
+            refresh.clone(),
             json!({"action":"delete","input":{"profile_id":"topic-reviewer"}}),
         ] {
             let (status, body) = profile_tool(&app, Some(("authorization", token)), command).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
         }
     }
+}
+
+async fn saved_catalog(db: &sqlx::SqlitePool) -> Value {
+    let saved: String = sqlx::query_scalar(
+        "SELECT model_catalog FROM agent_clients WHERE client_type='pi' AND client_key='default'",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    serde_json::from_str(&saved).unwrap()
+}
+
+#[tokio::test]
+async fn only_explicit_refresh_replaces_the_catalog_used_for_profile_writes() {
+    let (app, db, root, _env) = profile_fixture().await;
+    let call = |command| profile_tool(&app, Some(("authorization", "Bearer test-token")), command);
+    let client = json!({"client_type":"pi","client_key":"default"});
+    assert_eq!(request(&app, "pi/default", true).await.0, StatusCode::OK);
+    sqlx::query(
+        "UPDATE agent_clients SET model_catalog = json_set(
+            model_catalog, '$.models[0].id', 'p/old', '$.models[1].id', 'p/other'
+        ) WHERE client_type='pi' AND client_key='default'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let old = saved_catalog(&db).await;
+    let (status, live) = call(json!({"action":"models","input":{"client":client}})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(live["data"]["models"][0]["id"], "p/one");
+    assert_eq!(saved_catalog(&db).await, old);
+
+    let create = json!({"action":"create","input":{"profile_id":"reviewer","name":"Reviewer","description":"Review changes","client":client,"model":"p/one"}});
+    assert_eq!(call(create.clone()).await.0, StatusCode::BAD_REQUEST);
+
+    let (status, refreshed) =
+        call(json!({"action":"models","input":{"client":client,"refresh":true}})).await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    assert_eq!(refreshed["data"], live["data"]);
+    assert_eq!(saved_catalog(&db).await["models"], live["data"]["models"]);
+
+    std::fs::write(root.path().join("pi"), "#!/bin/sh\nexit 1\n").unwrap();
+    let (status, created) = call(create).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(created["data"]["profile"]["model"], "p/one");
+    let (status, updated) =
+        call(json!({"action":"update","input":{"profile_id":"reviewer","model":"p/two"}})).await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["data"]["profile"]["model"], "p/two");
+}
+
+#[tokio::test]
+async fn failed_profile_models_refresh_preserves_the_saved_catalog() {
+    let (app, db, root, _env) = profile_fixture().await;
+    assert_eq!(request(&app, "pi/default", true).await.0, StatusCode::OK);
+    let old = saved_catalog(&db).await;
+    std::fs::write(root.path().join("pi"), "#!/bin/sh\nexit 1\n").unwrap();
+    let (status, body) = profile_tool(
+        &app,
+        Some(("authorization", "Bearer test-token")),
+        json!({"action":"models","input":{"client":{"client_type":"pi","client_key":"default"},"refresh":true}}),
+    ).await;
+    assert!(!status.is_success(), "{body}");
+    assert_eq!(saved_catalog(&db).await, old);
 }
 
 #[tokio::test]

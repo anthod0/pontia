@@ -1,7 +1,8 @@
 use super::ConversationService;
 use pontia_agent_control::{
-    AgentProfileService, UpsertAgentProfileRequest, agent_clients::AgentClientService,
-    client_contract::DetectionContext,
+    AgentProfileService, UpsertAgentProfileRequest,
+    agent_clients::AgentClientService,
+    client_contract::{DetectionContext, ModelContext},
 };
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,8 @@ enum ProfileCommand {
     Clients,
     Models {
         client: ProfileClient,
+        #[serde(default)]
+        refresh: bool,
     },
     Create {
         profile_id: String,
@@ -171,18 +174,21 @@ impl ConversationService {
                 }).collect();
                 Ok(json!({"clients": enabled}))
             }
-            ProfileCommand::Models { client } => Ok(json!(
-                clients
-                    .list_models(
-                        &client.client_type,
-                        &client.client_key,
-                        pontia_agent_control::client_contract::ModelContext::global(
-                            home,
-                            &std::env::vars().collect()
-                        )
-                    )
-                    .await?
-            )),
+            ProfileCommand::Models { client, refresh } => {
+                let vars = std::env::vars().collect();
+                let context = ModelContext::global(home, &vars);
+                let catalog = if refresh {
+                    clients
+                        .model_catalog(&client.client_type, &client.client_key, context, false)
+                        .await?
+                        .catalog
+                } else {
+                    clients
+                        .list_models(&client.client_type, &client.client_key, context)
+                        .await?
+                };
+                Ok(json!(catalog))
+            }
             ProfileCommand::Show { profile_id } => {
                 let profile = profiles.resolve(&profile_id).await?.ok_or_else(|| {
                     Error::NotFound(format!("agent profile {profile_id} not found"))

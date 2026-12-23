@@ -63,6 +63,10 @@ async fn profile_commands_use_the_local_bearer_token() {
             json!({"action":"delete","input":target}),
         ),
         (
+            vec!["models", "--client", "acp/grok", "--refresh"],
+            json!({"action":"models","input":{"client":client,"refresh":true}}),
+        ),
+        (
             vec!["models", "--client", "acp/grok"],
             json!({"action":"models","input":{"client":client}}),
         ),
