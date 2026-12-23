@@ -1,18 +1,22 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte'
+  import { tapFeedback } from './haptic'
   import { backEdge } from './gestures'
 
-  let { width, actions, children, onhold, oncontextmenu }: {
+  let { width, actions, children, disabled = false, onfullswipe, onhold, oncontextmenu }: {
     width: number
-    actions: Snippet
+    actions: Snippet<[boolean]>
     children: Snippet
-    onhold: () => void
+    disabled?: boolean
+    onfullswipe?: () => void
+    onhold?: () => void
     oncontextmenu?: () => void
   } = $props()
 
   let row: HTMLDivElement
   let open = $state(false)
   let drag = $state<number | null>(null)
+  let full = $state(false)
   const offset = $derived(drag ?? (open ? width : 0))
   let start: PointerEvent | null = null
   let timer: ReturnType<typeof setTimeout>
@@ -21,6 +25,7 @@
   function cancel() {
     clearTimeout(timer)
     start = null
+    full = false
     drag = null
   }
   onDestroy(cancel)
@@ -29,6 +34,9 @@
     cancel()
     open = false
   }
+  $effect(() => {
+    if (disabled) close()
+  })
   $effect(() => {
     if (!open) return
     function outside(event: Event) {
@@ -48,15 +56,15 @@
     if (!event.isPrimary || event.button !== 0) return
     cancel()
     suppress = false
-    if (event.clientX <= backEdge) return
+    if (disabled || (onfullswipe && event.pointerType !== 'touch') || event.clientX <= backEdge) return
     for (let node = event.target as HTMLElement; node !== event.currentTarget; node = node.parentElement!) {
       if (node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX)) return
     }
     start = event
-    timer = setTimeout(() => {
+    if (onhold) timer = setTimeout(() => {
       suppress = true
       close()
-      onhold()
+      onhold?.()
     }, 500)
   }
 
@@ -72,7 +80,12 @@
       const surface = event.currentTarget as HTMLElement
       surface.setPointerCapture(event.pointerId)
     }
-    drag = Math.max(0, Math.min(width, (open ? width : 0) + dx))
+    if (onfullswipe) {
+      const ready = dx > row.clientWidth * 0.6
+      if (ready && !full) tapFeedback()
+      full = ready
+    }
+    drag = full ? row.clientWidth : Math.max(0, Math.min(width, (open ? width : 0) + dx))
   }
 
   function up(event: PointerEvent) {
@@ -80,7 +93,14 @@
     if (drag === null) return cancel()
     const dx = start.clientX - event.clientX
     const velocity = dx / Math.max(1, event.timeStamp - start.timeStamp)
-    open = Math.abs(velocity) > 0.5 ? dx > 0 : drag > width / 2
+    if (onfullswipe && full && dx > row.clientWidth * 0.6) {
+      close()
+      onfullswipe()
+      return
+    }
+    open = onfullswipe
+      ? velocity >= 0.5 || (velocity > -0.5 && drag > width * 0.4)
+      : Math.abs(velocity) > 0.5 ? dx > 0 : drag > width / 2
     cancel()
   }
 
@@ -94,18 +114,19 @@
   }
 </script>
 
-<div bind:this={row} class="relative overflow-hidden rounded-item">
+<div bind:this={row} class={disabled ? 'contents' : 'relative overflow-hidden rounded-item'}>
   {#if offset}
     <div inert={!open} class="absolute inset-y-0 right-0 flex"
-      style:width={width + 'px'} style:clip-path={`inset(0 0 0 ${width - offset}px)`}
+      style:width={(full ? offset : width) + 'px'} style:clip-path={`inset(0 0 0 ${full ? 0 : width - offset}px)`}
       onclickcapture={close}>
-      {@render actions()}
+      {@render actions(full)}
     </div>
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="relative touch-pan-y select-none transition-transform"
+  <div class={disabled ? 'contents' : 'relative touch-pan-y select-none transition-transform motion-reduce:transition-none'}
+    data-swipe-open={open || undefined}
     style:transition-duration={drag !== null ? '0ms' : undefined}
-    style:transform={`translateX(${-offset}px)`}
+    style:transform={disabled ? undefined : `translateX(${-offset}px)`}
     onpointerdown={down} onpointermove={move} onpointerup={up}
     onpointercancel={cancel} onpointerleave={() => { if (drag === null) cancel() }}
     onclickcapture={click}

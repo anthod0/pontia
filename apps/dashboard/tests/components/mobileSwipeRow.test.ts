@@ -1,3 +1,6 @@
+import * as haptic from "$lib/mobile/haptic";
+import MarkedMessage, { type Mark } from "../../src/components/bots/MarkedMessage.svelte";
+import * as shell from "$lib/hooks/shellMode.svelte";
 import { toast } from "svelte-sonner";
 import Toaster from "$lib/components/ui/sonner/sonner.svelte";
 import { createSessionList } from "../../src/features/sessions/sessionList.svelte";
@@ -159,7 +162,10 @@ function sessionGesture(view = session(), busy = false, width = 320) {
   return { ...row, api, menu };
 }
 
-afterEach(() => toast.dismiss());
+afterEach(() => {
+  vi.restoreAllMocks();
+  toast.dismiss();
+});
 
 const timestamp = "2026-05-14T00:00:00Z";
 test.each([
@@ -336,3 +342,115 @@ test.each(["staged", "unstaged"] as const)(
     }
   },
 );
+
+function markedGesture(mark: Mark, overview = true) {
+  vi.spyOn(shell, "isMobileShell").mockReturnValue(true);
+  const onstate = vi.fn(),
+    onjump = vi.fn(),
+    onreply = vi.fn(),
+    onremovebookmark = vi.fn();
+  render(MarkedMessage, {
+    bot: {
+      bot_id: "atlas",
+      name: "Atlas",
+      avatar_color: "blue",
+      avatar_shape: "classic",
+      client_type: "pi",
+      client_key: "default",
+      model: "test",
+      description: null,
+      reasoning_effort: null,
+    },
+    item: {
+      id: "note",
+      kind: "bot_reply",
+      content: "Review changes",
+      status: "normal",
+      created_at: timestamp,
+      todo: mark === "resolved" ? { state: "done", by: "user", at: timestamp } : null,
+    },
+    mark,
+    overview,
+    onstate,
+    onjump,
+    onreply,
+    oncontext: vi.fn(),
+    onquote: vi.fn(),
+    onremovebookmark: overview ? undefined : onremovebookmark,
+  });
+  const header = screen.getByText("Review changes");
+  const drag = gesture(header);
+  const row = drag.surface.parentElement!;
+  Object.defineProperty(row, "clientWidth", { value: 350 });
+  return { ...drag, header, row, onstate, onjump, onreply, onremovebookmark };
+}
+
+test.each([
+  ["todo", "Mark done"],
+  ["resolved", "Reopen"],
+  ["bookmark", "Remove bookmark"],
+] as const)(
+  "mobile %s reveals actions and commits only a full swipe on release",
+  async (mark, label) => {
+    const { swipe, send, row, surface, onstate, header } = markedGesture(mark);
+    await swipe(65);
+    expect(surface.style.transform).toBe("translateX(-152px)");
+    await fireEvent.click(header);
+    expect(header.closest("button")).toHaveAttribute("aria-expanded", "false");
+    const action = row.querySelector("button")!;
+    expect(action).toHaveTextContent("Show");
+    expect(action.nextElementSibling).toHaveTextContent(label);
+    await fireEvent.scroll(document.body);
+    await send("pointerdown", 260);
+    await send("pointermove", 30);
+    expect(surface.style.transform).toBe("translateX(-350px)");
+    expect(onstate).not.toHaveBeenCalled();
+    await send("pointermove", 225);
+    await send("pointerup", 225, 0, 400);
+    expect(onstate).not.toHaveBeenCalled();
+    await swipe(230);
+    expect(onstate).toHaveBeenCalledOnce();
+  },
+);
+
+test("expanded messages keep their content and reply interactions", async () => {
+  const { header, swipe, onstate, onreply, surface } = markedGesture("todo");
+  header.closest("article")!.scrollIntoView = vi.fn();
+  await fireEvent.click(header);
+  await swipe(230);
+  expect(surface.style.transform).toBe("");
+  expect(onstate).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByText("Reply"));
+  expect(onreply).toHaveBeenCalledOnce();
+});
+
+test("panel bookmark swipe removes the bookmark without changing its todo", async () => {
+  const { swipe, onstate, onremovebookmark, onjump, row } = markedGesture("bookmark", false);
+  await swipe(90);
+  await fireEvent.click(row.querySelector("button")!);
+  expect(onjump).toHaveBeenCalledOnce();
+  await swipe(90);
+  await fireEvent.click(screen.getByText("Remove bookmark"));
+  expect(onremovebookmark).toHaveBeenCalledOnce();
+  expect(onstate).not.toHaveBeenCalled();
+});
+
+test("a vertical scroll or cancelled full swipe never changes a message", async () => {
+  const { send, surface, onstate } = markedGesture("todo");
+  await send("pointerdown", 280);
+  await send("pointermove", 270, 25);
+  await send("pointermove", 30, 40);
+  await send("pointerup", 30, 40);
+  expect(surface.setPointerCapture).not.toHaveBeenCalled();
+  const feedback = vi.spyOn(haptic, "tapFeedback");
+  await send("pointerdown", 280);
+  await send("pointermove", 70);
+  expect(feedback).not.toHaveBeenCalled();
+  await send("pointermove", 60);
+  await send("pointermove", 50);
+  expect(feedback).toHaveBeenCalledOnce();
+  await send("pointercancel", 50);
+  await send("pointerup", 50);
+  expect(onstate).not.toHaveBeenCalled();
+  expect(surface.style.transform).toBe("translateX(0px)");
+});

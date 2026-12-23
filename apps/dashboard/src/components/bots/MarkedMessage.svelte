@@ -3,6 +3,8 @@
   export type Mark = 'todo' | 'resolved' | 'bookmark'
 </script>
 <script lang="ts">
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import MobileSwipeRow from '$lib/mobile/MobileSwipeRow.svelte'
   import SharedImageViewer from '../chat/SharedImageViewer.svelte'
   import UserMessageBody from '../chat/UserMessageBody.svelte'
   import { tick, type Snippet } from 'svelte'
@@ -95,6 +97,10 @@
     }
   }
 
+  function changeMark() {
+    return change(onremovebookmark ?? onstate)
+  }
+
   async function toggle() {
     if (!expanded && document.getSelection()?.toString()) return
     expandedRowId = expanded ? null : id
@@ -112,6 +118,7 @@
   }
 </script>
 
+{#snippet content()}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article bind:this={row} out:fade={{duration:180}} class="marked-row relative mt-0.5 rounded-item py-2.5 pr-2 pl-2.5 touch-target:pr-1.5 touch-target:pb-3 touch-target:pl-3"
   class:expanded class:overview class:panel={!overview}
@@ -120,7 +127,7 @@
     <Tooltip.Provider delayDuration={120}>
       <Tooltip.Root>
         <Tooltip.Trigger type="button" class="group/completion active:scale-95 absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
-          aria-label={status} disabled={pending} onclick={() => change(onremovebookmark ?? onstate)}>
+          aria-label={status} disabled={pending} onclick={changeMark}>
           {#if bookmark}
             <BookmarkSimpleIcon weight="fill" class="size-5 text-muted-foreground group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
             <BookmarkSimpleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
@@ -270,13 +277,35 @@
         {/each}
         {@render replyButton()}
         {@render moreActions()}
-        <Button variant="ghost" size="xs" class={[actionClass, 'ml-auto']} title={status} disabled={pending} onclick={() => change(onstate)}>
+        <Button variant="ghost" size="xs" class={[actionClass, 'mark-action ml-auto']} title={status} disabled={pending} onclick={() => change(onstate)}>
           {#if mark === 'bookmark'}<BookmarkSimpleIcon class={iconClass} weight="fill"/>{:else if done}<CircleIcon class={iconClass}/>{:else}<CheckCircleIcon class={iconClass}/>{/if}{status}
         </Button>
       </div>
     </div>
   {/if}
 </article>
+{/snippet}
+
+{#if isMobileShell()}
+  <div class="swipe-message relative mt-0.5" class:showing={expanded}>
+    <MobileSwipeRow width={152} disabled={expanded || pending} onfullswipe={changeMark}>
+      {#snippet actions(full)}
+        {#if !full}
+          <button type="button" class="flex w-[76px] flex-col items-center justify-center gap-1 bg-selected text-xs font-medium" onclick={onjump}>
+            <CrosshairSimpleIcon size={18}/>{$t('bots.locateShort')}
+          </button>
+        {/if}
+        <button type="button" class="flex flex-1 flex-col items-center justify-center gap-1 bg-primary-solid text-xs font-medium text-primary-foreground" onclick={changeMark}>
+          {#if bookmark}<BookmarkSimpleIcon size={18} weight="fill"/>{:else if done}<CircleIcon size={18}/>{:else}<CheckCircleIcon size={18}/>{/if}
+          {done ? $t('bots.reopen') : status}
+        </button>
+      {/snippet}
+      {@render content()}
+    </MobileSwipeRow>
+  </div>
+{:else}
+  {@render content()}
+{/if}
 {#if fileLinkSession && viewerIndex !== undefined}
   <SharedImageViewer sessionId={fileLinkSession.session_id} files={images} bind:open={viewerOpen} bind:index={viewerIndex} />
 {/if}
@@ -286,9 +315,12 @@
   .panel { padding-left: 44px; }
   .panel.expanded { background: var(--muted); }
   .overview { --hover: color-mix(in srgb, var(--muted) 75%, transparent); --open: var(--muted); }
+  .swipe-message :global([data-swipe-open]) :global(.mark-action) { visibility: hidden; }
+  .swipe-message .marked-row { margin-top: 0; }
+  .swipe-message + :global(.swipe-message)::before,
   .marked-row + :global(.marked-row)::before { content: ''; position: absolute; inset: -2px 8px auto; height: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
   .expanded, .marked-row:active { background: var(--open); }
-  .expanded::before, .expanded + :global(.marked-row)::before { opacity: 0; }
+  .showing::before, .showing + :global(.swipe-message)::before, .expanded::before, .expanded + :global(.marked-row)::before { opacity: 0; }
   @media (hover: hover) {
     .marked-row:not(.expanded):hover { background: var(--hover); cursor: pointer; }
     .marked-row:hover::before, .marked-row:hover + :global(.marked-row)::before { opacity: 0; }
