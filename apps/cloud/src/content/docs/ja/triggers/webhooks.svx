@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook トリガー — Pontia</title>
-	<meta name="description" content="署名シークレットをローカルデバイスに保持したまま、汎用 Webhook、Stripe、Paddle Billing、Shopify、Linear の署名付きイベントを Pontia で受信します。" />
+	<meta name="description" content="署名シークレットをローカルデバイスに保持したまま、汎用 Webhook、Stripe、Paddle Billing、Shopify、Linear、Sentry の署名付きイベントを Pontia で受信します。" />
 </svelte:head>
 
 # Webhook トリガー
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**から **汎用 Webhook**、**Stripe**、**Paddle**、**Shopify**、**Linear** を選びます。
+Dashboard で[トリガー](https://app.pontia.dev/triggers)を開き、**トリガーを作成**から **汎用 Webhook**、**Stripe**、**Paddle**、**Shopify**、**Linear**、**Sentry** を選びます。
 
 ## 汎用 Webhook
 
@@ -61,6 +61,13 @@ Pontia は署名を検証し、トピックとストアドメインを表示し�
 1. **Linear** を選び、署名シークレットを設定（または空欄で一時停止作成）して保存し、Webhook URL をコピーします。
 2. [Linear API 設定](https://linear.app/settings/api)で Webhook を作成して URL を貼り付け、課題・コメント・プロジェクトのイベントを選択します。
 3. 両側で同じ署名シークレットが設定されていることを確認し、一時停止で作成した場合は Linear 側のシークレットを Pontia に登録して有効化します。
+
+### Sentry
+
+1. **トリガーを作成 → Sentry** を選び、配信先を指定します。**Sentry Client Secret** を空欄のまま作成し、一時停止中のトリガーの詳細から **Webhook URL** をコピーします。
+2. Sentry の **Organization Settings → Integrations → Custom Integrations** で [Internal Integration](https://docs.sentry.io/integrations/integration-platform/internal-integration/) を作成します。**Webhook URL** を貼り付け、受信するイベントを選んで保存します。
+3. アラートを受信するには、連携の **Alert Rule Action** を有効にして保存し、アラートルールのアクションにこの連携を追加します。
+4. 連携の **Client Secret** をコピーし、Pontia の **Sentry Client Secret** にインポートします。トリガーを保存して有効にします。
 
 ## テスト配信と実署名検証の違い
 

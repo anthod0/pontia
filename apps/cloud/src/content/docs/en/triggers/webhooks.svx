@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook triggers — Pontia</title>
-	<meta name="description" content="Receive signed Generic Webhooks, Stripe, Paddle Billing, Shopify, and Linear events in Pontia while keeping signing secrets on your device." />
+	<meta name="description" content="Receive signed Generic Webhooks, Stripe, Paddle Billing, Shopify, Linear, and Sentry events in Pontia while keeping signing secrets on your device." />
 </svelte:head>
 
 # Webhook triggers
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and click **New trigger** to choose **Generic Webhook**, **Stripe**, **Paddle**, **Shopify**, or **Linear**.
+Open [Triggers](https://app.pontia.dev/triggers) in the Dashboard and click **New trigger** to choose **Generic Webhook**, **Stripe**, **Paddle**, **Shopify**, **Sentry**, or **Linear**.
 
 ## Generic Webhook
 
@@ -45,7 +45,7 @@ To use Standard Webhooks from the CLI, pass `--auth-mode standard-webhooks` with
 
 ## Built-in providers
 
-Stripe, Paddle Billing, Shopify, and Linear each have a dedicated Dashboard form with native signature verification and event deduplication. Follow each provider's setup order so the URL and signing secret stay in sync.
+Stripe, Paddle Billing, Shopify, Linear, and Sentry each have a dedicated Dashboard form with native signature verification and event deduplication. Follow each provider's setup order so the URL and signing secret stay in sync.
 
 ### Stripe
 
@@ -112,6 +112,13 @@ pontia trigger create --name "Linear issues" --source linear \
   --bot-id BOT_ID --topic-id TOPIC_ID
 pontia trigger show TRIGGER_ID
 ```
+
+### Sentry
+
+1. Choose **New trigger → Sentry**, select a destination, and leave **Sentry Client Secret** blank. Click **Create** and copy the **Webhook URL** from the paused trigger.
+2. In Sentry, open **Organization Settings → Integrations → Custom Integrations** and create an [Internal Integration](https://docs.sentry.io/integrations/integration-platform/internal-integration/). Paste the **Webhook URL**, select the events you want, and save.
+3. To receive alerts, enable **Alert Rule Action** on the integration, save it, and add the integration as an action on your alert rule.
+4. Copy the integration’s **Client Secret**. In Pontia, import it under **Sentry Client Secret**, save the trigger, and enable it.
 
 ## Test delivery vs. live signature verification
 

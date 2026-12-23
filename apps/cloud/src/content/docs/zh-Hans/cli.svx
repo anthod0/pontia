@@ -150,12 +150,12 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ### 触发器
 
-管理设备负载、文件和目录变化、RSS / Atom / JSON Feed、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
+管理设备负载、文件和目录变化、RSS / Atom / JSON Feed、GitHub、通用 Webhook、Stripe、Paddle Billing、Shopify、Linear、Sentry 和 X Filtered Stream 触发器。添加全局 `--json` 选项可输出 JSON。
 
 | 命令 | 用途 |
 | --- | --- |
 | `pontia trigger catalog` | 列出内置触发器来源及可见触发器数量 |
-| `pontia trigger create` | 创建触发器（`--source` 可选 `system-load`、`path-watch`、`rss`、`github`、`webhook`、`stripe`、`paddle`、`shopify`、`linear`、`x-stream`） |
+| `pontia trigger create` | 创建触发器（`--source` 可选 `system-load`、`path-watch`、`rss`、`github`、`webhook`、`stripe`、`paddle`、`shopify`、`linear`、`sentry`、`x-stream`） |
 | `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | 列出可见触发器，可按话题或来源筛选 |
 | `pontia trigger show TRIGGER_ID` | 查看触发器规则、最近采样以及对应的 Webhook URL |
 | `pontia trigger update TRIGGER_ID` | 编辑规则、附加说明（`--note`）或转移通知目标（可用 `--enable` 同时重新启用） |
@@ -175,6 +175,21 @@ pontia completions powershell | Out-String | Invoke-Expression
 `pontia trigger create` 默认向当前 Bot 主对话、话题或会话投递。在会话外创建时，用 `--bot-id BOT_ID` 指定主对话，或用 `--session-id SESSION_ID` 直投会话。加上 `--topic-id TOPIC_ID` 可选择指定 Bot 或当前 Bot 的开放话题。Bot 可以在自己的主对话和话题之间转移通知。跨 Bot 或会话转移需要本地管理员权限。
 
 `pontia trigger update TRIGGER_ID` 保留未指定的设置。用 `--notify-on-recovery true` 或 `--notify-on-recovery false` 开关负载恢复通知。用 `--note ""` 清空附加说明，`--keyword ""` 清空订阅关键词，`--filename ""` 和 `--extension ""` 清空目录筛选条件。
+
+先创建暂停的 Sentry 触发器，用其 Webhook URL [配置 Internal Integration](/docs/triggers/webhooks#sentry)。将集成的 Client Secret 保存到 `./sentry.secret.txt`，再导入密钥并启用触发器。
+
+```bash
+pontia trigger create --name "Sentry" --source sentry --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret-file ./sentry.secret.txt --enable
+```
+
+预览问题通知时，将 `Sentry-Hook-Resource` 的值传给 `--event`，并在 `issue.json` 中提供 `action` 字段，例如 `"created"`。
+
+```bash
+pontia trigger test TRIGGER_ID --event issue --payload-file issue.json
+```
+
 
 设备负载、文件和目录变化、RSS / Atom / JSON Feed、GitHub、Webhook 与 X Filtered Stream 的使用示例见[触发器](/docs/triggers)。
 

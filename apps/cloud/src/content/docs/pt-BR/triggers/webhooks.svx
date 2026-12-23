@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Gatilhos de Webhook — Pontia</title>
-	<meta name="description" content="Receba eventos assinados de Webhook genérico, Stripe, Paddle Billing, Shopify e Linear no Pontia mantendo os segredos de assinatura no seu dispositivo." />
+	<meta name="description" content="Receba eventos assinados de Webhook genérico, Stripe, Paddle Billing, Shopify, Linear e Sentry no Pontia mantendo os segredos de assinatura no seu dispositivo." />
 </svelte:head>
 
 # Gatilhos de Webhook
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e selecione **New trigger** para escolher **Generic Webhook**, **Stripe**, **Paddle**, **Shopify** ou **Linear**.
+Abra [Triggers](https://app.pontia.dev/triggers) no Dashboard e selecione **New trigger** para escolher **Generic Webhook**, **Stripe**, **Paddle**, **Shopify**, **Sentry** ou **Linear**.
 
 ## Webhook genérico
 
@@ -60,6 +60,13 @@ O Pontia verifica a assinatura, mostra o tópico e o domínio da loja e usa o ID
 
 1. Em **New trigger → Linear**, informe ou crie o segredo de assinatura (ou deixe em branco para criar pausado primeiro), salve e copie a Webhook URL.
 2. Em [Linear API settings](https://linear.app/settings/api), crie o webhook com a URL, mantenha o segredo alinhado e escolha eventos de issues, comentários ou projetos. Se criou pausado, cole o segredo do Linear no Pontia e ative.
+
+### Sentry
+
+1. Selecione **New trigger → Sentry**, escolha o destino e deixe **Sentry Client Secret** em branco. Clique em **Create** e copie a **Webhook URL** nos detalhes do gatilho pausado.
+2. No Sentry, abra **Organization Settings → Integrations → Custom Integrations** e crie uma [Internal Integration](https://docs.sentry.io/integrations/integration-platform/internal-integration/). Cole a **Webhook URL**, selecione os eventos que deseja receber e salve.
+3. Para receber alertas, ative **Alert Rule Action** na integração, salve e adicione a integração como ação na regra de alerta.
+4. Copie o **Client Secret** da integração e importe-o em **Sentry Client Secret** no Pontia. Salve e ative o gatilho.
 
 ## Entrega de teste vs. verificação real de assinatura
 

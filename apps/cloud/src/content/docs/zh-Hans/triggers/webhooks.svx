@@ -1,6 +1,6 @@
 <svelte:head>
 	<title>Webhook 触发器 — Pontia</title>
-	<meta name="description" content="在 Pontia 中接收通用 Webhook、Stripe、Paddle Billing、Shopify 与 Linear 的签名回调，同时将签名密钥保存在本机。" />
+	<meta name="description" content="在 Pontia 中接收通用 Webhook、Stripe、Paddle Billing、Shopify、Linear 与 Sentry 的签名回调，同时将签名密钥保存在本机。" />
 </svelte:head>
 
 # Webhook 触发器
@@ -16,7 +16,7 @@ pontia login
 pontia remote enable
 ```
 
-在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**，按需选择**通用 Webhook**、**Stripe**、**Paddle**、**Shopify** 或 **Linear**。
+在 Dashboard 打开[触发器](https://app.pontia.dev/triggers)，点击**新建触发器**，按需选择**通用 Webhook**、**Stripe**、**Paddle**、**Shopify**、**Sentry** 或 **Linear**。
 
 ## 通用 Webhook
 
@@ -45,7 +45,7 @@ pontia trigger show TRIGGER_ID
 
 ## 内置服务专用表单
 
-Stripe、Paddle Billing、Shopify 和 Linear 各自提供独立的 Dashboard 表单，内置原生签名校验与事件去重。按以下对应顺序操作，可保证 URL 与签名密钥一步对齐。
+Stripe、Paddle Billing、Shopify、Linear 和 Sentry 各自提供独立的 Dashboard 表单，内置原生签名校验与事件去重。按以下对应顺序操作，可保证 URL 与签名密钥一步对齐。
 
 ### Stripe
 
@@ -112,6 +112,13 @@ pontia trigger create --name "Linear issues" --source linear \
   --bot-id BOT_ID --topic-id TOPIC_ID
 pontia trigger show TRIGGER_ID
 ```
+
+### Sentry
+
+1. 选择**新建触发器 → Sentry**，指定投递目标，将 **Sentry Client Secret** 留空。点击**创建**，从已暂停的触发器详情中复制 **Webhook URL**。
+2. 在 Sentry 中打开 **Organization Settings → Integrations → Custom Integrations**，创建 [Internal Integration](https://docs.sentry.io/integrations/integration-platform/internal-integration/)。粘贴 **Webhook URL**，选择要订阅的事件并保存。
+3. 如需接收告警，在该集成中开启 **Alert Rule Action** 并保存，再将该集成添加为告警规则的执行动作。
+4. 复制该集成的 **Client Secret**，回到 Pontia，在 **Sentry Client Secret** 下导入密钥，保存并启用触发器。
 
 ## Pontia 测试投递与上游真实验签的区别
 

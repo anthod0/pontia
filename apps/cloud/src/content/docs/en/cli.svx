@@ -169,12 +169,12 @@ For `create` or `update`, replace `--profile` and `--prompt` with `--steps JSON`
 
 ### Triggers
 
-Manage device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
+Manage device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, webhook, Stripe, Paddle Billing, Shopify, Linear, Sentry, and X Filtered Stream triggers. Add the global `--json` option for machine-readable output.
 
 | Command | Purpose |
 | --- | --- |
 | `pontia trigger catalog` | List built-in trigger sources and visible trigger counts |
-| `pontia trigger create` | Create a trigger (`--source system-load`, `path-watch`, `rss`, `github`, `webhook`, `stripe`, `paddle`, `shopify`, `linear`, or `x-stream`) |
+| `pontia trigger create` | Create a trigger (`--source system-load`, `path-watch`, `rss`, `github`, `webhook`, `stripe`, `paddle`, `shopify`, `linear`, `sentry`, or `x-stream`) |
 | `pontia trigger list [--topic-id TOPIC_ID] [--source SOURCE]` | List visible triggers, optionally filtered by topic or source |
 | `pontia trigger show TRIGGER_ID` | Show a trigger’s rule, latest sample, and webhook URL when applicable |
 | `pontia trigger update TRIGGER_ID` | Edit trigger settings, instructions (`--note`), or transfer notifications to a new target (`--enable` to re-enable) |
@@ -194,6 +194,21 @@ Manage device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, 
 By default, `pontia trigger create` delivers to the current Bot chat, topic, or Session. Outside a Session, specify `--bot-id BOT_ID` for a main chat or `--session-id SESSION_ID` for direct delivery to a Session. Add `--topic-id TOPIC_ID` to select an open topic of the specified or current Bot. A Bot can move notifications among its own conversations. Transfers between Bots or Sessions require a local administrator.
 
 With `pontia trigger update TRIGGER_ID`, omitted options keep their values. Use `--notify-on-recovery true` or `--notify-on-recovery false` for load alerts. Clear instructions with `--note ""`, a feed filter with `--keyword ""`, or directory filters with `--filename ""` and `--extension ""`.
+
+Create a paused Sentry trigger and use its Webhook URL to [configure an Internal Integration](/docs/triggers/webhooks#sentry). Save the integration’s Client Secret in `./sentry.secret.txt`, then import it and enable the trigger.
+
+```bash
+pontia trigger create --name "Sentry" --source sentry --bot-id BOT_ID
+pontia trigger show TRIGGER_ID
+pontia trigger update TRIGGER_ID --secret-file ./sentry.secret.txt --enable
+```
+
+To preview an issue notification, use the `Sentry-Hook-Resource` value as `--event`. Include an `action` field such as `"created"` in `issue.json`.
+
+```bash
+pontia trigger test TRIGGER_ID --event issue --payload-file issue.json
+```
+
 
 See [Triggers](/docs/triggers) for examples covering device load, file and directory changes, RSS / Atom / JSON Feed, GitHub, webhooks, and X Filtered Stream.
 
