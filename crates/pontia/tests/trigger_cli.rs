@@ -79,7 +79,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         .output()
         .await
         .unwrap();
-    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:path_watch available\ntrigger:rss available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:shopify available\ntrigger:x_stream available\n");
+    assert_eq!(catalog.stdout, b"trigger:load available\ntrigger:path_watch available\ntrigger:rss available\ntrigger:webhook available\ntrigger:github available\ntrigger:stripe available\ntrigger:linear available\ntrigger:paddle available\ntrigger:sentry available\ntrigger:shopify available\ntrigger:x_stream available\n");
     let run = async |topic: bool, args: &[&str]| {
         let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"));
         cmd.arg("trigger")
@@ -393,6 +393,75 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
         cli(true, &["test", id, "--send"]).await["event"]["event_kind"],
         "test"
     );
+    let sentry = cli(
+        true,
+        &[
+            "create", "--name", "Errors", "--source", "sentry", "--secret", "deploy",
+        ],
+    )
+    .await;
+    let sentry_id = sentry.as_str().unwrap();
+    let sentry_row = cli(true, &["show", sentry_id]).await;
+    assert_eq!(sentry_row["enabled"], true);
+    assert_eq!(sentry_row["source_config"], json!({"secret_name":"deploy"}));
+    let key = root.path().join("sentry.secret.txt");
+    std::fs::write(&key, "private-file-token").unwrap();
+    cli(
+        false,
+        &["update", sentry_id, "--secret-file", key.to_str().unwrap()],
+    )
+    .await;
+    let listed = cli(true, &["list", "--source", "sentry"]).await;
+    assert_eq!(listed[0]["trigger_id"], sentry_id);
+    assert_generated_name(
+        listed[0]["source_config"]["secret_name"].as_str().unwrap(),
+        "sentry",
+    );
+    let preview = cli(true, &["test", sentry_id]).await;
+    assert!(
+        preview["preview"]["evaluation"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Sentry webhook")
+    );
+    let comment = root.path().join("comment.json");
+    std::fs::write(
+        &comment,
+        r#"{"action":"updated","data":{"comment":"Investigating"}}"#,
+    )
+    .unwrap();
+    let sent = cli(
+        true,
+        &[
+            "test",
+            sentry_id,
+            "--event",
+            "comment",
+            "--payload-file",
+            comment.to_str().unwrap(),
+            "--send",
+        ],
+    )
+    .await;
+    assert_eq!(sent["event"]["delivery_status"], "delivered");
+    let text = sent["event"]["payload"]["text"].as_str().unwrap();
+    for field in [
+        "Resource: comment",
+        "Action: updated",
+        "Comment: Investigating",
+    ] {
+        assert!(text.contains(field), "{text}");
+    }
+    let rotated = cli(true, &["webhook", "rotate", sentry_id]).await;
+    let old_url = sentry_row["webhook"]["hook_url"].as_str().unwrap();
+    let new_url = rotated["webhook"]["hook_url"].as_str().unwrap();
+    assert_ne!(old_url, new_url);
+    assert_eq!(
+        cli(true, &["show", sentry_id]).await["webhook"]["hook_url"],
+        new_url
+    );
+    cli(true, &["delete", sentry_id]).await;
+    assert_eq!(cli(true, &["list", "--source", "sentry"]).await, json!([]));
     let shopify = cli(
         true,
         &[
@@ -474,7 +543,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
             .contains("ctm_123")
     );
     cli(true, &["delete", pid]).await;
-    for source in ["webhook", "linear", "paddle", "shopify"] {
+    for source in ["webhook", "linear", "paddle", "sentry", "shopify"] {
         let pending = cli(true, &["create", "--name", "Pending", "--source", source]).await;
         let id = pending.as_str().unwrap();
         let row = cli(true, &["show", id]).await;
@@ -774,4 +843,26 @@ fn assert_generated_name(name: &str, prefix: &str) {
             .bytes()
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
     );
+}
+
+#[test]
+fn sentry_help_covers_setup_samples_and_rotation() {
+    for (command, expected) in [
+        ("create", "--source sentry --secret sentry-key"),
+        ("update", "sentry"),
+        ("list", "sentry"),
+        ("test", "sentry-hook-resource"),
+        ("test", "--event issue --payload-file issue.json"),
+        ("webhook rotate", "Sentry"),
+    ] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+            .arg("trigger")
+            .args(command.split_whitespace())
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        let help = String::from_utf8(result.stdout).unwrap();
+        assert!(help.contains(expected), "{command}: {help}");
+    }
 }
