@@ -83,7 +83,7 @@ Pontia 直接在本机运行受支持的官方 CLI 与 Claude Agent SDK，复用
 
 ## 文档
 
-[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [触发器](https://pontia.dev/zh/docs/triggers) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [Dashboard 指南](https://pontia.dev/zh/docs/dashboard)
+[安装指南](https://pontia.dev/zh/docs/getting-started) · [CLI 命令参考](https://pontia.dev/zh/docs/cli) · [触发器](https://pontia.dev/zh/docs/triggers) · [安全模型](https://pontia.dev/zh/docs/security) · [自托管 Edge](https://pontia.dev/zh/docs/self-hosted-edge) · [Dashboard 指南](https://pontia.dev/zh/docs/dashboard) · [llms.txt](https://pontia.dev/llms.txt)
 
 ## 许可证
 
