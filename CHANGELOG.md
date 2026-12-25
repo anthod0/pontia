@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.12] - 2026-12-25
+
+### Added
+
+- Set up Sentry webhook triggers in Dashboard or from the CLI.
+- Swipe to manage to-dos, resolved messages, and bookmarks on mobile.
+- Active Topic Bots can create, edit, and delete profiles and refresh the model list for profile validation.
+
 ## [0.12.11] - 2026-12-23
 
 ### Added
