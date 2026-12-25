@@ -95,6 +95,7 @@ test("conflicts include shifted reverse actions and each position in overlapping
   expect(conflict("toggleGit", "KeyC", true, "switchAgentClient")).toBe(false);
   expect(conflict("switchWorkspace", "Digit9", false, "openChatByPosition")).toBe(true);
   expect(conflict("newChat", "Digit0", false, "openChatByPosition")).toBe(false);
+  expect(activeOnPath("nextChat", "/bots")).toBe(false);
   expect(activeOnPath("showHelp", "/settings/common")).toBe(true);
 });
 

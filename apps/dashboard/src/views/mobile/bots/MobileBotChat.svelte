@@ -85,12 +85,6 @@
   let topicMenu = $state(false)
   let switcher = $state(false)
   let filter = $state<BotTopicFilter>('open')
-  $effect(() => {
-    if (chat.view.mode === 'list' && timeline.bot) {
-      filter = chat.view.filter
-      untrack(() => void openBotView(chat.botId, {}, true).then(() => switcher = true))
-    }
-  })
   function openSwitcher() {
     filter = chat.detail.topic?.status === 'archived' ? 'archived' : 'open'
     switcher = true

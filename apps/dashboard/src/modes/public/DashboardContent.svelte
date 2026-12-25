@@ -66,7 +66,7 @@
       {/if}
     </DeviceProvider>
   {/key}
-{:else if currentPath.startsWith('/bots/') || ['/', '/bot', '/bots'].includes(currentPath)}
+{:else if currentPath.startsWith('/bots/') || ['/', '/bot'].includes(currentPath)}
   {#if isMobileShell()}<MobileBotChatSkeleton />{:else}<BotChatSkeleton />{/if}
 {:else if currentPath.startsWith('/chat/')}
   <SessionConversationSkeleton />

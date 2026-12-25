@@ -37,9 +37,8 @@ export function createBotChat(botId: string) {
     () => ({ queryKey: ["bots"], queryFn: ({ signal }) => device.api.listBots(signal) }),
     () => device.queryClient,
   );
-  const loadTopics = $derived(view.mode !== "list" || isMobileShell());
   const openTopics = createInfiniteQuery(
-    () => ({ ...topicListOptions(device, botId, "open"), enabled: loadTopics }),
+    () => topicListOptions(device, botId, "open"),
     () => device.queryClient,
   );
   const topics = $derived(openTopics.data?.pages.flatMap((page) => page.topics) ?? []);
@@ -50,13 +49,7 @@ export function createBotChat(botId: string) {
   ]);
   const pinnedTopics = $derived(topics.filter((topic) => topic.pinned));
   $effect(() => {
-    if (
-      loadTopics &&
-      openTopics.isSuccess &&
-      openTopics.hasNextPage &&
-      !openTopics.isFetching &&
-      (view.mode !== "list" || pinnedTopics.length === topics.length)
-    )
+    if (openTopics.isSuccess && openTopics.hasNextPage && !openTopics.isFetching)
       void openTopics.fetchNextPage();
   });
   let focusTopicId = $state<string | null>(null);
@@ -126,7 +119,7 @@ export function createBotChat(botId: string) {
   }
 
   async function addQuote(next: BotQuote) {
-    if (view.mode === "list" || detail.topic?.status === "archived") await openBotView(botId);
+    if (detail.topic?.status === "archived") await openBotView(botId);
     setQuote(next);
     await tick();
     composer?.focusInput();
@@ -135,7 +128,7 @@ export function createBotChat(botId: string) {
   async function addWorkflowReference(
     workflow: Pick<WorkflowListItemView, "workflow_id" | "title">,
   ) {
-    if (view.mode === "list" || detail.topic?.status === "archived") await openBotView(botId);
+    if (detail.topic?.status === "archived") await openBotView(botId);
     workflowDraft.add(workflow);
     await tick();
     composer?.focusInput();
@@ -164,7 +157,7 @@ export function createBotChat(botId: string) {
         if (showMissing) toast.error(translate("bots.quoteMissing"), { duration: 6000 });
         return;
       }
-      if (view.mode !== "stream") {
+      if (view.topic) {
         await openBotView(botId);
       }
       await tick();

@@ -13,7 +13,6 @@
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
-  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
@@ -49,10 +48,6 @@
   <DesktopBotPanel topicTitle={chat.detail.topic?.title} ondraft={chat.automationDraft} bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
   <section class="[:root:has(.connection-notice)_&]:pt-14 mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
-    {#if chat.view.mode === "list"}
-      <div class="h-12 shrink-0"></div>
-      <BotTopicList {chat}/>
-    {:else}
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />
     <div class:px-1={!chat.view.topic} class:px-6={!!chat.view.topic} class="bot-chat-dock min-w-0 relative shrink-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       {#if timeline.refreshError}
@@ -77,7 +72,6 @@
         busy={chat.reloading} commands={[{ name: '/reload', description: $t('bots.reload'), run: chat.reload }]}
         onSubmit={chat.send} />{/key}{/if}
     </div>
-    {/if}
   </section>
 {:else if timeline.refreshError}
   {@render refreshFailure()}

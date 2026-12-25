@@ -2,7 +2,7 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import MobileBotSheet from './MobileBotSheet.svelte'
   import BotNewTopicButton from '../../../components/bots/BotNewTopicButton.svelte'
-  import BotTopicList from '../../../components/bots/BotTopicList.svelte'
+  import MobileBotTopicList from './MobileBotTopicList.svelte'
   import { t } from '$lib/i18n'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import type { ComponentProps } from 'svelte'
@@ -11,7 +11,7 @@
   let { open = $bindable(), bot, chat, latest, filter = 'open', onselect }: {
     open: boolean
     bot: Bot
-    chat: ComponentProps<typeof BotTopicList>['chat']
+    chat: ComponentProps<typeof MobileBotTopicList>['chat']
     latest?: BotEntry
     filter?: BotTopicFilter
     onselect: (id?: string) => void
@@ -24,5 +24,5 @@
     <Sheet.Title class="min-w-0 flex-1 truncate text-lg font-semibold">{$t('botTopics.namedTopics', { name: bot.name })}</Sheet.Title>
     <BotNewTopicButton mobile botId={bot.bot_id} onopen={onselect}/>
   {/snippet}
-  <BotTopicList {chat} {latest} initialFilter={filter} onselect={onselect}/>
+  <MobileBotTopicList {chat} {latest} initialFilter={filter} onselect={onselect}/>
 </MobileBotSheet>

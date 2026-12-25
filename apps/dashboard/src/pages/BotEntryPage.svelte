@@ -3,11 +3,9 @@
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
-  import { dashboardPath } from '$lib/dashboardRoutes'
   import { Button } from '$lib/components/ui/button/index.js'
   import { useDeviceRuntime } from '../device/context'
-  import BotSettingsForm from '../components/bots/BotSettingsForm.svelte'
-  import PontiaMascot from '../components/chat/PontiaMascot.svelte'
+  import FirstBotSetup from './FirstBotSetup.svelte'
   import BotChatSkeleton from '../components/bots/BotChatSkeleton.svelte'
   import MobileBotChatSkeleton from '../views/mobile/bots/MobileBotChatSkeleton.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
@@ -34,21 +32,7 @@
     <ErrorToast message={bots.error} />
     <Button variant="outline" onclick={() => void bots.refetch()}>{$t('common.retry')}</Button>
   {:else}
-    <div class="flex items-center gap-3">
-      <PontiaMascot class="size-12 shrink-0" />
-      <h1 class="text-xl font-medium leading-snug">{$t('bots.setupFirst')}</h1>
-    </div>
-    <p class="text-sm text-muted-foreground">{$t('bots.setupDescription')}</p>
-    <BotSettingsForm onboarding={isMobileShell() ? 'mobile' : 'desktop'} onsaved={(bot) => {
-      device.queryClient.setQueryData(['bots'], [bot])
-    }} />
-    <p class="text-sm text-muted-foreground">
-      {$t('bots.workspaceHint')}
-      <a class="text-primary underline underline-offset-4" href={routeScope === undefined ? dashboardPath('/chat') : `${routeScope}/chat`}
-        onclick={(event) => { event.preventDefault(); void navigate('/chat', undefined, { scope: routeScope }) }}>
-        {$t('bots.openWorkspaceSetup')}
-      </a>
-    </p>
+    <FirstBotSetup {routeScope} onsaved={bot => device.queryClient.setQueryData(['bots'], [bot])} />
   {/if}
 </section>
 {/if}

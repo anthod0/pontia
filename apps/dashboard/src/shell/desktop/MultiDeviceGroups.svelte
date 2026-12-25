@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { page } from '$app/state'
   import { navigate } from '$lib/navigation'
   import { t } from '$lib/i18n'
   import * as Sidebar from '$lib/components/ui/sidebar'
@@ -26,7 +25,7 @@
   const go = (path: string) => navigate(path, undefined, {scope: '/' + target!.handle})
 </script>
 <div>
-  <BotListHeading grouped activeBotId={page.params.botId} scope={host.routeScope} disabled={active?.state !== 'online'} oncreate={() => creating = true} oncreateTopic={id => topicBotId = id}/>
+  <BotListHeading grouped scope={host.routeScope} disabled={active?.state !== 'online'} oncreate={() => creating = true} oncreateTopic={id => topicBotId = id}/>
   {#each host.devices as device (device.handle)}<DeviceBotSection {device} bind:collapsedBot={layout.collapsedBots[device.handle]}/>{/each}
 </div>
 {#if active?.runtime}

@@ -7,7 +7,7 @@
   import { page } from '$app/state'
   import { t } from '$lib/i18n'
   import { botWorkStatusLabel } from '$lib/i18n/status'
-  import { dashboardPath, navigate } from '$lib/navigation'
+  import { dashboardPath, dashboardRelativePath, navigate } from '$lib/navigation'
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import * as ContextMenu from '$lib/components/ui/context-menu/index.js'
@@ -18,7 +18,7 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import * as Popover from '$lib/components/ui/popover'
   import { botTopicView } from '../../features/bots/topicRoute'
-  import BotAllTopicsButton from './BotAllTopicsButton.svelte'
+  import BotDirectoryButton from './BotDirectoryButton.svelte'
   import BotTopicTree from './BotTopicTree.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
@@ -57,6 +57,7 @@
     return activeBotId === id
   }
   const directory = createBotDirectory(device, id => {
+    if (dashboardRelativePath(page.url.pathname) === '/bots' && (!handle || page.params.handle === handle)) return true
     return !currentBot(id) && (!rail || (flyoutOpen && flyout?.bot.bot_id === id))
   })
   let creating = $state(false)
@@ -109,7 +110,7 @@
 {/snippet}
 
 <Sidebar.Group class={grouped ? 'py-0' : undefined}>
-  {#if !grouped}<BotListHeading {activeBotId} {scope} oncreate={createBot} oncreateTopic={(id) => topicBotId = id}/>{/if}
+  {#if !grouped}<BotListHeading {scope} oncreate={createBot} oncreateTopic={(id) => topicBotId = id}/>{/if}
 
   <Sidebar.GroupContent>
     {#if !directory.bots}
@@ -159,7 +160,7 @@
           <ContextMenu.Root>
             <ContextMenu.Trigger>
               {#snippet child({ props: contextProps })}
-                <Sidebar.MenuButton {...contextProps} isActive={active && (rail || view.mode !== 'detail')} tooltipContent={rail ? undefined : bot.name}
+                <Sidebar.MenuButton {...contextProps} isActive={active && (rail || stream)} tooltipContent={rail ? undefined : bot.name}
                   class="group-has-data-[sidebar=menu-action]/menu-item:pr-3.5 touch-target:pr-12! h-auto min-h-12 gap-2.5 px-2 py-1.5 max-md:min-h-15 max-md:gap-3 max-md:px-2.5 max-md:py-2 [&_svg]:size-7 max-md:[&_svg]:size-9 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:p-1! group-data-[collapsible=icon]:[&_svg]:size-6">
                   {#snippet child({ props })}
                     <a {...props} {href} aria-current={stream ? 'page' : undefined}
@@ -252,7 +253,7 @@
     <Popover.Content role="dialog" aria-label={flyout.bot.name} customAnchor={flyout.anchor} side="right" align="start" class="w-[248px]" onOpenAutoFocus={e => e.preventDefault()}>
       <header class="flex items-center justify-between gap-2 px-2">
         <strong class="truncate">{flyout.bot.name}</strong>
-        <BotAllTopicsButton botId={flyout.bot.bot_id} {scope} onselect={() => flyoutOpen = false} />
+        <BotDirectoryButton {scope} onselect={() => flyoutOpen = false} />
       </header>
       {#key flyout.bot.bot_id}<BotTopicTree botId={flyout.bot.bot_id} active={currentBot(flyout.bot.bot_id)} href={flyout.href} {scope} flyout onselect={() => flyoutOpen = false}/>{/key}
     </Popover.Content>

@@ -4,9 +4,9 @@
   import * as Sidebar from '$lib/components/ui/sidebar/index.js'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
-  import BotAllTopicsButton from './BotAllTopicsButton.svelte'
-  let { activeBotId, scope, grouped = false, oncreate, oncreateTopic, disabled = false }: {
-    activeBotId?: string; scope?: string; grouped?: boolean; oncreate: () => void; oncreateTopic: (id: string) => void; disabled?: boolean
+  import BotDirectoryButton from './BotDirectoryButton.svelte'
+  let { scope, grouped = false, oncreate, oncreateTopic, disabled = false }: {
+    scope?: string; grouped?: boolean; oncreate: () => void; oncreateTopic: (id: string) => void; disabled?: boolean
   } = $props()
   const sidebar = Sidebar.useSidebar()
   const rail = $derived(sidebar.state === 'collapsed')
@@ -15,7 +15,7 @@
     <span class="text-13 font-semibold text-heading max-md:text-sm">{$t('bots.title')}</span>
     <span class="flex-1"></span>
     {#if !rail}
-      <BotAllTopicsButton botId={activeBotId} {scope} />
+      <BotDirectoryButton {scope} />
     {/if}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger {disabled}

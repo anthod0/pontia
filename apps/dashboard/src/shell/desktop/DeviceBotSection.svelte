@@ -28,6 +28,7 @@
         <DropdownMenu.Content align="end">
           <DropdownMenu.Item onSelect={() => go('/settings/common')}>{$t('settings.title')}</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => go('/schedules')}>{$t('schedule.title')}</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => go('/bots')}>{$t('bots.directory')}</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => go('/sessions')}>{$t('sessions.title')}</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
