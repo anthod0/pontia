@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- `pontia auto-update` will be removed in a future release. This release removes `pontia auto-update enable`. If you previously enabled automatic updates, you can still run `pontia auto-update disable` to remove the schedule before the command goes away.
+
 ## [0.12.12] - 2026-12-25
 
 ### Added

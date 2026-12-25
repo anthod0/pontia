@@ -20,9 +20,6 @@
 | `pontia doctor` | サービス、設定、ログイン、リモート登録のチェック結果を修復のヒントとともに説明します |
 | `pontia down` | ユーザー単位のサービスを停止して無効にします |
 | `pontia update` | 署名済みの最新安定版 `pontia` と `pontiad` をインストールします |
-| `pontia auto-update enable` | 6 時間ごとの自動更新チェックをインストールして開始します |
-| `pontia auto-update disable` | 自動更新スケジュールを停止して削除します |
-| `pontia auto-update status` | スケジュールと実行可能時刻を表示します |
 | `pontia uninstall` | Pontia の連携、シェル設定、自動起動サービスを削除します |
 | `pontia --version` | インストール済みのバージョンを表示します |
 | `pontia completions SHELL` | シェル用の補完スクリプトを出力します |

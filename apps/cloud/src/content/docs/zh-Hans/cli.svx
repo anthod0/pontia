@@ -20,9 +20,6 @@
 | `pontia doctor` | 说明服务、配置、登录和远程注册检查结果，并给出修复提示 |
 | `pontia down` | 停止并禁用按用户运行的服务 |
 | `pontia update` | 安装最新的已签名稳定版 `pontia` 和 `pontiad` |
-| `pontia auto-update enable` | 安装并启动每六小时一次的自动更新检查 |
-| `pontia auto-update disable` | 停止并移除自动更新计划 |
-| `pontia auto-update status` | 显示计划和可用运行时间 |
 | `pontia uninstall` | 清理 Pontia 客户端集成、shell 配置和自启动服务 |
 | `pontia --version` | 打印已安装的版本 |
 | `pontia completions SHELL` | 打印指定 shell 的补全脚本 |

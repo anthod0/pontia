@@ -1,39 +1,14 @@
 use std::path::Path;
 
-use pontia_runtime::local_service::{
-    DefinitionStore, absolute_utf8_path, remove_file_if_present, systemd_quote, xml_escape,
-};
+use pontia_runtime::local_service::remove_file_if_present;
 
 use super::{CommandRunner, LaunchdManager, SystemdManager, command_failure, property};
-use crate::runtime_io::FileDefinitionStore;
 
 const TIMER: &str = "pontia-update.timer";
 const SERVICE: &str = "pontia-update.service";
 const LABEL: &str = "dev.pontia.update";
-const TIMER_CONTENTS: &str = "[Unit]
-Description=Check for Pontia updates every six hours
-
-[Timer]
-OnCalendar=*-*-* 00/6:00:00
-RandomizedDelaySec=10m
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-";
 
 impl<R: CommandRunner> SystemdManager<'_, R> {
-    pub fn enable_auto_update(&self, directory: &Path, cli: &Path) -> Result<(), String> {
-        let cli = systemd_quote(absolute_utf8_path(cli, "pontia executable")?);
-        let service = format!(
-            "[Unit]\nDescription=Update Pontia\n\n[Service]\nType=oneshot\nExecStart=\"{cli}\" update\n"
-        );
-        FileDefinitionStore.install(&directory.join(SERVICE), &service)?;
-        FileDefinitionStore.install(&directory.join(TIMER), TIMER_CONTENTS)?;
-        self.require_systemctl(&["daemon-reload"])?;
-        self.require_systemctl(&["enable", "--now", TIMER])
-    }
-
     pub fn disable_auto_update(&self, directory: &Path) -> Result<(), String> {
         let args = ["disable", "--now", TIMER];
         let output = self.systemctl(&args)?;
@@ -84,40 +59,6 @@ impl<R: CommandRunner> LaunchdManager<'_, R> {
         } else {
             Err(command_failure("launchctl", &args, &output))
         }
-    }
-
-    pub fn enable_auto_update(&self, directory: &Path, cli: &Path) -> Result<(), String> {
-        let cli = xml_escape(absolute_utf8_path(cli, "pontia executable")?)?;
-        let plist = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>{LABEL}</string>
-    <key>ProgramArguments</key>
-    <array><string>{cli}</string><string>update</string></array>
-    <key>StartInterval</key><integer>21600</integer>
-</dict>
-</plist>
-"#
-        );
-        let path = directory.join(format!("{LABEL}.plist"));
-        let domain = self.domain();
-        let target = format!("{domain}/{LABEL}");
-        let loaded = self.update_job_loaded(&target)?;
-        self.require_launchctl(vec!["enable".into(), target.clone()])?;
-        if loaded {
-            if FileDefinitionStore.read(&path)?.as_deref() == Some(&plist) {
-                return Ok(());
-            }
-            self.require_launchctl(vec!["bootout".into(), target])?;
-        }
-        FileDefinitionStore.install(&path, &plist)?;
-        self.require_launchctl(vec![
-            "bootstrap".into(),
-            domain,
-            absolute_utf8_path(&path, "launchd plist")?.into(),
-        ])
     }
 
     pub fn disable_auto_update(&self, directory: &Path) -> Result<(), String> {

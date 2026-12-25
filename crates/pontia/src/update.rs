@@ -71,11 +71,6 @@ pub(super) fn run_auto_update(command: AutoUpdate) -> Result<bool, String> {
             user_home()?.join("Library/LaunchAgents"),
         );
         match command {
-            AutoUpdate::Enable => {
-                let cli = env::current_exe().map_err(|error| error.to_string())?;
-                manager.enable_auto_update(&directory, &cli)?;
-                println!("Automatic updates enabled.");
-            }
             AutoUpdate::Disable => {
                 manager.disable_auto_update(&directory)?;
                 println!("Automatic updates disabled.");

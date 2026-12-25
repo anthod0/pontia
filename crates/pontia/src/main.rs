@@ -130,7 +130,7 @@ enum Command {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[command(hide = true)]
     MaintainUpdatedClients { pontia_home: PathBuf },
-    /// Manage six-hour automatic update checks (disabled by default)
+    /// Inspect or remove an existing automatic update schedule
     #[command(subcommand)]
     AutoUpdate(AutoUpdate),
     /// Remove local integrations, shell configuration, and autostart services
@@ -182,8 +182,6 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum AutoUpdate {
-    /// Install and start the per-user update schedule
-    Enable,
     /// Stop and remove the per-user update schedule
     Disable,
     /// Show the schedule and available run times
@@ -490,6 +488,15 @@ mod tests {
     #[test]
     fn cli_command_is_valid() {
         cli_command().debug_assert();
+    }
+
+    #[test]
+    fn auto_update_accepts_status_and_disable_but_rejects_enable() {
+        for action in ["status", "disable"] {
+            Cli::try_parse_from(["pontia", "auto-update", action]).unwrap();
+        }
+        let error = Cli::try_parse_from(["pontia", "auto-update", "enable"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
     }
 
     #[test]

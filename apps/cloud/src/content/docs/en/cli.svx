@@ -20,9 +20,6 @@ Use `pontia COMMAND --help` for the exact options in your installed version.
 | `pontia doctor` | Explain service, configuration, login, and remote-registration checks, with repair hints |
 | `pontia down` | Stop and disable the per-user service |
 | `pontia update` | Install the latest signed stable `pontia` and `pontiad` release |
-| `pontia auto-update enable` | Install and start six-hour automatic update checks |
-| `pontia auto-update disable` | Stop and remove the automatic update schedule |
-| `pontia auto-update status` | Show the schedule and available run times |
 | `pontia uninstall` | Remove Pontia integrations, shell configuration, and autostart services |
 | `pontia --version` | Print the installed version |
 | `pontia completions SHELL` | Print the completion script for a shell |
