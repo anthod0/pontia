@@ -104,7 +104,7 @@
 {/snippet}
 
 {#snippet rows(bots: Bot[])}
-  <div class="divide-y overflow-hidden rounded-panel border bg-card">
+  <div class="divide-y border-t">
     {#each bots as bot (bot.bot_id)}
       <BotListRow {bot} {menu} details={() => details(bot)} restore={() => archive(bot)} />
     {/each}

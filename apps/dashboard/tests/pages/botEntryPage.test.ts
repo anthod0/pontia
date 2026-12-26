@@ -1,3 +1,4 @@
+import * as shellMode from "$lib/hooks/shellMode.svelte";
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -252,45 +253,56 @@ test("archived Bots are collapsed and their details are read-only", async () => 
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/old", { replaceState: false });
 });
 
-test("Bot details discard a cancelled draft and save settings and instructions inline", async () => {
-  const updated = {
-    ...first,
-    name: "Scout",
-    description: "Research",
-    avatar_shape: "mochi",
-  } as const;
-  vi.spyOn(testDevice.api, "listBots").mockResolvedValueOnce([first]).mockResolvedValue([updated]);
-  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
-  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
-  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
-  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("Existing");
-  const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(updated);
-  const instructions = vi.spyOn(testDevice.api, "saveBotInstructions").mockResolvedValue(undefined);
-  render(BotManagement, { botId: "first" });
-  await fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Draft" } });
-  await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(save).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  const name = screen.getByLabelText("Name");
-  expect(name).toHaveValue("Pontia");
-  const submit = screen.getByRole("button", { name: "Save" });
-  await waitFor(() => expect(submit).toBeEnabled());
-  await fireEvent.input(name, { target: { value: "  " } });
-  expect(submit).toBeDisabled();
-  await fireEvent.input(name, { target: { value: " Scout " } });
-  await fireEvent.input(screen.getByLabelText("Description"), { target: { value: " Research " } });
-  await fireEvent.click(screen.getByRole("radio", { name: "Mochi" }));
-  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
-  await fireEvent.input(screen.getByLabelText("AGENTS.md"), { target: { value: "New rules" } });
-  await fireEvent.click(submit);
-  await screen.findByRole("heading", { name: "Scout" });
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Scout", description: "Research", avatar_shape: "mochi" }),
-    "first",
-  );
-  expect(instructions).toHaveBeenCalledWith("first", "New rules");
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-  expect(goto).not.toHaveBeenCalled();
-});
+test.each(["desktop", "mobile"])(
+  "%s Bot details discard a cancelled draft and save settings and instructions inline",
+  async (layout) => {
+    vi.spyOn(shellMode, "isMobileShell").mockReturnValue(layout === "mobile");
+    const updated = {
+      ...first,
+      name: "Scout",
+      description: "Research",
+      avatar_shape: "mochi",
+    } as const;
+    vi.spyOn(testDevice.api, "listBots")
+      .mockResolvedValueOnce([first])
+      .mockResolvedValue([updated]);
+    vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+    vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+    vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+    vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("Existing");
+    const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(updated);
+    const instructions = vi
+      .spyOn(testDevice.api, "saveBotInstructions")
+      .mockResolvedValue(undefined);
+    render(BotManagement, { botId: "first" });
+    await fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("navigation") !== null).toBe(layout === "desktop");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Draft" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(save).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const name = screen.getByLabelText("Name");
+    expect(name).toHaveValue("Pontia");
+    const submit = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await fireEvent.input(name, { target: { value: "  " } });
+    expect(submit).toBeDisabled();
+    await fireEvent.input(name, { target: { value: " Scout " } });
+    await fireEvent.input(screen.getByLabelText("Description"), {
+      target: { value: " Research " },
+    });
+    await fireEvent.click(screen.getByRole("radio", { name: "Mochi" }));
+    await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
+    await fireEvent.input(screen.getByLabelText("AGENTS.md"), { target: { value: "New rules" } });
+    await fireEvent.click(submit);
+    await screen.findByRole("heading", { name: "Scout" });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Scout", description: "Research", avatar_shape: "mochi" }),
+      "first",
+    );
+    expect(instructions).toHaveBeenCalledWith("first", "New rules");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(goto).not.toHaveBeenCalled();
+  },
+);

@@ -52,7 +52,7 @@
   <BotTopicActions {chat} {topic} readonly={!!bot.archived_at} onopen={() => open(topic.id)}>
     {#snippet children(trigger)}
       <div
-        class="group relative flex items-center gap-2 border-b border-border/60 px-3 py-2.5 hover:bg-muted/60 focus-within:bg-muted/60"
+        class="group relative flex items-center gap-2 border-b border-border/60 py-2.5 hover:bg-muted/60 focus-within:bg-muted/60"
       >
         <button class="min-w-0 flex-1 text-left after:absolute after:inset-0" onclick={() => open(topic.id)}>
           <span
@@ -79,7 +79,7 @@
           {formatRelativeTime(date, $currentLocale)}
         </time>
         {#if !bot.archived_at}<div
-            class="pointer-events-none absolute right-2 flex items-center rounded-item bg-popover touch-target:relative touch-target:right-0 touch-target:pointer-events-auto touch-target:opacity-100 text-muted-foreground opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-has-[[aria-expanded=true]]:opacity-100"
+            class="pointer-events-none absolute right-0 flex items-center rounded-item bg-surface touch-target:relative touch-target:pointer-events-auto touch-target:opacity-100 text-muted-foreground opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-has-[[aria-expanded=true]]:opacity-100"
           >
             <div class="flex touch-target:hidden">
               {#if topic.archived_at}
@@ -134,7 +134,7 @@
   />
   {#if !bot.archived_at}<BotNewTopicButton {botId} onopen={open} />{/if}
 </div>
-<div class="rounded-panel border bg-card p-1">
+<div class="border-t">
   {#if error}
     <ErrorToast
       message={error}
@@ -144,7 +144,7 @@
   {:else}
     {#each groups as group}
       {#if group.rows.length}
-        <h3 class="pt-3 pb-1 px-3 text-xs font-medium text-muted-foreground">{$t(group.label)}</h3>
+        <h3 class="pt-3 pb-1 text-xs font-medium text-muted-foreground">{$t(group.label)}</h3>
         {#each group.rows as topic (topic.id)}{@render row(topic)}{/each}
       {/if}
     {/each}
@@ -152,9 +152,9 @@
       <p class="py-10 text-center text-muted-foreground">{$t(filter ? 'bots.noMatches' : 'bots.emptyTopics')}</p>
     {/if}
     {#if history.length}
-      <div class="border-t border-dashed pt-1">
+      <div class="pt-1">
         <button
-          class="flex w-full items-center gap-2 rounded-item px-3 py-2 text-13 text-muted-foreground hover:bg-muted"
+          class="flex w-full items-center gap-2 rounded-item py-2 text-13 text-muted-foreground hover:bg-muted"
           aria-expanded={expanded}
           onclick={() => (expanded = !expanded)}
         >
