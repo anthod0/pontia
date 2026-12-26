@@ -1,9 +1,4 @@
-use std::{
-    io::{Read, Write},
-    path::PathBuf,
-    process::Stdio,
-    time::Duration,
-};
+use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -14,22 +9,29 @@ use tokio::{
     time::timeout,
 };
 
+#[cfg(feature = "inference")]
 use crate::{AssetManager, engine::Engine};
+#[cfg(feature = "inference")]
+use std::io::{Read, Write};
 
+#[cfg(feature = "inference")]
 const IDLE: Duration = Duration::from_secs(60);
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 enum Request {
     Query(String),
-    Document(String),
+    Documents(Vec<String>),
     Next,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Response {
     Query(Vec<f32>),
-    Batch { vectors: Vec<Vec<u8>>, more: bool },
+    Batch {
+        vectors: Vec<(usize, Vec<u8>)>,
+        more: bool,
+    },
 }
 
 fn frame(value: &impl Serialize) -> Result<Vec<u8>> {
@@ -38,6 +40,7 @@ fn frame(value: &impl Serialize) -> Result<Vec<u8>> {
     Ok([&(bytes.len() as u32).to_be_bytes()[..], &bytes].concat())
 }
 
+#[cfg(feature = "inference")]
 fn read_request(input: &mut impl Read) -> Result<Request> {
     let mut len = [0; 4];
     input.read_exact(&mut len)?;
@@ -48,6 +51,7 @@ fn read_request(input: &mut impl Read) -> Result<Request> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
+#[cfg(feature = "inference")]
 pub fn run_worker(home: PathBuf) -> Result<()> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
@@ -63,7 +67,7 @@ pub fn run_worker(home: PathBuf) -> Result<()> {
     let mut output = std::io::stdout().lock();
     while let Ok(request) = receiver.recv_timeout(IDLE) {
         if engine.is_none() {
-            let background = matches!(request, Request::Document(_));
+            let background = matches!(request, Request::Documents(_));
             if background {
                 // SAFETY: pid zero selects this worker, with no pointer arguments.
                 if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) } != 0 {
@@ -93,13 +97,21 @@ pub fn run_worker(home: PathBuf) -> Result<()> {
         let engine = engine.as_mut().unwrap();
         let response = match request {
             Request::Query(text) => Response::Query(engine.query(&text)?),
-            Request::Document(_) | Request::Next => {
-                if let Request::Document(text) = request {
-                    pending = engine.document(&text)?;
+            Request::Documents(_) | Request::Next => {
+                if let Request::Documents(text) = request {
+                    pending.clear();
+                    for (id, content) in text.iter().enumerate() {
+                        pending.extend(
+                            engine
+                                .document(content)?
+                                .into_iter()
+                                .map(|chunk| (id, chunk)),
+                        );
+                    }
                 }
                 let count = pending.len().min(4);
-                let vectors = engine.batch(&pending[..count])?;
-                pending.drain(..count);
+                let (ids, chunks): (Vec<_>, Vec<_>) = pending.drain(..count).unzip();
+                let vectors = ids.into_iter().zip(engine.batch(&chunks)?).collect();
                 Response::Batch {
                     vectors,
                     more: !pending.is_empty(),
@@ -112,19 +124,21 @@ pub fn run_worker(home: PathBuf) -> Result<()> {
     Ok(())
 }
 
-struct Job<T> {
-    text: String,
+struct Job<I, T> {
+    text: I,
     result: oneshot::Sender<Result<T>>,
 }
 
-type Query = Job<Vec<f32>>;
-type Document = Job<Vec<Vec<u8>>>;
-type Pending = (oneshot::Sender<Result<Vec<Vec<u8>>>>, Vec<Vec<u8>>);
+type Query = Job<String, Vec<f32>>;
+type Batch = Vec<Vec<Vec<u8>>>;
+type Document = Job<Vec<String>, Batch>;
+type Pending = (oneshot::Sender<Result<Batch>>, Batch);
 
 #[derive(Clone)]
 pub struct EmbedWorkerSupervisor {
     queries: mpsc::Sender<Query>,
     documents: mpsc::Sender<Document>,
+    finished: Arc<tokio::sync::Notify>,
 }
 
 impl EmbedWorkerSupervisor {
@@ -147,8 +161,13 @@ impl EmbedWorkerSupervisor {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true);
-        tokio::spawn(supervise(command, query_rx, doc_rx));
-        Self { queries, documents }
+        let finished = Arc::new(tokio::sync::Notify::new());
+        tokio::spawn(supervise(command, query_rx, doc_rx, finished.clone()));
+        Self {
+            queries,
+            documents,
+            finished,
+        }
     }
 
     pub async fn query(&self, text: String) -> Result<Vec<f32>> {
@@ -156,11 +175,20 @@ impl EmbedWorkerSupervisor {
     }
 
     pub async fn document(&self, text: String) -> Result<Vec<Vec<u8>>> {
-        submit(&self.documents, text).await
+        Ok(self.documents(vec![text]).await?.remove(0))
+    }
+
+    pub async fn documents(&self, texts: Vec<String>) -> Result<Batch> {
+        ensure!((1..=4).contains(&texts.len()), "invalid document batch");
+        submit(&self.documents, texts).await
+    }
+
+    pub fn finish_backfill(&self) {
+        self.finished.notify_one();
     }
 }
 
-async fn submit<T>(queue: &mpsc::Sender<Job<T>>, text: String) -> Result<T> {
+async fn submit<I, T>(queue: &mpsc::Sender<Job<I, T>>, text: I) -> Result<T> {
     let (result, rx) = oneshot::channel();
     queue
         .send(Job { text, result })
@@ -214,9 +242,12 @@ async fn supervise(
     mut command: Command,
     mut queries: mpsc::Receiver<Query>,
     mut documents: mpsc::Receiver<Document>,
+    finished: Arc<tokio::sync::Notify>,
 ) {
     let mut child: Option<Worker> = None;
     let mut pending: Option<Pending> = None;
+    let mut background = false;
+    let mut short_idle = false;
     loop {
         // A document yields between microbatches. Queries never disturb the worker's cursor.
         let (req, tx, mut chunks) = tokio::select! {
@@ -226,9 +257,24 @@ async fn supervise(
                 pending = None;
                 continue;
             }
+            _ = finished.notified() => {
+                short_idle = true;
+                continue;
+            }
+            _ = tokio::time::sleep(Duration::from_secs(10)), if short_idle && pending.is_none() => {
+                if let Some(mut idle) = child.take() {
+                    let _ = idle.process.kill().await;
+                }
+                short_idle = false;
+                continue;
+            }
             Some(job) = queries.recv() => {
                 if job.result.is_closed() {
                     continue;
+                }
+                short_idle = false;
+                if child.is_none() {
+                    background = false;
                 }
                 let query = Request::Query(job.text);
                 let result = match request(&mut command, &mut child, query).await {
@@ -248,20 +294,35 @@ async fn supervise(
             }
             job = documents.recv(), if pending.is_none() => {
                 let Some(job) = job else { break };
-                (Request::Document(job.text), job.result, Vec::new())
+                // ORT thread counts and process priority are fixed on first use.
+                if !background && let Some(mut foreground) = child.take() {
+                    let _ = foreground.process.kill().await;
+                }
+                background = true;
+                short_idle = false;
+                let chunks = vec![Vec::new(); job.text.len()];
+                (Request::Documents(job.text), job.result, chunks)
             }
         };
         if tx.is_closed() {
             continue;
         }
         let result = match request(&mut command, &mut child, req).await {
-            Ok(Response::Batch { vectors, more }) => {
-                chunks.extend(vectors);
+            Ok(Response::Batch { vectors, more })
+                if !vectors.is_empty() && vectors.iter().all(|(id, _)| *id < chunks.len()) =>
+            {
+                for (id, vector) in vectors {
+                    chunks[id].push(vector);
+                }
                 if more {
                     pending = Some((tx, chunks));
                     continue;
                 }
-                Ok(chunks)
+                if chunks.iter().any(Vec::is_empty) {
+                    Err(anyhow::anyhow!("missing document embedding"))
+                } else {
+                    Ok(chunks)
+                }
             }
             Ok(_) => Err(anyhow::anyhow!("unexpected document response")),
             Err(e) => Err(e),
@@ -288,11 +349,15 @@ with open("requests", "a") as log:
         if request == {"Query": "crash"}:
             os.kill(os.getpid(), signal.SIGKILL)
         if request == "Next":
-            reply = {"Batch": {"vectors": [[2]], "more": False}}
-        elif "Document" in request:
-            reply = {"Batch": {"vectors": [[1]], "more": True}}
+            reply = {"Batch": {"vectors": [[0,[2]]], "more": False}}
+        elif request.get("Documents") == ["a", "b"]:
+            reply = {"Batch": {"vectors": [[0,[1]],[0,[2]],[1,[3]]], "more": False}}
+        elif "Documents" in request:
+            reply = {"Batch": {"vectors": [[0,[1]]], "more": True}}
         else:
             reply = {"Query": [3.0]}
+        with open("pid","w") as pid:
+            print(os.getpid(),file=pid)
         print(request if request == "Next" else next(iter(request)), file=log, flush=True)
         body = json.dumps(reply).encode()
         sys.stdout.buffer.write(struct.pack(">I", len(body)) + body)
@@ -306,7 +371,33 @@ with open("requests", "a") as log:
             tokio::join!(biased; supervisor.document("text".into()),supervisor.query("ask".into()));
         assert_eq!(query?, vec![3.]);
         assert_eq!(doc?, vec![vec![1], vec![2]]);
-        assert_eq!(std::fs::read_to_string(log)?, "Query\nDocument\nNext\n");
+        assert_eq!(std::fs::read_to_string(log)?, "Query\nDocuments\nNext\n");
+        assert_eq!(
+            supervisor.documents(vec!["a".into(), "b".into()]).await?,
+            vec![vec![vec![1], vec![2]], vec![vec![3]]]
+        );
+        let pid = std::fs::read_to_string(dir.path().join("pid"))?;
+        let alive = || {
+            std::process::Command::new("kill")
+                .args(["-0", pid.trim()])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        };
+        tokio::time::pause();
+        supervisor.finish_backfill();
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(9)).await;
+        assert!(alive());
+        tokio::time::advance(Duration::from_secs(2)).await;
+        tokio::time::resume();
+        timeout(Duration::from_secs(2), async {
+            while alive() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await?;
         Ok(())
     }
 }

@@ -3280,15 +3280,18 @@ dependencies = [
 name = "pontia-bot"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "pontia-agent-control",
  "pontia-config",
  "pontia-core",
+ "pontia-embed",
  "pontia-runtime",
  "pontia-storage-sqlite",
  "pontia-workflow",
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tempfile",
  "thiserror",

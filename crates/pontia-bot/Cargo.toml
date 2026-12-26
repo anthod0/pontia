@@ -7,12 +7,15 @@ license.workspace = true
 [dependencies]
 pontia-agent-control.workspace = true
 pontia-core.workspace = true
+pontia-embed.workspace = true
+futures-util = "0.3"
+sha2 = "0.10"
 pontia-config.workspace = true
 pontia-storage-sqlite.workspace = true
 pontia-workflow.workspace = true
 rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
-tokio = { version = "1", features = ["fs", "rt", "sync"] }
+tokio = { version = "1", features = ["fs", "rt", "sync", "time", "macros"] }
 tracing = "0.1"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

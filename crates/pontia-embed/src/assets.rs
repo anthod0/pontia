@@ -18,7 +18,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-const MODEL: &str = "embeddinggemma-300m-q4";
+use crate::MODEL;
+
 const FILES: [&str; 5] = [
     "model_q4.onnx",
     "model_q4.onnx_data",

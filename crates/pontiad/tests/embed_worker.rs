@@ -55,12 +55,19 @@ fn signed_worker_encodes_and_exits_after_last_request() {
     let query = receive(&mut child);
     assert_eq!(query["Query"].as_array().unwrap().len(), pontia_embed::DIM);
     std::thread::sleep(Duration::from_secs(2));
-    send(&mut child, json!({"Document":"本地语义搜索"}));
-    let doc = receive(&mut child);
-    assert_eq!(
-        doc["Batch"]["vectors"][0].as_array().unwrap().len(),
-        pontia_embed::VECTOR_BYTES
+    send(
+        &mut child,
+        json!({"Documents":["本地语义搜索","第二条记忆"]}),
     );
+    let doc = receive(&mut child);
+    for index in 0..2 {
+        let chunk = &doc["Batch"]["vectors"][index];
+        assert_eq!(chunk[0], index);
+        assert_eq!(
+            chunk[1].as_array().unwrap().len(),
+            pontia_embed::VECTOR_BYTES
+        );
+    }
     let last = Instant::now();
     loop {
         if let Some(status) = child.try_wait().unwrap() {

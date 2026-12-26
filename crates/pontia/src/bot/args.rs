@@ -599,6 +599,10 @@ pub(super) enum MemoryCommand {
     Search {
         #[arg(long)]
         query: String,
+        /// Prefer local semantic search when available, or force full-text matching
+        #[arg(long, value_parser = ["auto", "semantic", "fts"])]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
         #[arg(long)]
         workspace_id: Option<String>,
         /// Maximum results (1–30); has_more refers to the top 100 candidates
@@ -774,6 +778,11 @@ mod tests {
     fn memory_search_accepts_one_query() {
         let request = parse_memory(&["search", "--query", "部署 Rust"]);
         assert_eq!(request["input"]["query"], "部署 Rust");
+        assert!(request["input"].get("mode").is_none());
+        for mode in ["auto", "semantic", "fts"] {
+            let request = parse_memory(&["search", "--query", "部署", "--mode", mode]);
+            assert_eq!(request["input"]["mode"], mode);
+        }
     }
 
     #[test]

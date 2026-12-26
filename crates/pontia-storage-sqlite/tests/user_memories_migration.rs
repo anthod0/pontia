@@ -123,3 +123,35 @@ async fn content_migration_indexes_active_and_archived_ordinary_memories_only() 
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn semantic_migration_leaves_500_existing_memories_idle() {
+    let root = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite(&format!(
+        "sqlite://{}",
+        root.path().join("memory.db").display()
+    ))
+    .await
+    .unwrap();
+    let mut old = sqlx::migrate!("./migrations");
+    old.migrations.to_mut().retain(|m| m.version < 137);
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::query("PRAGMA foreign_keys = OFF")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    old.run(&mut *conn).await.unwrap();
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    sqlx::query("WITH RECURSIVE legacy(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM legacy WHERE n<500)
+        INSERT INTO bot_memories(id,kind,content,created_by) SELECT 'mem_'||n,'fact','legacy','bot' FROM legacy")
+        .execute(&pool).await.unwrap();
+    pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+    let state: (String,i64,i64,i64) = sqlx::query_as("SELECT backfill_status,(SELECT count(*) FROM bot_memories),
+        (SELECT count(*) FROM bot_memory_embedding_queue),(SELECT count(*) FROM bot_memory_embeddings)
+        FROM bot_memory_semantic_state").fetch_one(&pool).await.unwrap();
+    assert_eq!(state, ("idle".into(), 500, 0, 0));
+}

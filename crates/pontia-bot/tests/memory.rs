@@ -1084,3 +1084,75 @@ async fn user_memory_limit_is_atomic_across_create_conversion_and_restore() {
     f.service.edit_from_dashboard(convert()).await.unwrap();
     assert_eq!(f.search("fact", None, None).await["results"], json!([]));
 }
+
+#[tokio::test]
+async fn semantic_queue_and_fts_commit_with_the_memory() {
+    let f = Fixture::new().await;
+    let state = || async {
+        sqlx::query_as::<_,(Option<String>,i64)>("SELECT (SELECT reason FROM bot_memory_embedding_queue),count(*) FROM bot_memory_embeddings")
+            .fetch_one(&f.pool).await.unwrap()
+    };
+    f.create(None, "disabled").await;
+    f.service
+        .semantic()
+        .configure(SemanticSearch::WaitingForAssets)
+        .await
+        .unwrap();
+    assert_eq!(state().await, (None, 0));
+    let id = f.create(None, "自动部署").await["id"].clone();
+    assert_eq!(state().await, (Some("create".into()), 0));
+    let edit = |kind: &str, content: &str| {
+        let edit = serde_json::from_value(json!({"action":"update","input":{"id":id,"kind":kind,"content":content,"importance":"high"}})).unwrap();
+        f.service.edit_from_dashboard(edit)
+    };
+    let index = || async {
+        sqlx::query("INSERT INTO bot_memory_embeddings(memory_id,chunk_index,model_id,content_hash,quant_format,dim,vector)
+            VALUES (?,0,?,zeroblob(32),'i8_scale',768,zeroblob(772))")
+            .bind(id.as_str().unwrap()).bind(pontia_embed::MODEL).execute(&f.pool).await.unwrap();
+        sqlx::query("DELETE FROM bot_memory_embedding_queue")
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    index().await;
+    edit("fact", "自动部署").await.unwrap();
+    assert_eq!(state().await, (None, 1));
+    sqlx::query("CREATE TRIGGER fail_queue BEFORE INSERT ON bot_memory_embedding_queue BEGIN SELECT RAISE(ABORT,'queue failed'); END")
+        .execute(&f.pool).await.unwrap();
+    assert!(edit("fact", "修改").await.is_err());
+    assert_eq!(state().await, (None, 1));
+    assert_eq!(
+        f.search("部署", None, None).await["results"][0]["memory"]["id"],
+        id
+    );
+    sqlx::query("DROP TRIGGER fail_queue")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    edit("lesson", "修改").await.unwrap();
+    assert_eq!(state().await, (Some("update".into()), 0));
+    index().await;
+    f.archive(&id, true).await;
+    assert_eq!(state().await, (None, 0));
+    f.archive(&id, false).await;
+    assert_eq!(state().await, (Some("restore".into()), 0));
+    edit("user", "修改").await.unwrap();
+    assert_eq!(state().await, (None, 0));
+    edit("fact", "修改").await.unwrap();
+    assert_eq!(state().await, (Some("update".into()), 0));
+    index().await;
+    f.service
+        .semantic()
+        .configure(SemanticSearch::Disabled)
+        .await
+        .unwrap();
+    edit("fact", "已关闭").await.unwrap();
+    assert_eq!(state().await, (None, 0));
+    for mode in ["auto", "semantic", "fts"] {
+        let result = f
+            .call("reader", "search", json!({"query":"关闭","mode":mode}))
+            .await
+            .unwrap();
+        assert_eq!(result["results"][0]["memory"]["id"], id);
+    }
+}

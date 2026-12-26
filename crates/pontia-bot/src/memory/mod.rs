@@ -1,9 +1,12 @@
 mod commands;
+mod search;
+mod semantic;
 mod service;
 mod storage;
 mod types;
 
 pub use commands::MemoryCommands;
+pub use semantic::{BackfillAction, SemanticIndexCoordinator, SemanticSearch};
 pub use service::MemoryService;
 pub use types::*;
 

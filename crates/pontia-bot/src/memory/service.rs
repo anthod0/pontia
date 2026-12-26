@@ -25,9 +25,16 @@ impl MemoryService {
         clock: impl Fn() -> OffsetDateTime + Send + Sync + 'static,
     ) -> Self {
         Self {
-            store: Store(pool),
+            store: Store {
+                semantic: SemanticIndexCoordinator::new(pool.clone()),
+                pool,
+            },
             clock: Arc::new(clock),
         }
+    }
+
+    pub fn semantic(&self) -> &SemanticIndexCoordinator {
+        &self.store.semantic
     }
 
     pub async fn execute(
@@ -151,32 +158,15 @@ impl MemoryService {
                         "query must contain searchable text".into(),
                     ));
                 }
-                let candidates = self.store.candidates(&query, workspace).await?;
-                let mut results = Vec::with_capacity(candidates.len());
-                for (memory, relevance) in candidates {
-                    let base = OffsetDateTime::parse(
-                        memory.last_read_at.as_deref().unwrap_or(&memory.created_at),
-                        &Rfc3339,
-                    )?;
-                    let days = (now - base).as_seconds_f64().max(0.0) / 86_400.0;
-                    let freshness = 2_f64.powf(-days / 6.0);
-                    let importance = match memory.importance {
-                        Importance::Low => 0.0,
-                        Importance::Normal => 0.5,
-                        Importance::High => 1.0,
-                    };
-                    let score = relevance * (1.0 + (2.0 / 3.0) * importance + freshness / 6.0);
-                    results.push(MemoryHit {
-                        memory,
-                        relevance,
-                        score,
-                    });
-                }
-                results.sort_by(|a, b| {
-                    b.score
-                        .total_cmp(&a.score)
-                        .then_with(|| a.memory.id.cmp(&b.memory.id))
-                });
+                let vector = if input.mode == SearchMode::Fts {
+                    None
+                } else {
+                    self.semantic().query(input.query).await
+                };
+                let mut results = self
+                    .store
+                    .search(&query, workspace, vector.as_deref(), now, limit)
+                    .await?;
                 let has_more = results.len() > limit;
                 results.truncate(limit);
                 if !results.is_empty() && results.len() < limit {

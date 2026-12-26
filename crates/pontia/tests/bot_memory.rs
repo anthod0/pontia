@@ -166,6 +166,15 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     assert_eq!(search["results"][0]["memory"]["id"], id);
     assert_eq!(search["results"][0]["memory"]["content"], content);
     assert_eq!(search["has_more"], false);
+    for mode in ["auto", "fts", "semantic"] {
+        let result = f
+            .call(
+                "reader-session",
+                &["search", "--query", "项目", "--mode", mode],
+            )
+            .await;
+        assert_eq!(result["results"][0]["memory"]["id"], id);
+    }
     let text = f
         .cli(Some("reader-session"), &["search", "--query", "Rust"])
         .await;
