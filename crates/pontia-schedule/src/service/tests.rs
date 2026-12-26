@@ -440,3 +440,16 @@ async fn transfers_between_bot_chats_and_rejects_unavailable_destinations() {
         assert_eq!(row.delivery_topic_id, None);
     }
 }
+
+#[tokio::test]
+async fn archived_bot_cannot_receive_new_or_manual_schedule_runs() {
+    let f = Fixture::new().await;
+    let db = f.service.control.db();
+    let id = f.service.create(f.request.clone()).await.unwrap();
+    sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model,archived_at) VALUES ('bot_ops','Ops','acp','kiro','test','now')").execute(&db).await.unwrap();
+    f.service.disable(&id).await.unwrap();
+    assert!(f.service.create(f.request).await.is_err());
+    assert!(f.service.enable(&id).await.is_err());
+    assert!(f.service.trigger_now(&id, true).await.is_err());
+    assert!(f.service.run_history(&id, 1).await.unwrap().is_empty());
+}

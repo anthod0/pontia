@@ -598,3 +598,36 @@ async fn path_watch_directory_only_reports_matching_direct_changes() {
         );
     }
 }
+
+#[tokio::test]
+async fn archived_bot_blocks_trigger_delivery_until_manual_reactivation() {
+    let f = Fixture::new(0, DeliveryOutcome::Delivered).await;
+    f.transfer(DeliveryTarget::bot_topic("b", "t"), true).await;
+    let mut tx = f.db.begin().await.unwrap();
+    sqlx::query("UPDATE bots SET archived_at='now' WHERE bot_id='b'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    TriggerService::disable_for_bot(&mut tx, "b", None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        f.row().await.disabled_reason.as_deref(),
+        Some("bot_archived")
+    );
+    assert!(matches!(
+        f.s.test_fire(&f.id, &f.dispatch).await,
+        Err(Error::Conflict {
+            code: "bot_archived",
+            ..
+        })
+    ));
+    sqlx::query("UPDATE bots SET archived_at=NULL WHERE bot_id='b'")
+        .execute(&f.db)
+        .await
+        .unwrap();
+    assert!(!f.row().await.enabled);
+    f.transfer(DeliveryTarget::bot("b"), true).await;
+    assert!(f.row().await.enabled);
+}

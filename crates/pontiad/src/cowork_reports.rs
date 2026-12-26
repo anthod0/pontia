@@ -72,7 +72,7 @@ impl Reporter {
                 workers.retain(|id, _| bound.contains(id));
                 if bound.is_empty() {
                     reconcile = false;
-                } else if let Ok(bots) = self.bots.records().list().await {
+                } else if let Ok(bots) = self.bots.records().list_with_archived(true).await {
                     let local: HashSet<_> = bots.into_iter().map(|bot| bot.bot_id).collect();
                     for id in &bound {
                         self.update_worker(&mut workers, &mut tasks, id, local.contains(id));
@@ -240,10 +240,14 @@ impl SentReports {
         let Ok(bot) = reporter.bots.records().get(id).await else {
             return false;
         };
-        let Ok(status) = reporter.bots.status(&bot).await else {
-            return false;
+        let status = if bot.archived_at.is_some() {
+            BotStatus::Archived
+        } else {
+            let Ok(status) = reporter.bots.status(&bot).await else {
+                return false;
+            };
+            remote_status(status)
         };
-        let status = remote_status(status);
         let metadata = Metadata {
             display_name: bot.name,
             description: bot.description,

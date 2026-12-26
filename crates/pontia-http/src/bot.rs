@@ -114,6 +114,11 @@ pub fn bot_router(state: BotState) -> Router {
                 .put(api::bots::update)
                 .delete(api::bots::delete),
         )
+        .route("/api/v1/bots/{bot_id}/archive", post(api::bots::archive))
+        .route(
+            "/api/v1/bots/{bot_id}/unarchive",
+            post(api::bots::unarchive),
+        )
         .route(
             "/api/v1/bots/{bot_id}/deletion-blockers",
             get(api::bots::deletion_blockers),

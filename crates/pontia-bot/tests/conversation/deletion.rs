@@ -85,6 +85,13 @@ async fn open_helpers_block_deletion_until_closed_then_only_that_bot_is_removed(
         [worker.as_str()]
     );
     assert_blocked(conversation.delete(&doomed).await.unwrap_err());
+    assert!(matches!(
+        conversation.archive(&doomed).await,
+        Err(Error::Conflict {
+            code: "bot_archive_blocked",
+            ..
+        })
+    ));
     assert!(conversation.records().get(&doomed).await.is_ok());
     assert!(directory.is_dir());
     assert_eq!(
@@ -150,6 +157,13 @@ async fn a_working_bot_cannot_be_deleted() {
     super::status::start(&control, &session).await;
     assert!(conversation.deletion_blockers(&id).await.unwrap().running);
     assert_blocked(conversation.delete(&id).await.unwrap_err());
+    assert!(matches!(
+        conversation.archive(&id).await,
+        Err(Error::Conflict {
+            code: "bot_archive_blocked",
+            ..
+        })
+    ));
     assert!(conversation.records().get(&id).await.is_ok());
     assert_ne!(
         control
@@ -174,4 +188,31 @@ async fn the_last_bot_can_be_deleted_and_a_new_one_starts_cleanly() {
     let (next, next_session) = bot(&conversation).await;
     assert_ne!(next, id);
     assert_ne!(next_session, session);
+}
+
+#[tokio::test]
+async fn simultaneous_archives_leave_one_active_bot() {
+    let (_root, _pool, _client, _control, service) = fixture().await;
+    let a = service
+        .records()
+        .create(bot_configuration("A", MODEL))
+        .await
+        .unwrap();
+    let b = service
+        .records()
+        .create(bot_configuration("B", MODEL))
+        .await
+        .unwrap();
+    let (a, b) = tokio::join!(service.archive(&a.bot_id), service.archive(&b.bot_id));
+    let (saved, rejected) = if a.is_ok() { (a, b) } else { (b, a) };
+    let saved = saved.unwrap();
+    assert!(matches!(
+        rejected,
+        Err(Error::Conflict {
+            code: "last_active_bot",
+            ..
+        })
+    ));
+    assert_eq!(service.records().list().await.unwrap().len(), 1);
+    assert_eq!(service.archive(&saved.bot_id).await.unwrap(), saved);
 }

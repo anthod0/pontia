@@ -30,7 +30,7 @@ struct ActiveTopicRow {
 fn active_topic_query(caller: &str) -> sqlx::QueryBuilder<'_, sqlx::Sqlite> {
     let mut query = sqlx::QueryBuilder::new("SELECT t.bot_id, b.name AS bot_name, t.id, t.title, t.last_activity_at, t.summary, t.summary_updated_at,
                 t.last_activity_ms, t.archived_at, t.pinned, latest.kind AS latest_kind, latest.content AS latest_content
-         FROM bot_topics t JOIN bots b ON b.bot_id=t.bot_id
+         FROM bot_topics t JOIN bots b ON b.bot_id=t.bot_id AND b.archived_at IS NULL
          LEFT JOIN bot_messages latest ON latest.id = CASE WHEN t.summary IS NULL AND t.bot_id=");
     query.push_bind(caller).push(" THEN coalesce(
              (SELECT tm.message_id FROM bot_topic_messages tm JOIN bot_messages m ON m.id=tm.message_id
@@ -154,10 +154,10 @@ impl ConversationService {
         input: CreateTopicInput,
         ready: oneshot::Sender<CreatedTopic>,
     ) -> Result<CreatedTopic> {
-        self.records.get(bot_id).await?;
         let activity = self.activity(bot_id);
         let _lifecycle = activity.topic_lifecycle.read().await;
         let recording = activity.recording.lock().await;
+        self.records.active(bot_id).await?;
         let mut created = self.topics().create_topic(bot_id, input).await?;
         let topic = &created.topic;
         // Reserve the first input before publishing the topic to chat subscribers.
@@ -322,6 +322,7 @@ impl ConversationService {
     ) -> Result<(BotTopicSummary, Option<String>)> {
         let main = self.activity(bot);
         let _lifecycle = main.topic_lifecycle.read().await;
+        self.records.active(bot).await?;
         let activity = self.target_activity(bot, Some(id));
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;

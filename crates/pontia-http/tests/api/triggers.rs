@@ -1083,3 +1083,75 @@ async fn secret_mutations_wake_x_streams() {
             .unwrap();
     }
 }
+
+#[tokio::test]
+async fn archived_bot_is_read_only_and_automations_stay_disabled_after_restore() {
+    let app = TestApp::new().await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('a','A','pi','default','test'),('b','B','pi','default','test');
+ INSERT INTO bot_topics(id,bot_id,title,pinned_at) VALUES ('t','a','Review','2026-01-01T00:00:00Z');
+ INSERT INTO schedules(schedule_id,cron_expr,profile_id,workspace_id,prompt,delivery_target_kind,delivery_target_id,delivery_topic_id,enabled,created_at,updated_at) VALUES
+ ('main','* * * * *','pi','w','prompt','bot','a',NULL,1,'a','a'),
+ ('topic','* * * * *','pi','w','prompt','bot','a','t',1,'a','a');").execute(&app.db).await.unwrap();
+    let admin = async |method: &str, path: &str, body: Value| {
+        call(&app, "admin", method, path, body, StatusCode::OK).await["data"].clone()
+    };
+    let mut target = rule("bot", "a");
+    admin("POST", LOCAL, target.clone()).await;
+    target["delivery_topic_id"] = json!("t");
+    admin("POST", LOCAL, target.clone()).await;
+    let archived = admin("POST", "/api/v1/bots/a/archive", Value::Null).await;
+    assert!(archived["bot"]["archived_at"].is_string());
+    assert_eq!(
+        admin("GET", "/api/v1/bots", Value::Null).await["bots"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        admin("GET", "/api/v1/bots?include_archived=true", Value::Null).await["bots"][1],
+        archived["bot"]
+    );
+    admin("GET", "/api/v1/bots/a", Value::Null).await;
+    for (path, body, code) in [
+        ("/api/v1/bots/b/archive", Value::Null, "last_active_bot"),
+        (
+            "/api/v1/bots/a/messages",
+            json!({"content":"hello"}),
+            "bot_archived",
+        ),
+        (
+            "/api/v1/bots/a/messages",
+            json!({"content":"hello","topic_id":"t"}),
+            "bot_archived",
+        ),
+        (LOCAL, target, "bot_archived"),
+    ] {
+        let reply = call(&app, "admin", "POST", path, body, StatusCode::CONFLICT).await;
+        assert_eq!(reply["error"]["code"], code);
+    }
+    let restored = admin("POST", "/api/v1/bots/a/unarchive", Value::Null).await;
+    assert!(restored["bot"]["archived_at"].is_null());
+    for sql in [
+        "SELECT count(*) FROM triggers WHERE NOT enabled AND disabled_reason='bot_archived'",
+        "SELECT count(*) FROM schedules WHERE NOT enabled",
+    ] {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(sql)
+                .fetch_one(&app.db)
+                .await
+                .unwrap(),
+            2
+        );
+    }
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT pinned AND status='open' FROM bot_topics WHERE id='t'"
+        )
+        .fetch_one(&app.db)
+        .await
+        .unwrap()
+    );
+    admin("POST", "/api/v1/bots/a/archive", Value::Null).await;
+    admin("DELETE", "/api/v1/bots/a", Value::Null).await;
+}

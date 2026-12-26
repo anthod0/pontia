@@ -118,6 +118,7 @@ impl ConversationService {
     pub async fn reload_topic(&self, bot: &str, topic: &str) -> Result<()> {
         let main = self.activity(bot);
         let _lifecycle = main.topic_lifecycle.read().await;
+        self.records.active(bot).await?;
         let activity = self.target_activity(bot, Some(topic));
         let _delivery = activity.delivery.lock().await;
         let _recording = activity.recording.lock().await;

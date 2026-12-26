@@ -37,12 +37,15 @@ pub async fn inspect_target_invalidation(
     } else {
         return Err(Error::Domain("invalid trigger target".into()));
     };
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bots WHERE bot_id=?)")
-        .bind(bot)
-        .fetch_one(&mut *db)
-        .await?;
-    if !exists {
-        return Ok(Some("bot_deleted"));
+    let archived: Option<bool> =
+        sqlx::query_scalar("SELECT archived_at IS NOT NULL FROM bots WHERE bot_id=?")
+            .bind(bot)
+            .fetch_optional(&mut *db)
+            .await?;
+    match archived {
+        None => return Ok(Some("bot_deleted")),
+        Some(true) => return Ok(Some("bot_archived")),
+        Some(false) => {}
     }
     if let Some(t) = topic {
         let open: bool = sqlx::query_scalar(
@@ -91,7 +94,9 @@ impl TriggerService {
             )
         } else {
             (
-                "bot_deleted",
+                inspect_target_invalidation(db, &DeliveryTarget::bot(bot))
+                    .await?
+                    .unwrap_or("bot_deleted"),
                 "((target_application_id='bot' AND target_id=?2) OR
                  (target_application_id='bot_topic' AND target_id>=?3 AND target_id<?4))",
             )

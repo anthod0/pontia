@@ -29,7 +29,8 @@ impl ScheduleRepository {
                 (schedule_id, cron_expr, profile_id, workspace_id, prompt,
                  kind, overlap_policy, workflow_spec, delivery_target_kind, delivery_target_id, delivery_topic_id, enabled, created_at, updated_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13
-             WHERE ?11 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE id=?11 AND bot_id=?10 AND status='open')",
+             WHERE (?9 != 'bot' OR NOT EXISTS (SELECT 1 FROM bots WHERE bot_id=?10 AND archived_at IS NOT NULL))
+             AND (?11 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE id=?11 AND bot_id=?10 AND status='open'))",
         )
         .bind(&id)
         .bind(&request.cron_expr)
@@ -84,7 +85,7 @@ impl ScheduleRepository {
                  delivery_target_id = coalesce(?9, delivery_target_id),
                  delivery_topic_id = CASE WHEN ?9 IS NULL THEN delivery_topic_id ELSE ?10 END
              WHERE schedule_id = ?8 AND (?9 IS NULL OR (
-                 delivery_target_kind = 'bot' AND EXISTS (SELECT 1 FROM bots WHERE bot_id = ?9)
+                 delivery_target_kind = 'bot' AND EXISTS (SELECT 1 FROM bots WHERE bot_id = ?9 AND archived_at IS NULL)
                  AND (?10 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE bot_id = ?9 AND id = ?10 AND status = 'open'))
              ))",
         )
@@ -102,7 +103,7 @@ impl ScheduleRepository {
         .await?;
         if result.rows_affected() == 0 && destination.is_some() {
             self.get(id).await?;
-            return Err(Error::Domain("Transfer requires a Bot schedule, an existing Bot and, if selected, an open Topic belonging to that Bot".into()));
+            return Err(Error::Domain("Transfer requires a Bot schedule, an active Bot and, if selected, an open Topic belonging to that Bot".into()));
         }
         require_row(id, result)
     }
@@ -110,6 +111,8 @@ impl ScheduleRepository {
     pub(crate) async fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         let result = sqlx::query(
             "UPDATE schedules SET enabled = ?1, updated_at = ?2 WHERE schedule_id = ?3
+                AND (NOT ?1 OR delivery_target_kind != 'bot' OR NOT EXISTS (
+                    SELECT 1 FROM bots WHERE bot_id=delivery_target_id AND archived_at IS NOT NULL))
                 AND (NOT ?1 OR delivery_topic_id IS NULL OR EXISTS (SELECT 1 FROM bot_topics
                    WHERE id=delivery_topic_id AND bot_id=delivery_target_id AND status='open'))",
         )
@@ -213,7 +216,7 @@ impl ScheduleRepository {
 
 pub(crate) fn topic_unavailable() -> Error {
     Error::StateConflict(
-        "Schedule delivery requires an open Topic belonging to the target Bot".into(),
+        "Schedule delivery requires an active Bot and, if selected, an open Topic belonging to that Bot".into(),
     )
 }
 

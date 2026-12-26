@@ -96,6 +96,7 @@ test("v2 preserves all v1 thread rows and their foreign keys on repeated migrati
     [8],
     [9],
     [10],
+    [11],
   ]);
   expect(db.query("SELECT DISTINCT presence_preference FROM team_members").values()).toEqual([
     ["online"],

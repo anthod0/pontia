@@ -26,8 +26,20 @@ use tokio_stream::Stream;
 use super::response::{ApiError, ApiResponse, ok};
 use crate::BotState;
 
-pub async fn list(State(state): State<BotState>) -> Result<Json<ApiResponse<Value>>, ApiError> {
-    Ok(ok(json!({"bots": state.bots().records().list().await?})))
+#[derive(Default, Deserialize)]
+pub struct ListBots {
+    #[serde(default)]
+    include_archived: bool,
+}
+
+pub async fn list(
+    State(state): State<BotState>,
+    query: Result<Query<ListBots>, QueryRejection>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let Query(query) = query.map_err(|error| ApiError::invalid_request(error.body_text()))?;
+    Ok(ok(
+        json!({"bots": state.bots().records().list_with_archived(query.include_archived).await?}),
+    ))
 }
 
 pub async fn clients(State(state): State<BotState>) -> Result<Json<ApiResponse<Value>>, ApiError> {
@@ -132,6 +144,24 @@ pub async fn write_instructions(
         .write_instructions(&bot_id, request.content)
         .await?;
     Ok(ok(json!({})))
+}
+
+pub async fn archive(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    let service = state.bots().clone();
+    let bot = tokio::spawn(async move { service.archive(&bot_id).await })
+        .await
+        .map_err(|error| pontia_core::Error::Domain(error.to_string()))??;
+    Ok(ok(json!({"bot": bot})))
+}
+
+pub async fn unarchive(
+    State(state): State<BotState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<ApiResponse<Value>>, ApiError> {
+    Ok(ok(json!({"bot": state.bots().unarchive(&bot_id).await?})))
 }
 
 pub async fn deletion_blockers(

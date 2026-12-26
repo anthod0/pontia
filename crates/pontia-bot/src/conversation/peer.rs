@@ -245,12 +245,14 @@ impl ConversationService {
         if target == sender.bot_id && from_topic == to_topic {
             return Err(Error::Domain("A Bot cannot send to itself".into()));
         }
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM bots WHERE bot_id=?)")
-            .bind(&target)
-            .fetch_one(&mut *tx)
-            .await?;
-        if !exists {
-            return Err(Error::NotFound(format!("Bot {target} not found")));
+        let archived: bool =
+            sqlx::query_scalar("SELECT archived_at IS NOT NULL FROM bots WHERE bot_id=?")
+                .bind(&target)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| Error::NotFound(format!("Bot {target} not found")))?;
+        if archived {
+            return Err(crate::records::archived());
         }
         if hop > MAX_HOPS {
             return Err(Error::StateConflict(format!(

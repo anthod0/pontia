@@ -180,7 +180,7 @@ export function sendMessage(
       bot =
         sql
           .exec<Bot>(
-            "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE id=? AND is_team_member=1",
+            "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE id=? AND is_team_member=1 AND archived=0",
             target_id,
           )
           .toArray()[0] ?? fail("invalid_input");
@@ -190,7 +190,7 @@ export function sendMessage(
       assertChannelAccess(sql, target_id, cid);
       bot = sql
         .exec<Bot>(
-          "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE owner_user_id=? AND is_default_for_owner=1",
+          "SELECT id,owner_user_id,device_id,local_bot_id FROM team_bots WHERE owner_user_id=? AND is_default_for_owner=1 AND archived=0",
           target_id,
         )
         .toArray()[0];

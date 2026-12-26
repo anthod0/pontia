@@ -57,13 +57,14 @@ impl HelperService {
         }
 
         let session = &input.session_id;
+        let _guard = self.conversation.lifecycle.lock().await;
         let mut tx = pool.begin().await?;
         let update = sqlx::query(
             "UPDATE bot_helpers SET bot_id=?1, initiator_topic_id=?2
              WHERE session_id=?3 AND bot_id=?4 AND initiator_topic_id IS ?5
                AND reference GLOB 'helper:*' AND bot_close_requested_after_position IS NULL
                AND EXISTS (SELECT 1 FROM sessions WHERE session_id=?3 AND state IN ('busy','idle'))
-               AND EXISTS (SELECT 1 FROM bots WHERE bot_id=?1)
+               AND EXISTS (SELECT 1 FROM bots WHERE bot_id=?1 AND archived_at IS NULL)
                AND (?2 IS NULL OR EXISTS (SELECT 1 FROM bot_topics WHERE id=?2 AND bot_id=?1 AND status='open'))"
         )
         .bind(&target_bot)
@@ -85,7 +86,7 @@ impl HelperService {
             }
             return Err(Error::Conflict {
                 code: "helper_transfer_unavailable",
-                message: "Transfer requires a busy or idle ordinary helper with no close request and an existing destination Bot or open Topic".into(),
+                message: "Transfer requires a busy or idle ordinary helper with no close request and an active destination Bot or open Topic".into(),
             });
         }
         let handoff: Handoff = sqlx::query_as(

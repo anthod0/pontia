@@ -45,7 +45,7 @@ fn delivery_outcome(result: pontia_core::Result<bool>) -> DeliveryOutcome {
         Err(error) => match error {
             Error::ControlUnknown(_) => DeliveryOutcome::Uncertain,
             Error::Conflict {
-                code: "topic_archived",
+                code: "topic_archived" | "bot_archived",
                 ..
             }
             | Error::NotFound(_)

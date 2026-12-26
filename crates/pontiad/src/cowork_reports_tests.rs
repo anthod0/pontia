@@ -249,6 +249,24 @@ async fn coalesces_changes_retries_failed_reports_and_unbinds_after_deletion() {
             .expect("unexpected report after enabling Cowork");
         expected.swap_remove(index);
     }
+    bots.archive("a").await.unwrap();
+    assert_eq!(
+        next(&mut requests).await,
+        (
+            Method::PUT,
+            format!("{path}/status"),
+            json!({"work_status":"archived"})
+        )
+    );
+    bots.unarchive("a").await.unwrap();
+    assert_eq!(
+        next(&mut requests).await,
+        (
+            Method::PUT,
+            format!("{path}/status"),
+            json!({"work_status":"idle"})
+        )
+    );
     bots.delete("a").await.unwrap();
     assert_eq!(
         next(&mut requests).await,

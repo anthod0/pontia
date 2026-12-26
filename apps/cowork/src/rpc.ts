@@ -27,7 +27,8 @@ export class CoworkInternalRpc extends WorkerEntrypoint<Env> implements CoworkRp
     return heartbeat(this.env.DB, input);
   }
   async updateDeviceBotStatus({ workStatus, ...bot }: DeviceBotStatusInput) {
-    if (!isBotWorkStatus(workStatus)) return { status: 400, error: "invalid_input" };
+    if (workStatus !== "archived" && !isBotWorkStatus(workStatus))
+      return { status: 400, error: "invalid_input" };
     return fanOutDeviceBot(this.env, bot, { kind: "status", workStatus });
   }
   async updateDeviceBotMetadata({

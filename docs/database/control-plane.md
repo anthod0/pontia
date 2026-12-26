@@ -19,7 +19,8 @@ CREATE TABLE bots (
     avatar_color TEXT NOT NULL DEFAULT 'blue',
     idle_since TEXT,
     idle_turn_id TEXT,
-    reasoning_effort TEXT
+    reasoning_effort TEXT,
+    archived_at TEXT
 );
 
 CREATE TABLE bot_messages (
@@ -808,7 +809,7 @@ CREATE TABLE triggers (
     disabled_reason TEXT CHECK (
         (enabled = 1 AND disabled_reason IS NULL)
         OR (enabled = 0 AND disabled_reason IS NOT NULL AND disabled_reason IN (
-            'manual', 'bot_deleted', 'topic_archived', 'target_unavailable'
+            'manual', 'bot_deleted', 'bot_archived', 'topic_archived', 'target_unavailable'
         ))
     ),
 

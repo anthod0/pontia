@@ -75,8 +75,9 @@ function ownedBot(sql: SqlStorage, userId: string, botId: string) {
         is_team_member: number;
         is_default_for_owner: number;
         work_status: BotWorkStatus;
+        archived: number;
       }>(
-        "SELECT owner_user_id,is_team_member,is_default_for_owner,work_status FROM team_bots WHERE id=?",
+        "SELECT owner_user_id,is_team_member,is_default_for_owner,work_status,archived FROM team_bots WHERE id=?",
         botId,
       )
       .toArray()[0] ?? fail("not_found");
@@ -161,13 +162,17 @@ export function updateBotWorkStatus(
   sql: SqlStorage,
   userId: string,
   botId: string,
-  workStatus: BotWorkStatus,
+  status: BotWorkStatus | "archived",
 ) {
   const bot = ownedBot(sql, userId, botId);
   if (!bot.is_team_member && !bot.is_default_for_owner) fail("not_found");
-  if (workStatus === bot.work_status) return { id: botId, work_status: workStatus, event: null };
+  const archived = Number(status === "archived");
+  const workStatus = status === "archived" ? "offline" : status;
+  if (workStatus === bot.work_status && archived === bot.archived)
+    return { id: botId, work_status: workStatus, event: null };
   sql.exec(
-    "UPDATE team_bots SET work_status=?,work_status_updated_at=? WHERE id=?",
+    "UPDATE team_bots SET archived=?,work_status=?,work_status_updated_at=? WHERE id=?",
+    archived,
     workStatus,
     new Date().toISOString(),
     botId,

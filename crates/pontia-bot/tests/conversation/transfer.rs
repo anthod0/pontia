@@ -305,3 +305,29 @@ async fn failed_handoff_insert_rolls_back_ownership() {
     assert_eq!(helpers.list(&a).await.unwrap()[0].session_id, worker);
     assert!(helpers.list(&b).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn archived_bot_cannot_take_ownership_of_a_helper() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control, conversation.clone());
+    let (_, caller) = bot(&conversation).await;
+    let target = conversation
+        .records()
+        .create(bot_configuration("Target", MODEL))
+        .await
+        .unwrap()
+        .bot_id;
+    conversation.archive(&target).await.unwrap();
+    let worker = helper(&helpers, &caller).await;
+    assert!(
+        helpers
+            .execute(command(
+                &caller,
+                "transfer",
+                json!({"session_id":worker,"bot_id":target})
+            ))
+            .await
+            .is_err()
+    );
+    assert!(helpers.list(&target).await.unwrap().is_empty());
+}

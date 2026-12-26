@@ -16,6 +16,7 @@ pub enum BotStatus {
     Idle,
     Processing,
     Offline,
+    Archived,
 }
 
 #[derive(Serialize, PartialEq)]

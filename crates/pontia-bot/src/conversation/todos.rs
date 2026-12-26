@@ -19,6 +19,9 @@ impl ConversationService {
         id: &str,
         action: TodoAction,
     ) -> Result<BotMessage> {
+        let activity = self.activity(bot_id);
+        let _recording = activity.recording.lock().await;
+        self.records.active(bot_id).await?;
         let (message, changed, previous) = self
             .messages
             .change_todo(bot_id, id, action, "user", None)

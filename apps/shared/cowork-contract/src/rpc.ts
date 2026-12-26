@@ -8,7 +8,7 @@ export type BotMetadata = {
   avatarColor?: string;
 };
 export type DeviceBotChange =
-  | { kind: "status"; workStatus: BotWorkStatus }
+  | { kind: "status"; workStatus: BotWorkStatus | "archived" }
   | { kind: "metadata"; metadata: BotMetadata }
   | { kind: "delete" };
 export interface UserDevice {

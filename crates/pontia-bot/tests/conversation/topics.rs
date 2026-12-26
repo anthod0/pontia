@@ -1721,6 +1721,8 @@ async fn failed_target_invalidation_rolls_back_archive_and_deletion() {
         .create(bot_configuration("Other", MODEL))
         .await
         .unwrap();
+    assert!(service.archive(&other.bot_id).await.is_err());
+    assert_eq!(service.records().get(&other.bot_id).await.unwrap(), other);
     assert!(
         matches!(service.delete(&other.bot_id).await, Err(Error::Domain(reason)) if reason == "deleted")
     );
@@ -1790,4 +1792,125 @@ async fn mcp_connections_wake_only_the_originating_main_chat_or_topic() {
         inputs[1].input,
         "<source type=\"system_notification\" />\n\nmcp-server:mcp_1 (Docs) connected."
     );
+}
+
+#[tokio::test]
+async fn archiving_ends_both_sessions_and_preserves_topic_and_chat() {
+    let (_root, pool, client, control, service) = fixture().await;
+    let _exits = report_exits(&control);
+    let (id, main) = bot(&service).await;
+    let (_, peer) = bot(&service).await;
+    let root = service.chat(&id).await.unwrap().messages.remove(0);
+    let topic = service
+        .create_topic(&id, create(&root.id, "Review", false))
+        .await
+        .unwrap()
+        .topic;
+    let (input, session) = start_topic_session(&service, &client, &id, &topic.id).await;
+    for s in [&main, &session] {
+        finish(&control, s, EventType::TurnCompleted).await;
+    }
+    let archived = service.archive(&id).await.unwrap();
+    assert!(archived.archived_at.is_some());
+    assert!(archived.current_session_id.is_none());
+    assert_eq!(service.chat(&id).await.unwrap().messages[0].id, root.id);
+    for s in [&main, &session] {
+        assert_eq!(
+            control
+                .queries()
+                .session_snapshot(s)
+                .await
+                .unwrap()
+                .unwrap()
+                .state,
+            "exited"
+        );
+    }
+    assert!(service.peer_list(&peer).await.unwrap().is_empty());
+    assert!(matches!(
+        service
+            .peer_send(
+                &peer,
+                pontia_bot::conversation::peer::PeerSend {
+                    to_bot_id: Some(id.clone()),
+                    reply_to_id: None,
+                    message: "hello".into()
+                }
+            )
+            .await,
+        Err(Error::Conflict {
+            code: "bot_archived",
+            ..
+        })
+    ));
+    assert!(service.reload(&id).await.is_err());
+    assert!(service.reload_topic(&id, &topic.id).await.is_err());
+    assert!(
+        service
+            .update_topic(
+                &id,
+                &topic.id,
+                UpdateTopicInput {
+                    title: Some("Change".into()),
+                    ..Default::default()
+                }
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .create_topic(&id, create(&input.id, "New", false))
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .records()
+            .write_instructions(&id, "Change".into())
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .records()
+            .update(&id, bot_configuration("Change", MODEL))
+            .await
+            .is_err()
+    );
+    assert!(service.deliver_input(&id, "new work").await.is_err());
+    assert!(
+        service
+            .deliver_topic_input(&id, &topic.id, "new work")
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .unarchive(&id)
+            .await
+            .unwrap()
+            .current_session_id
+            .is_none()
+    );
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status,session_ref FROM bot_topics WHERE id=?")
+            .bind(&topic.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("open".into(), None));
+    service.send(&id, "back").await.unwrap();
+    assert_ne!(
+        service
+            .records()
+            .get(&id)
+            .await
+            .unwrap()
+            .current_session_id
+            .unwrap(),
+        main
+    );
+    let (_, next) = start_topic_session(&service, &client, &id, &topic.id).await;
+    assert_ne!(next, session);
 }

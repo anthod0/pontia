@@ -29,7 +29,7 @@ impl BotService {
 
     pub async fn write_instructions(&self, bot_id: &str, content: String) -> Result<()> {
         let guard = self.initialization_gate.clone().lock_owned().await;
-        let id = self.get(bot_id).await?.bot_id;
+        let id = self.active(bot_id).await?.bot_id;
         let home = self.home.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = guard;

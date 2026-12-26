@@ -155,7 +155,7 @@ impl ConversationService {
     pub async fn reload(&self, bot_id: &str) -> Result<()> {
         let activity = self.activity(bot_id);
         let _delivery = activity.delivery.lock().await;
-        if let Some(session) = self.records.get(bot_id).await?.current_session_id {
+        if let Some(session) = self.records.active(bot_id).await?.current_session_id {
             let result = async {
                 self.control
                     .session_commands()

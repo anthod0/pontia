@@ -62,6 +62,7 @@ pub struct Bot {
     pub client_key: String,
     pub model: String,
     pub reasoning_effort: Option<String>,
+    pub archived_at: Option<String>,
     pub current_session_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -117,6 +118,13 @@ pub struct BotService {
     clients: AgentClientService,
     changes: tokio::sync::broadcast::Sender<BotRecordChange>,
     initialization_gate: Arc<tokio::sync::Mutex<()>>,
+}
+
+pub(crate) fn archived() -> Error {
+    Error::Conflict {
+        code: "bot_archived",
+        message: "Unarchive this Bot first".into(),
+    }
 }
 
 impl BotService {
@@ -179,15 +187,31 @@ impl BotService {
             .ok_or_else(|| Error::NotFound(format!("Bot {bot_id} not found")))
     }
 
+    pub(crate) async fn active(&self, bot_id: &str) -> Result<Bot> {
+        let bot = self.get(bot_id).await?;
+        if bot.archived_at.is_some() {
+            return Err(archived());
+        }
+        Ok(bot)
+    }
+
     pub async fn list(&self) -> Result<Vec<Bot>> {
-        Ok(
-            sqlx::query_as("SELECT * FROM bots ORDER BY created_at, bot_id")
-                .fetch_all(&self.pool)
-                .await?,
+        self.list_with_archived(false).await
+    }
+
+    pub async fn list_with_archived(&self, include_archived: bool) -> Result<Vec<Bot>> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM bots WHERE archived_at IS NULL OR ?
+                ORDER BY archived_at IS NOT NULL, archived_at DESC, created_at, bot_id",
         )
+        .bind(include_archived)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub async fn update(&self, bot_id: &str, configuration: BotConfiguration) -> Result<Bot> {
+        let _guard = self.initialization_gate.lock().await;
+        self.active(bot_id).await?;
         self.validate(&configuration).await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("UPDATE bot_topics SET config_changed=1 WHERE bot_id=?1 AND session_ref IS NOT NULL
@@ -253,6 +277,42 @@ impl BotService {
             code: "bot_description_already_set",
             message: "This Bot already has a description. Only the user can change it.".into(),
         })
+    }
+
+    pub(crate) async fn set_archived(
+        &self,
+        bot_id: &str,
+        archive: bool,
+        on_target_invalidated: Option<crate::conversation::TargetInvalidationHook>,
+    ) -> Result<Bot> {
+        let _guard = self.initialization_gate.lock().await;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let bot = sqlx::query_as(
+            "UPDATE bots SET archived_at=CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') END,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), current_session_id=NULL,
+                idle_since=NULL,idle_turn_id=NULL,awaiting_reply=0,awaiting_reply_after=NULL
+             WHERE bot_id=? RETURNING *",
+        )
+        .bind(archive)
+        .bind(bot_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if archive {
+            sqlx::query(
+                "UPDATE bot_topics SET session_ref=NULL,config_changed=0,
+                idle_since=NULL,idle_turn_id=NULL,awaiting_reply=0,awaiting_reply_after=NULL
+                WHERE bot_id=?",
+            )
+            .bind(bot_id)
+            .execute(&mut *tx)
+            .await?;
+            if let Some(invalidate) = on_target_invalidated {
+                invalidate(&mut tx, bot_id, None).await?;
+            }
+        }
+        tx.commit().await?;
+        self.updated(bot_id);
+        Ok(bot)
     }
 
     /// Deletes the Bot, its chat and associations, and its directory, all or nothing in the database.

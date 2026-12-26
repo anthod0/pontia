@@ -382,7 +382,7 @@ async function migrateThroughV9(storage: DurableObjectStorage) {
   }
 }
 
-export async function migrate(storage: DurableObjectStorage) {
+async function migrateThroughV10(storage: DurableObjectStorage) {
   await migrateThroughV9(storage);
   const sql = storage.sql;
   if (sql.exec("SELECT 1 FROM schema_migrations WHERE version=10").toArray().length) return;
@@ -398,5 +398,17 @@ export async function migrate(storage: DurableObjectStorage) {
         'invite_id',i.id,'expires_at',expires_at,'revoked_at',revoked_at)
       FROM team_invites i,team_meta`);
     sql.exec("INSERT INTO schema_migrations VALUES(10)");
+  });
+}
+
+export async function migrate(storage: DurableObjectStorage) {
+  await migrateThroughV10(storage);
+  const sql = storage.sql;
+  if (sql.exec("SELECT 1 FROM schema_migrations WHERE version=11").toArray().length) return;
+  storage.transactionSync(() => {
+    sql.exec(
+      "ALTER TABLE team_bots ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))",
+    );
+    sql.exec("INSERT INTO schema_migrations VALUES(11)");
   });
 }

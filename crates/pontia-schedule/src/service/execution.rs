@@ -38,6 +38,22 @@ impl ScheduleService {
             }
             row => row?,
         };
+        if schedule.delivery_target_kind == crate::DeliveryTargetKind::Bot
+            && sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM bots WHERE bot_id=? AND archived_at IS NOT NULL)",
+            )
+            .bind(&schedule.delivery_target_id)
+            .fetch_one(&self.control.db())
+            .await?
+        {
+            return match origin {
+                TriggerOrigin::Manual { .. } => Err(Error::Conflict {
+                    code: "bot_archived",
+                    message: "Schedule target is archived".into(),
+                }),
+                TriggerOrigin::Cron { .. } => Ok(None),
+            };
+        }
         if let Some(topic) = &schedule.delivery_topic_id {
             let open: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM bot_topics WHERE bot_id=? AND id=? AND status='open')")
                 .bind(&schedule.delivery_target_id).bind(topic).fetch_one(&self.control.db()).await?;

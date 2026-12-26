@@ -325,7 +325,7 @@ impl HelperService {
         nonempty(&input.description)?;
         nonempty(&input.title)?;
         let initial_instruction_summary = summary(&input.message);
-        let bot = self.conversation.records().get(bot_id).await?;
+        let bot = self.conversation.records().active(bot_id).await?;
         let retrieval = matches!(&input.launch, HelperLaunch::Retrieval);
         let role = if retrieval {
             BotRole::Retrieval

@@ -41,3 +41,27 @@ async fn trigger_constraints_dedup_and_snapshot() {
         1
     );
 }
+
+#[tokio::test]
+async fn bot_archive_upgrade_preserves_trigger_history_and_existing_bots() {
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    for migration in sqlx::migrate!("./migrations")
+        .iter()
+        .filter(|m| m.version < 135)
+    {
+        sqlx::raw_sql(&migration.sql).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES('b','Bot','pi','pi','test');
+        INSERT INTO triggers(trigger_id,name,source_kind,source_config,target_kind,target_application_id,target_id) VALUES('t','cpu','system_load','{}','application','bot','b');
+        INSERT INTO trigger_events(event_id,trigger_id,trigger_name,source_kind,event_kind,summary,action_kind,target_kind,target_application_id,target_id,delivery_status,occurred_at)
+        VALUES('e','t','cpu','system_load','fired','cpu','notify','application','bot','b','pending','2026-12-16T00:00:00Z')").execute(&db).await.unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0135_bot_archive.sql"))
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE triggers SET enabled=0, disabled_reason='bot_archived'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(sqlx::query_scalar::<_,String>("SELECT b.name FROM trigger_events e JOIN triggers t USING(trigger_id) JOIN bots b ON b.bot_id=t.target_id WHERE e.event_id='e' AND b.archived_at IS NULL").fetch_one(&db).await.unwrap(),"Bot");
+}

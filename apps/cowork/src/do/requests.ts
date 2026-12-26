@@ -48,7 +48,7 @@ function deliveryBot(sql: SqlStorage, r: RequestRow, id: string) {
     sql
       .exec<{ id: string; device_id: string; local_bot_id: string }>(
         `SELECT id,device_id,local_bot_id FROM team_bots
-    WHERE owner_user_id=? AND id=? AND (is_team_member=1 OR (id=? AND is_default_for_owner=1))`,
+    WHERE owner_user_id=? AND id=? AND archived=0 AND (is_team_member=1 OR (id=? AND is_default_for_owner=1))`,
         r.owner_user_id,
         id,
         r.original_team_bot_id,

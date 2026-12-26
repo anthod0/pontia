@@ -310,6 +310,18 @@ async function setupTeam(previewUser?: string) {
   const mention = { target_kind: "team_bot", target_id: bot.id };
   return { base, msg, link, bot, t, mention };
 }
+test("archived Bots keep membership but reject new requests until restored", async () => {
+  const { base, bot, msg, mention } = await setupTeam();
+  await reportStatus("local-bot", "archived");
+  expect((await api(base + "/members", guest)).bots).toMatchObject([
+    { id: bot.id, work_status: "offline" },
+  ]);
+  const input = { body: "Question", mentions: [mention] };
+  await api(msg, guest, "POST", input, 400);
+  await reportStatus("local-bot", "idle");
+  await api(msg, guest, "POST", input, 201);
+});
+
 test("team and default Bot reads apply device heartbeats and preserve binding privacy", async () => {
   const { base, bot } = await setupTeam();
   const { bot: privateBot } = await api(base + "/me/default-bot", owner, "PUT", {

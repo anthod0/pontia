@@ -89,7 +89,6 @@ impl ConversationService {
     }
 
     async fn submit(&self, bot_id: &str, input: Input) -> Result<SentBotMessage> {
-        self.records.get(bot_id).await?;
         let topic_id = match &input {
             Input::New(_, topic) => topic.clone(),
             Input::Retry(id) => self
@@ -112,6 +111,7 @@ impl ConversationService {
             None
         };
         let recording = activity.recording.lock().await;
+        self.records.active(bot_id).await?;
         let message = match input {
             Input::New(content, topic) => {
                 self.messages
@@ -306,7 +306,7 @@ impl ConversationService {
         let activity = self.target_activity(bot_id, topic);
         let revision = activity.switch_failure.lock().unwrap().0;
         let _guard = activity.delivery.lock().await;
-        let bot = self.records.get(bot_id).await?;
+        let bot = self.records.active(bot_id).await?;
         if mode == DeliveryMode::LiveOnly {
             let Some(id) = bot.current_session_id else {
                 return Ok(None);
