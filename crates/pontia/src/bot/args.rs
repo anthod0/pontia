@@ -522,7 +522,7 @@ pub(super) struct MemoryContent {
 #[derive(Debug, Args, Serialize)]
 pub(super) struct MemoryIds {
     /// Memory ID; repeat for up to 100 IDs
-    #[arg(long = "id", required = true)]
+    #[arg(long = "id", alias = "memory-id", required = true)]
     ids: Vec<String>,
     /// Restrict the operation to this Workspace
     #[arg(long)]
@@ -544,7 +544,7 @@ pub(super) enum MemoryCommand {
     List {},
     /// Archive a user memory (Bot or Topic)
     Delete {
-        #[arg(long)]
+        #[arg(long, alias = "memory-id")]
         id: String,
     },
     /// List unarchived memories still awaiting organization (dreaming)
@@ -556,7 +556,7 @@ pub(super) enum MemoryCommand {
     },
     /// Mark organization complete, or leave a memory pending (dreaming)
     Organize {
-        #[arg(long)]
+        #[arg(long, alias = "memory-id")]
         id: String,
         #[arg(long, required = true, action = clap::ArgAction::Set)]
         organized: bool,
@@ -576,7 +576,7 @@ pub(super) enum MemoryCommand {
     },
     /// Replace memory content (user memories for Bot or Topic, other memories for dreaming); omitted sources and event time are cleared
     Update {
-        #[arg(long)]
+        #[arg(long, alias = "memory-id")]
         id: String,
         #[command(flatten)]
         #[serde(flatten)]
@@ -586,7 +586,7 @@ pub(super) enum MemoryCommand {
     },
     /// Archive or restore a memory (user memories for Bot or Topic, other memories for dreaming)
     Archive {
-        #[arg(long)]
+        #[arg(long, alias = "memory-id")]
         id: String,
         /// true archives the memory; false restores it
         #[arg(long, required = true, action = clap::ArgAction::Set)]
@@ -601,7 +601,7 @@ pub(super) enum MemoryCommand {
     /// Search whole keywords; body text is not searched
     Search {
         /// Repeat for 1–32 keywords
-        #[arg(long = "keyword", required = true)]
+        #[arg(long = "keyword", alias = "query", required = true)]
         keywords: Vec<String>,
         #[arg(long)]
         workspace_id: Option<String>,
@@ -620,7 +620,7 @@ pub(super) enum MemoryCommand {
     },
     /// Read one hop of linked active memories
     Neighbors {
-        #[arg(long)]
+        #[arg(long, alias = "memory-id")]
         id: String,
         #[arg(long)]
         workspace_id: Option<String>,
@@ -756,6 +756,71 @@ pub(super) struct MemoryArgs {
 mod tests {
     use super::*;
     use clap::Parser;
+
+    fn parse_memory(args: &[&str]) -> serde_json::Value {
+        let cli = crate::Cli::try_parse_from(
+            ["pontia", "bot", "memory"]
+                .into_iter()
+                .chain(args.iter().copied()),
+        )
+        .unwrap();
+        let crate::Command::Bot(BotCommand {
+            command: BotTool::Memory(memory),
+            ..
+        }) = cli.command
+        else {
+            panic!("expected memory command")
+        };
+        serde_json::json!(memory.command)
+    }
+
+    #[test]
+    fn memory_search_accepts_keyword_and_query() {
+        for flag in ["--keyword", "--query"] {
+            let request = parse_memory(&["search", flag, "rust", flag, "cargo"]);
+            assert_eq!(
+                request["input"]["keywords"],
+                serde_json::json!(["rust", "cargo"])
+            );
+        }
+    }
+
+    #[test]
+    fn memory_read_and_use_accept_repeatable_id_and_memory_id() {
+        for action in ["read", "use"] {
+            for flag in ["--id", "--memory-id"] {
+                let request = parse_memory(&[action, flag, "a", flag, "b"]);
+                assert_eq!(request["input"]["ids"], serde_json::json!(["a", "b"]));
+            }
+        }
+    }
+
+    #[test]
+    fn single_memory_commands_accept_id_and_memory_id() {
+        for flag in ["--id", "--memory-id"] {
+            for args in [
+                &["delete", flag, "a"][..],
+                &["organize", flag, "a", "--organized", "true"],
+                &[
+                    "update",
+                    flag,
+                    "a",
+                    "--kind",
+                    "fact",
+                    "--content",
+                    "text",
+                    "--keyword",
+                    "rust",
+                    "--importance",
+                    "normal",
+                ],
+                &["archive", flag, "a", "--archived", "true"],
+                &["neighbors", flag, "a"],
+            ] {
+                assert_eq!(parse_memory(args)["input"]["id"], "a", "{args:?}");
+            }
+        }
+    }
 
     #[test]
     fn transfer_requires_exactly_one_destination_and_serializes_the_note() {
