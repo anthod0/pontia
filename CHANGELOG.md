@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.13] - 2026-12-26
+
+### Added
+
+- Archive Bots in Dashboard to keep chats and topics read-only and disable their schedules and triggers.
+- Enable local semantic search in Dashboard or from the CLI so agents can find memories by meaning.
+
+### Changed
+
+- Manage Bots and topics on dedicated Dashboard pages and edit Bot settings inline.
+- View memory connections in the details panel instead of the memory graph.
+
 ### Deprecated
 
 - `pontia auto-update` will be removed in a future release. This release removes `pontia auto-update enable`. If you previously enabled automatic updates, you can still run `pontia auto-update disable` to remove the schedule before the command goes away.
