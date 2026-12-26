@@ -80,46 +80,15 @@ test("explains where memories come from on a new device", async () => {
   expect(screen.queryByRole("textbox", { name: "Search memories" })).toBeNull();
 });
 
-test("shows labels for the active node and its topic on hover and selection", async () => {
-  using _width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1320);
-  using _height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(880);
-  const [memory, neighbor, isolated] = device.data.memory.memories;
-  device.data.memory.memories = [memory, neighbor, isolated];
-  device.data.memory.edges = [{ memory_a_id: memory.id, memory_b_id: neighbor.id }];
-  memory.content = "Focus memory";
-  const user = userEvent.setup();
-  render(MemoryPage);
-  await user.click(await screen.findByRole("radio", { name: "Graph" }));
-  const graph = within(await screen.findByRole("group", { name: "Graph" }));
-  const node = graph.getByRole("button", { name: memory.content });
-  function expectLabels(active: boolean) {
-    expect(!!graph.queryByText(memory.content)).toBe(active);
-    expect(!!graph.queryByText("Topic")).toBe(active);
-    expect(graph.queryByText("Unlinked")).toBeNull();
-  }
-  expectLabels(false);
-  await user.hover(node);
-  expectLabels(true);
-  await user.unhover(node);
-  expectLabels(false);
-  node.focus();
-  await user.keyboard("{Enter}");
-  expectLabels(true);
-  await user.click(screen.getByRole("button", { name: "Close" }));
-  expectLabels(false);
-});
-
 test("navigates connected memories, returns, and saves an edit visible in the list", async () => {
   const user = userEvent.setup();
   render(MemoryPage);
-  await user.click(await screen.findByRole("radio", { name: "Graph" }));
   const [first, second] = device.data.memory.memories;
-  const node = await screen.findByRole("button", { name: first.content, exact: true });
-  node.focus();
-  await user.keyboard("{Enter}");
-  const panel = await screen.findByRole("complementary", { name: "View details" });
+  const row = await screen.findByRole("button", { name: /Dashboard 的 Settings/, expanded: false });
+  await user.click(row);
+  const panel = row.closest("li")!;
   await user.click(
-    within(panel).getByRole("button", { name: new RegExp(second.content.slice(0, 12)) }),
+    await within(panel).findByRole("button", { name: new RegExp(second.content.slice(0, 12)) }),
   );
   await user.click(within(panel).getByRole("button", { name: first.content, exact: true }));
   await user.click(within(panel).getByRole("button", { name: "Edit" }));
@@ -128,21 +97,18 @@ test("navigates connected memories, returns, and saves an edit visible in the li
   await user.type(content, "A revised decision");
   await user.click(within(panel).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(device.data.memory.memories[0].content).toBe("A revised decision"));
-  await user.click(screen.getByRole("radio", { name: "List" }));
-  expect(
-    await within(screen.getByRole("list", { name: "Memories" })).findByText("A revised decision"),
-  ).toBeInTheDocument();
+  await waitFor(() => expect(row).toHaveTextContent("A revised decision"));
 });
 
 test("adds and removes a connection from the selected memory", async () => {
   const user = userEvent.setup();
   render(MemoryPage);
-  await user.click(await screen.findByRole("radio", { name: "Graph" }));
-  const [origin, , , target] = device.data.memory.memories;
-  (await screen.findByRole("button", { name: origin.content })).focus();
-  await user.keyboard("{Enter}");
-  const panel = await screen.findByRole("complementary", { name: "View details" });
-  await user.click(within(panel).getByRole("button", { name: "Link", exact: true }));
+  const [, , , target] = device.data.memory.memories;
+  await user.type(await screen.findByRole("textbox", { name: "Search memories" }), "统一放在");
+  await screen.findByText("1 matching memory");
+  const panel = screen.getByRole("listitem");
+  await user.click(within(panel).getByRole("button"));
+  await user.click(await within(panel).findByRole("button", { name: "Link", exact: true }));
   await user.type(await screen.findByPlaceholderText("Search memories to link"), "0.8.5");
   await user.click(screen.getByText(target.content, { selector: "button span" }));
   const linked = await within(panel).findByRole("button", { name: new RegExp("发布 Pontia") });
@@ -191,49 +157,6 @@ test("archives an expanded list entry and restores it with Undo", async () => {
   within(notice).getByRole("button", { name: "Undo" }).focus();
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name, expanded: false })).toBeVisible();
-});
-
-test("travels to an older connection and returns to recent memories", async () => {
-  const user = userEvent.setup();
-  const [recent, older] = device.data.memory.memories;
-  older.occurred_at = new Date(Date.now() - 180 * 86_400_000).toISOString();
-  render(MemoryPage);
-  await user.click(await screen.findByRole("radio", { name: "Graph" }));
-  const graph = await screen.findByRole("group", { name: "Graph" });
-  await user.click(screen.getByRole("radio", { name: "7 days" }));
-  expect(within(graph).queryByRole("button", { name: older.content })).toBeNull();
-  (await within(graph).findByRole("button", { name: recent.content })).focus();
-  await user.keyboard("{Enter}");
-  const panel = await screen.findByRole("complementary", { name: "View details" });
-  await user.click(
-    within(panel).getByRole("button", { name: new RegExp(older.content.slice(0, 12)) }),
-  );
-  expect(within(graph).getByRole("button", { name: older.content })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  expect(within(graph).queryByRole("button", { name: recent.content })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Today", exact: true }));
-  expect(within(graph).getByRole("button", { name: recent.content })).toBeInTheDocument();
-});
-
-test("switches the graph and time focus to the selected window", async () => {
-  const [recent, older] = device.data.memory.memories;
-  const now = Date.now();
-  recent.occurred_at = new Date(now - 12 * 3_600_000).toISOString();
-  older.occurred_at = new Date(now - 5 * 86_400_000).toISOString();
-  const user = userEvent.setup();
-  render(MemoryPage);
-  await user.click(await screen.findByRole("radio", { name: "Graph" }));
-  const graph = within(await screen.findByRole("group", { name: "Graph" }));
-  await user.click(screen.getByRole("radio", { name: "24 hours" }));
-  const slider = screen.getByRole<HTMLInputElement>("slider", { name: "Time focus" });
-  expect(Number(slider.max) - Number(slider.min)).toBe(86_400_000);
-  expect(graph.getByRole("button", { name: recent.content })).toBeInTheDocument();
-  expect(graph.queryByRole("button", { name: older.content })).toBeNull();
-  await user.click(screen.getByRole("radio", { name: "7 days" }));
-  expect(Number(slider.max) - Number(slider.min)).toBe(7 * 86_400_000);
-  expect(graph.getByRole("button", { name: older.content })).toBeInTheDocument();
 });
 
 test("creates a user memory on a new device and reports a full user memory list", async () => {

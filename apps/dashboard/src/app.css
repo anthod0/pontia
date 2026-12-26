@@ -726,10 +726,3 @@ body:has([data-mobile-bot-sheet]) [data-sonner-toast] :is(button, a) {
 .mobile-shell .chat-scroll-button button {
   background: var(--glass-strong);
 }
-
-.graph-glass {
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(16px);
-}

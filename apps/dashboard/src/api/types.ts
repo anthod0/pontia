@@ -1219,7 +1219,7 @@ export interface MemoryEdge {
   memory_b_id: string;
 }
 
-export interface MemoryGraph {
+export interface MemoryConnections {
   memories: MemoryView[];
   edges: MemoryEdge[];
 }

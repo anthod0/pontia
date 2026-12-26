@@ -30,11 +30,11 @@ export function createMemoryQueries(device: DeviceRuntime) {
     );
   }
 
-  function createGraphQuery() {
+  function createConnectionsQuery() {
     return createQuery(
       () => ({
-        queryKey: [...memoryKeys.all, "graph"],
-        queryFn: ({ signal }) => device.api.getMemoryGraph({ signal }),
+        queryKey: [...memoryKeys.all, "connections"],
+        queryFn: ({ signal }) => device.api.getMemoryConnections({ signal }),
       }),
       () => device.queryClient,
     );
@@ -51,7 +51,7 @@ export function createMemoryQueries(device: DeviceRuntime) {
   }
 
   return {
-    createGraphQuery,
+    createConnectionsQuery,
     createEditMutation,
     memoryKeys,
     createMemoriesQuery,

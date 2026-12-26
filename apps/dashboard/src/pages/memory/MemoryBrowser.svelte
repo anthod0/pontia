@@ -21,11 +21,7 @@
   import { toast } from 'svelte-sonner'
   import { ApiError, isAbortError } from '../../api/errors'
   import type { MemoryEdit, MemoryKind } from '../../api/types'
-  import MemoryGraph from './MemoryGraph.svelte'
-  import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon'
-  import GraphIcon from 'phosphor-svelte/lib/GraphIcon'
-  import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js'
-  let view = $state('list')
+
   const device = useDeviceRuntime()
   const edit = device.memoryQueries.createEditMutation()
   const workspaces = device.workspaceQueries.createWorkspacesQuery()
@@ -49,8 +45,8 @@
     }
   }
   const memories = device.memoryQueries.createMemoriesQuery(
-    () => view === 'list' ? query : '',
-    () => view === 'list' && kind !== 'all' ? kind : undefined,
+    () => query,
+    () => kind !== 'all' ? kind : undefined,
   )
   const items = $derived(memories.data?.pages.flatMap((page) => page.memories) ?? [])
   const total = $derived(memories.data?.pages[0]?.total ?? 0)
@@ -98,7 +94,7 @@
           change.action === 'unlink'
             ? { action: 'link', input: change.input }
             : { action: 'archive', input: { ...change.input, archived: false } }
-        toast.success($t(change.action === 'unlink' ? 'graph.unlinked' : 'common.archived'), {
+        toast.success($t(change.action === 'unlink' ? 'memory.unlinked' : 'common.archived'), {
           action: { label: $t('common.undo'), onClick: () => void write(undo) },
         })
       }
@@ -113,7 +109,7 @@
 
 {#if creating}
   <form class="mb-4 space-y-2" onsubmit={(event) => { event.preventDefault(); void createUserMemory() }}>
-    <label class="block text-sm">{$t('graph.content')}<Textarea bind:value={content} required /></label>
+    <label class="block text-sm">{$t('memory.content')}<Textarea bind:value={content} required /></label>
     <p class="text-sm text-muted-foreground">{$t('memory.userMemoryLimit')}</p>
     <Button type="submit" disabled={edit.isPending}>{$t('common.save')}</Button>
     <Button type="button" variant="ghost" onclick={closeForm} disabled={edit.isPending}>{$t('common.cancel')}</Button>
@@ -136,15 +132,13 @@
   </Empty.Root>
 {:else}
   <div class="space-y-2">
-    {#if view === 'list'}
-      <Select.Root type="single" bind:value={kind}>
-        <Select.Trigger aria-label={$t('graph.kind')}>{kind === 'all' ? $t('common.all') : $t(memoryKindLabel(kind))}</Select.Trigger>
-        <Select.Content>
-          <Select.Item value="all" label={$t('common.all')} />
-          {#each memoryKinds as k}<Select.Item value={k} label={$t(memoryKindLabel(k))} />{/each}
-        </Select.Content>
-      </Select.Root>
-    {/if}
+    <Select.Root type="single" bind:value={kind}>
+      <Select.Trigger aria-label={$t('memory.kind')}>{kind === 'all' ? $t('common.all') : $t(memoryKindLabel(kind))}</Select.Trigger>
+      <Select.Content>
+        <Select.Item value="all" label={$t('common.all')} />
+        {#each memoryKinds as k}<Select.Item value={k} label={$t(memoryKindLabel(k))} />{/each}
+      </Select.Content>
+    </Select.Root>
     <div class="flex items-center gap-3">
       <div class="relative flex-1">
         <MagnifyingGlassIcon class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -153,19 +147,10 @@
           <button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-tooltip p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={$t('common.clear')} onclick={clearSearch}><XIcon class="size-3.5" /></button>
         {/if}
       </div>
-      <p class="shrink-0 text-sm text-muted-foreground" aria-live="polite">{query && view === 'list' ? $t('memory.resultCount', { count: total }) : $t('memory.count', { count: total })}</p>
-      <ToggleGroup.Root type="single" size="sm" value={view} onValueChange={(value) => { if(value) view=value }} class="hidden border md:flex" aria-label={$t('memory.views')}>
-        <ToggleGroup.Item value="list"><ListBulletsIcon />{$t('graph.list')}</ToggleGroup.Item>
-        <ToggleGroup.Item value="graph"><GraphIcon />{$t('graph.graph')}</ToggleGroup.Item>
-      </ToggleGroup.Root>
-      <Button class="md:hidden" variant="outline" size="icon" aria-label={$t(view === 'list' ? 'graph.graph' : 'graph.list')} onclick={() => view = view === 'list' ? 'graph' : 'list'}>
-        {#if view === 'list'}<GraphIcon />{:else}<ListBulletsIcon />{/if}
-      </Button>
+      <p class="shrink-0 text-sm text-muted-foreground" aria-live="polite">{query ? $t('memory.resultCount', { count: total }) : $t('memory.count', { count: total })}</p>
     </div>
 
-    {#if view === 'graph'}
-      <MemoryGraph {write} busy={edit.isPending} {query} {clearSearch} {workspaceName} />
-    {:else if !items.length}
+    {#if !items.length}
       <Empty.Root class="min-h-64">
         <Empty.Header>
           <Empty.Title>{$t('memory.noMatchTitle')}</Empty.Title>
@@ -202,7 +187,7 @@
                 {#snippet child({ props, open })}
                   <div {...props} class="rounded-panel bg-muted/30">
                     {#if open}
-                      <MemoryDetail {memory} {workspaceName} {write} {body} busy={edit.isPending} />
+                      <MemoryDetail origin={memory} {workspaceName} {write} {body} busy={edit.isPending} />
                     {/if}
                   </div>
                 {/snippet}

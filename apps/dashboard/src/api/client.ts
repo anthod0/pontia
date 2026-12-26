@@ -89,7 +89,7 @@ import type {
   WorkspaceView,
   MemoryListQuery,
   MemoryPage,
-  MemoryGraph,
+  MemoryConnections,
   MemoryEdit,
   WorkflowListItemView,
   WorkflowDetailView,
@@ -1784,8 +1784,8 @@ export function createApi(device: DeviceRuntime) {
     validateExternalApiToken,
     listAgentProfiles,
     listMemories,
-    getMemoryGraph: (options: ReadRequestOptions = {}) =>
-      boundedReadRequest<MemoryGraph>("/memories/graph", options),
+    getMemoryConnections: (options: ReadRequestOptions = {}) =>
+      boundedReadRequest<MemoryConnections>("/memories/graph", options),
     editMemory: (edit: MemoryEdit) =>
       request<{ affected: number }>("/memories/graph", { method: "POST", body: edit }),
     createAgentProfile,

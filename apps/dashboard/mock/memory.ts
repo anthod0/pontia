@@ -1,6 +1,6 @@
-import type { MemoryGraph, MemoryEdit, MemoryView } from "../src/api/types.ts";
+import type { MemoryConnections, MemoryEdit, MemoryView } from "../src/api/types.ts";
 
-export interface MockMemoryData extends MemoryGraph {}
+export interface MockMemoryData extends MemoryConnections {}
 
 export function editMockMemory(data: MockMemoryData, edit: MemoryEdit) {
   const full = data.memories.filter((m) => !m.archived && m.kind === "user").length >= 30;

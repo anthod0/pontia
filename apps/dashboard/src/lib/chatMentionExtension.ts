@@ -34,7 +34,7 @@ export function createChatMentionExtension(
         dom.setAttribute("contenteditable", "false");
         const { kind, name } = node.attrs;
         dom.className = "inline-flex min-h-lh max-w-full items-center align-top";
-        dom.title = get(t)(kind === "bot" ? "sourceHeader.bot" : "graph.topic");
+        dom.title = get(t)(kind === "bot" ? "sourceHeader.bot" : "common.topic");
         const chip = mount(ChatMentionChip, {
           target: dom,
           props: { kind, name },
