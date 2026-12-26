@@ -1086,11 +1086,34 @@ export interface TurnTreeUpdatesPage {
   groups: TurnTimelineGroup[];
 }
 
+export type BackfillAction = "start" | "pause" | "resume" | "cancel";
+
+export interface SemanticStatus {
+  enabled: boolean;
+  assets: {
+    state: "disabled" | "checking" | "downloading" | "ready" | "failed";
+    downloaded_bytes: number;
+    total_bytes: number;
+  };
+  asset_bytes: number;
+  vector_bytes: number;
+  indexed: number;
+  unindexed: number;
+  backfill: {
+    status: "idle" | "running" | "paused" | "completed" | "failed";
+    processed: number;
+    total: number;
+  };
+  last_error: string | null;
+}
+
 export interface SystemSettings {
+  semantic_search: { enabled: boolean };
   cowork: { enabled: boolean };
 }
 
 export type DashboardStreamEvent =
+  | { kind: "memory_semantic_changed" }
   | { kind: "system_settings_changed" }
   | { kind: "session_event"; id: string; occurred_at: string; event: EventView }
   | { kind: "history_changed"; session_id: string }

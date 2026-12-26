@@ -21,6 +21,8 @@ import type {
   McpServerInput,
   McpServerView,
   SystemSettings,
+  SemanticStatus,
+  BackfillAction,
   Schedule,
   ScheduleProfile,
   SchedulePromptPatch,
@@ -1570,7 +1572,23 @@ export function createApi(device: DeviceRuntime) {
     },
     getSystemSettings: (signal?: AbortSignal) =>
       boundedReadRequest<SystemSettings>("/system/settings", { signal, directResponse: true }),
-    patchSystemSettings: (settings: SystemSettings) =>
+    getSemanticStatus: (signal?: AbortSignal) =>
+      boundedReadRequest<SemanticStatus>("/memories/semantic/status", {
+        signal,
+        directResponse: true,
+      }),
+    backfillMemories: (action: BackfillAction) =>
+      request<SemanticStatus>("/memories/semantic/backfill", {
+        method: "POST",
+        body: { action },
+        directResponse: true,
+      }),
+    purgeSemanticSearch: () =>
+      request<SemanticStatus>("/memories/semantic/purge", {
+        method: "POST",
+        directResponse: true,
+      }),
+    patchSystemSettings: (settings: Partial<SystemSettings>) =>
       request<SystemSettings>("/system/settings", {
         method: "PATCH",
         body: settings,

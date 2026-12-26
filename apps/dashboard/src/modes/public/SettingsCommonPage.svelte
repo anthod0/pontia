@@ -10,6 +10,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { Skeleton } from '$lib/components/ui/skeleton/index.js';
   import type { Snippet } from 'svelte'
+  import SemanticSettingsSection from '../../components/settings/SemanticSettingsSection.svelte'
   import TeamSettingsSection from '../../components/settings/TeamSettingsSection.svelte'
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte';
   import { deviceStateLabel } from '../../components/devices/deviceState';
@@ -44,6 +45,12 @@
 <div class="space-y-10">
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}
   {#if access?.cloudCoworkAllowed}<TeamSettingsSection />{/if}
+
+  {#if host.activeDevice?.runtime}
+    {#key host.activeDevice.runtime}
+      <SemanticSettingsSection device={host.activeDevice.runtime} online={host.activeDevice.state === 'online'} />
+    {/key}
+  {/if}
 
   <section class="space-y-4" aria-labelledby="settings-account-title">
     <div class="flex items-center justify-between gap-4">

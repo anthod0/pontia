@@ -10,6 +10,7 @@ import type { DeviceRuntime } from "../device/runtime";
 export function createMemoryQueries(device: DeviceRuntime) {
   const memoryKeys = {
     all: [device.id, "memory"] as const,
+    semantic: [device.id, "memory", "semantic"] as const,
     list: (query: string, kind?: MemoryKind) => [...memoryKeys.all, "list", query, kind] as const,
   };
 

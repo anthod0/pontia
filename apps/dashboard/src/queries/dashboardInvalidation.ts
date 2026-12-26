@@ -22,6 +22,12 @@ export function createInvalidation(device: DeviceRuntime) {
   async function invalidateQueriesForDashboardEvent(
     streamEvent: DashboardStreamEvent,
   ): Promise<void> {
+    if (streamEvent.kind === "memory_semantic_changed") {
+      await device.queryClient.invalidateQueries({
+        queryKey: device.memoryQueries.memoryKeys.semantic,
+      });
+      return;
+    }
     if (streamEvent.kind === "workflow_changed" || streamEvent.kind === "workflows_resync") {
       await Promise.all([
         device.queryClient.invalidateQueries({ queryKey: [device.id, "schedules"] }),
