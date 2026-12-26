@@ -86,8 +86,6 @@ test("shows labels for the active node and its topic on hover and selection", as
   const [memory, neighbor, isolated] = device.data.memory.memories;
   device.data.memory.memories = [memory, neighbor, isolated];
   device.data.memory.edges = [{ memory_a_id: memory.id, memory_b_id: neighbor.id }];
-  memory.keywords = neighbor.keywords = ["Shared topic"];
-  isolated.keywords = ["Other topic"];
   memory.content = "Focus memory";
   const user = userEvent.setup();
   render(MemoryPage);
@@ -96,8 +94,8 @@ test("shows labels for the active node and its topic on hover and selection", as
   const node = graph.getByRole("button", { name: memory.content });
   function expectLabels(active: boolean) {
     expect(!!graph.queryByText(memory.content)).toBe(active);
-    expect(!!graph.queryByText("Shared topic")).toBe(active);
-    expect(graph.queryByText("Other topic")).toBeNull();
+    expect(!!graph.queryByText("Topic")).toBe(active);
+    expect(graph.queryByText("Unlinked")).toBeNull();
   }
   expectLabels(false);
   await user.hover(node);
@@ -155,7 +153,7 @@ test("adds and removes a connection from the selected memory", async () => {
   );
 });
 
-test("expands a list entry, saves its content and keywords, and collapses it with the keyboard", async () => {
+test("expands a list entry, saves its content, and collapses it with the keyboard", async () => {
   const user = userEvent.setup();
   render(MemoryPage);
   const memory = device.data.memory.memories[0];
@@ -169,14 +167,8 @@ test("expands a list entry, saves its content and keywords, and collapses it wit
   const content = screen.getByRole("textbox", { name: "Content" });
   await user.clear(content);
   await user.type(content, "First line{Enter}Second line");
-  const keywords = screen.getByRole("textbox", { name: /Keywords/ });
-  await user.clear(keywords);
-  await user.type(keywords, "one， two");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(memory).toMatchObject({ content: "First line\nSecond line", keywords: ["one", "two"] }),
-  );
-  expect(await screen.findByText("two")).toBeVisible();
+  await waitFor(() => expect(memory).toMatchObject({ content: "First line\nSecond line" }));
   expect(row).toHaveAttribute("aria-expanded", "true");
   row.focus();
   await user.keyboard(" ");
@@ -251,7 +243,6 @@ test("creates a user memory on a new device and reports a full user memory list"
   render(Toaster);
   await user.click(await screen.findByRole("button", { name: "Add user memory" }));
   await user.type(screen.getByRole("textbox", { name: "Content" }), "Use metric units");
-  await user.type(screen.getByRole("textbox", { name: /Keywords/i }), "units");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Use metric units")).toBeInTheDocument();
   const memory = device.data.memory.memories[0];
@@ -259,7 +250,6 @@ test("creates a user memory on a new device and reports a full user memory list"
   for (let i = 1; i < 30; i++) device.data.memory.memories.push({ ...memory, id: String(i) });
   await user.click(screen.getByRole("button", { name: "Add user memory" }));
   await user.type(screen.getByRole("textbox", { name: "Content" }), "Preserve my draft");
-  await user.type(screen.getByRole("textbox", { name: /Keywords/i }), "draft");
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.getAllByText(/Up to 30 active user memories/)).toHaveLength(2));
   expect(device.data.memory.memories).toHaveLength(30);

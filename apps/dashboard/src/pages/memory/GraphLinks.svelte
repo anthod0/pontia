@@ -27,16 +27,15 @@
   } = $props()
   let picker = $state(false),
     search = $state('')
-  const shared = (other: MemoryView) => other.keywords.filter((k) => memory.keywords.includes(k))
   const candidates = $derived(
     all
       .filter(
         (m) =>
           m.id !== memory.id &&
           !related.some((n) => n.id === m.id) &&
-          [m.content, ...m.keywords].some((s) => s.toLowerCase().includes(search.toLowerCase())),
+          m.content.toLowerCase().includes(search.toLowerCase()),
       )
-      .sort((a, b) => shared(b).length - shared(a).length),
+      .sort((a, b) => memoryTime(b) - memoryTime(a)),
   )
   const edge = (id: string) => ({ memory_a_id: memory.id, memory_b_id: id })
 </script>

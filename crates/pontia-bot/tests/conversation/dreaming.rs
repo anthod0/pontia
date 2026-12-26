@@ -50,7 +50,7 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         &memories,
         &bot_session,
         "create",
-        json!({"kind":"fact","content":"first","keywords":["first"]}),
+        json!({"kind":"fact","content":"first"}),
     )
     .await["memory"]
         .clone();
@@ -58,7 +58,7 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         &memories,
         &bot_session,
         "create",
-        json!({"kind":"fact","content":"second","keywords":["second"]}),
+        json!({"kind":"fact","content":"second"}),
     )
     .await["memory"]
         .clone();
@@ -88,7 +88,13 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
         json!({"id":done["id"],"organized":true,"reason":"Evidence checked"}),
     )
     .await;
-    call(&memories, &first, "update", json!({"id":unfinished["id"],"kind":"fact","content":"partial work","keywords":["second"],"importance":"normal"})).await;
+    call(
+        &memories,
+        &first,
+        "update",
+        json!({"id":unfinished["id"],"kind":"fact","content":"partial work","importance":"normal"}),
+    )
+    .await;
     let before = client.inputs.lock().unwrap().len();
     let unauthorized: DreamingRequest = serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"clarify","input":{"bot_id":other_bot,"message":"Unauthorized clarification"}}})).unwrap();
     assert!(service.execute(unauthorized).await.is_err());
@@ -141,7 +147,7 @@ async fn hourly_runner_waits_skips_overlap_and_does_not_retry_failed_rounds() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (_, bot_session) = bot(&conversation).await;
     let memories = MemoryCommands::new(MemoryService::new(pool), Arc::new(conversation.clone()));
-    memories.execute(serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"create","input":{"kind":"fact","content":"pending","keywords":["pending"]}}})).unwrap()).await.unwrap();
+    memories.execute(serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"create","input":{"kind":"fact","content":"pending"}}})).unwrap()).await.unwrap();
     // SQLite workers finish outside Tokio. Prevent automatic clock jumps while awaiting them.
     let manual_clock = tokio::spawn(async {
         loop {
@@ -278,7 +284,7 @@ async fn accepted_first_input_keeps_an_idle_round_alive_until_its_native_turn_ar
     let (_root, pool, client, control, conversation) = fixture_with_client(&NATIVE_TURNS).await;
     let (_, bot_session) = bot(&conversation).await;
     let memories = MemoryCommands::new(MemoryService::new(pool), Arc::new(conversation.clone()));
-    memories.execute(serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"create","input":{"kind":"fact","content":"pending","keywords":["pending"]}}})).unwrap()).await.unwrap();
+    memories.execute(serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"create","input":{"kind":"fact","content":"pending"}}})).unwrap()).await.unwrap();
     let service = DreamingService::new(control.clone(), conversation.clone());
     let round = service.start().await.unwrap().unwrap();
     let snapshot = control
@@ -336,8 +342,7 @@ async fn seed_pending_memory(
                     "action": "create",
                     "input": {
                         "kind": "fact",
-                        "content": "pending memory",
-                        "keywords": ["pending"]
+                        "content": "pending memory"
                     }
                 }
             }))

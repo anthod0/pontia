@@ -1,5 +1,4 @@
 mod commands;
-mod keywords;
 mod service;
 mod storage;
 mod types;

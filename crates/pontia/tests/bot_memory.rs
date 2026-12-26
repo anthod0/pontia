@@ -144,10 +144,6 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
                 "fact",
                 "--content",
                 content,
-                "--keyword",
-                "项目",
-                "--keyword",
-                "Rust",
                 "--workspace-id",
                 "project",
                 "--session-id",
@@ -165,13 +161,13 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     assert_eq!(created["memory"]["sources"], "用户的原始说明");
     assert_eq!(created["memory"]["occurred_at"], "2026-11-01T00:00:00Z");
     let search = f
-        .call("reader-session", &["search", "--keyword", "RUST"])
+        .call("reader-session", &["search", "--query", "RUST"])
         .await;
     assert_eq!(search["results"][0]["memory"]["id"], id);
     assert_eq!(search["results"][0]["memory"]["content"], content);
     assert_eq!(search["has_more"], false);
     let text = f
-        .cli(Some("reader-session"), &["search", "--keyword", "Rust"])
+        .cli(Some("reader-session"), &["search", "--query", "Rust"])
         .await;
     assert!(text.status.success());
     assert!(serde_json::from_slice::<Value>(&text.stdout).is_err());
@@ -182,15 +178,7 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     let hidden = f
         .call(
             "bot-session",
-            &[
-                "create",
-                "--kind",
-                "fact",
-                "--content",
-                "global",
-                "--keyword",
-                "Rust",
-            ],
+            &["create", "--kind", "fact", "--content", "global Rust"],
         )
         .await;
     let hidden_id = hidden["memory"]["id"].as_str().unwrap();
@@ -216,21 +204,18 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
             "lesson",
             "--content",
             "now Go",
-            "--keyword",
-            "Go",
             "--importance",
             "high",
         ],
     )
     .await;
     assert_eq!(
-        f.call("reader-session", &["search", "--keyword", "Rust"])
+        f.call("reader-session", &["search", "--query", "Rust"])
             .await["results"],
         json!([])
     );
     assert_eq!(
-        f.call("reader-session", &["search", "--keyword", "Go"])
-            .await["results"][0]["memory"]["id"],
+        f.call("reader-session", &["search", "--query", "Go"]).await["results"][0]["memory"]["id"],
         id
     );
     let updated = f.call("reader-session", &["read", "--id", id]).await;
@@ -279,25 +264,17 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     for (session, args) in [
         (
             "reader-session",
-            vec![
-                "create",
-                "--kind",
-                "fact",
-                "--content",
-                "bad",
-                "--keyword",
-                "bad",
-            ],
+            vec!["create", "--kind", "fact", "--content", "bad"],
         ),
         ("reader-session", vec!["use", "--id", id]),
         (
             "bot-session",
             vec!["archive", "--id", id, "--archived", "true"],
         ),
-        ("helper-session", vec!["search", "--keyword", "Go"]),
+        ("helper-session", vec!["search", "--query", "Go"]),
         ("helper-session", vec!["retrieve", "--message", "question"]),
         ("reader-session", vec!["retrieve", "--message", "question"]),
-        ("unknown-session", vec!["search", "--keyword", "Go"]),
+        ("unknown-session", vec!["search", "--query", "Go"]),
     ] {
         let output = f.cli(Some(session), &args).await;
         assert!(!output.status.success());
@@ -312,7 +289,7 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     let invalid = f
         .cli(
             Some("bot-session"),
-            &["search", "--keyword", "Go", "--limit", "31"],
+            &["search", "--query", "Go", "--limit", "31"],
         )
         .await;
     assert!(!invalid.status.success());
@@ -322,7 +299,7 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
 #[tokio::test]
 async fn production_entrypoint_denies_unbound_and_caller_supplied_roles() {
     let f = Fixture::new(false).await;
-    let request = json!({"session_id":"bot-session","command":{"action":"search","input":{"keywords":["secret"]}}});
+    let request = json!({"session_id":"bot-session","command":{"action":"search","input":{"query":"secret"}}});
     let client = reqwest::Client::new();
     let url = format!("http://{}/local/bot/memory", f.addr);
     assert_eq!(
@@ -360,11 +337,11 @@ async fn production_entrypoint_denies_unbound_and_caller_supplied_roles() {
             .status(),
         400
     );
-    let absent = f.cli(None, &["search", "--keyword", "secret"]).await;
+    let absent = f.cli(None, &["search", "--query", "secret"]).await;
     assert!(!absent.status.success());
     assert!(String::from_utf8_lossy(&absent.stderr).contains("PONTIA_SESSION_ID"));
     let unbound = f
-        .cli(Some("bot-session"), &["search", "--keyword", "secret"])
+        .cli(Some("bot-session"), &["search", "--query", "secret"])
         .await;
     assert!(!unbound.status.success());
     assert!(String::from_utf8_lossy(&unbound.stderr).contains("authentication_failed"));
@@ -376,29 +353,13 @@ async fn dreaming_cli_pages_pending_entries_and_marks_completion() {
     let a = f
         .call(
             "bot-session",
-            &[
-                "create",
-                "--kind",
-                "fact",
-                "--content",
-                "a",
-                "--keyword",
-                "a",
-            ],
+            &["create", "--kind", "fact", "--content", "a"],
         )
         .await;
     let b = f
         .call(
             "bot-session",
-            &[
-                "create",
-                "--kind",
-                "fact",
-                "--content",
-                "b",
-                "--keyword",
-                "b",
-            ],
+            &["create", "--kind", "fact", "--content", "b"],
         )
         .await;
     let a = a["memory"]["id"].as_str().unwrap();
@@ -455,15 +416,7 @@ async fn bot_lists_and_soft_deletes_user_memories() {
     let created = f
         .call(
             "bot-session",
-            &[
-                "create",
-                "--kind",
-                "user",
-                "--content",
-                "Use metric units",
-                "--keyword",
-                "units",
-            ],
+            &["create", "--kind", "user", "--content", "Use metric units"],
         )
         .await;
     let id = created["memory"]["id"].as_str().unwrap();

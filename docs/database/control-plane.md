@@ -144,13 +144,6 @@ CREATE TABLE bot_memories (
 
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),
 
-    keywords TEXT NOT NULL
-        CHECK (
-            json_valid(keywords)
-            AND json_type(keywords) = 'array'
-            AND json_array_length(keywords) > 0
-        ),
-
     workspace_id TEXT,
     session_id TEXT,
 
@@ -218,7 +211,7 @@ BEGIN
     SELECT RAISE(ABORT, 'bot_user_memory_limit');
 END;
 
-CREATE VIRTUAL TABLE bot_memory_keywords USING fts5(keywords, tokenize = 'ascii');
+CREATE VIRTUAL TABLE bot_memory_fts USING fts5(content, tokenize = 'ascii');
 
 CREATE TABLE agent_client_version_cache (
     client_type TEXT NOT NULL,

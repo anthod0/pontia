@@ -64,8 +64,8 @@ async fn open_helpers_block_deletion_until_closed_then_only_that_bot_is_removed(
         .await
         .unwrap();
     sqlx::query(
-        "INSERT INTO bot_memories(id, kind, content, keywords, session_id, created_by)
-         VALUES ('m', 'fact', 'shared', '[\"shared\"]', ?, 'bot')",
+        "INSERT INTO bot_memories(id, kind, content, session_id, created_by)
+         VALUES ('m', 'fact', 'shared', ?, 'bot')",
     )
     .bind(&session)
     .execute(&pool)

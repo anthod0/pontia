@@ -42,9 +42,16 @@ async fn dashboard_reads_memories_with_the_external_api_token() {
         ("mem_b", "Rust stable toolchain", "2026-11-02T00:00:00Z", 0),
         ("mem_c", "Dashboard archived", "2026-11-03T00:00:00Z", 1),
     ] {
-        sqlx::query("INSERT INTO bot_memories (id, kind, content, keywords, archived, created_by, created_at, updated_at) VALUES (?, 'fact', ?, '[\"k\"]', ?, 'bot', ?, ?)")
+        let rowid = sqlx::query("INSERT INTO bot_memories (id, kind, content, archived, created_by, created_at, updated_at) VALUES (?, 'fact', ?, ?, 'bot', ?, ?)")
             .bind(id).bind(content).bind(archived).bind(updated_at).bind(updated_at)
-            .execute(&state.db()).await.unwrap();
+            .execute(&state.db()).await.unwrap().last_insert_rowid();
+        pontia_storage_sqlite::memory_fts::index(
+            &mut state.db().acquire().await.unwrap(),
+            rowid,
+            content,
+        )
+        .await
+        .unwrap();
     }
 
     assert_eq!(
@@ -114,7 +121,7 @@ async fn dashboard_graph_tracks_links_edits_and_archive() {
         .await;
     let uri = "/api/v1/memories/graph";
     for id in ["a", "b"] {
-        sqlx::query("INSERT INTO bot_memories (id, kind, content, keywords, organized, created_by, created_at, updated_at) VALUES (?, 'fact', 'old', json_array('graph'), 1, 'bot', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')").bind(id).execute(&state.db()).await.unwrap();
+        sqlx::query("INSERT INTO bot_memories (id, kind, content, organized, created_by, created_at, updated_at) VALUES (?, 'fact', 'old', 1, 'bot', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')").bind(id).execute(&state.db()).await.unwrap();
     }
     let edge = json!({"memory_a_id":"a","memory_b_id":"b"});
     let link = json!({"action":"link","input":edge});
@@ -147,11 +154,11 @@ async fn dashboard_graph_tracks_links_edits_and_archive() {
         assert_eq!(graph["data"]["edges"].as_array().unwrap().len(), count);
     }
     for kind in ["decision", "event", "observation"] {
-        let edit = json!({"action":"update","input":{"id":"a","content":"new text","kind":kind,"importance":"high","keywords":["graph"]}});
+        let edit = json!({"action":"update","input":{"id":"a","content":"new text","kind":kind,"importance":"high"}});
         let (status, body) = write(state.clone(), "POST", uri, edit, Some(TOKEN)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
-    let change = json!({"action":"update","input":{"id":"a","content":"new text","kind":"lesson","importance":"high","keywords":["graph"]}});
+    let change = json!({"action":"update","input":{"id":"a","content":"new text","kind":"lesson","importance":"high"}});
     assert_eq!(
         write(state.clone(), "POST", uri, change, Some(TOKEN))
             .await
@@ -172,7 +179,7 @@ async fn dashboard_creates_user_memories_and_reports_capacity() {
         .external_api_token(Some(TOKEN.into()))
         .build_state()
         .await;
-    let edit = json!({"action":"create","input":{"kind":"user","content":"Reply briefly","keywords":["style"]}});
+    let edit = json!({"action":"create","input":{"kind":"user","content":"Reply briefly"}});
     for _ in 0..30 {
         let (status, body) = write(
             state.clone(),

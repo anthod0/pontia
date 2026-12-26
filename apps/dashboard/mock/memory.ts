@@ -46,7 +46,6 @@ const DAY = 60 * 24;
 
 type Seed = Omit<
   MemoryView,
-  | "keywords"
   | "importance"
   | "archived"
   | "organized"
@@ -58,7 +57,7 @@ type Seed = Omit<
   | "workspace_id"
   | "session_id"
 > &
-  Partial<MemoryView> & { keywords: string[] };
+  Partial<MemoryView>;
 
 function memory(seed: Seed): MemoryView {
   return {
@@ -83,7 +82,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "Dashboard 的 Settings 新栏目统一放在左侧设置导航中，手机端在顶栏横向切换。新增栏目沿用 Agent Profiles 的“列表 + 详情”布局，窄屏时详情覆盖列表并提供返回按钮。",
-      keywords: ["dashboard", "settings", "布局", "mobile"],
       workspace_id: "wks_mock_pontia",
       session_id: "sess_mock_bot_main",
       importance: "high",
@@ -98,7 +96,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "Pontia 仓库位于 ~/projects/pontia。Dashboard 是 SvelteKit 静态 SPA（apps/dashboard），后端 pontiad 由 Rust crates 组成，数据存在 SQLite。`just dev-dashboard` 可以用 mock API 单独启动 Dashboard。",
-      keywords: ["pontia", "仓库", "dashboard", "just dev"],
       workspace_id: "wks_mock_pontia",
       session_id: "sess_mock_bot_main",
       importance: "high",
@@ -111,7 +108,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "lesson",
       content:
         "在 worktree 中跑 Dashboard 前要先 `bun install --cwd apps/dashboard`，否则 vite 会从主仓库的 node_modules 解析依赖，导致 Svelte 版本不一致的报错。",
-      keywords: ["worktree", "bun install", "vite", "依赖"],
       workspace_id: "wks_mock_pontia",
       session_id: "sess_mock_helper_07",
       sources: "helper sess_mock_helper_07 的排查记录（2026-11-15）。",
@@ -124,7 +120,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "发布 Pontia 0.8.5：支持 Bot 头像形状与颜色，修复 Codex 会话标题。用户确认发布说明后由 helper 打 tag 并推送。",
-      keywords: ["release", "0.8.5", "发布"],
       workspace_id: "wks_mock_pontia",
       session_id: "sess_mock_bot_main",
       occurred_at: ago(9 * DAY),
@@ -136,7 +131,6 @@ export function createSampleMemoryData(): MockMemoryData {
       id: "mem_019a7c1e-05",
       kind: "fact",
       content: "用户评审 UI 时通常先看手机端截图，再看桌面端；深色模式问题经常在评审中被提出。",
-      keywords: ["ui 评审", "截图", "深色模式", "mobile"],
       importance: "normal",
       organized: false,
       created_at: ago(1 * DAY),
@@ -146,7 +140,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "个人网站改用 Astro 静态生成，部署到 Cloudflare Pages；博客文章继续用 Markdown 放在 content/posts。",
-      keywords: ["website", "astro", "cloudflare pages", "部署"],
       workspace_id: "wks_mock_website",
       session_id: "sess_mock_bot_side",
       importance: "high",
@@ -159,7 +152,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "网站的 Cloudflare 账号用 GitHub 登录，项目名为 anthod-site；预览分支会自动生成 *.anthod-site.pages.dev 地址。",
-      keywords: ["cloudflare", "anthod-site", "预览"],
       workspace_id: "wks_mock_website",
       created_at: ago(19 * DAY),
     }),
@@ -168,7 +160,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "lesson",
       content:
         "截图脚本使用系统 Chromium（/usr/bin/chromium-browser），不要下载 Playwright 自带浏览器；本地 mock 页面可以用 headless 模式。",
-      keywords: ["playwright", "chromium", "截图"],
       importance: "low",
       created_at: ago(15 * DAY),
       last_read_at: ago(2 * DAY),
@@ -178,7 +169,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "整理了 2026 年第 46 周的读书笔记，新增《Designing Data-Intensive Applications》第 5 章的复制策略摘要。",
-      keywords: ["读书笔记", "ddia", "复制"],
       workspace_id: "wks_mock_notes",
       occurred_at: ago(4 * DAY),
       created_at: ago(4 * DAY),
@@ -187,7 +177,6 @@ export function createSampleMemoryData(): MockMemoryData {
       id: "mem_019a7c1e-10",
       kind: "fact",
       content: "本设备的所有 Bot 共享记忆，每个 Bot 在自己的 AGENTS.md 中维护工作约定。",
-      keywords: ["记忆", "共享"],
       importance: "normal",
       created_at: ago(30 * DAY),
       updated_at: ago(30 * DAY),
@@ -198,7 +187,6 @@ export function createSampleMemoryData(): MockMemoryData {
       kind: "fact",
       content:
         "最近三次 Codex 会话在长时间编译后出现输出延迟，可能和本机 CPU 温控降频有关，需要更多样本确认。",
-      keywords: ["codex", "性能", "编译"],
       workspace_id: "wks_mock_pontia",
       organized: false,
       importance: "low",
@@ -208,7 +196,6 @@ export function createSampleMemoryData(): MockMemoryData {
       id: "mem_019a7c1e-12",
       kind: "fact",
       content: "Dashboard 设置页的“外观”和“语言”只保存在当前浏览器中。",
-      keywords: ["settings", "外观", "语言"],
       workspace_id: "wks_mock_pontia",
       archived: true,
       created_at: ago(40 * DAY),

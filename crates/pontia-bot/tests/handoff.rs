@@ -45,7 +45,7 @@ impl Fixture {
 
     async fn memory(&self, index: usize, content: &str) {
         let created = format!("2026-11-18T00:{index:02}:00Z");
-        sqlx::query("INSERT INTO bot_memories (id, content, kind, keywords, created_by, created_at, updated_at) VALUES (?, ?, 'fact', '[\"handoff\"]', 'bot', ?, ?)")
+        sqlx::query("INSERT INTO bot_memories (id, content, kind, created_by, created_at, updated_at) VALUES (?, ?, 'fact', 'bot', ?, ?)")
             .bind(format!("mem-{index:02}")).bind(content).bind(&created).bind(&created)
             .execute(&self.pool).await.unwrap();
     }
@@ -201,7 +201,6 @@ async fn newest_thirty_active_memories_use_current_bodies_without_promoting_upda
                     id: format!("mem-{index:02}"),
                     kind: MemoryKind::Fact,
                     content: format!("updated-{index:02}"),
-                    keywords: vec!["handoff".into()],
                     importance: Importance::High,
                     occurred_at: None,
                     sources: None,

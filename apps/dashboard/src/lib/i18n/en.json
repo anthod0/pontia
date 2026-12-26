@@ -1426,7 +1426,6 @@
   "graph.importance": "Importance",
   "graph.kind": "Type",
   "graph.content": "Content",
-  "graph.keywords": "Keywords (comma-separated)",
   "graph.editHint": "Saving sends this memory back to Dreaming for review.",
   "graph.find": "Search memories to link",
   "graph.noCandidates": "No memories to link",

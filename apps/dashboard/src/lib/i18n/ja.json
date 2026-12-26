@@ -1426,7 +1426,6 @@
   "graph.importance": "重要度",
   "graph.kind": "種類",
   "graph.content": "本文",
-  "graph.keywords": "キーワード（カンマ区切り）",
   "graph.editHint": "保存すると Dreaming が関連を再確認します。",
   "graph.find": "関連付けるメモリを検索",
   "graph.noCandidates": "関連付けるメモリがありません",

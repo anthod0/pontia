@@ -1201,7 +1201,6 @@ export interface MemoryView {
   id: string;
   kind: MemoryKind;
   content: string;
-  keywords: string[];
   workspace_id: string | null;
   session_id: string | null;
   archived: boolean;
@@ -1226,13 +1225,10 @@ export interface MemoryGraph {
 }
 
 export type MemoryEdit =
-  | { action: "create"; input: { kind: "user"; content: string; keywords: string[] } }
+  | { action: "create"; input: { kind: "user"; content: string } }
   | {
       action: "update";
-      input: Pick<
-        MemoryView,
-        "id" | "kind" | "content" | "keywords" | "importance" | "sources" | "occurred_at"
-      >;
+      input: Pick<MemoryView, "id" | "kind" | "content" | "importance" | "sources" | "occurred_at">;
     }
   | { action: "archive"; input: { id: string; archived: boolean } }
   | { action: "link"; input: MemoryEdge }

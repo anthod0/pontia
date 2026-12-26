@@ -6,7 +6,6 @@
   import { Badge } from '$lib/components/ui/badge'
   import * as Select from '$lib/components/ui/select'
   import { Textarea } from '$lib/components/ui/textarea'
-  import { Input } from '$lib/components/ui/input'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { createCopyFeedback } from '$lib/copyFeedback.svelte'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
@@ -17,7 +16,6 @@
   import { memoryKinds, memoryKindLabel } from './kinds'
   let {
     memory,
-    query,
     workspaceName,
     write,
     busy,
@@ -27,7 +25,6 @@
     body,
   }: {
     memory: MemoryView
-    query: string
     workspaceName: (id: string | null) => string | null
     write: (edit: MemoryEdit) => Promise<boolean>
     busy: boolean
@@ -38,14 +35,12 @@
   } = $props()
   let editing = $state(false),
     content = $state(''),
-    keywords = $state(''),
     kind = $state<MemoryKind>('fact'),
     importance = $state<MemoryImportance>('normal')
   const importanceLabels = { low: 'graph.low', normal: 'graph.normal', high: 'graph.high' } as const
   const copy = createCopyFeedback()
   function begin() {
     content = memory.content
-    keywords = memory.keywords.join(', ')
     kind = memory.kind
     importance = memory.importance
     editing = true
@@ -59,10 +54,6 @@
           kind,
           content,
           importance,
-          keywords: keywords
-            .split(/[,，]/)
-            .map((k) => k.trim())
-            .filter(Boolean),
           occurred_at: memory.occurred_at,
           sources: memory.sources,
         },
@@ -138,7 +129,6 @@
       <label class="block text-sm">
         {$t('graph.content')}<Textarea bind:value={content} rows={5} />
       </label>
-      <label class="block text-sm">{$t('graph.keywords')}<Input bind:value={keywords} /></label>
       <div class="space-y-1 text-sm">
         <span>{$t('graph.importance')}</span>
         <Select.Root type="single" bind:value={importance}>
@@ -157,21 +147,13 @@
       <div class="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onclick={() => (editing = false)}>
           {$t('common.cancel')}
-        </Button><Button size="sm" type="submit" disabled={busy || !content.trim() || !keywords.trim()}>
+        </Button><Button size="sm" type="submit" disabled={busy || !content.trim()}>
           {$t('common.save')}
         </Button>
       </div>
     </form>
   {:else}
     <p class="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{#if body}{@render body()}{:else}{memory.content}{/if}</p>
-    <div class="flex flex-wrap gap-1">
-      {#each memory.keywords as k}<Badge
-          variant="outline"
-          class={query && k.toLowerCase().includes(query.toLowerCase()) ? 'bg-primary/20' : ''}
-        >
-          {k}
-        </Badge>{/each}
-    </div>
     <p class="text-xs text-muted-foreground">
       {workspaceName(memory.workspace_id) ?? $t('graph.noWorkspace')} ·
       {#if links}{new Date(memoryTime(memory)).toLocaleDateString($currentLocale, {

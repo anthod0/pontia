@@ -90,7 +90,7 @@
         .filter(
           (m) =>
             (!kinds.length || kinds.includes(m.kind)) &&
-            [m.content, ...m.keywords].some((v) => v.toLowerCase().includes(query.toLowerCase())),
+            m.content.toLowerCase().includes(query.toLowerCase()),
         )
         .map((m) => m.id),
     ),
@@ -120,7 +120,7 @@
 {#snippet detail()}
   {#if selected}
     {#key selected.id}
-      <MemoryDetail memory={selected} {query} {workspaceName} {busy} {close} write={writeDetail}>
+      <MemoryDetail memory={selected} {workspaceName} {busy} {close} write={writeDetail}>
         {#snippet header()}
           {#if previous}
             <Button

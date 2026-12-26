@@ -1,8 +1,8 @@
+use pontia_storage_sqlite::memory_fts;
 use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool};
 
 use super::{
     ArchiveMemory, CreateMemory, Error, Memory, MemoryAuthor, MemoryKind, Result, UpdateMemory,
-    keywords::Keywords,
 };
 
 #[derive(Clone)]
@@ -42,26 +42,21 @@ impl Store {
     pub async fn create(
         &self,
         input: CreateMemory,
-        keywords: Keywords,
         author: MemoryAuthor,
         now: &str,
     ) -> Result<Memory> {
         let mut tx = self.0.begin().await?;
         let rowid: i64 = sqlx::query_scalar(
-            "INSERT INTO bot_memories (id, kind, content, keywords, workspace_id, session_id, importance, occurred_at, sources, created_by, created_at, updated_at, organized)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING rowid"
+            "INSERT INTO bot_memories (id, kind, content, workspace_id, session_id, importance, occurred_at, sources, created_by, created_at, updated_at, organized)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING rowid"
         )
         .bind(format!("mem_{}", uuid::Uuid::now_v7()))
-        .bind(input.kind).bind(input.content).bind(sqlx::types::Json(&keywords.words))
+        .bind(input.kind).bind(&input.content)
         .bind(input.workspace_id).bind(input.session_id).bind(input.importance)
         .bind(input.occurred_at).bind(input.sources).bind(author).bind(now).bind(now).bind(input.kind == MemoryKind::User)
         .fetch_one(&mut *tx).await?;
         if input.kind != MemoryKind::User {
-            sqlx::query("INSERT INTO bot_memory_keywords (rowid, keywords) VALUES (?, ?)")
-                .bind(rowid)
-                .bind(keywords.index_text())
-                .execute(&mut *tx)
-                .await?;
+            memory_fts::index(&mut tx, rowid, &input.content).await?;
         }
         let memory = sqlx::query_as("SELECT * FROM bot_memories WHERE rowid = ?")
             .bind(rowid)
@@ -74,7 +69,6 @@ impl Store {
     pub async fn update(
         &self,
         input: UpdateMemory,
-        keywords: Keywords,
         workspace: Option<&str>,
         editor: MemoryAuthor,
         now: &str,
@@ -82,21 +76,18 @@ impl Store {
         let mut tx = self.0.begin().await?;
         // Feedback owns last_read_at; never write a previously read copy of that field.
         let rowid: i64 = sqlx::query_scalar(
-            "UPDATE bot_memories SET organized = ?, kind = ?, content = ?, keywords = ?, importance = ?, occurred_at = ?, sources = ?, updated_at = ?
+            "UPDATE bot_memories SET organized = ?, kind = ?, content = ?, importance = ?, occurred_at = ?, sources = ?, updated_at = ?
              WHERE id = ? AND (? = 'user' OR (kind = 'user') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?) RETURNING rowid"
         )
-        .bind(input.kind == MemoryKind::User).bind(input.kind).bind(input.content).bind(sqlx::types::Json(&keywords.words))
+        .bind(input.kind == MemoryKind::User).bind(input.kind).bind(&input.content)
         .bind(input.importance).bind(input.occurred_at).bind(input.sources).bind(now)
         .bind(input.id).bind(editor).bind(editor).bind(workspace).bind(workspace)
         .fetch_optional(&mut *tx).await?.ok_or(if editor == MemoryAuthor::Bot { Error::Forbidden } else { Error::NotFound })?;
-        sqlx::query("DELETE FROM bot_memory_keywords WHERE rowid = ?")
-            .bind(rowid)
-            .execute(&mut *tx)
-            .await?;
         if input.kind != MemoryKind::User {
-            sqlx::query("INSERT INTO bot_memory_keywords (rowid, keywords) VALUES (?, ?)")
+            memory_fts::index(&mut tx, rowid, &input.content).await?;
+        } else {
+            sqlx::query("DELETE FROM bot_memory_fts WHERE rowid = ?")
                 .bind(rowid)
-                .bind(keywords.index_text())
                 .execute(&mut *tx)
                 .await?;
         }
@@ -184,21 +175,20 @@ impl Store {
 
     pub async fn candidates(
         &self,
-        keywords: &Keywords,
+        terms: &[String],
         workspace: Option<&str>,
     ) -> Result<Vec<(Memory, f64)>> {
         let rows = sqlx::query(
-            "SELECT m.*, -bm25(bot_memory_keywords) AS relevance
-             FROM bot_memory_keywords JOIN bot_memories m ON m.rowid = bot_memory_keywords.rowid
-             WHERE bot_memory_keywords MATCH ? AND m.kind <> 'user' AND m.archived = 0 AND (? IS NULL OR m.workspace_id = ?)
-             ORDER BY bm25(bot_memory_keywords), m.id LIMIT 100"
-        ).bind(keywords.query()).bind(workspace).bind(workspace).fetch_all(&self.0).await?;
+            "SELECT m.*, -bm25(bot_memory_fts) AS relevance
+             FROM bot_memory_fts JOIN bot_memories m ON m.rowid = bot_memory_fts.rowid
+             WHERE bot_memory_fts MATCH ? AND m.kind <> 'user' AND m.archived = 0 AND (? IS NULL OR m.workspace_id = ?)
+             ORDER BY bm25(bot_memory_fts), m.id LIMIT 100"
+        ).bind(match_query(terms)).bind(workspace).bind(workspace).fetch_all(&self.0).await?;
         rows.into_iter()
             .map(|row| Ok((sqlx::FromRow::from_row(&row)?, row.try_get("relevance")?)))
             .collect()
     }
 
-    /// Lists active memories for the Dashboard; `pattern` is an escaped LIKE pattern.
     pub async fn graph(&self) -> Result<super::MemoryGraph> {
         let mut tx = self.0.begin().await?;
         let memories = sqlx::query_as("SELECT * FROM bot_memories WHERE archived = 0 ORDER BY id")
@@ -224,30 +214,53 @@ impl Store {
 
     pub async fn list(
         &self,
-        pattern: Option<&str>,
+        terms: Option<&[String]>,
         kind: Option<MemoryKind>,
         after: Option<(&str, &str)>,
         limit: usize,
     ) -> Result<(Vec<Memory>, u64)> {
+        // User memories stay outside the shared index. At most 30 are active.
+        let mut user_ids = Vec::new();
+        if let Some(terms) = terms
+            && kind.is_none_or(|k| k == MemoryKind::User)
+        {
+            for memory in self.user_memories(None).await? {
+                if memory_fts::tokens(&memory.content)
+                    .iter()
+                    .any(|t| terms.binary_search(t).is_ok())
+                {
+                    user_ids.push(memory.id);
+                }
+            }
+        }
+        let query = terms.map(match_query);
         let (after_updated_at, after_id) = after.unzip();
         let memories = sqlx::query_as(
             "SELECT * FROM bot_memories
-             WHERE archived = 0 AND (?2 IS NULL OR kind = ?2) AND (?1 IS NULL OR content LIKE ?1 ESCAPE '\\')
-               AND (?3 IS NULL OR updated_at < ?3 OR (updated_at = ?3 AND id < ?4))
-             ORDER BY updated_at DESC, id DESC LIMIT ?5",
+             WHERE archived = 0 AND (?2 IS NULL OR kind = ?2)
+               AND (?1 IS NULL
+                    OR rowid IN (SELECT rowid FROM bot_memory_fts WHERE bot_memory_fts MATCH ?1)
+                    OR id IN (SELECT value FROM json_each(?3)))
+               AND (?4 IS NULL OR updated_at < ?4 OR (updated_at = ?4 AND id < ?5))
+             ORDER BY updated_at DESC, id DESC LIMIT ?6",
         )
-        .bind(pattern)
+        .bind(&query)
         .bind(kind)
+        .bind(sqlx::types::Json(&user_ids))
         .bind(after_updated_at)
         .bind(after_id)
         .bind((limit + 1) as i64)
         .fetch_all(&self.0)
         .await?;
         let total: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM bot_memories WHERE archived = 0 AND (?2 IS NULL OR kind = ?2) AND (?1 IS NULL OR content LIKE ?1 ESCAPE '\\')",
+            "SELECT count(*) FROM bot_memories WHERE archived = 0 AND (?2 IS NULL OR kind = ?2)
+               AND (?1 IS NULL
+                    OR rowid IN (SELECT rowid FROM bot_memory_fts WHERE bot_memory_fts MATCH ?1)
+                    OR id IN (SELECT value FROM json_each(?3)))",
         )
-        .bind(pattern)
+        .bind(&query)
         .bind(kind)
+        .bind(sqlx::types::Json(&user_ids))
         .fetch_one(&self.0)
         .await?;
         Ok((memories, total as u64))
@@ -323,4 +336,9 @@ fn append_ids<'a>(
         separated.push_bind(id);
     }
     separated.push_unseparated(")");
+}
+
+// Quote each token so FTS operators in the original text remain ordinary words.
+fn match_query(terms: &[String]) -> String {
+    format!("\"{}\"", terms.join("\" OR \""))
 }

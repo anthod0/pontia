@@ -135,8 +135,8 @@
       .slice(0, 14)
     const occupied = visible.map((p) => ({ x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r }))
     if (focusedCloud) {
-      const { cloud, position: p } = focusedCloud
-      const w = Math.max(48, cloud.title.length * 9)
+      const { position: p } = focusedCloud
+      const w = 64
       occupied.push({ x: p.x - w / 2, y: p.y - 13, w, h: 29 })
     }
     if (selected && !mobile)
@@ -273,7 +273,7 @@
         font-size="12"
         opacity=".85"
       >
-        {g.title || $t(g.key === 'isolated' ? 'graph.isolated' : 'graph.topic')}
+        {$t(g.key === 'isolated' ? 'graph.isolated' : 'graph.topic')}
         <tspan x={p.x} dy="14" font-size="10">
           {g.nodes.filter((n) => {
             const z = byId.get(n.memory.id)?.z

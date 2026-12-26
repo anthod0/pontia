@@ -252,27 +252,21 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
     let service = MemoryService::new(pool.clone());
     let commands = MemoryCommands::new(service.clone(), Arc::new(conversation.clone()));
     let mut ids = Vec::new();
-    for (workspace, keyword, content) in [
+    for (workspace, content) in [
         (
             Some("a"),
-            "release",
-            "The release is planned for Friday; investigate approval",
+            "The release is planned for Friday; investigate further",
         ),
         (
             Some("a"),
-            "approval",
-            "The approval decision postpones release to Monday",
+            "The approval decision postpones shipment to Monday",
         ),
-        (
-            Some("b"),
-            "release",
-            "Another Workspace releases on Tuesday",
-        ),
-        (None, "release", "Device-wide release conventions"),
-        (Some("a"), "release", "Archived release plan"),
+        (Some("b"), "Another Workspace plans a release on Tuesday"),
+        (None, "Device-wide release conventions"),
+        (Some("a"), "Archived release plan"),
     ] {
         let result = memory(&commands, &session, "create", json!({
-            "kind":"fact", "content":content, "keywords":[keyword],
+            "kind":"fact", "content":content,
             "workspace_id":workspace, "session_id":"source-session", "sources":"Check the original approval discussion"
         })).await;
         ids.push(result["memory"]["id"].as_str().unwrap().to_owned());
@@ -317,7 +311,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         &commands,
         &reader,
         "search",
-        json!({"keywords":["release"], "workspace_id":"a"}),
+        json!({"query":"release", "workspace_id":"a"}),
     )
     .await;
     assert_eq!(first["results"].as_array().unwrap().len(), 2);
@@ -327,7 +321,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         &commands,
         &reader,
         "search",
-        json!({"keywords":["approval"], "workspace_id":"a"}),
+        json!({"query":"approval", "workspace_id":"a"}),
     )
     .await;
     assert_eq!(rewritten["results"][0]["memory"]["id"], ids[1]);
@@ -346,17 +340,11 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         &commands,
         &reader,
         "search",
-        json!({"keywords":["release"], "workspace_id":"b"}),
+        json!({"query":"release", "workspace_id":"b"}),
     )
     .await;
     assert_eq!(other["results"][0]["memory"]["id"], ids[2]);
-    let unscoped = memory(
-        &commands,
-        &reader,
-        "search",
-        json!({"keywords":["release"]}),
-    )
-    .await;
+    let unscoped = memory(&commands, &reader, "search", json!({"query":"release"})).await;
     assert_eq!(unscoped["results"].as_array().unwrap().len(), 4);
     assert_eq!(unscoped["results"][3]["memory"]["id"], ids[1]);
     let batch = memory(&commands, &reader, "read", json!({"ids":ids})).await;
@@ -369,24 +357,15 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
     )
     .await;
     assert_eq!(filtered["memories"].as_array().unwrap().len(), 2);
-    let empty = memory(
-        &commands,
-        &reader,
-        "search",
-        json!({"keywords":["nonexistent"]}),
-    )
-    .await;
+    let empty = memory(&commands, &reader, "search", json!({"query":"nonexistent"})).await;
     assert_eq!(empty["results"], json!([]));
     let archived = memory(&commands, &reader, "neighbors", json!({"id":ids[4]})).await;
     assert_eq!(archived["memories"], json!([]));
     for (action, input) in [
-        (
-            "create",
-            json!({"kind":"fact", "content":"Changed", "keywords":["release"]}),
-        ),
+        ("create", json!({"kind":"fact", "content":"Changed"})),
         (
             "update",
-            json!({"id":ids[0], "kind":"fact", "content":"Changed", "keywords":["release"], "importance":"normal"}),
+            json!({"id":ids[0], "kind":"fact", "content":"Changed", "importance":"normal"}),
         ),
         ("archive", json!({"id":ids[0], "archived":true})),
         ("link", json!({"memory_a_id":ids[1], "memory_b_id":ids[2]})),

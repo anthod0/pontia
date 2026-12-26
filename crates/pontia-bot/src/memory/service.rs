@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sqlx::SqlitePool;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{keywords::Keywords, storage::Store, *};
+use super::{storage::Store, *};
 
 const SEARCH_SEED_LIMIT: usize = 3;
 const SEARCH_NEIGHBOR_LIMIT: usize = 5;
@@ -145,8 +145,13 @@ impl MemoryService {
             Search(input) => {
                 let limit = limit(input.limit, 10, 30)?;
                 let workspace = scope(access, input.workspace_id.as_deref())?;
-                let keywords = Keywords::parse(input.keywords)?;
-                let candidates = self.store.candidates(&keywords, workspace).await?;
+                let query = search_terms(&input.query);
+                if query.is_empty() {
+                    return Err(Error::InvalidInput(
+                        "query must contain searchable text".into(),
+                    ));
+                }
+                let candidates = self.store.candidates(&query, workspace).await?;
                 let mut results = Vec::with_capacity(candidates.len());
                 for (memory, relevance) in candidates {
                     let base = OffsetDateTime::parse(
@@ -181,7 +186,7 @@ impl MemoryService {
                         .store
                         .search_neighbors(&ids, SEARCH_SEED_LIMIT, workspace, remaining)
                         .await?;
-                    // Graph-only hits have no keyword match to score.
+                    // Graph-only hits have no text match to score.
                     results.extend(neighbors.into_iter().map(|memory| MemoryHit {
                         memory,
                         relevance: 0.0,
@@ -224,10 +229,9 @@ impl MemoryService {
         validate_optional_id(input.workspace_id.as_deref())?;
         validate_optional_id(input.session_id.as_deref())?;
         input.occurred_at = occurred_at(input.occurred_at)?;
-        let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
         let memory = self
             .store
-            .create(input, keywords, author, &now.format(&Rfc3339)?)
+            .create(input, author, &now.format(&Rfc3339)?)
             .await?;
         Ok(MemoryResponse::Created { memory })
     }
@@ -235,12 +239,12 @@ impl MemoryService {
     /// Read-only listing for the Dashboard user. It does not record use.
     pub async fn list(&self, input: ListMemories) -> Result<MemoryPage> {
         let limit = limit(input.limit, 50, 100)?;
-        let pattern = input
+        let terms = input
             .q
             .as_deref()
             .map(str::trim)
             .filter(|q| !q.is_empty())
-            .map(like_pattern);
+            .map(search_terms);
         let cursor = input
             .cursor
             .as_deref()
@@ -248,7 +252,7 @@ impl MemoryService {
             .transpose()?;
         let (mut memories, total) = self
             .store
-            .list(pattern.as_deref(), input.kind, cursor, limit)
+            .list(terms.as_deref(), input.kind, cursor, limit)
             .await?;
         let has_more = memories.len() > limit;
         memories.truncate(limit);
@@ -302,9 +306,8 @@ impl MemoryService {
                 validate_id(&input.id)?;
                 validate_content(&input.content, input.sources.as_deref())?;
                 input.occurred_at = occurred_at(input.occurred_at)?;
-                let keywords = Keywords::parse(std::mem::take(&mut input.keywords))?;
                 self.store
-                    .update(input, keywords, workspace, editor, &now.format(&Rfc3339)?)
+                    .update(input, workspace, editor, &now.format(&Rfc3339)?)
                     .await?;
                 Ok(MemoryResponse::Changed { affected: 1 })
             }
@@ -368,17 +371,11 @@ fn scope<'a>(access: &'a BotAccess, requested: Option<&'a str>) -> Result<Option
     }
 }
 
-fn like_pattern(query: &str) -> String {
-    let mut pattern = String::with_capacity(query.len() + 2);
-    pattern.push('%');
-    for c in query.chars() {
-        if matches!(c, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(c);
-    }
-    pattern.push('%');
-    pattern
+fn search_terms(query: &str) -> Vec<String> {
+    let mut terms = pontia_storage_sqlite::memory_fts::tokens(query);
+    terms.sort_unstable();
+    terms.dedup();
+    terms
 }
 
 /// List cursors are `{updated_at}/{id}` of the last memory on the previous page.

@@ -73,3 +73,53 @@ async fn simplifying_memory_kinds_preserves_edges_and_search_rowids() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn content_migration_indexes_active_and_archived_ordinary_memories_only() {
+    let root = tempfile::tempdir().unwrap();
+    let pool = connect_sqlite(&format!(
+        "sqlite://{}",
+        root.path().join("memory.db").display()
+    ))
+    .await
+    .unwrap();
+    let mut old = sqlx::migrate!("./migrations");
+    old.migrations.to_mut().retain(|m| m.version < 136);
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::query("PRAGMA foreign_keys = OFF")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    old.run(&mut *conn).await.unwrap();
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    sqlx::raw_sql(
+        "INSERT INTO bot_memories (id, kind, content, keywords, archived, created_by) VALUES
+      ('a','fact','自动部署Rust',json_array('old'),0,'bot'),
+      ('b','lesson','部署前检查',json_array('old'),1,'bot'),
+      ('c','user','部署',json_array('old'),0,'user');
+      INSERT INTO bot_memory_edges(memory_a_id,memory_b_id) VALUES ('a','b');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+    let ids: Vec<String> = sqlx::query_scalar("SELECT m.id FROM bot_memory_fts JOIN bot_memories m ON m.rowid = bot_memory_fts.rowid WHERE bot_memory_fts MATCH '部署' ORDER BY m.id").fetch_all(&pool).await.unwrap();
+    assert_eq!(ids, ["a", "b"]);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM bot_memory_edges")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(
+        sqlx::query("SELECT keywords FROM bot_memories")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+}

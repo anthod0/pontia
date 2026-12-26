@@ -1011,9 +1011,9 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
     let (_root, pool, client, control, service) = fixture().await;
     let (bot, main) = bot(&service).await;
     sqlx::query(
-        "INSERT INTO bot_memories (id, content, kind, keywords, created_by)
-         VALUES ('release-memory', 'shared release fact', 'fact', json_array('release'), 'bot'),
-                ('account', 'My GitHub handle is release-engineer', 'user', json_array('account'), 'user')",
+        "INSERT INTO bot_memories (id, content, kind, created_by)
+         VALUES ('release-memory', 'shared release fact', 'fact', 'bot'),
+                ('account', 'My GitHub handle is release-engineer', 'user', 'user')",
     )
     .execute(&pool)
     .await
@@ -1382,18 +1382,12 @@ async fn active_topic_session_can_use_shared_device_tools() {
         &memories,
         &session,
         "create",
-        json!({"kind":"fact","content":"Use English","keywords":["language"]}),
+        json!({"kind":"fact","content":"Use English"}),
     )
     .await;
     assert_eq!(created["memory"]["created_by"], "bot");
     let id = &created["memory"]["id"];
-    let search = retrieval::memory(
-        &memories,
-        &session,
-        "search",
-        json!({"keywords":["language"]}),
-    )
-    .await;
+    let search = retrieval::memory(&memories, &session, "search", json!({"query":"English"})).await;
     assert_eq!(&search["results"][0]["memory"]["id"], id);
     let read = retrieval::memory(&memories, &session, "read", json!({"ids":[id]})).await;
     assert_eq!(&read["memories"][0]["id"], id);

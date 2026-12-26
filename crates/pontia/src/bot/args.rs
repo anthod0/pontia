@@ -508,9 +508,6 @@ pub(super) struct MemoryContent {
     /// Complete memory text
     #[arg(long, allow_hyphen_values = true)]
     content: String,
-    /// Whole keyword; repeat for 1–32 keywords (1–128 characters each)
-    #[arg(long = "keyword", required = true)]
-    keywords: Vec<String>,
     /// RFC 3339 event time
     #[arg(long)]
     occurred_at: Option<String>,
@@ -598,11 +595,10 @@ pub(super) enum MemoryCommand {
     Unlink(MemoryEdge),
     /// Read active memories by ID without updating their usage time
     Read(MemoryIds),
-    /// Search whole keywords; body text is not searched
+    /// Search memory content and include one hop of related memories
     Search {
-        /// Repeat for 1–32 keywords
-        #[arg(long = "keyword", alias = "query", required = true)]
-        keywords: Vec<String>,
+        #[arg(long)]
+        query: String,
         #[arg(long)]
         workspace_id: Option<String>,
         /// Maximum results (1–30); has_more refers to the top 100 candidates
@@ -775,14 +771,9 @@ mod tests {
     }
 
     #[test]
-    fn memory_search_accepts_keyword_and_query() {
-        for flag in ["--keyword", "--query"] {
-            let request = parse_memory(&["search", flag, "rust", flag, "cargo"]);
-            assert_eq!(
-                request["input"]["keywords"],
-                serde_json::json!(["rust", "cargo"])
-            );
-        }
+    fn memory_search_accepts_one_query() {
+        let request = parse_memory(&["search", "--query", "部署 Rust"]);
+        assert_eq!(request["input"]["query"], "部署 Rust");
     }
 
     #[test]
@@ -809,8 +800,6 @@ mod tests {
                     "fact",
                     "--content",
                     "text",
-                    "--keyword",
-                    "rust",
                     "--importance",
                     "normal",
                 ],

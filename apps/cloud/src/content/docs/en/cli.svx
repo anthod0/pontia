@@ -89,7 +89,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot memory link` | Link two active memories |
 | `pontia bot memory unlink` | Remove a link between memories |
 | `pontia bot memory read` | Read active memories by ID |
-| `pontia bot memory search` | Search memories by whole keywords |
+| `pontia bot memory search --query TEXT` | Search memory content and include linked memories |
 | `pontia bot memory retrieve` | Start a read-only deep-retrieval helper |
 | `pontia bot memory neighbors` | Read one hop of linked active memories |
 | `pontia bot memory use` | Record memories used in a response or decision |

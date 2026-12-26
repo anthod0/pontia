@@ -1,3 +1,4 @@
+pub mod memory_fts;
 pub mod models;
 pub mod repositories;
 
@@ -33,9 +34,13 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     let mut conn = pool.acquire().await?;
     let all = sqlx::migrate!("./migrations");
     conn.ensure_migrations_table().await?;
-    const TABLE_REBUILDS: &[i64] = &[129, 130, 135];
+    const MEMORY_CONTENT: i64 = 136;
+    const CUSTOM_MIGRATIONS: &[i64] = &[129, 130, 135, MEMORY_CONTENT];
     let applied = conn.list_applied_migrations().await?;
-    for migration in all.iter().filter(|m| TABLE_REBUILDS.contains(&m.version)) {
+    for migration in all
+        .iter()
+        .filter(|m| CUSTOM_MIGRATIONS.contains(&m.version))
+    {
         if applied.iter().any(|m| m.version == migration.version) {
             continue;
         }
@@ -45,6 +50,14 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
             .to_mut()
             .retain(|m| m.version < migration.version);
         through.run(&mut *conn).await?;
+        if migration.version == MEMORY_CONTENT {
+            use sqlx::Acquire;
+            let mut tx = conn.begin().await?;
+            tx.apply(migration).await?;
+            memory_fts::backfill(&mut tx).await?;
+            tx.commit().await?;
+            continue;
+        }
         // A cancelled migration must never return an unchecked connection to the pool.
         struct Restore<'a>(&'a mut sqlx::pool::PoolConnection<sqlx::Sqlite>);
         impl Drop for Restore<'_> {

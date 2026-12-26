@@ -63,7 +63,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot memory pending` / `organize` | 整理待ちメモリを一覧し、整理状態を更新します |
 | `pontia bot memory create` / `update` / `archive` | メモリを作成、置換、アーカイブ、復元します。作成時・置換時の `--kind` は `user`、`fact`、`lesson` から選びます |
 | `pontia bot memory link` / `unlink` | 2 件のアクティブなメモリ間のリンクを追加・削除します |
-| `pontia bot memory read` / `search` / `neighbors` | ID、完全キーワード、1 ホップのリンクでメモリを読みます |
+| `pontia bot memory read` / `search --query TEXT` / `neighbors` | ID での読み取り、本文検索、1 ホップのリンク先の取得を行います |
 | `pontia bot memory retrieve` / `use` | 読み取り専用の深い検索を開始し、使用したメモリを記録します |
 | `pontia bot dreaming clarify` | あいまいなメモリの確認を Bot に依頼します |
 

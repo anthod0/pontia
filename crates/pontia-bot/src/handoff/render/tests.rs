@@ -7,7 +7,6 @@ fn memory(id: &str, content: &str) -> Memory {
         id: id.into(),
         kind: crate::memory::MemoryKind::Fact,
         content: content.into(),
-        keywords: vec![],
         workspace_id: None,
         session_id: None,
         archived: false,

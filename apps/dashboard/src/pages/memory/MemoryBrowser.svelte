@@ -37,17 +37,14 @@
   let kind = $state<MemoryKind | 'all'>('all')
   let creating = $state(false)
   let content = $state('')
-  let keywords = $state('')
 
   function closeForm() {
     creating = false
     content = ''
-    keywords = ''
   }
 
   async function createUserMemory() {
-    const words = keywords.split(/[,，]/).map(word => word.trim()).filter(Boolean)
-    if (await write({ action: 'create', input: { kind: 'user', content, keywords: words } })) {
+    if (await write({ action: 'create', input: { kind: 'user', content } })) {
       closeForm()
     }
   }
@@ -117,7 +114,6 @@
 {#if creating}
   <form class="mb-4 space-y-2" onsubmit={(event) => { event.preventDefault(); void createUserMemory() }}>
     <label class="block text-sm">{$t('graph.content')}<Textarea bind:value={content} required /></label>
-    <label class="block text-sm">{$t('graph.keywords')}<Input bind:value={keywords} required /></label>
     <p class="text-sm text-muted-foreground">{$t('memory.userMemoryLimit')}</p>
     <Button type="submit" disabled={edit.isPending}>{$t('common.save')}</Button>
     <Button type="button" variant="ghost" onclick={closeForm} disabled={edit.isPending}>{$t('common.cancel')}</Button>
@@ -206,7 +202,7 @@
                 {#snippet child({ props, open })}
                   <div {...props} class="rounded-panel bg-muted/30">
                     {#if open}
-                      <MemoryDetail {memory} {query} {workspaceName} {write} {body} busy={edit.isPending} />
+                      <MemoryDetail {memory} {workspaceName} {write} {body} busy={edit.isPending} />
                     {/if}
                   </div>
                 {/snippet}

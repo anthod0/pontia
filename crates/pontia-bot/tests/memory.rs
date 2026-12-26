@@ -84,14 +84,14 @@ impl Fixture {
         .unwrap();
         Ok(serde_json::to_value(self.commands.execute(request).await?).unwrap())
     }
-    async fn create(&self, workspace: Option<&str>, words: &[&str]) -> Value {
-        self.call("bot", "create", json!({"kind":"fact", "content":"  原始正文\nbody-only-secret  ", "keywords":words, "workspace_id":workspace, "session_id":"opaque-session", "sources":"用户先前的说明"})).await.unwrap()["memory"].clone()
+    async fn create(&self, workspace: Option<&str>, content: &str) -> Value {
+        self.call("bot", "create", json!({"kind":"fact", "content":content, "workspace_id":workspace, "session_id":"opaque-session", "sources":"用户先前的说明"})).await.unwrap()["memory"].clone()
     }
-    async fn search(&self, words: &[&str], workspace: Option<&str>, limit: Option<usize>) -> Value {
+    async fn search(&self, query: &str, workspace: Option<&str>, limit: Option<usize>) -> Value {
         self.call(
             "bot",
             "search",
-            json!({"keywords":words, "workspace_id":workspace, "limit":limit}),
+            json!({"query":query, "workspace_id":workspace, "limit":limit}),
         )
         .await
         .unwrap()
@@ -124,99 +124,41 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn keywords_preserve_boundaries_and_never_execute_query_syntax() {
+async fn search_matches_content_across_scripts_and_quotes_query_operators() {
     let f = Fixture::new().await;
     let memory = f
-        .create(
-            None,
-            &[
-                " 中 ",
-                "中文",
-                "Agent  客户端",
-                "C++",
-                "Rust项目",
-                "a OR b",
-                "\" OR *",
-                "中",
-            ],
-        )
+        .create(None, "自动部署服务 Rust2026 東京タワー 한국어 中")
         .await;
-    assert_eq!(
-        memory["keywords"],
-        json!([
-            "中",
-            "中文",
-            "agent 客户端",
-            "c++",
-            "rust项目",
-            "a or b",
-            "\" or *"
-        ])
-    );
     for query in [
+        "部署",
+        "部署服务",
+        "rUsT2026",
+        "Rust2026部署",
+        "東京",
+        "タワー",
+        "한국",
         "中",
-        "中文",
-        " AGENT\t客户端 ",
-        "c++",
-        "RUST项目",
-        "a or b",
-        "\" OR *",
+        "missing OR \"部署*",
     ] {
-        let found = f.search(&[query], None, None).await;
-        assert_eq!(found["results"].as_array().unwrap().len(), 1, "{query}");
-        assert_eq!(found["results"][0]["memory"]["id"], memory["id"]);
-    }
-    for query in [
-        "body-only-secret",
-        "文",
-        "agent",
-        "客户端",
-        "rust",
-        "c",
-        "*",
-        "OR",
-        "NOT",
-        "NEAR(中 中文)",
-        "keywords:中",
-    ] {
+        let result = f.search(query, None, None).await;
         assert_eq!(
-            f.search(&[query], None, None).await["results"],
-            json!([]),
+            result["results"][0]["memory"]["id"], memory["id"],
             "{query}"
         );
     }
-    assert_eq!(
-        f.search(&["missing", "中"], None, None).await["results"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    assert_eq!(f.read(&memory["id"]).await["last_read_at"], Value::Null);
+    for query in ["rust", "NEAR(foo)", "missing OR other"] {
+        assert_eq!(f.search(query, None, None).await["results"], json!([]));
+    }
 }
 
 #[tokio::test]
 async fn rejects_invalid_input_without_writing_memories() {
     let f = Fixture::new().await;
-    for keywords in [
-        json!([]),
-        json!([""]),
-        json!([" \t\n"]),
-        json!(["x\u{0000}y"]),
-        json!(["x".repeat(129)]),
-        json!(vec!["a"; 33]),
-    ] {
-        for action in ["create", "search"] {
-            let input = if action == "create" {
-                json!({"kind":"fact", "content":"valid", "keywords":keywords})
-            } else {
-                json!({"keywords": keywords})
-            };
-            assert!(matches!(
-                f.call("bot", action, input).await,
-                Err(Error::InvalidInput(_))
-            ));
-        }
+    for query in ["", "  ", "!!!"] {
+        assert!(matches!(
+            f.call("bot", "search", json!({"query":query})).await,
+            Err(Error::InvalidInput(_))
+        ));
     }
     for patch in [
         json!({"content":" \n\t"}),
@@ -227,7 +169,7 @@ async fn rejects_invalid_input_without_writing_memories() {
         json!({"occurred_at":"yesterday"}),
         json!({"sources":"x".repeat(16_385)}),
     ] {
-        let mut input = json!({"kind":"fact", "content":"valid", "keywords":["valid"]});
+        let mut input = json!({"kind":"fact", "content":"valid"});
         input
             .as_object_mut()
             .unwrap()
@@ -239,7 +181,7 @@ async fn rejects_invalid_input_without_writing_memories() {
     }
     for limit in [0, 31] {
         assert!(matches!(
-            f.call("bot", "search", json!({"keywords":["x"],"limit":limit}))
+            f.call("bot", "search", json!({"query":"x","limit":limit}))
                 .await,
             Err(Error::InvalidInput(_))
         ));
@@ -251,9 +193,8 @@ async fn rejects_invalid_input_without_writing_memories() {
         ));
     }
     for input in [
-        json!({"kind":"task", "content":"ok", "keywords":["x"]}),
-        json!({"kind":"fact", "content":"ok", "keywords":[1]}),
-        json!({"kind":"fact", "content":"ok", "keywords":["x"], "created_by":"dreaming"}),
+        json!({"kind":"task", "content":"ok"}),
+        json!({"kind":"fact", "content":"ok", "created_by":"dreaming"}),
     ] {
         assert!(
             serde_json::from_value::<MemoryRequest>(
@@ -270,9 +211,9 @@ async fn rejects_invalid_input_without_writing_memories() {
         0
     );
     let long = "中".repeat(128);
-    f.create(None, &[&long]).await;
+    f.create(None, &long).await;
     assert_eq!(
-        f.search(&[&long], None, None).await["results"]
+        f.search(&long, None, None).await["results"]
             .as_array()
             .unwrap()
             .len(),
@@ -283,22 +224,18 @@ async fn rejects_invalid_input_without_writing_memories() {
 #[tokio::test]
 async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
     let f = Fixture::new().await;
-    let a = f.create(Some("a"), &["before"]).await;
-    let b = f.create(Some("a"), &["neighbor"]).await;
+    let a = f.create(Some("a"), "before").await;
+    let b = f.create(Some("a"), "neighbor").await;
     f.link(&a["id"], &b["id"]).await;
-    assert_eq!(a["content"], "  原始正文\nbody-only-secret  ");
+    assert_eq!(a["content"], "before");
     assert_eq!(a["importance"], "normal");
     assert_eq!(a["created_by"], "bot");
     assert_eq!(a["created_at"], a["updated_at"]);
     f.days(1);
-    f.call("dreaming", "update", json!({"id":a["id"], "kind":"lesson", "content":"  new body\n", "keywords":["AFTER"], "importance":"high", "occurred_at":"2026-11-01T08:00:00+08:00", "sources":"补充来源"})).await.unwrap();
-    assert_eq!(
-        f.search(&["before"], None, None).await["results"],
-        json!([])
-    );
-    let updated = f.search(&["after"], None, None).await["results"][0]["memory"].clone();
-    assert_eq!(updated["content"], "  new body\n");
-    assert_eq!(updated["keywords"], json!(["after"]));
+    f.call("dreaming", "update", json!({"id":a["id"], "kind":"lesson", "content":"  after body\n", "importance":"high", "occurred_at":"2026-11-01T08:00:00+08:00", "sources":"补充来源"})).await.unwrap();
+    assert_eq!(f.search("before", None, None).await["results"], json!([]));
+    let updated = f.search("after", None, None).await["results"][0]["memory"].clone();
+    assert_eq!(updated["content"], "  after body\n");
     assert_eq!(updated["kind"], "lesson");
     assert_eq!(updated["occurred_at"], "2026-11-01T00:00:00Z");
     assert_eq!(updated["session_id"], "opaque-session");
@@ -308,7 +245,7 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
     assert_ne!(updated["updated_at"], a["updated_at"]);
     assert!(updated["last_read_at"].is_null());
     f.archive(&a["id"], true).await;
-    assert_eq!(f.search(&["after"], None, None).await["results"], json!([]));
+    assert_eq!(f.search("after", None, None).await["results"], json!([]));
     assert!(f.read(&a["id"]).await.is_null());
     assert_eq!(
         f.neighbors("reader", &a["id"], None).await["memories"],
@@ -326,7 +263,7 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
     );
     f.archive(&a["id"], false).await;
     assert_eq!(
-        f.search(&["after"], None, None).await["results"][0]["memory"]["id"],
+        f.search("after", None, None).await["results"][0]["memory"]["id"],
         a["id"]
     );
     assert_eq!(
@@ -338,10 +275,10 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
 #[tokio::test]
 async fn graph_is_undirected_deduplicated_and_cannot_cross_read_scope() {
     let f = Fixture::new().await;
-    let a = f.create(Some("a"), &["shared"]).await;
-    let a2 = f.create(Some("a"), &["shared"]).await;
-    let b = f.create(Some("b"), &["shared"]).await;
-    let global = f.create(None, &["shared"]).await;
+    let a = f.create(Some("a"), "shared").await;
+    let a2 = f.create(Some("a"), "shared").await;
+    let b = f.create(Some("b"), "shared").await;
+    let global = f.create(None, "shared").await;
     for target in [&a2, &b, &global] {
         assert_eq!(f.link(&a["id"], &target["id"]).await["affected"], 1);
     }
@@ -378,14 +315,14 @@ async fn graph_is_undirected_deduplicated_and_cannot_cross_read_scope() {
         json!([])
     );
     assert_eq!(
-        f.search(&["shared"], None, None).await["results"]
+        f.search("shared", None, None).await["results"]
             .as_array()
             .unwrap()
             .len(),
         4
     );
     assert_eq!(
-        f.search(&["shared"], Some("a"), None).await["results"]
+        f.search("shared", Some("a"), None).await["results"]
             .as_array()
             .unwrap()
             .len(),
@@ -402,7 +339,7 @@ async fn graph_is_undirected_deduplicated_and_cannot_cross_read_scope() {
     assert_eq!(read["memories"].as_array().unwrap().len(), 1);
     assert_eq!(read["memories"][0]["id"], a["id"]);
     for (action, input) in [
-        ("search", json!({"keywords":["shared"],"workspace_id":"b"})),
+        ("search", json!({"query":"shared","workspace_id":"b"})),
         ("read", json!({"ids":[b["id"]],"workspace_id":"b"})),
         ("neighbors", json!({"id":b["id"],"workspace_id":"b"})),
     ] {
@@ -453,17 +390,17 @@ async fn graph_is_undirected_deduplicated_and_cannot_cross_read_scope() {
 #[tokio::test]
 async fn only_assigned_roles_can_write_or_report_use() {
     let f = Fixture::new().await;
-    let a = f.create(Some("a"), &["role"]).await;
-    let b = f.create(Some("b"), &["role"]).await;
+    let a = f.create(Some("a"), "role").await;
+    let b = f.create(Some("b"), "role").await;
     let operations = [
         (
             "create",
-            json!({"kind":"fact","content":"deduced","keywords":["role"]}),
+            json!({"kind":"fact","content":"deduced"}),
             vec!["bot", "dreaming"],
         ),
         (
             "update",
-            json!({"id":a["id"],"kind":"lesson","content":"changed","keywords":["role"],"importance":"normal"}),
+            json!({"id":a["id"],"kind":"lesson","content":"changed","importance":"normal"}),
             vec!["dreaming"],
         ),
         (
@@ -489,7 +426,7 @@ async fn only_assigned_roles_can_write_or_report_use() {
         ),
         (
             "search",
-            json!({"keywords":["role"]}),
+            json!({"query":"role"}),
             vec!["bot", "dreaming", "reader"],
         ),
         (
@@ -515,12 +452,8 @@ async fn only_assigned_roles_can_write_or_report_use() {
         }
     }
     assert!(matches!(
-        f.call(
-            "bot-a",
-            "create",
-            json!({"kind":"fact","content":"x","keywords":["x"]})
-        )
-        .await,
+        f.call("bot-a", "create", json!({"kind":"fact","content":"x"}))
+            .await,
         Err(Error::Forbidden)
     ));
     assert!(matches!(
@@ -561,20 +494,20 @@ fn hit_ids(result: &Value) -> Vec<&Value> {
 #[tokio::test]
 async fn search_only_fills_spare_slots_from_one_hop_and_caps_neighbors() {
     let f = Fixture::new().await;
-    let seed = f.create(None, &["seed"]).await;
+    let seed = f.create(None, "seed").await;
     let mut neighbors = Vec::new();
     for _ in 0..6 {
-        let neighbor = f.create(None, &["related"]).await;
+        let neighbor = f.create(None, "related").await;
         f.link(&seed["id"], &neighbor["id"]).await;
         neighbors.push(neighbor);
     }
     neighbors.sort_by_key(|m| m["id"].as_str().unwrap().to_owned());
-    assert!(hit_ids(&f.search(&["missing"], None, None).await).is_empty());
-    let full = f.search(&["seed"], None, Some(1)).await;
+    assert!(hit_ids(&f.search("missing", None, None).await).is_empty());
+    let full = f.search("seed", None, Some(1)).await;
     assert_eq!(hit_ids(&full), [&seed["id"]]);
     assert_eq!(full["has_more"], false);
     for limit in [2, 30] {
-        let result = f.search(&["seed"], None, Some(limit)).await;
+        let result = f.search("seed", None, Some(limit)).await;
         assert_eq!(result["results"][0], full["results"][0]);
         let ids = hit_ids(&result);
         assert_eq!(
@@ -594,27 +527,27 @@ async fn search_only_fills_spare_slots_from_one_hop_and_caps_neighbors() {
 #[tokio::test]
 async fn search_deduplicates_by_earliest_seed_then_orders_by_importance_and_freshness() {
     let f = Fixture::new().await;
-    let later = f.create(None, &["related"]).await;
+    let later = f.create(None, "related").await;
     let mut seeds = Vec::new();
     for _ in 0..4 {
-        seeds.push(f.create(None, &["seed"]).await);
+        seeds.push(f.create(None, "seed").await);
     }
     seeds.sort_by_key(|m| m["id"].as_str().unwrap().to_owned());
     let [first, second, third, fourth] = seeds.as_slice() else {
         unreachable!()
     };
-    let shared = f.create(None, &["related"]).await;
+    let shared = f.create(None, "related").await;
     let high = f
         .call(
             "bot",
             "create",
-            json!({"kind":"fact","content":"important","keywords":["related"],"importance":"high"}),
+            json!({"kind":"fact","content":"important","importance":"high"}),
         )
         .await
         .unwrap();
     f.days(1);
-    let fresh = f.create(None, &["related"]).await;
-    let distant = f.create(None, &["related"]).await;
+    let fresh = f.create(None, "related").await;
+    let distant = f.create(None, "related").await;
     f.link(&first["id"], &fourth["id"]).await;
     f.link(&first["id"], &shared["id"]).await;
     f.link(&second["id"], &shared["id"]).await;
@@ -623,7 +556,7 @@ async fn search_deduplicates_by_earliest_seed_then_orders_by_importance_and_fres
     f.link(&third["id"], &later["id"]).await;
     f.link(&fourth["id"], &distant["id"]).await;
     f.link(&shared["id"], &distant["id"]).await;
-    let result = f.search(&["seed"], None, None).await;
+    let result = f.search("seed", None, None).await;
     assert_eq!(
         hit_ids(&result),
         [
@@ -637,30 +570,30 @@ async fn search_deduplicates_by_earliest_seed_then_orders_by_importance_and_fres
             &later["id"]
         ]
     );
-    assert_eq!(f.search(&["seed"], None, None).await, result);
+    assert_eq!(f.search("seed", None, None).await, result);
 }
 
 #[tokio::test]
 async fn search_filters_neighbors_before_filling_requested_or_bound_workspace() {
     let f = Fixture::new().await;
-    let seed = f.create(Some("a"), &["seed"]).await;
-    let archived = f.create(Some("a"), &["related"]).await;
-    let outside = f.create(Some("b"), &["related"]).await;
-    let global = f.create(None, &["related"]).await;
-    let active = f.create(Some("a"), &["related"]).await;
+    let seed = f.create(Some("a"), "seed").await;
+    let archived = f.create(Some("a"), "related").await;
+    let outside = f.create(Some("b"), "related").await;
+    let global = f.create(None, "related").await;
+    let active = f.create(Some("a"), "related").await;
     for neighbor in [&archived, &outside, &global, &active] {
         f.link(&seed["id"], &neighbor["id"]).await;
     }
     f.archive(&archived["id"], true).await;
-    let scoped = f.search(&["seed"], Some("a"), None).await;
+    let scoped = f.search("seed", Some("a"), None).await;
     assert_eq!(hit_ids(&scoped), [&seed["id"], &active["id"]]);
     assert_eq!(
-        f.call("reader-a", "search", json!({"keywords":["seed"]}))
+        f.call("reader-a", "search", json!({"query":"seed"}))
             .await
             .unwrap(),
         scoped
     );
-    assert_eq!(hit_ids(&f.search(&["seed"], None, None).await).len(), 4);
+    assert_eq!(hit_ids(&f.search("seed", None, None).await).len(), 4);
 }
 
 fn ratio(result: &Value, id: &Value) -> f64 {
@@ -682,18 +615,27 @@ async fn scoring_uses_importance_six_day_half_life_and_only_explicit_use() {
     let f = Fixture::new().await;
     let mut memories = Vec::new();
     for importance in ["low", "normal", "high"] {
-        memories.push(f.call("bot", "create", json!({"kind":"fact","content":"body","keywords":["score"],"importance":importance})).await.unwrap()["memory"].clone());
+        memories.push(
+            f.call(
+                "bot",
+                "create",
+                json!({"kind":"fact","content":"score","importance":importance}),
+            )
+            .await
+            .unwrap()["memory"]
+                .clone(),
+        );
     }
-    let fresh = f.search(&["score"], None, None).await;
+    let fresh = f.search("score", None, None).await;
     close(ratio(&fresh, &memories[0]["id"]), 7.0 / 6.0);
     close(ratio(&fresh, &memories[1]["id"]), 1.5);
     close(ratio(&fresh, &memories[2]["id"]), 11.0 / 6.0);
     assert_eq!(fresh["results"][0]["memory"]["id"], memories[2]["id"]);
     f.days(6);
-    let six = f.search(&["score"], None, None).await;
+    let six = f.search("score", None, None).await;
     close(ratio(&six, &memories[1]["id"]), 17.0 / 12.0);
     f.days(12);
-    let twelve = f.search(&["score"], None, None).await;
+    let twelve = f.search("score", None, None).await;
     close(ratio(&twelve, &memories[1]["id"]), 11.0 / 8.0);
     let before = f.read(&memories[1]["id"]).await;
     assert!(before["last_read_at"].is_null());
@@ -706,17 +648,17 @@ async fn scoring_uses_importance_six_day_half_life_and_only_explicit_use() {
     expected["last_read_at"] = used["last_read_at"].clone();
     assert_eq!(used, expected);
     close(
-        ratio(&f.search(&["score"], None, None).await, &before["id"]),
+        ratio(&f.search("score", None, None).await, &before["id"]),
         1.5,
     );
     f.days(18);
     close(
-        ratio(&f.search(&["score"], None, None).await, &before["id"]),
+        ratio(&f.search("score", None, None).await, &before["id"]),
         17.0 / 12.0,
     );
     f.days(-1);
     close(
-        ratio(&f.search(&["score"], None, None).await, &before["id"]),
+        ratio(&f.search("score", None, None).await, &before["id"]),
         1.5,
     );
 }
@@ -726,21 +668,27 @@ async fn filtering_precedes_candidates_and_limit_refers_to_reranked_candidates()
     let f = Fixture::new().await;
     let mut memories = Vec::new();
     for _ in 0..105 {
-        memories.push(f.create(Some("outside"), &["candidate"]).await);
+        memories.push(f.create(Some("outside"), "candidate").await);
     }
-    let scoped = f.create(Some("inside"), &["candidate"]).await;
+    let scoped = f.create(Some("inside"), "candidate").await;
     assert_eq!(
-        f.search(&["candidate"], Some("inside"), None).await["results"][0]["memory"]["id"],
+        f.search("candidate", Some("inside"), None).await["results"][0]["memory"]["id"],
         scoped["id"]
     );
     assert_eq!(
-        f.search(&["candidate"], Some("inside"), None).await["has_more"],
+        f.search("candidate", Some("inside"), None).await["has_more"],
         false
     );
     memories.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     let last = memories.last().unwrap();
-    f.call("dreaming", "update", json!({"id":last["id"],"kind":"fact","content":"best outside the candidate set","keywords":["candidate"],"importance":"high"})).await.unwrap();
-    let result = f.search(&["candidate"], Some("outside"), None).await;
+    f.call(
+        "dreaming",
+        "update",
+        json!({"id":last["id"],"kind":"fact","content":"candidate","importance":"high"}),
+    )
+    .await
+    .unwrap();
+    let result = f.search("candidate", Some("outside"), None).await;
     assert_eq!(result["results"].as_array().unwrap().len(), 10);
     assert_eq!(result["has_more"], true);
     assert!(
@@ -751,11 +699,17 @@ async fn filtering_precedes_candidates_and_limit_refers_to_reranked_candidates()
             .all(|hit| hit["memory"]["id"] != last["id"])
     );
     let within = &memories[99];
-    f.call("dreaming", "update", json!({"id":within["id"],"kind":"fact","content":"best candidate","keywords":["candidate"],"importance":"high"})).await.unwrap();
-    let result = f.search(&["candidate"], Some("outside"), Some(1)).await;
+    f.call(
+        "dreaming",
+        "update",
+        json!({"id":within["id"],"kind":"fact","content":"candidate","importance":"high"}),
+    )
+    .await
+    .unwrap();
+    let result = f.search("candidate", Some("outside"), Some(1)).await;
     assert_eq!(result["results"][0]["memory"]["id"], within["id"]);
     assert_eq!(
-        f.search(&["candidate"], Some("outside"), Some(30)).await["results"]
+        f.search("candidate", Some("outside"), Some(30)).await["results"]
             .as_array()
             .unwrap()
             .len(),
@@ -764,7 +718,7 @@ async fn filtering_precedes_candidates_and_limit_refers_to_reranked_candidates()
     for memory in &memories[..100] {
         f.archive(&memory["id"], true).await;
     }
-    let result = f.search(&["candidate"], Some("outside"), None).await;
+    let result = f.search("candidate", Some("outside"), None).await;
     assert_eq!(result["results"].as_array().unwrap().len(), 5);
     assert_eq!(result["results"][0]["memory"]["id"], last["id"]);
     assert_eq!(result["has_more"], false);
@@ -773,8 +727,9 @@ async fn filtering_precedes_candidates_and_limit_refers_to_reranked_candidates()
 #[tokio::test]
 async fn content_updates_and_feedback_preserve_each_other_in_both_orders_and_concurrently() {
     let f = Fixture::new().await;
-    let original = f.create(None, &["before"]).await;
-    let update = json!({"id":original["id"],"kind":"lesson","content":"updated","keywords":["after"],"importance":"high"});
+    let original = f.create(None, "before").await;
+    let update =
+        json!({"id":original["id"],"kind":"lesson","content":"updated","importance":"high"});
     f.days(1);
     f.call("bot", "use", json!({"ids":[original["id"]]}))
         .await
@@ -806,21 +761,18 @@ async fn content_updates_and_feedback_preserve_each_other_in_both_orders_and_con
     assert_eq!(final_memory["updated_at"], final_memory["last_read_at"]);
     assert_ne!(final_memory["last_read_at"], used["last_read_at"]);
     assert_eq!(
-        f.search(&["after"], None, None).await["results"][0]["memory"]["id"],
+        f.search("concurrent", None, None).await["results"][0]["memory"]["id"],
         original["id"]
     );
-    assert_eq!(
-        f.search(&["before"], None, None).await["results"],
-        json!([])
-    );
+    assert_eq!(f.search("before", None, None).await["results"], json!([]));
 }
 
 #[tokio::test]
 async fn unfinished_entries_survive_partial_work_and_completion_does_not_change_usage() {
     let f = Fixture::new().await;
-    let a = f.create(Some("a"), &["new"]).await;
-    let b = f.create(Some("b"), &["other"]).await;
-    let archived = f.create(None, &["archived"]).await;
+    let a = f.create(Some("a"), "new").await;
+    let b = f.create(Some("b"), "other").await;
+    let archived = f.create(None, "archived").await;
     f.archive(&archived["id"], true).await;
     assert_eq!(a["organized"], false);
     let first = f
@@ -832,7 +784,7 @@ async fn unfinished_entries_survive_partial_work_and_completion_does_not_change_
         .await
         .unwrap();
     let used = f.read(&a["id"]).await;
-    f.call("dreaming", "update", json!({"id":a["id"],"kind":"fact","content":"partially updated","keywords":["new"],"importance":"normal","sources":a["sources"]})).await.unwrap();
+    f.call("dreaming", "update", json!({"id":a["id"],"kind":"fact","content":"partially updated","importance":"normal","sources":a["sources"]})).await.unwrap();
     // A later invocation still sees the changed but unfinished item.
     let pending = f.call("dreaming", "pending", json!({})).await.unwrap();
     assert_eq!(pending["memories"].as_array().unwrap().len(), 2);
@@ -870,7 +822,7 @@ async fn unfinished_entries_survive_partial_work_and_completion_does_not_change_
             Err(Error::Forbidden)
         ));
     }
-    f.call("dreaming", "update", json!({"id":a["id"],"kind":"fact","content":"new evidence","keywords":["new"],"importance":"normal","sources":a["sources"]})).await.unwrap();
+    f.call("dreaming", "update", json!({"id":a["id"],"kind":"fact","content":"new evidence","importance":"normal","sources":a["sources"]})).await.unwrap();
     assert_eq!(f.read(&a["id"]).await["organized"], false);
     f.archive(&archived["id"], false).await;
     assert_eq!(
@@ -885,7 +837,7 @@ async fn unfinished_entries_survive_partial_work_and_completion_does_not_change_
 #[tokio::test]
 async fn dreaming_writes_require_an_explanation_before_mutating_memory() {
     let f = Fixture::new().await;
-    let memory = f.create(None, &["reason"]).await;
+    let memory = f.create(None, "reason").await;
     for reason in [Value::Null, json!("   ")] {
         let result = f
             .commands
@@ -903,12 +855,12 @@ async fn dreaming_writes_require_an_explanation_before_mutating_memory() {
 }
 
 #[tokio::test]
-async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal_text() {
+async fn dashboard_list_pages_active_memories_by_update_time_and_searches_content() {
     let f = Fixture::new().await;
     let mut ids = Vec::new();
     for (day, content) in [
-        (0, "first 100% done"),
-        (1, "second 100_ done"),
+        (0, "first 自动部署 done"),
+        (1, "second 发布 done"),
         (2, "third DONE"),
     ] {
         f.days(day);
@@ -916,7 +868,7 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
             .call(
                 "bot",
                 "create",
-                json!({"kind":"fact", "content":content, "keywords":["k"], "workspace_id":null}),
+                json!({"kind":"fact", "content":content, "workspace_id":null}),
             )
             .await
             .unwrap()["memory"]
@@ -924,7 +876,7 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
         ids.push(memory["id"].clone());
     }
     f.days(3);
-    let archived = f.create(None, &["gone"]).await;
+    let archived = f.create(None, "gone").await;
     f.archive(&archived["id"], true).await;
     f.call("bot", "use", json!({"ids":[ids[0]]})).await.unwrap();
     let read_before: Option<String> =
@@ -973,12 +925,15 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
     assert_eq!(second["memories"].as_array().unwrap().len(), 1);
     assert!(second["next_cursor"].is_null());
 
-    let percent = list(Some(" 100% "), None, None).await;
-    assert_eq!(percent["total"], 1);
-    assert_eq!(percent["memories"][0]["id"], ids[0]);
-    let underscore = list(Some("100_"), None, None).await;
-    assert_eq!(underscore["memories"][0]["id"], ids[1]);
+    let page = list(Some(" 部署 "), None, None).await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["memories"][0]["id"], ids[0]);
+    assert_eq!(
+        list(Some("发布"), None, None).await["memories"][0]["id"],
+        ids[1]
+    );
     assert_eq!(list(Some("done"), None, None).await["total"], 3);
+    assert_eq!(list(Some("***"), None, None).await["total"], 0);
     assert_eq!(list(Some("gone"), None, None).await["total"], 0);
 
     let read_after: Option<String> =
@@ -1004,23 +959,35 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_matches_literal
 #[tokio::test]
 async fn user_memories_are_managed_by_bots_and_hidden_from_background_roles() {
     let f = Fixture::new().await;
-    let input = json!({"kind":"user","content":"Use short replies","keywords":["style"],"workspace_id":"a"});
+    let input = json!({"kind":"user","content":"Use short replies","workspace_id":"a"});
     let memory = f.call("topic", "create", input.clone()).await.unwrap()["memory"].clone();
     let id = &memory["id"];
-    let fact = f.create(Some("b"), &["style"]).await;
+    let fact = f.create(Some("b"), "style").await;
     let edge = json!({"memory_a_id":id,"memory_b_id":fact["id"]});
     f.service
         .edit_from_dashboard(serde_json::from_value(json!({"action":"link","input":edge})).unwrap())
         .await
         .unwrap();
-    let update = json!({"id":id,"kind":"user","content":"Use brief replies","keywords":["style"],"importance":"normal"});
+    let update = json!({"id":id,"kind":"user","content":"Use brief replies","importance":"normal"});
     f.call("bot-a", "update", update.clone()).await.unwrap();
+    let page = f
+        .service
+        .list(ListMemories {
+            q: Some("BRIEF".into()),
+            kind: Some(MemoryKind::User),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.memories[0].id, *id);
+    assert_eq!(f.search("brief", None, None).await["results"], json!([]));
     assert_eq!(
         f.call("topic", "list", json!({})).await.unwrap()["memories"][0]["content"],
         "Use brief replies"
     );
     assert_eq!(
-        f.search(&["style"], None, None).await["results"]
+        f.search("style", None, None).await["results"]
             .as_array()
             .unwrap()
             .len(),
@@ -1053,7 +1020,7 @@ async fn user_memories_are_managed_by_bots_and_hidden_from_background_roles() {
         ("unlink", edge),
         (
             "update",
-            json!({"id":id,"kind":"lesson","content":"changed","keywords":["style"],"importance":"normal"}),
+            json!({"id":id,"kind":"lesson","content":"changed","importance":"normal"}),
         ),
     ] {
         assert!(matches!(
@@ -1079,7 +1046,7 @@ async fn user_memories_are_managed_by_bots_and_hidden_from_background_roles() {
 #[tokio::test]
 async fn user_memory_limit_is_atomic_across_create_conversion_and_restore() {
     let f = Fixture::new().await;
-    let input = json!({"kind":"user","content":"Style","keywords":["style"]});
+    let input = json!({"kind":"user","content":"Style"});
     let archived = f.call("bot", "create", input.clone()).await.unwrap()["memory"]["id"].clone();
     f.call("bot", "archive", json!({"id":archived,"archived":true}))
         .await
@@ -1102,8 +1069,8 @@ async fn user_memory_limit_is_atomic_across_create_conversion_and_restore() {
             .await,
         Err(Error::UserMemoryLimit)
     ));
-    let fact = f.create(None, &["fact"]).await;
-    let mut update = json!({"id":winner,"kind":"user","content":"edited","importance":"high","keywords":["edited"]});
+    let fact = f.create(None, "fact").await;
+    let mut update = json!({"id":winner,"kind":"user","content":"edited","importance":"high"});
     f.call("bot", "update", update.clone()).await.unwrap();
     update["id"] = fact["id"].clone();
     let convert = || serde_json::from_value(json!({"action":"update","input":update})).unwrap();
@@ -1115,5 +1082,5 @@ async fn user_memory_limit_is_atomic_across_create_conversion_and_restore() {
         .await
         .unwrap();
     f.service.edit_from_dashboard(convert()).await.unwrap();
-    assert_eq!(f.search(&["fact"], None, None).await["results"], json!([]));
+    assert_eq!(f.search("fact", None, None).await["results"], json!([]));
 }

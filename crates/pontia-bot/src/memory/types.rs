@@ -33,8 +33,6 @@ pub struct Memory {
     pub id: String,
     pub kind: MemoryKind,
     pub content: String,
-    #[sqlx(json)]
-    pub keywords: Vec<String>,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
     pub archived: bool,
@@ -53,7 +51,6 @@ pub struct Memory {
 pub struct CreateMemory {
     pub kind: MemoryKind,
     pub content: String,
-    pub keywords: Vec<String>,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
     #[serde(default)]
@@ -68,7 +65,6 @@ pub struct UpdateMemory {
     pub id: String,
     pub kind: MemoryKind,
     pub content: String,
-    pub keywords: Vec<String>,
     pub importance: Importance,
     pub occurred_at: Option<String>,
     pub sources: Option<String>,
@@ -98,7 +94,7 @@ pub struct ReadMemories {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SearchMemories {
-    pub keywords: Vec<String>,
+    pub query: String,
     pub workspace_id: Option<String>,
     pub limit: Option<usize>,
 }

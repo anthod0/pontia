@@ -12,7 +12,6 @@ export interface GraphNode extends Point {
 }
 interface Cloud extends Point {
   key: string;
-  title: string;
   nodes: GraphNode[];
 }
 
@@ -50,17 +49,6 @@ function assignTopics(nodes: Map<string, GraphNode>, edgeCount: number) {
   }
 }
 
-function topicTitle(nodes: GraphNode[]) {
-  const frequencies = new Map<string, number>();
-  for (const node of nodes)
-    for (const key of node.memory.keywords) frequencies.set(key, (frequencies.get(key) ?? 0) + 1);
-  return [...frequencies]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([key]) => key)
-    .join(" · ");
-}
-
 export function memoryTime(memory: MemoryView) {
   return Date.parse(memory.occurred_at ?? memory.created_at);
 }
@@ -86,24 +74,10 @@ export function graphLayout(data: MemoryGraph) {
       11.5,
       4 + 1.45 * Math.sqrt(node.neighbors.size) + (m.importance === "high" ? 1.3 : 0),
     );
-    if (!groups.has(key)) groups.set(key, { key, title: "", nodes: [], x: 0, y: 0 });
+    if (!groups.has(key)) groups.set(key, { key, nodes: [], x: 0, y: 0 });
     groups.get(key)!.nodes.push(node);
   }
-  const topics = new Map<string, Cloud>();
-  for (const group of groups.values()) {
-    group.title = topicTitle(group.nodes);
-    const key = group.key === "isolated" || !group.title ? group.key : group.title;
-    const topic = topics.get(key);
-    if (topic) {
-      for (const node of group.nodes) {
-        node.group = topic.key;
-        topic.nodes.push(node);
-      }
-    } else {
-      topics.set(key, group);
-    }
-  }
-  const clouds = [...topics.values()];
+  const clouds = [...groups.values()];
   clouds.forEach((cloud, index) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / clouds.length + 0.18;
     cloud.x = Math.cos(angle) * 430;
