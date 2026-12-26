@@ -320,8 +320,9 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         json!({"keywords":["release"], "workspace_id":"a"}),
     )
     .await;
-    assert_eq!(first["results"].as_array().unwrap().len(), 1);
+    assert_eq!(first["results"].as_array().unwrap().len(), 2);
     assert_eq!(first["results"][0]["memory"]["id"], ids[0]);
+    assert_eq!(first["results"][1]["memory"]["id"], ids[1]);
     let rewritten = memory(
         &commands,
         &reader,
@@ -356,7 +357,8 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         json!({"keywords":["release"]}),
     )
     .await;
-    assert_eq!(unscoped["results"].as_array().unwrap().len(), 3);
+    assert_eq!(unscoped["results"].as_array().unwrap().len(), 4);
+    assert_eq!(unscoped["results"][3]["memory"]["id"], ids[1]);
     let batch = memory(&commands, &reader, "read", json!({"ids":ids})).await;
     assert_eq!(batch["memories"].as_array().unwrap().len(), 4);
     let filtered = memory(

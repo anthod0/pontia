@@ -549,6 +549,120 @@ async fn only_assigned_roles_can_write_or_report_use() {
     );
 }
 
+fn hit_ids(result: &Value) -> Vec<&Value> {
+    result["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| &hit["memory"]["id"])
+        .collect()
+}
+
+#[tokio::test]
+async fn search_only_fills_spare_slots_from_one_hop_and_caps_neighbors() {
+    let f = Fixture::new().await;
+    let seed = f.create(None, &["seed"]).await;
+    let mut neighbors = Vec::new();
+    for _ in 0..6 {
+        let neighbor = f.create(None, &["related"]).await;
+        f.link(&seed["id"], &neighbor["id"]).await;
+        neighbors.push(neighbor);
+    }
+    neighbors.sort_by_key(|m| m["id"].as_str().unwrap().to_owned());
+    assert!(hit_ids(&f.search(&["missing"], None, None).await).is_empty());
+    let full = f.search(&["seed"], None, Some(1)).await;
+    assert_eq!(hit_ids(&full), [&seed["id"]]);
+    assert_eq!(full["has_more"], false);
+    for limit in [2, 30] {
+        let result = f.search(&["seed"], None, Some(limit)).await;
+        assert_eq!(result["results"][0], full["results"][0]);
+        let ids = hit_ids(&result);
+        assert_eq!(
+            ids[1..],
+            neighbors
+                .iter()
+                .take((limit - 1).min(5))
+                .map(|m| &m["id"])
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(result["results"][1]["score"], 0.0);
+        assert_eq!(result["results"][1]["relevance"], 0.0);
+        assert_eq!(result["has_more"], false);
+    }
+}
+
+#[tokio::test]
+async fn search_deduplicates_by_earliest_seed_then_orders_by_importance_and_freshness() {
+    let f = Fixture::new().await;
+    let later = f.create(None, &["related"]).await;
+    let mut seeds = Vec::new();
+    for _ in 0..4 {
+        seeds.push(f.create(None, &["seed"]).await);
+    }
+    seeds.sort_by_key(|m| m["id"].as_str().unwrap().to_owned());
+    let [first, second, third, fourth] = seeds.as_slice() else {
+        unreachable!()
+    };
+    let shared = f.create(None, &["related"]).await;
+    let high = f
+        .call(
+            "bot",
+            "create",
+            json!({"kind":"fact","content":"important","keywords":["related"],"importance":"high"}),
+        )
+        .await
+        .unwrap();
+    f.days(1);
+    let fresh = f.create(None, &["related"]).await;
+    let distant = f.create(None, &["related"]).await;
+    f.link(&first["id"], &fourth["id"]).await;
+    f.link(&first["id"], &shared["id"]).await;
+    f.link(&second["id"], &shared["id"]).await;
+    f.link(&first["id"], &high["memory"]["id"]).await;
+    f.link(&first["id"], &fresh["id"]).await;
+    f.link(&third["id"], &later["id"]).await;
+    f.link(&fourth["id"], &distant["id"]).await;
+    f.link(&shared["id"], &distant["id"]).await;
+    let result = f.search(&["seed"], None, None).await;
+    assert_eq!(
+        hit_ids(&result),
+        [
+            &first["id"],
+            &second["id"],
+            &third["id"],
+            &fourth["id"],
+            &high["memory"]["id"],
+            &fresh["id"],
+            &shared["id"],
+            &later["id"]
+        ]
+    );
+    assert_eq!(f.search(&["seed"], None, None).await, result);
+}
+
+#[tokio::test]
+async fn search_filters_neighbors_before_filling_requested_or_bound_workspace() {
+    let f = Fixture::new().await;
+    let seed = f.create(Some("a"), &["seed"]).await;
+    let archived = f.create(Some("a"), &["related"]).await;
+    let outside = f.create(Some("b"), &["related"]).await;
+    let global = f.create(None, &["related"]).await;
+    let active = f.create(Some("a"), &["related"]).await;
+    for neighbor in [&archived, &outside, &global, &active] {
+        f.link(&seed["id"], &neighbor["id"]).await;
+    }
+    f.archive(&archived["id"], true).await;
+    let scoped = f.search(&["seed"], Some("a"), None).await;
+    assert_eq!(hit_ids(&scoped), [&seed["id"], &active["id"]]);
+    assert_eq!(
+        f.call("reader-a", "search", json!({"keywords":["seed"]}))
+            .await
+            .unwrap(),
+        scoped
+    );
+    assert_eq!(hit_ids(&f.search(&["seed"], None, None).await).len(), 4);
+}
+
 fn ratio(result: &Value, id: &Value) -> f64 {
     let hit = result["results"]
         .as_array()

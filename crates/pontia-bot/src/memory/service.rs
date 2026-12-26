@@ -6,6 +6,9 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{keywords::Keywords, storage::Store, *};
 
+const SEARCH_SEED_LIMIT: usize = 3;
+const SEARCH_NEIGHBOR_LIMIT: usize = 5;
+
 #[derive(Clone)]
 pub struct MemoryService {
     store: Store,
@@ -171,6 +174,20 @@ impl MemoryService {
                 });
                 let has_more = results.len() > limit;
                 results.truncate(limit);
+                if !results.is_empty() && results.len() < limit {
+                    let ids: Vec<_> = results.iter().map(|hit| hit.memory.id.as_str()).collect();
+                    let remaining = (limit - results.len()).min(SEARCH_NEIGHBOR_LIMIT);
+                    let neighbors = self
+                        .store
+                        .search_neighbors(&ids, SEARCH_SEED_LIMIT, workspace, remaining)
+                        .await?;
+                    // Graph-only hits have no keyword match to score.
+                    results.extend(neighbors.into_iter().map(|memory| MemoryHit {
+                        memory,
+                        relevance: 0.0,
+                        score: 0.0,
+                    }));
+                }
                 Ok(MemoryResponse::Search { results, has_more })
             }
             Neighbors(input) => {

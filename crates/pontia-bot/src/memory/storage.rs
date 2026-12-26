@@ -253,6 +253,39 @@ impl Store {
         Ok((memories, total as u64))
     }
 
+    pub async fn search_neighbors(
+        &self,
+        ranked_ids: &[&str],
+        seed_limit: usize,
+        workspace: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Memory>> {
+        Ok(sqlx::query_as(
+            "WITH seeds AS (
+                SELECT key AS rank, value AS id FROM json_each(?1) WHERE key < ?2
+             ), neighbors AS (
+                SELECT s.rank, e.memory_b_id AS id FROM seeds s JOIN bot_memory_edges e ON e.memory_a_id = s.id
+                UNION ALL
+                SELECT s.rank, e.memory_a_id AS id FROM seeds s JOIN bot_memory_edges e ON e.memory_b_id = s.id
+             ), distinct_neighbors AS (
+                SELECT id, min(rank) AS seed_rank FROM neighbors
+                WHERE id NOT IN (SELECT value FROM json_each(?1))
+                GROUP BY id
+             )
+             SELECT m.* FROM distinct_neighbors n JOIN bot_memories m ON m.id = n.id
+             WHERE m.kind <> 'user' AND m.archived = 0 AND (?3 IS NULL OR m.workspace_id = ?3)
+             ORDER BY n.seed_rank, CASE m.importance WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+                      julianday(coalesce(m.last_read_at, m.created_at)) DESC, m.id
+             LIMIT ?4",
+        )
+        .bind(sqlx::types::Json(ranked_ids))
+        .bind(seed_limit as i64)
+        .bind(workspace)
+        .bind(limit as i64)
+        .fetch_all(&self.0)
+        .await?)
+    }
+
     pub async fn neighbors(
         &self,
         id: &str,
