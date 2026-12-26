@@ -1,7 +1,7 @@
 use super::AppStateBuilder;
 use pontia_agent_control::{AgentControl, agent_clients::AgentClientService};
 use pontia_config::{FilePickerConfig, WorkspaceBrowserConfig};
-use pontia_memory_index::semantic::SemanticIndexCoordinator;
+use pontia_memory::semantic::SemanticIndexCoordinator;
 use std::sync::Arc;
 #[derive(Clone)]
 pub struct AppState {

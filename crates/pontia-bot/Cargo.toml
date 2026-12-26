@@ -7,10 +7,9 @@ license.workspace = true
 [dependencies]
 pontia-agent-control.workspace = true
 pontia-core.workspace = true
-pontia-embed.workspace = true
 futures-util = "0.3"
 pontia-config.workspace = true
-pontia-memory-index = { workspace = true, features = ["semantic"] }
+pontia-memory = { workspace = true, features = ["semantic"] }
 pontia-workflow.workspace = true
 rustix = { version = "1", features = ["fs"] }
 tempfile = "3"
@@ -24,7 +23,7 @@ time = { workspace = true, features = ["formatting", "parsing"] }
 uuid = { workspace = true, features = ["v4", "v7"] }
 
 [dev-dependencies]
-pontia-memory-index = { workspace = true, features = ["test-support"] }
+pontia-memory = { workspace = true, features = ["test-support"] }
 pontia-storage-sqlite.workspace = true
 sha2 = "0.10"
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }

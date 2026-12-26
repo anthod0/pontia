@@ -1,15 +1,3 @@
-#[cfg(feature = "inference")]
-mod assets;
-#[cfg(feature = "inference")]
-mod engine;
-mod worker;
-
-#[cfg(feature = "inference")]
-pub use assets::{AssetManager, asset_bytes, purge_assets};
-pub use worker::EmbedWorkerSupervisor;
-#[cfg(feature = "inference")]
-pub use worker::run_worker;
-
 pub const MODEL: &str = "embeddinggemma-300m-q4";
 
 use anyhow::{Result, ensure};

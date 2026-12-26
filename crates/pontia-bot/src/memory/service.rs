@@ -369,7 +369,7 @@ fn scope<'a>(access: &'a BotAccess, requested: Option<&'a str>) -> Result<Option
 }
 
 fn search_terms(query: &str) -> Vec<String> {
-    let mut terms = pontia_memory_index::fts::tokens(query);
+    let mut terms = pontia_memory::fts::tokens(query);
     terms.sort_unstable();
     terms.dedup();
     terms

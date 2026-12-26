@@ -53,7 +53,7 @@ fn signed_worker_encodes_and_exits_after_last_request() {
     let mut child = worker(std::path::Path::new(&home));
     send(&mut child, json!({"Query":"本地语义搜索"}));
     let query = receive(&mut child);
-    assert_eq!(query["Query"].as_array().unwrap().len(), pontia_embed::DIM);
+    assert_eq!(query["Query"].as_array().unwrap().len(), pontia_memory::DIM);
     std::thread::sleep(Duration::from_secs(2));
     send(
         &mut child,
@@ -65,7 +65,7 @@ fn signed_worker_encodes_and_exits_after_last_request() {
         assert_eq!(chunk[0], index);
         assert_eq!(
             chunk[1].as_array().unwrap().len(),
-            pontia_embed::VECTOR_BYTES
+            pontia_memory::VECTOR_BYTES
         );
     }
     let last = Instant::now();

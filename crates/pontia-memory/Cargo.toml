@@ -1,28 +1,37 @@
 [package]
-name = "pontia-embed"
+name = "pontia-memory"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["inference"]
-inference = ["dep:ort", "dep:tokenizers", "dep:libc", "dep:base64", "dep:ed25519-dalek", "dep:reqwest", "dep:sha2", "dep:fs2", "dep:tempfile"]
+semantic = [
+    "dep:anyhow", "dep:serde", "dep:serde_json", "dep:sha2", "dep:thiserror", "dep:tokio", "dep:tracing",
+]
+inference = [
+    "semantic", "dep:base64", "dep:ed25519-dalek", "dep:fs2", "dep:libc", "dep:ort", "dep:reqwest",
+    "dep:tempfile", "dep:tokenizers",
+]
+test-support = ["semantic"]
 
 [dependencies]
-anyhow = "1"
+anyhow = { version = "1", optional = true }
 base64 = { optional = true, version = "0.22" }
 ed25519-dalek = { optional = true, version = "3", features = ["pkcs8", "pem"] }
 fs2 = { optional = true, version = "0.4" }
 libc = { optional = true, version = "0.2" }
 ort = { optional = true, version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31"] }
 reqwest = { optional = true, version = "0.12", default-features = false, features = ["rustls-tls"] }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
-sha2 = { optional = true, version = "0.10" }
+serde = { workspace = true, features = ["derive"], optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { version = "0.10", optional = true }
+sqlx.workspace = true
 tempfile = { optional = true, version = "3" }
+thiserror = { workspace = true, optional = true }
 tokenizers = { optional = true, version = "0.22", default-features = false, features = ["fancy-regex"] }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"], optional = true }
+tracing = { version = "0.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

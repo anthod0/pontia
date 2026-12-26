@@ -1,4 +1,4 @@
-use pontia_memory_index::fts;
+use pontia_memory::fts;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use super::{

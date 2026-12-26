@@ -5,7 +5,7 @@ use axum::{
     http::StatusCode,
 };
 use pontia_application::AppState;
-use pontia_memory_index::semantic::{BackfillAction, BackfillError};
+use pontia_memory::semantic::{BackfillAction, BackfillError};
 use pontia_runtime::self_update;
 use serde_json::{Value, json};
 use std::io;

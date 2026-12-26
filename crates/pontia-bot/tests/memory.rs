@@ -1108,7 +1108,7 @@ async fn semantic_queue_and_fts_commit_with_the_memory() {
     let index = || async {
         sqlx::query("INSERT INTO bot_memory_embeddings(memory_id,chunk_index,model_id,content_hash,quant_format,dim,vector)
             VALUES (?,0,?,zeroblob(32),'i8_scale',768,zeroblob(772))")
-            .bind(id.as_str().unwrap()).bind(pontia_embed::MODEL).execute(&f.pool).await.unwrap();
+            .bind(id.as_str().unwrap()).bind(pontia_memory::MODEL).execute(&f.pool).await.unwrap();
         sqlx::query("DELETE FROM bot_memory_embedding_queue")
             .execute(&f.pool)
             .await

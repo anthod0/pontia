@@ -1,5 +1,5 @@
 use futures_util::TryStreamExt;
-use pontia_embed::{MODEL, cosine};
+use pontia_memory::{MODEL, cosine};
 use sqlx::{FromRow, Row, SqliteConnection};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 

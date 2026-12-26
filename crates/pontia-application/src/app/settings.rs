@@ -1,7 +1,7 @@
-use pontia_embed::{AssetManager, EmbedWorkerSupervisor};
-use pontia_memory_index::semantic::{
+use pontia_memory::semantic::{
     BackfillAction, BackfillError, SemanticIndexCoordinator, SemanticSearch,
 };
+use pontia_memory::{AssetManager, EmbedWorkerSupervisor};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -168,7 +168,7 @@ impl SystemSettings {
             settings.configure(&mut task, false).await?;
             settings.index.purge().await.map_err(|e| e.to_string())?;
             let home = settings.pontia_home;
-            let result = tokio::task::spawn_blocking(move || pontia_embed::purge_assets(&home))
+            let result = tokio::task::spawn_blocking(move || pontia_memory::purge_assets(&home))
                 .await
                 .map_err(|e| e.to_string())?;
             settings.assets.send_replace(Assets::new("disabled"));
@@ -180,7 +180,7 @@ impl SystemSettings {
 
     pub async fn asset_bytes(&self) -> Result<u64, String> {
         let home = self.pontia_home.clone();
-        tokio::task::spawn_blocking(move || pontia_embed::asset_bytes(&home))
+        tokio::task::spawn_blocking(move || pontia_memory::asset_bytes(&home))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())

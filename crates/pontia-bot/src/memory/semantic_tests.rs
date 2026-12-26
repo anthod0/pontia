@@ -1,6 +1,6 @@
 use super::*;
 use crate::identity::{BotAccess, BotRole};
-use pontia_memory_index::semantic::testing::{Mock, process_writes};
+use pontia_memory::semantic::testing::{Mock, process_writes};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::{

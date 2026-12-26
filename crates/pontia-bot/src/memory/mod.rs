@@ -7,7 +7,7 @@ mod storage;
 mod types;
 
 pub use commands::MemoryCommands;
-pub use pontia_memory_index::semantic::{
+pub use pontia_memory::semantic::{
     BackfillAction, IndexStatus, SemanticIndexCoordinator, SemanticSearch,
 };
 pub use service::MemoryService;

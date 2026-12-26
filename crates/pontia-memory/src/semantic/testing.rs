@@ -1,5 +1,5 @@
 use super::*;
-use pontia_embed::{DIM, quantize};
+use crate::{DIM, quantize};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]

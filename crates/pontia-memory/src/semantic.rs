@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use pontia_embed::{EmbedWorkerSupervisor, MODEL};
+use crate::{EmbedWorkerSupervisor, MODEL};
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use tokio::{
@@ -166,8 +166,7 @@ impl SemanticIndexCoordinator {
             SemanticSearch::Mock(mock) => mock.query(&text)?,
             _ => return None,
         };
-        (vector.len() == pontia_embed::DIM && vector.iter().all(|v| v.is_finite()))
-            .then_some(vector)
+        (vector.len() == crate::DIM && vector.iter().all(|v| v.is_finite())).then_some(vector)
     }
 
     pub async fn maintain(
@@ -432,7 +431,7 @@ async fn batch(pool: &SqlitePool, search: &SemanticSearch, legacy: bool) -> sqlx
         for (index, chunk) in chunks.into_iter().enumerate() {
             sqlx::query("INSERT INTO bot_memory_embeddings(memory_id,chunk_index,model_id,content_hash,quant_format,dim,vector)
                 VALUES (?,?,?,?,'i8_scale',?,?)").bind(id).bind(index as i64).bind(MODEL).bind(&hash[..])
-                .bind(pontia_embed::DIM as i64).bind(chunk).execute(&mut *tx).await?;
+                .bind(crate::DIM as i64).bind(chunk).execute(&mut *tx).await?;
         }
         if !legacy {
             sqlx::query("DELETE FROM bot_memory_embedding_queue WHERE memory_id=?")

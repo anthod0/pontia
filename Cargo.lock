@@ -3262,8 +3262,7 @@ dependencies = [
  "pontia-agent-control",
  "pontia-config",
  "pontia-core",
- "pontia-embed",
- "pontia-memory-index",
+ "pontia-memory",
  "pontia-storage-sqlite",
  "rustix",
  "serde",
@@ -3286,8 +3285,7 @@ dependencies = [
  "pontia-agent-control",
  "pontia-config",
  "pontia-core",
- "pontia-embed",
- "pontia-memory-index",
+ "pontia-memory",
  "pontia-runtime",
  "pontia-storage-sqlite",
  "pontia-workflow",
@@ -3536,25 +3534,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pontia-embed"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "ed25519-dalek 3.0.0",
- "fs2",
- "libc",
- "ort",
- "reqwest",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokenizers",
- "tokio",
-]
-
-[[package]]
 name = "pontia-http"
 version = "0.0.0"
 dependencies = [
@@ -3577,7 +3556,7 @@ dependencies = [
  "pontia-config",
  "pontia-core",
  "pontia-e2e",
- "pontia-memory-index",
+ "pontia-memory",
  "pontia-runtime",
  "pontia-schedule",
  "pontia-storage-sqlite",
@@ -3604,14 +3583,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "pontia-memory-index"
+name = "pontia-memory"
 version = "0.0.0"
 dependencies = [
- "pontia-embed",
+ "anyhow",
+ "base64 0.22.1",
+ "ed25519-dalek 3.0.0",
+ "fs2",
+ "libc",
+ "ort",
+ "reqwest",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "tempfile",
  "thiserror",
+ "tokenizers",
  "tokio",
  "tracing",
 ]
@@ -3658,7 +3646,7 @@ name = "pontia-storage-sqlite"
 version = "0.0.0"
 dependencies = [
  "pontia-core",
- "pontia-memory-index",
+ "pontia-memory",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3801,8 +3789,8 @@ dependencies = [
  "pontia-config",
  "pontia-core",
  "pontia-e2e",
- "pontia-embed",
  "pontia-http",
+ "pontia-memory",
  "pontia-runtime",
  "pontia-schedule",
  "pontia-storage-sqlite",

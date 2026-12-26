@@ -87,7 +87,7 @@ fn main() -> Result<()> {
         }
         Command::EmbedWorker => {
             let home = pontia_config::pontia_home(&std::env::vars().collect())?;
-            if let Err(error) = pontia_embed::run_worker(home) {
+            if let Err(error) = pontia_memory::run_worker(home) {
                 eprintln!("embedding worker: {error:#}");
                 std::process::exit(1);
             }

@@ -53,7 +53,7 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
             use sqlx::Acquire;
             let mut tx = conn.begin().await?;
             tx.apply(migration).await?;
-            pontia_memory_index::fts::backfill(&mut tx).await?;
+            pontia_memory::fts::backfill(&mut tx).await?;
             tx.commit().await?;
             continue;
         }
