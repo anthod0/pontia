@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
   import * as Tabs from '$lib/components/ui/tabs'
   import { showErrorToast } from '$lib/errorToast'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
@@ -19,12 +18,11 @@
   import { Textarea } from '$lib/components/ui/textarea/index.js'
   import { useAgentClientOnboardingStatus } from '../../features/onboarding/context.svelte'
 
-  let { bot, onboarding, oncancel, onsaved, additionalSettings, saving = $bindable(false) }: {
+  let { bot, onboarding, oncancel, onsaved, saving = $bindable(false) }: {
     bot?: Bot
     onboarding?: 'desktop' | 'mobile'
     oncancel?: () => void
     onsaved: (bot: Bot) => void
-    additionalSettings?: Snippet
     saving?: boolean
   } = $props()
   const id = $props.id()
@@ -115,8 +113,11 @@
   }
 </script>
 
-{#snippet settings()}
+{#snippet avatar()}
   <BotAvatarPicker bind:shape={avatarShape} bind:color={avatarColor} disabled={saving} />
+{/snippet}
+
+{#snippet settings()}
   {#if onboarding !== 'desktop'}
     <div class="grid gap-2">
       <Label for={`${id}-name`}>{$t('bots.name')}</Label>
@@ -167,24 +168,24 @@
   </div>
 {/snippet}
 
-<form class={bot ? 'flex h-full min-h-0 min-w-0 flex-col gap-3' : 'grid gap-4'} onsubmit={save}>
+<form class="grid min-w-0 gap-4" onsubmit={save}>
   {#if bot}
-    <Tabs.Root value="settings" class="min-h-0 flex-1 gap-3">
-      <Tabs.List class="w-full shrink-0" aria-label={$t('bots.edit')}>
+    <Tabs.Root value="settings" class="@container min-w-0 gap-4">
+      <Tabs.List class="w-full md:max-w-sm" aria-label={$t('bots.config')}>
         <Tabs.Trigger value="settings">{$t('settings.title')}</Tabs.Trigger>
         <Tabs.Trigger value="instructions">{$t('bots.instructionsTab')}</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="settings" class="min-h-0 overflow-y-auto overscroll-contain px-1 py-1">
-        <div class="grid gap-4">
+      <Tabs.Content value="settings" class="grid min-w-0 gap-5 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:gap-8">
+        <div class="min-w-0">{@render avatar()}</div>
+        <div class="grid min-w-0 gap-4">
           {@render settings()}
-          {@render additionalSettings?.()}
         </div>
       </Tabs.Content>
       <Tabs.Content value="instructions" class="min-h-0">
         <div class="flex h-full min-h-0 flex-col gap-2">
           <Label for={`${id}-instructions`} class="font-mono">AGENTS.md</Label>
           <Textarea id={`${id}-instructions`} bind:value={instructions} spellcheck={false}
-            class="field-sizing-fixed min-h-0 flex-1 resize-none px-3 py-3 font-mono leading-relaxed"
+            class="field-sizing-fixed min-h-72 flex-1 px-3 py-3 font-mono leading-relaxed"
             disabled={saving || waitingForInstructions} aria-describedby={`${id}-instructions-hint`}
             placeholder={waitingForInstructions && !loadError ? $t('common.loading') : undefined} />
           <p id={`${id}-instructions-hint`} class="text-xs text-muted-foreground">{$t('bots.instructionsHint')}</p>
@@ -193,9 +194,10 @@
     </Tabs.Root>
     {#if loadError}<ErrorToast message={loadError} retry={() => { loadAttempt++ }} />{/if}
   {:else}
+    {@render avatar()}
     {@render settings()}
   {/if}
-  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', bot ? 'shrink-0 border-t pt-3' : !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
+  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', bot ? 'border-t pt-3' : !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
     {#if oncancel}<Button variant="outline" type="button" disabled={saving} onclick={oncancel}>{$t('common.cancel')}</Button>{/if}
     <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions}>
       {$t(bot ? 'common.save' : onboarding ? 'bots.startChat' : 'bots.create')}

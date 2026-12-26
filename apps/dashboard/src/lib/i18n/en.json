@@ -207,7 +207,6 @@
   "bots.createTopic": "Create topic",
   "bots.loadFailed": "Could not load Bots",
   "bots.create": "Create Bot",
-  "bots.edit": "Edit Bot",
   "bots.delete": "Delete Bot",
   "bots.actions": "Bot actions",
   "bots.deleting": "Deleting…",

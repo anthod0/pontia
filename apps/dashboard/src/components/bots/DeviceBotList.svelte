@@ -23,7 +23,7 @@
   import BotAvatar from './BotAvatar.svelte'
   import { useDeviceRuntime } from '../../device/context'
   import BotRouteTopicDialog from './BotRouteTopicDialog.svelte'
-  import BotSettingsDialog from './BotSettingsDialog.svelte'
+  import BotCreateDialog from './BotCreateDialog.svelte'
   import BotDeleteDialog from './BotDeleteDialog.svelte'
   import BotActionItems from './BotActionItems.svelte'
   import type { Bot } from '../../api/types'
@@ -62,7 +62,6 @@
   })
   let creating = $state(false)
   let topicBotId = $state<string | undefined>()
-  let editing = $state<Bot | null>(null)
   let archiving = $state<Bot | null>(null)
   let deleting = $state<Bot | null>(null)
   let menu = $state<{ bot: Bot; row: HTMLElement } | null>(null)
@@ -99,7 +98,6 @@
     details={() => void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage',undefined,{scope})}
     last={directory.bots?.length===1}
     archive={() => archiving=bot}
-    edit={() => { editing = bot }}
     reload={() => void reload(bot)}
     remove={() => { deleting = bot }}
     reloading={directory.reloading === bot.bot_id}
@@ -266,17 +264,13 @@
 
 <DropdownMenu.Root bind:open={menuOpen}>
   <DropdownMenu.Content aria-label={$t('bots.actions')} side="bottom" align="start" sideOffset={2} class="w-auto min-w-44"
-    onCloseAutoFocus={(event) => { event.preventDefault(); if (!editing && !deleting && menu?.row.isConnected) menu.row.focus() }}>
+    onCloseAutoFocus={(event) => { event.preventDefault(); if (!deleting && menu?.row.isConnected) menu.row.focus() }}>
     {#if menu}
       {@const bot = menu.bot}
       {@render botMenuItems(DropdownMenu.Item, DropdownMenu.Separator, bot)}
     {/if}
   </DropdownMenu.Content>
 </DropdownMenu.Root>
-
-{#if editing}
-  <BotSettingsDialog bot={editing} onclose={() => { editing = null }} onsaved={() => { editing = null }} />
-{/if}
 
 {#if archiving}
   <BotDeleteDialog archive bot={archiving} onclose={() => archiving=null} ondone={() => archiving=null} />
@@ -286,7 +280,7 @@
 {/if}
 
 {#if creating}
-  <BotSettingsDialog onclose={() => { creating = false }} onsaved={(bot) => {
+  <BotCreateDialog onclose={() => { creating = false }} onsaved={(bot) => {
     creating = false
     void navigate(`/bots/${encodeURIComponent(bot.bot_id)}`, undefined, { scope })
   }} />

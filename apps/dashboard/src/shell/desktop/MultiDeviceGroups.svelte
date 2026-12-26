@@ -7,7 +7,7 @@
   import DeviceBotSection from './DeviceBotSection.svelte'
   import SessionDevicePicker from './SessionDevicePicker.svelte'
   import BotListHeading from '../../components/bots/BotListHeading.svelte'
-  import BotSettingsDialog from '../../components/bots/BotSettingsDialog.svelte'
+  import BotCreateDialog from '../../components/bots/BotCreateDialog.svelte'
   import BotRouteTopicDialog from '../../components/bots/BotRouteTopicDialog.svelte'
   import DeviceSessionList from '../../components/layout/DeviceSessionList.svelte'
   import SessionFilter from '../../components/layout/SessionFilter.svelte'
@@ -30,7 +30,7 @@
 </div>
 {#if active?.runtime}
   {#key active.runtime}<DeviceProvider device={active.runtime}>
-    {#if creating}<BotSettingsDialog onclose={() => creating = false} onsaved={bot => {
+    {#if creating}<BotCreateDialog onclose={() => creating = false} onsaved={bot => {
       creating = false
       void navigate('/bots/' + encodeURIComponent(bot.bot_id), undefined, {scope: host.routeScope})
     }}/>{/if}

@@ -10,7 +10,6 @@
   import { dashboardRelativePath } from '$lib/dashboardRoutes'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import RenameSessionDialog from '../chat/RenameSessionDialog.svelte'
-  import BotSettingsDialog from '../bots/BotSettingsDialog.svelte'
   import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
   import { snapshotSessionOverview } from "../../queries/sessionOverview";
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
@@ -24,7 +23,6 @@
   const overviewQuery = createSessionOverviewQuery()
   const overview = $derived(snapshotSessionOverview(overviewQuery.data))
   let renameDialogOpen = $state(false)
-  let botSettingsOpen = $state(false)
   let renameBusy = $state(false)
   let renameError = $state<string | null>(null)
 
@@ -100,7 +98,6 @@
           </Menu.Trigger>
           <Menu.Content align="start">
             <Menu.Item onSelect={()=>void navigate('/bots/'+encodeURIComponent(botId)+'/manage')}>{$t('bots.details')}</Menu.Item>
-            {#if !currentBot.archived_at}<Menu.Item onSelect={()=>botSettingsOpen=true}>{$t('bots.edit')}</Menu.Item>{/if}
           </Menu.Content></Menu.Root>
         </h1>
       {:else if title}
@@ -120,12 +117,6 @@
     {#if currentBot}{@render $topicCapsule?.(currentBot.name)}{/if}
   {/if}
 </header>
-
-{#if botSettingsOpen && botId && currentBot}
-  <BotSettingsDialog bot={currentBot} onclose={() => { botSettingsOpen = false }} onsaved={() => {
-    botSettingsOpen = false
-  }} />
-{/if}
 
 <RenameSessionDialog
   bind:open={renameDialogOpen}

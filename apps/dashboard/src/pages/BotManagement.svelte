@@ -20,7 +20,7 @@
   import { unarchiveBot } from '../features/bots/archiveBot'
   import { openBotView } from '../features/bots/topicRoute'
   import FirstBotSetup from './FirstBotSetup.svelte'
-  import BotSettingsDialog from '../components/bots/BotSettingsDialog.svelte'
+  import BotCreateDialog from '../components/bots/BotCreateDialog.svelte'
   import BotDeleteDialog from '../components/bots/BotDeleteDialog.svelte'
   import BotActionItems from '../components/bots/BotActionItems.svelte'
   import BotListRow from '../components/bots/BotListRow.svelte'
@@ -32,7 +32,7 @@
   const list = createAllBots(device)
   let search = $state('')
   let expanded = $state(false)
-  let editing = $state<Bot | 'new' | null>(null)
+  let creating = $state(false)
   let confirmation = $state<{ bot: Bot; archive: boolean } | null>(null)
   let reloading = $state<string>()
   const selected = $derived(list.data?.find((b) => b.bot_id === botId))
@@ -83,8 +83,7 @@
         {last}
         archived={!!bot.archived_at}
         archive={() => archive(bot)}
-        details={!botId && bot.archived_at ? () => details(bot) : undefined}
-        edit={botId ? undefined : () => (editing = bot)}
+        details={!botId ? () => details(bot) : undefined}
         remove={() => (confirmation = { bot, archive: false })}
         reload={() => void reload(bot)}
         reloading={reloading === bot.bot_id}
@@ -122,7 +121,6 @@
       bot={selected}
       {menu}
       {last}
-      edit={() => (editing = selected!)}
       archive={() => archive(selected!)}
       remove={() => (confirmation = { bot: selected!, archive: false })}
     />
@@ -138,7 +136,7 @@
   <section class="mx-auto max-w-[960px]">
     <header class="flex items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold text-heading">{$t('bots.title')}</h1>
-      <Button onclick={() => (editing = 'new')}><PlusIcon />{$t('bots.create')}</Button>
+      <Button onclick={() => (creating = true)}><PlusIcon />{$t('bots.create')}</Button>
     </header>
     <p class="mt-1 text-sm text-muted-foreground">{$t('bots.directoryHint')}</p>
     <div class="mt-7 mb-3 flex items-center justify-between gap-3">
@@ -180,12 +178,8 @@
     {/if}
   </section>
 {/if}
-{#if editing}
-  <BotSettingsDialog
-    bot={editing === 'new' ? undefined : editing}
-    onclose={() => (editing = null)}
-    onsaved={() => (editing = null)}
-  />
+{#if creating}
+  <BotCreateDialog onclose={() => (creating = false)} onsaved={() => (creating = false)} />
 {/if}
 {#if confirmation}
   <BotDeleteDialog {...confirmation} onclose={() => (confirmation = null)} ondone={() => (confirmation = null)} />

@@ -207,7 +207,6 @@
   "bots.createTopic": "トピックを作成",
   "bots.loadFailed": "Bot 一覧を読み込めませんでした",
   "bots.create": "Bot を作成",
-  "bots.edit": "Bot を編集",
   "bots.delete": "Bot を削除",
   "bots.actions": "Bot の操作",
   "bots.deleting": "削除中…",

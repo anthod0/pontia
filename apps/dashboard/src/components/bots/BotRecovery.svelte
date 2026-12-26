@@ -5,12 +5,10 @@
   import type { AgentClientAuthStatus, AgentClientView } from '../../api/types'
   import type { BotChatController } from '../../features/bots/botChat.svelte'
   import AgentClientLoginDialog from '../settings/AgentClientLoginDialog.svelte'
-  import BotSettingsDialog from './BotSettingsDialog.svelte'
 
   let {chat,children}: {chat:BotChatController; children:Snippet<[()=>Promise<void>,()=>void]>}=$props()
   const device = useDeviceRuntime()
   const bot = $derived(chat.timeline.bot)
-  let settingsOpen = $state(false)
   let login = $state<{ client: AgentClientView; auth: AgentClientAuthStatus } | null>(null)
   let loginOpen = $state(false)
 
@@ -30,10 +28,7 @@
   }
 </script>
 
-{@render children(openLogin, () => settingsOpen = true)}
-{#if settingsOpen && bot}
-  <BotSettingsDialog {bot} onclose={() => settingsOpen = false} onsaved={() => { settingsOpen = false; chat.timeline.refresh(true) }} />
-{/if}
+{@render children(openLogin, () => { if (bot) void navigate('/bots/' + encodeURIComponent(bot.bot_id) + '/manage') })}
 {#if login}
   <AgentClientLoginDialog bind:open={loginOpen} client={login.client} auth={login.auth} onSignedIn={() => loginOpen = false} />
 {/if}

@@ -205,6 +205,15 @@ test("quoting a todo returns to the current Bot draft and sends both together", 
   );
 });
 
+test("the mobile chat menu opens Bot details for configuration", async () => {
+  openChat();
+  await fireEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
+  const menu = within(await screen.findByRole("dialog"));
+  expect(menu.queryByRole("button", { name: "Edit Bot" })).toBeNull();
+  await fireEvent.click(menu.getByRole("button", { name: "Bot details" }));
+  await waitFor(() => expect(location.pathname).toBe("/dashboard/bots/review/manage"));
+});
+
 test("opens a workflow from the mobile Bot menu", async () => {
   vi.spyOn(testDevice.api, "listWorkflows").mockImplementation(async (filters) =>
     filters.botId === "review" ? [workflowListItem] : [],

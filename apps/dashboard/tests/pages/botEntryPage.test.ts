@@ -181,6 +181,17 @@ test("Bot list links to chat and management, where paginated topics can be filte
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first", { replaceState: false });
   await fireEvent.click(screen.getByText("Pontia"));
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
+  goto.mockClear();
+  await fireEvent.click(screen.getByRole("button", { name: "Bot actions" }));
+  const details = await screen.findByRole("menuitem", { name: "Bot details" });
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+    "Bot details",
+    "Reload Bot session",
+    "Archive Bot",
+    "Delete Bot",
+  ]);
+  await fireEvent.click(details);
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
   list.unmount();
   render(BotManagement, { botId: "first" });
   expect(await screen.findByText("Pinned item")).toBeVisible();
@@ -227,9 +238,55 @@ test("archived Bots are collapsed and their details are read-only", async () => 
   expect(await screen.findByRole("button", { name: "Unarchive" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "New topic" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(testDevice.api.listBotClients).not.toHaveBeenCalled();
   const schedules = await screen.findByRole("button", { name: /Schedules.*2 disabled/ });
   await fireEvent.click(schedules);
   expect(goto).toHaveBeenCalledWith("/dashboard/schedules?bot=old", {});
   await fireEvent.click(screen.getByRole("button", { name: "View chat history" }));
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/old", { replaceState: false });
+});
+
+test("Bot details discard a cancelled draft and save settings and instructions inline", async () => {
+  const updated = {
+    ...first,
+    name: "Scout",
+    description: "Research",
+    avatar_shape: "mochi",
+  } as const;
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValueOnce([first]).mockResolvedValue([updated]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+  vi.spyOn(testDevice.api, "getBotMessages").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("Existing");
+  const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(updated);
+  const instructions = vi.spyOn(testDevice.api, "saveBotInstructions").mockResolvedValue(undefined);
+  render(BotManagement, { botId: "first" });
+  await fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Draft" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(save).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const name = screen.getByLabelText("Name");
+  expect(name).toHaveValue("Pontia");
+  const submit = screen.getByRole("button", { name: "Save" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  await fireEvent.input(name, { target: { value: "  " } });
+  expect(submit).toBeDisabled();
+  await fireEvent.input(name, { target: { value: " Scout " } });
+  await fireEvent.input(screen.getByLabelText("Description"), { target: { value: " Research " } });
+  await fireEvent.click(screen.getByRole("radio", { name: "Mochi" }));
+  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
+  await fireEvent.input(screen.getByLabelText("AGENTS.md"), { target: { value: "New rules" } });
+  await fireEvent.click(submit);
+  await screen.findByRole("heading", { name: "Scout" });
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Scout", description: "Research", avatar_shape: "mochi" }),
+    "first",
+  );
+  expect(instructions).toHaveBeenCalledWith("first", "New rules");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(goto).not.toHaveBeenCalled();
 });

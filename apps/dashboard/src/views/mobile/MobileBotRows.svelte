@@ -8,7 +8,6 @@
   import * as ContextMenu from '$lib/components/ui/context-menu'
   import { botWorkStatusLabel } from '$lib/i18n/status'
   import { navigate } from '$lib/navigation'
-  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import BotSettingsForm from '../../components/bots/BotSettingsForm.svelte'
   import BotDeleteDialog from '../../components/bots/BotDeleteDialog.svelte'
   import BotActionItems from '../../components/bots/BotActionItems.svelte'
@@ -22,7 +21,6 @@
   import MobileBotMenuSheet from './bots/MobileBotMenuSheet.svelte'
   import { tapFeedback } from '$lib/mobile/haptic'
   let selected = $state<Bot>()
-  let editing = $state<Bot>()
   let deleting = $state<Bot>()
   let menu = $state(false)
   let timer: ReturnType<typeof setTimeout>
@@ -60,17 +58,8 @@
   const device = useDeviceRuntime()
   let { active, scope, remote = false }: { active: boolean; scope?: string; remote?: boolean } = $props()
   const directory = untrack(() => remote ? createBotDirectory(device, () => true) : current)
-  const stack = useMobileStack()!
 </script>
 
-{#snippet editForm()}{#if editing}<BotSettingsForm
-    bot={editing}
-    oncancel={() => stack.back(() => { editing = undefined })}
-    onsaved={() => {
-      void device.queryClient.invalidateQueries({ queryKey: ['bots'] })
-      stack.back(() => { editing = undefined })
-    }}
-  />{/if}{/snippet}
 {#if active && directory.error}<ErrorToast message={directory.error} retry={directory.retry} />{/if}
 {#each directory.bots ?? [] as bot, i (bot.bot_id)}
   {@const status = directory.summaries[i]?.status}
@@ -119,10 +108,6 @@
       <ContextMenu.Content aria-label={`${bot.name} · ${$t('bots.actions')}`} class="min-w-44">
         <BotActionItems
           details={()=>void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage',undefined,{scope})}
-          edit={() => {
-            editing = bot
-            stack.open({ content: editForm, title: $t('bots.edit'), modal: true })
-          }}
           reload={() => void reload(bot)}
           remove={() => { deleting = bot }}
           reloading={directory.reloading === bot.bot_id}
@@ -154,5 +139,5 @@
   {/if}
 {/each}
 
-{#if selected}<MobileBotMenuSheet bot={selected} bind:open={menu} />{/if}
+{#if selected}<MobileBotMenuSheet {scope} bot={selected} bind:open={menu} />{/if}
 {#if deleting}<BotDeleteDialog bot={deleting} onclose={() => { deleting = undefined }} ondone={() => { deleting = undefined }} />{/if}

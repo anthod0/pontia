@@ -11,7 +11,6 @@
   import { t } from '$lib/i18n'
   import { toast } from 'svelte-sonner'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import BotSettingsForm from '../../../components/bots/BotSettingsForm.svelte'
   import BotDeleteDialog from '../../../components/bots/BotDeleteDialog.svelte'
   import BotAvatar from '../../../components/bots/BotAvatar.svelte'
   import BotActionItems from '../../../components/bots/BotActionItems.svelte'
@@ -23,15 +22,14 @@
     count = 0,
     open = $bindable(false),
     onselect,
-
-    onsaved,
+    scope,
   }: {
     topicId?: string | null
     count?: number
     bot: Bot
     open: boolean
     onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'automation') => void
-    onsaved?: () => void
+    scope?: string
   } = $props()
   import { navigate } from '$lib/navigation'
   const device = useDeviceRuntime()
@@ -47,13 +45,6 @@
   }
 </script>
 
-{#snippet edit()}
-  <BotSettingsForm {bot} oncancel={() => stack.back()} onsaved={() => stack.back(onsaved)}>
-    {#snippet additionalSettings()}
-      <button type="button" class="mobile-row text-destructive" onclick={() => stack.back(() => (deleting = true))}>{$t('bots.delete')}</button>
-    {/snippet}
-  </BotSettingsForm>
-{/snippet}
 <MobileBotSheet bind:open title={bot.name}>
   <p class="flex items-center gap-2 pb-3 text-muted-foreground">
     <BotAvatar shape={bot.avatar_shape} color={bot.avatar_color} class="size-9" />{bot.client_key} · {bot.model}
@@ -74,8 +65,7 @@
   {/if}
   <BotActionItems
     archived={!!bot.archived_at}
-    details={() => stack.back(() => void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage'))}
-    edit={() => stack.back(() => stack.open({ content: edit, title: $t('bots.edit'), modal: true }))}
+    details={() => stack.back(() => void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage', undefined, { scope }))}
     reload={() => stack.back(reload)}
     remove={() => stack.back(() => (deleting = true))}
   >

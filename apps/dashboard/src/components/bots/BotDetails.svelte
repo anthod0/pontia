@@ -20,6 +20,7 @@
   import { openBotView } from '../../features/bots/topicRoute'
   import { scheduleList } from '../../features/schedules/queries'
   import { triggerList } from '../../features/triggers/queries'
+  import BotSettingsForm from './BotSettingsForm.svelte'
   import BotAvatar from './BotAvatar.svelte'
   import BotClientSummary from './BotClientSummary.svelte'
   import BotTopicRows from './BotTopicRows.svelte'
@@ -28,11 +29,12 @@
     bot,
     last,
     menu,
-    edit,
     archive,
     remove,
-  }: { bot: Bot; last: boolean; menu: Snippet<[Bot]>; edit: () => void; archive: () => void; remove: () => void } =
+  }: { bot: Bot; last: boolean; menu: Snippet<[Bot]>; archive: () => void; remove: () => void } =
     $props()
+  let editing = $state(false)
+  const showForm = $derived(editing && !bot.archived_at)
   const device = useDeviceRuntime()
   const id = $derived(bot.bot_id)
   const summary = createQuery(
@@ -81,7 +83,9 @@
         <Button variant="outline" onclick={chat}><ChatCircleIcon />{$t('bots.viewChat')}</Button>
         <Button onclick={archive}>{$t('bots.unarchive')}</Button>
       {:else}
-        <Button variant="outline" onclick={edit}><PencilSimpleIcon />{$t('common.edit')}</Button>
+        {#if !editing}
+          <Button variant="outline" onclick={() => (editing = true)}><PencilSimpleIcon />{$t('common.edit')}</Button>
+        {/if}
         <Button onclick={chat}><ChatCircleIcon />{$t('bots.openChat')}</Button>
       {/if}
       {@render menu(bot)}
@@ -91,6 +95,12 @@
     <p class="mb-5 flex items-center gap-2 rounded-panel border border-dashed p-3 text-13 text-muted-foreground">
       <ArchiveIcon class="shrink-0" />{$t('bots.archivedOn', { date: date(bot.archived_at) })} · {$t('bots.readOnly')}
     </p>
+  {/if}
+  {#if showForm}
+    <section class="mb-6 rounded-panel border bg-card p-4 md:p-6">
+      <h2 class="mb-4 font-semibold">{$t('bots.config')}</h2>
+      <BotSettingsForm {bot} oncancel={() => (editing = false)} onsaved={() => (editing = false)} />
+    </section>
   {/if}
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0">
@@ -108,34 +118,31 @@
       <BotTopicRows {bot} />
     </div>
     <aside class="min-w-0 space-y-4 text-13">
-      <section class="rounded-panel border bg-card p-4">
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="font-semibold">{$t('bots.config')}</h2>
-          {#if !bot.archived_at}<Button size="xs" variant="link" onclick={edit}>
-              <PencilSimpleIcon />{$t('common.edit')}
-            </Button>{/if}
-        </div>
-        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 break-words [&>dt]:text-muted-foreground">
-          <dt>{$t('clients.agentClient')}</dt>
-          <dd>{dashboardClient(bot.client_type)?.displayName(bot.client_key) ?? bot.client_type}</dd>
-          <dt>{$t('bots.model')}</dt>
-          <dd class="min-w-0 font-mono text-xs">{bot.model}</dd>
-          <dt>{$t('effort.title')}</dt>
-          <dd>{bot.reasoning_effort ?? $t('effort.default')}</dd>
-          <dt>{$t('bots.instructionsTab')}</dt>
-          <dd class="min-w-0">
-            {#if instructions.error}<ErrorToast message={instructions.error} retry={() => instructions.refetch()} />
-            {:else if instructions.data?.trim()}
-              <details>
-                <summary class="cursor-pointer list-none">
-                  {$t('bots.custom')} <span class="float-right text-primary">{$t('bots.profileHint.view')}</span>
-                </summary>
-                <p class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap">{instructions.data}</p>
-              </details>
-            {:else}{instructions.isPending ? '…' : $t('effort.default')}{/if}
-          </dd>
-        </dl>
-      </section>
+      {#if !showForm}
+        <section class="rounded-panel border bg-card p-4">
+          <h2 class="mb-3 font-semibold">{$t('bots.config')}</h2>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 break-words [&>dt]:text-muted-foreground">
+            <dt>{$t('clients.agentClient')}</dt>
+            <dd>{dashboardClient(bot.client_type)?.displayName(bot.client_key) ?? bot.client_type}</dd>
+            <dt>{$t('bots.model')}</dt>
+            <dd class="min-w-0 font-mono text-xs">{bot.model}</dd>
+            <dt>{$t('effort.title')}</dt>
+            <dd>{bot.reasoning_effort ?? $t('effort.default')}</dd>
+            <dt>{$t('bots.instructionsTab')}</dt>
+            <dd class="min-w-0">
+              {#if instructions.error}<ErrorToast message={instructions.error} retry={() => instructions.refetch()} />
+              {:else if instructions.data?.trim()}
+                <details>
+                  <summary class="cursor-pointer list-none">
+                    {$t('bots.custom')} <span class="float-right text-primary">{$t('bots.profileHint.view')}</span>
+                  </summary>
+                  <p class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap">{instructions.data}</p>
+                </details>
+              {:else}{instructions.isPending ? '…' : $t('effort.default')}{/if}
+            </dd>
+          </dl>
+        </section>
+      {/if}
       <section class="rounded-panel border bg-card p-4">
         <h2 class="mb-2 font-semibold">{$t('bots.deliveries')}</h2>
         {#each deliveries as { label, path, query }}

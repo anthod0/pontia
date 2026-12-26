@@ -1016,7 +1016,7 @@ test("retries the single outstanding input behind consecutive Session failures",
   expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id);
 });
 
-test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async (category) => {
+test.each(["auth", "quota"] as const)("opens the recovery action for %s", async (category) => {
   const page = unansweredPage([
     ...firstUnanswered,
     {
@@ -1036,7 +1036,6 @@ test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async 
     auth_supported: true,
   };
   vi.spyOn(testDevice.api, "listAgentClients").mockResolvedValue([client]);
-  vi.spyOn(testDevice.api, "listBotClients").mockResolvedValue([client]);
   const auth = vi.spyOn(testDevice.api, "getAgentClientAuth").mockResolvedValue({
     state: "unauthenticated",
     checked_at: "2026-11-20T00:00:01Z",
@@ -1057,11 +1056,12 @@ test.each(["auth", "quota"] as const)("opens the recovery dialog for %s", async 
   if (category === "auth") {
     await fireEvent.click(notice.getByRole("button", { name: /sign in/i }));
     expect(auth).toHaveBeenCalledExactlyOnceWith(client);
+    expect(await screen.findByRole("dialog")).toBeVisible();
   } else {
     expect(notice.queryByRole("button", { name: "Retry" })).toBeNull();
     await fireEvent.click(notice.getByRole("button", { name: "Choose model" }));
+    expect(location.pathname).toBe("/dashboard/bots/a/manage");
   }
-  expect(await screen.findByRole("dialog")).toBeVisible();
 });
 
 test("a recorded delivery failure suppresses no_reply even before the status updates", async () => {

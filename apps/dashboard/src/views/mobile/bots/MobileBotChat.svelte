@@ -334,7 +334,7 @@
         </button>
       </MobileBotSheet>
     {/if}
-    <MobileBotMenuSheet topicId={chat.view.topic} bind:open={menu} bot={timeline.bot} count={chat.openTodoCount} onselect={select} onsaved={() => timeline.refresh(true)} />
+    <MobileBotMenuSheet topicId={chat.view.topic} bind:open={menu} bot={timeline.bot} count={chat.openTodoCount} onselect={select} />
     <MobileBotTodoSheet bind:list bind:open={todos} {chat} oncontext={viewContext} onjump={jumpFromList} />
     <MobileBotContextSheet bind:open={context} bot={timeline.bot} id={contextId} fileLinkSession={timeline.fileLinkSession} onjump={jump} />
   {:else if timeline.refreshError}
