@@ -113,7 +113,7 @@
     {#if archived || deleted}<span
         class="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-warning/14 px-1.5 text-xs text-warning"
       >
-        <WarningCircle />{$t(deleted ? 'trigger.bot_deleted' : 'trigger.archivedTag')}
+        <WarningCircle />{$t(original?.disabled_reason === 'bot_archived' && !bot ? 'trigger.bot_archived' : deleted ? 'trigger.bot_deleted' : 'trigger.archivedTag')}
       </span>{/if}
   {/if}
   <CaretDown class="ml-auto size-4 shrink-0 text-muted-foreground" />

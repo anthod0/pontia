@@ -5,7 +5,8 @@ import type { Trigger } from "../../api/triggers";
 import { useDeviceRuntime } from "../../device/context";
 import { scheduleList } from "../schedules/queries";
 import { triggerList } from "../triggers/queries";
-import { stateOf } from "../triggers/model";
+import { createBotList } from "../bots/botDirectory.svelte";
+import { restoredBotTarget, stateOf } from "../triggers/model";
 import { botWorkflowsQuery } from "../workflows/queries";
 import { workflowGroups } from "../workflows/model";
 
@@ -39,6 +40,10 @@ export function automationLists(bot: () => string, topic: () => string | null) {
   const device = useDeviceRuntime();
   const schedules = scheduleList();
   const triggers = triggerList(device);
+  const bots = createBotList(
+    device,
+    () => !!triggers.data?.some((row) => row.disabled_reason === "bot_archived"),
+  );
   const workflows = createQuery(
     () => botWorkflowsQuery(device, bot(), topic()),
     () => device.queryClient,
@@ -58,6 +63,7 @@ export function automationLists(bot: () => string, topic: () => string | null) {
   );
   const events = $derived(
     split(triggers.data ?? [], bot(), topic(), (row) => {
+      if (restoredBotTarget(row, bots.data)) return false;
       const state = stateOf(row, now);
       return state === "pending" || state === "alerting" || state === "error" || state === "broken";
     }),

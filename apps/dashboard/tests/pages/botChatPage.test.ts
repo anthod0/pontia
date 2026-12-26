@@ -1308,3 +1308,23 @@ test.each(["header", "empty state"])(
     expect(composer).toHaveTextContent(en["automation.triggerDraft"].trim());
   },
 );
+
+test("an archived Bot shows history and restores the composer only after unarchiving", async () => {
+  let archived = true;
+  vi.spyOn(testDevice.api, "listBots").mockImplementation(async () => (archived ? [] : [bot]));
+  vi.spyOn(testDevice.api, "getBotMessages").mockImplementation(async () => ({
+    ...unansweredPage(firstUnanswered),
+    bot: { ...bot, archived_at: archived ? "2026-11-21T00:00:00Z" : null },
+  }));
+  const restore = vi.spyOn(testDevice.api, "setBotArchived").mockImplementation(async () => {
+    archived = false;
+    return bot;
+  });
+  render(BotChatPage, { botId: bot.bot_id });
+  const button = await screen.findByRole("button", { name: "Unarchive" });
+  expect(await screen.findByText("Earlier message")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  await fireEvent.click(button);
+  expect(restore).toHaveBeenCalledWith(bot.bot_id, false);
+  expect(await screen.findByRole("textbox")).toBeInTheDocument();
+});

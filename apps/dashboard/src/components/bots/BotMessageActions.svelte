@@ -27,7 +27,7 @@
   import { useDeviceRuntime } from '../../device/context'
   import type { AttachedFile, BotEntry, BotMessage } from '../../api/types'
 
-  let { onretry, onedit, ondelete, root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
+  let { readonly=false,onretry, onedit, ondelete, root, fileSessionId, entry, onquote, oncontext, onraw, ontodo, onbookmark, ontopic }: {
     /** Element containing the feed rows; events are delegated from it. */
     root: HTMLElement | undefined
     /** Session through which attached files are read. */
@@ -36,6 +36,7 @@
     onretry: (id:string)=>void
     onedit?: (id: string) => void
     ondelete?: (id: string) => void
+    readonly?:boolean
     ontopic?: (message: BotMessage) => void
     onraw: (id: string) => void
     onbookmark: (id: string, marked: boolean) => Promise<void>
@@ -317,7 +318,7 @@
         {#if current.element.hasAttribute('data-cowork-request')}
           <DropdownMenu.Item onSelect={() => viewRaw(current)}><BracketsAngleIcon />{$t('bots.coworkRequest.viewRaw')}</DropdownMenu.Item>
         {/if}
-        {#if todoMessage}
+        {#if todoMessage && !readonly}
           <DropdownMenu.Separator />
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => toggleTodo(current)}><TodoActionIcon />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</DropdownMenu.Item>
           <DropdownMenu.Item disabled={pending.includes(current.entry.id)} onSelect={() => todoMessage && toggleBookmark(todoMessage)}><BookmarkSimpleIcon weight={todoMessage.bookmarked_at ? 'fill' : 'regular'} />{$t(todoMessage.bookmarked_at ? 'bots.removeBookmark' : 'bots.bookmark')}</DropdownMenu.Item>
@@ -368,7 +369,7 @@
           {#if current.element.hasAttribute('data-cowork-request')}
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" onclick={() => viewRaw(current)}><BracketsAngleIcon class="size-5" />{$t('bots.coworkRequest.viewRaw')}</button>
           {/if}
-          {#if todoMessage}
+          {#if todoMessage && !readonly}
             <Separator class="mx-2 my-1 data-[orientation=horizontal]:w-auto" />
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => toggleTodo(current)}><TodoActionIcon class="size-5" />{$t(openTodo ? 'bots.cancelTodo' : 'bots.markTodo')}</button>
             <button type="button" role="menuitem" class="flex items-center gap-3.5 rounded-item px-3.5 py-3 text-base outline-none hover:bg-muted focus-visible:bg-muted" disabled={pending.includes(current.entry.id)} onclick={() => todoMessage && toggleBookmark(todoMessage)}><BookmarkSimpleIcon weight={todoMessage.bookmarked_at ? 'fill' : 'regular'} class="size-5" />{$t(todoMessage.bookmarked_at ? 'bots.removeBookmark' : 'bots.bookmark')}</button>

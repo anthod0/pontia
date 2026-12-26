@@ -37,7 +37,8 @@
   const returned = $derived(page.url === initialUrl ? callback : undefined)
   const id = $derived(returned?.draft?.edit ?? page.url.searchParams.get('id'))
   const list = triggerList(device)
-  const rows = $derived(list.data ?? [])
+  const botId = $derived(page.url.searchParams.get('bot'))
+  const rows = $derived((list.data ?? []).filter(row => !botId || (row.delivery_target_kind === 'bot' && row.delivery_target_id === botId)))
   const detail = createQuery(
     () => ({
       queryKey: [device.id, 'triggers', id],
@@ -58,6 +59,9 @@
 </script>
 
 <section class="mx-auto w-full max-w-[1040px] py-3 text-sm md:py-6">
+  {#if botId && !page.url.searchParams.has('id')}
+    <button class="mb-2 rounded-chip border px-3 py-1 text-xs hover:bg-muted" onclick={()=>navigate('/triggers')}>{$t('bots.title')} · {botId} ×</button>
+  {/if}
   {#if creating && !returned?.draft?.edit && (app || returned)}
     {#key page.url.search}
       <TriggerForm

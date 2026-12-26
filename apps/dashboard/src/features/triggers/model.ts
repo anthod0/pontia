@@ -107,6 +107,13 @@ export function rule(c: LoadConfig, t: Translator) {
     )
     .join(" " + t(c.match_mode === "any" ? "trigger.or" : "trigger.and") + " ");
 }
+export function restoredBotTarget(row: Trigger, activeBots?: readonly { bot_id: string }[]) {
+  return (
+    row.disabled_reason === "bot_archived" &&
+    (!row.delivery_topic_id || row.topic_status === "open") &&
+    !!activeBots?.some((bot) => bot.bot_id === row.delivery_target_id)
+  );
+}
 export function broken(row: Trigger) {
   return !row.enabled && !!row.disabled_reason && row.disabled_reason !== "manual";
 }

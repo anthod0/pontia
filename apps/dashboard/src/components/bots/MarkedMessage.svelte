@@ -84,7 +84,7 @@
   const secondaryActions = $derived([
     { label: $t('bots.context'), icon: ChatsTeardropIcon, run: oncontext },
     { label: $t('common.copy'), icon: CopyIcon, run: copy },
-    { label: $t('bots.quote'), icon: QuotesIcon, run: onquote },
+    ...(bot.archived_at ? [] : [{ label: $t('bots.quote'), icon: QuotesIcon, run: onquote }]),
   ])
 
   async function change(action: () => void | Promise<void>) {
@@ -127,7 +127,7 @@
     <Tooltip.Provider delayDuration={120}>
       <Tooltip.Root>
         <Tooltip.Trigger type="button" class="group/completion active:scale-95 absolute top-2 left-1.5 grid size-7 cursor-pointer place-items-center rounded-full touch-target:top-0 touch-target:left-0 touch-target:size-11"
-          aria-label={status} disabled={pending} onclick={changeMark}>
+          aria-label={status} disabled={pending || !!bot.archived_at} onclick={changeMark}>
           {#if bookmark}
             <BookmarkSimpleIcon weight="fill" class="size-5 text-muted-foreground group-hover/completion:hidden group-focus-visible/completion:hidden" aria-hidden="true"/>
             <BookmarkSimpleIcon class="hidden size-5 text-primary group-hover/completion:block group-focus-visible/completion:block" aria-hidden="true"/>
@@ -233,7 +233,7 @@
         {#each secondaryActions as action}
           <Menu.Item onSelect={action.run}><action.icon/>{action.label}</Menu.Item>
         {/each}
-        {#if onremovebookmark}
+        {#if onremovebookmark && !bot.archived_at}
           {@const remove = onremovebookmark}
           {#if !openTodo}
             <Menu.Item disabled={pending} onSelect={() => change(onstate)}><CircleIcon/>{$t('bots.markTodo')}</Menu.Item>
@@ -251,7 +251,7 @@
     {/if}
     {#if footerMounted}
       <div hidden={!expanded} class="sticky bottom-0 mt-1.5 -ml-[34px] flex items-end gap-0.5 border-t bg-muted py-1.5">
-        {@render inlineReply?.()}
+        {#if !bot.archived_at}{@render inlineReply?.()}{/if}
         {@render moreActions()}
         <span class="mx-1 mb-2 h-4 w-px bg-border touch-target:mb-3.5"></span>
         <Button variant="ghost" size="xs" class="h-8 px-1 text-muted-foreground touch-target:h-11" aria-controls={id} aria-expanded={true} onclick={toggle}>
@@ -286,7 +286,7 @@
 </article>
 {/snippet}
 
-{#if isMobileShell()}
+{#if isMobileShell() && !bot.archived_at}
   <div class="swipe-message relative mt-0.5" class:showing={expanded}>
     <MobileSwipeRow width={152} disabled={expanded || pending} onfullswipe={changeMark}>
       {#snippet actions(full)}

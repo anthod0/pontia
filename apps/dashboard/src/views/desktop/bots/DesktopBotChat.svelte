@@ -13,6 +13,7 @@
   import BotQuoteChip from '../../../components/bots/BotQuoteChip.svelte'
   import DesktopBotPanel from './DesktopBotPanel.svelte'
   import type { BotChatController } from '../../../features/bots/botChat.svelte'
+  import BotArchivedBar from '../../../components/bots/BotArchivedBar.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { registerShortcut } from '$lib/shortcuts/dispatch'
@@ -56,7 +57,9 @@
           <Button size="xs" variant="ghost" onclick={() => timeline.refresh(true)}>{$t('common.retry')}</Button>
         </div>
       {/if}
-      {#if chat.detail.topic?.status==='archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
+      {#if timeline.bot.archived_at}
+        <BotArchivedBar id={chat.botId} date={timeline.bot.archived_at}/>
+      {:else if chat.detail.topic?.status === 'archived'}<BotArchivedTopicBar {chat} topic={chat.detail.topic}/>{:else if !chat.view.topic || chat.detail.topic}
       {#if !chat.typing || chat.workStatus.kind === 'working'}
         <BotComposerStatus bot={timeline.bot} status={chat.workStatus} />
       {/if}

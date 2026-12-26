@@ -44,6 +44,7 @@
     sameTarget,
     broken,
     stateOf,
+    restoredBotTarget,
     missingSigningSecret,
     clock,
     rule,
@@ -89,17 +90,18 @@
   const missingSecret = $derived(missingSigningSecret(row))
   const c = $derived(row.source_kind === 'system_load' ? row.source_config : null)
   const active = $derived(c ? selected(c) : [])
-  const invalid = $derived(broken(row))
   const isBot = $derived(row.delivery_target_kind === 'bot')
-  const bots = createBotList(device, () => isBot && !invalid)
+  const bots = createBotList(device, () => isBot && (!broken(row) || row.disabled_reason === 'bot_archived'))
   const bot = $derived(bots.data?.find((b) => b.bot_id === row.delivery_target_id))
+  const restored = $derived(restoredBotTarget(row, bots.data))
+  const invalid = $derived(broken(row) && !restored)
   const topic = $derived(isBot && row.delivery_topic_id ? row.topic_title || row.delivery_topic_id : null)
   const target = $derived(targetLabel(row, $t))
   const disconnected = $derived(!!gh && !!apps && !app)
   const reason = $derived(
     disconnected
       ? $t('github.disconnected')
-      : row.disabled_reason && row.disabled_reason !== 'manual'
+      : !restored && row.disabled_reason && row.disabled_reason !== 'manual'
         ? $t(`trigger.${row.disabled_reason}`)
         : '',
   )
@@ -116,7 +118,7 @@
     const timer = setInterval(() => (now = Date.now()), 1000)
     return () => clearInterval(timer)
   })
-  const status = $derived(stateOf(row, now))
+  const status = $derived(restored ? 'disabled' : stateOf(row, now))
   const elapsed = $derived(Math.max(0, Math.floor((now - Date.parse(row.breach_since ?? '')) / 1000) || 0))
   const left = $derived(Math.ceil((Date.parse(row.cooldown_until ?? '') - now) / 1000))
   const warning = $derived(status === 'alerting' || status === 'pending')

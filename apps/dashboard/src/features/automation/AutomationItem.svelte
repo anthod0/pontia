@@ -11,7 +11,8 @@
   import type { Trigger } from '../../api/triggers'
   import { useDeviceRuntime } from '../../device/context'
   import { cadence, runPath, runStatus, scheduleTitle, slot } from '../schedules/format'
-  import { broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
+  import { createBotList } from '../bots/botDirectory.svelte'
+  import { restoredBotTarget, broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
   import SourceIcon from '../triggers/SourceIcon.svelte'
 
   let {
@@ -41,12 +42,14 @@
   const id = $derived('schedule_id' in row ? row.schedule_id : row.trigger_id)
   const href = $derived(dashboardPath('/' + kind) + '?id=' + encodeURIComponent(id))
   const archived = $derived(row.topic_status === 'archived' || event?.disabled_reason === 'topic_archived')
-  const invalid = $derived(archived || (event ? broken(event) : !!task?.delivery_topic_id && task.topic_status !== 'open'))
+  const bots = createBotList(device, () => event?.disabled_reason === 'bot_archived')
+  const restored = $derived(event && restoredBotTarget(event, bots.data))
+  const invalid = $derived(archived || (event ? broken(event) && !restored : !!task?.delivery_topic_id && task.topic_status !== 'open'))
   const run = $derived(task?.last_run)
   const running = $derived(run?.status === 'running')
   const path = $derived(task && running && run?.workflow_id ? runPath(task, run) : null)
   const missingSecret = $derived(!!event && missingSigningSecret(event))
-  const eventState = $derived(event ? stateOf(event, now) : null)
+  const eventState = $derived(restored ? 'disabled' : event ? stateOf(event, now) : null)
   const warning = $derived(eventState === 'pending' || eventState === 'alerting')
   const status = $derived(
     !event || !eventState
@@ -189,7 +192,7 @@
       </div>
     {:else if invalid}<span class="text-warning">
         <Info class="inline size-3.5" />
-        {$t(archived ? 'automation.archived' : event ? 'trigger.broken' : 'schedule.deletedTarget')}
+        {$t(archived ? 'automation.archived' : event?.disabled_reason === 'bot_archived' ? 'trigger.bot_archived' : event ? 'trigger.broken' : 'schedule.deletedTarget')}
       </span> <a {href}>{$t('automation.transfer')}</a>
     {:else if run?.status === 'failed'}<span class="text-destructive">
         <Info class="inline size-3.5" />

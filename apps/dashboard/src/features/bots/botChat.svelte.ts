@@ -65,6 +65,14 @@ export function createBotChat(botId: string) {
   const workflowDraft = $derived(createWorkflowReferenceDraft(device.id, draftId));
 
   const timeline = new BotTimeline(device, botId);
+  // Archiving from the sidebar or restoring in the chat changes list membership.
+  $effect(() => {
+    const missingFromActiveList = !topicOwner;
+    const current = untrack(() => timeline.bot);
+    if (bots.data && current && missingFromActiveList !== !!current.archived_at) {
+      untrack(() => timeline.refresh(true));
+    }
+  });
   const commands = createTopicCommands(
     device,
     botId,
@@ -355,7 +363,13 @@ export function createBotChat(botId: string) {
   });
 
   function canRetryNotice(entry: BotNotice) {
-    return idle && !timeline.signal.aborted && !detail.focused && last?.id === entry.id;
+    return (
+      !timeline.bot?.archived_at &&
+      idle &&
+      !timeline.signal.aborted &&
+      !detail.focused &&
+      last?.id === entry.id
+    );
   }
 
   // Session-level failures have no turn ID. Resend only an unambiguous outstanding input.
@@ -436,6 +450,7 @@ export function createBotChat(botId: string) {
   }
 
   function enqueue(content: string, sentQuote: BotQuote | null) {
+    if (timeline.bot?.archived_at) return;
     const topic = detail.topic?.status === "archived" ? null : view.topic;
     feed?.followSend();
     outbox.send(

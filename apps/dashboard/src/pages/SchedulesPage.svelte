@@ -10,15 +10,19 @@
   const schedules = scheduleList()
   const filters = ['all', 'enabled', 'disabled'] as const
   let filter = $state<(typeof filters)[number]>('all')
-  const rows = $derived(schedules.data ?? [])
+  const botId = $derived(page.url.searchParams.get('bot'))
+  const rows = $derived((schedules.data ?? []).filter(row => !botId || (row.delivery_target_kind === 'bot' && row.delivery_target_id === botId)))
   const selected = $derived(page.url.searchParams.get('id'))
   const detail = $derived(rows.some((s) => s.schedule_id === selected))
   function select(id: string | null) {
-    void navigate('/schedules', { id }, { replaceState: !id && !isMobileShell() })
+    void navigate('/schedules', { id, bot: botId }, { replaceState: !id && !isMobileShell() })
   }
 </script>
 
 <section class={detail && !isMobileShell() ? 'mx-auto w-full max-w-[1136px]' : 'mx-auto w-full max-w-4xl py-3 md:py-7'}>
+  {#if botId && !page.url.searchParams.has('id')}
+    <button class="mb-2 rounded-chip border px-3 py-1 text-xs hover:bg-muted" onclick={()=>navigate('/schedules')}>{$t('bots.title')} · {botId} ×</button>
+  {/if}
   {#if !detail}
     <h1 class="hidden text-2xl font-semibold md:block">{$t('schedule.title')}</h1>
     <p class="mt-1 text-sm text-muted-foreground">

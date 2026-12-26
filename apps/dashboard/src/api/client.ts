@@ -141,8 +141,23 @@ export function createApi(device: DeviceRuntime) {
     return `/bots/${encodeURIComponent(id)}`;
   }
 
-  async function listBots(signal?: AbortSignal): Promise<Bot[]> {
-    return (await boundedReadRequest<{ bots: Bot[] }>("/bots", { signal })).bots;
+  async function listBots(signal?: AbortSignal, includeArchived = false): Promise<Bot[]> {
+    return (
+      await boundedReadRequest<{ bots: Bot[] }>(
+        includeArchived ? "/bots?include_archived=true" : "/bots",
+        { signal },
+      )
+    ).bots;
+  }
+
+  async function setBotArchived(id: string, archived: boolean): Promise<Bot> {
+    const action = archived ? "archive" : "unarchive";
+    return (
+      await request<{ bot: Bot }>(`${botPath(id)}/${action}`, {
+        method: "POST",
+        retryNetworkErrors: false,
+      })
+    ).bot;
   }
 
   async function listBotClients(signal?: AbortSignal): Promise<BotClient[]> {
@@ -1717,6 +1732,7 @@ export function createApi(device: DeviceRuntime) {
         retryNetworkErrors: false,
       }),
     listBots,
+    setBotArchived,
     listBotClients,
     setAgentClientDefaultModel,
     listAgentClientModels,

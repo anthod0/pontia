@@ -12,7 +12,7 @@
     {@const pending = tab.path === '/settings' && hasPendingTeamMessages}
     <button type="button" aria-current={tab.path === path ? 'page' : undefined}
       aria-label={pending ? 'Device · Pending team messages' : $t(dot ? 'mobile.messagesWithTodos' : tab.label)}
-      onclick={() => { if (tab.path === path) scrollTop(); else { tapFeedback(); void navigate(tab.path, undefined, { scope }) } }}>
+      onclick={() => { if (tab.path === path) scrollTop(); else { tapFeedback(); void navigate(tab.path, tab.path === '/bots' ? { view: 'list' } : undefined, { scope }) } }}>
       <span class="relative"><tab.icon class="size-[22px]" />{#if dot}<span aria-hidden="true" class="absolute -right-2 -top-0.5 size-2 rounded-chip bg-primary"></span>{:else if pending}<span aria-hidden="true" class="absolute -right-2 -top-0.5 size-2 rounded-chip bg-warning"></span>{/if}</span>
       {$t(tab.label)}
     </button>

@@ -71,7 +71,7 @@
   const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
-  const quotable = $derived(!local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
+  const quotable = $derived(!timeline.bot?.archived_at && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
   const canReply = $derived(mobile && quotable)
   function quoteImage(path: string) {
     const quote = entryQuote(entry, null, path)
@@ -302,7 +302,7 @@
   {#if !mobile && entry.kind === 'bot_reply'}{@render menuButton(entry.id)}{/if}
 </div>
 
-{#if failed}
+{#if failed && !timeline.bot?.archived_at}
   <BotSendFailure {chat} {entry} {mobile} {onmenu}>
     {#snippet menu()}{@render menuButton(entry.id)}{/snippet}
   </BotSendFailure>

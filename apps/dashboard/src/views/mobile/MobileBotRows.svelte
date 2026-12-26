@@ -118,6 +118,7 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content aria-label={`${bot.name} · ${$t('bots.actions')}`} class="min-w-44">
         <BotActionItems
+          details={()=>void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage',undefined,{scope})}
           edit={() => {
             editing = bot
             stack.open({ content: editForm, title: $t('bots.edit'), modal: true })

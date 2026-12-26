@@ -6,7 +6,8 @@
   import { dashboardRelativePath, navigate } from '$lib/navigation'
 
   let { scope, onselect }: { scope?: string; onselect?: () => void } = $props()
-  const active = $derived(dashboardRelativePath(page.url.pathname) === '/bots' && (!scope || page.url.pathname === scope + '/bots'))
+  const path = $derived(dashboardRelativePath(page.url.pathname))
+  const active = $derived((path === '/bots' || /^\/bots\/[^/]+\/manage$/.test(path)) && (!scope || page.url.pathname === scope + path))
 
   function open() {
     onselect?.()
@@ -15,6 +16,6 @@
 </script>
 
 <Button variant="ghost" size="icon-circle-xs" class="text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground [&>svg]:size-[15px]"
-  aria-label={$t('bots.directory')} title={$t('bots.directory')} aria-current={active ? 'page' : undefined} onclick={open}>
+  aria-label={$t('bots.title')} title={$t('bots.title')} aria-current={active ? 'page' : undefined} onclick={open}>
   <ArrowUpRightIcon />
 </Button>

@@ -14,6 +14,17 @@ export function createBotList(device: DeviceRuntime, enabled = () => true) {
   );
 }
 
+export function createAllBots(device: DeviceRuntime, enabled = () => true) {
+  return createQuery(
+    () => ({
+      queryKey: ["bots", "all"],
+      enabled: enabled(),
+      queryFn: ({ signal }) => device.api.listBots(signal, true),
+    }),
+    () => device.queryClient,
+  );
+}
+
 export function createBotDirectory(
   device: DeviceRuntime,
   previewingTopics?: (botId: string) => boolean,
@@ -54,28 +65,12 @@ export function createBotDirectory(
   return directory;
 }
 
-export function createBotDirectoryData(device: DeviceRuntime) {
+function createBotDirectoryData(device: DeviceRuntime) {
   const bots = createBotList(device);
   const ordered = $derived(bots.data && device.botOrder.sorted(bots.data));
-  $effect(() => {
-    if (bots.data) device.botOrder.prune(bots.data);
-  });
   const summaries = createQueries(
     () => ({
-      queries: (ordered ?? []).map((bot) => ({
-        queryKey: ["bot-summary", bot.bot_id],
-        queryFn: async ({ signal }: { signal: AbortSignal }): Promise<BotSummary> => {
-          const { entries, file_link_session, status, open_todo_count, main_open_todo_count } =
-            await device.api.getBotMessages(bot.bot_id, { limit: 1 }, signal);
-          return {
-            latest: entries.at(-1),
-            file_link_session,
-            status,
-            open_todo_count,
-            main_open_todo_count,
-          };
-        },
-      })),
+      queries: (ordered ?? []).map((bot) => botSummaryOptions(device, bot.bot_id)),
     }),
     () => device.queryClient,
   );
@@ -119,5 +114,22 @@ export function createBotDirectoryData(device: DeviceRuntime) {
       for (const summary of summaries) if (summary.error) void summary.refetch();
     },
     reload,
+  };
+}
+
+export function botSummaryOptions(device: DeviceRuntime, id: string) {
+  return {
+    queryKey: ["bot-summary", id],
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<BotSummary> => {
+      const { entries, file_link_session, status, open_todo_count, main_open_todo_count } =
+        await device.api.getBotMessages(id, { limit: 1 }, signal);
+      return {
+        latest: entries.at(-1),
+        file_link_session,
+        status,
+        open_todo_count,
+        main_open_todo_count,
+      };
+    },
   };
 }

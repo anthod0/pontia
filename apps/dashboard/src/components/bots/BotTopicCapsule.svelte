@@ -18,7 +18,7 @@
 
 <div class="pointer-events-auto flex h-8 min-w-0 max-w-[28rem] items-center gap-0.5 rounded-chip border border-border bg-popover px-[3px]">
   {#if topic}
-    <BotTopicActions {chat} {topic}>
+    <BotTopicActions readonly={!!chat.timeline.bot?.archived_at} {chat} {topic}>
       {#snippet capsuleTrigger()}
         <Menu.Trigger>
           {#snippet child({ props })}

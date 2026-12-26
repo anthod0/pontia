@@ -22,7 +22,7 @@
   {#snippet header()}
     <BotAvatar class="size-5 shrink-0" shape={bot.avatar_shape} color={bot.avatar_color} />
     <Sheet.Title class="min-w-0 flex-1 truncate text-lg font-semibold">{$t('botTopics.namedTopics', { name: bot.name })}</Sheet.Title>
-    <BotNewTopicButton mobile botId={bot.bot_id} onopen={onselect}/>
+    {#if !bot.archived_at}<BotNewTopicButton mobile botId={bot.bot_id} onopen={onselect}/>{/if}
   {/snippet}
-  <MobileBotTopicList {chat} {latest} initialFilter={filter} onselect={onselect}/>
+  <MobileBotTopicList readonly={!!bot.archived_at} {chat} {latest} initialFilter={filter} onselect={onselect}/>
 </MobileBotSheet>

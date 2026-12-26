@@ -39,6 +39,9 @@ export class BotOrder {
     if (source === target || !ids.includes(source) || !ids.includes(target)) return;
     ids.splice(ids.indexOf(source), 1);
     ids.splice(ids.indexOf(target) + Number(after), 0, source);
+    for (const [index, id] of this.ids.current.entries()) {
+      if (!ids.includes(id)) ids.splice(index, 0, id);
+    }
     this.ids.current = ids;
   }
 }

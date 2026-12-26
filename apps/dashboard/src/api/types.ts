@@ -25,6 +25,8 @@ export interface BotConfiguration {
 }
 
 export interface Bot extends BotConfiguration {
+  archived_at?: string | null;
+  created_at?: string;
   bot_id: string;
 }
 

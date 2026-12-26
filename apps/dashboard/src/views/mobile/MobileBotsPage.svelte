@@ -1,6 +1,8 @@
 <script lang="ts">
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from '../../components/layout/StarPrompt.svelte'
+  import { navigate } from '$lib/navigation'
+  import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { t } from '$lib/i18n'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
@@ -29,6 +31,7 @@
     }}
   />{/snippet}
 {#snippet createAction()}
+  <button class="mobile-icon mobile-glass" aria-label={$t('bots.title')} onclick={() => void navigate('/bots')}><ArrowUpRightIcon /></button>
   {#if (!allDevices || host.activeDevice?.state === 'online') && (allDevices || directory.error || directory.bots?.length !== 0)}
     <button
       class="mobile-icon mobile-glass"

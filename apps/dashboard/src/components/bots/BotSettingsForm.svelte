@@ -104,6 +104,7 @@
       void device.queryClient.invalidateQueries({ queryKey: ['bots'] })
       if (bot && instructions !== loadedInstructions) {
         await device.api.saveBotInstructions(bot.bot_id, instructions)
+        device.queryClient.setQueryData(['bot-instructions', bot.bot_id], instructions)
       }
       onsaved(saved)
     } catch (failure) {

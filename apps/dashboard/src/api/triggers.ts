@@ -189,7 +189,13 @@ export type Trigger = (
 ) & {
   trigger_id: string;
   enabled: boolean;
-  disabled_reason: "manual" | "bot_deleted" | "topic_archived" | "target_unavailable" | null;
+  disabled_reason:
+    | "manual"
+    | "bot_deleted"
+    | "bot_archived"
+    | "topic_archived"
+    | "target_unavailable"
+    | null;
   phase: null | "ok" | "pending" | "alerting";
   breach_since: string | null;
   alerted_at: string | null;

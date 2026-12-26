@@ -7,6 +7,7 @@ import MobileBotTitlePlaceholder from "../src/views/mobile/bots/MobileBotTitlePl
 import MobileSettingsHost from "./components/layout/MobileSettingsHost.svelte";
 
 test.each([
+  ["/bots/review/manage", "/bots"],
   ["/bots/review", "/bots?view=list"],
   ["/chat/session-1", "/messages"],
   ["/settings/clients", "/messages"],

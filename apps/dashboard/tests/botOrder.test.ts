@@ -33,3 +33,11 @@ test("restores a device's order, prunes deleted Bots and appends new Bots in API
     "b",
   ]);
 });
+
+test("reordering active Bots preserves the archived Bot's position", () => {
+  const order = new BotOrder("archive");
+  const bots = ["a", "b", "c"].map(bot);
+  order.move(bots, "b", "a", true);
+  order.move([bots[0], bots[2]], "c", "a", false);
+  expect(order.sorted(bots).map((row) => row.bot_id)).toEqual(["c", "b", "a"]);
+});

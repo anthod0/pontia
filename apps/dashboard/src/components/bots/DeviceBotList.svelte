@@ -30,7 +30,7 @@
 
   let { handle, grouped = false, collapsedBot = $bindable() }: { collapsedBot?: string; handle?: string; grouped?: boolean } = $props()
   const device = useDeviceRuntime()
-  const activeBotId = $derived(handle === undefined || handle === page.params.handle ? page.params.botId : undefined)
+  const activeBotId = $derived(!page.url.pathname.endsWith('/manage') && (handle === undefined || handle === page.params.handle) ? page.params.botId : undefined)
   const view = $derived(botTopicView(page.url.searchParams))
   const inlineTrees = $state<Record<string, BotTopicTree | undefined>>({})
   const remembered = new PersistedState(scopedKey('pontia.sidebarBot', device.id), null, textSerializer)
@@ -57,12 +57,13 @@
     return activeBotId === id
   }
   const directory = createBotDirectory(device, id => {
-    if (dashboardRelativePath(page.url.pathname) === '/bots' && (!handle || page.params.handle === handle)) return true
+    if ((dashboardRelativePath(page.url.pathname) === '/bots' || page.url.pathname.endsWith('/manage')) && (!handle || page.params.handle === handle)) return true
     return !currentBot(id) && (!rail || (flyoutOpen && flyout?.bot.bot_id === id))
   })
   let creating = $state(false)
   let topicBotId = $state<string | undefined>()
   let editing = $state<Bot | null>(null)
+  let archiving = $state<Bot | null>(null)
   let deleting = $state<Bot | null>(null)
   let menu = $state<{ bot: Bot; row: HTMLElement } | null>(null)
   let menuOpen = $state(false)
@@ -95,6 +96,9 @@
 
 {#snippet botMenuItems(Item: typeof DropdownMenu.Item, Separator: typeof DropdownMenu.Separator, bot: Bot)}
   <BotActionItems
+    details={() => void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage',undefined,{scope})}
+    last={directory.bots?.length===1}
+    archive={() => archiving=bot}
     edit={() => { editing = bot }}
     reload={() => void reload(bot)}
     remove={() => { deleting = bot }}
@@ -274,6 +278,9 @@
   <BotSettingsDialog bot={editing} onclose={() => { editing = null }} onsaved={() => { editing = null }} />
 {/if}
 
+{#if archiving}
+  <BotDeleteDialog archive bot={archiving} onclose={() => archiving=null} ondone={() => archiving=null} />
+{/if}
 {#if deleting}
   <BotDeleteDialog bot={deleting} onclose={() => { deleting = null }} ondone={() => { deleting = null }} />
 {/if}

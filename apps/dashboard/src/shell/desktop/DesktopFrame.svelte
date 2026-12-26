@@ -41,7 +41,7 @@
   }
 
   function isChatPath(path: string): boolean {
-    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || path.startsWith('/bots/')
+    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || /^\/bots\/[^/]+$/.test(path)
   }
 
   const settingsPath = $derived(isSettingsPath(currentPath))

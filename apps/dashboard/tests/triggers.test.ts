@@ -1205,3 +1205,30 @@ test("edits the feed interval within bounds", async () => {
   await fireEvent.click(save);
   expect(update).toHaveBeenCalledWith(row.trigger_id, { poll_interval_sec: 86400 });
 });
+
+test("archived Bot deliveries stay disabled until the user enables them after restoring the Bot", async () => {
+  vi.spyOn(testDevice.api, "githubApps").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([
+    { ...row, enabled: false, disabled_reason: "bot_archived" },
+    {
+      ...row,
+      name: "Old topic",
+      trigger_id: "t2",
+      enabled: false,
+      disabled_reason: "bot_archived",
+      delivery_topic_id: "old",
+      topic_status: "archived",
+    },
+  ]);
+  render(TriggersPage);
+  const toggle = await screen.findByRole("switch", { name: /Watch load/ });
+  expect(toggle).toBeDisabled();
+  expect(screen.getAllByText(/Bot archived/).length).toBeGreaterThan(0);
+  await waitFor(() => expect(testDevice.queryClient.getQueryData(["bots"])).toEqual([]));
+  vi.mocked(testDevice.api.listBots).mockResolvedValue([bot("ops")]);
+  await testDevice.queryClient.invalidateQueries({ queryKey: ["bots"] });
+  await waitFor(() => expect(screen.getByRole("switch", { name: /Watch load/ })).toBeEnabled());
+  expect(toggle).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: /Old topic/ })).toBeDisabled();
+});

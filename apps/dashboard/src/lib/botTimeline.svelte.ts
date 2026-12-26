@@ -373,7 +373,9 @@ export class BotTimeline {
       main_open_todo_count: latest.main_open_todo_count,
     });
     this.device.queryClient.setQueryData<Bot[]>(["bots"], (bots) =>
-      bots?.map((bot) => (bot.bot_id === this.id ? latest.bot : bot)),
+      latest.bot.archived_at
+        ? bots?.filter((bot) => bot.bot_id !== this.id)
+        : bots?.map((bot) => (bot.bot_id === this.id ? latest.bot : bot)),
     );
     const oldest = this.entries[0];
     this.noticeSession = latest.notice_session_id;

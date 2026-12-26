@@ -1,7 +1,9 @@
 <script lang="ts">
   import { useTopBarTopic } from './topBarAction'
   import { t } from "$lib/i18n"
-  import { createQuery } from '@tanstack/svelte-query'
+  import { createAllBots } from '../../features/bots/botDirectory.svelte'
+  import { navigate } from '$lib/navigation'
+  import * as Menu from '$lib/components/ui/dropdown-menu'
   import { useDeviceRuntime } from '../../device/context';
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import BotAvatar from '../bots/BotAvatar.svelte'
@@ -35,19 +37,12 @@
   }
 
   function isChatPath(path: string): boolean {
-    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || path.startsWith('/bots/')
+    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || /^\/bots\/[^/]+$/.test(path)
   }
 
   const sessionId = $derived(currentPath.startsWith('/chat/') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')
-  const botId = $derived(currentPath.startsWith('/bots/') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')
-  const bots = createQuery(
-    () => ({
-      queryKey: ['bots'],
-      queryFn: ({ signal }) => device.api.listBots(signal),
-      enabled: !!botId,
-    }),
-    () => device.queryClient,
-  )
+  const botId = $derived(currentPath.startsWith('/bots/') && !currentPath.endsWith('/manage') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')
+  const bots = createAllBots(device,()=>!!botId)
   const currentBot = $derived(bots.data?.find(bot => bot.bot_id === botId))
   const overviewSession = $derived(
     overview.pinned.find((item) => item.session_id === sessionId)
@@ -94,17 +89,19 @@
       {/if}
       {#if botId && currentBot}
         <h1 class="mx-1 min-w-0 max-w-80">
-          <button
-            type="button"
+          <Menu.Root><Menu.Trigger
             class="flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none py-0.5"
-            title={$topicCapsule ? currentBot.name : $t('bots.edit')}
-            aria-label={$topicCapsule ? currentBot.name : undefined}
-            aria-haspopup="dialog"
-            onclick={() => { botSettingsOpen = true }}
+            title={currentBot.name}
+            aria-label={currentBot.name}
           >
             <BotAvatar shape={currentBot.avatar_shape} color={currentBot.avatar_color} class="size-5" />
             <span class={['min-w-0 truncate', $topicCapsule && '@max-[30rem]:hidden']}>{currentBot.name}</span>
-          </button>
+            {#if currentBot.archived_at}<span class="rounded-chip bg-muted px-2 text-xs">{$t('botTopics.archived')}</span>{/if}
+          </Menu.Trigger>
+          <Menu.Content align="start">
+            <Menu.Item onSelect={()=>void navigate('/bots/'+encodeURIComponent(botId)+'/manage')}>{$t('bots.details')}</Menu.Item>
+            {#if !currentBot.archived_at}<Menu.Item onSelect={()=>botSettingsOpen=true}>{$t('bots.edit')}</Menu.Item>{/if}
+          </Menu.Content></Menu.Root>
         </h1>
       {:else if title}
         <h1 class="mx-1 min-w-0 max-w-80">

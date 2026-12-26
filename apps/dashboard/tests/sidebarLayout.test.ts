@@ -245,7 +245,7 @@ test("the Bot header opens the directory without an active Bot and marks it curr
   vi.spyOn(page, "url", "get").mockReturnValue(new URL("http://localhost/dashboard/bots"));
   try {
     render(AppSidebarHost);
-    const button = screen.getByRole("button", { name: "All Bots and topics" });
+    const button = screen.getByRole("button", { name: "Bots" });
     expect(button).toHaveAttribute("aria-current", "page");
     await fireEvent.click(button);
     expect(mocks.navigate).toHaveBeenCalledWith("/bots", undefined, { scope: undefined });
@@ -601,7 +601,7 @@ test("sidebar shows each Bot's work status and open todos", async () => {
   expect(row("Ops")).toHaveAccessibleName("Ops");
   expect(await within(row("Writer")).findByText("Still working")).toBeInTheDocument();
   expect(within(row("Reviewer")).queryByLabelText(/open todo/)).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /^bots$/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Bots" })).toBeInTheDocument();
   vi.restoreAllMocks();
 });
 
@@ -1236,7 +1236,7 @@ async function openBotContextMenu() {
   return screen.getByRole("menu", { name: "Bot actions" });
 }
 
-test("right-clicking a sidebar Bot offers edit, reload, and delete", async () => {
+test("right-clicking a sidebar Bot offers details, edit, reload, archive and delete", async () => {
   mockSidebarBot();
   const menu = await openBotContextMenu();
 
@@ -1244,7 +1244,7 @@ test("right-clicking a sidebar Bot offers edit, reload, and delete", async () =>
     within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent?.trim()),
-  ).toEqual(["Edit Bot", "Reload Bot session", "Delete Bot"]);
+  ).toEqual(["Bot details", "Edit Bot", "Reload Bot session", "Archive Bot", "Delete Bot"]);
   await fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit Bot" }));
 
   expect(await screen.findByRole("dialog", { name: "Edit Bot" })).toBeInTheDocument();
@@ -1689,13 +1689,15 @@ function mockCurrentBot() {
   window.history.pushState({}, "", "/dashboard/bots/bot-1");
 }
 
-test("Bot top bar opens the Bot edit dialog from its name and has no more menu", async () => {
+test("Bot top bar offers details and editing from its name", async () => {
   mockCurrentBot();
   render(TopBar);
 
   const banner = screen.getByRole("banner");
   await fireEvent.click(await within(banner).findByRole("button", { name: "Release Captain" }));
 
+  expect(await screen.findByRole("menuitem", { name: "Bot details" })).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("menuitem", { name: "Edit Bot" }));
   const dialog = screen.getByRole("dialog", { name: "Edit Bot" });
   expect(within(dialog).getByRole("button", { name: "Delete Bot" })).toBeInTheDocument();
   expect(within(banner).queryByRole("button", { name: "More" })).not.toBeInTheDocument();

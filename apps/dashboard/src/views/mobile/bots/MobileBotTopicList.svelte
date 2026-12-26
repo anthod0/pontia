@@ -17,7 +17,7 @@
   import { formatRelativeTime } from '$lib/format'
   import * as Tabs from '$lib/components/ui/tabs'
   type TopicListChat = Pick<BotChatController, 'botId' | 'jumpTo' | 'updateTopic' | 'rename' | 'copyTopicLink'> & Partial<Pick<BotChatController, 'view'>>
-  let { chat, latest, onselect, initialFilter = 'open' }: { chat: TopicListChat; latest?: BotEntry; initialFilter?: BotTopicFilter; onselect: (id?: string) => void } = $props()
+  let { readonly=false,chat, latest, onselect, initialFilter = 'open' }: { readonly?:boolean;chat: TopicListChat; latest?: BotEntry; initialFilter?: BotTopicFilter; onselect: (id?: string) => void } = $props()
   let filter = $derived(initialFilter)
   const device = useDeviceRuntime()
   const topics = createInfiniteQuery(
@@ -86,7 +86,7 @@
         {#each groups as group (group.title)}
           <h3 class="mb-1.5 text-xs font-medium text-muted-foreground mt-[18px] px-2">{$t(group.title)}</h3>
           {#each group.rows as topic (topic.id)}
-            <BotTopicActions {chat} {topic} mobile>
+            <BotTopicActions {readonly} {chat} {topic} mobile>
               {#snippet children()}
                 {@const summary = topic.latest_reply?.summary ?? topic.root_summary}
                 <div class={['relative flex flex-col gap-1 rounded-item px-2 py-2.5 active:bg-muted/60', chat.view?.topic === topic.id && 'bg-muted']}>

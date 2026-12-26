@@ -27,6 +27,7 @@
   import SharedImageViewer from '../../../components/chat/SharedImageViewer.svelte'
   import MobileFilePreviewScreen from '../sessions/MobileFilePreviewScreen.svelte'
   import FilePreviewPanel from '../../../components/chat/FilePreviewPanel.svelte'
+  import BotArchivedBar from '../../../components/bots/BotArchivedBar.svelte'
   import BotArchivedTopicBar from '../../../components/bots/BotArchivedTopicBar.svelte'
   import BotConversation from '../../../components/bots/BotConversation.svelte'
   import { useDashboardHost } from '../../../device/hostContext'
@@ -287,7 +288,7 @@
       use:chromeMetrics={'--mobile-footer-h'}
       class="bot-chat-dock pointer-events-none absolute inset-x-0 bottom-0 z-10 [&>div]:pointer-events-auto"
     >
-      {#if !chat.view.topic || chat.detail.topic?.status === 'open'}
+      {#if !timeline.bot.archived_at && (!chat.view.topic || chat.detail.topic?.status === 'open')}
         {#if chat.queued}
           <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
             <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
@@ -299,7 +300,9 @@
         <ProfileHint {chat} name={timeline.bot.name} />
       {/if}
       <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.detail.topic} onselect={openTopic} />
-      {#if chat.detail.topic?.status === 'archived'}
+      {#if timeline.bot.archived_at}
+        <BotArchivedBar id={chat.botId} date={timeline.bot.archived_at}/>
+      {:else if chat.detail.topic?.status === 'archived'}
         <BotArchivedTopicBar {chat} topic={chat.detail.topic} />
       {:else if !chat.view.topic || chat.detail.topic}
       {#if chat.automationHint}<p class="px-3 py-1 text-xs text-muted-foreground">{chat.automationHint}</p>{/if}
@@ -322,7 +325,7 @@
     {#if chat.detail.topic}
       <MobileBotSheet bind:open={topicMenu} title={'#\u00a0' + chat.detail.topic.title}>
         <button class="mobile-row" onclick={()=>stack.back(()=>openWorkflow(null))}><ArrowsClockwiseIcon class="size-5"/>{$t('schedule.automation')}{#if topicMenu}<AutomationSummary botId={chat.botId} topicId={chat.view.topic}/>{/if}</button>
-        <BotTopicActions {chat} topic={chat.detail.topic} mobile />
+        <BotTopicActions readonly={!!timeline.bot.archived_at} {chat} topic={chat.detail.topic} mobile />
         <div class="my-2 h-px bg-border"></div>
         <button class="mobile-row w-full" onclick={() => stack.back(() => (menu = true))}>
           <BotAvatar class="size-5" shape={timeline.bot.avatar_shape} color={timeline.bot.avatar_color} />

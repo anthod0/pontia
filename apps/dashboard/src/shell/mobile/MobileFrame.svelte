@@ -50,21 +50,23 @@
   })
   const allDevices = $derived(host.canSwitchDevice && preference.current)
   const path = $derived(dashboardRelativePath(page.url.pathname))
-  const botChat = $derived(!!page.params.botId && path.startsWith('/bots/'))
+  const managing = $derived(path.endsWith('/manage'))
+  let fromDetails = $state(false)
+  const botChat = $derived(!managing && !!page.params.botId && path.startsWith('/bots/'))
   const topic = $derived(path.startsWith('/bots/') && page.url.searchParams.has('topic'))
   const showList = $derived(!!directory && path === '/bots' && page.url.searchParams.get('view') === 'list')
   const covered = $derived(stack.layers.some(layer => layer.content))
-  const chat = $derived(!!page.params.botId || !!page.params.sessionId)
+  const chat = $derived(botChat || !!page.params.sessionId)
   const newChat = $derived(path === '/chat' || path === '/new')
   const tab = $derived(tabs.find(tab => tab.path === path))
   const hasTabs = $derived(!!tab && !$keyboardOpen && !stack.layers.length)
   const section = $derived(settingsSections.find(section => isSettingsSectionActive(section, path)))
   const bot = $derived(directory?.bots?.find(bot => bot.bot_id === page.params.botId))
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
-  const titlePending = $derived(((path === '/' && !directory?.bots) || (page.params.botId !== undefined && !bot))
+  const titlePending = $derived(((path === '/' && !directory?.bots) || (botChat && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
   const triggerForm = $derived(path === '/triggers/new' || (path === '/triggers' && page.url.searchParams.has('edit')))
-  const title = $derived(bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/apps' ? 'mcp.title' : path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const title = $derived(managing ? $t('bots.details') : bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/apps' ? 'mcp.title' : path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
       const layers = botChat && !topic && list && shade ? { list, shade } : undefined
@@ -81,7 +83,8 @@
     })
   })
   afterNavigate(({ from }) => {
-    returnTarget = showList && from?.params?.botId && dashboardRelativePath(from.url.pathname).startsWith('/bots/') && !from.url.searchParams.has('topic')
+    fromDetails = botChat && from?.url.pathname === page.url.pathname + '/manage'
+    returnTarget = showList && from?.params?.botId && !from.url.pathname.endsWith('/manage') && dashboardRelativePath(from.url.pathname).startsWith('/bots/') && !from.url.searchParams.has('topic')
       ? { scope: dashboardScope(from.url.pathname), botId: from.params.botId }
       : undefined
     if (botChat && list && shade && from && dashboardRelativePath(from.url.pathname) === '/bots' && from.url.searchParams.get('view') === 'list') {
@@ -91,6 +94,8 @@
   })
   function back() {
     if (stack.layers.length) stack.back()
+    else if (fromDetails) history.back()
+    else if (managing) void navigate('/bots')
     else if (triggerForm) void navigate('/triggers', { id: page.url.searchParams.get('id') }, {replaceState:true})
     else if (path === '/triggers' && page.url.searchParams.has('id')) void navigate('/triggers',undefined,{replaceState:true})
     else if (topic) {

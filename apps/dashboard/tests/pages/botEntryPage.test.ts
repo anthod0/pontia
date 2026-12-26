@@ -1,10 +1,11 @@
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import BotEntryPage from "../../src/pages/BotEntryPage.svelte";
+import BotManagement from "../../src/pages/BotManagement.svelte";
 import BotsPage from "../../src/routes/[[handle=handle]]/bots/+page.svelte";
-import type { Bot } from "../../src/api/types";
+import type { Bot, Schedule } from "../../src/api/types";
 
 const goto = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("$app/navigation", () => ({ goto }));
@@ -121,7 +122,7 @@ test.each([undefined, "/office-mac"])(
   },
 );
 
-test("the desktop directory filters paginated topics, omits work and todo indicators and opens the selected topic", async () => {
+test("Bot list links to chat and management, where paginated topics can be filtered and opened", async () => {
   window.history.replaceState({}, "", "/dashboard/bots");
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([first]);
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
@@ -164,23 +165,71 @@ test("the desktop directory filters paginated topics, omits work and todo indica
       ? { topics: topics.slice(3, 4), next_before: null }
       : { topics: topics.slice(0, 3), next_before: "next" };
   });
-  render(BotsPage);
-  const all = await screen.findByRole("button", { name: "All topics (4)" });
-  expect(goto).not.toHaveBeenCalled();
-  expect(screen.getByText("Pinned item")).toBeVisible();
-  expect(screen.queryByText("Release notes")).toBeNull();
+  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("");
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
+  const list = render(BotsPage);
+  await screen.findByText("5 topics");
+  expect(testDevice.api.listBots).toHaveBeenCalledWith(expect.any(AbortSignal), true);
   expect(screen.queryByText("Background work")).toBeNull();
   expect(screen.queryByLabelText(/open todos/)).toBeNull();
+  expect(screen.queryByText("Pinned item")).toBeNull();
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "release" } });
+  expect(screen.queryByText("Pontia")).toBeNull();
+  await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "PONT" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/first", { replaceState: false });
+  await fireEvent.click(screen.getByText("Pontia"));
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
+  list.unmount();
+  render(BotManagement, { botId: "first" });
+  expect(await screen.findByText("Pinned item")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Archive Bot" })).toBeDisabled();
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "release" } });
   expect(screen.getByText("Release notes")).toBeVisible();
   expect(screen.queryByText("Pinned item")).toBeNull();
-  await fireEvent.click(all);
-  const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Summary");
-  expect(dialog).not.toHaveTextContent("Background work");
-  expect(dialog).not.toHaveTextContent("19 open todos");
   await fireEvent.input(screen.getByLabelText("Filter by topic title"), { target: { value: "" } });
-  await fireEvent.click(within(dialog).getByRole("button", { name: "Archived 1" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Archived 1" }));
   await fireEvent.click(screen.getByText("Old discussion"));
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first?topic=topic4", { replaceState: false });
+});
+
+test("archived Bots are collapsed and their details are read-only", async () => {
+  const archived = {
+    ...first,
+    bot_id: "old",
+    name: "Old Bot",
+    archived_at: "2026-12-25T00:00:00Z",
+  };
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue([first, archived]);
+  vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
+  vi.spyOn(testDevice.api, "getBotMessages").mockReturnValue(new Promise(() => {}));
+  vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("My instructions");
+  const task = {
+    delivery_target_kind: "bot",
+    delivery_target_id: "old",
+    enabled: false,
+  } as Schedule;
+  vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([
+    task,
+    { ...task, delivery_topic_id: "topic" },
+    { ...task, delivery_target_id: "first" },
+  ]);
+  vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
+  const list = render(BotsPage);
+  const toggle = await screen.findByRole("button", { name: "Archived 1" });
+  expect(screen.queryByText("Old Bot")).toBeNull();
+  await fireEvent.click(toggle);
+  await fireEvent.click(screen.getByText("Old Bot"));
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/old/manage", {});
+  list.unmount();
+  render(BotManagement, { botId: "old" });
+  expect(await screen.findByRole("button", { name: "Unarchive" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "New topic" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  const schedules = await screen.findByRole("button", { name: /Schedules.*2 disabled/ });
+  await fireEvent.click(schedules);
+  expect(goto).toHaveBeenCalledWith("/dashboard/schedules?bot=old", {});
+  await fireEvent.click(screen.getByRole("button", { name: "View chat history" }));
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/old", { replaceState: false });
 });

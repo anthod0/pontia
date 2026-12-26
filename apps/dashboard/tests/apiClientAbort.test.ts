@@ -400,3 +400,24 @@ test("bounds Bot and settings reads even when the caller supplies a signal", asy
   ).toBe(true);
   expect(caller.signal.aborted).toBe(false);
 });
+
+test("Bot management includes archived records without changing the active list and sends bodyless transitions", async () => {
+  const fetchMock = vi.fn(async (_path: string, _init?: RequestInit) =>
+    jsonResponse({ bots: [], bot: { bot_id: "a" } }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await testDevice.api.listBots();
+  await testDevice.api.listBots(undefined, true);
+  for (const archived of [true, false])
+    expect(await testDevice.api.setBotArchived("a", archived)).toEqual({ bot_id: "a" });
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/bots",
+    "/api/v1/bots?include_archived=true",
+    "/api/v1/bots/a/archive",
+    "/api/v1/bots/a/unarchive",
+  ]);
+  for (const [, init] of fetchMock.mock.calls.slice(2)) {
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
+  }
+});

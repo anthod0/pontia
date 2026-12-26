@@ -33,6 +33,7 @@
     onselect?: (tab: 'todos' | 'search' | 'files' | 'git' | 'automation') => void
     onsaved?: () => void
   } = $props()
+  import { navigate } from '$lib/navigation'
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
   let deleting = $state(false)
@@ -72,6 +73,8 @@
     {/each}
   {/if}
   <BotActionItems
+    archived={!!bot.archived_at}
+    details={() => stack.back(() => void navigate('/bots/'+encodeURIComponent(bot.bot_id)+'/manage'))}
     edit={() => stack.back(() => stack.open({ content: edit, title: $t('bots.edit'), modal: true }))}
     reload={() => stack.back(reload)}
     remove={() => stack.back(() => (deleting = true))}

@@ -146,3 +146,39 @@ test("a rejected deletion keeps the dialog open with the reason", async () => {
   expect(ondone).not.toHaveBeenCalled();
   expect(goto).not.toHaveBeenCalled();
 });
+
+test.each(["running", "helpers", "last"])("blocks archiving when %s", async (reason) => {
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValue(
+    reason === "last" ? [bot("a")] : [bot("a"), bot("b")],
+  );
+  vi.spyOn(testDevice.api, "getBotDeletionBlockers").mockResolvedValue({
+    running: reason === "running",
+    helpers: reason === "helpers" ? [helper] : [],
+  });
+  render(BotDeleteDialog, { bot: bot("a"), archive: true, onclose: vi.fn(), ondone: vi.fn() });
+  await screen.findByRole("alert");
+  expect(screen.getByRole("button", { name: "Archive Bot" })).toBeDisabled();
+});
+
+test("archiving removes only the active listing and keeps the chat available", async () => {
+  const archived = { ...bot("doomed"), archived_at: "2026-12-01T00:00:00Z" };
+  const active = [bot("doomed"), bot("kept")];
+  const cache = testDevice.queryClient;
+  cache.setQueryData(["bots", "all"], active);
+  vi.spyOn(testDevice.api, "listBots").mockResolvedValueOnce(active).mockResolvedValue([active[1]]);
+  vi.spyOn(testDevice.api, "getBotDeletionBlockers").mockResolvedValue({
+    running: false,
+    helpers: [],
+  });
+  const archive = vi.spyOn(testDevice.api, "setBotArchived").mockResolvedValue(archived);
+  const ondone = vi.fn();
+  render(BotDeleteDialog, { bot: active[0], archive: true, onclose: vi.fn(), ondone });
+  const button = screen.getByRole("button", { name: "Archive Bot" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await fireEvent.click(button);
+  await waitFor(() => expect(ondone).toHaveBeenCalled());
+  expect(archive).toHaveBeenCalledWith("doomed", true);
+  expect(cache.getQueryData(["bots"])).toEqual([active[1]]);
+  expect(cache.getQueryData(["bots", "all"])).toEqual([archived, active[1]]);
+  expect(goto).not.toHaveBeenCalled();
+});
