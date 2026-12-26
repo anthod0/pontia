@@ -28,3 +28,16 @@ fn cowork_changes_round_trip_without_reformatting_config() {
         );
     }
 }
+
+#[test]
+fn semantic_is_opt_in_and_partial_updates_preserve_other_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let vars = HashMap::from([("PONTIA_HOME".into(), home.path().display().to_string())]);
+    let config = || AppConfig::from_vars(&vars).unwrap();
+    assert!(!config().memory.semantic.enabled);
+    pontia_config::set_system_settings(home.path(), Some(true), Some(true)).unwrap();
+    assert!(config().memory.semantic.enabled);
+    pontia_config::set_system_settings(home.path(), None, Some(false)).unwrap();
+    assert!(!config().memory.semantic.enabled);
+    assert!(config().cowork.enabled);
+}

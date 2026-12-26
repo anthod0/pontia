@@ -100,6 +100,10 @@ fn dashboard_sse_stream(
     let events = state.control().events();
     let mut interactions = state.control().interactions().subscribe();
     let mut cowork_enabled = state.settings().cowork_enabled();
+    let mut semantic_enabled = state.settings().semantic_enabled();
+    let mut assets = state.settings().assets();
+    let mut index = state.memories().semantic().changes();
+    let mut next_progress = tokio::time::Instant::now();
     let mut history = events.subscribe_history();
     let mut workflow_changes = workflows.subscribe_changes();
     let mut shutdown = state.control().shutdown().subscribe();
@@ -115,11 +119,24 @@ fn dashboard_sse_stream(
                         let Some(event) = interaction_stream_event(change) else { break 'tail };
                         yield Ok(event);
                     }
-                    changed = cowork_enabled.changed() => {
+                    changed = async { tokio::select! {
+                        change=cowork_enabled.changed()=>change,
+                        change=semantic_enabled.changed()=>change,
+                    }} => {
                         if changed.is_err() { break 'tail; }
                         yield Ok(Event::default().event("dashboard_event").json_data(
                             serde_json::json!({"kind":"system_settings_changed"})
                         ).expect("system settings notification"));
+                    }
+                    changed = async { tokio::select! {
+                        change=assets.changed()=>change,
+                        change=async { tokio::time::sleep_until(next_progress).await; index.changed().await }=>change,
+                    }} => {
+                        if changed.is_err() { break 'tail; }
+                        next_progress=tokio::time::Instant::now()+std::time::Duration::from_secs(1);
+                        yield Ok(Event::default().event("dashboard_event").json_data(
+                            serde_json::json!({"kind":"memory_semantic_changed"})
+                        ).expect("semantic search notification"));
                     }
                     change = history.recv() => {
                         let Ok(session_id) = change else { break 'tail };

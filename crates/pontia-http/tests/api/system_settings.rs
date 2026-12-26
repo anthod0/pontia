@@ -1,6 +1,6 @@
 use crate::{
     common::test_app::TestApp,
-    support::http::{get_json, json_response},
+    support::http::{get_json, json_response, post_json},
 };
 use axum::{
     body::Body,
@@ -30,7 +30,10 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         get_json(app.state.clone(), path).await,
-        (StatusCode::OK, json!({"cowork":{"enabled":false}}))
+        (
+            StatusCode::OK,
+            json!({"cowork":{"enabled":false},"semantic_search":{"enabled":false}})
+        )
     );
     for empty in [json!({}), json!({"cowork":{}})] {
         assert_eq!(
@@ -48,10 +51,10 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
         .await
         .unwrap();
     let mut stream = stream.into_body();
-    let enabled = json!({"cowork":{"enabled":true}});
+    let enabled = json!({"cowork":{"enabled":true},"semantic_search":{"enabled":false}});
     let response = router
         .clone()
-        .oneshot(patch(enabled.clone()))
+        .oneshot(patch(json!({"cowork":{"enabled":true}})))
         .await
         .unwrap();
     assert_eq!(
@@ -88,7 +91,9 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert_eq!(
         router
             .clone()
-            .oneshot(patch(json!({"cowork":{"enabled":false}})))
+            .oneshot(patch(
+                json!({"cowork":{"enabled":false},"semantic_search":{"enabled":false}})
+            ))
             .await
             .unwrap()
             .status(),
@@ -98,4 +103,109 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
         get_json(app.state.clone(), path).await,
         (StatusCode::OK, enabled)
     );
+}
+
+#[tokio::test]
+async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
+    const STATUS: &str = "/api/v1/memories/semantic/status";
+    const BACKFILL: &str = "/api/v1/memories/semantic/backfill";
+    const PURGE: &str = "/api/v1/memories/semantic/purge";
+    let app = TestApp::new().await;
+    let state = app.state.clone();
+    let router = pontia_http::core_router(state.clone());
+    let patch = |enabled| {
+        router.clone().oneshot(
+            Request::patch("/api/v1/system/settings")
+                .header("authorization", "Bearer test-token")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"semantic_search":{"enabled":enabled}}).to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+    for (kind, archived) in [("user", 0), ("fact", 0), ("lesson", 0), ("lesson", 1)] {
+        sqlx::query("INSERT INTO bot_memories(id,kind,content,archived,created_by,created_at,updated_at) VALUES(?,?,'部署流程',?,'bot','2026-11-01T00:00:00Z','2026-11-01T00:00:00Z')")
+            .bind(format!("{kind}{archived}")).bind(kind).bind(archived).execute(&app.db).await.unwrap();
+    }
+    let (_, status) = get_json(state.clone(), STATUS).await;
+    assert_eq!(status["enabled"], false);
+    assert_eq!(status["unindexed"], 2);
+    assert_eq!(status["backfill"]["status"], "idle");
+    let action =
+        |action: &'static str| post_json(state.clone(), BACKFILL, json!({"action":action}));
+    assert_eq!(action("start").await.0, StatusCode::BAD_REQUEST);
+    let mut stream = pontia_http::dashboard_events_router(state.clone(), app.workflows.clone())
+        .oneshot(
+            Request::get("/api/v1/dashboard/events/stream")
+                .header("authorization", "Bearer test-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .into_body();
+    let model = app
+        .pontia_home()
+        .path()
+        .join("models/embeddinggemma-300m-q4");
+    std::fs::create_dir_all(&model).unwrap();
+    // Hold the install lock so even a release build stays offline.
+    let lock = std::fs::File::create(model.join("install.lock")).unwrap();
+    lock.lock().unwrap();
+    std::fs::write(model.join("manifest.json"), b"partial").unwrap();
+    assert_eq!(patch(true).await.unwrap().status(), StatusCode::OK);
+    async fn semantic_event(stream: &mut Body) {
+        tokio::time::timeout(std::time::Duration::from_secs(4), async {
+            loop {
+                let frame = stream.frame().await.unwrap().unwrap().into_data().unwrap();
+                if std::str::from_utf8(&frame)
+                    .unwrap()
+                    .contains("memory_semantic_changed")
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+    semantic_event(&mut stream).await;
+    let mut assets = state.settings().assets();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        assets.wait_for(|a| a.error.is_some()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let (_, status) = get_json(state.clone(), STATUS).await;
+    assert_eq!(status["enabled"], true);
+    assert_eq!(status["assets"]["state"], "failed");
+    assert!(status["last_error"].is_string());
+    assert_eq!(status["backfill"]["status"], "idle");
+    assert_eq!(action("start").await.1["backfill"]["total"], 2);
+    semantic_event(&mut stream).await;
+    assert_eq!(action("pause").await.1["backfill"]["status"], "paused");
+    assert_eq!(action("resume").await.1["backfill"]["status"], "running");
+    assert_eq!(patch(false).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        get_json(state.clone(), STATUS).await.1["backfill"]["status"],
+        "paused"
+    );
+    assert_eq!(action("cancel").await.1["backfill"]["status"], "idle");
+    assert!(model.exists());
+    sqlx::query("INSERT INTO bot_memory_embeddings(memory_id,chunk_index,model_id,content_hash,quant_format,dim,vector) VALUES('fact0',0,'embeddinggemma-300m-q4',zeroblob(32),'i8_scale',768,zeroblob(772))").execute(&app.db).await.unwrap();
+    assert_eq!(get_json(state.clone(), STATUS).await.1["indexed"], 1);
+    assert_eq!(patch(true).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(action("start").await.1["backfill"]["status"], "running");
+    let (code, status) = post_json(state.clone(), PURGE, json!({})).await;
+    assert_eq!(code, StatusCode::OK, "{status}");
+    assert_eq!(status["enabled"], false);
+    assert_eq!(status["vector_bytes"], 0);
+    assert_eq!(status["asset_bytes"], 0);
+    assert_eq!(status["unindexed"], 2);
+    assert_eq!(status["backfill"]["status"], "idle");
+    assert!(!model.exists());
+    semantic_event(&mut stream).await;
 }

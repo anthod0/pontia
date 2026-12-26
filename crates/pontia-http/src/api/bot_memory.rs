@@ -24,7 +24,7 @@ pub async fn memory_command(
     Ok(ok(json!(response)))
 }
 
-fn memory_error(error: Error) -> ApiError {
+pub(super) fn memory_error(error: Error) -> ApiError {
     match error {
         Error::InvalidInput(message) => ApiError::invalid_request(message),
         Error::UserMemoryLimit => {

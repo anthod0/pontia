@@ -7,12 +7,28 @@ use pontia_embed::{EmbedWorkerSupervisor, MODEL};
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use tokio::{
-    sync::Notify,
+    sync::{Notify, watch},
     task::JoinHandle,
     time::{sleep, timeout},
 };
 
 use super::{Error, Result};
+
+#[derive(sqlx::FromRow)]
+pub struct IndexStatus {
+    pub indexed: i64,
+    pub unindexed: i64,
+    pub vector_bytes: i64,
+    pub backfill_status: String,
+    pub backfill_processed: i64,
+    pub backfill_total: i64,
+    pub last_error: Option<String>,
+    #[sqlx(default)]
+    pub worker_resident: bool,
+}
+
+const RESET:&str = "UPDATE bot_memory_semantic_state SET backfill_status='idle', backfill_cursor=NULL,
+                backfill_processed=0, backfill_total=0, backfill_error=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 const YIELD: Duration = Duration::from_millis(50);
 
@@ -47,6 +63,8 @@ impl SemanticSearch {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BackfillAction {
     Start,
     Pause,
@@ -74,6 +92,7 @@ pub struct SemanticIndexCoordinator {
     runtime: Arc<Mutex<Runtime>>,
     writes: Arc<Notify>,
     control: Arc<Notify>,
+    changes: watch::Sender<()>,
 }
 
 impl SemanticIndexCoordinator {
@@ -83,6 +102,7 @@ impl SemanticIndexCoordinator {
             runtime: Arc::default(),
             writes: Arc::default(),
             control: Arc::default(),
+            changes: watch::Sender::new(()),
         }
     }
 
@@ -90,7 +110,14 @@ impl SemanticIndexCoordinator {
     /// Reconfiguration stops the old consumers without deleting durable work.
     pub async fn configure(&self, search: SemanticSearch) -> Result<()> {
         let disabled = matches!(search, SemanticSearch::Disabled);
-        self.replace_runtime(search);
+        let mut old = self.replace_runtime(search);
+        if let Some(task) = old.task.take() {
+            task.abort();
+            let _ = task.await;
+        }
+        if let SemanticSearch::Ready(worker) = &old.search {
+            worker.shutdown().await;
+        }
         if disabled {
             sqlx::query(
                 "UPDATE bot_memory_semantic_state SET backfill_status='paused',
@@ -102,21 +129,23 @@ impl SemanticIndexCoordinator {
         Ok(())
     }
 
-    fn replace_runtime(&self, search: SemanticSearch) {
+    fn replace_runtime(&self, search: SemanticSearch) -> Runtime {
         let mut rt = self.runtime.lock().unwrap();
-        *rt = Runtime::default();
+        let old = std::mem::take(&mut *rt);
         rt.search = search.clone();
         if search.ready() {
             let pool = self.pool.clone();
             let writes = self.writes.clone();
             let control = self.control.clone();
+            let changes = self.changes.clone();
             rt.task = Some(tokio::spawn(async move {
                 tokio::join!(
-                    incremental(&pool, &search, &writes),
-                    backfill(&pool, &search, &control)
+                    incremental(&pool, &search, &writes, &changes),
+                    backfill(&pool, &search, &control, &changes)
                 );
             }));
         }
+        old
     }
 
     pub(super) async fn query(&self, text: String) -> Option<Vec<f32>> {
@@ -167,6 +196,40 @@ impl SemanticIndexCoordinator {
         Ok(())
     }
 
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
+    }
+
+    pub async fn status(&self) -> Result<IndexStatus> {
+        let mut status = sqlx::query_as::<_,IndexStatus>(
+            "WITH eligible AS (
+              SELECT EXISTS(SELECT 1 FROM bot_memory_embeddings WHERE memory_id=m.id AND model_id=?) AS indexed
+              FROM bot_memories m WHERE archived=0 AND kind IN ('fact','lesson')
+            )
+            SELECT (SELECT count(*) FROM eligible WHERE indexed) AS indexed,
+            (SELECT count(*) FROM eligible WHERE NOT indexed) AS unindexed,
+            (SELECT coalesce(sum(length(vector)),0) FROM bot_memory_embeddings) AS vector_bytes,
+            backfill_status,backfill_processed,backfill_total,
+            coalesce(backfill_error,(SELECT last_error FROM bot_memory_embedding_queue WHERE last_error IS NOT NULL ORDER BY enqueued_at DESC LIMIT 1)) AS last_error FROM bot_memory_semantic_state"
+        ).bind(MODEL).fetch_one(&self.pool).await?;
+        status.worker_resident = matches!(&self.runtime.lock().unwrap().search,SemanticSearch::Ready(worker) if worker.resident());
+        Ok(status)
+    }
+
+    pub async fn purge(&self) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query("DELETE FROM bot_memory_embeddings")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM bot_memory_embedding_queue")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(RESET).execute(&mut *tx).await?;
+        tx.commit().await?;
+        self.changes.send_replace(());
+        Ok(())
+    }
+
     pub async fn backfill(&self, action: BackfillAction) -> Result<()> {
         use BackfillAction::*;
         if matches!(action, Start | Resume)
@@ -188,8 +251,7 @@ impl SemanticIndexCoordinator {
                 updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE backfill_status IN ('paused','failed')",
             Pause => "UPDATE bot_memory_semantic_state SET backfill_status='paused',
                 updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE backfill_status='running'",
-            Cancel => "UPDATE bot_memory_semantic_state SET backfill_status='idle', backfill_cursor=NULL,
-                backfill_processed=0, backfill_total=0, backfill_error=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+            Cancel => RESET,
         };
         let mut query = sqlx::query(sql);
         if matches!(action, Start) {
@@ -199,11 +261,17 @@ impl SemanticIndexCoordinator {
             return Err(Error::InvalidInput("Invalid backfill transition".into()));
         }
         self.control.notify_one();
+        self.changes.send_replace(());
         Ok(())
     }
 }
 
-async fn incremental(pool: &SqlitePool, search: &SemanticSearch, writes: &Notify) {
+async fn incremental(
+    pool: &SqlitePool,
+    search: &SemanticSearch,
+    writes: &Notify,
+    changes: &watch::Sender<()>,
+) {
     'debounce: loop {
         // Drain durable work after restart too. Bound the quiet window under continuous writes.
         let _ = timeout(Duration::from_secs(10), async {
@@ -214,7 +282,9 @@ async fn incremental(pool: &SqlitePool, search: &SemanticSearch, writes: &Notify
         })
         .await;
         loop {
-            match batch(pool, search, false).await {
+            let result = batch(pool, search, false).await;
+            changes.send_replace(());
+            match result {
                 Ok(true) => tokio::select! {
                     _ = writes.notified() => continue 'debounce,
                     _ = sleep(YIELD) => {}
@@ -230,22 +300,29 @@ async fn incremental(pool: &SqlitePool, search: &SemanticSearch, writes: &Notify
     }
 }
 
-async fn backfill(pool: &SqlitePool, search: &SemanticSearch, control: &Notify) {
+async fn backfill(
+    pool: &SqlitePool,
+    search: &SemanticSearch,
+    control: &Notify,
+    changes: &watch::Sender<()>,
+) {
     loop {
-        tokio::select! {
+        let result = tokio::select! {
             biased;
             _ = control.notified() => continue,
-            result = batch(pool, search, true) => match result {
-                Ok(true) => sleep(YIELD).await,
-                Ok(false) => {
-                    search.finish();
-                    control.notified().await;
-                }
-                Err(e) => {
-                    tracing::warn!(%e, "memory backfill failed");
-                    sleep(Duration::from_secs(10)).await;
-                }
-            },
+            result = batch(pool, search, true) => result,
+        };
+        changes.send_replace(());
+        match result {
+            Ok(true) => sleep(YIELD).await,
+            Ok(false) => {
+                search.finish();
+                control.notified().await;
+            }
+            Err(e) => {
+                tracing::warn!(%e, "memory backfill failed");
+                sleep(Duration::from_secs(10)).await;
+            }
         }
     }
 }

@@ -77,32 +77,86 @@ pub async fn get_update(
     Ok(Json(json!({ "operation": operation })))
 }
 
-#[derive(serde::Deserialize, serde::Serialize)]
-pub struct Settings {
-    cowork: Cowork,
+#[derive(serde::Deserialize)]
+pub struct SettingsPatch {
+    cowork: Option<Toggle>,
+    semantic_search: Option<Toggle>,
 }
 
-#[derive(serde::Deserialize, serde::Serialize)]
-struct Cowork {
+#[derive(serde::Deserialize)]
+struct Toggle {
     enabled: bool,
 }
 
-pub async fn system_settings(State(state): State<AppState>) -> Json<Settings> {
-    let enabled = *state.settings().cowork_enabled().borrow();
-    Json(Settings {
-        cowork: Cowork { enabled },
-    })
+pub async fn system_settings(State(state): State<AppState>) -> Json<Value> {
+    let settings = state.settings();
+    Json(json!({
+        "cowork":{"enabled":*settings.cowork_enabled().borrow()},
+        "semantic_search":{"enabled":*settings.semantic_enabled().borrow()}
+    }))
 }
 
 pub async fn patch_system_settings(
     State(state): State<AppState>,
-    body: Result<Json<Settings>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Settings>, ApiError> {
+    body: Result<Json<SettingsPatch>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
     let Json(settings) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
+    if settings.cowork.is_none() && settings.semantic_search.is_none() {
+        return Err(ApiError::invalid_request("Provide a setting to update"));
+    }
     state
         .settings()
-        .set_cowork_enabled(settings.cowork.enabled)
+        .update(
+            settings.cowork.map(|v| v.enabled),
+            settings.semantic_search.map(|v| v.enabled),
+        )
         .await
         .map_err(internal)?;
-    Ok(Json(settings))
+    Ok(system_settings(State(state)).await)
+}
+
+pub async fn semantic_status(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let settings = state.settings();
+    let status = state
+        .memories()
+        .semantic()
+        .status()
+        .await
+        .map_err(internal)?;
+    let asset_bytes = settings.asset_bytes().await.map_err(internal)?;
+    let assets = settings.assets().borrow().clone();
+    Ok(Json(json!({
+        "enabled":*settings.semantic_enabled().borrow(),
+        "assets":assets,
+        "asset_bytes":asset_bytes,
+        "vector_bytes":status.vector_bytes,
+        "worker_resident":status.worker_resident,
+        "indexed":status.indexed,
+        "unindexed":status.unindexed,
+        "backfill":{"status":status.backfill_status,"processed":status.backfill_processed,"total":status.backfill_total},
+        "last_error":assets.error.or(status.last_error)
+    })))
+}
+
+#[derive(serde::Deserialize)]
+pub struct Backfill {
+    action: pontia_bot::memory::BackfillAction,
+}
+
+pub async fn semantic_backfill(
+    State(state): State<AppState>,
+    body: Result<Json<Backfill>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let Json(request) = body.map_err(|e| ApiError::invalid_request(e.body_text()))?;
+    state
+        .settings()
+        .backfill(request.action)
+        .await
+        .map_err(super::bot_memory::memory_error)?;
+    semantic_status(State(state)).await
+}
+
+pub async fn semantic_purge(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    state.settings().purge_semantic().await.map_err(internal)?;
+    semantic_status(State(state)).await
 }

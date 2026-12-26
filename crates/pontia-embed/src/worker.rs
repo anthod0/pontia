@@ -1,4 +1,12 @@
-use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -139,6 +147,8 @@ pub struct EmbedWorkerSupervisor {
     queries: mpsc::Sender<Query>,
     documents: mpsc::Sender<Document>,
     finished: Arc<tokio::sync::Notify>,
+    stop: Arc<tokio::sync::Notify>,
+    resident: Arc<AtomicBool>,
 }
 
 impl EmbedWorkerSupervisor {
@@ -162,12 +172,32 @@ impl EmbedWorkerSupervisor {
             .stdout(Stdio::piped())
             .kill_on_drop(true);
         let finished = Arc::new(tokio::sync::Notify::new());
-        tokio::spawn(supervise(command, query_rx, doc_rx, finished.clone()));
+        let stop = Arc::new(tokio::sync::Notify::new());
+        let resident = Arc::new(AtomicBool::new(false));
+        tokio::spawn(supervise(
+            command,
+            query_rx,
+            doc_rx,
+            finished.clone(),
+            stop.clone(),
+            resident.clone(),
+        ));
         Self {
             queries,
             documents,
             finished,
+            stop,
+            resident,
         }
+    }
+
+    pub async fn shutdown(&self) {
+        self.stop.notify_one();
+        self.queries.closed().await;
+    }
+
+    pub fn resident(&self) -> bool {
+        self.resident.load(Ordering::Relaxed)
     }
 
     pub async fn query(&self, text: String) -> Result<Vec<f32>> {
@@ -201,6 +231,13 @@ struct Worker {
     process: Child,
     // Child::wait closes attached stdin even when the wait is cancelled by select!.
     input: ChildStdin,
+    resident: Arc<AtomicBool>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.resident.store(false, Ordering::Relaxed);
+    }
 }
 
 async fn exchange(worker: &mut Worker, req: Request) -> Result<Response> {
@@ -217,11 +254,17 @@ async fn request(
     command: &mut Command,
     child: &mut Option<Worker>,
     req: Request,
+    resident: &Arc<AtomicBool>,
 ) -> Result<Response> {
     if child.is_none() {
         let mut process = command.spawn()?;
         let input = process.stdin.take().context("worker stdin")?;
-        *child = Some(Worker { process, input });
+        resident.store(true, Ordering::Relaxed);
+        *child = Some(Worker {
+            process,
+            input,
+            resident: resident.clone(),
+        });
     }
     let result = timeout(
         Duration::from_secs(30),
@@ -243,91 +286,99 @@ async fn supervise(
     mut queries: mpsc::Receiver<Query>,
     mut documents: mpsc::Receiver<Document>,
     finished: Arc<tokio::sync::Notify>,
+    stop: Arc<tokio::sync::Notify>,
+    resident: Arc<AtomicBool>,
 ) {
     let mut child: Option<Worker> = None;
-    let mut pending: Option<Pending> = None;
-    let mut background = false;
-    let mut short_idle = false;
-    loop {
-        // A document yields between microbatches. Queries never disturb the worker's cursor.
-        let (req, tx, mut chunks) = tokio::select! {
-            biased;
-            _ = async { child.as_mut().unwrap().process.wait().await }, if child.is_some() => {
-                child = None;
-                pending = None;
-                continue;
-            }
-            _ = finished.notified() => {
-                short_idle = true;
-                continue;
-            }
-            _ = tokio::time::sleep(Duration::from_secs(10)), if short_idle && pending.is_none() => {
-                if let Some(mut idle) = child.take() {
-                    let _ = idle.process.kill().await;
-                }
-                short_idle = false;
-                continue;
-            }
-            Some(job) = queries.recv() => {
-                if job.result.is_closed() {
+    let run = async {
+        let mut pending: Option<Pending> = None;
+        let mut background = false;
+        let mut short_idle = false;
+        loop {
+            // A document yields between microbatches. Queries never disturb the worker's cursor.
+            let (req, tx, mut chunks) = tokio::select! {
+                biased;
+                _ = async { child.as_mut().unwrap().process.wait().await }, if child.is_some() => {
+                    child = None;
+                    pending = None;
                     continue;
                 }
-                short_idle = false;
-                if child.is_none() {
-                    background = false;
+                _ = finished.notified() => {
+                    short_idle = true;
+                    continue;
                 }
-                let query = Request::Query(job.text);
-                let result = match request(&mut command, &mut child, query).await {
-                    Ok(Response::Query(vector)) => Ok(vector),
-                    Ok(_) => Err(anyhow::anyhow!("unexpected query response")),
-                    Err(e) => {
-                        pending = None;
-                        Err(e)
+                _ = tokio::time::sleep(Duration::from_secs(10)), if short_idle && pending.is_none() => {
+                    if let Some(mut idle) = child.take() {
+                        let _ = idle.process.kill().await;
                     }
-                };
-                let _ = job.result.send(result);
-                continue;
-            }
-            _ = tokio::time::sleep(Duration::from_millis(50)), if pending.is_some() => {
-                let (tx, chunks) = pending.take().unwrap();
-                (Request::Next, tx, chunks)
-            }
-            job = documents.recv(), if pending.is_none() => {
-                let Some(job) = job else { break };
-                // ORT thread counts and process priority are fixed on first use.
-                if !background && let Some(mut foreground) = child.take() {
-                    let _ = foreground.process.kill().await;
-                }
-                background = true;
-                short_idle = false;
-                let chunks = vec![Vec::new(); job.text.len()];
-                (Request::Documents(job.text), job.result, chunks)
-            }
-        };
-        if tx.is_closed() {
-            continue;
-        }
-        let result = match request(&mut command, &mut child, req).await {
-            Ok(Response::Batch { vectors, more })
-                if !vectors.is_empty() && vectors.iter().all(|(id, _)| *id < chunks.len()) =>
-            {
-                for (id, vector) in vectors {
-                    chunks[id].push(vector);
-                }
-                if more {
-                    pending = Some((tx, chunks));
+                    short_idle = false;
                     continue;
                 }
-                if chunks.iter().any(Vec::is_empty) {
-                    Err(anyhow::anyhow!("missing document embedding"))
-                } else {
-                    Ok(chunks)
+                Some(job) = queries.recv() => {
+                    if job.result.is_closed() {
+                        continue;
+                    }
+                    short_idle = false;
+                    if child.is_none() {
+                        background = false;
+                    }
+                    let query = Request::Query(job.text);
+                    let result = match request(&mut command, &mut child, query, &resident).await {
+                        Ok(Response::Query(vector)) => Ok(vector),
+                        Ok(_) => Err(anyhow::anyhow!("unexpected query response")),
+                        Err(e) => {
+                            pending = None;
+                            Err(e)
+                        }
+                    };
+                    let _ = job.result.send(result);
+                    continue;
                 }
+                _ = tokio::time::sleep(Duration::from_millis(50)), if pending.is_some() => {
+                    let (tx, chunks) = pending.take().unwrap();
+                    (Request::Next, tx, chunks)
+                }
+                job = documents.recv(), if pending.is_none() => {
+                    let Some(job) = job else { break };
+                    // ORT thread counts and process priority are fixed on first use.
+                    if !background && let Some(mut foreground) = child.take() {
+                        let _ = foreground.process.kill().await;
+                    }
+                    background = true;
+                    short_idle = false;
+                    let chunks = vec![Vec::new(); job.text.len()];
+                    (Request::Documents(job.text), job.result, chunks)
+                }
+            };
+            if tx.is_closed() {
+                continue;
             }
-            Ok(_) => Err(anyhow::anyhow!("unexpected document response")),
-            Err(e) => Err(e),
-        };
-        let _ = tx.send(result);
+            let result = match request(&mut command, &mut child, req, &resident).await {
+                Ok(Response::Batch { vectors, more })
+                    if !vectors.is_empty() && vectors.iter().all(|(id, _)| *id < chunks.len()) =>
+                {
+                    for (id, vector) in vectors {
+                        chunks[id].push(vector);
+                    }
+                    if more {
+                        pending = Some((tx, chunks));
+                        continue;
+                    }
+                    if chunks.iter().any(Vec::is_empty) {
+                        Err(anyhow::anyhow!("missing document embedding"))
+                    } else {
+                        Ok(chunks)
+                    }
+                }
+                Ok(_) => Err(anyhow::anyhow!("unexpected document response")),
+                Err(e) => Err(e),
+            };
+            let _ = tx.send(result);
+        }
+    };
+    tokio::select! { _ = stop.notified() => {}, _ = run => {} }
+    if let Some(mut worker) = child {
+        let _ = worker.process.kill().await;
     }
 }
 
@@ -398,6 +449,11 @@ with open("requests", "a") as log:
             }
         })
         .await?;
+        supervisor.query("again".into()).await?;
+        assert!(supervisor.resident());
+        supervisor.shutdown().await;
+        assert!(!supervisor.resident());
+        assert!(supervisor.query("stopped".into()).await.is_err());
         Ok(())
     }
 }

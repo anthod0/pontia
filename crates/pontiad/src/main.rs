@@ -115,6 +115,11 @@ async fn serve_daemon(config: pontia_config::AppConfig) -> Result<()> {
     init_tracing();
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     let app_state = initialization::initialize(&config).await?;
+    app_state
+        .settings()
+        .initialize_semantic(config.memory.semantic.enabled)
+        .await
+        .map_err(pontia_core::error::Error::Unavailable)?;
     let shutdown = app_state.control().shutdown();
     let inbox = app_state.control().inbox_commands();
     let mut background = BackgroundTasks::default();

@@ -353,3 +353,55 @@ async fn restart_drains_only_durable_writes_and_retries_worker_failure() {
             .unwrap();
     assert_eq!(indexed, [(id, Sha256::digest("runner").to_vec())]);
 }
+
+#[tokio::test]
+async fn disable_and_purge_leave_cjk_search_intact() {
+    let (service, pool, mock) = fixture().await;
+    let id = create(&service, "部署流程").await;
+    let index = service.semantic();
+    index
+        .configure(SemanticSearch::WaitingForAssets)
+        .await
+        .unwrap();
+    assert_eq!(
+        search(&service, SearchMode::Auto, 10).await.0[0].memory.id,
+        id
+    );
+    index.configure(SemanticSearch::Mock(mock)).await.unwrap();
+    let mut changes = index.changes();
+    index.backfill(BackfillAction::Start).await.unwrap();
+    changes.borrow_and_update();
+    wait_for(
+        &pool,
+        "SELECT backfill_status='completed' FROM bot_memory_semantic_state",
+    )
+    .await;
+    timeout(Duration::from_secs(1), changes.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(index.status().await.unwrap().indexed, 1);
+    create(&service, "queued").await;
+    index.configure(SemanticSearch::Disabled).await.unwrap();
+    assert_eq!(index.status().await.unwrap().indexed, 1);
+    assert_eq!(
+        search(&service, SearchMode::Auto, 10).await.0[0].memory.id,
+        id
+    );
+    index.purge().await.unwrap();
+    let status = index.status().await.unwrap();
+    assert_eq!(
+        (status.indexed, status.unindexed, status.vector_bytes),
+        (0, 2, 0)
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM bot_memory_embedding_queue")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    for mode in [SearchMode::Auto, SearchMode::Semantic, SearchMode::Fts] {
+        assert_eq!(search(&service, mode, 10).await.0[0].memory.id, id);
+    }
+}

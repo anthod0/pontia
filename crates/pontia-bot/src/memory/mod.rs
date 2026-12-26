@@ -6,7 +6,7 @@ mod storage;
 mod types;
 
 pub use commands::MemoryCommands;
-pub use semantic::{BackfillAction, SemanticIndexCoordinator, SemanticSearch};
+pub use semantic::{BackfillAction, IndexStatus, SemanticIndexCoordinator, SemanticSearch};
 pub use service::MemoryService;
 pub use types::*;
 

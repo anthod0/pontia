@@ -21,7 +21,8 @@ pub use client_auth::{
 };
 mod system;
 pub use system::{
-    get_update, patch_system_settings, start_update, system_settings, system_version,
+    get_update, patch_system_settings, semantic_backfill, semantic_purge, semantic_status,
+    start_update, system_settings, system_version,
 };
 
 mod auth;

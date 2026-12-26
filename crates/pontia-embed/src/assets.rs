@@ -63,6 +63,7 @@ pub(crate) struct Assets {
     pub library: PathBuf,
 }
 
+#[derive(Clone)]
 pub struct AssetManager {
     home: PathBuf,
     key: VerifyingKey,
@@ -148,8 +149,35 @@ impl AssetManager {
         Ok(assets)
     }
 
+    pub async fn ensure_ready(&self, mut progress: impl FnMut(u64, u64)) -> Result<()> {
+        let local = self.clone();
+        if tokio::task::spawn_blocking(move || local.verified().is_ok()).await? {
+            return Ok(());
+        }
+        for delay in [1, 2] {
+            match self.install_with_progress(&mut progress).await {
+                Err(error)
+                    if error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
+                        e.is_connect()
+                            || e.is_timeout()
+                            || e.is_body()
+                            || e.status().is_some_and(|code| code.is_server_error())
+                    }) =>
+                {
+                    tokio::time::sleep(Duration::from_secs(delay)).await
+                }
+                result => return result,
+            }
+        }
+        self.install_with_progress(progress).await
+    }
+
     /// Only called after explicit opt-in. The local manifest commits both generations together.
     pub async fn install(&self) -> Result<()> {
+        self.install_with_progress(|_, _| {}).await
+    }
+
+    async fn install_with_progress(&self, mut progress: impl FnMut(u64, u64)) -> Result<()> {
         let dir = directory(&self.home, &format!("models/{MODEL}"), true)?;
         let lock = open(&dir.join("install.lock"), true)?;
         lock.try_lock()?;
@@ -171,17 +199,69 @@ impl AssetManager {
         }
         let manifest = self.manifest(&bytes)?;
         let (_, files) = self.plan(&manifest, true)?;
+        let total = files.iter().map(|(_, file)| file.size).sum();
+        let mut done = 0;
+        progress(0, total);
         for (path, file) in files {
-            if path.try_exists()? && valid_file(&path, file).await? {
-                continue;
+            if !path.try_exists()? || !valid_file(&path, file).await? {
+                download(&client, &path, file, |offset| {
+                    progress(done + offset, total)
+                })
+                .await?;
             }
-            download(&client, &path, file).await?;
+            done += file.size;
+            progress(done, total);
         }
         let mut temp = tempfile::NamedTempFile::new_in(&dir)?;
         temp.write_all(&bytes)?;
         temp.persist(dir.join("manifest.json"))?;
         Ok(())
     }
+}
+
+fn asset_roots(home: &Path) -> Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    for relative in [
+        format!("models/{MODEL}"),
+        format!("runtime/onnxruntime/{API}"),
+    ] {
+        match directory(home, &relative, false) {
+            Ok(root) => roots.push(root),
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(roots)
+}
+
+pub fn purge_assets(home: &Path) -> Result<()> {
+    for root in asset_roots(home)? {
+        fs::remove_dir_all(root)?;
+    }
+    Ok(())
+}
+
+pub fn asset_bytes(home: &Path) -> Result<u64> {
+    let mut dirs = asset_roots(home)?;
+    let mut bytes = 0;
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            // A completed download renames its .part file during the scan.
+            let meta = match entry.metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                result => result?,
+            };
+            if meta.is_dir() {
+                dirs.push(entry.path());
+            } else if meta.is_file() {
+                bytes += meta.len();
+            }
+        }
+    }
+    Ok(bytes)
 }
 
 // Only fixed path components and locally computed hex digests enter the filesystem.
@@ -234,7 +314,12 @@ async fn valid_file(path: &Path, file: &Artifact) -> Result<bool> {
     Ok(tokio::task::spawn_blocking(move || verify(&path, &file).is_ok()).await?)
 }
 
-async fn download(client: &Client, path: &Path, file: &Artifact) -> Result<()> {
+async fn download(
+    client: &Client,
+    path: &Path,
+    file: &Artifact,
+    mut report: impl FnMut(u64),
+) -> Result<()> {
     let part = path.with_added_extension("part");
     let output = open(&part, true)?;
     let mut offset = output.metadata()?.len();
@@ -276,6 +361,7 @@ async fn download(client: &Client, path: &Path, file: &Artifact) -> Result<()> {
             offset += chunk.len() as u64;
             ensure!(offset <= file.size, "oversized asset");
             output.write_all(&chunk).await?;
+            report(offset);
         }
         output.flush().await?;
         ensure!(offset == file.size, "incomplete asset");
@@ -337,7 +423,11 @@ mod tests {
         let (target, artifact) = &files[0];
         let part = target.with_added_extension("part");
         fs::write(&part, b"evil")?;
-        assert!(download(&Client::new(), target, artifact).await.is_err());
+        assert!(
+            download(&Client::new(), target, artifact, |_| {})
+                .await
+                .is_err()
+        );
         assert!(!target.exists());
         assert_eq!(part.metadata()?.len(), 0);
         fs::write(part, b"da")?;
@@ -373,11 +463,21 @@ mod tests {
                 socket.write_all(data).unwrap();
             }
         });
-        manager.install().await?;
+        let mut last = (0, 0);
+        manager
+            .ensure_ready(|done, total| last = (done, total))
+            .await?;
+        assert_eq!(last, (24, 24));
         handle.join().unwrap();
+        manager
+            .ensure_ready(|_, _| panic!("offline cache hit"))
+            .await?;
         let assets = manager.verified()?;
         fs::write(assets.library, b"evil")?;
         assert!(manager.verified().is_err());
+        assert!(asset_bytes(home.path())? > 24);
+        purge_assets(home.path())?;
+        assert_eq!(asset_bytes(home.path())?, 0);
         Ok(())
     }
 
@@ -388,6 +488,7 @@ mod tests {
         symlink(home.path(), &link)?;
         assert!(directory(home.path(), "models/child", true).is_err());
         assert!(!home.path().join("child").exists());
+        assert!(purge_assets(home.path()).is_err());
         let file = home.path().join("payload");
         fs::write(&file, b"real")?;
         symlink(&file, home.path().join("partial"))?;

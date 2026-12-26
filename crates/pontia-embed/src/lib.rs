@@ -5,7 +5,7 @@ mod engine;
 mod worker;
 
 #[cfg(feature = "inference")]
-pub use assets::AssetManager;
+pub use assets::{AssetManager, asset_bytes, purge_assets};
 pub use worker::EmbedWorkerSupervisor;
 #[cfg(feature = "inference")]
 pub use worker::run_worker;

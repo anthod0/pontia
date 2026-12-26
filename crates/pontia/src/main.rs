@@ -5,6 +5,7 @@ mod diagnostics;
 mod initialization;
 mod login;
 mod mcp;
+mod memory;
 mod profile;
 mod remote;
 mod schedule;
@@ -168,6 +169,9 @@ enum Command {
     /// Inspect built-in MCP apps and manage custom servers
     #[command(subcommand)]
     Mcp(mcp::Command),
+    /// Manage local memory search
+    #[command(subcommand)]
+    Memory(memory::Command),
     /// Manage shared Agent Profiles
     Profile(profile::ProfileArgs),
     /// Manage local cron schedules
@@ -313,6 +317,10 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::Cowork(command) => {
             println!("{}", cowork::run(command, &env::vars().collect()).await?);
+            Ok(true)
+        }
+        Command::Memory(command) => {
+            memory::run(command).await?;
             Ok(true)
         }
         Command::Bot(command) => {

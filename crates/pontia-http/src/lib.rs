@@ -279,6 +279,15 @@ pub fn core_router(state: AppState) -> Router {
             "/api/v1/system/settings",
             get(api::system_settings).patch(api::patch_system_settings),
         )
+        .route(
+            "/api/v1/memories/semantic/status",
+            get(api::semantic_status),
+        )
+        .route(
+            "/api/v1/memories/semantic/backfill",
+            post(api::semantic_backfill),
+        )
+        .route("/api/v1/memories/semantic/purge", post(api::semantic_purge))
         .route("/api/v1/system/version", get(api::system_version))
         .route("/api/v1/auth/validate", get(api::validate_auth))
         .route("/api/v1/sessions", post(api::create_session))

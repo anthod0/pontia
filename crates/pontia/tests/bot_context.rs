@@ -467,3 +467,44 @@ async fn production_tools_reject_unbound_sessions_forged_roles_and_missing_authe
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn semantic_management_uses_authenticated_device_api_and_resumes_backfill() {
+    let f = Fixture::new(true).await;
+    std::fs::write(
+        f.root.path().join("config.toml"),
+        format!("bind_addr = '{}'\n", f.addr),
+    )
+    .unwrap();
+    let model = f.root.path().join("models/embeddinggemma-300m-q4");
+    std::fs::create_dir_all(&model).unwrap();
+    let lock = std::fs::File::create(model.join("install.lock")).unwrap();
+    lock.lock().unwrap();
+    for (action, expected) in [
+        ("status", "Powered by EmbeddingGemma-300M"),
+        ("enable", "true"),
+        ("backfill", "running"),
+        ("pause", "paused"),
+        ("backfill", "running"),
+        ("cancel", "idle"),
+        ("disable", "false"),
+        ("purge", "disabled"),
+    ] {
+        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
+            .args(["memory", "semantic", action])
+            .env("PONTIA_HOME", f.root.path())
+            .env("PONTIA_EXTERNAL_API_TOKEN", "test-token")
+            .output()
+            .await
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{action}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(expected),
+            "{action}"
+        );
+    }
+}

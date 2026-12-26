@@ -8,6 +8,7 @@ pub struct AppState {
     external_api_token: Option<String>,
 }
 struct AppStateInner {
+    memories: pontia_bot::memory::MemoryService,
     settings: super::SystemSettings,
     control: AgentControl,
     agent_clients: AgentClientService,
@@ -21,13 +22,16 @@ impl AppState {
         AppStateBuilder::new(control)
     }
     pub(super) fn from_builder(builder: AppStateBuilder) -> Self {
+        let memories = pontia_bot::memory::MemoryService::new(builder.control.db());
         Self {
             external_api_token: builder.external_api_token,
             inner: Arc::new(AppStateInner {
                 settings: super::SystemSettings::new(
                     builder.control.pontia_home().to_owned(),
                     builder.cowork.enabled,
+                    memories.semantic().clone(),
                 ),
+                memories,
                 agent_clients: AgentClientService::with_control_changes(
                     builder.control.db(),
                     builder.control.clients(),
@@ -40,6 +44,9 @@ impl AppState {
                 idempotency: builder.idempotency,
             }),
         }
+    }
+    pub fn memories(&self) -> &pontia_bot::memory::MemoryService {
+        &self.inner.memories
     }
     pub fn settings(&self) -> &super::SystemSettings {
         &self.inner.settings
