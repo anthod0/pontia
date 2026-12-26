@@ -68,6 +68,10 @@ def prepare_release(directory, version):
         checksums.append(f"{checksum}  {name}\n")
     (directory / "SHA256SUMS").write_text("".join(checksums))
     payload = json.dumps({"schema_version": 1, "version": version, "artifacts": artifacts}, sort_keys=True, separators=(",", ":")).encode()
+    sign_manifest(directory, payload)
+
+
+def sign_manifest(directory, payload):
     with tempfile.TemporaryDirectory(prefix="pontia-release-sign-") as temporary:
         root = Path(temporary)
         key = root / "private.pem"

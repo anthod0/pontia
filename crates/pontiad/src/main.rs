@@ -25,6 +25,7 @@ enum Command {
     Serve,
     Shutdown,
     StdioRelay,
+    EmbedWorker,
     ExecAccountShell,
     PrintEnv(String),
     Version,
@@ -45,6 +46,7 @@ fn parse_command(
                 .ok_or("expected a UTF-8 probe marker after --print-env")?,
         ),
         Some("--stdio-relay") => Command::StdioRelay,
+        Some("--embed-worker") => Command::EmbedWorker,
         Some("shutdown") => Command::Shutdown,
         Some("--version" | "-V") => Command::Version,
         Some("--help" | "-h") => Command::Help,
@@ -82,6 +84,13 @@ fn main() -> Result<()> {
                 unsafe { std::env::remove_var(name) };
             }
             return run(serve_daemon(config));
+        }
+        Command::EmbedWorker => {
+            let home = pontia_config::pontia_home(&std::env::vars().collect())?;
+            if let Err(error) = pontia_embed::run_worker(home) {
+                eprintln!("embedding worker: {error:#}");
+                std::process::exit(1);
+            }
         }
         Command::StdioRelay => return run(pontia_clients::run_stdio_relay()),
         Command::Shutdown => {
@@ -444,6 +453,7 @@ mod tests {
     fn only_empty_arguments_select_daemon_startup() {
         let parse = |args: &[&str]| parse_command(args.iter().copied().map(Into::into));
         assert_eq!(parse(&[]), Ok(Command::Serve));
+        assert_eq!(parse(&["--embed-worker"]), Ok(Command::EmbedWorker));
         for unknown in ["start", "--unknown"] {
             assert!(parse(&[unknown]).unwrap_err().contains(unknown));
         }
@@ -458,7 +468,13 @@ mod tests {
     #[test]
     fn validates_trailing_arguments_except_for_shell_passthrough() {
         let parse = |args: &[&str]| parse_command(args.iter().copied().map(Into::into));
-        for flag in ["shutdown", "--stdio-relay", "--help", "--version"] {
+        for flag in [
+            "shutdown",
+            "--embed-worker",
+            "--stdio-relay",
+            "--help",
+            "--version",
+        ] {
             assert!(parse(&[flag, "extra"]).unwrap_err().contains("extra"));
         }
         assert!(parse(&["--print-env"]).is_err());
