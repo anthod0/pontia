@@ -45,13 +45,9 @@ async fn dashboard_reads_memories_with_the_external_api_token() {
         let rowid = sqlx::query("INSERT INTO bot_memories (id, kind, content, archived, created_by, created_at, updated_at) VALUES (?, 'fact', ?, ?, 'bot', ?, ?)")
             .bind(id).bind(content).bind(archived).bind(updated_at).bind(updated_at)
             .execute(&state.db()).await.unwrap().last_insert_rowid();
-        pontia_storage_sqlite::memory_fts::index(
-            &mut state.db().acquire().await.unwrap(),
-            rowid,
-            content,
-        )
-        .await
-        .unwrap();
+        pontia_memory_index::fts::index(&mut state.db().acquire().await.unwrap(), rowid, content)
+            .await
+            .unwrap();
     }
 
     assert_eq!(

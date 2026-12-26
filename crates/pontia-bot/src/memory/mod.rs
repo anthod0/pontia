@@ -1,12 +1,15 @@
 mod commands;
 mod search;
-mod semantic;
+#[cfg(test)]
+mod semantic_tests;
 mod service;
 mod storage;
 mod types;
 
 pub use commands::MemoryCommands;
-pub use semantic::{BackfillAction, IndexStatus, SemanticIndexCoordinator, SemanticSearch};
+pub use pontia_memory_index::semantic::{
+    BackfillAction, IndexStatus, SemanticIndexCoordinator, SemanticSearch,
+};
 pub use service::MemoryService;
 pub use types::*;
 

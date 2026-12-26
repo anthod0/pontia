@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+pontia-memory-index = { workspace = true, features = ["semantic"] }
 subtle = "2.6"
 sqlx.workspace = true
 jiff = "0.2"

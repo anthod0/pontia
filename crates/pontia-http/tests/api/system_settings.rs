@@ -186,6 +186,20 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
     assert_eq!(status["backfill"]["status"], "idle");
     assert_eq!(action("start").await.1["backfill"]["total"], 2);
     semantic_event(&mut stream).await;
+    let edit = json!({"action":"update","input":{"id":"fact0","content":"更新部署流程","kind":"fact","importance":"normal"}});
+    assert_eq!(
+        post_json(state.clone(), "/api/v1/memories/graph", edit)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT memory_id FROM bot_memory_embedding_queue")
+            .fetch_one(&app.db)
+            .await
+            .unwrap(),
+        "fact0"
+    );
     assert_eq!(action("pause").await.1["backfill"]["status"], "paused");
     assert_eq!(action("resume").await.1["backfill"]["status"], "running");
     assert_eq!(patch(false).await.unwrap().status(), StatusCode::OK);

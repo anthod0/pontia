@@ -1,4 +1,3 @@
-pub mod memory_fts;
 pub mod models;
 pub mod repositories;
 
@@ -54,7 +53,7 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
             use sqlx::Acquire;
             let mut tx = conn.begin().await?;
             tx.apply(migration).await?;
-            memory_fts::backfill(&mut tx).await?;
+            pontia_memory_index::fts::backfill(&mut tx).await?;
             tx.commit().await?;
             continue;
         }

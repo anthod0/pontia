@@ -12,7 +12,13 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-use super::{Error, Result};
+#[derive(Debug, thiserror::Error)]
+pub enum BackfillError {
+    #[error("{0}")]
+    InvalidInput(String),
+    #[error(transparent)]
+    Storage(#[from] sqlx::Error),
+}
 
 #[derive(sqlx::FromRow)]
 pub struct IndexStatus {
@@ -38,15 +44,15 @@ pub enum SemanticSearch {
     Disabled,
     WaitingForAssets,
     Ready(EmbedWorkerSupervisor),
-    #[cfg(test)]
-    Mock(Arc<tests::Mock>),
+    #[cfg(feature = "test-support")]
+    Mock(Arc<testing::Mock>),
 }
 
 impl SemanticSearch {
     async fn encode(&self, texts: Vec<String>) -> std::result::Result<Vec<Vec<Vec<u8>>>, String> {
         match self {
             Self::Ready(worker) => worker.documents(texts).await.map_err(|e| e.to_string()),
-            #[cfg(test)]
+            #[cfg(feature = "test-support")]
             Self::Mock(mock) => mock.encode(texts).await,
             _ => unreachable!(),
         }
@@ -96,7 +102,7 @@ pub struct SemanticIndexCoordinator {
 }
 
 impl SemanticIndexCoordinator {
-    pub(super) fn new(pool: SqlitePool) -> Self {
+    pub fn new(pool: SqlitePool) -> Self {
         Self {
             pool,
             runtime: Arc::default(),
@@ -106,9 +112,13 @@ impl SemanticIndexCoordinator {
         }
     }
 
+    pub fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+
     /// Supply a supervisor only once the local asset generation is ready.
     /// Reconfiguration stops the old consumers without deleting durable work.
-    pub async fn configure(&self, search: SemanticSearch) -> Result<()> {
+    pub async fn configure(&self, search: SemanticSearch) -> sqlx::Result<()> {
         let disabled = matches!(search, SemanticSearch::Disabled);
         let mut old = self.replace_runtime(search);
         if let Some(task) = old.task.take() {
@@ -148,11 +158,11 @@ impl SemanticIndexCoordinator {
         old
     }
 
-    pub(super) async fn query(&self, text: String) -> Option<Vec<f32>> {
+    pub async fn query(&self, text: String) -> Option<Vec<f32>> {
         let search = self.runtime.lock().unwrap().search.clone();
         let vector = match search {
             SemanticSearch::Ready(worker) => worker.query(text).await.ok()?,
-            #[cfg(test)]
+            #[cfg(feature = "test-support")]
             SemanticSearch::Mock(mock) => mock.query(&text)?,
             _ => return None,
         };
@@ -160,13 +170,13 @@ impl SemanticIndexCoordinator {
             .then_some(vector)
     }
 
-    pub(super) async fn maintain(
+    pub async fn maintain(
         &self,
         mut tx: Transaction<'_, Sqlite>,
         id: &str,
         eligible: bool,
         reason: &str,
-    ) -> Result<()> {
+    ) -> sqlx::Result<()> {
         if reason != "create" {
             sqlx::query("DELETE FROM bot_memory_embeddings WHERE memory_id = ?")
                 .bind(id)
@@ -200,7 +210,7 @@ impl SemanticIndexCoordinator {
         self.changes.subscribe()
     }
 
-    pub async fn status(&self) -> Result<IndexStatus> {
+    pub async fn status(&self) -> sqlx::Result<IndexStatus> {
         let mut status = sqlx::query_as::<_,IndexStatus>(
             "WITH eligible AS (
               SELECT EXISTS(SELECT 1 FROM bot_memory_embeddings WHERE memory_id=m.id AND model_id=?) AS indexed
@@ -216,7 +226,7 @@ impl SemanticIndexCoordinator {
         Ok(status)
     }
 
-    pub async fn purge(&self) -> Result<()> {
+    pub async fn purge(&self) -> sqlx::Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("DELETE FROM bot_memory_embeddings")
             .execute(&mut *tx)
@@ -230,7 +240,7 @@ impl SemanticIndexCoordinator {
         Ok(())
     }
 
-    pub async fn backfill(&self, action: BackfillAction) -> Result<()> {
+    pub async fn backfill(&self, action: BackfillAction) -> Result<(), BackfillError> {
         use BackfillAction::*;
         if matches!(action, Start | Resume)
             && matches!(
@@ -238,7 +248,9 @@ impl SemanticIndexCoordinator {
                 SemanticSearch::Disabled
             )
         {
-            return Err(Error::InvalidInput("Enable semantic search first".into()));
+            return Err(BackfillError::InvalidInput(
+                "Enable semantic search first".into(),
+            ));
         }
         let sql = match action {
             Start => "UPDATE bot_memory_semantic_state SET backfill_status='running', backfill_cursor=NULL,
@@ -258,7 +270,9 @@ impl SemanticIndexCoordinator {
             query = query.bind(MODEL);
         }
         if query.execute(&self.pool).await?.rows_affected() == 0 {
-            return Err(Error::InvalidInput("Invalid backfill transition".into()));
+            return Err(BackfillError::InvalidInput(
+                "Invalid backfill transition".into(),
+            ));
         }
         self.control.notify_one();
         self.changes.send_replace(());
@@ -327,7 +341,7 @@ async fn backfill(
     }
 }
 
-async fn batch(pool: &SqlitePool, search: &SemanticSearch, legacy: bool) -> Result<bool> {
+async fn batch(pool: &SqlitePool, search: &SemanticSearch, legacy: bool) -> sqlx::Result<bool> {
     let rows: Vec<(String, String)> = if legacy {
         let Some(cursor) = sqlx::query_scalar::<_, String>(
             "SELECT coalesce(backfill_cursor,'') FROM bot_memory_semantic_state WHERE backfill_status='running'"
@@ -436,5 +450,5 @@ async fn batch(pool: &SqlitePool, search: &SemanticSearch, legacy: bool) -> Resu
     Ok(true)
 }
 
-#[cfg(test)]
-mod tests;
+#[cfg(feature = "test-support")]
+pub mod testing;

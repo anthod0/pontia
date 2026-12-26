@@ -5,6 +5,7 @@ use axum::{
     http::StatusCode,
 };
 use pontia_application::AppState;
+use pontia_memory_index::semantic::{BackfillAction, BackfillError};
 use pontia_runtime::self_update;
 use serde_json::{Value, json};
 use std::io;
@@ -117,12 +118,7 @@ pub async fn patch_system_settings(
 
 pub async fn semantic_status(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let settings = state.settings();
-    let status = state
-        .memories()
-        .semantic()
-        .status()
-        .await
-        .map_err(internal)?;
+    let status = settings.index().status().await.map_err(internal)?;
     let asset_bytes = settings.asset_bytes().await.map_err(internal)?;
     let assets = settings.assets().borrow().clone();
     Ok(Json(json!({
@@ -140,7 +136,7 @@ pub async fn semantic_status(State(state): State<AppState>) -> Result<Json<Value
 
 #[derive(serde::Deserialize)]
 pub struct Backfill {
-    action: pontia_bot::memory::BackfillAction,
+    action: BackfillAction,
 }
 
 pub async fn semantic_backfill(
@@ -152,7 +148,10 @@ pub async fn semantic_backfill(
         .settings()
         .backfill(request.action)
         .await
-        .map_err(super::bot_memory::memory_error)?;
+        .map_err(|error| match error {
+            BackfillError::InvalidInput(message) => ApiError::invalid_request(message),
+            BackfillError::Storage(error) => internal(error),
+        })?;
     semantic_status(State(state)).await
 }
 

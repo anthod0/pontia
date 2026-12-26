@@ -1,5 +1,7 @@
-use pontia_bot::memory::{BackfillAction, SemanticIndexCoordinator, SemanticSearch};
 use pontia_embed::{AssetManager, EmbedWorkerSupervisor};
+use pontia_memory_index::semantic::{
+    BackfillAction, BackfillError, SemanticIndexCoordinator, SemanticSearch,
+};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -64,6 +66,10 @@ impl SystemSettings {
             assets: watch::Sender::new(Assets::new("disabled")),
             index,
         }
+    }
+
+    pub fn index(&self) -> &SemanticIndexCoordinator {
+        &self.index
     }
 
     pub fn cowork_enabled(&self) -> watch::Receiver<bool> {
@@ -147,7 +153,7 @@ impl SystemSettings {
         Ok(())
     }
 
-    pub async fn backfill(&self, action: BackfillAction) -> pontia_bot::memory::Result<()> {
+    pub async fn backfill(&self, action: BackfillAction) -> Result<(), BackfillError> {
         let _guard = self.write_lock.lock().await;
         self.index.backfill(action).await
     }

@@ -1,61 +1,13 @@
 use super::*;
-use crate::{
-    identity::{BotAccess, BotRole},
-    memory::*,
+use crate::identity::{BotAccess, BotRole};
+use pontia_memory_index::semantic::testing::{Mock, process_writes};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
 };
-use pontia_embed::{DIM, quantize};
-use std::sync::atomic::{AtomicBool, Ordering};
-
-#[derive(Default)]
-pub struct Mock {
-    batches: Mutex<Vec<Vec<String>>>,
-    fail: AtomicBool,
-    hold: AtomicBool,
-    release: Notify,
-}
-
-fn vector(value: f32) -> Vec<f32> {
-    let mut v = vec![0.; DIM];
-    v[0] = value;
-    v[1] = (1. - value * value).sqrt();
-    v
-}
-
-impl Mock {
-    pub(super) fn query(&self, _: &str) -> Option<Vec<f32>> {
-        (!self.fail.load(Ordering::SeqCst)).then(|| vector(1.))
-    }
-
-    pub(super) async fn encode(
-        &self,
-        texts: Vec<String>,
-    ) -> std::result::Result<Vec<Vec<Vec<u8>>>, String> {
-        self.batches.lock().unwrap().push(texts.clone());
-        if self.hold.load(Ordering::SeqCst) {
-            self.release.notified().await;
-        }
-        if self.fail.load(Ordering::SeqCst) {
-            return Err("worker stopped".into());
-        }
-        Ok(texts
-            .iter()
-            .map(|text| {
-                let values = match text.as_str() {
-                    "seed" => vec![0.05, 0.55, 0.4],
-                    "runner" => vec![0.56],
-                    "outside" => vec![1.0],
-                    "top" => vec![0.85],
-                    "tail" => vec![0.35],
-                    _ => vec![0.28],
-                };
-                values
-                    .into_iter()
-                    .map(|v| quantize(&vector(v)).unwrap())
-                    .collect()
-            })
-            .collect())
-    }
-}
+use tokio::time::{sleep, timeout};
 
 async fn fixture() -> (MemoryService, SqlitePool, Arc<Mock>) {
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -261,7 +213,7 @@ async fn edit_during_inference_discards_stale_hash_and_keeps_new_queue_entry() {
     let encoder = SemanticSearch::Mock(mock.clone());
     let work = tokio::spawn({
         let pool = pool.clone();
-        async move { batch(&pool, &encoder, false).await.unwrap() }
+        async move { process_writes(&pool, &encoder).await.unwrap() }
     });
     timeout(Duration::from_secs(2), async {
         while mock.batches.lock().unwrap().is_empty() {

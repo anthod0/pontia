@@ -1,4 +1,4 @@
-use pontia_storage_sqlite::memory_fts;
+use pontia_memory_index::fts;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use super::{
@@ -59,7 +59,7 @@ impl Store {
         .bind(input.occurred_at).bind(input.sources).bind(author).bind(now).bind(now).bind(input.kind == MemoryKind::User)
         .fetch_one(&mut *tx).await?;
         if input.kind != MemoryKind::User {
-            memory_fts::index(&mut tx, rowid, &input.content).await?;
+            fts::index(&mut tx, rowid, &input.content).await?;
         }
         let memory: Memory = sqlx::query_as("SELECT * FROM bot_memories WHERE rowid = ?")
             .bind(rowid)
@@ -97,7 +97,7 @@ impl Store {
         .bind(&input.id).bind(editor).bind(editor).bind(workspace).bind(workspace)
         .fetch_optional(&mut *tx).await?.ok_or(if editor == MemoryAuthor::Bot { Error::Forbidden } else { Error::NotFound })?;
         if input.kind != MemoryKind::User {
-            memory_fts::index(&mut tx, rowid, &input.content).await?;
+            fts::index(&mut tx, rowid, &input.content).await?;
         } else {
             sqlx::query("DELETE FROM bot_memory_fts WHERE rowid = ?")
                 .bind(rowid)
@@ -246,7 +246,7 @@ impl Store {
             && kind.is_none_or(|k| k == MemoryKind::User)
         {
             for memory in self.user_memories(None).await? {
-                if memory_fts::tokens(&memory.content)
+                if fts::tokens(&memory.content)
                     .iter()
                     .any(|t| terms.binary_search(t).is_ok())
                 {

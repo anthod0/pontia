@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/pontia-bot",
+    "crates/pontia-memory-index",
     "crates/pontia-e2e",
     "crates/pontia-edge",
     "crates/pontia-embed",
@@ -37,6 +38,7 @@ license = "Apache-2.0"
 repository = "https://github.com/anthod0/pontia"
 
 [workspace.dependencies]
+pontia-memory-index = { path = "crates/pontia-memory-index" }
 pontia-embed = { path = "crates/pontia-embed", default-features = false }
 pontia-bot = { path = "crates/pontia-bot" }
 pontia-agent-control = { path = "crates/pontia-agent-control" }

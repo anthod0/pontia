@@ -40,7 +40,7 @@ impl BotState {
         let helpers = pontia_bot::helpers::HelperService::new(app.control().clone(), bots.clone());
         let dreaming =
             pontia_bot::dreaming::DreamingService::new(app.control().clone(), bots.clone());
-        let memories = app.memories().clone();
+        let memories = MemoryService::with_index(app.settings().index().clone());
         let memory_commands = MemoryCommands::new(memories.clone(), identity.clone());
         let workspace_commands = WorkspaceCommands::new(
             WorkspaceService::new(

@@ -3260,10 +3260,10 @@ dependencies = [
  "image",
  "nucleo-matcher",
  "pontia-agent-control",
- "pontia-bot",
  "pontia-config",
  "pontia-core",
  "pontia-embed",
+ "pontia-memory-index",
  "pontia-storage-sqlite",
  "rustix",
  "serde",
@@ -3287,6 +3287,7 @@ dependencies = [
  "pontia-config",
  "pontia-core",
  "pontia-embed",
+ "pontia-memory-index",
  "pontia-runtime",
  "pontia-storage-sqlite",
  "pontia-workflow",
@@ -3576,6 +3577,7 @@ dependencies = [
  "pontia-config",
  "pontia-core",
  "pontia-e2e",
+ "pontia-memory-index",
  "pontia-runtime",
  "pontia-schedule",
  "pontia-storage-sqlite",
@@ -3599,6 +3601,19 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "pontia-memory-index"
+version = "0.0.0"
+dependencies = [
+ "pontia-embed",
+ "serde",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3643,6 +3658,7 @@ name = "pontia-storage-sqlite"
 version = "0.0.0"
 dependencies = [
  "pontia-core",
+ "pontia-memory-index",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -102,7 +102,7 @@ fn dashboard_sse_stream(
     let mut cowork_enabled = state.settings().cowork_enabled();
     let mut semantic_enabled = state.settings().semantic_enabled();
     let mut assets = state.settings().assets();
-    let mut index = state.memories().semantic().changes();
+    let mut index = state.settings().index().changes();
     let mut next_progress = tokio::time::Instant::now();
     let mut history = events.subscribe_history();
     let mut workflow_changes = workflows.subscribe_changes();

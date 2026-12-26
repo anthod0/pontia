@@ -17,7 +17,7 @@ pub struct MemoryService {
 
 impl MemoryService {
     pub fn new(pool: SqlitePool) -> Self {
-        Self::with_clock(pool, OffsetDateTime::now_utc)
+        Self::with_index(SemanticIndexCoordinator::new(pool))
     }
 
     pub fn with_clock(
@@ -25,11 +25,18 @@ impl MemoryService {
         clock: impl Fn() -> OffsetDateTime + Send + Sync + 'static,
     ) -> Self {
         Self {
-            store: Store {
-                semantic: SemanticIndexCoordinator::new(pool.clone()),
-                pool,
-            },
             clock: Arc::new(clock),
+            ..Self::new(pool)
+        }
+    }
+
+    pub fn with_index(semantic: SemanticIndexCoordinator) -> Self {
+        Self {
+            store: Store {
+                pool: semantic.pool().clone(),
+                semantic,
+            },
+            clock: Arc::new(OffsetDateTime::now_utc),
         }
     }
 
@@ -362,7 +369,7 @@ fn scope<'a>(access: &'a BotAccess, requested: Option<&'a str>) -> Result<Option
 }
 
 fn search_terms(query: &str) -> Vec<String> {
-    let mut terms = pontia_storage_sqlite::memory_fts::tokens(query);
+    let mut terms = pontia_memory_index::fts::tokens(query);
     terms.sort_unstable();
     terms.dedup();
     terms

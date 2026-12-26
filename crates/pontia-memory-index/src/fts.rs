@@ -42,7 +42,7 @@ pub async fn index(conn: &mut SqliteConnection, rowid: i64, content: &str) -> sq
     Ok(())
 }
 
-pub(super) async fn backfill(conn: &mut SqliteConnection) -> sqlx::Result<()> {
+pub async fn backfill(conn: &mut SqliteConnection) -> sqlx::Result<()> {
     let mut after = 0;
     loop {
         let rows = sqlx::query_as::<_, (i64, String)>(
