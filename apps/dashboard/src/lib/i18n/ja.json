@@ -192,7 +192,6 @@
   "bots.archiveHint": "サイドバーから非表示にし、履歴を読み取り専用で残します。いつでも解除できます。",
   "bots.viewChat": "履歴を表示",
   "bots.config": "設定",
-  "bots.deliveries": "この Bot への配信",
   "bots.disabledCount": "{n} 件無効",
   "bots.management": "管理",
   "bots.createdOn": "{date} に作成",

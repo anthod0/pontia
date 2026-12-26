@@ -192,7 +192,6 @@
   "bots.archiveHint": "从侧栏隐藏，聊天记录保留为只读，可随时取消归档。",
   "bots.viewChat": "查看聊天记录",
   "bots.config": "配置",
-  "bots.deliveries": "投递到此 Bot",
   "bots.disabledCount": "{n} 个已停用",
   "bots.management": "管理",
   "bots.createdOn": "创建于 {date}",

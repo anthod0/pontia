@@ -120,7 +120,7 @@
   </BotTopicActions>
 {/snippet}
 
-<div class="mt-6 mb-2 flex flex-wrap items-center gap-2">
+<div class="mb-2 flex flex-wrap items-center gap-2">
   <h2 class="mr-auto font-semibold">
     {$t('botTopics.topics')}
     <span class="ml-1 text-xs font-normal text-muted-foreground">{active.rows.length + historyQuery.rows.length}</span>

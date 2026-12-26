@@ -10,13 +10,10 @@
   import { Button } from '$lib/components/ui/button'
   import { t, currentLocale } from '$lib/i18n'
   import { navigate } from '$lib/navigation'
-  import { formatRelativeTime } from '$lib/format'
-  import { entryText, plainLine } from '$lib/botQuote'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { dashboardClient } from '../../clients'
   import type { Bot } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
-  import { botSummaryOptions } from '../../features/bots/botDirectory.svelte'
   import { openBotView } from '../../features/bots/topicRoute'
   import { scheduleList } from '../../features/schedules/queries'
   import { triggerList } from '../../features/triggers/queries'
@@ -37,14 +34,6 @@
   const showForm = $derived(editing && !bot.archived_at)
   const device = useDeviceRuntime()
   const id = $derived(bot.bot_id)
-  const summary = createQuery(
-    () => botSummaryOptions(device, id),
-    () => device.queryClient,
-  )
-  const latest = $derived(summary.data?.latest)
-  const preview = $derived(
-    latest && 'content' in latest ? plainLine(latest.kind === 'peer_message' ? latest.content : entryText(latest)) : '',
-  )
   const instructions = createQuery(
     () => ({ queryKey: ['bot-instructions', id], queryFn: ({ signal }) => device.api.getBotInstructions(id, signal) }),
     () => device.queryClient,
@@ -104,17 +93,6 @@
   {/if}
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
     <div class="min-w-0">
-      <button
-        class="flex w-full items-center gap-3 rounded-panel border bg-card px-4 py-4 text-13 hover:bg-muted"
-        onclick={chat}
-      >
-        <ChatCircleIcon class="size-4 shrink-0" /><span class="shrink-0 font-medium">{$t('schedule.mainChat')}</span>
-        <span class="flex-1 truncate text-left text-muted-foreground">{preview}</span>
-        {#if latest}<time class="shrink-0 text-xs text-muted-foreground" datetime={latest.created_at}>
-            {formatRelativeTime(latest.created_at, $currentLocale)}
-          </time>{/if}
-        <CaretRightIcon class="shrink-0" />
-      </button>
       <BotTopicRows {bot} />
     </div>
     <aside class="min-w-0 space-y-4 text-13">
@@ -144,7 +122,7 @@
         </section>
       {/if}
       <section class="rounded-panel border bg-card p-4">
-        <h2 class="mb-2 font-semibold">{$t('bots.deliveries')}</h2>
+        <h2 class="mb-2 font-semibold">{$t('schedule.automation')}</h2>
         {#each deliveries as { label, path, query }}
           {@const rows = query.data?.filter(
             (row) => row.delivery_target_kind === 'bot' && row.delivery_target_id === id,

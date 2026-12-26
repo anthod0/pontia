@@ -193,8 +193,13 @@ test("Bot list links to chat and management, where paginated topics can be filte
   await fireEvent.click(details);
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
   list.unmount();
+  vi.mocked(testDevice.api.getBotMessages).mockClear();
   render(BotManagement, { botId: "first" });
   expect(await screen.findByText("Pinned item")).toBeVisible();
+  expect(testDevice.api.getBotMessages).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "Automation" })).toBeVisible();
+  await fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
+  expect(goto).toHaveBeenCalledWith("/dashboard/bots/first", { replaceState: false });
   expect(screen.getByRole("button", { name: "Archive Bot" })).toBeDisabled();
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "release" } });
   expect(screen.getByText("Release notes")).toBeVisible();
@@ -256,7 +261,6 @@ test("Bot details discard a cancelled draft and save settings and instructions i
   } as const;
   vi.spyOn(testDevice.api, "listBots").mockResolvedValueOnce([first]).mockResolvedValue([updated]);
   vi.spyOn(testDevice.api, "listBotTopics").mockResolvedValue({ topics: [], next_before: null });
-  vi.spyOn(testDevice.api, "getBotMessages").mockReturnValue(new Promise(() => {}));
   vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
   vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
   vi.spyOn(testDevice.api, "getBotInstructions").mockResolvedValue("Existing");

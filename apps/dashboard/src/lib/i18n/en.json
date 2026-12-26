@@ -192,7 +192,6 @@
   "bots.archiveHint": "Hide from the sidebar and keep chats read-only. Unarchive at any time.",
   "bots.viewChat": "View chat history",
   "bots.config": "Configuration",
-  "bots.deliveries": "Deliveries to this Bot",
   "bots.disabledCount": "{n} disabled",
   "bots.management": "Management",
   "bots.createdOn": "Created {date}",
