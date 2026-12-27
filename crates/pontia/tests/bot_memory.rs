@@ -27,7 +27,11 @@ impl BotIdentity for BoundSessions {
                 "reader-session" => (BotRole::Retrieval, Some("project".into())),
                 _ => return Err(IdentityError),
             };
-            Ok(BotAccess { role, workspace_id })
+            Ok(BotAccess {
+                bot_id: (role != BotRole::Dreaming).then(|| "fixture".to_owned()),
+                role,
+                workspace_id,
+            })
         })
     }
 }
@@ -49,6 +53,8 @@ impl Fixture {
         pontia_storage_sqlite::run_migrations(&db).await.unwrap();
         if bound {
             sqlx::query("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES ('fixture','Bot','generic','test' ,'test')").execute(&db).await.unwrap();
+            sqlx::query("INSERT INTO bot_messages(bot_id,id,kind,created_at,content) VALUES ('fixture','m1','user_input','2026-11-20T00:00:01Z','Rust 项目')")
+                .execute(&db).await.unwrap();
             for session in [
                 "bot-session",
                 "helper-session",
@@ -163,9 +169,20 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     let search = f
         .call("reader-session", &["search", "--query", "RUST"])
         .await;
-    assert_eq!(search["results"][0]["memory"]["id"], id);
-    assert_eq!(search["results"][0]["memory"]["content"], content);
-    assert_eq!(search["has_more"], false);
+    assert_eq!(search["memory"]["results"][0]["memory"]["id"], id);
+    assert_eq!(search["memory"]["results"][0]["memory"]["content"], content);
+    assert_eq!(search["memory"]["has_more"], false);
+    assert_eq!(search["chat"]["messages"][0]["message_id"], "m1");
+    for scope in ["chat", "memory"] {
+        let result = f
+            .call(
+                "reader-session",
+                &["search", "--query", "Rust", "--scope", scope],
+            )
+            .await;
+        assert_eq!(result.as_object().unwrap().len(), 1);
+        assert!(result.get(scope).is_some());
+    }
     for mode in ["auto", "fts", "semantic"] {
         let result = f
             .call(
@@ -173,7 +190,7 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
                 &["search", "--query", "项目", "--mode", mode],
             )
             .await;
-        assert_eq!(result["results"][0]["memory"]["id"], id);
+        assert_eq!(result["memory"]["results"][0]["memory"]["id"], id);
     }
     let text = f
         .cli(Some("reader-session"), &["search", "--query", "Rust"])
@@ -220,11 +237,12 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
     .await;
     assert_eq!(
         f.call("reader-session", &["search", "--query", "Rust"])
-            .await["results"],
+            .await["memory"]["results"],
         json!([])
     );
     assert_eq!(
-        f.call("reader-session", &["search", "--query", "Go"]).await["results"][0]["memory"]["id"],
+        f.call("reader-session", &["search", "--query", "Go"]).await["memory"]["results"][0]["memory"]
+            ["id"],
         id
     );
     let updated = f.call("reader-session", &["read", "--id", id]).await;

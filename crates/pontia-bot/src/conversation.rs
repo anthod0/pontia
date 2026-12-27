@@ -569,14 +569,14 @@ impl BotIdentity for ConversationService {
         Box<dyn Future<Output = std::result::Result<BotAccess, IdentityError>> + Send + 'a>,
     > {
         Box::pin(async move {
-            if self
+            if let Some((bot_id, _)) = self
                 .topic_owner(session_id)
                 .await
                 .map_err(|_| IdentityError)?
-                .is_some()
             {
                 return Ok(BotAccess {
                     role: BotRole::Topic,
+                    bot_id: Some(bot_id),
                     workspace_id: None,
                 });
             }
@@ -601,25 +601,29 @@ impl BotIdentity for ConversationService {
                 }
                 return Ok(BotAccess {
                     role: BotRole::Dreaming,
+                    bot_id: None,
                     workspace_id: None,
                 });
             }
-            if let Some((_, role)) = self
+            if let Some((bot_id, role)) = self
                 .active_helper(session_id)
                 .await
                 .map_err(|_| IdentityError)?
             {
                 return Ok(BotAccess {
                     role,
+                    bot_id: Some(bot_id),
                     workspace_id: None,
                 });
             }
-            self.bot_for_session(session_id)
+            let bot = self
+                .bot_for_session(session_id)
                 .await
                 .map_err(|_| IdentityError)?
                 .ok_or(IdentityError)?;
             Ok(BotAccess {
                 role: BotRole::Bot,
+                bot_id: Some(bot.bot_id),
                 workspace_id: None,
             })
         })

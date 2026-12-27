@@ -26,10 +26,13 @@ pub(super) fn continuation(endpoint: &str, input: &Value, data: &Value) -> Optio
             format!("pontia bot memory {}", input["action"].as_str().unwrap()),
             next,
         )
-    } else if endpoint == "topic/list"
-        || (endpoint == "chat-history"
-            && matches!(input["action"].as_str(), Some("search" | "topic")))
-    {
+    } else if endpoint == "memory" && input["action"] == "search" {
+        let cursor = data["chat"]["next_before"].as_str()?;
+        let mut next = input["input"].clone();
+        next["scope"] = "chat".into();
+        next["before"] = cursor.into();
+        ("pontia bot memory search".to_owned(), next)
+    } else if endpoint == "topic/list" || endpoint == "chat-history" {
         let cursor = data.get("next_before").filter(|cursor| !cursor.is_null())?;
         let mut next = input.clone();
         next.as_object_mut().unwrap().remove("action");

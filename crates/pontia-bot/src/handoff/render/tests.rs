@@ -437,6 +437,9 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         }));
         assert_eq!(reference.matches("| `pontia trigger").count(), 1);
         assert!(reference.contains("| `pontia trigger` |"));
+        assert!(reference.contains("pontia bot memory search --query TEXT"));
+        assert!(!reference.contains("--scope"));
+        assert!(!reference.contains("pontia bot chat-history --query"));
         assert!(reference.contains("`-h`") && reference.contains("`--help`"));
         for command in [
             "pontia bot send-to-user",

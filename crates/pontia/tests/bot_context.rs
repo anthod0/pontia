@@ -26,6 +26,7 @@ impl BotIdentity for Sessions {
                 _ => return Err(IdentityError),
             };
             Ok(BotAccess {
+                bot_id: None,
                 role,
                 workspace_id: None,
             })

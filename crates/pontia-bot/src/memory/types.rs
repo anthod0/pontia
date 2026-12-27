@@ -1,3 +1,4 @@
+use crate::messages::{Attachment, SearchType};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -100,9 +101,23 @@ pub struct ReadMemories {
     pub workspace_id: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchScope {
+    #[default]
+    All,
+    Memory,
+    Chat,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SearchMemories {
+    #[serde(default)]
+    pub scope: SearchScope,
+    #[serde(default, rename = "type")]
+    pub kind: SearchType,
+    pub before: Option<String>,
     #[serde(default)]
     pub mode: SearchMode,
     pub query: String,
@@ -202,8 +217,52 @@ pub struct MemoryHit {
     pub score: f64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
+#[derive(Debug, Serialize)]
+pub struct ChatSearchPage {
+    messages: Vec<ChatSearchHit>,
+    next_before: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ChatSearchHit {
+    message_id: String,
+    created_at: String,
+    sender: &'static str,
+    content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attachments: Option<Vec<Attachment>>,
+}
+
+impl From<crate::messages::SearchPage> for ChatSearchPage {
+    fn from(page: crate::messages::SearchPage) -> Self {
+        ChatSearchPage {
+            messages: page
+                .messages
+                .into_iter()
+                .map(|hit| ChatSearchHit {
+                    message_id: hit.message.id,
+                    created_at: hit.message.created_at,
+                    sender: match hit.message.kind {
+                        crate::messages::MessageKind::UserInput => "user",
+                        crate::messages::MessageKind::BotReply => "bot",
+                    },
+                    content: hit.message.content,
+                    attachments: hit.attachments,
+                })
+                .collect(),
+            next_before: page.next_before,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct MemorySearchPage {
+    pub results: Vec<MemoryHit>,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
 pub enum MemoryResponse {
     Created {
         memory: Memory,
@@ -215,8 +274,10 @@ pub enum MemoryResponse {
         memories: Vec<Memory>,
     },
     Search {
-        results: Vec<MemoryHit>,
-        has_more: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        memory: Option<MemorySearchPage>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        chat: Option<ChatSearchPage>,
     },
     Neighbors {
         memories: Vec<Memory>,

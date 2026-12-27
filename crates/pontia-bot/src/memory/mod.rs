@@ -28,6 +28,8 @@ pub enum Error {
     #[error(transparent)]
     Storage(sqlx::Error),
     #[error(transparent)]
+    Chat(pontia_core::Error),
+    #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     TimeFormat(#[from] time::error::Format),

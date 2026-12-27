@@ -15,6 +15,7 @@ pub enum BotRole {
 
 #[derive(Clone, Debug)]
 pub struct BotAccess {
+    pub bot_id: Option<String>,
     pub role: BotRole,
     pub workspace_id: Option<String>,
 }

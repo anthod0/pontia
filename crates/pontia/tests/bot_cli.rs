@@ -261,22 +261,23 @@ async fn session_text_retains_message_content_and_citation_ids() {
 }
 
 #[tokio::test]
-async fn chat_history_search_sends_filters_and_continues_from_the_returned_cursor() {
+async fn memory_search_continues_only_the_chat_page() {
     let data = json!({
-        "messages": [{
-            "id": "message-2", "created_at": "2026-11-20T00:00:02Z",
+        "memory":{"results":[],"has_more":false},
+        "chat":{"messages": [{
+            "message_id": "message-2", "created_at": "2026-11-20T00:00:02Z",
             "sender": "bot", "content": "deployment failed"
-        }],
-        "next_before": "message-2"
+        }], "next_before": "message-2"}
     });
-    let mut f = Fixture::new("chat-history", data).await;
+    let mut f = Fixture::new("memory", data).await;
     let first = f
         .cli(&[
-            "chat-history",
+            "memory",
+            "search",
             "--query",
             "deployment",
             "--type",
-            "all",
+            "file",
             "--limit",
             "1",
         ])
@@ -286,25 +287,43 @@ async fn chat_history_search_sends_filters_and_continues_from_the_returned_curso
         "{}",
         String::from_utf8_lossy(&first.stderr)
     );
-    assert_eq!(
-        f.requests.try_recv().unwrap(),
-        json!({
-            "session_id":"caller-session",
-            "input":{
-                "action":"search", "query":"deployment", "type":"all",
-                "before":null, "limit":1
-            }
-        })
-    );
+    let output = String::from_utf8_lossy(&first.stdout);
+    for field in ["memory:", "chat:", "message id: message-2"] {
+        assert!(output.contains(field), "{output}");
+    }
+    let mut expected = json!({"action":"search","input":{"query":"deployment","scope":"all","before":null,"workspace_id":null,"type":"file","limit":1}});
+    assert_eq!(f.requests.try_recv().unwrap()["command"], expected);
+    let second = f.continue_page(&first).await;
+    assert!(second.status.success());
+    expected["input"]["scope"] = json!("chat");
+    expected["input"]["before"] = json!("message-2");
+    assert_eq!(f.requests.try_recv().unwrap()["command"], expected);
+}
 
+#[tokio::test]
+async fn chat_history_reads_main_pages_and_single_messages() {
+    let mut f = Fixture::new("chat-history", json!({"messages":[],"next_before":"m2"})).await;
+    let first = f.cli(&["chat-history", "--limit", "2"]).await;
+    assert!(first.status.success());
+    assert_eq!(
+        f.requests.try_recv().unwrap()["input"],
+        json!({"action":"main","before":null,"limit":2})
+    );
     let second = f.continue_page(&first).await;
     assert!(second.status.success());
     assert_eq!(
         f.requests.try_recv().unwrap()["input"],
-        json!({
-            "action":"search", "query":"deployment", "type":"all",
-            "before":"message-2", "limit":1
-        })
+        json!({"action":"main","before":"m2","limit":2})
+    );
+    assert!(
+        f.cli(&["chat-history", "--message-id", "m1"])
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        f.requests.try_recv().unwrap()["input"],
+        json!({"action":"context","message_id":"m1","radius":0})
     );
 }
 
@@ -384,6 +403,7 @@ async fn named_arguments_reject_incomplete_or_invalid_operations_before_sending_
         vec!["helper", "compact"],
         vec!["memory", "retrieve"],
         vec!["memory", "search"],
+        vec!["memory", "search", "--query", "x", "--scope", "unknown"],
         vec!["memory", "search", "--query", "rust", "--query", "go"],
         vec!["memory", "archive", "--id", "x"],
         vec!["memory", "archive", "--id", "x", "--archived", "maybe"],

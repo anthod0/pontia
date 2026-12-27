@@ -27,7 +27,7 @@ pub(super) enum BotTool {
     /// Create, message, inspect, transfer, compact, or close helpers; helpers use reply to report to their Bot
     #[command(subcommand)]
     Helper(HelperCommand),
-    /// Search or inspect this Bot's own chat history
+    /// Read this Bot's chat history
     ChatHistory(ChatHistory),
     /// Read Session messages without changing execution state
     SessionMessages(SessionMessages),
@@ -57,25 +57,18 @@ pub(super) enum BotTool {
 }
 
 #[derive(Debug, Args)]
-#[command(
-    subcommand_negates_reqs = true,
-    args_conflicts_with_subcommands = true,
-    after_help = "Examples:\n  pontia bot chat-history --query 'deployment failed'\n  pontia bot chat-history context --message-id MESSAGE_ID --radius 3"
-)]
+#[command(args_conflicts_with_subcommands = true)]
 pub(super) struct ChatHistory {
-    /// Read a page of this topic's chat history
-    #[arg(long, conflicts_with_all = ["query", "kind"])]
+    /// Read this topic instead of the main chat
+    #[arg(long, conflicts_with = "message_id")]
     topic_id: Option<String>,
-    /// Literal text to search for, newest matches first
-    #[arg(long, required_unless_present = "topic_id", allow_hyphen_values = true)]
-    query: Option<String>,
-    /// Match message text, files, or images (default: all)
-    #[arg(long = "type", value_parser = ["all", "file", "image"])]
-    kind: Option<String>,
-    /// Continue from next_before in the preceding search page
+    /// Read a single message by ID
+    #[arg(long, conflicts_with_all = ["before", "limit"])]
+    message_id: Option<String>,
+    /// Continue from next_before in the preceding page
     #[arg(long)]
     before: Option<String>,
-    /// Maximum search results, from 1 to 100 (default: 10)
+    /// Maximum messages, from 1 to 100 (default: 10)
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100))]
     limit: Option<u32>,
     #[command(subcommand)]
@@ -261,16 +254,6 @@ impl TopicCommand {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum ChatHistoryCommand {
-    /// Search for literal text, newest matches first
-    Search {
-        #[arg(long, allow_hyphen_values = true)]
-        keyword: String,
-        /// Continue from next_before in the preceding page
-        #[arg(long)]
-        before: Option<String>,
-        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=100))]
-        limit: u32,
-    },
     /// Read the matched message and its chronological neighbors
     Context {
         #[arg(long)]
@@ -283,38 +266,25 @@ pub(super) enum ChatHistoryCommand {
 
 impl ChatHistory {
     pub(super) fn into_query(self) -> pontia_bot::conversation::chat_history::ChatQuery {
-        if let Some(topic_id) = self.topic_id {
-            return pontia_bot::conversation::chat_history::ChatQuery::Topic {
-                topic_id,
-                before: self.before,
-                limit: self.limit.unwrap_or(10),
+        use pontia_bot::conversation::chat_history::ChatQuery;
+        if let Some(ChatHistoryCommand::Context { message_id, radius }) = self.command {
+            return ChatQuery::Context { message_id, radius };
+        }
+        if let Some(message_id) = self.message_id {
+            return ChatQuery::Context {
+                message_id,
+                radius: 0,
             };
         }
-        match self.command {
-            Some(ChatHistoryCommand::Search {
-                keyword,
-                before,
-                limit,
-            }) => pontia_bot::conversation::chat_history::ChatQuery::Search {
-                query: keyword,
-                kind: pontia_bot::messages::SearchType::All,
+        let before = self.before;
+        let limit = self.limit.unwrap_or(10);
+        match self.topic_id {
+            Some(topic_id) => ChatQuery::Topic {
+                topic_id,
                 before,
                 limit,
             },
-            Some(ChatHistoryCommand::Context { message_id, radius }) => {
-                pontia_bot::conversation::chat_history::ChatQuery::Context { message_id, radius }
-            }
-            None => pontia_bot::conversation::chat_history::ChatQuery::Search {
-                query: self.query.expect("clap requires a chat history query"),
-                kind: match self.kind.as_deref() {
-                    None | Some("all") => pontia_bot::messages::SearchType::All,
-                    Some("file") => pontia_bot::messages::SearchType::File,
-                    Some("image") => pontia_bot::messages::SearchType::Image,
-                    Some(_) => unreachable!("clap validates chat history search types"),
-                },
-                before: self.before,
-                limit: self.limit.unwrap_or(10),
-            },
+            None => ChatQuery::Main { before, limit },
         }
     }
 }
@@ -595,17 +565,26 @@ pub(super) enum MemoryCommand {
     Unlink(MemoryEdge),
     /// Read active memories by ID without updating their usage time
     Read(MemoryIds),
-    /// Search memory content and include one hop of related memories
+    /// Search memories and this Bot’s chat
     Search {
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         query: String,
+        #[arg(long, default_value = "all", value_parser = ["all", "memory", "chat"])]
+        scope: String,
+        /// Continue from chat.next_before for older chat matches
+        #[arg(long)]
+        before: Option<String>,
+        /// Filter chat matches by attachment type
+        #[arg(long = "type", value_parser = ["all", "file", "image"])]
+        #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
         /// Prefer local semantic search when available, or force full-text matching
         #[arg(long, value_parser = ["auto", "semantic", "fts"])]
         #[serde(skip_serializing_if = "Option::is_none")]
         mode: Option<String>,
         #[arg(long)]
         workspace_id: Option<String>,
-        /// Maximum results (1–30); has_more refers to the top 100 candidates
+        /// Maximum results per source (1–30)
         #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=30))]
         limit: u32,
     },
@@ -778,6 +757,11 @@ mod tests {
     fn memory_search_accepts_one_query() {
         let request = parse_memory(&["search", "--query", "部署 Rust"]);
         assert_eq!(request["input"]["query"], "部署 Rust");
+        assert_eq!(request["input"]["scope"], "all");
+        for scope in ["all", "memory", "chat"] {
+            let request = parse_memory(&["search", "--query", "部署", "--scope", scope]);
+            assert_eq!(request["input"]["scope"], scope);
+        }
         assert!(request["input"].get("mode").is_none());
         for mode in ["auto", "semantic", "fts"] {
             let request = parse_memory(&["search", "--query", "部署", "--mode", mode]);
@@ -911,8 +895,10 @@ mod tests {
     #[test]
     fn chat_history_commands_parse_only_scoped_reads() {
         for args in [
-            vec!["--query", "部署", "--type", "file", "--limit", "2"],
-            vec!["search", "--keyword", "部署"],
+            vec![],
+            vec!["--before", "m1", "--limit", "2"],
+            vec!["--topic-id", "t"],
+            vec!["--message-id", "m1"],
             vec!["context", "--message-id", "m1", "--radius", "0"],
         ] {
             let cli = crate::Cli::try_parse_from(
@@ -929,7 +915,10 @@ mod tests {
             let _ = input.into_query();
         }
         for args in [
-            vec!["--query", "部署", "--bot-id", "other"],
+            vec!["--query", "部署"],
+            vec!["search", "--keyword", "部署"],
+            vec!["--message-id", "m1", "--before", "m2"],
+            vec!["--topic-id", "t", "--message-id", "m1"],
             vec!["context", "--message-id", "m1", "--radius", "51"],
             vec!["--query", "部署", "context", "--message-id", "m1"],
             vec!["--type", "file"],

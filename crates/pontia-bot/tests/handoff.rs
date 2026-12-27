@@ -190,6 +190,7 @@ async fn newest_thirty_active_memories_use_current_bodies_without_promoting_upda
     );
     let service = MemoryService::new(f.pool.clone());
     let dreaming = BotAccess {
+        bot_id: None,
         role: BotRole::Dreaming,
         workspace_id: None,
     };

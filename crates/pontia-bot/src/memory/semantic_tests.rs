@@ -28,6 +28,7 @@ async fn create(service: &MemoryService, text: &str) -> String {
     let MemoryResponse::Created { memory } = service
         .execute(
             &BotAccess {
+                bot_id: None,
                 role: BotRole::Bot,
                 workspace_id: None,
             },
@@ -43,14 +44,21 @@ async fn create(service: &MemoryService, text: &str) -> String {
 
 async fn search(service: &MemoryService, mode: SearchMode, limit: usize) -> (Vec<MemoryHit>, bool) {
     let command = MemoryCommand::Search(SearchMemories {
+        scope: SearchScope::Memory,
+        before: None,
+        kind: Default::default(),
         query: "部署".into(),
         mode,
         limit: Some(limit),
         workspace_id: None,
     });
-    let MemoryResponse::Search { results, has_more } = service
+    let MemoryResponse::Search {
+        memory: Some(MemorySearchPage { results, has_more }),
+        chat: None,
+    } = service
         .execute(
             &BotAccess {
+                bot_id: None,
                 role: BotRole::Retrieval,
                 workspace_id: Some("a".into()),
             },

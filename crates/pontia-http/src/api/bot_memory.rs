@@ -26,6 +26,7 @@ pub async fn memory_command(
 
 pub(super) fn memory_error(error: Error) -> ApiError {
     match error {
+        Error::Chat(error) => super::bots::bot_tool_error(error),
         Error::InvalidInput(message) => ApiError::invalid_request(message),
         Error::UserMemoryLimit => {
             ApiError::custom(StatusCode::CONFLICT, "user_memory_limit", error.to_string())

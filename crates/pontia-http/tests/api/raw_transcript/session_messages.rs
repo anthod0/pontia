@@ -306,6 +306,7 @@ impl BotIdentity for Identity {
                 return Err(IdentityError);
             }
             Ok(BotAccess {
+                bot_id: None,
                 role: self.0,
                 workspace_id: None,
             })

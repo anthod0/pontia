@@ -32,6 +32,7 @@ impl BotIdentity for TestIdentity {
                 _ => return Err(IdentityError),
             };
             Ok(BotAccess {
+                bot_id: None,
                 role,
                 workspace_id: workspace.map(str::to_owned),
             })
@@ -94,7 +95,8 @@ impl Fixture {
             json!({"query":query, "workspace_id":workspace, "limit":limit}),
         )
         .await
-        .unwrap()
+        .unwrap()["memory"]
+            .take()
     }
     async fn read(&self, id: &Value) -> Value {
         self.call("reader", "read", json!({"ids":[id]}))
@@ -590,7 +592,7 @@ async fn search_filters_neighbors_before_filling_requested_or_bound_workspace() 
     assert_eq!(
         f.call("reader-a", "search", json!({"query":"seed"}))
             .await
-            .unwrap(),
+            .unwrap()["memory"],
         scoped
     );
     assert_eq!(hit_ids(&f.search("seed", None, None).await).len(), 4);
@@ -1153,6 +1155,26 @@ async fn semantic_queue_and_fts_commit_with_the_memory() {
             .call("reader", "search", json!({"query":"关闭","mode":mode}))
             .await
             .unwrap();
-        assert_eq!(result["results"][0]["memory"]["id"], id);
+        assert_eq!(result["memory"]["results"][0]["memory"]["id"], id);
     }
+}
+
+#[tokio::test]
+async fn dreaming_search_has_no_bot_chat() {
+    let f = Fixture::new().await;
+    let result = f
+        .call("dreaming", "search", json!({"query":"deployment"}))
+        .await
+        .unwrap();
+    assert_eq!(result["memory"]["results"], json!([]));
+    assert!(result.get("chat").is_none());
+    assert!(matches!(
+        f.call(
+            "dreaming",
+            "search",
+            json!({"query":"deployment","scope":"chat"})
+        )
+        .await,
+        Err(Error::Forbidden)
+    ));
 }

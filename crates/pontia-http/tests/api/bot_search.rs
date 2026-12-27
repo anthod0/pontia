@@ -225,7 +225,12 @@ async fn chat_tool(
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("authorization", format!("Bearer pst_v1_{credential}"))
                 .body(Body::from(
-                    json!({"session_id":session,"input":input}).to_string(),
+                    if tool == "memory" {
+                        json!({"session_id":session,"command":input})
+                    } else {
+                        json!({"session_id":session,"input":input})
+                    }
+                    .to_string(),
                 ))
                 .unwrap(),
         )
@@ -308,18 +313,40 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
     .execute(&app.db)
     .await
     .unwrap();
+    for (session, expected) in [
+        ("reader", vec!["m2", "m1"]),
+        ("other-reader", vec!["other"]),
+    ] {
+        let (status, body) = chat_tool(
+            &app,
+            "memory",
+            session,
+            session,
+            json!({"action":"search","input":{"query":"部署","scope":"chat"}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["data"].get("memory").is_none());
+        let ids: Vec<_> = body["data"]["chat"]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|message| message["message_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected);
+    }
     for (session, credential, input, expected) in [
         (
             "reader",
             "reader",
-            json!({"action":"search","query":"部署","limit":10}),
-            vec!["m2", "m1"],
+            json!({"action":"main","limit":2}),
+            vec!["m7", "t3"],
         ),
         (
-            "other-reader",
-            "other-reader",
-            json!({"action":"search","query":"部署","limit":10}),
-            vec!["other"],
+            "reader",
+            "reader",
+            json!({"action":"main","limit":2,"before":"m7"}),
+            vec!["m5", "m6"],
         ),
         (
             "reader",
@@ -350,11 +377,11 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
             StatusCode::NOT_FOUND,
         ),
         (
-            json!({"action":"search","query":"部署","limit":1,"before":"other"}),
+            json!({"action":"main","limit":1,"before":"other"}),
             StatusCode::BAD_REQUEST,
         ),
         (
-            json!({"action":"search","query":"部署","limit":1,"bot_id":"b"}),
+            json!({"action":"search","query":"部署","limit":1}),
             StatusCode::BAD_REQUEST,
         ),
         (
@@ -374,10 +401,14 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
 #[tokio::test]
 async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permission() {
     let app = retrieval_fixture().await;
-    let search = json!({"action":"search","query":"部署","limit":1});
-    for (session, credential) in [("other-reader", "reader"), ("helper", "reader")] {
+    let search = json!({"action":"search","input":{"query":"部署","limit":1}});
+    for (session, credential) in [
+        ("other-reader", "reader"),
+        ("helper", "reader"),
+        ("helper", "helper"),
+    ] {
         assert_eq!(
-            chat_tool(&app, "chat-history", session, credential, search.clone())
+            chat_tool(&app, "memory", session, credential, search.clone())
                 .await
                 .0,
             StatusCode::FORBIDDEN
@@ -401,7 +432,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
         .await
         .unwrap();
     assert_eq!(
-        chat_tool(&app, "chat-history", "reader", "reader", search)
+        chat_tool(&app, "memory", "reader", "reader", search)
             .await
             .0,
         StatusCode::FORBIDDEN
@@ -411,17 +442,71 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
 #[tokio::test]
 async fn current_bot_search_returns_message_identity_sender_time_and_content() {
     let app = retrieval_fixture().await;
-    let search = json!({"action":"search","query":"部署","limit":10});
-    let (status, body) = chat_tool(&app, "chat-history", "main-a", "main-a", search).await;
+    let (status, created) = chat_tool(
+        &app,
+        "memory",
+        "main-a",
+        "main-a",
+        json!({"action":"create","input":{"kind":"fact","content":"部署记录"}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let search = json!({"action":"search","input":{"query":"部署","limit":10}});
+    let (status, body) = chat_tool(&app, "memory", "main-a", "main-a", search).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["data"]["messages"][0]["id"], "m2");
-    assert_eq!(body["data"]["messages"][0]["sender"], "bot");
     assert_eq!(
-        body["data"]["messages"][0]["created_at"],
+        body["data"]["memory"]["results"][0]["memory"]["id"],
+        created["data"]["memory"]["id"]
+    );
+    for scope in ["all", "memory", "chat"] {
+        let (status, scoped) = chat_tool(
+            &app,
+            "memory",
+            "main-a",
+            "main-a",
+            json!({"action":"search","input":{"query":"部署","scope":scope}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{scoped}");
+        let data = &scoped["data"];
+        assert_eq!(data.get("memory").is_some(), scope != "chat");
+        assert_eq!(data.get("chat").is_some(), scope != "memory");
+        if scope != "chat" {
+            assert_eq!(
+                data["memory"]["results"][0]["memory"]["id"],
+                created["data"]["memory"]["id"]
+            );
+        }
+        if scope != "memory" {
+            assert_eq!(data["chat"], body["data"]["chat"]);
+        }
+    }
+    for input in [
+        json!({"query":"部署","before":"other"}),
+        json!({"query":"部署","bot_id":"b"}),
+        json!({"query":"部署","scope":"unknown"}),
+    ] {
+        assert_eq!(
+            chat_tool(
+                &app,
+                "memory",
+                "main-a",
+                "main-a",
+                json!({"action":"search","input":input})
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m2");
+    assert_eq!(body["data"]["chat"]["messages"][0]["sender"], "bot");
+    assert_eq!(
+        body["data"]["chat"]["messages"][0]["created_at"],
         "2026-11-20T00:00:02Z"
     );
     assert_eq!(
-        body["data"]["messages"][0]["content"],
+        body["data"]["chat"]["messages"][0]["content"],
         "部署日志显示磁盘已满"
     );
 }
@@ -438,53 +523,56 @@ async fn current_bot_search_pages_and_filters_attachments() {
     )
     .await;
 
-    let first = json!({"action":"search","query":"部署","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", first).await;
-    assert_eq!(body["data"]["messages"][0]["id"], "m2");
-    assert_eq!(body["data"]["next_before"], "m2");
+    let first = json!({"action":"search","input":{"query":"部署","limit":1}});
+    let (_, body) = chat_tool(&app, "memory", "main-a", "main-a", first).await;
+    assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m2");
+    assert_eq!(body["data"]["chat"]["next_before"], "m2");
 
-    let second = json!({"action":"search","query":"部署","before":"m2","limit":1});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", second).await;
-    assert_eq!(body["data"]["messages"][0]["id"], "m1");
-    assert!(body["data"]["next_before"].is_null());
+    let second = json!({"action":"search","input":{"query":"部署","before":"m2","limit":1}});
+    let (_, body) = chat_tool(&app, "memory", "main-a", "main-a", second).await;
+    assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m1");
+    assert!(body["data"]["chat"]["next_before"].is_null());
 
-    let files = json!({"action":"search","query":"release","type":"file","limit":10});
-    let (_, body) = chat_tool(&app, "chat-history", "main-a", "main-a", files).await;
-    assert_eq!(body["data"]["messages"].as_array().unwrap().len(), 1);
-    assert_eq!(body["data"]["messages"][0]["id"], "file-a");
+    let files = json!({"action":"search","input":{"query":"release","type":"file","limit":10}});
+    let (_, body) = chat_tool(&app, "memory", "main-a", "main-a", files).await;
     assert_eq!(
-        body["data"]["messages"][0]["attachments"][0]["name"],
+        body["data"]["chat"]["messages"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "file-a");
+    assert_eq!(
+        body["data"]["chat"]["messages"][0]["attachments"][0]["name"],
         "release.md"
     );
 }
 
 #[tokio::test]
-async fn chat_history_rejects_foreign_credentials_and_never_crosses_bot_chats() {
+async fn memory_search_rejects_foreign_credentials_and_never_crosses_bot_chats() {
     let app = retrieval_fixture().await;
 
     let (_, body) = chat_tool(
         &app,
-        "chat-history",
+        "memory",
         "main-b",
         "main-b",
-        json!({"action":"search","query":"部署","limit":10}),
+        json!({"action":"search","input":{"query":"部署","limit":10}}),
     )
     .await;
-    let ids: Vec<_> = body["data"]["messages"]
+    let ids: Vec<_> = body["data"]["chat"]["messages"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|message| message["id"].as_str().unwrap())
+        .map(|message| message["message_id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["other"]);
 
     assert_eq!(
         chat_tool(
             &app,
-            "chat-history",
+            "memory",
             "main-a",
             "main-b",
-            json!({"action":"search","query":"部署","limit":10}),
+            json!({"action":"search","input":{"query":"部署","limit":10}}),
         )
         .await
         .0,

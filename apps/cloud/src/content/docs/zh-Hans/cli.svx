@@ -61,8 +61,7 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot topic update --topic-id ID` | 修改 `--title`、`--status`（`open` 或 `archived`）或 `--pinned`（`true` 或 `false`） |
 | `pontia bot topic set-summary` | 用 `--summary TEXT` 或 stdin 替换当前话题摘要 |
 | `pontia bot topic send --topic-id ID` | 用 `--message TEXT` 或 stdin 向话题发送消息。发往主对话时改用 `--to-main`，回复时加上 `--reply-to ID` |
-| `pontia bot chat-history --topic-id ID` | 分页读取话题消息，用 `--before` 和 `--limit` 翻页 |
-| `pontia bot chat-history --query TEXT` | 在当前 Bot 对话中搜索文本、文件或图片 |
+| `pontia bot chat-history [--topic-id ID]` | 用 `--before` 和 `--limit` 翻页读取主聊天或话题消息，或用 `--message-id ID` 读取单条消息 |
 | `pontia bot chat-history context --message-id ID` | 读取匹配消息及其前后的消息 |
 | `pontia bot session-messages --session-id ID` | 默认读取五条匹配消息，用 --before 或 --after 翻页，用 --include-tools 包含工具消息 |
 | `pontia bot session-messages item --session-id ID --item-id ID` | 按 UTF-8 字节分片读取条目全文 |
@@ -72,7 +71,8 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot memory pending` / `organize` | 列出并整理待组织的记忆 |
 | `pontia bot memory create` / `update` / `archive` | 创建、替换、归档或恢复记忆。创建和替换时，`--kind` 可选 `user`、`fact` 或 `lesson` |
 | `pontia bot memory link` / `unlink` | 添加或移除两条活跃记忆之间的链接 |
-| `pontia bot memory read` / `search --query TEXT` / `neighbors` | 按 ID 读取记忆、搜索记忆正文或读取一跳关联记忆 |
+| `pontia bot memory read` / `neighbors` | 按 ID 读取记忆或读取一跳关联记忆 |
+| `pontia bot memory search --query TEXT` | 默认搜索记忆和当前 Bot 的聊天记录。用 `--scope memory` 或 `--scope chat` 限定来源 |
 | `pontia bot memory retrieve` / `use` | 启动只读深度检索，或记录本次使用的记忆 |
 | `pontia bot dreaming clarify` | 请 Bot 澄清有歧义的记忆 |
 

@@ -1337,23 +1337,18 @@ async fn active_topic_session_can_use_shared_device_tools() {
         .unwrap()
         .session_id
         .clone();
-    for query in [
-        json!({"action":"context","message_id":first.id,"radius":0}),
-        json!({"action":"search","query":first.content,"limit":10}),
-    ] {
-        let result = service
-            .chat_history(&session, serde_json::from_value(query).unwrap())
-            .await
-            .unwrap();
-        let result = serde_json::to_value(result).unwrap();
-        assert!(
-            result["messages"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|m| m["id"] == first.id)
-        );
-    }
+    let result = service
+        .chat_history(
+            &session,
+            serde_json::from_value(json!({"action":"context","message_id":first.id,"radius":0}))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(result).unwrap()["messages"][0]["id"],
+        first.id
+    );
     let identity = Arc::new(service);
     let workspace = WorkspaceCommands::new(
         system_notices::workspaces(root.path(), &control),
@@ -1387,8 +1382,22 @@ async fn active_topic_session_can_use_shared_device_tools() {
     .await;
     assert_eq!(created["memory"]["created_by"], "bot");
     let id = &created["memory"]["id"];
+    let chat = retrieval::memory(
+        &memories,
+        &session,
+        "search",
+        json!({"query":first.content,"scope":"chat"}),
+    )
+    .await;
+    assert!(
+        chat["chat"]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["message_id"] == first.id)
+    );
     let search = retrieval::memory(&memories, &session, "search", json!({"query":"English"})).await;
-    assert_eq!(&search["results"][0]["memory"]["id"], id);
+    assert_eq!(&search["memory"]["results"][0]["memory"]["id"], id);
     let read = retrieval::memory(&memories, &session, "read", json!({"ids":[id]})).await;
     assert_eq!(&read["memories"][0]["id"], id);
     let neighbors = retrieval::memory(&memories, &session, "neighbors", json!({"id":id})).await;

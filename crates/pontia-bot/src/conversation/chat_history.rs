@@ -1,15 +1,13 @@
 use super::{BotRole, ConversationService};
-use crate::messages::{Attachment, BotMessage, SearchType};
+use crate::messages::BotMessage;
+use pontia_agent_control::queries::TimePage;
 use pontia_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatQuery {
-    Search {
-        query: String,
-        #[serde(default, rename = "type")]
-        kind: SearchType,
+    Main {
         before: Option<String>,
         limit: u32,
     },
@@ -27,25 +25,14 @@ pub enum ChatQuery {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum ChatResult {
-    Search(ChatSearchPage),
+    Main {
+        messages: Vec<BotMessage>,
+        next_before: Option<String>,
+    },
     Topic(Box<crate::messages::topics::TopicMessagesPage>),
-    Context { messages: Vec<BotMessage> },
-}
-
-#[derive(Serialize)]
-pub struct ChatSearchPage {
-    messages: Vec<ChatSearchHit>,
-    next_before: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct ChatSearchHit {
-    id: String,
-    created_at: String,
-    sender: &'static str,
-    content: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    attachments: Option<Vec<Attachment>>,
+    Context {
+        messages: Vec<BotMessage>,
+    },
 }
 
 impl ConversationService {
@@ -66,33 +53,34 @@ impl ConversationService {
                     .await?;
                 Ok(ChatResult::Topic(Box::new(page)))
             }
-            ChatQuery::Search {
-                query,
-                kind,
-                before,
-                limit,
-            } => {
+            ChatQuery::Main { before, limit } => {
                 let bot_id = self.history_reader_bot_id(session_id).await?;
-                let page = self
-                    .search_messages(&bot_id, &query, kind, before.as_deref(), limit)
+                if !(1..=100).contains(&limit) {
+                    return Err(Error::Domain("limit must be between 1 and 100".into()));
+                }
+                let bound = match before.as_deref() {
+                    Some(id) => {
+                        let anchor = self
+                            .messages
+                            .timeline_message(&bot_id, id)
+                            .await?
+                            .ok_or_else(|| Error::Domain("Invalid chat history cursor".into()))?;
+                        TimePage::Before(anchor.timeline_ms, id)
+                    }
+                    None => TimePage::Latest,
+                };
+                let mut rows = self
+                    .messages
+                    .timeline_page(&bot_id, bound, limit + 1)
                     .await?;
-                Ok(ChatResult::Search(ChatSearchPage {
-                    messages: page
-                        .messages
-                        .into_iter()
-                        .map(|hit| ChatSearchHit {
-                            id: hit.message.id,
-                            created_at: hit.message.created_at,
-                            sender: match hit.message.kind {
-                                crate::messages::MessageKind::UserInput => "user",
-                                crate::messages::MessageKind::BotReply => "bot",
-                            },
-                            content: hit.message.content,
-                            attachments: hit.attachments,
-                        })
-                        .collect(),
-                    next_before: page.next_before,
-                }))
+                let more = rows.len() > limit as usize;
+                rows.truncate(limit as usize);
+                let next_before = more.then(|| rows.last().unwrap().message.id.clone());
+                let messages = rows.into_iter().rev().map(|row| row.message).collect();
+                Ok(ChatResult::Main {
+                    messages,
+                    next_before,
+                })
             }
             ChatQuery::Context { message_id, radius } => {
                 let bot_id = self.history_reader_bot_id(session_id).await?;

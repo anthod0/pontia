@@ -272,6 +272,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         ids.push(result["memory"]["id"].as_str().unwrap().to_owned());
     }
     let dreaming = BotAccess {
+        bot_id: None,
         role: BotRole::Dreaming,
         workspace_id: None,
     };
@@ -314,9 +315,9 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         json!({"query":"release", "workspace_id":"a"}),
     )
     .await;
-    assert_eq!(first["results"].as_array().unwrap().len(), 2);
-    assert_eq!(first["results"][0]["memory"]["id"], ids[0]);
-    assert_eq!(first["results"][1]["memory"]["id"], ids[1]);
+    assert_eq!(first["memory"]["results"].as_array().unwrap().len(), 2);
+    assert_eq!(first["memory"]["results"][0]["memory"]["id"], ids[0]);
+    assert_eq!(first["memory"]["results"][1]["memory"]["id"], ids[1]);
     let rewritten = memory(
         &commands,
         &reader,
@@ -324,7 +325,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         json!({"query":"approval", "workspace_id":"a"}),
     )
     .await;
-    assert_eq!(rewritten["results"][0]["memory"]["id"], ids[1]);
+    assert_eq!(rewritten["memory"]["results"][0]["memory"]["id"], ids[1]);
     let scoped = memory(
         &commands,
         &reader,
@@ -343,10 +344,10 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         json!({"query":"release", "workspace_id":"b"}),
     )
     .await;
-    assert_eq!(other["results"][0]["memory"]["id"], ids[2]);
+    assert_eq!(other["memory"]["results"][0]["memory"]["id"], ids[2]);
     let unscoped = memory(&commands, &reader, "search", json!({"query":"release"})).await;
-    assert_eq!(unscoped["results"].as_array().unwrap().len(), 4);
-    assert_eq!(unscoped["results"][3]["memory"]["id"], ids[1]);
+    assert_eq!(unscoped["memory"]["results"].as_array().unwrap().len(), 4);
+    assert_eq!(unscoped["memory"]["results"][3]["memory"]["id"], ids[1]);
     let batch = memory(&commands, &reader, "read", json!({"ids":ids})).await;
     assert_eq!(batch["memories"].as_array().unwrap().len(), 4);
     let filtered = memory(
@@ -358,7 +359,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
     .await;
     assert_eq!(filtered["memories"].as_array().unwrap().len(), 2);
     let empty = memory(&commands, &reader, "search", json!({"query":"nonexistent"})).await;
-    assert_eq!(empty["results"], json!([]));
+    assert_eq!(empty["memory"]["results"], json!([]));
     let archived = memory(&commands, &reader, "neighbors", json!({"id":ids[4]})).await;
     assert_eq!(archived["memories"], json!([]));
     for (action, input) in [

@@ -158,39 +158,29 @@ impl MemoryService {
             }
             Search(input) => {
                 let limit = limit(input.limit, 10, 30)?;
-                let workspace = scope(access, input.workspace_id.as_deref())?;
-                let query = search_terms(&input.query);
-                if query.is_empty() {
-                    return Err(Error::InvalidInput(
-                        "query must contain searchable text".into(),
-                    ));
-                }
-                let vector = if input.mode == SearchMode::Fts {
+                let chat = match (input.scope, access.bot_id.as_deref()) {
+                    (SearchScope::Memory, _) | (SearchScope::All, None) => None,
+                    (SearchScope::Chat, None) => return Err(Error::Forbidden),
+                    (_, Some(bot_id)) => {
+                        let page = crate::messages::MessageService::new(self.store.pool.clone())
+                            .search(
+                                bot_id,
+                                &input.query,
+                                input.kind,
+                                input.before.as_deref(),
+                                limit as u32,
+                            )
+                            .await
+                            .map_err(Error::Chat)?;
+                        Some(ChatSearchPage::from(page))
+                    }
+                };
+                let memory = if input.scope == SearchScope::Chat {
                     None
                 } else {
-                    self.semantic().query(input.query).await
+                    Some(self.search_memories(access, input, limit, now).await?)
                 };
-                let mut results = self
-                    .store
-                    .search(&query, workspace, vector.as_deref(), now, limit)
-                    .await?;
-                let has_more = results.len() > limit;
-                results.truncate(limit);
-                if !results.is_empty() && results.len() < limit {
-                    let ids: Vec<_> = results.iter().map(|hit| hit.memory.id.as_str()).collect();
-                    let remaining = (limit - results.len()).min(SEARCH_NEIGHBOR_LIMIT);
-                    let neighbors = self
-                        .store
-                        .search_neighbors(&ids, SEARCH_SEED_LIMIT, workspace, remaining)
-                        .await?;
-                    // Graph-only hits have no text match to score.
-                    results.extend(neighbors.into_iter().map(|memory| MemoryHit {
-                        memory,
-                        relevance: 0.0,
-                        score: 0.0,
-                    }));
-                }
-                Ok(MemoryResponse::Search { results, has_more })
+                Ok(MemoryResponse::Search { memory, chat })
             }
             Neighbors(input) => {
                 validate_id(&input.id)?;
@@ -214,6 +204,48 @@ impl MemoryService {
                 })
             }
         }
+    }
+
+    async fn search_memories(
+        &self,
+        access: &BotAccess,
+        input: SearchMemories,
+        limit: usize,
+        now: OffsetDateTime,
+    ) -> Result<MemorySearchPage> {
+        let workspace = scope(access, input.workspace_id.as_deref())?;
+        let query = search_terms(&input.query);
+        if query.is_empty() {
+            return Err(Error::InvalidInput(
+                "query must contain searchable text".into(),
+            ));
+        }
+        let vector = if input.mode == SearchMode::Fts {
+            None
+        } else {
+            self.semantic().query(input.query).await
+        };
+        let mut results = self
+            .store
+            .search(&query, workspace, vector.as_deref(), now, limit)
+            .await?;
+        let has_more = results.len() > limit;
+        results.truncate(limit);
+        if !results.is_empty() && results.len() < limit {
+            let ids: Vec<_> = results.iter().map(|hit| hit.memory.id.as_str()).collect();
+            let remaining = (limit - results.len()).min(SEARCH_NEIGHBOR_LIMIT);
+            let neighbors = self
+                .store
+                .search_neighbors(&ids, SEARCH_SEED_LIMIT, workspace, remaining)
+                .await?;
+            // Graph-only hits have no text match to score.
+            results.extend(neighbors.into_iter().map(|memory| MemoryHit {
+                memory,
+                relevance: 0.0,
+                score: 0.0,
+            }));
+        }
+        Ok(MemorySearchPage { results, has_more })
     }
 
     async fn create(
