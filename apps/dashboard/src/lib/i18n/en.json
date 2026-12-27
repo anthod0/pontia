@@ -835,7 +835,7 @@
   "sessions.noRecent": "No recent sessions",
   "semantic.title": "Local semantic search",
   "semantic.enable": "Search memories by meaning",
-  "semantic.description": "Agents use EmbeddingGemma-300M on this device to find related memories. First use downloads about 250 MB for the model and runtime.",
+  "semantic.description": "Search memories on this device with EmbeddingGemma-300M.",
   "semantic.disabled": "Off",
   "semantic.checking": "Checking model…",
   "semantic.downloading": "Downloading",

@@ -835,7 +835,7 @@
   "sessions.noRecent": "暂无最近会话",
   "semantic.title": "本地语义搜索",
   "semantic.enable": "按语义检索记忆",
-  "semantic.description": "Agent 在此设备上使用 EmbeddingGemma-300M 查找相关记忆。首次启用需下载约 250 MB 的模型与运行时。",
+  "semantic.description": "在此设备上使用 EmbeddingGemma-300M 搜索记忆。",
   "semantic.disabled": "已关闭",
   "semantic.checking": "正在检查模型…",
   "semantic.downloading": "下载中",
