@@ -14,7 +14,7 @@ const { base, entry, css, preview, icon, diagram, office, officeCss } = vi.hoist
 vi.mock("$service-worker", () => ({
   base,
   build: [entry, css, diagram, office, officeCss],
-  files: [preview, icon],
+  files: [preview, icon, `${base}/tinyasr/tinyasr.wasm`],
   version: "old",
 }));
 
@@ -92,6 +92,15 @@ it("keeps the installed shell for offline use even when online navigation return
   expect(await request(shell)).toBe(fresh);
   expect(await (await request(shell + "settings")).text()).toContain(entry);
   expect(cache.put).not.toHaveBeenCalled();
+});
+
+it("caches tinyasr only on first use", async () => {
+  const path = `${base}/tinyasr/tinyasr.wasm`;
+  await lifecycle("install");
+  expect(network).not.toHaveBeenCalledWith(path, expect.anything());
+  expect(stored.has(path)).toBe(false);
+  await request(path, "cors");
+  expect(stored.has(path)).toBe(true);
 });
 
 it("rejects a deployment change during installation", async () => {

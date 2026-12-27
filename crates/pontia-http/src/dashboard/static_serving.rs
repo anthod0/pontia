@@ -18,6 +18,7 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
             "style-src 'self' 'unsafe-inline'; ",
             "img-src 'self' https: data: blob:; ",
             "media-src 'self' blob:; ",
+            "worker-src 'self'; ",
             "connect-src 'self' https:; ",
             "frame-src 'self' http: https: blob:; ",
             "form-action 'self' https:; ",
@@ -38,7 +39,9 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
     );
     headers.insert(
         "permissions-policy",
-        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+        HeaderValue::from_static(
+            "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+        ),
     );
     response
 }
@@ -149,6 +152,8 @@ fn content_type(path: &str) -> &'static str {
         "application/json"
     } else if path.ends_with(".js") {
         "text/javascript; charset=utf-8"
+    } else if path.ends_with(".wasm") {
+        "application/wasm"
     } else if path.ends_with(".css") {
         "text/css; charset=utf-8"
     } else if path.ends_with(".svg") {
@@ -177,6 +182,31 @@ fn cache_control(path: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn dashboard_allows_same_origin_microphone_and_workers() {
+        let response = security_headers(StatusCode::OK.into_response()).await;
+        let headers = response.headers();
+        assert_eq!(
+            headers["permissions-policy"],
+            "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
+        );
+        let csp = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(csp.contains("worker-src 'self';"));
+        assert!(csp.contains("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';"));
+        assert!(csp.contains("connect-src 'self' https:;"));
+    }
+
+    #[tokio::test]
+    async fn serves_wasm_with_streaming_mime_type() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("module.wasm"), b"\0asm").unwrap();
+        let dashboard = ResolvedDashboard::available(root.path().to_owned());
+        let response =
+            dashboard_path(State(dashboard), "/dashboard/module.wasm".parse().unwrap()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/wasm");
+    }
 
     #[tokio::test]
     async fn missing_app_files_do_not_fall_back_to_index() {

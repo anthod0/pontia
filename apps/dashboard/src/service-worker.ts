@@ -13,6 +13,7 @@ const precache = [...assets].filter(
     !path.startsWith(`${IMMUTABLE}mermaid/`) &&
     !path.startsWith(`${IMMUTABLE}office/`) &&
     !path.startsWith(`${IMMUTABLE}assets/OfficePreview.`) &&
+    !path.startsWith(`${base}/tinyasr/`) &&
     !path.startsWith(`${base}/mcp-icons/`),
 );
 

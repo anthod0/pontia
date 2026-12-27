@@ -20,8 +20,8 @@ const violations: string[] = [];
 if (!all.includes(entry)) violations.push(`${relative(dist, entry)} is missing.`);
 for (const file of all) {
   if (file.startsWith(`${remoteAccess}/`)) continue;
-  if (file.endsWith(".wasm"))
-    violations.push(`${relative(dist, file)}: wasm outside remote access.`);
+  if (file.endsWith(".wasm") && file !== resolve(dist, "tinyasr/tinyasr.wasm"))
+    violations.push(`${relative(dist, file)}: unexpected wasm outside remote access.`);
   if (!/\.(js|html)$/.test(file)) continue;
   const source = readFileSync(file, "utf8");
   for (const marker of markers.filter((marker) => source.includes(marker))) {
