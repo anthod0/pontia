@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Stage the semantic/31/ R2 tree on the same signing Mac as Pontia.pkg."""
+"""Stage the semantic/31/ R2 tree."""
 
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import runpy
 import shutil
@@ -26,11 +25,7 @@ def package(model, runtimes, output):
         dest.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(source, dest)
         if sign:
-            identity = os.environ["MACOS_APPLICATION_IDENTITY"]
-            if not identity.strip() or identity == "-":
-                raise ValueError("Pontia Developer ID Application identity required")
-            subprocess.run(["codesign", "--force", "--options", "runtime", "--timestamp",
-                            "--sign", identity, dest], check=True)
+            subprocess.run(["codesign", "--force", "--sign", "-", dest], check=True)
             subprocess.run(["codesign", "--verify", "--strict", dest], check=True)
         size = dest.stat().st_size
         if not size:

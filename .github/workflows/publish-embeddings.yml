@@ -93,28 +93,13 @@ jobs:
           https://github.com/microsoft/onnxruntime
           NOTICE
           unzip -p ort.zip LICENSE ThirdPartyNotices.txt >> model/NOTICE
-      - name: Sign macOS libraries and verify signed manifest
+      - name: Sign macOS libraries ad hoc and verify signed manifest
         env:
-          MACOS_APPLICATION_CERTIFICATE_BASE64: ${{ secrets.MACOS_APPLICATION_CERTIFICATE_BASE64 }}
-          MACOS_APPLICATION_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APPLICATION_CERTIFICATE_PASSWORD }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           RELEASE_PUBLIC_KEY: ${{ vars.RELEASE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           export PATH="$(brew --prefix openssl@3)/bin:$PATH"
-          keychain="$RUNNER_TEMP/embeddings.keychain-db"
-          certificate="$RUNNER_TEMP/application.p12"
-          password="$(openssl rand -hex 32)"
-          security create-keychain -p "$password" "$keychain"
-          trap 'rm -f "$certificate"; security delete-keychain "$keychain"' EXIT
-          security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$MACOS_APPLICATION_CERTIFICATE_BASE64" | base64 -D > "$certificate"
-          security import "$certificate" -k "$keychain" -P "$MACOS_APPLICATION_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain"
-          MACOS_APPLICATION_IDENTITY="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / {print $2}')"
-          [[ "$MACOS_APPLICATION_IDENTITY" =~ ^[[:xdigit:]]{40}$ ]]
-          export MACOS_APPLICATION_IDENTITY
           python3 .github/scripts/package-embeddings.py model runtimes dist
           (cd dist/semantic/31 && shasum -a 256 -c SHA256SUMS)
       - name: Publish verified objects to R2, manifest last
@@ -132,7 +117,6 @@ jobs:
             case "$key" in
               *.json) type=application/json ;;
               */NOTICE|*.txt|*/SHA256SUMS) type=text/plain ;;
-              # Timestamped signatures change on republish. Refresh shared caches with the manifest.
               *.dylib) type=application/octet-stream; cache='public, max-age=31536000, s-maxage=60' ;;
               *) type=application/octet-stream; cache='public, max-age=31536000' ;;
             esac
