@@ -277,7 +277,16 @@ test("revokes outside-root workspaces from the attention group", async () => {
   expect(within(list).getByText("/repo/project-other/app")).toBeInTheDocument();
   expect(within(list).queryByText("/repo/project/app")).not.toBeInTheDocument();
 
-  await user.click(within(list).getByRole("button", { name: "Revoke outside" }));
+  await fireEvent.keyDown(await screen.findByRole("button", { name: "More actions · outside" }), {
+    key: "Enter",
+  });
+  await user.click(await screen.findByRole("menuitem", { name: "Revoke outside" }));
+  expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", {
+      name: "Remove registration",
+    }),
+  );
 
   expect(mocks.deleteWorkspace).toHaveBeenCalledWith("outside");
 });
@@ -310,7 +319,17 @@ test("lists workspaces with missing directories under Unavailable", async () => 
   expect(within(list).getByText("/repo/project/missing-workspace")).toBeInTheDocument();
   expect(within(list).getByText("Missing directory")).toBeInTheDocument();
 
-  await user.click(within(list).getByRole("button", { name: "Revoke missing-workspace" }));
+  await fireEvent.keyDown(
+    await screen.findByRole("button", { name: "More actions · missing-workspace" }),
+    { key: "Enter" },
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Revoke missing-workspace" }));
+  expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", {
+      name: "Remove registration",
+    }),
+  );
 
   expect(mocks.deleteWorkspace).toHaveBeenCalledWith("missing");
 });
@@ -330,7 +349,10 @@ test("activates a directory and clears a workspace name inline", async () => {
     name: "sandbox",
   });
 
-  await user.click(await screen.findByRole("button", { name: "Rename pontia" }));
+  await fireEvent.keyDown(await screen.findByRole("button", { name: "More actions · pontia" }), {
+    key: "Enter",
+  });
+  await user.click(await screen.findByRole("menuitem", { name: "Rename pontia" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const input = screen.getByLabelText("Display name");
@@ -406,7 +428,10 @@ test("keeps the inline editor open after a failed save", async () => {
   mocks.renameWorkspace.mockRejectedValueOnce(new Error("Name already taken"));
   render(WorkspacesPage);
 
-  await user.click(await screen.findByRole("button", { name: "Rename pontia" }));
+  await fireEvent.keyDown(await screen.findByRole("button", { name: "More actions · pontia" }), {
+    key: "Enter",
+  });
+  await user.click(await screen.findByRole("menuitem", { name: "Rename pontia" }));
 
   await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -556,6 +581,15 @@ test("deactivates a registration from the enabled group", async () => {
   const user = userEvent.setup();
   render(WorkspacesPage);
   expect(await screen.findByText(/never deletes files/)).toBeVisible();
-  await user.click(await screen.findByRole("button", { name: "Deactivate pontia" }));
+  await fireEvent.keyDown(await screen.findByRole("button", { name: "More actions · pontia" }), {
+    key: "Enter",
+  });
+  await user.click(await screen.findByRole("menuitem", { name: "Deactivate pontia" }));
+  expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", {
+      name: "Remove registration",
+    }),
+  );
   expect(mocks.deleteWorkspace).toHaveBeenCalledWith("workspace-1");
 });

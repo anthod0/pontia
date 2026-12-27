@@ -24,7 +24,8 @@ export function parentTab(path: string) {
 }
 
 export function mobilePage(path: string, search: URLSearchParams) {
-  const tab = tabs.find((tab) => tab.path === path);
+  const botManagement = path === "/bots" && search.get("view") !== "list";
+  const tab = botManagement ? undefined : tabs.find((tab) => tab.path === path);
   const triggerTitle =
     path === "/triggers/new"
       ? "trigger.new"
@@ -33,7 +34,7 @@ export function mobilePage(path: string, search: URLSearchParams) {
         : undefined;
   const newChat = path === "/chat";
   const title: MessageKey =
-    tab?.label ??
+    (botManagement ? "bots.title" : tab?.label) ??
     settingsSection(path)?.label ??
     triggerTitle ??
     devicePages.find((page) => page.path === path)?.label ??

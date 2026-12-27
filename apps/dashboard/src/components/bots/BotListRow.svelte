@@ -2,7 +2,6 @@
   import { untrack, type Snippet } from 'svelte'
   import { createQuery } from '@tanstack/svelte-query'
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { formatRelativeTime } from '$lib/format'
   import { Button } from '$lib/components/ui/button'
@@ -36,7 +35,7 @@
 </script>
 
 <div
-  class="group relative flex min-h-[72px] flex-wrap items-center gap-2 px-3 py-3 text-13 hover:bg-muted/50 md:gap-4 md:px-4"
+  class="group relative flex min-h-14 flex-wrap items-center gap-2 py-2.5 text-13 hover:bg-muted/50 md:gap-4"
 >
   <button class="flex min-w-0 flex-1 items-center gap-3 text-left after:absolute after:inset-0" onclick={details}>
     <BotAvatar
@@ -73,5 +72,4 @@
     {/if}
     {@render menu(bot)}
   </div>
-  <CaretRightIcon class="pointer-events-none size-3.5 text-muted-foreground" />
 </div>

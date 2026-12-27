@@ -1,4 +1,6 @@
 <script lang="ts">
+  import * as Menu from '$lib/components/ui/dropdown-menu'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -148,7 +150,7 @@
   {@const customLogin = needsLogin && !server.preset_id && !devicePreset(server)}
   {@const unbound = server.workspace_ids?.length === 0}
   {@const scope = clientScope(clients.data ?? [], server.clients, $t)}
-  <Item.Root class={stack ? 'flex-nowrap rounded-none bg-surface px-0 py-3' : 'flex-nowrap rounded-none px-0 py-3'}>
+  <Item.Root class="min-h-14 flex-nowrap rounded-none bg-surface px-0 py-2.5">
     <Item.Content class="min-w-0">
       <button class="grid gap-1 text-left" disabled={busy} onclick={() => edit(server)}>
         <span class="flex min-w-0 items-center gap-2 font-medium" class:opacity-55={!server.enabled}>
@@ -179,12 +181,7 @@
         <LoginChoices {busy} login={(loopback) => mutate(() => authorize(server, server.id, loopback))} />
       {/if}
     </Item.Content>
-    <Item.Actions>
-      {#if needsLogin && !customLogin}
-        <Button variant="outline" size="sm" disabled={busy} onclick={() => mutate(() => authorize(server, server.id))}>
-          {$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
-        </Button>
-      {/if}
+    <Item.Actions class="gap-2">
       <Switch
         aria-label={server.name}
         disabled={busy || unbound}
@@ -192,26 +189,21 @@
           () => server.enabled, (enabled) => void mutate(() => device.api.setMcpServerEnabled(server.id, enabled))
         }
       />
-      {#if !stack}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={$t('mcp.edit', { name: server.name })}
-          disabled={busy}
-          onclick={() => edit(server)}
-        >
-          <PencilSimpleIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={$t('mcp.delete')}
-          disabled={busy}
-          onclick={() => confirm(server)}
-        >
-          <TrashIcon />
-        </Button>
-      {/if}
+      <Menu.Root>
+        <Menu.Trigger disabled={busy} class="grid size-8 place-items-center rounded-action hover:bg-muted" aria-label={$t('bots.moreActions') + ' · ' + server.name}>
+          <DotsThreeIcon class="size-5" />
+        </Menu.Trigger>
+        <Menu.Content align="end" class="w-max min-w-40">
+          {#if needsLogin && !customLogin}
+            <Menu.Item onSelect={() => void mutate(() => authorize(server, server.id))}>
+              <KeyIcon />{$t(server.oauth?.status === 'unauthenticated' ? 'mcp.login' : 'mcp.relogin')}
+            </Menu.Item>
+          {/if}
+          <Menu.Item onSelect={() => edit(server)}><PencilSimpleIcon />{$t('common.edit')}</Menu.Item>
+          <Menu.Separator />
+          <Menu.Item variant="destructive" onSelect={() => confirm(server)}><TrashIcon />{$t('mcp.delete')}…</Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
     </Item.Actions>
   </Item.Root>
 {/snippet}
@@ -219,8 +211,13 @@
 {#if editing && !stack}
   {@render editor()}
 {:else}
-  <section class="mx-auto w-full max-w-4xl">
-    {#if !stack}<h1 class="mb-5 text-2xl font-semibold">{$t('mcp.title')}</h1>{/if}
+  <section class="mx-auto w-full max-w-[1040px]">
+    {#if !stack}
+      <div class="flex items-center justify-between gap-4">
+        <h1 class="text-2xl font-semibold">{$t('mcp.title')}</h1>
+        {@render add()}
+      </div>
+    {/if}
     {#if servers.isPending || spaces.isPending || clients.isPending}<LoadingRows />
     {:else if servers.error || spaces.error || clients.error}
       <p role="alert" class="text-destructive">{servers.error?.message ?? spaces.error?.message ?? clients.error?.message}</p>
@@ -234,10 +231,7 @@
         {$t('common.retry')}
       </Button>
     {:else}
-      <div class="mb-5 flex items-center justify-between gap-4">
-        <p class="text-sm text-muted-foreground">{$t('mcp.intro')}</p>
-        {#if !stack}{@render add()}{/if}
-      </div>
+      <p class="mt-1 mb-5 text-sm text-muted-foreground">{$t('mcp.intro')}</p>
       {#if error && !editing && !deleting}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
       {#if rows.length}
         <h3 class="text-sm font-medium">{$t('mcp.configured')} ({rows.length})</h3>

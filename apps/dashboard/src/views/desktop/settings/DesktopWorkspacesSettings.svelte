@@ -1,4 +1,7 @@
 <script lang="ts">
+  import * as Menu from '$lib/components/ui/dropdown-menu'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import RemoveWorkspaceDialog from '../../../components/workspaces/RemoveWorkspaceDialog.svelte'
   import { tick, type Component } from 'svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import { t, currentLocale } from '$lib/i18n'
@@ -85,8 +88,8 @@
     renameInput?.select()
   }
 
-  const panel = 'divide-y overflow-hidden rounded-panel border bg-card'
-  const row = 'flex items-center gap-3 py-2 pl-4 pr-3'
+  const panel = 'divide-y divide-foreground/6 dark:divide-foreground/7'
+  const row = 'flex min-h-14 items-center gap-3 py-2.5'
   const pathClass = 'block truncate font-mono text-xs text-muted-foreground'
   const heading = 'mb-2 flex min-h-8 items-center gap-2 px-1 text-xs text-muted-foreground'
   interface ToolbarButton {
@@ -99,6 +102,8 @@
     onclick: () => void
   }
 </script>
+
+<RemoveWorkspaceDialog {browser} />
 
 {#snippet toolbarButton(button: ToolbarButton)}
   <Tooltip.Root>
@@ -137,7 +142,7 @@
   </Empty.Root>
 {/snippet}
 
-<div class="mx-auto flex w-full max-w-[880px] flex-col gap-7 text-sm">
+<div class="mx-auto flex w-full max-w-4xl flex-col gap-7 text-sm">
   {#if browser.browserLoadError}
     <div class="flex min-h-56 flex-col">
       {@render loadError(
@@ -194,7 +199,7 @@
         <ul class={panel} aria-label={$t('workspaces.active')}>
           {#each matches as workspace (workspace.workspace_id)}
             {@const title = titleFor(workspace)}
-            <li class="{row} min-h-14 hover:bg-muted/55 focus-within:bg-muted/55">
+            <li class="{row} hover:bg-muted/55 focus-within:bg-muted/55">
               <FolderStarIcon weight="fill" class="size-4.5 shrink-0 text-primary" />
               {#if browser.renamingWorkspace?.workspace_id === workspace.workspace_id}
                 <form
@@ -243,57 +248,28 @@
                   <span class="block truncate text-heading">{title}</span>
                   <span class={pathClass}>{displayPath(workspace)}</span>
                 </button>
-                <div class="grid items-center justify-items-end text-xs text-muted-foreground">
-                  <span class="usage col-start-1 row-start-1">
-                    {#if workspace.last_used_at}
-                      <time
-                        datetime={workspace.last_used_at}
-                        title={$t('workspaces.lastUsed', {
-                          time: formatDateTime(workspace.last_used_at, $currentLocale),
-                        })}
-                      >
-                        {formatRelativeTime(workspace.last_used_at, $currentLocale)}
-                      </time>
-                    {:else}{$t('workspaces.neverUsed')}{/if}
-                  </span>
-                  <div class="actions col-start-1 row-start-1 flex items-center gap-1">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={$t('workspaces.browseDirectory')}
-                      title={$t('workspaces.browseDirectory')}
-                      onclick={() => void browse(workspace)}
+                <span class="text-xs text-muted-foreground">
+                  {#if workspace.last_used_at}
+                    <time
+                      datetime={workspace.last_used_at}
+                      title={$t('workspaces.lastUsed', {
+                        time: formatDateTime(workspace.last_used_at, $currentLocale),
+                      })}
                     >
-                      <FolderOpenIcon />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={$t('workspaces.renameNamed', { name: title })}
-                      title={$t('workspaces.rename')}
-                      disabled={browser.savingRename}
-                      onclick={() => void rename(workspace)}
-                    >
-                      <PencilSimpleIcon />
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-label={$t('workspaces.deactivateNamed', { name: title })}
-                      title={$t('workspaces.removeRegistration')}
-                      disabled={browser.actionsDisabled}
-                      onclick={() => void browser.deleteRegisteredWorkspace(workspace.workspace_id)}
-                    >
-                      {$t('workspaces.deactivate')}
-                    </Button>
-                  </div>
-                </div>
+                      {formatRelativeTime(workspace.last_used_at, $currentLocale)}
+                    </time>
+                  {:else}{$t('workspaces.neverUsed')}{/if}
+                </span>
+                <Button size="icon-sm" variant="ghost" aria-label={$t('workspaces.browseDirectory')} title={$t('workspaces.browseDirectory')} onclick={() => void browse(workspace)}>
+                  <FolderOpenIcon />
+                </Button>
+                {@render actions(workspace, title)}
               {/if}
             </li>
           {/each}
         </ul>
       {:else}
-        <Empty.Root class="rounded-panel border border-solid bg-card">
+        <Empty.Root>
           <Empty.Header>
             <Empty.Media variant="icon"><FolderStarIcon /></Empty.Media>
             <Empty.Title>{query ? $t('workspaces.noMatches') : $t('workspaces.noActive')}</Empty.Title>
@@ -314,7 +290,7 @@
         <ul class={panel} aria-label={$t('workspaces.unavailable')}>
           {#each browser.unavailableWorkspaces as workspace (workspace.workspace_id)}
             {@const title = titleFor(workspace)}
-            <li class="{row} min-h-14 bg-warning/5">
+            <li class="{row} bg-warning/5">
               <WarningCircleIcon class="size-4.5 shrink-0 text-warning" />
               <div class="min-w-0 flex-1" title={workspace.canonical_path}>
                 <div class="flex items-center gap-2">
@@ -323,15 +299,7 @@
                 </div>
                 <span class={pathClass}>{displayPath(workspace)}</span>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                aria-label={$t('workspaces.revokeNamed', { name: title })}
-                disabled={browser.actionsDisabled}
-                onclick={() => void browser.deleteRegisteredWorkspace(workspace.workspace_id)}
-              >
-                {$t('workspaces.unregister')}
-              </Button>
+              {@render actions(workspace, title, true)}
             </li>
           {/each}
         </ul>
@@ -390,6 +358,27 @@
     </section>
   {/if}
 </div>
+
+{#snippet actions(workspace: WorkspaceView, title: string, unavailable = false)}
+  <Menu.Root>
+    <Menu.Trigger class="grid size-8 place-items-center rounded-action hover:bg-muted" aria-label={$t('bots.moreActions') + ' · ' + title}>
+      <DotsThreeIcon class="size-5" />
+    </Menu.Trigger>
+    <Menu.Content align="end" class="w-max min-w-40">
+      {#if !unavailable}
+        <Menu.Item disabled={browser.savingRename} aria-label={$t('workspaces.renameNamed', { name: title })} onSelect={() => void rename(workspace)}>
+          <PencilSimpleIcon />{$t('workspaces.rename')}
+        </Menu.Item>
+        <Menu.Separator />
+      {/if}
+      <Menu.Item variant="destructive" disabled={browser.actionsDisabled}
+        aria-label={$t(unavailable ? 'workspaces.revokeNamed' : 'workspaces.deactivateNamed', { name: title })}
+        onSelect={() => browser.requestRemoval(workspace)}>
+        {$t(unavailable ? 'workspaces.unregister' : 'workspaces.deactivate')}…
+      </Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+{/snippet}
 
 {#snippet directory()}
   <Tooltip.Provider delayDuration={300}>
@@ -532,16 +521,10 @@
 {/snippet}
 
 <style>
-  .usage {
-    display: none;
-  }
   @media (hover: hover) and (pointer: fine) {
     li:not(:hover):not(:focus-within) .actions {
       opacity: 0;
       pointer-events: none;
-    }
-    li:not(:hover):not(:focus-within) .usage {
-      display: block;
     }
   }
 </style>

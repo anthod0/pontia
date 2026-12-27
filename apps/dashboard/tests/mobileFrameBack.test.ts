@@ -34,6 +34,7 @@ test.each([true, false])(
 );
 
 test.each([
+  ["/bots", "bots.title", "/bots?view=list", "Back"],
   ["/settings/workspaces", "settings.workspaces", "/settings", "Back"],
   ["/apps", "mcp.title", "/settings", "Back"],
   ["/schedules", "schedule.title", "/settings", "Back"],

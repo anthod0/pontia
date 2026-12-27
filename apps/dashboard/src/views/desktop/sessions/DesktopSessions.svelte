@@ -12,8 +12,6 @@
   import ClientIcon from '../../../components/chat/ClientIcon.svelte'
   import { Badge } from '$lib/components/ui/badge/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
-  import * as Card from '$lib/components/ui/card/index.js'
-  import * as Empty from '$lib/components/ui/empty/index.js'
   import * as Tabs from '$lib/components/ui/tabs/index.js'
   import { createSessionList } from '../../../features/sessions/sessionList.svelte'
   import type { SessionView } from '../../../api/types'
@@ -46,10 +44,10 @@
 </script>
 
 {#snippet sessionList(items: SessionView[], testId: string)}
-  <div class="divide-y" data-testid={testId}>
+  <div class="divide-y divide-foreground/6 dark:divide-foreground/7" data-testid={testId}>
     {#each items as session (session.session_id)}
       {@const clientKey = sessionClientKey(session)}
-      <button type="button" class="w-full rounded-item px-1 py-3 text-left transition hover:bg-muted/50 sm:px-2" onclick={() => openSession(session.session_id)}>
+      <button type="button" class="w-full rounded-item min-h-14 px-1 py-2.5 text-left transition hover:bg-muted/50 sm:px-2" onclick={() => openSession(session.session_id)}>
         <div class="flex min-w-0 items-start gap-3">
           <ClientIcon clientType={session.client_type} {clientKey} class="mt-0.5 size-8" />
           <div class="flex min-w-0 flex-1 items-start justify-between gap-3">
@@ -71,22 +69,16 @@
 {/snippet}
 
 {#snippet emptyState(title: string, description: string)}
-  <Card.Root>
-    <Card.Content class="py-8">
-      <Empty.Root>
-        <Empty.Header>
-          <Empty.Title>{title}</Empty.Title>
-          <Empty.Description>{description}</Empty.Description>
-        </Empty.Header>
-      </Empty.Root>
-    </Card.Content>
-  </Card.Root>
+  <div class="py-8 text-center text-sm text-muted-foreground">
+    <p>{title}</p>
+    <p>{description}</p>
+  </div>
 {/snippet}
 
 <section class="mx-auto flex w-full max-w-4xl flex-col gap-6" aria-labelledby="sessions-page-title">
   <div class="flex items-center justify-between gap-3">
     <div class="space-y-2">
-      <h1 id="sessions-page-title" class="text-3xl font-semibold tracking-tight">{$t('sessions.title')}</h1>
+      <h1 id="sessions-page-title" class="text-2xl font-semibold tracking-tight">{$t('sessions.title')}</h1>
       <p class="text-sm text-muted-foreground">{$t('sessions.description')}</p>
     </div>
     <Badge variant="secondary">{selectedCount}</Badge>
@@ -97,9 +89,7 @@
   {/if}
 
   {#if overviewQuery.isPending}
-    <Card.Root>
-      <LoadingRows avatar trailing />
-    </Card.Root>
+    <LoadingRows avatar trailing />
   {:else}
     <Tabs.Root bind:value={selectedTab}>
       <Tabs.List variant="line" aria-label={$t('sessions.views')}>

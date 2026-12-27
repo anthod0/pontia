@@ -62,9 +62,9 @@ test("the Schedules page loads the list once across filter changes", async () =>
   render(SchedulesPage);
 
   await waitFor(() => expect(listSchedules).toHaveBeenCalledOnce());
-  expect(screen.getByRole("button", { name: "All", pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "All 0", pressed: true })).toBeInTheDocument();
 
-  for (const name of ["Enabled", "Disabled", "All"]) {
+  for (const name of ["Enabled 0", "Disabled 0", "All 0"]) {
     const filter = screen.getByRole("button", { name });
     await fireEvent.click(filter);
     expect(filter).toHaveAttribute("aria-pressed", "true");

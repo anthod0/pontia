@@ -12,8 +12,7 @@
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
   import { createQuery } from '@tanstack/svelte-query'
   import CaretDown from 'phosphor-svelte/lib/CaretDownIcon'
-  import Caret from 'phosphor-svelte/lib/CaretRightIcon'
-  import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import More from 'phosphor-svelte/lib/DotsThreeIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { statusLabel, botWorkStatusLabel } from '$lib/i18n/status'
   import { dashboardPath } from '$lib/navigation'
@@ -87,7 +86,7 @@
 {/snippet}
 {#snippet menu()}
   <Menu.Root>
-    <Menu.Trigger class={expanded ? 'grid size-8 place-items-center rounded-full border' : 'relative p-1'} aria-label={$t('bots.moreActions') + ' · ' + title}>
+    <Menu.Trigger class={expanded ? 'grid size-8 place-items-center rounded-full border' : 'relative grid size-8 place-items-center rounded-action hover:bg-muted'} aria-label={$t('bots.moreActions') + ' · ' + title}>
       <More class="size-5" />
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max">
@@ -128,9 +127,9 @@
     {/snippet}
   </ScheduleDetail>
 {:else}
-  <article class="relative border-b py-3">
+  <article class="relative min-h-14 border-b border-foreground/6 py-2.5 dark:border-foreground/7">
     <div class="flex min-h-10 items-center gap-3">
-      <button class="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left before:absolute before:inset-y-0 before:-inset-x-2 before:rounded-item before:transition-colors hover:before:bg-muted focus-visible:before:bg-muted" onclick={onexpand}>
+      <button class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left before:absolute before:inset-y-0 before:-inset-x-2 before:rounded-item before:transition-colors hover:before:bg-muted focus-visible:before:bg-muted" onclick={onexpand}>
         <span class="relative min-w-0 flex-1">
           <span class="flex items-center gap-2">
             <strong class="truncate text-sm font-semibold">{title}</strong>
@@ -145,10 +144,9 @@
               : $t('schedule.noAuto')}
           </span>
         </span>
-        <Caret weight="bold" class="relative size-4 shrink-0 text-muted-foreground/50 transition group-hover:text-primary group-focus-visible:text-primary motion-safe:group-hover:translate-x-0.5" />
       </button>
       {@render toggle()}
-      {#if !isMobileShell()}{@render menu()}{/if}
+      {@render menu()}
     </div>
     {#if task.delivery_topic_id}
       <p class="pointer-events-none relative mt-1 wrap-anywhere text-13 text-muted-foreground">

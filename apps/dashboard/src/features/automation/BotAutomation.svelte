@@ -19,7 +19,7 @@
   import type { Bot } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
   import { useDashboardHost } from '../../device/hostContext'
-  import MobileAction from '../triggers/MobileAction.svelte'
+  import MobileAction from '../../shell/mobile/MobileAction.svelte'
   import WorkflowPanel from '../workflows/WorkflowPanel.svelte'
   import type { WorkflowReference } from '../workflows/reference'
   import AutomationItem from './AutomationItem.svelte'

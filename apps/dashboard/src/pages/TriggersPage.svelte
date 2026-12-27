@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusFilter, { type Status } from '../features/automation/StatusFilter.svelte'
   import { replaceState } from '$app/navigation'
   import { untrack, onMount } from 'svelte'
   import { githubReturn, githubKey } from '../features/triggers/github'
@@ -16,7 +17,7 @@
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useDeviceRuntime } from '../device/context'
   import { githubApps, triggerList } from '../features/triggers/queries'
-  import MobileAction from '../features/triggers/MobileAction.svelte'
+  import MobileAction from '../shell/mobile/MobileAction.svelte'
   import TriggerForm from '../features/triggers/TriggerForm.svelte'
   import TriggerRow from '../features/triggers/TriggerRow.svelte'
   let { creating = false }: { creating?: boolean } = $props()
@@ -52,13 +53,12 @@
     creating ? sources.find((s) => s.name === page.url.searchParams.get('app')) : undefined,
   )
   const apps = githubApps(device, () => (id ? detail.data?.source_kind === 'github' : !app))
-  const filters = ['all', 'enabled', 'disabled'] as const
-  let filter = $state<(typeof filters)[number]>('all')
-  const filtered = (f: typeof filter) => rows.filter((r) => f === 'all' || r.enabled === (f === 'enabled'))
+  let filter = $state<Status>('all')
+  const filtered = $derived(rows.filter((r) => filter === 'all' || r.enabled === (filter === 'enabled')))
   const add = () => navigate('/triggers/new')
 </script>
 
-<section class="mx-auto w-full max-w-[1040px] py-3 text-sm md:py-6">
+<section class="mx-auto w-full max-w-[1040px] text-sm">
   {#if botId && !page.url.searchParams.has('id')}
     <button class="mb-2 rounded-chip border px-3 py-1 text-xs hover:bg-muted" onclick={()=>navigate('/triggers')}>{$t('bots.title')} · {botId} ×</button>
   {/if}
@@ -82,7 +82,7 @@
       {:else}<LoadingRows />{/if}
     {/key}
   {:else}
-    {#if !creating && isMobileShell()}<MobileAction onclick={add} />{/if}
+    {#if !creating && isMobileShell()}<MobileAction label={$t('trigger.new')} onclick={add} />{/if}
     {#if creating}
       <div class="mb-6 hidden md:block">
         <button class="mb-2 text-muted-foreground" onclick={() => navigate('/triggers')}>
@@ -91,31 +91,22 @@
         <h1 class="text-2xl font-semibold">{$t('trigger.new')}</h1>
       </div>
     {:else}
-      <div class="hidden items-center justify-between md:flex">
+      {#if !isMobileShell()}<div class="flex items-center justify-between">
         <h1 class="text-2xl font-semibold">{$t('trigger.title')}</h1>
         <Button onclick={add}><Plus />{$t('trigger.new')}</Button>
-      </div>
-      <p class="mt-1 mb-6 text-muted-foreground">{$t('trigger.intro')}</p>
+      </div>{/if}
+      <p class="mt-1 mb-5 text-muted-foreground">{$t('trigger.intro')}</p>
     {/if}
     {#if list.isPending && !creating}<LoadingRows trailing />
     {:else if list.error && !creating}<ErrorToast message={list.error} retry={() => list.refetch()} />
     {:else}
       {#if !creating && rows.length}
         <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
-          <h2 class="font-medium">{$t('trigger.configured')} ({rows.length})</h2>
-          <div class="flex gap-1 rounded-action bg-muted p-1">
-            {#each filters as f}<button
-                class="rounded-action px-2 py-1 text-xs text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
-                aria-pressed={filter === f}
-                onclick={() => (filter = f)}
-              >
-                {$t(`schedule.${f}`)}
-                {filtered(f).length}
-              </button>{/each}
-          </div>
+          <StatusFilter {rows} value={filter} onchange={(value) => (filter = value)} />
+          <h2 class="text-muted-foreground">{$t('trigger.configured')} ({rows.length})</h2>
         </div>
         <Item.Group class="mb-7 gap-0">
-          {#each filtered(filter) as row (row.trigger_id)}
+          {#each filtered as row (row.trigger_id)}
             <TriggerRow apps={apps.data} {row} created={row.trigger_id === created} />
             <Item.Separator class="my-0 bg-foreground/6 dark:bg-foreground/7" />
           {:else}<p class="py-8 text-center text-muted-foreground">

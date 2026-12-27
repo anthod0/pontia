@@ -39,6 +39,7 @@ export function createWorkspaceBrowser() {
   const deleteWorkspaceMutation = createDeleteWorkspaceMutation();
   let registeringPath = $state<string | null>(null);
   let actionError = $state<string | null>(null);
+  let removingWorkspace = $state<WorkspaceView | null>(null);
   let deletingWorkspaceId = $state<string | null>(null);
   let renameError = $state<string | null>(null);
   let renamingWorkspace = $state<WorkspaceView | null>(null);
@@ -202,7 +203,7 @@ export function createWorkspaceBrowser() {
 
   async function togglePath(path: string, workspace: WorkspaceView | null): Promise<void> {
     if (workspace) {
-      await deleteRegisteredWorkspace(workspace.workspace_id);
+      removingWorkspace = workspace;
       return;
     }
     if (!rootId || registeringPath !== null) return;
@@ -256,6 +257,7 @@ export function createWorkspaceBrowser() {
   async function deleteRegisteredWorkspace(workspaceId: string): Promise<void> {
     if (deletingWorkspaceId) return;
     deletingWorkspaceId = workspaceId;
+    removingWorkspace = null;
     actionError = null;
     try {
       await deleteWorkspaceMutation.mutateAsync(workspaceId);
@@ -367,6 +369,12 @@ export function createWorkspaceBrowser() {
     startRenamingWorkspace,
     cancelRenamingWorkspace,
     confirmRenameWorkspace,
+    get removingWorkspace() {
+      return removingWorkspace;
+    },
+    requestRemoval(workspace: WorkspaceView | null) {
+      removingWorkspace = workspace;
+    },
     deleteRegisteredWorkspace,
   };
 }

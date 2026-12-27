@@ -60,17 +60,16 @@
   }
 </script>
 
-<section aria-labelledby="shortcut-settings-title" class="mx-auto max-w-4xl space-y-5">
-  <header class="flex items-center justify-between gap-4">
-    <h1 id="shortcut-settings-title" class="text-xl font-semibold tracking-tight">{$t('settings.shortcuts')}</h1>
+<section aria-label={$t('settings.shortcuts')} class="mx-auto max-w-4xl space-y-5">
+  <header class="flex justify-end">
     <Button variant="outline" size="sm" disabled={!visibleIds.some(id => shortcuts.changed(id))}
       onclick={resetAll}>{$t('shortcuts.resetAll')}</Button>
   </header>
-  <div class="divide-y rounded-item border bg-card px-5">
+  <div class="divide-y divide-foreground/6 dark:divide-foreground/7">
     {#each visibleIds as id (id)}
       {@const action = registry[id]}
       {@const label = shortcutActionLabel(id, $t)}
-      <div class="py-3">
+      <div class="min-h-14 py-2.5">
         <div class="flex items-center justify-between gap-4">
           <div>
             <div class="text-sm font-medium">{label}</div>

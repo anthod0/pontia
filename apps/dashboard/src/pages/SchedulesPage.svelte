@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusFilter, { type Status } from '../features/automation/StatusFilter.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { page } from '$app/state'
@@ -8,8 +9,7 @@
   import { scheduleList } from '../features/schedules/queries'
   import ScheduleRow from '../features/schedules/ScheduleRow.svelte'
   const schedules = scheduleList()
-  const filters = ['all', 'enabled', 'disabled'] as const
-  let filter = $state<(typeof filters)[number]>('all')
+  let filter = $state<Status>('all')
   const botId = $derived(page.url.searchParams.get('bot'))
   const rows = $derived((schedules.data ?? []).filter(row => !botId || (row.delivery_target_kind === 'bot' && row.delivery_target_id === botId)))
   const selected = $derived(page.url.searchParams.get('id'))
@@ -19,32 +19,20 @@
   }
 </script>
 
-<section class={detail && !isMobileShell() ? 'mx-auto w-full max-w-[1136px]' : 'mx-auto w-full max-w-4xl py-3 md:py-7'}>
+<section class={detail && !isMobileShell() ? 'mx-auto w-full max-w-[1080px]' : 'mx-auto w-full max-w-4xl'}>
   {#if botId && !page.url.searchParams.has('id')}
     <button class="mb-2 rounded-chip border px-3 py-1 text-xs hover:bg-muted" onclick={()=>navigate('/schedules')}>{$t('bots.title')} · {botId} ×</button>
   {/if}
   {#if !detail}
-    <h1 class="hidden text-2xl font-semibold md:block">{$t('schedule.title')}</h1>
+    {#if !isMobileShell()}<h1 class="text-2xl font-semibold">{$t('schedule.title')}</h1>{/if}
     <p class="mt-1 text-sm text-muted-foreground">
       {$t('schedule.intro', { zone: rows[0] ? ' (' + rows[0].device_timezone + ')' : '' })}
     </p>
-    <div class="mt-5 flex flex-wrap items-center justify-between gap-x-3 border-b">
-      <div class="flex gap-4">
-        {#each filters as item}
-          <button
-            class="border-b-2 py-2 text-sm"
-            class:border-transparent={filter !== item}
-            class:text-muted-foreground={filter !== item}
-            aria-pressed={filter === item}
-            onclick={() => {
-              filter = item
-              if (selected) select(null)
-            }}
-          >
-            {$t(`schedule.${item}`)}
-          </button>
-        {/each}
-      </div>
+    <div class="mt-5 mb-2 flex flex-wrap items-center justify-between gap-3">
+      <StatusFilter {rows} value={filter} onchange={(value) => {
+        filter = value
+        if (selected) select(null)
+      }} />
       <small class="hidden text-muted-foreground lg:block">{$t('schedule.hint')}</small>
     </div>
   {/if}

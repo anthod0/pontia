@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import MobileAction from '../shell/mobile/MobileAction.svelte'
   import { toast } from 'svelte-sonner'
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
@@ -74,10 +76,10 @@
   <Menu.Root>
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} size="icon-xs" variant="ghost" aria-label={$t('bots.actions')}><DotsThreeIcon /></Button>
+        <Button {...props} size="icon-sm" variant="ghost" aria-label={$t('bots.actions')}><DotsThreeIcon /></Button>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content align="end">
+    <Menu.Content align="end" class="w-max min-w-40">
       {#if botId}<Menu.Item onSelect={() => void copy(bot)}><LinkIcon />{$t('bots.copyLink')}</Menu.Item>{/if}
       <BotActionItems
         {last}
@@ -104,7 +106,7 @@
 {/snippet}
 
 {#snippet rows(bots: Bot[])}
-  <div class="divide-y border-t">
+  <div class="divide-y divide-foreground/6 dark:divide-foreground/7">
     {#each bots as bot (bot.bot_id)}
       <BotListRow {bot} {menu} details={() => details(bot)} restore={() => archive(bot)} />
     {/each}
@@ -133,11 +135,15 @@
     <FirstBotSetup onsaved={(bot) => void openBotView(bot.bot_id)} />
   </section>
 {:else}
-  <section class="mx-auto max-w-[960px]">
-    <header class="flex items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold text-heading">{$t('bots.title')}</h1>
-      <Button onclick={() => (creating = true)}><PlusIcon />{$t('bots.create')}</Button>
-    </header>
+  <section class="mx-auto w-full max-w-4xl">
+    {#if isMobileShell()}
+      <MobileAction label={$t('bots.create')} onclick={() => (creating = true)} />
+    {:else}
+      <header class="flex items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-heading">{$t('bots.title')}</h1>
+        <Button onclick={() => (creating = true)}><PlusIcon />{$t('bots.create')}</Button>
+      </header>
+    {/if}
     <p class="mt-1 text-sm text-muted-foreground">{$t('bots.directoryHint')}</p>
     <div class="mt-7 mb-3 flex items-center justify-between gap-3">
       <h2 class="text-sm font-semibold text-heading">
@@ -161,7 +167,7 @@
       </label>
     </div>
     {#if visible.length}{@render rows(visible)}
-    {:else if !archived.length}<p class="py-12 text-center text-muted-foreground">{$t('bots.noMatches')}</p>{/if}
+    {:else if !archived.length}<p class="py-8 text-center text-sm text-muted-foreground">{$t('bots.noMatches')}</p>{/if}
     {#if archived.length}
       <div class="mt-4 border-t border-dashed pt-1">
         <button

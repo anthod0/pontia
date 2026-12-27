@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isMobileShell } from '$lib/hooks/shellMode.svelte'
+  import MobileAction from '../../../../shell/mobile/MobileAction.svelte'
   import { onDestroy } from 'svelte'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
@@ -10,7 +12,7 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
-  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
   import { Button } from '$lib/components/ui/button'
   import * as Item from '$lib/components/ui/item/index.js'
@@ -114,7 +116,9 @@
 <section class="mx-auto max-w-4xl">
   <div class="mb-7 flex items-center justify-between gap-4">
     <p class="text-sm text-muted-foreground">{$t('secrets.settingsDescription')}</p>
-    {#if rows.length || secrets.hasNextPage}
+    {#if isMobileShell()}
+      <MobileAction label={$t('secrets.add')} onclick={() => edit(null)} />
+    {:else if rows.length || secrets.hasNextPage}
       <Button class="shrink-0" onclick={() => edit(null)}><PlusIcon data-icon="inline-start" />{$t('secrets.add')}</Button>
     {/if}
   </div>
@@ -131,15 +135,15 @@
   {:else if secrets.error && !secrets.isFetchNextPageError}
     <p role="alert" class="text-destructive">{secrets.error.message}</p>
   {:else if !rows.length && !secrets.hasNextPage}
-    <Empty.Root class="min-h-72 border">
+    <Empty.Root class="py-8">
       <Empty.Header>
         <Empty.Media variant="icon"><KeyIcon /></Empty.Media>
         <Empty.Title>{$t('secrets.empty')}</Empty.Title>
         <Empty.Description>{$t('secrets.emptyDescription')}</Empty.Description>
       </Empty.Header>
-      <Empty.Content>
+      {#if !isMobileShell()}<Empty.Content>
         <Button onclick={() => edit(null)}><PlusIcon data-icon="inline-start" />{$t('secrets.add')}</Button>
-      </Empty.Content>
+      </Empty.Content>{/if}
     </Empty.Root>
   {:else}
     <h3 class="mb-0.5 text-xs font-medium text-muted-foreground">{$t('secrets.deviceGroup', {count: rows.length})}</h3>
@@ -160,16 +164,14 @@
             <Button size="icon-sm" variant="ghost" aria-label={viewLabel} title={viewLabel} aria-expanded={revealed?.name === secret.name} onclick={() => read(secret.name, 'view')}>
               {#if revealed?.name === secret.name}<EyeSlashIcon />{:else}<EyeIcon />{/if}
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label={rotateLabel} title={rotateLabel} onclick={() => edit(secret)}>
-              <ArrowClockwiseIcon />
-            </Button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
-                  <Button {...props} size="icon-sm" variant="ghost" aria-label={moreLabel} title={moreLabel}><DotsThreeVerticalIcon weight="bold" /></Button>
+                  <Button {...props} size="icon-sm" variant="ghost" aria-label={moreLabel} title={moreLabel}><DotsThreeIcon weight="bold" /></Button>
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end" class="min-w-40">
+                <DropdownMenu.Item onclick={() => edit(secret)}><ArrowClockwiseIcon />{rotateLabel}</DropdownMenu.Item>
                 <DropdownMenu.Item onclick={() => read(secret.name, 'copy')}><CopyIcon />{$t('secrets.copyValue')}</DropdownMenu.Item>
                 <DropdownMenu.Item onclick={() => copy(secret.path)}><CopyIcon />{$t('secrets.copyPath')}</DropdownMenu.Item>
                 <DropdownMenu.Separator />

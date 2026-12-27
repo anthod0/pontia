@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RemoveWorkspaceDialog from '../../../components/workspaces/RemoveWorkspaceDialog.svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { useMobileHeader } from '../../../shell/mobile/header'
@@ -7,12 +8,13 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { Button } from '$lib/components/ui/button'
+  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon'
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import FolderStarIcon from 'phosphor-svelte/lib/FolderStarIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
-  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
   import RenameWorkspaceDialog from '../../../components/workspaces/RenameWorkspaceDialog.svelte'
   import { createWorkspaceBrowser } from '../../../features/settings/workspaceBrowser.svelte'
   import type { WorkspaceView } from '../../../api/types'
@@ -28,17 +30,24 @@
     menuOpen = true
   }
   $effect(() => {
-    action.set(refresh)
+    action.set(toolbar)
     return () => action.set(null)
   })
 </script>
 
-{#snippet refresh()}<Button
+<RemoveWorkspaceDialog {browser} />
+
+{#snippet toolbar()}
+  <Button
     size="icon"
     variant="ghost"
     aria-label={$t('common.refresh')}
     onclick={() => browser.refreshAll()}><ArrowClockwiseIcon /></Button
-  >{/snippet}
+  >
+  {#if browser.workspaceRoots.length && browser.view !== 'directory'}
+    <button class="mobile-icon mobile-glass" aria-label={$t('workspaces.add')} onclick={() => browser.openRoot(browser.workspaceRoots[0].root_id)}><PlusIcon /></button>
+  {/if}
+{/snippet}
 {#if browser.browserLoadError}
   <ErrorToast message={browser.browserLoadError} />
   <Button onclick={() => browser.refreshAll()}>{$t('common.retry')}</Button>
@@ -75,11 +84,11 @@
           <button
             class="flex-1 bg-destructive text-destructive-foreground"
             disabled={browser.actionsDisabled}
-            onclick={() => void browser.deleteRegisteredWorkspace(workspace.workspace_id)}>{$t('workspaces.deactivate')}</button
+            onclick={() => browser.requestRemoval(workspace)}>{$t('workspaces.deactivate')}</button
           >
         {/snippet}
-        <div class="flex items-center bg-surface">
-          <button class="mobile-row min-w-0 flex-1" onclick={() => void browser.openWorkspace(workspace)}>
+        <div class="flex min-h-14 items-center border-b border-foreground/6 bg-surface dark:border-foreground/7">
+          <button class="flex min-w-0 flex-1 py-2.5" onclick={() => void browser.openWorkspace(workspace)}>
             <span class="min-w-0 text-left"
               ><strong class="block truncate">{workspace.name ?? workspace.display_path}</strong><small
                 class="block truncate font-mono">{workspace.canonical_path}</small
@@ -89,11 +98,11 @@
           <button
             class="mobile-icon"
             aria-label={workspace.name ?? workspace.display_path}
-            onclick={() => menu(workspace)}><DotsThreeVerticalIcon /></button
+            onclick={() => menu(workspace)}><DotsThreeIcon /></button
           >
         </div>
       </MobileSwipeRow>
-    {:else}<p class="py-4">{$t('workspaces.noActive')}</p>{/each}
+    {:else}<p class="py-8 text-center text-sm text-muted-foreground">{$t('workspaces.noActive')}</p>{/each}
   {:else if browser.view === 'unavailable'}
     {#each browser.unavailableWorkspaces as workspace (workspace.workspace_id)}
       <div class="mobile-row">
@@ -101,15 +110,9 @@
           <p class="truncate">{workspace.name ?? workspace.display_path}</p>
           <small>{browser.workspaceAvailabilityLabel(workspace.availability)}</small>
         </div>
-        <Button
-          variant="secondary"
-          class="h-11 rounded-item px-3"
-          disabled={browser.actionsDisabled}
-          onclick={() => browser.deleteRegisteredWorkspace(workspace.workspace_id)}
-          >{$t('workspaces.revoke')}</Button
-        >
+        <button class="mobile-icon" aria-label={workspace.name ?? workspace.display_path} onclick={() => menu(workspace)}><DotsThreeIcon /></button>
       </div>
-    {:else}<p class="py-4">{$t('workspaces.noneUnavailable')}</p>{/each}
+    {:else}<p class="py-8 text-center text-sm text-muted-foreground">{$t('workspaces.noneUnavailable')}</p>{/each}
   {:else}
     <div class="rounded-panel border bg-card px-3">
       <div class="flex items-center gap-2 border-b py-1">
@@ -155,7 +158,7 @@
               >{$t(entry.is_workspace ? 'workspaces.deactivate' : 'workspaces.activate')}</Button
             >
           </div>
-        {:else}<p class="py-4">{$t('workspaces.noSubdirectories')}</p>{/each}
+        {:else}<p class="py-8 text-center text-sm text-muted-foreground">{$t('workspaces.noSubdirectories')}</p>{/each}
         <div class="sticky bottom-0 flex items-center gap-2 rounded-b-panel bg-card py-3">
           <span class="min-w-0 flex-1 truncate font-mono text-xs">{browser.listing.canonical_path}</span><Button
             disabled={browser.actionsDisabled}
@@ -172,14 +175,13 @@
   ><BottomSheet dismiss={() => (menuOpen = false)} aria-describedby={undefined}>
     <Sheet.Title>{target?.name ?? target?.display_path}</Sheet.Title>
     {#if target}{@const workspace = target}
-      <button class="mobile-row" onclick={() => stack.back(() => browser.startRenamingWorkspace(workspace))}
-        >{$t('workspaces.rename')}</button
-      >
+      {#if browser.canOpenWorkspace(workspace)}<button class="mobile-row" onclick={() => stack.back(() => browser.startRenamingWorkspace(workspace))}
+        >{$t('workspaces.rename')}</button>{/if}
       <button
         class="mobile-row text-destructive"
         disabled={browser.actionsDisabled}
-        onclick={() => stack.back(() => void browser.deleteRegisteredWorkspace(workspace.workspace_id))}
-        >{$t('workspaces.deactivate')}</button
+        onclick={() => stack.back(() => browser.requestRemoval(workspace))}
+        >{$t(browser.canOpenWorkspace(workspace) ? 'workspaces.deactivate' : 'workspaces.revoke')}</button
       >
     {/if}
   </BottomSheet></Sheet.Root

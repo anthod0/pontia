@@ -28,7 +28,7 @@
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import { createBotList } from '../bots/botDirectory.svelte'
   import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
-  import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
+  import More from 'phosphor-svelte/lib/DotsThreeIcon'
   import Down from 'phosphor-svelte/lib/CaretDownIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Eye from 'phosphor-svelte/lib/EyeIcon'
@@ -54,7 +54,7 @@
   } from './model'
   import { refresh, sendTest } from './queries'
   import Meter from './Meter.svelte'
-  import MobileAction from './MobileAction.svelte'
+  import MobileAction from '../../shell/mobile/MobileAction.svelte'
   import History from './History.svelte'
   import TransferTarget from './TransferTarget.svelte'
   let {
@@ -307,9 +307,11 @@
       <More size={18} />
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max">
-      {#if !detail}{#if mobile}<Menu.Item onSelect={edit}>
-            <Edit />{$t('common.edit')}
-          </Menu.Item>{/if}<Menu.Item disabled={invalid || busy} onSelect={() => run('send')}>
+      {#if !detail}
+        <Menu.Item onSelect={edit}>
+          <Edit />{$t('common.edit')}
+        </Menu.Item>
+        <Menu.Item disabled={invalid || busy} onSelect={() => run('send')}>
           <Send />{$t('trigger.send')}
         </Menu.Item>
         <Menu.Item disabled={busy} onSelect={() => run('preview')}><Eye />{$t('trigger.preview')}</Menu.Item>
@@ -360,7 +362,7 @@
 {/snippet}
 {#snippet listRow()}
   {@const waiting = status === 'ok' && !!(row.webhook || app) && !received}
-  <Item.Root class={['relative flex-nowrap px-0 hover:bg-muted/50 md:px-2', created && 'bg-selected']}>
+  <Item.Root class={['relative min-h-14 flex-nowrap px-0 py-2.5 hover:bg-muted/50', created && 'bg-selected']}>
     <SourceIcon kind={row.source_kind} />
     <Item.Content class="min-w-0 gap-1">
       <button
@@ -406,14 +408,7 @@
       </div>
     </Item.Content>
     <Item.Actions class="relative gap-1">
-      {@render toggle()}{#if !mobile}<Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={$t('common.edit')}
-          onclick={edit}
-        >
-          <Edit />
-        </Button>{/if}{@render menu()}
+      {@render toggle()}{@render menu()}
     </Item.Actions>
   </Item.Root>
 {/snippet}
@@ -431,7 +426,7 @@
     </MobileSwipeRow>
   {:else}{@render listRow()}{/if}
 {:else}
-  {#if mobile}<MobileAction detail onclick={() => (dialog = 'more')} />{:else}<button
+  {#if mobile}<MobileAction label={$t('bots.moreActions')} detail onclick={() => (dialog = 'more')} />{:else}<button
       class="mb-2 text-muted-foreground"
       onclick={() => navigate('/triggers')}
     >

@@ -62,13 +62,16 @@ test("copies a freshly requested value without revealing it", async () => {
 
 test("labels the row icons and opens rotation for the selected secret", async () => {
   render(Page);
-  for (const name of ["Show Dev", "Rotate Dev", "More actions for Dev"]) {
+  for (const name of ["Show Dev", "More actions for Dev"]) {
     const button = await screen.findByRole("button", { name });
     expect(button).toHaveAttribute("title", name);
     expect(button).toHaveTextContent(/^$/);
     expect(button.querySelector("svg")).toBeInTheDocument();
   }
-  await fireEvent.click(screen.getByRole("button", { name: "Rotate Dev" }));
+  await fireEvent.keyDown(screen.getByRole("button", { name: "More actions for Dev" }), {
+    key: "Enter",
+  });
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Rotate Dev" }));
   expect(await screen.findByRole("dialog", { name: "Rotate Dev" })).toBeVisible();
 });
 
