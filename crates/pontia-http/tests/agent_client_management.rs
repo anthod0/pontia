@@ -1,5 +1,7 @@
 #[path = "support/acp_relay.rs"]
 mod acp_relay;
+#[path = "../../pontia-client-acp/test-support/executable.rs"]
+mod test_executable;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -238,7 +240,7 @@ sys.stdin.read()
 
 #[tokio::test]
 async fn quota_queries_the_configured_antigravity_on_each_request() {
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use test_executable::write_script;
     let (app, root) = app_with_acp(|root| {
         let mut agent = pontia_client_acp::AcpAgents::builtin()
             .get("antigravity")
@@ -258,11 +260,10 @@ async fn quota_queries_the_configured_antigravity_on_each_request() {
     assert_eq!(response["data"]["quota"]["error_code"], "unavailable");
 
     let program = root.path().join("agy");
-    fs::write(&program, r#"#!/bin/sh
+    write_script(&program, r#"
 [ "$*" = "usage --json" ] || exit 1
 echo '{"command":{"data":{"groups":[{"name":"Models","buckets":[{"id":"w","name":"Weekly","window":"weekly","remaining_fraction":0.42,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}'
 "#).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     let (status, response) = request(&app, "GET", path, None, true).await;
     assert_eq!(status, StatusCode::OK);
     let quota = &response["data"]["quota"];
@@ -271,12 +272,12 @@ echo '{"command":{"data":{"groups":[{"name":"Models","buckets":[{"id":"w","name"
     assert_eq!(quota["windows"][0]["remaining_percent"], 42.0);
     assert_eq!(quota["fetched_at"], quota["checked_at"]);
 
-    fs::write(&program, "#!/bin/sh\necho 'not signed in' >&2\nexit 1\n").unwrap();
+    write_script(&program, "echo 'not signed in' >&2\nexit 1\n").unwrap();
     let (_, response) = request(&app, "GET", path, None, true).await;
     assert_eq!(response["data"]["quota"]["state"], "unauthenticated");
     assert_eq!(response["data"]["quota"]["error_code"], "unauthenticated");
 
-    fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
+    write_script(&program, "exit 1\n").unwrap();
     let (status, response) = request(&app, "GET", path, None, true).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(response["data"]["quota"]["state"], "unavailable");

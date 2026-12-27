@@ -55,7 +55,7 @@ async fn missing_invalid_and_replayed_tickets_are_unauthorized() {
 #[tokio::test]
 async fn pending_ticket_redemptions_are_bounded_before_consumption() {
     let server = TestEdge::start().await;
-    server.delay_redemption();
+    server.pause_redemptions(true);
     let first_ticket = server.issue_ticket(Uuid::new_v4());
     let second_ticket = server.issue_ticket(Uuid::new_v4());
     let pending = async {
@@ -66,7 +66,7 @@ async fn pending_ticket_redemptions_are_bounded_before_consumption() {
     };
     tokio::pin!(pending);
     tokio::select! {
-        _ = tokio::time::sleep(Duration::from_millis(50)) => {}
+        _ = wait_for(|| server.redemption_count() == 2) => {}
         _ = &mut pending => panic!("redemptions should still be pending"),
     }
 
@@ -77,6 +77,8 @@ async fn pending_ticket_redemptions_are_bounded_before_consumption() {
     assert!(
         matches!(rejected, tokio_tungstenite::tungstenite::Error::Http(response) if response.status() == 503)
     );
+    assert_eq!(server.redemption_count(), 2);
+    server.pause_redemptions(false);
     let (first, second) = pending.await;
     first.unwrap().close(None).await.unwrap();
     second.unwrap().close(None).await.unwrap();

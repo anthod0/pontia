@@ -117,10 +117,13 @@ mod tests {
     #[test]
     fn terminate_escalates_when_the_group_ignores_sigterm() {
         let mut command = group_command(Path::new("/bin/sh"));
-        command.args(["-c", "trap '' TERM; while :; do sleep 0.05; done"]);
+        let directory = tempfile::tempdir().unwrap();
+        command
+            .current_dir(directory.path())
+            .args(["-c", "trap '' TERM; : > ready; exec sleep 60"]);
         let mut child = command.spawn().unwrap();
         let group = ProcessGroup::adopt(child.id()).unwrap();
-        std::thread::sleep(Duration::from_millis(100));
+        assert!(wait_until(|| directory.path().join("ready").exists()));
         let reaper = std::thread::spawn(move || child.wait().unwrap());
         let started = Instant::now();
         group.terminate(Duration::from_millis(200));

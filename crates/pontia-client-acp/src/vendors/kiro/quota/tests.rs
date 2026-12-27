@@ -122,12 +122,17 @@ async fn hung_peer_is_reaped_on_timeout() {
     command
         .current_dir(root.path())
         .args(["-c", "echo $$ > pid; exec sleep 60"]);
-    let result = query(command, Duration::from_millis(300)).await;
+    let result = query(command, Duration::from_secs(5)).await;
     assert!(matches!(result, QuotaFetchOutcome::Timeout { .. }));
-    let pid = std::fs::read_to_string(pid).unwrap();
+    let pid: u32 = std::fs::read_to_string(pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(pid > 0);
     assert!(
         !std::process::Command::new("kill")
-            .args(["-0", pid.trim()])
+            .args(["-0", &pid.to_string()])
             .stderr(std::process::Stdio::null())
             .status()
             .unwrap()

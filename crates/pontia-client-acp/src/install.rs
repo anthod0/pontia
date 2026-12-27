@@ -441,11 +441,19 @@ esac"#,
                 installer.inspect(&context).provenance,
                 InstallProvenance::ExternalUnmanaged
             );
-            let refused = run(&pontia, "acp", installer.key, "official_script", |op| {
-                installer.install_with("official_script", op, &vars, |_, _| {
-                    panic!("attempted to replace external install")
-                })
-            })
+            // A concurrent fork can briefly retain the previous operation's lock.
+            let external_home = root.path().join("external-pontia");
+            let refused = run(
+                &external_home,
+                "acp",
+                installer.key,
+                "official_script",
+                |op| {
+                    installer.install_with("official_script", op, &vars, |_, _| {
+                        panic!("attempted to replace external install")
+                    })
+                },
+            )
             .unwrap();
             assert_eq!(refused.status, Status::Failed);
         }

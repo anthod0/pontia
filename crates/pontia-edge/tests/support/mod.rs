@@ -5,7 +5,7 @@ use std::{
     future::Future,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -45,11 +45,17 @@ fn new_ticket() -> String {
     format!("pet_v1_{}{}", Uuid::new_v4().simple(), "A".repeat(11))
 }
 
+#[derive(Default)]
+struct Redemptions {
+    paused: watch::Sender<bool>,
+    count: AtomicUsize,
+}
+
 #[derive(Clone)]
 struct CloudState {
     tickets: Arc<Mutex<HashMap<String, Uuid>>>,
     issued: Arc<AtomicUsize>,
-    delay_redemption: Arc<AtomicBool>,
+    redemptions: Arc<Redemptions>,
     tunnel_url: String,
     slow_tunnel: String,
 }
@@ -70,7 +76,7 @@ pub struct TestEdge {
     pub edge_tls: RustlsConfig,
     tickets: Arc<Mutex<HashMap<String, Uuid>>>,
     issued: Arc<AtomicUsize>,
-    delay_redemption: Arc<AtomicBool>,
+    redemptions: Arc<Redemptions>,
     edge_handle: Handle<std::net::SocketAddr>,
     edge_task: JoinHandle<std::io::Result<()>>,
     cloud_handle: Handle<std::net::SocketAddr>,
@@ -109,7 +115,7 @@ impl TestEdge {
         let http = reqwest::Client::builder()
             .add_root_certificate(reqwest::Certificate::from_der(cert.der()).unwrap())
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(10))
             .build()
             .unwrap();
 
@@ -128,11 +134,11 @@ impl TestEdge {
         );
         let tickets = Arc::new(Mutex::new(HashMap::new()));
         let issued = Arc::new(AtomicUsize::new(0));
-        let delay_redemption = Arc::new(AtomicBool::new(false));
+        let redemptions = Arc::new(Redemptions::default());
         let cloud_state = CloudState {
             tickets: tickets.clone(),
             issued: issued.clone(),
-            delay_redemption: delay_redemption.clone(),
+            redemptions: redemptions.clone(),
             slow_tunnel: format!("{}/tunnel", cloud_origin.replace("https:", "wss:")),
             tunnel_url: tunnel_url.clone(),
         };
@@ -176,7 +182,7 @@ impl TestEdge {
             BrowserOrigins::default(),
             ConnectionLimits {
                 max_pending: 2,
-                ticket_redeem_timeout: Duration::from_millis(500),
+                ticket_redeem_timeout: Duration::from_secs(10),
             },
         );
         let edge_tls = RustlsConfig::from_config(Arc::new(server_tls()));
@@ -205,7 +211,7 @@ impl TestEdge {
             edge_tls,
             tickets,
             issued,
-            delay_redemption,
+            redemptions,
             edge_handle,
             edge_task,
             cloud_handle,
@@ -221,8 +227,12 @@ impl TestEdge {
         self.cloud_handle.shutdown();
     }
 
-    pub fn delay_redemption(&self) {
-        self.delay_redemption.store(true, Ordering::SeqCst);
+    pub fn pause_redemptions(&self, paused: bool) {
+        self.redemptions.paused.send_replace(paused);
+    }
+
+    pub fn redemption_count(&self) -> usize {
+        self.redemptions.count.load(Ordering::SeqCst)
     }
 
     pub fn issue_ticket(&self, device_id: Uuid) -> String {
@@ -285,7 +295,7 @@ impl TestEdge {
                 .insert(header::SEC_WEBSOCKET_PROTOCOL, subprotocol.parse().unwrap());
         }
         timeout(
-            Duration::from_secs(3),
+            Duration::from_secs(10),
             connect_async_tls_with_config(request, None, false, Some(self.connector.clone())),
         )
         .await
@@ -369,9 +379,14 @@ async fn redeem(
     Json(request): Json<RedeemRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     authenticate_edge(&headers)?;
-    if state.delay_redemption.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_millis(300)).await;
-    }
+    state.redemptions.count.fetch_add(1, Ordering::SeqCst);
+    state
+        .redemptions
+        .paused
+        .subscribe()
+        .wait_for(|paused| !*paused)
+        .await
+        .unwrap();
     let device_id = state
         .tickets
         .lock()

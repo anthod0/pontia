@@ -1,8 +1,11 @@
-use std::{collections::HashMap, os::unix::fs::PermissionsExt, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use pontia_agent_control::client_contract::auth::AuthState;
 
 use super::*;
+
+#[path = "../../../pontia-client-acp/test-support/executable.rs"]
+mod test_executable;
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -16,7 +19,7 @@ impl Fixture {
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::copy("/bin/false", root.path().join("pi")).unwrap();
         let script = format!(
-            r#"#!/bin/sh
+            r#"
 [ -z "${{PONTIA_SESSION_TOKEN+x}}" ] || exit 1
 printf '%s\n' "$*" >> "$OUT/args"
 case "$*" in
@@ -33,8 +36,7 @@ case "$*" in
 esac
 "#
         );
-        std::fs::write(&program, script).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        test_executable::write_script(&program, &script).unwrap();
         Self { root, auth: PiAuth }
     }
 
@@ -152,10 +154,16 @@ async fn available_extension_provider_is_authenticated_when_auth_check_cannot_lo
 
 #[tokio::test]
 async fn invalid_or_unparseable_checks_are_unknown() {
-    for auth_command in [
-        r#"printf '%s\n' '{"status":"invalid","provider":"openai","reason":"invalid_state"}'; exit 2"#,
-        r#"printf '%s\n' 'not json'; exit 2"#,
-        "exit 127",
+    for (auth_command, expected_detail) in [
+        (
+            r#"printf '%s\n' '{"status":"invalid","provider":"openai","reason":"invalid_state"}'; exit 2"#,
+            "Pi authentication check returned invalid state for openai",
+        ),
+        (
+            r#"printf '%s\n' 'not json'; exit 2"#,
+            "serialization error:",
+        ),
+        ("exit 127", "serialization error:"),
     ] {
         let fixture = Fixture::new(r#"[{"provider":"openai"}]"#, auth_command);
         let result = fixture
@@ -164,16 +172,24 @@ async fn invalid_or_unparseable_checks_are_unknown() {
             .await
             .unwrap();
         assert_eq!(result.state, AuthState::Unknown);
-        assert!(result.detail.is_some());
+        assert!(
+            result
+                .detail
+                .as_deref()
+                .unwrap()
+                .starts_with(expected_detail),
+            "{:?}",
+            result.detail
+        );
     }
 }
 
 #[tokio::test]
 async fn status_probe_times_out() {
-    let fixture = Fixture::new(r#"[{"provider":"openai"}]"#, "sleep 2");
+    let fixture = Fixture::new(r#"[{"provider":"openai"}]"#, "exec sleep 2");
     let result = fixture
         .auth
-        .status("default", &fixture.context())
+        .status_with_timeout("default", &fixture.context(), Duration::from_millis(200))
         .await
         .unwrap();
     assert_eq!(result.state, AuthState::Unknown);

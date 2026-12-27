@@ -21,15 +21,29 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, BufReader};
 
-const STATUS_TIMEOUT: Duration = if cfg!(test) {
-    Duration::from_millis(200)
-} else {
-    Duration::from_secs(4)
-};
+const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
 
 pub(crate) struct PiAuth;
 
 impl PiAuth {
+    fn status_with_timeout<'a>(
+        &'a self,
+        key: &'a str,
+        context: &'a AuthContext,
+        timeout: Duration,
+    ) -> ClientOperation<'a, ClientAuthStatus> {
+        Box::pin(async move {
+            match tokio::time::timeout(timeout, self.probe(key, context)).await {
+                Ok(Ok(result)) => Ok(result),
+                Ok(Err(error)) => {
+                    Ok(status(AuthState::Unknown).with_detail(sanitize_output(&error.to_string())))
+                }
+                Err(_) => Ok(status(AuthState::Unknown)
+                    .with_detail("Pi authentication status check timed out")),
+            }
+        })
+    }
+
     async fn probe(&self, key: &str, context: &AuthContext) -> Result<ClientAuthStatus> {
         if !self.supports_auth(key) {
             return Err(Error::Domain("Pi requires the default client key".into()));
@@ -111,16 +125,7 @@ impl ClientAuth for PiAuth {
         key: &'a str,
         context: &'a AuthContext,
     ) -> ClientOperation<'a, ClientAuthStatus> {
-        Box::pin(async move {
-            match tokio::time::timeout(STATUS_TIMEOUT, self.probe(key, context)).await {
-                Ok(Ok(result)) => Ok(result),
-                Ok(Err(error)) => {
-                    Ok(status(AuthState::Unknown).with_detail(sanitize_output(&error.to_string())))
-                }
-                Err(_) => Ok(status(AuthState::Unknown)
-                    .with_detail("Pi authentication status check timed out")),
-            }
-        })
+        self.status_with_timeout(key, context, STATUS_TIMEOUT)
     }
 
     fn start_login<'a>(
