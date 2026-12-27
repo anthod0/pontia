@@ -159,11 +159,6 @@
         <TrashIcon />{$t('bots.delete')}
       </Button>
     </div>
-
-    <p class="break-all text-xs text-muted-foreground">
-      {#if bot.created_at}{$t('bots.createdOn', { date: date(bot.created_at) })} ·
-      {/if}<span class="font-mono">{id}</span>
-    </p>
   {/snippet}
 </Layout>
 

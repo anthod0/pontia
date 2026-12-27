@@ -13,6 +13,7 @@ vi.mock("$app/navigation", () => ({ goto }));
 
 const first: Bot = {
   bot_id: "first",
+  created_at: "2023-11-20T12:00:00Z",
   name: "Pontia",
   description: null,
   avatar_shape: "classic",
@@ -275,7 +276,10 @@ test.each(["desktop", "mobile"])(
       .spyOn(testDevice.api, "saveBotInstructions")
       .mockResolvedValue(undefined);
     render(BotManagement, { botId: "first" });
-    await fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const edit = await screen.findByRole("button", { name: "Edit" });
+    expect(screen.queryByText(first.bot_id)).toBeNull();
+    expect(screen.queryByText(/2023/)).toBeNull();
+    await fireEvent.click(edit);
     expect(screen.queryByRole("navigation") !== null).toBe(layout === "desktop");
     expect(screen.queryByRole("dialog")).toBeNull();
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Draft" } });

@@ -192,7 +192,6 @@
   "bots.config": "設定",
   "bots.disabledCount": "{n} 件無効",
   "bots.management": "管理",
-  "bots.createdOn": "{date} に作成",
   "bots.copyLink": "Bot リンクをコピー",
   "bots.custom": "カスタム",
   "bots.missing": "Bot が見つかりません",

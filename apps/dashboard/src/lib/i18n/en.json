@@ -192,7 +192,6 @@
   "bots.config": "Configuration",
   "bots.disabledCount": "{n} disabled",
   "bots.management": "Management",
-  "bots.createdOn": "Created {date}",
   "bots.copyLink": "Copy Bot link",
   "bots.custom": "Custom",
   "bots.missing": "Bot not found",
