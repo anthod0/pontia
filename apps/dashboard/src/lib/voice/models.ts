@@ -1,7 +1,7 @@
 // tinyasr and tinylid, Copyright (c) 2026 dkaraush, GPL-3.0-or-later.
 // Adapted from https://github.com/dkaraush/tinyasr/tree/39021c5/web
-const upstream = "https://raw.githubusercontent.com/dkaraush/tinyasr/";
-const root = upstream + "39021c5372df3d311c9968583c60331e03ab097b/";
+const upstream = "https://get.pontia.dev/asr/tinyasr/";
+export const root = upstream + "39021c5372df3d311c9968583c60331e03ab097b/";
 
 function asset(path: string, bytes: number, hash: string, languages = "") {
   return {

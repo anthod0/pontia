@@ -9,7 +9,7 @@ import {
   deleteVoicePack,
   loadAsset,
 } from "../src/lib/voice/cache";
-import { baseAssets, packFor, sessionCode } from "../src/lib/voice/models";
+import { baseAssets, packFor, packs, sessionCode } from "../src/lib/voice/models";
 
 const stored = new Map<string, Response>();
 const preferences = new Map<string, string>();
@@ -46,6 +46,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("downloads all voice assets from the pinned Pontia mirror", () => {
+  const root = "https://get.pontia.dev/asr/tinyasr/39021c5372df3d311c9968583c60331e03ab097b/";
+  expect(baseAssets.map((file) => file.url)).toEqual([
+    root + "web/tinyasr.wasm",
+    root + "models/tinylid.bin.gz",
+    root + "models/silero_vad.onnx.gz",
+    root + "models/tinypar.tpar.gz",
+  ]);
+  for (const pack of packs) {
+    expect(pack.url.startsWith(root + "models/")).toBe(true);
+    expect(pack.url.endsWith(".tzf.gz")).toBe(true);
+  }
 });
 
 it("uses the last confirmed language, browser locale and English in priority order", () => {

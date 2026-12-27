@@ -19,7 +19,7 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
             "img-src 'self' https: data: blob:; ",
             "media-src 'self' blob:; ",
             "worker-src 'self'; ",
-            "connect-src 'self' https:; ",
+            "connect-src 'self' https://get.pontia.dev https:; ",
             "frame-src 'self' http: https: blob:; ",
             "form-action 'self' https:; ",
             "object-src 'none'; ",
@@ -194,7 +194,7 @@ mod tests {
         let csp = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(csp.contains("worker-src 'self';"));
         assert!(csp.contains("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';"));
-        assert!(csp.contains("connect-src 'self' https:;"));
+        assert!(csp.contains("connect-src 'self' https://get.pontia.dev https:;"));
     }
 
     #[tokio::test]

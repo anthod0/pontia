@@ -1,0 +1,82 @@
+name: Publish ASR
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Download and verify assets without publishing to R2
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-asr
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - name: Download and verify pinned tinyasr assets and license
+        run: |
+          set -euo pipefail
+          bun - <<'JS'
+          import { baseAssets, packs, root } from "./apps/dashboard/src/lib/voice/models.ts";
+
+          const sums = [...baseAssets, ...packs].map(({ url, hash }) =>
+            Buffer.from(hash, "base64url").toString("hex") + "  " + url.slice(root.length)
+          );
+          // Upstream also ships a bilingual Persian pack. Dashboard uses fa.tzf.gz.
+          sums.push("026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411  models/en-fa.tzf.gz");
+          sums.push("3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  LICENSE");
+          await Bun.write("dist" + new URL(root).pathname + "SHA256SUMS", sums.join("\n") + "\n");
+          JS
+          cd dist/asr/tinyasr/*/
+          rev=${PWD##*/}
+          mkdir web models
+          while read -r digest file; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/dkaraush/tinyasr/$rev/$file" -o "$file"
+            echo "$digest  $file" | sha256sum -c -
+          done < SHA256SUMS
+          cat > NOTICE <<NOTICE
+          tinyasr and tinylid, Copyright (c) 2026 dkaraush, GPL-3.0-or-later. See LICENSE.
+          Upstream: https://github.com/dkaraush/tinyasr
+          Commit: $rev
+          Source: https://github.com/dkaraush/tinyasr/tree/$rev
+          NOTICE
+      - name: Publish verified objects to R2
+        if: ${{ !inputs.dry_run }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          cd dist
+          for key in asr/tinyasr/*/{LICENSE,NOTICE,web/*,models/*,SHA256SUMS}; do
+            case "$key" in
+              *.wasm) type=application/wasm ;;
+              *.gz) type=application/gzip ;;
+              */LICENSE|*/NOTICE|*/SHA256SUMS) type=text/plain ;;
+              *) type=application/octet-stream ;;
+            esac
+            aws --endpoint-url "$R2_ENDPOINT" s3api put-object \
+              --bucket "$R2_BUCKET" --key "$key" --body "$key" \
+              --content-type "$type" --cache-control 'public, max-age=31536000, immutable'
+            aws --endpoint-url "$R2_ENDPOINT" s3api get-object \
+              --bucket "$R2_BUCKET" --key "$key" "$RUNNER_TEMP/downloaded"
+            cmp "$key" "$RUNNER_TEMP/downloaded"
+          done
