@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.14] - 2026-12-28
+
+### Added
+
+- Dictate messages locally in Dashboard on desktop and mobile and manage downloaded speech models.
+
+### Changed
+
+- Search Bot memories and chat history together. Chat history stays read-only.
+
+### Removed
+
+- Removed Cowork and Team collaboration.
+
 ## [0.12.13] - 2026-12-26
 
 ### Added
