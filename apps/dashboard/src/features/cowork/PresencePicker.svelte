@@ -34,7 +34,7 @@
 
 {#if mobile}
   <Sheet.Root bind:open>
-    <Sheet.Trigger class={rowClass}>{@render children()}</Sheet.Trigger>
+    <Sheet.Trigger data-testid="my-presence" data-preference={preference} class={rowClass}>{@render children()}</Sheet.Trigger>
     <BottomSheet dismiss={() => (open = false)} aria-describedby={undefined} showCloseButton={false}>
       <Sheet.Title class="py-3 font-semibold">{title}</Sheet.Title>
       <fieldset aria-label={title} class="mb-3 divide-y rounded-panel border bg-card px-3">

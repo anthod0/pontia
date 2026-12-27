@@ -157,6 +157,7 @@
             <button
               {...props}
               type="button"
+              data-testid={`message-member-${row.id}`}
               title={'Message ' + row.name}
               aria-label={'Message ' + row.name}
               disabled={opening}

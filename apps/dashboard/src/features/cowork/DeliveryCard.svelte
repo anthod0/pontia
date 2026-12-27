@@ -97,11 +97,12 @@
         size="sm"
         class={mobile ? 'h-11' : ''}
         disabled={busy}
+        data-testid="dismiss-delivery"
         onclick={() => onDismiss(item)}
       >
         Dismiss
       </Button>
-      <Button size="sm" class={mobile ? 'h-11' : ''} disabled={busy} onclick={() => onDeliver(item)}>
+      <Button data-testid="confirm-delivery" size="sm" class={mobile ? 'h-11' : ''} disabled={busy} onclick={() => onDeliver(item)}>
         <PaperPlaneTiltIcon />Send to bot
       </Button>
     </div>

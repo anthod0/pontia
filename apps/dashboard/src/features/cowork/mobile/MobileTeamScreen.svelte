@@ -123,7 +123,7 @@
 </script>
 
 {#snippet channelListSkeleton(kind: string)}
-  <div class="rounded-panel border bg-card px-3" role="status" aria-label={kind === 'dm' ? 'Loading direct messages…' : 'Loading channels…'}>
+  <div class="rounded-panel border bg-card px-3" role="status" data-testid={`loading-${kind}`} aria-label={kind === 'dm' ? 'Loading direct messages…' : 'Loading channels…'}>
     <div class="flex min-h-[52px] items-center gap-3"><Skeleton class={kind === 'dm' ? 'size-8 rounded-full' : 'size-4'} /><Skeleton class="h-4 w-24" /></div>
   </div>
 {/snippet}
@@ -172,7 +172,7 @@
 {/each}
 
 <div class="absolute left-16 right-16 top-[calc(env(safe-area-inset-top)+0.5rem)] flex h-11 justify-center">
-  <button class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" disabled={!access.summary.ready} onclick={() => show('Teams')}>
+  <button data-testid="team-switcher" class="flex min-h-11 min-w-0 items-center gap-2 font-semibold" disabled={!access.summary.ready} onclick={() => show('Teams')}>
     {@render teamAvatar(team?.name ?? 'T', team?.avatar_url)}
     <span class="truncate">{team?.name ?? 'Team'}</span><CaretDownIcon size={16} />
   </button>
@@ -189,6 +189,7 @@
   <nav class="divide-y rounded-panel border bg-card px-3">
     <button
       class="mobile-row"
+      data-testid="team-messages"
       onclick={() => push('Team Messages', {kind: 'messages'})}
     >
       <ChatsCircleIcon />View all team messages<CaretRightIcon class="ml-auto" />
@@ -210,6 +211,7 @@
             <button
               class="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
               class:font-semibold={channel.unread_count > 0}
+              data-testid={`team-channel-${channel.id}`}
               onclick={() => openChannel(channel.id, name)}
             >
               {#if kind === 'dm'}{@render humanAvatar(
@@ -274,6 +276,7 @@
           {@render teamSummary(team)}
           <button
             class="mobile-row"
+            data-testid="team-settings"
             onclick={() => stack.back(() => push(team.name, {kind: 'settings'}))}
           >
             <GearIcon />{team.role === 'owner' ? 'Team settings' : 'Team info'}<CaretRightIcon class="ml-auto" />

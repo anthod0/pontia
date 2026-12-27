@@ -354,7 +354,7 @@
                       : 'Never expires'} · {invite.use_count} / {invite.max_uses ?? 'Unlimited'}
                   </Item.Description>
                 </Item.Content><Item.Actions>
-                  <Button variant="outline" size="sm" onclick={() => copyInviteLink(inviteUrl(invite.code))}>Copy</Button>
+                  <Button variant="outline" size="sm" data-testid="copy-invite-link" onclick={() => copyInviteLink(inviteUrl(invite.code))}>Copy</Button>
                   {#if mobile}
                     <DropdownMenu.Root>
                       <DropdownMenu.Trigger
@@ -483,7 +483,7 @@
               {#each data.members.slice(0, 3) as member (member.user_id)}{@render humanAvatar(member, 'size-5')}{/each}
             </span><CaretRightIcon />
           </button>
-          <button class="mobile-row" onclick={() => openDetail('Invite links', inviteLinks)}>
+          <button data-testid="team-invite-links" class="mobile-row" onclick={() => openDetail('Invite links', inviteLinks)}>
             <LinkIcon />Invite links<CaretRightIcon class="ml-auto" />
           </button>
           <button class="mobile-row" onclick={() => openDetail('My Bots', bots)}>

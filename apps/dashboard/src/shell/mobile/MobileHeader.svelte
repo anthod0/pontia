@@ -12,7 +12,7 @@
 </script>
 
 <header class="flex items-center gap-2 px-4 py-2">
-  {#if back}<button class="mobile-icon mobile-glass" aria-label={backLabel ?? $t(modal ? 'common.close' : 'mobile.back')} onclick={back}>{#if modal}<XIcon />{:else}<CaretLeftIcon />{/if}</button>{/if}
+  {#if back}<button data-testid="mobile-back" class="mobile-icon mobile-glass" aria-label={backLabel ?? $t(modal ? 'common.close' : 'mobile.back')} onclick={back}>{#if modal}<XIcon />{:else}<CaretLeftIcon />{/if}</button>{/if}
   {#snippet heading()}
     {#if device}
       <span class="flex items-center gap-1 text-xs text-muted-foreground">

@@ -119,6 +119,7 @@
 <svelte:document onvisibilitychange={markVisible} />
 <button
   class="mobile-icon absolute right-4 top-[calc(env(safe-area-inset-top)+0.5rem)]"
+  data-testid="channel-members"
   aria-label="Members"
   onclick={() => (membersOpen = true)}
   disabled={!channel}
@@ -172,13 +173,14 @@
                   <div class="mt-2 flex w-full gap-2" {@attach requireTap}>
                     {#if !receipt}<Button
                         variant="outline"
+                        data-testid="dismiss-delivery"
                         class="min-h-11 flex-1"
                         disabled={busy}
                         onclick={() => act(item, card, false)}
                       >
                         Dismiss
                       </Button>{/if}
-                    <Button class="min-h-11 flex-[2]" disabled={busy} onclick={() => act(item, card, true)}>
+                    <Button data-testid="confirm-delivery" class="min-h-11 flex-[2]" disabled={busy} onclick={() => act(item, card, true)}>
                       {receipt ? 'Retry receipt' : 'Send to bot'}
                     </Button>
                   </div>
@@ -200,7 +202,7 @@
     {:else if !error}{@render messageSkeleton('Loading messages…', channel?.kind === 'dm' ? 'mobile-dm' : 'mobile-channel')}{/if}
   </div>
   {#if snapshot && channel}
-    <div class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+    <div data-testid={`channel-composer-${channelId}`} class="-mx-1 -mb-4 pb-[max(.5rem,env(safe-area-inset-bottom))]">
       <FileDropZone>
         {#key channelId}
           <Composer

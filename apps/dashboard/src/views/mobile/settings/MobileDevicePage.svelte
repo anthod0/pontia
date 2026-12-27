@@ -49,7 +49,7 @@
 {/snippet}
 {#if cowork?.enabled}
   <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('mobile.collaboration')}</h2>
-  <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
+  <button data-testid="mobile-team-entry" class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
     <UsersThreeIcon />
     Team<CaretRightIcon class="ml-auto text-muted-foreground" />
   </button>

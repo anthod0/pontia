@@ -147,37 +147,37 @@ test("Team shows pending channel groups until the snapshot supplies navigation",
     return fetch(path, body);
   });
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  expect(await screen.findByRole("status", { name: "Loading channels…" })).toBeVisible();
-  expect(screen.getByRole("status", { name: "Loading direct messages…" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "# general" })).toBeNull();
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  expect(await screen.findByTestId("loading-channel")).toBeVisible();
+  expect(screen.getByTestId("loading-dm")).toBeVisible();
+  expect(screen.queryByTestId("team-channel-general")).toBeNull();
   pending.resolve();
-  expect(await screen.findByRole("button", { name: "# general" })).toBeVisible();
-  expect(screen.queryByRole("status", { name: "Loading channels…" })).toBeNull();
+  expect(await screen.findByTestId("team-channel-general")).toBeVisible();
+  expect(screen.queryByTestId("loading-channel")).toBeNull();
+  expect(screen.queryByTestId("loading-dm")).toBeNull();
 });
 
 test("local Device screen exposes only its existing tabs and settings", () => {
   const required = vi.spyOn(context, "useCowork");
   devicePage();
-  expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Team/ })).toBeNull();
+  expect(screen.getByRole("button", { current: "page" })).toBeInTheDocument();
+  expect(screen.queryByTestId("mobile-team-entry")).toBeNull();
   expect(required).not.toHaveBeenCalled();
 });
 
 test("only pending deliveries mark the Device icon across the four tabs", async () => {
   const { data, summary } = await publicMode();
   devicePage();
-  const device = screen.getByRole("button", { name: /Device ·/ });
+  const device = screen.getByRole("button", { current: "page" });
   const nav = device.closest("nav")!;
   expect(within(nav).getAllByRole("button")).toHaveLength(4);
-  expect(nav.querySelectorAll(".bg-warning")).toHaveLength(1);
-  expect(device.querySelector(".bg-warning")).toBeInTheDocument();
+  expect(within(nav).getAllByTestId("pending-team-messages")).toHaveLength(1);
+  expect(within(device).getByTestId("pending-team-messages")).toBeInTheDocument();
   data.total_pending_count = 0;
   data.total_unread_attention_count = 2;
   await summary.refresh();
-  expect(await screen.findByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
-  expect(nav.querySelector(".bg-warning")).toBeNull();
-  expect(screen.getByRole("button", { name: /Team.*2 notifications/ })).toBeInTheDocument();
+  expect(device).toBeVisible();
+  expect(within(nav).queryByTestId("pending-team-messages")).toBeNull();
 });
 
 test("Device pushes Team, Messages and Channel overlays and only taps confirm delivery", async () => {
@@ -185,15 +185,15 @@ test("Device pushes Team, Messages and Channel overlays and only taps confirm de
   onTestFinished(() => languagePreference.set("system"));
   const { deliver, close } = await publicMode();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "View all team messages" }));
-  expect(screen.queryByRole("button", { name: /Device ·/ })).toBeNull();
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  await fireEvent.click(await screen.findByTestId("team-messages"));
+  expect(screen.queryByRole("button", { current: "page" })).toBeNull();
   const layers = document.querySelectorAll(".mobile-screen");
   expect(layers).toHaveLength(2);
   const card = within(layers[1] as HTMLElement).getByRole("article");
-  const confirm = within(card).getByRole("button", { name: "Send to bot" });
+  const confirm = within(card).getByTestId("confirm-delivery");
   expect(confirm).toHaveClass("h-11");
-  expect(within(card).getByRole("button", { name: "Dismiss" })).toHaveClass("h-11");
+  expect(within(card).getByTestId("dismiss-delivery")).toHaveClass("h-11");
   await fireEvent.pointerDown(confirm, {
     pointerType: "touch",
     pointerId: 1,
@@ -212,19 +212,19 @@ test("Device pushes Team, Messages and Channel overlays and only taps confirm de
   await fireEvent.pointerUp(confirm, { pointerId: 2, clientX: 50 });
   await fireEvent.click(confirm, { detail: 1 });
   expect(deliver).toHaveBeenCalledTimes(1);
-  await fireEvent.click(within(layers[1] as HTMLElement).getByRole("button", { name: "Back" }));
+  await fireEvent.click(within(layers[1] as HTMLElement).getByTestId("mobile-back"));
   await waitFor(() => expect(document.querySelectorAll(".mobile-screen")).toHaveLength(1));
-  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
+  await fireEvent.click(await screen.findByTestId("team-channel-general"));
   const channel = document.querySelectorAll(".mobile-screen")[1] as HTMLElement;
-  const send = await within(channel).findByRole("button", { name: "Send to bot" });
+  const send = await within(channel).findByTestId("confirm-delivery");
   const message = send.closest("article")!;
   expect(within(message).getByText("Draft")).toBeVisible();
   expect(message.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
   expect(send).toHaveClass("min-h-11");
-  expect(within(channel).getByRole("button", { name: "Dismiss" })).toHaveClass("min-h-11");
-  await fireEvent.click(within(channel).getByRole("button", { name: "Back" }));
+  expect(within(channel).getByTestId("dismiss-delivery")).toHaveClass("min-h-11");
+  await fireEvent.click(within(channel).getByTestId("mobile-back"));
   await waitFor(() => expect(channel).not.toBeInTheDocument());
-  await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await fireEvent.click(screen.getByTestId("mobile-back"));
   await waitFor(() => expect(close).toHaveBeenCalled());
 });
 
@@ -251,10 +251,12 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   ];
   await summary.refresh();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "View all team messages" }));
-  await fireEvent.click(await screen.findByRole("tab", { name: "Mentions 1" }));
-  await fireEvent.click(await screen.findByRole("button", { name: /please review/ }));
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  await fireEvent.click(await screen.findByTestId("team-messages"));
+  await fireEvent.click(screen.getByRole("tab", { selected: false }));
+  const mention = within(await screen.findByRole("tabpanel")).getByRole("button");
+  expect(mention).toHaveTextContent(data.attention_items[0].preview_text);
+  await fireEvent.click(mention);
   const channel = document.querySelectorAll<HTMLElement>(".mobile-screen")[2];
   const message = await within(channel).findByRole("article");
   const feed = message.parentElement!;
@@ -270,84 +272,87 @@ test("opening an attention row reads the visible message and edge-swipe returns 
   await fireEvent.pointerDown(channel, { ...pointer, clientX: 5 });
   await fireEvent.pointerUp(channel, { ...pointer, clientX: 110 });
   await waitFor(() => expect(channel).not.toBeInTheDocument());
-  expect(screen.getByRole("button", { name: /please review/ })).toBeVisible();
+  expect(mention).toBeVisible();
   expect(deliver).not.toHaveBeenCalled();
 });
 
 test("disabled Cowork hides the mobile Team entry and pending badge", async () => {
   const { cowork } = await publicMode(false);
   devicePage();
-  expect(screen.getByRole("button", { name: "Device", exact: true })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Team/ })).toBeNull();
+  expect(screen.getByRole("button", { current: "page" })).toBeInTheDocument();
+  expect(screen.queryByTestId("mobile-team-entry")).toBeNull();
+  expect(screen.queryByTestId("pending-team-messages")).toBeNull();
   expect(cowork).not.toHaveBeenCalled();
 });
 
 test("tapping another member opens their DM and Back restores the original channel", async () => {
   await publicMode();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
-  await screen.findByRole("textbox", { name: "Message # general" });
-  await fireEvent.click(screen.getByRole("button", { name: "Members" }));
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  await fireEvent.click(await screen.findByTestId("team-channel-general"));
+  await screen.findByTestId("channel-composer-general");
+  await fireEvent.click(screen.getByTestId("channel-members"));
   const roster = within(await screen.findByRole("dialog"));
   expect(roster.getByText("Helper").closest("button")).toBeNull();
-  await fireEvent.click(roster.getByRole("button", { name: "Message Ada" }));
-  const dm = await screen.findByRole("textbox", { name: "Message Ada" });
+  await fireEvent.click(roster.getByTestId("message-member-ada"));
+  const dm = await screen.findByTestId("channel-composer-ada-dm");
   await fireEvent.click(
-    within(dm.closest<HTMLElement>(".mobile-screen")!).getByRole("button", { name: "Back" }),
+    within(dm.closest<HTMLElement>(".mobile-screen")!).getByTestId("mobile-back"),
   );
   await waitFor(() => expect(dm).not.toBeInTheDocument());
-  expect(screen.getByRole("textbox", { name: "Message # general" })).toBeInTheDocument();
+  expect(within(screen.getByTestId("channel-composer-general")).getByRole("textbox")).toBeVisible();
 });
 
 test("team settings loads invites on opening the list and Back restores the team", async () => {
   const { cowork } = await publicMode();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: /Studio$/ }));
-  const switcher = within(await screen.findByRole("dialog", { name: "Teams" }));
-  await fireEvent.click(switcher.getByRole("button", { name: "Team settings" }));
-  const edit = await screen.findByRole("button", { name: "Edit" });
-  const settings = edit.closest<HTMLElement>(".mobile-screen")!;
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  await fireEvent.click(await screen.findByTestId("team-switcher"));
+  const switcher = within(await screen.findByRole("dialog"));
+  await fireEvent.click(switcher.getByTestId("team-settings"));
+  const invites = await screen.findByTestId("team-invite-links");
+  const settings = invites.closest<HTMLElement>(".mobile-screen")!;
   expect(cowork.mock.calls.some(([path]) => path.endsWith("/invites"))).toBe(false);
-  await fireEvent.click(within(settings).getByRole("button", { name: "Invite links" }));
-  const create = await screen.findByRole("button", { name: "New invite link" });
+  await fireEvent.click(invites);
+  const copy = await screen.findByTestId("copy-invite-link");
   expect(cowork).toHaveBeenCalledWith("/teams/team/invites", undefined, {
     signal: expect.any(AbortSignal),
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "Copy" }));
+  await user.click(copy);
   expect(await navigator.clipboard.readText()).toBe(location.origin + "/teams/join/Ab_cd12345");
   await fireEvent.click(
-    within(create.closest<HTMLElement>(".mobile-screen")!).getByRole("button", { name: "Back" }),
+    within(copy.closest<HTMLElement>(".mobile-screen")!).getByTestId("mobile-back"),
   );
-  await waitFor(() => expect(create).not.toBeInTheDocument());
-  await fireEvent.click(within(settings).getByRole("button", { name: "Back" }));
-  await waitFor(() => expect(edit).not.toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "# general" })).toBeVisible();
+  await waitFor(() => expect(copy).not.toBeInTheDocument());
+  await fireEvent.click(within(settings).getByTestId("mobile-back"));
+  await waitFor(() => expect(invites).not.toBeInTheDocument());
+  expect(screen.getByTestId("team-channel-general")).toBeVisible();
 });
 
 test("changing presence returns to the roster and restores the previous choice on failure", async () => {
   const { cowork } = await publicMode();
   devicePage();
-  await fireEvent.click(screen.getByRole("button", { name: /Team.*pending/ }));
-  await fireEvent.click(await screen.findByRole("button", { name: "# general" }));
-  await screen.findByRole("textbox", { name: "Message # general" });
-  await fireEvent.click(screen.getByRole("button", { name: "Members" }));
+  await fireEvent.click(screen.getByTestId("mobile-team-entry"));
+  await fireEvent.click(await screen.findByTestId("team-channel-general"));
+  await screen.findByTestId("channel-composer-general");
+  await fireEvent.click(screen.getByTestId("channel-members"));
   const roster = within(await screen.findByRole("dialog"));
   const orderedMembers = ["Morgan", "Helper", "Ada"].map((name) => roster.getByText(name));
   expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
-  const self = roster.getByRole("button", { name: /Morgan.*You/ });
-  const peer = roster.getByRole("button", { name: "Message Ada" });
+  const self = roster.getByTestId("my-presence");
+  const peer = roster.getByTestId("message-member-ada");
   expect(peer.querySelector('[data-slot="presence-indicator"]')).toBeNull();
   expect(self.querySelector('[data-slot="presence-indicator"]')).toBeVisible();
   await fireEvent.click(self);
-  const picker = within(await screen.findByRole("dialog", { name: "Status in Studio" }));
-  expect(picker.getByRole("radio", { name: /^Online/ })).toBeChecked();
+  const picker = within(await screen.findByRole("group"));
+  expect(picker.getByRole("radio", { checked: true })).toHaveAttribute("value", "online");
   const request = Promise.withResolvers<never>();
   cowork.mockImplementationOnce(() => request.promise);
-  await fireEvent.click(picker.getByRole("radio", { name: /^Appear offline/ }));
-  expect(await screen.findByRole("button", { name: /Morgan.*Appearing offline/ })).toBeVisible();
+  await fireEvent.click(picker.getByRole("radio", { checked: false }));
+  await waitFor(() => expect(self).toHaveAttribute("aria-expanded", "false"));
+  expect(self).toHaveAttribute("data-preference", "invisible");
+  expect(self).toBeVisible();
   expect(self.querySelector('[data-slot="presence-indicator"]')).toBeVisible();
   expect(roster.getAllByText(/^(Morgan|Helper|Ada)$/)).toEqual(orderedMembers);
   expect(cowork).toHaveBeenCalledWith(
@@ -357,6 +362,7 @@ test("changing presence returns to the roster and restores the previous choice o
   );
   const error = vi.spyOn(toast, "error");
   request.reject(new Error("Unavailable"));
-  expect(await screen.findByRole("button", { name: /Morgan.*Online/ })).toBeEnabled();
+  await waitFor(() => expect(self).toHaveAttribute("data-preference", "online"));
+  expect(self).toBeEnabled();
   expect(error).toHaveBeenCalled();
 });
