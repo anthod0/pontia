@@ -11,6 +11,7 @@
   import { Skeleton } from '$lib/components/ui/skeleton/index.js';
   import type { Snippet } from 'svelte'
   import SemanticSettingsSection from '../../components/settings/SemanticSettingsSection.svelte'
+  import VoiceSettingsSection from '../../components/settings/VoiceSettingsSection.svelte'
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte';
   import { deviceStateLabel } from '../../components/devices/deviceState';
   import { useDashboardHost } from '../../device/hostContext';
@@ -48,6 +49,7 @@
     {/key}
   {/if}
 
+  <VoiceSettingsSection />
   <section class="space-y-4" aria-labelledby="settings-account-title">
     <div class="flex items-center justify-between gap-4">
       <h2 id="settings-account-title" class="text-sm font-semibold text-heading">{$t('account.title')}</h2>

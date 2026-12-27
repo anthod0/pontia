@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewTranscript, type VoicePreview } from './voiceTranscript'
   import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { t } from '$lib/i18n';
   import { useDeviceRuntime } from '../../../device/context';
@@ -26,6 +27,7 @@
   const { fetchWorkspaceFilePickerEntries } = device.workspaceQueries;
 
   interface Props {
+    voicePreview?: VoicePreview
     value: string
     history?: InputHistory
     workspaceId?: string | null
@@ -48,6 +50,7 @@
   }
 
   let {
+    voicePreview,
     value = $bindable(''),
     history,
     workspaceId = null,
@@ -84,8 +87,13 @@
   let selectedIndex = $state(0)
   let currentQuery = $state('')
   let chooseSuggestion: ((file: FilePickerFileView) => void) | null = null
+  const recording = $derived(!!voicePreview)
   let autofocusHandled = false
   let initialFocusHandled = false
+
+  export function getEditor() {
+    return editorState.editor
+  }
 
   export function focusEnd(): void {
     editorState.editor?.commands.focus('end', { scrollIntoView: false })
@@ -239,7 +247,7 @@
         Paragraph,
         Text,
         HardBreak,
-        Placeholder.configure({ placeholder: () => typeof placeholder === 'string' ? placeholder : '' }),
+        Placeholder.configure({ showOnlyWhenEditable: false, placeholder: () => !disabled && typeof placeholder === 'string' ? placeholder : '' }),
         ...extensions,
         Extension.create({
           name: 'promptKeyboard',
@@ -362,7 +370,14 @@
   $effect(() => {
     const editor = editorState.editor
     if (!editor) return
-    editor.setEditable(!disabled, false)
+    editor.setEditable(!disabled && !recording, false)
+    if (recording) {
+      editor.view.dom.tabIndex = -1
+      editor.view.dom.setAttribute('aria-readonly', 'true')
+      dismissPicker()
+    } else {
+      editor.view.dom.removeAttribute('aria-readonly')
+    }
     editor.view.dom.setAttribute('aria-disabled', String(disabled))
     if (disabled || !workspaceId) dismissPicker()
     if (autofocus && !autofocusHandled && !disabled) {
@@ -374,14 +389,21 @@
   $effect(() => {
     const editor = editorState.editor
     if (!editor) return
+    if (voicePreview) previewTranscript(editor, voicePreview)
+    else previewTranscript(editor, undefined, true)
+  })
+
+  $effect(() => {
+    const editor = editorState.editor
+    if (!editor) return
     if (promptTextFromDocument(editor.getJSON()) === value) return
-    editor.commands.setContent(promptDocument(), { emitUpdate: false })
+    editor.chain().setMeta('addToHistory', false).setContent(promptDocument(), { emitUpdate: false }).run()
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
   })
 </script>
 
 <div class="relative w-full">
-  {#if Array.isArray(placeholder) && !value && !composing && !disabled}
+  {#if Array.isArray(placeholder) && !value && !voicePreview && !composing && !disabled}
     <RotatingPlaceholder items={placeholder} class={cn('px-2', promptLineClass, className)} />
   {/if}
   <div bind:this={editorElement}></div>
@@ -440,7 +462,7 @@
     position: relative;
   }
 
-  :global(.tiptap-prompt p.is-editor-empty:first-child::before) {
+  :global(.tiptap-prompt p.is-editor-empty:first-child:not(:has(.ProseMirror-widget))::before) {
     color: var(--muted-foreground);
     content: attr(data-placeholder);
     inset: 0;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import VoiceAction from '../../../components/chat/VoiceAction.svelte'
+  import { createVoiceComposer } from '../../../features/chat/voiceComposer.svelte'
   import type { ChatMention } from '$lib/chatMention'
   import type { Snippet } from 'svelte'
   import type { BotTopicRef, FilePickerFileView } from '../../../api/types'
@@ -97,11 +99,21 @@
   let picker = $state<UploadAttachments>()
   let height = $state(0)
   const showExpand = $derived(height > 72)
+  const voiceDisabled = $derived(busy || controller.sending)
+  const voice = createVoiceComposer({
+    editor: () => (expanded ? expandedInput : inlineInput)?.getEditor(),
+    history: () => controller.history,
+    disabled: () => voiceDisabled,
+    mobile: true,
+  })
+  const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, !!onInterrupt))
+  const inputPlaceholder = $derived(voice.state === 'preparing' ? voice.hint : placeholder)
+
   export function focusInput() {
     (expanded ? expandedInput : inlineInput)?.focusEnd()
   }
   export function submit() {
-    return controller.submit()
+    return !voice.pending && controller.submit()
   }
   function paste(event: ClipboardEvent) {
     const data = event.clipboardData
@@ -121,6 +133,7 @@
   }
 </script>
 
+{#if voice.supported}<span class="sr-only" role="status">{voice.status}</span>{/if}
 {#if controller.detected}
   <SecretInputDialog open={true} suggestion={controller.detected} onConfirm={controller.finishReview} onDismiss={() => controller.finishReview()} onClose={focusInput} />
 {/if}
@@ -167,6 +180,26 @@
   {/if}
 {/snippet}
 
+{#snippet primaryAction(full: boolean)}
+  {#if primary === 'voice'}
+    <VoiceAction {voice} mobile disabled={voiceDisabled}/>
+  {:else if primary === 'interrupt'}
+    <button class="mobile-icon bg-destructive text-white" aria-label={$t('chat.interrupt')} disabled={busy} onmousedown={holdFocus} onclick={onInterrupt}><StopIcon class="size-4" weight="fill"/></button>
+  {:else if full}
+    <button class="min-h-11" disabled={controller.cannotSubmit} onclick={() => {
+      if (submit() && !controller.command) stack.back()
+    }}>{$t('common.send')}</button>
+  {:else}
+    <button
+      class="mobile-icon shrink-0 bg-primary text-primary-foreground disabled:opacity-40"
+      disabled={controller.cannotSubmit}
+      aria-label={$t('common.send')}
+      onmousedown={holdFocus}
+      onclick={() => submit()}><PaperPlaneTiltIcon class="size-4" /></button
+    >
+  {/if}
+{/snippet}
+
 {#snippet editor()}
   <div class="flex h-full flex-col gap-2">
     {#if hasPrefix}
@@ -176,7 +209,7 @@
     {/if}
     {#if topicTitle}{@render attachments()}{/if}
     <div class="min-h-0 flex-1 overflow-auto [&_[role=listbox]]:static" onpastecapture={paste}>
-      <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
+      <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
         history={controller.history}
         bind:this={expandedInput}
         describedBy={topicTitle ? captionId : undefined}
@@ -189,17 +222,11 @@
         onCommand={controller.executeCommand}
         commandSide="bottom"
         autofocus
-        {placeholder}
+        placeholder={inputPlaceholder}
         class="min-h-32 max-h-none p-3"
       />
     </div>
-    <button
-      class="min-h-11"
-      disabled={controller.cannotSubmit}
-      onclick={() => {
-        if (submit() && !controller.command) stack.back()
-      }}>{$t('common.send')}</button
-    >
+    {@render primaryAction(true)}
   </div>
 {/snippet}
 {#if topicTitle}<span id={captionId} class="sr-only">{$t('bots.toTopic', { topic: topicTitle })}</span>{/if}
@@ -212,9 +239,9 @@
     </div>
   {/if}
   <div class={['flex items-end [&>.mobile-icon]:mb-0.5', showExpand && 'min-h-24']}>
-    <ComposerAddMenu disabled={!!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
+    <ComposerAddMenu onVoice={voice.supported ? voice.toggle : undefined} disabled={voice.pending || !!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
-    <ChatCommandInput onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
+    <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
       history={controller.history}
       bind:this={inlineInput}
       describedBy={topicTitle ? captionId : undefined}
@@ -227,21 +254,11 @@
       onCommand={controller.executeCommand}
       shortcutFocusTarget
       {autofocus}
-      {placeholder}
+      placeholder={inputPlaceholder}
       class="no-scrollbar max-h-36 px-1"
     />
   </div>
   {#if showExpand && !prefix}{@render expandButton()}{/if}
-  {#if onInterrupt && !value.trim() && !controller.attachments.items.length}
-    <button class="mobile-icon bg-destructive text-white" aria-label={$t('chat.interrupt')} disabled={busy} onmousedown={holdFocus} onclick={onInterrupt}><StopIcon class="size-4" weight="fill"/></button>
-  {:else}
-  <button
-    class="mobile-icon shrink-0 bg-primary text-primary-foreground disabled:opacity-40"
-    disabled={controller.cannotSubmit}
-    aria-label={$t('common.send')}
-    onmousedown={holdFocus}
-    onclick={() => submit()}><PaperPlaneTiltIcon class="size-4" /></button
-  >
-  {/if}
+  {@render primaryAction(false)}
   </div>
 </div>

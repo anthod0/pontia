@@ -7,6 +7,8 @@
   import type { ComposerTopicCreation } from '../../features/chat/composer.svelte'
   import { t } from '$lib/i18n';
   import { tick, type ComponentProps } from 'svelte'
+  import { voiceTranscript } from '$lib/components/file-picker/voiceTranscript'
+  import { supportsVoiceInput } from '$lib/voice'
   import FileMentionEditor from '$lib/components/file-picker/FileMentionEditor.svelte'
   import * as Popover from '$lib/components/ui/popover/index.js'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -39,6 +41,7 @@
     commandSide?: 'top' | 'bottom'
   } = $props()
 
+  const voiceExtensions = supportsVoiceInput() ? [voiceTranscript] : []
   const componentId = $props.id()
   const listId = `${componentId}-commands`
   let anchor = $state<HTMLDivElement | null>(null)
@@ -115,7 +118,7 @@
     selectedIndex = matches.length
     void topicCreation?.create(title)
   }
-  const open = $derived(focused && !disabled && (mention !== null || topicSuggestion !== null || (suggestion !== null && matches.length > 0)))
+  const open = $derived(focused && !editorProps.voicePreview && !disabled && (mention !== null || topicSuggestion !== null || (suggestion !== null && matches.length > 0)))
   const extension = createChatCommandExtension({
     pluginKey,
     commands: () => commands,
@@ -137,6 +140,10 @@
     if (mention) exitSuggestion(mention.editor.view, mentionKey)
     if (topicSuggestion) exitSuggestion(topicSuggestion.editor.view, topicKey)
     if (suggestion) exitSuggestion(suggestion.editor.view, pluginKey)
+  }
+
+  export function getEditor() {
+    return editor?.getEditor()
   }
 
   export function focusEnd(): void {
@@ -189,7 +196,7 @@
     {disabled}
     suggestionListId={open ? listId : undefined}
     activeSuggestionId={open && selectedIndex < optionCount ? `${listId}-${selectedIndex}` : undefined}
-    extensions={[extension, ...(topics ? [topicExtension] : []), ...(mentions ? [mentionExtension] : [])]}
+    extensions={[extension, ...voiceExtensions, ...(topics ? [topicExtension] : []), ...(mentions ? [mentionExtension] : [])]}
     onfocus={(event) => { focused = true; onfocus?.(event) }}
   />
   <Popover.Root {open} onOpenChange={(next) => { if (!next) dismiss() }}>

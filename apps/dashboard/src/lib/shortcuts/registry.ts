@@ -1,3 +1,4 @@
+import { supportsVoiceInput } from "../voice/microphone";
 import type { MessageKey, Translator } from "$lib/i18n";
 import { isApplePlatform } from "./format";
 
@@ -39,6 +40,7 @@ const definitions = {
   openChatByPosition: { label: "shortcuts.openByPosition", scope: "chat", combo: alt("Digit1-9") },
   newChat: { label: "chat.new", scope: "chat", combo: alt("KeyN") },
   focusInput: { label: "shortcuts.focusInput", scope: "input", combo: alt("KeyL") },
+  toggleVoiceInput: { label: "shortcuts.toggleVoiceInput", scope: "input", combo: alt("KeyV") },
   toggleGit: { label: "shortcuts.toggleGit", scope: "session", combo: alt("KeyG") },
   previousDevice: { label: "shortcuts.previousDevice", scope: "all", combo: alt("KeyM") },
   switchAgentClient: {
@@ -69,7 +71,9 @@ const definitions = {
 export type ShortcutId = keyof typeof definitions;
 export const registry: Record<ShortcutId, Definition> = definitions;
 export const shortcutIds = (Object.keys(definitions) as ShortcutId[]).filter(
-  (id) => id !== "previousDevice" || import.meta.env.VITE_DASHBOARD_MODE === "public",
+  (id) =>
+    (id !== "previousDevice" || import.meta.env.VITE_DASHBOARD_MODE === "public") &&
+    (id !== "toggleVoiceInput" || supportsVoiceInput()),
 );
 
 export function shortcutActionLabel(id: ShortcutId, t: Translator): string {
