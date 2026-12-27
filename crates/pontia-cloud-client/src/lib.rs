@@ -143,7 +143,10 @@ mod tests {
         )
         .unwrap();
         let saved = saved_token(dir.path()).unwrap().unwrap();
-        assert_eq!(auth_origin(&vars).unwrap().as_str(), "https://cloud.example/");
+        assert_eq!(
+            auth_origin(&vars).unwrap().as_str(),
+            "https://cloud.example/"
+        );
         assert_eq!(saved, token);
     }
 
