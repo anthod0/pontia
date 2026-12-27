@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { scanSecrets, type SecretCategory } from "@pontia/cowork-contract/secret-scan";
+import { expect, test } from "vitest";
+import { scanSecrets, type SecretCategory } from "../src/features/chat/secretScan";
 
 const hexSequence = ["01234567", "89abcdef"].join("");
 const opensshHeader = ["-----BEGIN ", "OPENSSH PRIVATE KEY-----"].join("");

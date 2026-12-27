@@ -1,8 +1,6 @@
 import "../worker-configuration.d.ts";
 import type { Locale } from "$lib/paraglide/runtime";
 
-import type { CoworkInternalRpc } from "@pontia/cowork-contract/rpc";
-
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
@@ -12,8 +10,7 @@ declare global {
     }
 
     interface Platform {
-      env: Omit<Env, "COWORK_SERVICE"> & {
-        COWORK_SERVICE: CoworkInternalRpc;
+      env: Env & {
         AUTH_ORIGIN: string;
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
@@ -32,7 +29,6 @@ declare global {
         LEGACY_EDGE_DNS_OWNER_IDS?: string;
         EDGE_CONFIRM_RATE_LIMIT: RateLimit;
         EDGE_DNS_RATE_LIMIT: RateLimit;
-        REMOTE_COWORK_RATE_LIMIT: RateLimit;
         EDGE_HEALTH_RATE_LIMIT: RateLimit;
       };
       ctx: ExecutionContext;

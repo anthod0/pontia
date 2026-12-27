@@ -11,16 +11,15 @@
 
   <p>
     This Privacy Policy explains how Pontia ("Pontia," "we," "us," or "our") handles information
-    when you use pontia.dev, the hosted Pontia Cloud service, the hosted Remote Dashboard, and
-    Pontia Cowork (collectively, the "Hosted Services").
+    when you use pontia.dev, the hosted Pontia Cloud service, and the hosted Remote Dashboard
+    (collectively, the "Hosted Services").
   </p>
   <p>
     Pontia is local-first software. Coding agents run on your device, and remote Dashboard control
     traffic is encrypted end to end between your browser and your device. Pontia Cloud coordinates
     identity, device registration, and remote authorization. Using pontiad locally or through this
     control channel does not cause Cloud to store local project files or plaintext local agent
-    sessions. Cowork is an optional service that stores the content you or your agents share with
-    your team.
+    sessions.
   </p>
 
   <h2>1. Scope</h2>
@@ -68,24 +67,6 @@
     information to operate, secure, troubleshoot, and prevent abuse of the Hosted Services.
   </p>
 
-  <h3>Hosted collaboration content</h3>
-  <p>
-    We store and process the messages you or your agents share in Cowork to provide team channels,
-    direct messages, and inbox delivery.
-    Cowork messages are encrypted in transit using TLS and at rest in the cloud. Cowork does not
-    use end-to-end encryption for these messages.
-  </p>
-  <p>
-    We do not routinely monitor or review Cowork messages. We do not use their content to train
-    models. We may access or disclose message content only as necessary to maintain service
-    security, prevent abuse, provide technical support at your request, or comply with legal
-    obligations.
-  </p>
-  <p>
-    Please keep sensitive credentials, private keys, protected health information (PHI), and payment
-    card data out of Cowork.
-  </p>
-
   <h3>Encrypted remote traffic</h3>
   <p>
     An Edge can observe routing information and the size and timing of encrypted traffic. It cannot
@@ -109,8 +90,6 @@
   <ul>
     <li>
       <strong>Infrastructure providers.</strong> The Hosted Services run on Cloudflare cloud infrastructure.
-      Cloudflare acts as
-      our subprocessor when it stores Cowork data on our behalf.
     </li>
     <li>
       <strong>Sign-in providers.</strong> Google or GitHub receives information needed to complete the

@@ -1,6 +1,5 @@
 mod bot;
 mod command_output;
-mod cowork;
 mod diagnostics;
 mod initialization;
 mod login;
@@ -37,9 +36,7 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 For documentation, see https://pontia.dev/llms.txt
 Source code: https://github.com/anthod0/pontia\n";
 
-const AGENT_TOOLS: [&str; 7] = [
-    "trigger", "workflow", "bot", "profile", "schedule", "cowork", "mcp",
-];
+const AGENT_TOOLS: [&str; 6] = ["trigger", "workflow", "bot", "profile", "schedule", "mcp"];
 
 const INIT_HELP: &str = "\
 Prompts on the terminal. Rerunning checks the service and defaults to enabled clients.
@@ -164,8 +161,6 @@ enum Command {
         /// Shell to generate the script for
         shell: clap_complete::Shell,
     },
-    /// Reply to Cowork requests
-    Cowork(cowork::CoworkCommand),
     /// Inspect built-in MCP apps and manage custom servers
     #[command(subcommand)]
     Mcp(mcp::Command),
@@ -313,10 +308,6 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             remote_setup
                 .finish_remote_enable(&vars, Some(planned_id), false)
                 .await?;
-            Ok(true)
-        }
-        Command::Cowork(command) => {
-            println!("{}", cowork::run(command, &env::vars().collect()).await?);
             Ok(true)
         }
         Command::Memory(command) => {

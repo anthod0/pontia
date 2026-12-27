@@ -53,7 +53,7 @@ rm -- "$probe"
 copy_paths=(
   .env .env.local
   node_modules apps/node_modules
-  apps/cowork/node_modules apps/cron/node_modules
+  apps/cron/node_modules
   apps/dashboard/node_modules apps/dashboard/.svelte-kit apps/dashboard/dist
   apps/cloud/node_modules apps/cloud/.svelte-kit apps/cloud/build
   clients/node_modules clients/shared/node_modules clients/pi/node_modules

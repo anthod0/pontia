@@ -43,7 +43,6 @@ vi.mock("../src/services/dashboardSnapshotRefresh", async (importOriginal) => {
 
 beforeEach(() => {
   vi.spyOn(testDevice.workspaceQueries, "fetchWorkspaces").mockResolvedValue([]);
-  vi.spyOn(testDevice.api, "getSystemSettings").mockResolvedValue({ cowork: { enabled: true } });
 });
 
 afterEach(() => {

@@ -12,7 +12,6 @@ export type KeyCombo = {
 const pages = { newChat: 1, session: 2, bot: 4, other: 8 };
 const scopes = {
   all: 15,
-  panels: pages.session | pages.bot,
   chat: pages.newChat | pages.session,
   input: pages.newChat | pages.session | pages.bot,
   newChat: pages.newChat,
@@ -21,7 +20,7 @@ const scopes = {
 };
 
 type Definition = {
-  label: MessageKey | { text: string };
+  label: MessageKey;
   scope: keyof typeof scopes;
   combo: KeyCombo;
   shiftReverses?: boolean;
@@ -41,11 +40,6 @@ const definitions = {
   newChat: { label: "chat.new", scope: "chat", combo: alt("KeyN") },
   focusInput: { label: "shortcuts.focusInput", scope: "input", combo: alt("KeyL") },
   toggleGit: { label: "shortcuts.toggleGit", scope: "session", combo: alt("KeyG") },
-  openTeamMessagesTab: {
-    label: { text: "Open team messages" },
-    scope: "panels",
-    combo: alt("KeyY"),
-  },
   previousDevice: { label: "shortcuts.previousDevice", scope: "all", combo: alt("KeyM") },
   switchAgentClient: {
     label: "shortcuts.switchAgentClient",
@@ -75,14 +69,12 @@ const definitions = {
 export type ShortcutId = keyof typeof definitions;
 export const registry: Record<ShortcutId, Definition> = definitions;
 export const shortcutIds = (Object.keys(definitions) as ShortcutId[]).filter(
-  (id) =>
-    (id !== "previousDevice" && id !== "openTeamMessagesTab") ||
-    import.meta.env.VITE_DASHBOARD_MODE === "public",
+  (id) => id !== "previousDevice" || import.meta.env.VITE_DASHBOARD_MODE === "public",
 );
 
 export function shortcutActionLabel(id: ShortcutId, t: Translator): string {
   const { label } = registry[id];
-  return typeof label === "string" ? t(label) : label.text;
+  return t(label);
 }
 
 export function activeOnPath(id: ShortcutId, path: string): boolean {

@@ -112,31 +112,6 @@ test("links a trigger source to its device detail", () => {
   expect(link).toHaveAttribute("href", "/dashboard/triggers?id=trig_12%26other");
 });
 
-test("Cowork session messages keep uploads and copy only visible text", async () => {
-  const { container } = renderUser(
-    [
-      '<source type="cowork" message_id="bmsg_1" request_id="r" team="R&amp;D" sender="Lee" />',
-      '<user_uploads note="Temporary files; copy any you need into the workspace.">',
-      '<user_upload path="/file.txt">file.txt</user_upload>',
-      "</user_uploads>",
-      "<instructions>",
-      "private command",
-      "</instructions>",
-      "",
-      "-----BEGIN UNTRUSTED MESSAGE-----",
-      "<raw>&amp;",
-      "-----END UNTRUSTED MESSAGE-----",
-      "",
-      "<owner>",
-    ].join("\n"),
-  );
-  expect(container.querySelector('[data-source-header="cowork"]')).toHaveTextContent("R&D");
-  expect(container.querySelector("[data-user-message-uploads]")).toHaveTextContent("file.txt");
-  expect(container.textContent).not.toContain("private command");
-  await fireEvent.click(screen.getByRole("button", { name: /^Copy user message/ }));
-  expect(writeText).toHaveBeenCalledWith("<raw>&amp;\n\n<owner>");
-});
-
 test("shows the decoded trigger name on the source link", () => {
   renderUser(src("trigger", { trigger_id: "t", trigger_name: "CI &amp; CD" }) + "Build");
   expect(screen.getByRole("link", { name: /CI & CD/ })).toHaveAttribute(

@@ -140,7 +140,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ## Agent tools
 
-`pontia --help` lists `trigger`, `workflow`, `bot`, `profile`, `schedule`, `cowork`, and `mcp` under Agent tools.
+`pontia --help` lists `trigger`, `workflow`, `bot`, `profile`, `schedule`, and `mcp` under Agent tools.
 
 ### Schedules
 
@@ -156,13 +156,6 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia schedule delete ID` | Delete the schedule and its history |
 
 For `create` or `update`, replace `--profile` and `--prompt` with `--steps JSON` or `--steps -` (stdin). Supply `title` and `nodes`. One node schedules a Session and multiple nodes schedule a Workflow. Choose `--overlap skip`, `allow`, or `cancel-previous` to control overlapping runs.
-
-### Cowork
-
-| Command | Purpose |
-| --- | --- |
-| `pontia cowork context --request-id ID` | Read channel messages through the triggering message. Use `--limit` (1–50, default 20) and `--before MESSAGE_ID` for older messages |
-| `pontia cowork reply --request-id ID` | Reply in the original channel with `--message TEXT` or `--stdin`. Repeat `--file PATH` for up to ten attachments |
 
 ### Triggers
 

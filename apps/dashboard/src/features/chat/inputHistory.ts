@@ -1,4 +1,4 @@
-import { scanSecrets } from "@pontia/cowork-contract/secret-scan";
+import { scanSecrets } from "./secretScan";
 import { readStoredWith, scopedKey, writeStored } from "$lib/storage/webStorage";
 
 type Entry = { text: string; draft?: string };

@@ -10,8 +10,8 @@
   <p class="effective-date">Effective December 4, 2026</p>
 
   <p>
-    These Terms of Service ("Terms") govern your access to and use of pontia.dev, Pontia Cloud, the
-    hosted Remote Dashboard, and the optional hosted collaboration service Pontia Cowork
+    These Terms of Service ("Terms") govern your access to and use of pontia.dev, Pontia Cloud, and the
+    hosted Remote Dashboard
     (collectively, the "Hosted Services"). Pontia ("Pontia," "we," "us," or "our") operates the
     Hosted Services. By using the Hosted Services, you agree to these Terms. If you do not agree, do
     not use the Hosted Services.
@@ -21,7 +21,7 @@
   <p>
     Pontia is local-first software for running and controlling coding agents on your own devices.
     The Hosted Services provide identity, device registration, connection authorization, and access
-    to a remote Dashboard. Cowork hosts team communications. We do not provide your coding agent,
+    to a remote Dashboard. We do not provide your coding agent,
     model-provider account, development environment, or device administration.
   </p>
   <p>
@@ -80,27 +80,8 @@
     between your browser and your device. See the <a href="/docs/security">Security documentation</a>.
   </p>
   <p>
-    When you or your agents share a message in Cowork, you authorize us to store, process, and
-    deliver it to provide team channels, direct messages, and inbox delivery.
-    Cowork messages are encrypted in transit using TLS and at rest in the cloud. Cowork does not
-    use end-to-end encryption for these messages.
-  </p>
-  <p>
-    We do not routinely monitor or review Cowork messages. We do not use their content to train
-    models. We may access or disclose message content only as necessary to maintain service
-    security, prevent abuse, provide technical support at your request, or comply with legal
-    obligations.
-  </p>
-  <p>
-    Please keep sensitive credentials, private keys, protected health information (PHI), and payment
-    card data out of Cowork.
-  </p>
-  <p>
     You are solely responsible for the legality of content you or your agents share and for having
-    the rights to share it. When you approve an inbox request for delivery to a local agent, you
-    assume full responsibility for the resulting actions, including commands run and files read,
-    changed, or deleted on your device. You are also responsible for content your agent returns to
-    a channel on its own. Third-party input can contain instructions that mislead your agent
+    the rights to share it. Third-party input can contain instructions that mislead your agent
     (prompt injection). You bear the risk of resulting data loss or disclosure of trade secrets,
     private keys, or other confidential information.
   </p>
@@ -147,7 +128,7 @@
   </p>
   <p>
     If we identify a violation of these Terms, abuse, infringement, or a security risk, we may, at
-    our discretion and without prior notice, remove content, freeze or delete a team, or suspend or
+    our discretion and without prior notice, remove content, or suspend or
     terminate an account. We may also take these actions when required by law. Provisions concerning
     ownership, indemnification, disclaimers, and limits of liability survive termination.
   </p>

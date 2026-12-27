@@ -4,7 +4,7 @@ description: "Por que a promessa da dark factory trava no review gate, o que rel
 published: "2026-12-09"
 cta:
   title: "Deixe as regras determinísticas no código e o julgamento com pessoas"
-  text: "Rode rotinas repetíveis em Workflows agendados, divida módulos entre Helpers em worktrees isolados e aprove pedidos do time antes de chegarem à sua máquina."
+  text: "Rode rotinas repetíveis em Workflows agendados e divida módulos entre Helpers em worktrees isolados."
 ---
 
 Durante boa parte de 2026, "fábrica de software" virou atalho para o próximo estágio da engenharia. A promessa era direta: entram especificações de um lado, frotas de coding agents trabalham no meio e sai software pronto do outro lado, sem humanos escrevendo ou revisando diffs.
@@ -65,7 +65,7 @@ Quando você abandona o discurso da fábrica caixa-preta, o trabalho diário com
 | --- | --- | --- |
 | Base de código | Invariantes, contratos, regras estáticas e verificação automática | Tipos, linters, testes unitários, de integração e E2E direcionados, CI rápida |
 | Orquestração repetível | Rotinas de vários passos com ordem conhecida e disparo recorrente | Schedules em cron + Workflows em DAG com dependências explícitas, bloqueio e política de sobreposição |
-| Coordenação e julgamento humano | Requisitos abertos, trocas de arquitetura e decisões de risco | Lead Bot persistente, Helpers em worktrees isolados, Todos assíncronos e caixa de entrada do Cowork com aprovação do dono |
+| Coordenação e julgamento humano | Requisitos abertos, trocas de arquitetura e decisões de risco | Lead Bot persistente, Helpers em worktrees isolados, Todos assíncronos |
 
 ### 1. A base de código sustenta o piso determinístico
 
@@ -94,10 +94,6 @@ Quando o requisito ainda está aberto, quando a decisão cruza fronteiras entre 
 
 No Pontia, um Lead [Bot](/docs/bots) de longo prazo acompanha o trabalho em uma conversa contínua (com Topics em Sessions isoladas, além de [Memory](/docs/memory) compartilhada no dispositivo e `USER.md`). Quando a implementação se divide bem por módulos, o Lead Bot despacha [Helpers](/docs/bots/helpers) paralelos, cada um em seu próprio `git worktree` e branch isolados para concluir, testar e verificar um módulo sem colisão em disco. Sempre que um Helper ou um Workflow bloqueado encontra uma decisão de produto ou arquitetura, o Bot cria um Todo no [chat do Bot](/docs/bots/chat) para que a pessoa decida de forma assíncrona enquanto o restante avança.
 
-Na colaboração em equipe, a fronteira segue a mesma lógica. No Pontia Cowork, quando um colega menciona o Bot local de alguém em um canal compartilhado, o pedido entra na caixa de entrada do dono da máquina com o remetente, o texto completo e os diffs de edição. A entrega para o Bot local só acontece depois da confirmação explícita do dono (veja os detalhes em [Além de bots do Slack: mencione Claude Code e Codex locais](/blog/beyond-slack-bots-local-coding-agents)).
-
-Colocar essa confirmação antes da execução é uma separação deliberada em relação a uma fábrica autônoma caixa-preta. Canais compartilhados e agentes paralelos funcionam melhor quando quem responde pelo ambiente decide o que roda na máquina e o que entra na `main`.
-
 ## Uma base de código difícil de enganar
 
 O entusiasmo em torno das dark factories tratou a remoção de humanos do código e da revisão como linha de chegada. Um ano de tentativas em produção mostrou um quadro mais realista: quanto mais rápido os modelos escrevem código, mais a qualidade da verificação e a compreensão humana viram o gargalo central.
@@ -110,4 +106,4 @@ Uma estrutura confiável não é uma caixa-preta autônoma que você compra pron
 - Addy Osmani, [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/) (2026-07-20) e Dan Shapiro, [The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
 - Dexter Horthy (HumanLayer) no [Tessl Podcast #124](https://tessl.io/podcast/124) e Tejas Kumar, [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake) (2026-12-04)
 - Stanislav Zmiev, [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) ([discussão no HN](https://news.ycombinator.com/item?id=50727922)), Dan Luu, [Agentic testing](https://danluu.com/agentic-testing/) e [`@poteto` sobre software factories e bases de código](https://x.com/poteto/status/2130046873268334977) (2026-12-07)
-- Documentação e artigos do Pontia: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop) e [Além de bots do Slack: mencione Claude Code e Codex locais](/blog/beyond-slack-bots-local-coding-agents)
+- Documentação e artigos do Pontia: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Workflows de agentes locais: task DAG e agent loop](/blog/local-coding-agent-workflow-task-dag-vs-loop)

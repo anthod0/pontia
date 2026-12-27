@@ -46,22 +46,16 @@ impl Drop for Download {
 pub struct SystemSettings {
     pontia_home: PathBuf,
     write_lock: Arc<Mutex<Download>>,
-    cowork_enabled: watch::Sender<bool>,
     semantic_enabled: watch::Sender<bool>,
     assets: watch::Sender<Assets>,
     index: SemanticIndexCoordinator,
 }
 
 impl SystemSettings {
-    pub(super) fn new(
-        pontia_home: PathBuf,
-        enabled: bool,
-        index: SemanticIndexCoordinator,
-    ) -> Self {
+    pub(super) fn new(pontia_home: PathBuf, index: SemanticIndexCoordinator) -> Self {
         Self {
             pontia_home,
             write_lock: Arc::default(),
-            cowork_enabled: watch::Sender::new(enabled),
             semantic_enabled: watch::Sender::new(false),
             assets: watch::Sender::new(Assets::new("disabled")),
             index,
@@ -70,10 +64,6 @@ impl SystemSettings {
 
     pub fn index(&self) -> &SemanticIndexCoordinator {
         &self.index
-    }
-
-    pub fn cowork_enabled(&self) -> watch::Receiver<bool> {
-        self.cowork_enabled.subscribe()
     }
 
     pub fn semantic_enabled(&self) -> watch::Receiver<bool> {
@@ -89,15 +79,14 @@ impl SystemSettings {
         self.configure(&mut task, enabled).await
     }
 
-    pub async fn update(&self, cowork: Option<bool>, semantic: Option<bool>) -> Result<(), String> {
+    pub async fn update(&self, enabled: bool) -> Result<(), String> {
         let settings = self.clone();
         // Finish applying a persisted change even if the HTTP client disconnects.
         tokio::spawn(async move {
             let mut task = settings.write_lock.lock().await;
-            settings.persist(cowork, semantic).await?;
-            if let Some(enabled) = semantic
-                && (enabled != *settings.semantic_enabled.borrow()
-                    || settings.assets.borrow().state == "failed")
+            settings.persist(enabled).await?;
+            if enabled != *settings.semantic_enabled.borrow()
+                || settings.assets.borrow().state == "failed"
             {
                 settings.configure(&mut task, enabled).await?;
             }
@@ -107,16 +96,11 @@ impl SystemSettings {
         .map_err(|e| e.to_string())?
     }
 
-    async fn persist(&self, cowork: Option<bool>, semantic: Option<bool>) -> Result<(), String> {
+    async fn persist(&self, enabled: bool) -> Result<(), String> {
         let home = self.pontia_home.clone();
-        tokio::task::spawn_blocking(move || {
-            pontia_config::set_system_settings(&home, cowork, semantic)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-        if let Some(enabled) = cowork {
-            self.cowork_enabled.send_replace(enabled);
-        }
+        tokio::task::spawn_blocking(move || pontia_config::set_semantic_enabled(&home, enabled))
+            .await
+            .map_err(|e| e.to_string())??;
         Ok(())
     }
 
@@ -163,7 +147,7 @@ impl SystemSettings {
         tokio::spawn(async move {
             let mut task = settings.write_lock.lock().await;
             if *settings.semantic_enabled.borrow() {
-                settings.persist(None, Some(false)).await?;
+                settings.persist(false).await?;
             }
             settings.configure(&mut task, false).await?;
             settings.index.purge().await.map_err(|e| e.to_string())?;

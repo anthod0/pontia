@@ -183,9 +183,8 @@ export async function unregisterDevice(
   db: Database,
   userId: string,
   deviceId: string,
-  coworkService?: App.Platform["env"]["COWORK_SERVICE"],
 ): Promise<DeviceUnregistration> {
-  return deleteUserDevice(db, userId, deviceId, coworkService);
+  return deleteUserDevice(db, userId, deviceId);
 }
 
 export async function registerDevice(

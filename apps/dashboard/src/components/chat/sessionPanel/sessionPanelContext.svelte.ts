@@ -18,7 +18,6 @@ export type { SessionPanelTab } from "$lib/sessionPanelTab";
 export type SessionPanelSource = {
   device: DeviceRuntime;
   sessionId: string;
-  botId?: string;
   workspaceId: string | null;
 };
 
@@ -146,10 +145,6 @@ export class SessionPanel {
 
   closeFile(): void {
     this.file.entry = null;
-  }
-
-  openTeamMessages(): void {
-    this.#show("team", true);
   }
 
   openWorkflow(workflowId: string): void {

@@ -27,7 +27,6 @@ impl AppState {
             inner: Arc::new(AppStateInner {
                 settings: super::SystemSettings::new(
                     builder.control.pontia_home().to_owned(),
-                    builder.cowork.enabled,
                     SemanticIndexCoordinator::new(builder.control.db()),
                 ),
                 agent_clients: AgentClientService::with_control_changes(

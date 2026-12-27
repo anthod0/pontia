@@ -1,8 +1,4 @@
 <script lang="ts">
-  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
-  import { tryUseCowork } from '../../../features/cowork/context'
-  import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
-  import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import { untrack } from 'svelte'
   import { tick, type Snippet } from 'svelte'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
@@ -35,13 +31,6 @@
 
   let { panel, source }: { panel: SessionPanel; source: SessionPanelSource } = $props()
 
-  const cowork = tryUseCowork()
-  const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
-  let teamTrigger = $state<HTMLButtonElement | null>(null)
-  const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'files' : panel.tab)
-  $effect(() => {
-    if (activeTab === 'team') teamTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  })
 
   // The panel is recreated for each device.
   // svelte-ignore state_referenced_locally
@@ -87,20 +76,16 @@
   })
 </script>
 
-{#if showTeam}<TeamMessagesShortcut open={() => panel.openTeamMessages()} />{/if}
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
-  <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root bind:value={() => panel.tab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
       <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#if showWorkflows}
         <SidePanelTab value="workflows" icon={TreeStructureIcon} label={$t('workflows.title')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'workflows') panel.workflowId = null }} />
-      {/if}
-      {#if cowork && showTeam}
-        <SidePanelTab value="team" icon={UsersThreeIcon} label={$t('nav.teamMessages')} bind:ref={teamTrigger} count={cowork.summary.totalPendingCount} detail={$t('nav.pendingMessagesCount', { count: cowork.summary.totalPendingCount })} />
       {/if}
       {#snippet actions()}
         {@render fullscreenButton()}
@@ -151,11 +136,6 @@
     <Tabs.Content value="workflows" class="flex min-h-0 flex-col">
       <WorkflowPanel {device} items={workflows.data} listLoading={workflows.isPending} listError={workflows.error} active={panel.open && panel.tab === 'workflows'} currentSessionId={source.sessionId} currentSessionNodeId={sessionWorkflow.data?.agent_node?.node_id} bind:selectedId={panel.workflowId} onretry={() => void workflows.refetch()} onopensession={openWorkflowSession} onquote={quoteWorkflow} />
     </Tabs.Content>
-    {#if showTeam}
-      <Tabs.Content value="team" class="flex min-h-0 flex-col">
-        <TeamMessagesTab currentDeviceId={device.id} currentBotId={source.botId} />
-      </Tabs.Content>
-    {/if}
   </Tabs.Root>
 {/snippet}
 

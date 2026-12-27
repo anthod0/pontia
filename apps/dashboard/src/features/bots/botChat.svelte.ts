@@ -391,7 +391,7 @@ export function createBotChat(botId: string) {
       const turn = await device.api.getTurn(entry.session_id, entry.turn_id, {
         signal: timeline.signal,
       });
-      const id = /^<source type="(?:user|cowork)" message_id="([^"\s]+)" (?:\/>|request_id=")/.exec(
+      const id = /^<source type="user" message_id="([^"\s]+)" \/>/.exec(
         turn.input?.summary ?? "",
       )?.[1];
       if (!id) throw new Error(translate("failure.enterPrompt"));

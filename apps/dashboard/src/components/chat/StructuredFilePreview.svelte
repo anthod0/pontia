@@ -3,10 +3,9 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import { Button } from '$lib/components/ui/button'
   import * as Alert from '$lib/components/ui/alert'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   import { parseStructuredPreview, type TreeNode } from '../../features/chat/structuredPreview'
 
-  const t = useTranslator()
 
   let { source, format }: { source: string; format: 'json' | 'yaml' } = $props()
   const root = $derived.by(() => {

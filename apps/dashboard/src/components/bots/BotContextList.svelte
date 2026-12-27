@@ -25,7 +25,6 @@
   import SharedFiles from '../chat/files/SharedFiles.svelte'
   import UploadedFiles from '../chat/files/UploadedFiles.svelte'
   import BotAvatar from './BotAvatar.svelte'
-  import CoworkRequestCard from './CoworkRequestCard.svelte'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
 
   type FileLinkSession = { session_id: string; workspace: string | null } | null
@@ -307,17 +306,13 @@
                   {@attach node => observeBody(message.id, node)}
                 >
                   {#if user && uploaded}
-                    {#if uploaded.request}
-                      <CoworkRequestCard request={uploaded.request} files={uploaded.files} sessionId={fileLinkSession?.session_id} botName={bot.name} />
-                    {:else}
-                      {#if uploaded.secrets.length}<SentSecrets secrets={uploaded.secrets} class="mb-2 justify-start" />{/if}
-                      {#if uploaded.files.length}<UploadedFiles files={uploaded.files} sessionId={fileLinkSession?.session_id} class="mb-2 ml-0" />{/if}
-                      {#if uploaded.quote}
-                        {@const quote = uploaded.quote}
-                        <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
-                      {/if}
-                      {#if uploaded.text}<UserMessageBody content={uploaded.text} message={message.content} />{/if}
+                    {#if uploaded.secrets.length}<SentSecrets secrets={uploaded.secrets} class="mb-2 justify-start" />{/if}
+                    {#if uploaded.files.length}<UploadedFiles files={uploaded.files} sessionId={fileLinkSession?.session_id} class="mb-2 ml-0" />{/if}
+                    {#if uploaded.quote}
+                      {@const quote = uploaded.quote}
+                      <BotQuoteBlock quote={quote} speaker={quoteSpeaker(quote)} image={quoteImage(quote)} onjump={() => void quoteJump(quote)} />
                     {/if}
+                    {#if uploaded.text}<UserMessageBody content={uploaded.text} message={message.content} />{/if}
                   {:else if !user}
                     {#each splitAttachments(message.content) as part}
                       {#if part.kind === 'text'}

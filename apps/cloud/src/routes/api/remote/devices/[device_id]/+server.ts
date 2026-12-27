@@ -105,7 +105,6 @@ export const DELETE: RequestHandler = async (event) => {
     remoteDatabase(event),
     principal.userId,
     event.params.device_id,
-    event.platform?.env.COWORK_SERVICE,
   );
   if (result.status === "conflict") return json({ error: "device_conflict" }, { status: 409 });
   return new Response(null, { status: 204 });

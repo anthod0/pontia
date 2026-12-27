@@ -121,7 +121,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ## Agent 工具
 
-`pontia --help` 在 Agent tools 下列出 `trigger`、`workflow`、`bot`、`profile`、`schedule`、`cowork` 和 `mcp`。
+`pontia --help` 在 Agent tools 下列出 `trigger`、`workflow`、`bot`、`profile`、`schedule` 和 `mcp`。
 
 ### 定时任务
 
@@ -137,13 +137,6 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia schedule delete ID` | 删除定时任务及运行记录 |
 
 创建或更新时，可用 `--steps JSON` 或 `--steps -`（stdin）替代 `--profile` 和 `--prompt`。JSON 包含 `title` 和 `nodes`，单节点运行会话，多节点运行 Workflow。用 `--overlap` 选择重叠策略 `skip`、`allow` 或 `cancel-previous`。
-
-### Cowork
-
-| 命令 | 用途 |
-| --- | --- |
-| `pontia cowork context --request-id ID` | 读取频道消息，直到触发请求的消息。用 `--limit`（1–50，默认 20）和 `--before MESSAGE_ID` 查看更早的消息 |
-| `pontia cowork reply --request-id ID` | 用 `--message TEXT` 或 `--stdin` 在原频道回复。重复使用 `--file PATH` 可附加最多 10 个文件 |
 
 ### 触发器
 

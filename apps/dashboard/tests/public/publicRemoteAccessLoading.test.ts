@@ -15,7 +15,6 @@ vi.mock("../../src/modes/public/remote-access", async (importOriginal) => {
   }
   return {
     ...(await importOriginal<typeof import("../../src/modes/public/remote-access")>()),
-    getCoworkEnabled: async () => true,
     listPublicDevices: async () => ({
       userId: "user-one",
       hasActiveCliSession: false,
@@ -79,8 +78,3 @@ describe("remote access loading", () => {
     expect(mocks.startRuntime).toHaveBeenCalledTimes(1);
   });
 });
-
-vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
-  ...(await original()),
-  cowork: async () => ({ teams: [] }),
-}));

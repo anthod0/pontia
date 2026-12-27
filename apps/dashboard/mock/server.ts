@@ -29,11 +29,11 @@ export interface MockDevice {
   streams: Set<(event: DashboardStreamEvent) => void>;
   timers: Map<string, ReturnType<typeof setTimeout>>;
   authProbed: boolean;
-  teamEnabled: boolean;
+  semanticEnabled: boolean;
 }
 
 export function createMockDevice(data: MockData): MockDevice {
-  return { data, streams: new Set(), timers: new Map(), authProbed: false, teamEnabled: false };
+  return { data, streams: new Set(), timers: new Map(), authProbed: false, semanticEnabled: false };
 }
 
 const messageDeliveries = new WeakMap<MockSession, Map<string, MessageDelivery>>();
@@ -607,18 +607,18 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   [
     "GET",
     "/system/settings",
-    ({ device }) => new Unwrapped({ cowork: { enabled: device.teamEnabled } }),
+    ({ device }) => new Unwrapped({ semantic_search: { enabled: device.semanticEnabled } }),
   ],
   [
     "PATCH",
     "/system/settings",
     ({ device, body }) => {
-      const enabled = (body.cowork as { enabled?: unknown } | undefined)?.enabled;
+      const enabled = (body.semantic_search as { enabled?: unknown } | undefined)?.enabled;
       if (typeof enabled !== "boolean")
         throw new HttpError(400, "invalid_request", "Expected a boolean");
-      device.teamEnabled = enabled;
+      device.semanticEnabled = enabled;
       broadcast(device, { kind: "system_settings_changed" });
-      return new Unwrapped({ cowork: { enabled } });
+      return new Unwrapped({ semantic_search: { enabled } });
     },
   ],
   [

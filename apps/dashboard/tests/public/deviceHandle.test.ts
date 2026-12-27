@@ -24,8 +24,6 @@ describe("device handle", () => {
     expect(matchHandle(handle)).toBe(true);
     expect(matchHandle("agent-profiles")).toBe(true);
     expect(matchHandle("billing")).toBe(false);
-    expect(matchHandle("team")).toBe(false);
-    expect(matchHandle("teams")).toBe(false);
     expect(matchHandle("workflows")).toBe(false);
   });
 });

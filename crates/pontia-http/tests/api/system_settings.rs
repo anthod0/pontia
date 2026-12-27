@@ -30,12 +30,9 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         get_json(app.state.clone(), path).await,
-        (
-            StatusCode::OK,
-            json!({"cowork":{"enabled":false},"semantic_search":{"enabled":false}})
-        )
+        (StatusCode::OK, json!({"semantic_search":{"enabled":false}}))
     );
-    for empty in [json!({}), json!({"cowork":{}})] {
+    for empty in [json!({}), json!({"semantic_search":{}})] {
         assert_eq!(
             router.clone().oneshot(patch(empty)).await.unwrap().status(),
             StatusCode::BAD_REQUEST
@@ -51,32 +48,18 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
         .await
         .unwrap();
     let mut stream = stream.into_body();
-    let enabled = json!({"cowork":{"enabled":true},"semantic_search":{"enabled":false}});
+    let (_model, _lock) = lock_model_install(&app);
+    let enabled = json!({"semantic_search":{"enabled":true}});
     let response = router
         .clone()
-        .oneshot(patch(json!({"cowork":{"enabled":true}})))
+        .oneshot(patch(enabled.clone()))
         .await
         .unwrap();
     assert_eq!(
         json_response(response).await,
         (StatusCode::OK, enabled.clone())
     );
-    let frame = tokio::time::timeout(std::time::Duration::from_secs(3), stream.frame())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap()
-        .into_data()
-        .unwrap();
-    let data = std::str::from_utf8(&frame)
-        .unwrap()
-        .lines()
-        .find_map(|line| line.strip_prefix("data: "))
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(data).unwrap(),
-        json!({"kind":"system_settings_changed"})
-    );
+    wait_for_event(&mut stream, "system_settings_changed").await;
     let vars = std::collections::HashMap::from([(
         "PONTIA_HOME".into(),
         app.pontia_home().path().display().to_string(),
@@ -84,16 +67,15 @@ async fn authenticated_changes_persist_and_notify_the_dashboard() {
     assert!(
         pontia_config::AppConfig::from_vars(&vars)
             .unwrap()
-            .cowork
+            .memory
+            .semantic
             .enabled
     );
     std::fs::write(app.pontia_home().path().join("config.toml"), "[").unwrap();
     assert_eq!(
         router
             .clone()
-            .oneshot(patch(
-                json!({"cowork":{"enabled":false},"semantic_search":{"enabled":false}})
-            ))
+            .oneshot(patch(json!({"semantic_search":{"enabled":false}})))
             .await
             .unwrap()
             .status(),
@@ -145,33 +127,11 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
         .await
         .unwrap()
         .into_body();
-    let model = app
-        .pontia_home()
-        .path()
-        .join("models/embeddinggemma-300m-q4");
-    std::fs::create_dir_all(&model).unwrap();
-    // Hold the install lock so even a release build stays offline.
-    let lock = std::fs::File::create(model.join("install.lock")).unwrap();
-    lock.lock().unwrap();
+    let (model, _lock) = lock_model_install(&app);
     assert_eq!(get_json(state.clone(), STATUS).await.1["has_data"], false);
     std::fs::write(model.join("manifest.json"), b"partial").unwrap();
     assert_eq!(patch(true).await.unwrap().status(), StatusCode::OK);
-    async fn semantic_event(stream: &mut Body) {
-        tokio::time::timeout(std::time::Duration::from_secs(4), async {
-            loop {
-                let frame = stream.frame().await.unwrap().unwrap().into_data().unwrap();
-                if std::str::from_utf8(&frame)
-                    .unwrap()
-                    .contains("memory_semantic_changed")
-                {
-                    break;
-                }
-            }
-        })
-        .await
-        .unwrap();
-    }
-    semantic_event(&mut stream).await;
+    wait_for_event(&mut stream, "memory_semantic_changed").await;
     let mut assets = state.settings().assets();
     tokio::time::timeout(
         std::time::Duration::from_secs(3),
@@ -187,7 +147,7 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
     assert!(status["last_error"].is_string());
     assert_eq!(status["backfill"]["status"], "idle");
     assert_eq!(action("start").await.1["backfill"]["total"], 2);
-    semantic_event(&mut stream).await;
+    wait_for_event(&mut stream, "memory_semantic_changed").await;
     let edit = json!({"action":"update","input":{"id":"fact0","content":"更新部署流程","kind":"fact","importance":"normal"}});
     assert_eq!(
         post_json(state.clone(), "/api/v1/memories/graph", edit)
@@ -224,5 +184,30 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
     assert_eq!(status["unindexed"], 2);
     assert_eq!(status["backfill"]["status"], "idle");
     assert!(!model.exists());
-    semantic_event(&mut stream).await;
+    wait_for_event(&mut stream, "memory_semantic_changed").await;
+}
+
+fn lock_model_install(app: &TestApp) -> (std::path::PathBuf, std::fs::File) {
+    let model = app
+        .pontia_home()
+        .path()
+        .join("models/embeddinggemma-300m-q4");
+    std::fs::create_dir_all(&model).unwrap();
+    // Hold the install lock so even a release build stays offline.
+    let lock = std::fs::File::create(model.join("install.lock")).unwrap();
+    lock.lock().unwrap();
+    (model, lock)
+}
+
+async fn wait_for_event(stream: &mut Body, kind: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(4), async {
+        loop {
+            let frame = stream.frame().await.unwrap().unwrap().into_data().unwrap();
+            if std::str::from_utf8(&frame).unwrap().contains(kind) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
 }

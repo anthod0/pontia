@@ -4,8 +4,6 @@ import { installVisualViewportCssVars } from "$lib/visualViewport";
 import type { Bot } from "../../src/api/types";
 import { writeCachedBotTimeline, removeCachedBotTimeline } from "$lib/botTimelineCache";
 import * as shellMode from "$lib/hooks/shellMode.svelte";
-import { scopedKey } from "$lib/storage";
-import PublicDashboardHarness from "../components/PublicDashboardHarness.svelte";
 import { toast } from "svelte-sonner";
 import { File } from "node:buffer";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -33,12 +31,10 @@ const goto = vi.hoisted(() =>
   }),
 );
 vi.mock("$app/navigation", () => ({ goto, afterNavigate: vi.fn() }));
-const getCoworkEnabled = vi.hoisted(() => vi.fn(async () => true));
 const redirectToSignIn = vi.hoisted(() => vi.fn());
 vi.mock("../../src/modes/public/signInRedirect", () => ({ redirectToSignIn }));
 vi.mock("../../src/modes/public/remote-access", async () => ({
   ...(await import("../../src/modes/public/remote-access/remoteAccess")),
-  getCoworkEnabled,
   deviceListCache: {
     read: () => fixture.remote.deviceListCache.read(),
     save: (listing) => fixture.remote.deviceListCache.save(listing),
@@ -963,59 +959,6 @@ test("device-independent shortcut settings link back to the active device's sett
   await fireEvent.keyDown(window, { code: "Slash", altKey: true, shiftKey: true });
   await userEvent.click(screen.getByRole("link", { name: "Customize shortcuts" }));
   await waitFor(() => expect(location.pathname).toBe("/office-mac/settings/shortcuts"));
-});
-
-vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
-  ...(await original()),
-  cowork: async (path: string) => {
-    if (path !== "/inbox/summary") throw new Error(path);
-    return {
-      teams: [{ pending_inbox_count: 1 }, { pending_inbox_count: 2 }],
-      total_pending_count: 3,
-      total_unread_attention_count: 0,
-      pending_items: [],
-      attention_items: [],
-      in_progress_items: [],
-      completed_count: 0,
-    };
-  },
-}));
-
-test("the public desktop teams link opens the workspace when deliveries are pending", async () => {
-  render(MultiDeviceDashboardHarness);
-  const entry = await screen.findByRole("link", { name: "Team", exact: true });
-  expect(entry).toHaveAttribute("href", "/teams");
-});
-
-test("the teams route opens when a second device enables Team", async () => {
-  const otherDevice = Promise.withResolvers<Response>();
-  const request = fixture.request.getMockImplementation()!;
-  fixture.request.mockImplementation((handle, path, init) => {
-    if (!path.endsWith("/system/settings")) return request(handle, path, init);
-    return handle === "office-mac"
-      ? Promise.resolve(Response.json({ cowork: { enabled: false } }))
-      : otherDevice.promise;
-  });
-  localStorage.setItem(scopedKey("pontia.teamSetting", "travel-laptop"), "disabled");
-  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
-  expect(await screen.findByText("Team is turned off on this device.")).toBeInTheDocument();
-  otherDevice.resolve(Response.json({ cowork: { enabled: true } }));
-  expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
-});
-
-test("the teams route stays closed with only an offline device whose setting is unknown", async () => {
-  fixture.listed.splice(1);
-  fixture.connect.mockRejectedValue(new Error("offline"));
-  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
-  await waitFor(() => expect(fixture.connect).toHaveBeenCalled());
-  expect(await screen.findByText("Team is turned off on this device.")).toBeInTheDocument();
-});
-
-test("retries a failed Team access check and opens the requested route", async () => {
-  getCoworkEnabled.mockRejectedValueOnce(new Error("Offline"));
-  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
-  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("Dashboard content")).toBeVisible();
 });
 
 test("the mobile list only returns to a current Bot from the same device's main chat", async () => {

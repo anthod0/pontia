@@ -13,7 +13,6 @@ export interface HostDevice {
   handle: string;
   name: string;
   state: "online" | "offline" | "connecting" | "sign_in_required";
-  coworkEnabled?: boolean;
   retryState?: "retrying" | "failed";
   update?: HostDeviceUpdate;
   runtime: DeviceRuntime | null;

@@ -1,4 +1,3 @@
-import { coworkText, parseCoworkRequest } from "./coworkRequest";
 import type { BotEntry, BotMessage } from "../api/types";
 import { escapeXml, parseUploadMessage } from "./uploads/message";
 import { attachedFile, attachedPaths, splitAttachments } from "./attachmentBlocks";
@@ -126,8 +125,7 @@ export function parseQuotedMessage(text: string): { quote: BotQuote | null; text
 export function parseUserInput(content: string) {
   const { quote, text } = parseQuotedMessage(content);
   const uploaded = parseUploadMessage(text);
-  const request = !quote && !uploaded.secrets.length ? parseCoworkRequest(uploaded.text) : null;
-  return { ...uploaded, quote, request };
+  return { ...uploaded, quote };
 }
 
 /** The visible text of a Bot chat message, without attachments or its own quote. */
@@ -136,8 +134,7 @@ export function messageText(message: BotMessage): string {
     return splitAttachments(message.content)
       .flatMap((part) => (part.kind === "text" ? [part.text] : []))
       .join("\n\n");
-  const { text, request } = parseUserInput(message.content);
-  return request ? coworkText(request) : text;
+  return parseUserInput(message.content).text;
 }
 
 /** A quote of a message, or of one file attached to a Bot reply. */
@@ -169,9 +166,9 @@ export function entryText(message: BotMessage): string {
         .map((path) => attachedFile(path).name)
         .join("\n")
     );
-  const { text, files, secrets, request } = parseUserInput(message.content);
+  const { text, files, secrets } = parseUserInput(message.content);
   return (
-    (request ? coworkText(request) : text) ||
+    text ||
     [
       ...files.map((file) => file.name),
       ...secrets.map(({ label, masked }) => (label ? `${label} (${masked})` : masked)),

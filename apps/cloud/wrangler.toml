@@ -68,14 +68,6 @@ namespace_id = "1003"
 limit = 12
 period = 60
 
-[[ratelimits]]
-name = "REMOTE_COWORK_RATE_LIMIT"
-namespace_id = "1006"
-
-[ratelimits.simple]
-limit = 120
-period = 60
-
 [assets]
 binding = "ASSETS"
 directory = ".svelte-kit/cloudflare"
@@ -100,8 +92,3 @@ database_name = "pontia-cloud"
 database_id = "c1c8fe42-98a7-4d89-a650-2e742a744a79"
 migrations_dir = "../shared/cloud-db/migrations"
 migrations_pattern = "../shared/cloud-db/migrations/*/migration.sql"
-
-[[services]]
-binding = "COWORK_SERVICE"
-service = "pontia-cowork"
-entrypoint = "CoworkInternalRpc"

@@ -137,7 +137,6 @@ export function createEvents(device: DeviceRuntime) {
       device.connection.sseStatus.set("open");
       device.connection.openEpoch.set(streamEpoch);
       void Promise.allSettled([device.workspaceQueries.fetchWorkspaces()]);
-      void device.systemSettings.refresh(localController.signal);
       void device.snapshotRefresh.refreshDashboardSnapshot(localController.signal);
       await readSse(response.body, armIdleTimeout, (event, cursor) => {
         if (streamEpoch === epoch) handleDashboardEvent(event, cursor);
@@ -216,8 +215,6 @@ export function createEvents(device: DeviceRuntime) {
   }
 
   function handleDashboardEvent(streamEvent: DashboardStreamEvent, cursor: string | null): void {
-    if (streamEvent.kind === "system_settings_changed")
-      void device.systemSettings.refresh(controller?.signal);
     if (cursor) device.connection.dashboardStreamCursor.set(cursor);
     void device.invalidation.invalidateQueriesForDashboardEvent(streamEvent);
     refreshScheduler.handleEvent(streamEvent);

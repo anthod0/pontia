@@ -4,7 +4,7 @@ description: "Why the dark factory pitch breaks down at the review gate, what re
 published: "2026-12-09"
 cta:
   title: "Keep deterministic checks in code and judgment with humans"
-  text: "Run repeatable multi-step jobs on scheduled Workflows, split module edits across isolated worktree Helpers, and review team requests before they touch your machine."
+  text: "Run repeatable multi-step jobs on scheduled Workflows and split module edits across isolated worktree Helpers."
 ---
 
 For most of 2026, "software factory" was the shorthand for the next stage of software engineering. Feed specs into one end, run fleets of coding agents in the middle, and ship software out the other end without humans writing or reading diffs.
@@ -65,7 +65,7 @@ Once you drop the black-box factory rhetoric, daily work with coding agents sett
 | --- | --- | --- |
 | Codebase | Invariants, contracts, static rules, automated verification | Types, linters, targeted unit/integration/E2E tests, fast CI |
 | Repeatable orchestration | Multi-step jobs with known order and recurring triggers | Cron Schedules + DAG Workflows with explicit dependencies, blocking, and overlap policies |
-| Coordinator and human judgment | Ambiguous requirements, architectural trade-offs, risk calls | Persistent Lead Bot, worktree-isolated Helpers, async Todos, owner-confirmed Cowork inbox |
+| Coordinator and human judgment | Ambiguous requirements, architectural trade-offs, risk calls | Persistent Lead Bot, worktree-isolated Helpers, async Todos |
 
 ### 1. The codebase holds the deterministic floor
 
@@ -94,10 +94,6 @@ The moment requirements are ambiguous, trade-offs cross module boundaries, or a 
 
 In Pontia, a long-lived Lead [Bot](/docs/bots) stays in one ongoing conversation (with isolated Topics backed by separate Sessions and device-wide [Memory](/docs/memory) plus `USER.md`). When a job splits cleanly into modules, the Lead Bot dispatches parallel [Helpers](/docs/bots/helpers), each working in its own isolated `git worktree` and branch so it can implement, test, and finish one self-contained module without colliding on disk. When a Helper or a blocked Workflow hits a product or architecture decision, the Bot surfaces it as a Todo in [Bot chat](/docs/bots/chat) so the human decides asynchronously while other work continues.
 
-Team collaboration follows the same principle. In Pontia Cowork, mentioning a teammate's local Bot in a shared channel places the request in that owner's inbox, complete with sender context and inline edit diffs. The machine's owner reviews the exact wording and confirms delivery before anything runs against their local checkout, credentials, or quota (covered in detail in [Beyond Slack Bots: @Mention Local Claude Code and Codex](/blog/beyond-slack-bots-local-coding-agents)).
-
-Putting that approval gate in front of execution is a deliberate line in the sand. Shared channels and parallel agents work smoothly when the human stays in charge of what enters the machine and what lands on `main`.
-
 ## Build a codebase that is hard to fool
 
 The hype around dark factories assumed that removing humans from coding and review was the finish line. A year of production attempts showed something far more grounded: models keep getting better at writing code, which makes verification quality and human comprehension the real bottleneck.
@@ -110,4 +106,4 @@ A reliable setup is not an autonomous black box you buy off the shelf. It is how
 - Addy Osmani, [Software Factories, Light and Dark](https://addyosmani.com/blog/software-factories/) (2026-07-20) and Dan Shapiro, [The Five Levels: from Spicy Autocomplete to the Software Factory](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/)
 - Dexter Horthy (HumanLayer) on [Tessl Podcast #124](https://tessl.io/podcast/124) and Tejas Kumar, [AI Software Factories Were a Mistake](https://tej.as/blog/ai-software-factories-were-a-mistake) (2026-12-04)
 - Stanislav Zmiev, [The bitter lesson ate your AI factory](https://zmievsa.org/posts/the-bitter-lesson-ate-your-ai-factory/) ([HN discussion](https://news.ycombinator.com/item?id=50727922)), Dan Luu, [Agentic testing experiments](https://danluu.com/agentic-testing/), and [`@poteto` on software factories and codebases](https://x.com/poteto/status/2130046873268334977) (2026-12-07)
-- Pontia docs and essays: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop), and [Beyond Slack Bots: @Mention Local Claude Code and Codex](/blog/beyond-slack-bots-local-coding-agents)
+- Pontia docs and essays: [Workflows](/docs/workflows), [Bots](/docs/bots), [Helpers](/docs/bots/helpers), [Local Coding Agent Workflows: Task DAGs and Loops](/blog/local-coding-agent-workflow-task-dag-vs-loop)

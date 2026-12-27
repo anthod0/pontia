@@ -1,8 +1,5 @@
 <script lang="ts">
   import { callbackPath } from '../../pages/mcp/oauth'
-  import ErrorToast from '$lib/components/ErrorToast.svelte'
-  import { Skeleton } from '$lib/components/ui/skeleton'
-  import LoadingRows from '$lib/components/LoadingRows.svelte'
   import { t } from '$lib/i18n';
   import { onMount, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
@@ -12,25 +9,14 @@
   import { PersistedState, textSerializer } from '$lib/storage';
   import UpdateNotifications from "./UpdateNotifications.svelte";
   import DashboardContent from "./DashboardContent.svelte";
-  import { Button } from '$lib/components/ui/button'
-  import English from '$lib/i18n/English.svelte'
-  import ErrorPage from "../../pages/ErrorPage.svelte";
   import AppShell from '../../shell/AppShell.svelte';
   import { createDeviceConnections, type ConnectedDevice } from './deviceConnections';
   import { provideDashboardHost, type HostDevice } from '../../device/hostContext';
   import { loadedRemoteAccess, loadRemoteAccess } from './remoteAccessLoader.svelte';
   import { redirectToSignIn } from './signInRedirect';
 
-  import { CoworkApi } from '../../features/cowork/api'
-  import { provideCowork } from '../../features/cowork/context';
-  import { cowork, readFile, coworkUpload, downloadFile } from './cowork/client';
-  import { connectTeamWs } from './cowork/ws';
-  import { createSummaryStore } from '../../features/cowork/summaryStore.svelte';
-  import { deliver, deliverSelfTrigger } from './cowork/deliveryBridge';
   let { handle, routeId, children }: { routeId?: string | null; handle?: string; children: Snippet } = $props();
   const callback = $derived(routeId === '/[[handle=handle]]' + callbackPath);
-  const teamsRoute = $derived(routeId?.startsWith('/teams') ?? false);
-  const inviteRoute = $derived(routeId === '/teams/join/[code]');
   let connections = $state.raw<ReturnType<typeof createDeviceConnections> | null>(null);
   const emptyDevices = writable<ConnectedDevice[]>([]);
   const initialLoading = writable(true);
@@ -50,7 +36,6 @@
   // The device shown before the active one changed; starts from the last device of the previous visit.
   let shownHandle = lastHandle.current;
   const hostDevices = $derived($devices.map((target): HostDevice => ({
-    coworkEnabled: target.runtime?.systemSettings.ready ? target.runtime.systemSettings.enabled : undefined,
     id: target.deviceId, update: target.update, handle: target.handle, name: target.name, runtime: target.runtime,
     state: target.state === 'sign-in-required' ? 'sign_in_required' : target.state, retryState: target.retryState,
   })));
@@ -69,46 +54,6 @@
     callback ? '/' : `${window.location.pathname}${window.location.search}${window.location.hash}`,
   ) : undefined);
   const confirmed = $derived(connections?.listConfirmed ?? falseState);
-
-  let cloudCoworkAllowed = $state<boolean>();
-  let permissionFailed = $state(false);
-  let permissionAttempt = $state(0);
-  $effect(() => {
-    void permissionAttempt;
-    if (!remote) return;
-    permissionFailed = false;
-    const controller = new AbortController();
-    void remote.getCoworkEnabled(controller.signal).then(enabled => {
-      if (!controller.signal.aborted) cloudCoworkAllowed = enabled;
-    }).catch(() => { if (!controller.signal.aborted) permissionFailed = true; });
-    return () => controller.abort();
-  });
-  const teamEnabled = $derived(
-    cloudCoworkAllowed === true && hostDevices.some(device => device.coworkEnabled === true)
-  );
-  const teamDisabled = $derived(cloudCoworkAllowed && active &&
-    (active.coworkEnabled === false || active.state === 'offline'));
-  const api = new CoworkApi(cowork);
-  const summary = createSummaryStore(api);
-  const userId = $derived.by(() => {
-    // Reconciliation publishes the device list even when the new account has no devices.
-    void $devices;
-    return $confirmed && !$signInRequired ? connections?.userId ?? null : null;
-  });
-  $effect(() => {
-    if (teamEnabled && userId) {
-      summary.start();
-      return () => summary.stop();
-    }
-  });
-
-  provideCowork({
-    get enabled() { return teamEnabled; },
-    get cloudCoworkAllowed() { return cloudCoworkAllowed; },
-    api, readFile, coworkUpload, downloadFile, deliver, deliverSelfTrigger, connectTeamWs, summary,
-    async profile(signal) { return (await loadRemoteAccess()).getCloudProfile(signal); },
-    get userId() { return userId; }
-  });
 
   const onboarding = $derived(!signInUrl && $confirmed && !loadError && hostDevices.length === 0);
   provideDashboardHost({
@@ -132,7 +77,7 @@
 
   // A signed-out browser goes straight to Pontia sign-in, which returns to this page.
   $effect(() => {
-    if (signInUrl && !callback && !inviteRoute && (!teamsRoute || cloudCoworkAllowed)) redirectToSignIn(signInUrl);
+    if (signInUrl && !callback) redirectToSignIn(signInUrl);
   });
 
   $effect(() => {
@@ -230,33 +175,6 @@
 
 {#if callback}
   <DashboardContent {handle}>{@render children()}</DashboardContent>
-{:else if teamsRoute}
-  {#if cloudCoworkAllowed === false}
-    <English><ErrorPage status={404} /></English>
-  {:else if cloudCoworkAllowed && onboarding}
-    <DashboardContent {handle}>{@render children()}</DashboardContent>
-  {:else if teamEnabled || (cloudCoworkAllowed && inviteRoute && signInUrl)}
-    {@render children()}
-  {:else}
-    <main class={permissionFailed || loadError || teamDisabled || active?.runtime?.systemSettings.failed
-      ? 'grid min-h-svh place-content-center justify-items-center gap-4 p-6 text-center'
-      : 'min-h-svh'}>
-      {#if permissionFailed}
-        <ErrorToast message={$t('teamSettings.loadFailed')} retry={() => permissionAttempt++} />
-      {:else if loadError}<ErrorToast message={loadError} retry={retry} />
-      {:else if teamDisabled && active}
-        <h1 class="text-xl font-semibold text-heading">Team is turned off on this device.</h1>
-        <Button variant="outline" href={'/' + active.handle + '/settings/common'}>Open Common settings</Button>
-      {:else if active?.runtime?.systemSettings.failed}
-        <ErrorToast message={$t('teamSettings.loadFailed')} retry={() => active?.runtime?.systemSettings.refresh()} />
-      {:else}
-        <header class="flex h-14 items-center gap-3 border-b px-5" aria-hidden="true">
-          <Skeleton class="size-7 rounded-full" /><Skeleton class="h-4 w-28" />
-        </header>
-        <div class="mx-auto max-w-4xl px-3 py-5"><LoadingRows avatar /></div>
-      {/if}
-    </main>
-  {/if}
 {:else}
 <AppShell>
   <DashboardContent {handle}>{@render children()}</DashboardContent>

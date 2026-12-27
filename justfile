@@ -87,11 +87,6 @@ fmt-cloud:
 
 check-cloud: (_check-app "cloud")
 
-fmt-cowork:
-    bun run --cwd apps/cowork fmt
-
-check-cowork: (_check-app "cowork")
-
 fmt-cron:
     bun run --cwd apps/cron fmt
 

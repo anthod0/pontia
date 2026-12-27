@@ -9,7 +9,6 @@ import type {
   Preview,
 } from "./triggers";
 import { githubStar } from "$lib/githubStar.svelte";
-import type { UploadedFile } from "$lib/uploads/message";
 import type { Locale } from "$lib/i18n";
 import { ApiError, isAbortError } from "./errors";
 
@@ -39,7 +38,6 @@ import type {
   AgentClientAuthSession,
   Bot,
   BotMessage,
-  CoworkInput,
   BotMessagePage,
   BotTopicListPage,
   BotTopicMessagesPage,
@@ -353,13 +351,13 @@ export function createApi(device: DeviceRuntime) {
 
   async function sendBotMessage(
     id: string,
-    content: string | { cowork: CoworkInput; files: UploadedFile[] },
+    content: string,
     topicId?: string,
   ): Promise<SentBotMessage> {
     const message = (
       await request<{ message: SentBotMessage }>(`${botPath(id)}/messages`, {
         method: "POST",
-        body: typeof content === "string" ? { content, topic_id: topicId } : content,
+        body: { content, topic_id: topicId },
         retryNetworkErrors: false,
       })
     ).message;
@@ -1570,8 +1568,6 @@ export function createApi(device: DeviceRuntime) {
         directResponse: true,
       });
     },
-    getSystemSettings: (signal?: AbortSignal) =>
-      boundedReadRequest<SystemSettings>("/system/settings", { signal, directResponse: true }),
     getSemanticStatus: (signal?: AbortSignal) =>
       boundedReadRequest<SemanticStatus>("/memories/semantic/status", {
         signal,
@@ -1588,7 +1584,7 @@ export function createApi(device: DeviceRuntime) {
         method: "POST",
         directResponse: true,
       }),
-    patchSystemSettings: (settings: Partial<SystemSettings>) =>
+    patchSystemSettings: (settings: SystemSettings) =>
       request<SystemSettings>("/system/settings", {
         method: "PATCH",
         body: settings,

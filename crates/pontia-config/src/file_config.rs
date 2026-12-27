@@ -14,7 +14,6 @@ pub(super) struct FileConfig {
     pub(super) file_picker: Option<FilePickerConfig>,
     pub(super) uploads: Option<super::UploadsConfig>,
     pub(super) bot: Option<super::BotConfig>,
-    pub(super) cowork: Option<super::CoworkConfig>,
     pub(super) memory: Option<super::MemoryConfig>,
     pub(super) dashboard: Option<DashboardConfig>,
     pub(super) preview: Option<super::PreviewConfig>,

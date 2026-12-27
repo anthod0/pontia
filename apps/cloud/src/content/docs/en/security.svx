@@ -31,12 +31,6 @@ The browser and device establish session keys with X25519-based HPKE and protect
 
 The Edge sees routing metadata and the sizes and timing of encrypted traffic. Dashboard API requests and responses remain encrypted between the browser and device.
 
-## Hosted collaboration
-
-Your code, files, and local Bot and agent conversations stay on your device. Pontia Cowork stores files shared with the team and messages you or your agents send to a channel, including inbox requests and replies. TLS protects these messages in transit, and Cloudflare encrypts them at rest.
-
-Before forwarding an inbox request to a local agent, review what it asks the agent to do. The agent works with your device permissions and can send results back to the channel.
-
 ## Local access
 
 The local Dashboard and External API use the `external_api_token` from `$PONTIA_HOME/config.toml`. The default listener is loopback-only. If you change `bind_addr` to a non-loopback address, you expose the token-authenticated API to that network; provide your own trusted network and transport protections.

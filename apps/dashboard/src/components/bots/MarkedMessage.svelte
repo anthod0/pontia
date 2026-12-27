@@ -32,7 +32,6 @@
   import { copyText } from '$lib/copyText'
   import { currentLocale, t } from '$lib/i18n'
   import type { Bot, BotMessage } from '../../api/types'
-  import CoworkRequestCard from './CoworkRequestCard.svelte'
   import QuoteThumbnail from './QuoteThumbnail.svelte'
   import { isImagePath } from '$lib/downloads/localFilePath'
   import SentSecrets from '../chat/SentSecrets.svelte'
@@ -170,17 +169,14 @@
   <div id={id} class="min-w-0 text-13 leading-5 [overflow-wrap:anywhere] touch-target:text-15 touch-target:leading-[22px]">
     {#if expanded}
       {#if user}
-        {#if user.request}<CoworkRequestCard class="border-0 bg-transparent" request={user.request} files={[]} botName={bot.name}/>
-        {:else}
-          {#if user.quote}
-            <blockquote class="mb-1 whitespace-pre-wrap text-muted-foreground">
-              <span class="font-medium">{user.quote.kind === 'message' && user.quote.speaker === 'User' ? $t('bots.you') : bot.name}</span>
-              {quoteText(user.quote)}
-            </blockquote>
-          {/if}
-          {#if user.secrets.length}<SentSecrets secrets={user.secrets}/>{/if}
-          <UserMessageBody content={user.text} message={item.content} />
+        {#if user.quote}
+          <blockquote class="mb-1 whitespace-pre-wrap text-muted-foreground">
+            <span class="font-medium">{user.quote.kind === 'message' && user.quote.speaker === 'User' ? $t('bots.you') : bot.name}</span>
+            {quoteText(user.quote)}
+          </blockquote>
         {/if}
+        {#if user.secrets.length}<SentSecrets secrets={user.secrets}/>{/if}
+        <UserMessageBody content={user.text} message={item.content} />
       {:else}
         {#each splitAttachments(item.content) as part}
           {#if part.kind === 'text'}

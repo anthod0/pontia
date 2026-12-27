@@ -10,7 +10,7 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { IsMobile } from '$lib/hooks/is-mobile.svelte'
   import { cn } from '$lib/utils'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   import BottomSheet from './BottomSheet.svelte'
 
   let {
@@ -34,7 +34,6 @@
     icon: Snippet<[T]>
     footer?: Snippet
   } = $props()
-  const t = useTranslator()
   const stack = useMobileStack()
   const mobile = new IsMobile()
   const prefix = $props.id()

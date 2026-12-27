@@ -4,8 +4,6 @@ import {
   captureCallback,
   takeCallback,
 } from "../../src/pages/mcp/oauth";
-import { cowork } from "../../src/modes/public/cowork/client";
-import { connectTeamWs } from "../../src/modes/public/cowork/ws";
 import { toast } from "svelte-sonner";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -38,10 +36,6 @@ vi.mock("../../src/modes/public/remote-access", async () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json({ cowork_enabled: true })),
-  );
   redirectToSignIn.mockClear();
   fixture = createRemoteAccessFixture();
   window.history.replaceState({}, "", "/office-mac");
@@ -235,75 +229,6 @@ test("waits for the live device list before offering to leave a missing device",
   expect(await screen.findByRole("button", { name: /Switch to Office Mac/ })).toBeEnabled();
   expect(location.pathname).toBe("/missing-device");
 });
-
-vi.mock(import("../../src/modes/public/cowork/client"), async (original) => ({
-  ...(await original()),
-  cowork: vi.fn(async () => ({ teams: [] })),
-}));
-
-vi.mock("../../src/modes/public/cowork/ws", () => ({ connectTeamWs: vi.fn() }));
-
-test("disabled Cowork stays hidden across the sidebar and direct team routes", async () => {
-  const permission = Promise.withResolvers<Response>();
-  const fetch = vi.mocked(globalThis.fetch).mockReturnValue(permission.promise);
-  vi.mocked(cowork).mockClear();
-  const view = render(PublicDashboardHarness, { handle: "office-mac" });
-  await screen.findByText("Dashboard content");
-  expect(fetch).toHaveBeenCalledWith(
-    "https://pontia.dev/api/auth/me",
-    expect.objectContaining({ credentials: "include" }),
-  );
-  expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
-  permission.resolve(Response.json({ cowork_enabled: false }));
-  await view.rerender({ handle: "", routeId: "/teams/join/[code]" });
-  await screen.findByText("404");
-  expect(screen.queryByText("Dashboard content")).toBeNull();
-  await view.rerender({ handle: "office-mac", routeId: "/[[handle=handle]]" });
-  await screen.findByText("Dashboard content");
-  expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
-  expect(cowork).not.toHaveBeenCalled();
-  expect(connectTeamWs).not.toHaveBeenCalled();
-});
-
-test("a direct Team route waits for a device to explicitly enable Cowork", async () => {
-  vi.mocked(cowork).mockClear();
-  const pending = Promise.withResolvers<boolean>();
-  let laptopEnabled = pending.promise;
-  const original = fixture.request.getMockImplementation()!;
-  fixture.request.mockImplementation(async (handle, path, init) => {
-    if (!path.endsWith("/system/settings")) return original(handle, path, init);
-    const enabled = handle === "travel-laptop" && (await laptopEnabled);
-    return Response.json({ cowork: { enabled } });
-  });
-
-  render(PublicDashboardHarness, { handle: "office-mac", routeId: "/teams" });
-  await waitFor(() => expect(fixture.streams.size).toBe(2));
-  await screen.findByText("Team is turned off on this device.");
-  expect(cowork).not.toHaveBeenCalled();
-
-  pending.resolve(false);
-  expect(await screen.findByRole("link", { name: "Open Common settings" })).toHaveAttribute(
-    "href",
-    "/office-mac/settings/common",
-  );
-  expect(screen.queryByText("Dashboard content")).toBeNull();
-
-  laptopEnabled = Promise.resolve(true);
-  fixture.streams
-    .get("travel-laptop")!
-    .enqueue(new TextEncoder().encode('data: {"kind":"system_settings_changed"}\n\n'));
-  await screen.findByText("Dashboard content");
-});
-
-test.each(["/teams", "/teams/join/[code]"])(
-  "shows device setup at %s during zero-device onboarding",
-  async (routeId) => {
-    fixture.listed.length = 0;
-    render(PublicDashboardHarness, { handle: "", routeId });
-    await screen.findByText("npx @pontia/cli init");
-    expect(fixture.connect).not.toHaveBeenCalled();
-  },
-);
 
 function openMcpCallback() {
   const routeId = "/[[handle=handle]]" + callbackPath;

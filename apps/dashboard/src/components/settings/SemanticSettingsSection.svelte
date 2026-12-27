@@ -58,7 +58,7 @@
   </Item.Root>
 
   {#if !online}
-    <p class="text-muted-foreground">{$t('teamSettings.offline')}</p>
+    <p class="text-muted-foreground">{$t('semanticSettings.offline')}</p>
   {:else if query.isError}
     <div class="flex items-center justify-between gap-3">
       <span role="alert">{$t('semantic.loadFailed')}</span>

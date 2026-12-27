@@ -89,7 +89,6 @@ COPY VERSION /src/VERSION
 COPY assets /src/assets
 COPY apps/package.json apps/bun.lock apps/bunfig.toml ./
 COPY apps/cloud ./cloud
-COPY apps/cowork ./cowork
 COPY apps/cron ./cron
 COPY apps/dashboard ./dashboard
 COPY apps/shared ./shared

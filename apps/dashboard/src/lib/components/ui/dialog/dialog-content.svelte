@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useTranslator } from "$lib/i18n/context";
+	import { t } from "$lib/i18n";
 	import { Dialog as DialogPrimitive } from "bits-ui";
 	import DialogPortal from "./dialog-portal.svelte";
 	import type { Snippet } from "svelte";
@@ -21,7 +21,6 @@
 		children: Snippet;
 		showCloseButton?: boolean;
 	} = $props();
-	const t = useTranslator();
 </script>
 
 <DialogPortal {...portalProps}>

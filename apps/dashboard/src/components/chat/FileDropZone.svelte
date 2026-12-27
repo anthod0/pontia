@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import FileArrowUpIcon from 'phosphor-svelte/lib/FileArrowUpIcon'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   import { provideFileDrop } from './fileDrop.svelte'
 
-  const t = useTranslator()
 
   let { children }: { children: Snippet } = $props()
   const fileDrop = provideFileDrop()

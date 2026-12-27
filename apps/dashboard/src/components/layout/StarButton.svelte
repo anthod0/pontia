@@ -3,9 +3,8 @@
   import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon'
   import { Button } from '$lib/components/ui/button'
   import { githubStar, repositoryUrl } from '$lib/githubStar.svelte'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   let {class: className, onstar}: {class?: string; onstar?: () => void} = $props()
-  const t = useTranslator()
 </script>
 
 <Button href={repositoryUrl} target="_blank" rel="noopener" variant="outline" size="sm" class={className}

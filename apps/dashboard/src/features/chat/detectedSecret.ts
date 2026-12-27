@@ -1,4 +1,4 @@
-import { scanSecrets } from "@pontia/cowork-contract/secret-scan";
+import { scanSecrets } from "./secretScan";
 
 export function nextDetectedSecret(text: string, reviewedEnd = 0) {
   const findings = scanSecrets(text);

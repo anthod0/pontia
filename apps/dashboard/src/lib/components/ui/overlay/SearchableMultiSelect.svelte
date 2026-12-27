@@ -5,7 +5,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import * as Select from '$lib/components/ui/select'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
 
   let { label, optional, placeholder, items, value = $bindable() }: {
     label: string
@@ -14,7 +14,6 @@
     items: string[]
     value: string[]
   } = $props()
-  const t = useTranslator()
   const accessibleLabel = $derived(optional ? label + ' ' + optional : label)
   let input = $state<HTMLInputElement | null>(null)
   let open = $state(false)

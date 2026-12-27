@@ -8,7 +8,6 @@ export {
   dashboardBootstrapUrl,
   dashboardSignInUrl,
   getCloudProfile,
-  getCoworkEnabled,
   listPublicDevices,
   requestPublicDeviceConnection,
   type CloudProfile,

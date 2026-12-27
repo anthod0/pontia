@@ -1,8 +1,4 @@
 <script lang="ts">
-  import { errorAlert } from '../../../features/cowork/CoworkPresentation.svelte'
-  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
-  import { tryUseCowork } from '../../../features/cowork/context'
-  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import DeviceNavigation from '../../../components/layout/DeviceNavigation.svelte'
   import AboutLinks from '../../../components/settings/AboutLinks.svelte'
   import TagIcon from 'phosphor-svelte/lib/TagIcon'
@@ -20,8 +16,6 @@
   import { deviceStateLabel } from '../../../components/devices/deviceState'
   const { switchDevice } = useMobileHeader()
   const activeCount = $derived($downloads.filter((task) => task.status === 'receiving').length)
-  const cowork = tryUseCowork()
-  const stack = useMobileStack()
   const host = useDashboardHost()
   const update = $derived(host.activeDevice?.update)
   let downloadsOpen = $state(false)
@@ -42,18 +36,6 @@
     >{/if}
 </div>
 {#if host.activeDevice?.runtime}<DeviceNavigation mobile />{/if}
-{#snippet teamScreen()}
-  {#await import('../../../features/cowork/mobile/MobileTeamScreen.svelte') then module}
-    <module.default />
-  {:catch error}{@render errorAlert(String(error))}{/await}
-{/snippet}
-{#if cowork?.enabled}
-  <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('mobile.collaboration')}</h2>
-  <button data-testid="mobile-team-entry" class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => stack?.open({ content: teamScreen, backLabel: 'Back' })}>
-    <UsersThreeIcon />
-    Team<CaretRightIcon class="ml-auto text-muted-foreground" />
-  </button>
-{/if}
 <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('settings.title')}</h2>
 <nav class="divide-y overflow-hidden rounded-panel border bg-card px-3" aria-label={$t('settings.sections')}>
   {#each settingsSections.filter(section => !section.desktopOnly) as section (section.path)}

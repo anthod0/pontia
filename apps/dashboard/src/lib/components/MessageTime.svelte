@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { useLocale } from '$lib/i18n/context'
+  import { currentLocale } from '$lib/i18n'
   import { cn } from '$lib/utils';
-  const currentLocale = useLocale()
   let { value, class: className }: { value: string; class?: string } = $props()
 
   const date = $derived(new Date(value))

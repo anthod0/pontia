@@ -15,7 +15,6 @@
   import { token } from '$dashboard-mode/auth'
   import type { Snippet } from 'svelte'
   import SemanticSettingsSection from '../../components/settings/SemanticSettingsSection.svelte'
-  import TeamSettingsSection from '../../components/settings/TeamSettingsSection.svelte'
   import AppearanceSettings from '../../components/settings/AppearanceSettings.svelte'
   export let showAbout = true
   export let appearance: Snippet | undefined = undefined
@@ -58,7 +57,6 @@
 
 <section class="space-y-6">
   {#if appearance}{@render appearance()}{:else}<AppearanceSettings />{/if}
-  <TeamSettingsSection />
   <SemanticSettingsSection {device} online={$sseStatus === 'open'} />
 
   {#if !$token.trim()}

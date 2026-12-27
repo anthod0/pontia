@@ -7,8 +7,6 @@
   import { linkedPreview, panelTab, writePanel } from '$lib/sidePanelQuery'
   import type { LocalhostPreviewTarget } from '$lib/localhostPreview'
   import LocalhostPreviewPanel from '../../components/chat/LocalhostPreviewPanel.svelte'
-  import TeamMessagesTab from '../../features/cowork/TeamMessagesTab.svelte'
-  import { tryUseCowork } from '../../features/cowork/context'
   import { useDeviceRuntime } from '../../device/context'
 
   let { open, onmessage, botId }: {
@@ -18,7 +16,6 @@
   } = $props()
   const device = useDeviceRuntime()
   const stack = useMobileStack()!
-  const cowork = tryUseCowork()
   let target = $state.raw<LocalhostPreviewTarget | null>(null)
 
   onMount(() => {
@@ -36,8 +33,6 @@
       if (tab === 'preview') {
         target = linkedPreview(params)
         stack.open({ title: $t('preview.title'), content: preview })
-      } else if (tab === 'team' && cowork?.enabled) {
-        stack.open({ title: $t('nav.teamMessages'), content: team })
       } else if (tab) open(tab, params)
     })
     return () => { mounted = false }
@@ -48,4 +43,3 @@
     <LocalhostPreviewPanel bind:target access={device.access} />
   </div>
 {/snippet}
-{#snippet team()}<TeamMessagesTab currentDeviceId={device.id} currentBotId={botId} />{/snippet}

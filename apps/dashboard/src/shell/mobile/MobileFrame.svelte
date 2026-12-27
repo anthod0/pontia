@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tryUseCowork } from '../../features/cowork/context'
   import { provideMobileHeader } from './header'
   import { untrack, type Snippet } from 'svelte'
   import { page } from '$app/state'
@@ -26,7 +25,6 @@
   import { mobilePage, parentTab } from './tabs'
 
   let { device, children }: { device?: DeviceRuntime; children: Snippet } = $props()
-  const cowork = tryUseCowork()
   const host = useDashboardHost()
   const directory = provideMobileDirectory(untrack(() => device ? createBotDirectory(device, () => path === '/bots' || botChat) : null))
   const stack = provideMobileStack()
@@ -111,7 +109,7 @@
 {#snippet pendingTitle()}<MobileBotTitlePlaceholder />{/snippet}
 
 {#snippet tabBar(current: string, body: HTMLElement | undefined)}
-  <MobileTabBar hasPendingTeamMessages={!!cowork?.enabled && cowork.summary.totalPendingCount > 0} path={current} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
+  <MobileTabBar path={current} scope={host.routeScope} hasOpenTodos={directory?.hasOpenTodos ?? false}
     scrollTop={() => body?.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
 {/snippet}
 

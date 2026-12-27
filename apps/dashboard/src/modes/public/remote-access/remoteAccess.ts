@@ -174,15 +174,6 @@ function parseAvatarUrl(value: string | null): string | null {
   }
 }
 
-export async function getCoworkEnabled(signal?: AbortSignal): Promise<boolean> {
-  const response = await fetch(`${CLOUD_ORIGIN}/api/auth/me`, { credentials: "include", signal });
-  if (!response.ok && response.status !== 401)
-    throw new CloudRequestError("Cloud request failed.", response.status);
-  const value: unknown = await response.json();
-  if (!isRecord(value)) throw new CloudRequestError("Cloud returned an invalid response.");
-  return value.cowork_enabled === true;
-}
-
 export async function getCloudProfile(signal?: AbortSignal): Promise<CloudProfile> {
   const value = await cloudJson(`${CLOUD_ORIGIN}/api/dashboard/me`, signal);
   if (

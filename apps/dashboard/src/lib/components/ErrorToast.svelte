@@ -2,11 +2,10 @@
   import { isAbortError } from '../../api/errors'
   import { untrack } from 'svelte'
   import { showErrorToast } from '$lib/errorToast'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
 
   let { message, retry }: { message: string | Error | null | undefined; retry?: () => void } = $props()
-  const t = useTranslator()
   $effect(() => {
     const error = message
     untrack(() => showErrorToast(error))

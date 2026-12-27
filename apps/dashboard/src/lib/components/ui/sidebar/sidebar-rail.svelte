@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useTranslator } from "$lib/i18n/context";
+	import { t } from "$lib/i18n";
 	import { cn, type WithElementRef } from "$lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 	import { useSidebar } from "./context.svelte.js";
@@ -12,7 +12,6 @@
 	}: WithElementRef<HTMLAttributes<HTMLButtonElement>, HTMLButtonElement> = $props();
 
 	const sidebar = useSidebar();
-	const t = useTranslator();
 </script>
 
 <button

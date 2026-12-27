@@ -80,8 +80,7 @@ pub async fn get_update(
 
 #[derive(serde::Deserialize)]
 pub struct SettingsPatch {
-    cowork: Option<Toggle>,
-    semantic_search: Option<Toggle>,
+    semantic_search: Toggle,
 }
 
 #[derive(serde::Deserialize)]
@@ -92,7 +91,6 @@ struct Toggle {
 pub async fn system_settings(State(state): State<AppState>) -> Json<Value> {
     let settings = state.settings();
     Json(json!({
-        "cowork":{"enabled":*settings.cowork_enabled().borrow()},
         "semantic_search":{"enabled":*settings.semantic_enabled().borrow()}
     }))
 }
@@ -102,15 +100,9 @@ pub async fn patch_system_settings(
     body: Result<Json<SettingsPatch>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
     let Json(settings) = body.map_err(|err| ApiError::invalid_request(err.body_text()))?;
-    if settings.cowork.is_none() && settings.semantic_search.is_none() {
-        return Err(ApiError::invalid_request("Provide a setting to update"));
-    }
     state
         .settings()
-        .update(
-            settings.cowork.map(|v| v.enabled),
-            settings.semantic_search.map(|v| v.enabled),
-        )
+        .update(settings.semantic_search.enabled)
         .await
         .map_err(internal)?;
     Ok(system_settings(State(state)).await)

@@ -11,7 +11,6 @@ In **Settings → Agent Clients**, Codex can display a ChatGPT device code. Clau
 - **Your computer** holds the workspace, native conversation history and Pontia's local session records. The client reads files and runs tools with the permissions of the local process. It sends prompts and relevant context to its configured model endpoint.
 - **Your browser** receives the output, command details or file contents you request. Replies and approval decisions travel back to the device over the same end-to-end encrypted connection.
 - **Pontia Cloud** manages the Pontia account, device registration and connection authorization. The **Edge** forwards encrypted traffic and can observe routing information, timing and sizes. The browser and device decrypt the session content.
-- **Cowork** stores messages and files shared with the team. A result posted to a channel becomes part of the hosted conversation.
 
 See the [security model](https://pontia.dev/docs/security) and the [hosted services privacy policy](https://pontia.dev/privacy).
 

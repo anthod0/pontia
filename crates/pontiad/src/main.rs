@@ -1,8 +1,6 @@
 mod app_target_dispatcher;
 mod background;
-mod cowork_reports;
 mod e2e_identity;
-mod heartbeat;
 mod initialization;
 mod shell_env;
 mod shutdown;
@@ -256,21 +254,6 @@ async fn serve(
             .run(shutdown.subscribe()),
     );
     background.spawn(bot.dreaming().clone().run(shutdown.subscribe()));
-    let cowork_enabled = app_state.settings().cowork_enabled();
-    let (bindings, bound_bots) = tokio::sync::watch::channel(Vec::new());
-    if let Some(device) = device {
-        background.spawn(
-            cowork_reports::Reporter {
-                bots: bots.clone(),
-                events: app_state.control().agent_events(),
-                workflows: workflow_queries.clone(),
-                home: config.pontia_home.clone(),
-                origin: config.auth_origin.clone(),
-                device,
-            }
-            .run(shutdown.subscribe(), bound_bots),
-        );
-    }
     let cleanup_shutdown = shutdown.clone();
     let local_api = http::bot_local_router(bot.clone())
         .merge(http::trigger_local_router(
@@ -362,14 +345,6 @@ async fn serve(
             message: error.to_string(),
         })?;
         background.spawn(webhook::track(remote.connection_state(), edge_tx));
-        background.spawn(heartbeat::run(
-            remote.connection_state(),
-            cowork_enabled,
-            config.pontia_home.clone(),
-            config.auth_origin.clone(),
-            device_id,
-            bindings,
-        ));
 
         background.spawn(remote.run(cleanup_shutdown.subscribe()));
     }

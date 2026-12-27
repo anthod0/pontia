@@ -2,7 +2,7 @@
   import DeviceNavigation from './DeviceNavigation.svelte'
   import { githubStar } from '$lib/githubStar.svelte'
   import StarPrompt from './StarPrompt.svelte'
-  import { useTranslator } from '$lib/i18n/context';
+  import { t } from '$lib/i18n';
   import { tick, untrack, type Snippet } from 'svelte'
   import { base } from '$app/paths'
   import GearIcon from 'phosphor-svelte/lib/GearIcon'
@@ -18,8 +18,7 @@
   import DeviceBotList from '../bots/DeviceBotList.svelte'
   import { isSettingsPath, settingsSections } from '../settings/sections'
 
-  let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, deviceHandle, showDeviceNavigation = true, showBackToChat = false }: {
-    teamEntry?: Snippet
+  let { groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, deviceHandle, showDeviceNavigation = true, showBackToChat = false }: {
     groups?: Snippet
     multi?: boolean
     deviceName?: string
@@ -63,7 +62,6 @@
     if (settingsScope) void navigate(path, undefined, { scope: settingsScope })
     else void navigate(path)
   }
-  const t = useTranslator()
 </script>
 
 <svelte:window onpopstate={() => { currentPath = dashboardRelativePath() }} />
@@ -131,7 +129,6 @@
     {#if (githubStar.pending || githubStar.thanks) && sidebar.open && !settingsPath}<StarPrompt />{/if}
     <Sidebar.Menu>
       {#if showDeviceNavigation}<DeviceNavigation handle={deviceHandle} />{/if}
-      {@render teamEntry?.()}
       <Sidebar.MenuItem>
         <Sidebar.MenuButton
           class="h-9 text-13"

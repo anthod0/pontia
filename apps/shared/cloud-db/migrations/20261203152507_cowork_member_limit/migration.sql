@@ -1,1 +1,0 @@
-ALTER TABLE `teams` ADD `max_members` integer;

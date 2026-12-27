@@ -99,7 +99,6 @@ fn dashboard_sse_stream(
 ) -> Sse<impl Stream<Item = std::result::Result<Event, Infallible>>> {
     let events = state.control().events();
     let mut interactions = state.control().interactions().subscribe();
-    let mut cowork_enabled = state.settings().cowork_enabled();
     let mut semantic_enabled = state.settings().semantic_enabled();
     let mut assets = state.settings().assets();
     let mut index = state.settings().index().changes();
@@ -119,10 +118,7 @@ fn dashboard_sse_stream(
                         let Some(event) = interaction_stream_event(change) else { break 'tail };
                         yield Ok(event);
                     }
-                    changed = async { tokio::select! {
-                        change=cowork_enabled.changed()=>change,
-                        change=semantic_enabled.changed()=>change,
-                    }} => {
+                    changed = semantic_enabled.changed() => {
                         if changed.is_err() { break 'tail; }
                         yield Ok(Event::default().event("dashboard_event").json_data(
                             serde_json::json!({"kind":"system_settings_changed"})

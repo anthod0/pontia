@@ -28,7 +28,6 @@ import { createUploadDrafts } from "../lib/uploads/draft";
 import { createPreviews } from "../lib/downloads/preview";
 import { createRecentPreviews } from "../lib/recentPreviews";
 import { downloads } from "../lib/downloads/manager";
-import { DeviceSystemSettings } from "./systemSettings.svelte";
 import { BotOrder } from "../features/bots/botOrder";
 
 export class DeviceRuntime {
@@ -39,7 +38,6 @@ export class DeviceRuntime {
   });
   private readonly unregisterDownloads: () => void;
   readonly botOrder: BotOrder;
-  readonly systemSettings: DeviceSystemSettings;
   constructor(
     readonly id: string,
     readonly access: ApiAccess,
@@ -47,7 +45,6 @@ export class DeviceRuntime {
     deviceId = id,
   ) {
     this.botOrder = new BotOrder(deviceId);
-    this.systemSettings = new DeviceSystemSettings(deviceId, this.api);
     this.queryClient.mount();
     this.unregisterDownloads = downloads.registerDevice(this);
   }

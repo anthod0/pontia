@@ -367,7 +367,7 @@ test("preserves the deadline when reading the response body rejects with AbortEr
   await expect(listWorkspaces()).rejects.toBe(reason);
 });
 
-test("bounds Bot and settings reads even when the caller supplies a signal", async () => {
+test("bounds Bot reads even when the caller supplies a signal", async () => {
   vi.useFakeTimers();
   vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const controller = new AbortController();
@@ -389,7 +389,6 @@ test("bounds Bot and settings reads even when the caller supplies a signal", asy
     api.listBots(caller.signal),
     api.getBotMessages("bot", {}, caller.signal),
     api.getBotTopicMessages("bot", "topic", {}, caller.signal),
-    api.getSystemSettings(caller.signal),
   ];
   const results = Promise.allSettled(reads);
   await vi.advanceTimersByTimeAsync(15000);

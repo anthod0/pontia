@@ -1,9 +1,8 @@
 <script lang="ts">
   import { Skeleton } from '$lib/components/ui/skeleton'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
 
   let { compact = false, avatar = false, trailing = false }: { compact?: boolean; avatar?: boolean; trailing?: boolean } = $props()
-  const t = useTranslator()
 </script>
 
 <div role="status" aria-label={$t('common.loading')} class="w-full px-2">

@@ -3,10 +3,8 @@ use std::{collections::HashMap, net::SocketAddr, path::PathBuf};
 use serde::Deserialize;
 
 mod bot;
-mod cowork;
-pub use cowork::{
-    CoworkConfig, MemoryConfig, MemorySemanticConfig, set_cowork_enabled, set_system_settings,
-};
+mod settings;
+pub use settings::{MemoryConfig, MemorySemanticConfig, set_semantic_enabled};
 mod environment;
 mod file_config;
 mod loading;
@@ -29,7 +27,6 @@ pub struct AppConfig {
     pub file_picker: FilePickerConfig,
     pub uploads: UploadsConfig,
     pub bot: BotConfig,
-    pub cowork: CoworkConfig,
     pub memory: MemoryConfig,
     pub dashboard: DashboardConfig,
     pub remote: Option<RemoteConfig>,

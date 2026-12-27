@@ -100,12 +100,7 @@ export const actions: Actions = {
     if (typeof value !== "string" || !value) {
       return fail(400, { error: m.devices_error_select_remove() });
     }
-    await deleteUserDevice(
-      authentication.db,
-      authentication.login.user_id,
-      value,
-      event.platform?.env.COWORK_SERVICE,
-    );
+    await deleteUserDevice(authentication.db, authentication.login.user_id, value);
     return { success: "device_removed" };
   },
 };

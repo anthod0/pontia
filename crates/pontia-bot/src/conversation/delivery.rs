@@ -572,20 +572,5 @@ impl ConversationService {
 }
 
 fn user_prompt(id: &str, content: &str) -> String {
-    let (uploads, message) = if content.starts_with("<user_uploads ")
-        && let Some((_, rest)) = content.split_once("</user_uploads>\n")
-    {
-        (&content[..content.len() - rest.len()], rest)
-    } else {
-        ("", content)
-    };
-    if let Some((header, body)) = crate::messages::cowork_parts(message) {
-        let header = header.replacen(
-            "type=\"cowork\"",
-            &format!("type=\"cowork\" message_id=\"{id}\""),
-            1,
-        );
-        return format!("{header}\n{uploads}{body}");
-    }
     source_message("user", &[("message_id", id)], content)
 }

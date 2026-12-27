@@ -8,9 +8,8 @@
 <script lang="ts">
   import * as Table from '$lib/components/ui/table'
   import * as Tabs from '$lib/components/ui/tabs'
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
 
-  const t = useTranslator()
   let { document }: { document: Awaited<ReturnType<typeof parse>> } = $props()
   let selected = $state('')
 </script>

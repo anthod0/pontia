@@ -3,10 +3,6 @@
   import { PanelFile } from '../../../components/chat/panelFile.svelte'
   import { linkedPreview } from '$lib/sidePanelQuery'
   import { createGitWorkspace } from '$lib/botGitWorkspace'
-  import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon'
-  import { tryUseCowork } from '../../../features/cowork/context'
-  import TeamMessagesShortcut from '../../../features/cowork/TeamMessagesShortcut.svelte'
-  import TeamMessagesTab from '../../../features/cowork/TeamMessagesTab.svelte'
   import SidePanelHeader from '$lib/components/ui/overlay/SidePanelHeader.svelte'
   import SidePanelTab from '$lib/components/ui/overlay/SidePanelTab.svelte'
   import SidePanel from '$lib/components/ui/overlay/SidePanel.svelte'
@@ -85,16 +81,9 @@
   const panel = new SidePanelRoute<PanelTab>(botPanelTabs, 'todo', () => ({
     list: list === 'bookmarks' ? list : null, file: file.current?.path, fileSession: file.current?.sessionId, preview: preview?.rawHref, focus: selectedWorkflowId ? null : focus, workflow: selectedWorkflowId, workspace, context: selected,
   }))
-  const cowork = tryUseCowork()
-  const showTeam = $derived(cowork?.enabled && cowork.summary.hasTeams)
-  let teamTrigger = $state<HTMLButtonElement | null>(null)
-  const activeTab = $derived(panel.tab === 'team' && !showTeam ? 'todo' : panel.tab)
-  $effect(() => {
-    if (activeTab === 'team') teamTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  })
 
   registerShortcut('switchBotPanelTab', event => {
-    const next = adjacentValue(botPanelTabs.filter(tab => tab !== 'team' || showTeam), activeTab, event.shiftKey ? -1 : 1) as PanelTab
+    const next = adjacentValue([...botPanelTabs], panel.tab, event.shiftKey ? -1 : 1) as PanelTab
     void panel.show(next)
   })
   let preview = $state.raw<LocalhostPreviewTarget | null>(null)
@@ -202,12 +191,11 @@
   }, id => void onjump(id))
 </script>
 
-{#if showTeam}<TeamMessagesShortcut open={() => void panel.show('team')} />{/if}
 
 {#snippet sidebarButton()}
   <Button variant="ghost" size="icon-circle" class={['pointer-events-auto mr-3 relative size-8 p-0 ring-1 ring-foreground/10', panel.open ? 'bg-muted text-heading' : 'bg-popover']}
     onmouseenter={() => {
-      if (!panel.open && activeTab === 'todo' && list === 'todo')
+      if (!panel.open && panel.tab === 'todo' && list === 'todo')
         void device.queryClient.prefetchQuery(panelTodosQuery(device, bot.bot_id, topicId))
     }}
     aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={event => {
@@ -232,7 +220,7 @@
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
-  <Tabs.Root bind:value={() => activeTab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root bind:value={() => panel.tab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
       <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
@@ -241,9 +229,6 @@
       <SidePanelTab value="automation" icon={ArrowsClockwiseIcon} label={$t('schedule.automation')} count={activeWorkflows} detail={$t('workflows.activeCount', { count: activeWorkflows })} onclick={() => { if (panel.tab === 'automation') selectedWorkflowId = null }} />
       <SidePanelTab value="search" icon={MagnifyingGlassIcon} label={$t('bots.searchTab')} />
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
-      {#if cowork && showTeam}
-        <SidePanelTab value="team" icon={UsersThreeIcon} label={$t('nav.teamMessages')} bind:ref={teamTrigger} count={cowork.summary.totalPendingCount} detail={$t('nav.pendingMessagesCount', { count: cowork.summary.totalPendingCount })} />
-      {/if}
       {#snippet actions()}
         {@render fullscreenButton()}
         <Button variant="ghost" size="icon-circle-sm" class="p-0 max-lg:size-11 pointer-coarse:size-11" aria-label={$t('common.close')} title={$t('common.close')} onclick={() => panel.close()}><CaretRightIcon /></Button>
@@ -296,13 +281,8 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain">
-      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && activeTab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />
+      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && panel.tab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />
     </Tabs.Content>
-    {#if showTeam}
-      <Tabs.Content value="team" class="flex min-h-0 flex-col">
-        <TeamMessagesTab currentDeviceId={device.id} currentBotId={bot.bot_id} />
-      </Tabs.Content>
-    {/if}
   </Tabs.Root>
 {/snippet}
 

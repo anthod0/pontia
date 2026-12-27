@@ -5,7 +5,6 @@ use reqwest::{Client, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub mod cowork;
 pub mod webhook;
 
 pub fn auth_origin(vars: &HashMap<String, String>) -> Result<Url, String> {
@@ -85,26 +84,7 @@ pub enum RequestError {
     HttpError(Box<Response>),
 }
 
-impl RequestError {
-    pub fn into_response(self) -> Result<Response, reqwest::Error> {
-        match self {
-            Self::Transport(error) => Err(error),
-            Self::Unauthorized(response)
-            | Self::NotFound(response)
-            | Self::RateLimited(response)
-            | Self::HttpError(response) => Ok(*response),
-        }
-    }
-}
-
 impl CloudClient {
-    pub fn load(home: &Path, vars: &HashMap<String, String>) -> Result<Option<Self>, String> {
-        let Some(token) = saved_token(home)? else {
-            return Ok(None);
-        };
-        Self::new(auth_origin(vars)?, token).map(Some)
-    }
-
     pub fn new(origin: Url, token: String) -> Result<Self, String> {
         let http = http_client_builder(Client::builder())?
             .redirect(reqwest::redirect::Policy::none())
@@ -116,14 +96,6 @@ impl CloudClient {
             token,
             http,
         })
-    }
-
-    pub fn origin(&self) -> &Url {
-        &self.origin
-    }
-
-    pub fn http(&self) -> &Client {
-        &self.http
     }
 
     async fn post_json(&self, path: &str, body: &impl Serialize) -> Result<Response, RequestError> {
@@ -151,47 +123,16 @@ impl CloudClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Json, Router, http::HeaderMap, routing::post};
-
-    #[tokio::test]
-    async fn posts_authenticated_heartbeat_and_isolates_http_and_transport_failures() {
-        let device = Uuid::now_v7();
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
-        let app = Router::new().route(
-            &format!("/api/remote/cowork/devices/{device}/heartbeat"),
-            post(|headers: HeaderMap| async move {
-                let auth = headers["authorization"].to_str().unwrap();
-                let code = auth.strip_prefix("Bearer ").unwrap().parse().unwrap();
-                (StatusCode::from_u16(code).unwrap(), Json(serde_json::json!({"heartbeat_secs": 60, "lease_ttl_secs": 180, "active": true})))
-            }),
-        );
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        for code in [200, 401, 404, 429] {
-            let client = CloudClient::new(origin.parse().unwrap(), code.to_string()).unwrap();
-            assert_eq!(
-                client
-                    .heartbeat(device)
-                    .await
-                    .ok()
-                    .map(|h| (h.heartbeat_secs.get(), h.bound_local_bot_ids)),
-                (code == 200).then(|| (60, Vec::new()))
-            );
-        }
-        server.abort();
-        assert!(server.await.unwrap_err().is_cancelled());
-        let client = CloudClient::new(origin.parse().unwrap(), "200".into()).unwrap();
-        assert!(client.heartbeat(device).await.is_err());
-    }
+    use axum::{Router, routing::post};
 
     #[test]
     fn loads_saved_credentials_and_configured_origin() {
         let dir = tempfile::tempdir().unwrap();
         let vars = HashMap::from([("PONTIA_AUTH_ORIGIN".into(), "https://cloud.example".into())]);
         let path = dir.path().join("auth.json");
-        assert!(CloudClient::load(dir.path(), &vars).unwrap().is_none());
+        assert!(saved_token(dir.path()).unwrap().is_none());
         std::fs::write(&path, r#"{"token":"invalid"}"#).unwrap();
-        assert!(CloudClient::load(dir.path(), &vars).is_err());
+        assert!(saved_token(dir.path()).is_err());
         let token = format!(
             "ptr_v1_0199791c-6600-7000-8000-000000000001_{}",
             URL_SAFE_NO_PAD.encode([7u8; 32])
@@ -201,9 +142,9 @@ mod tests {
             serde_json::to_vec(&serde_json::json!({"token":token})).unwrap(),
         )
         .unwrap();
-        let client = CloudClient::load(dir.path(), &vars).unwrap().unwrap();
-        assert_eq!(client.origin().as_str(), "https://cloud.example/");
-        assert_eq!(client.token, token);
+        let saved = saved_token(dir.path()).unwrap().unwrap();
+        assert_eq!(auth_origin(&vars).unwrap().as_str(), "https://cloud.example/");
+        assert_eq!(saved, token);
     }
 
     #[tokio::test]
@@ -221,14 +162,13 @@ mod tests {
         let client = CloudClient::new(origin, "token".into()).unwrap();
         for code in [401, 404, 429, 503] {
             let error = client.post_json(&code.to_string(), &()).await.unwrap_err();
-            assert!(matches!(
-                (code, &error),
-                (401, RequestError::Unauthorized(_))
-                    | (404, RequestError::NotFound(_))
-                    | (429, RequestError::RateLimited(_))
-                    | (503, RequestError::HttpError(_))
-            ));
-            let response = error.into_response().unwrap();
+            let response = match (code, error) {
+                (401, RequestError::Unauthorized(response))
+                | (404, RequestError::NotFound(response))
+                | (429, RequestError::RateLimited(response))
+                | (503, RequestError::HttpError(response)) => response,
+                (_, other) => panic!("unexpected response: {other:?}"),
+            };
             assert_eq!(response.status().as_u16(), code);
             assert_eq!(response.text().await.unwrap(), "reason");
         }

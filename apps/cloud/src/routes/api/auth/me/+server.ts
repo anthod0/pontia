@@ -11,12 +11,9 @@ import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async (event) => {
   const { request } = event;
-  const country = event.platform?.cf?.country ?? request.headers.get("cf-ipcountry");
-  const cowork_enabled = country?.toUpperCase() !== "CN";
   const dashboard = request.headers.get("origin") === PUBLIC_DASHBOARD_ORIGIN;
   const headers = dashboard ? dashboardCorsHeaders() : undefined;
-  const unauthorized = () =>
-    json({ error: "invalid_credentials", cowork_enabled }, { status: 401, headers });
+  const unauthorized = () => json({ error: "invalid_credentials" }, { status: 401, headers });
   const userId =
     dashboard && !request.headers.has("authorization")
       ? (await currentLogin(event))?.user_id
@@ -27,5 +24,5 @@ export const GET: RequestHandler = async (event) => {
     .from(users)
     .where(eq(users.id, userId))
     .get();
-  return user ? json({ ...user, cowork_enabled }, { headers }) : unauthorized();
+  return user ? json(user, { headers }) : unauthorized();
 };

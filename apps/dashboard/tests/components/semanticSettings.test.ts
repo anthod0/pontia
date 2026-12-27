@@ -34,7 +34,7 @@ function setup(initial: SemanticStatus) {
     writes(init.method, path, body);
     if (path === "/api/v1/system/settings") {
       status = ready;
-      return Response.json({ cowork: { enabled: false }, ...body });
+      return Response.json(body);
     }
     if (path === "/api/v1/memories/semantic/purge") status = off;
     if (path === "/api/v1/memories/semantic/backfill") {

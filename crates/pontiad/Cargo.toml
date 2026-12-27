@@ -50,5 +50,4 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 pontia-agent-control = { workspace = true, features = ["generic-test-client"] }
-tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"

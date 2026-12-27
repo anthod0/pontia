@@ -1796,8 +1796,3 @@ test.each([
   render(AppShellHost);
   expect(await fireEvent.keyDown(window, { code, altKey: true })).toBe(false);
 });
-
-test("the local desktop shell hides the teams entry", () => {
-  render(AppShellHost);
-  expect(document.querySelector('a[href="/teams"]')).toBeNull();
-});

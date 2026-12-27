@@ -99,7 +99,6 @@ impl AppConfig {
             file_picker,
             uploads: file.and_then(|config| config.uploads).unwrap_or_default(),
             bot: file.and_then(|config| config.bot).unwrap_or_default(),
-            cowork: file.and_then(|config| config.cowork).unwrap_or_default(),
             memory: file.and_then(|config| config.memory).unwrap_or_default(),
             dashboard,
             preview: file

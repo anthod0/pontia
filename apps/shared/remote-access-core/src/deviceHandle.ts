@@ -50,8 +50,6 @@ export const reservedDeviceHandles: ReadonlySet<string> = new Set([
   "status",
   "support",
   "system",
-  "team",
-  "teams",
   "terms",
   "user",
   "users",

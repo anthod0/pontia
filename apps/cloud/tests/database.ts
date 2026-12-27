@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Miniflare } from "miniflare";
 import { database, type Database } from "@pontia/cloud-db";
-import { devices, edges, teams, users } from "@pontia/cloud-db/schema";
+import { devices, edges, users } from "@pontia/cloud-db/schema";
 
 export function testDatabase() {
   let binding: D1Database;
@@ -53,7 +53,6 @@ export function testDatabase() {
     db = database(binding);
   }, 30_000);
   beforeEach(async () => {
-    await db.delete(teams);
     await db.delete(devices);
     await db.delete(edges);
     await db.delete(users);

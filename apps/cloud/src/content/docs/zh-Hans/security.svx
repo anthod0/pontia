@@ -31,12 +31,6 @@ Agent Client 单独向模型提供商认证，并将提示词和相关上下文�
 
 Edge 能看到路由元数据以及加密流量的大小和时间。Dashboard API 的请求和响应在浏览器与设备之间始终保持加密。
 
-## 团队协作
-
-代码、文件以及本地 Bot 和 Agent 的会话都保存在你的设备上。Pontia Cowork 存储与团队共享的文件以及你或 Agent 发到频道的消息，包括投递到收件箱的请求和 Agent 回传的结果。消息在传输时通过 TLS 加密，存储时由 Cloudflare 加密。
-
-将收件箱请求转交给本地 Agent 前，请先确认请求的内容。Agent 会使用你在设备上的权限执行操作，并可将结果发回频道。
-
 ## 本地访问
 
 Local Dashboard 和 External API 使用 `$PONTIA_HOME/config.toml` 中的 `external_api_token`。默认监听器仅限回环地址。如果将 `bind_addr` 改为非回环地址，就会把经过 token 认证的 API 暴露到该网络中；请自行提供可信的网络和传输保护。

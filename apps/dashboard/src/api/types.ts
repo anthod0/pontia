@@ -1,17 +1,25 @@
-export type CoworkInput = {
-  request_id: string;
-  team_name: string;
-  sender_name: string;
-  channel_kind: "channel" | "topic" | "dm";
-  channel_name: string | null;
-  body: string;
-  owner_instruction: string;
-};
-
 export type JsonObject = Record<string, unknown>;
 
-import type { BotAvatarColor, BotAvatarShape } from "@pontia/cowork-contract/enums";
-export type { BotAvatarColor, BotAvatarShape } from "@pontia/cowork-contract/enums";
+export type BotAvatarColor =
+  | "blue"
+  | "aqua"
+  | "green"
+  | "yellow"
+  | "orange"
+  | "purple"
+  | "indigo"
+  | "brown"
+  | "rose";
+export type BotAvatarShape =
+  | "classic"
+  | "mochi"
+  | "cloud"
+  | "drop"
+  | "blob"
+  | "ghost"
+  | "onigiri"
+  | "egg"
+  | "pudding";
 
 export interface BotConfiguration {
   name: string;
@@ -1108,7 +1116,6 @@ export interface SemanticStatus {
 
 export interface SystemSettings {
   semantic_search: { enabled: boolean };
-  cowork: { enabled: boolean };
 }
 
 export type DashboardStreamEvent =

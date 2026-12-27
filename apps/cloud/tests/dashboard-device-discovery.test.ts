@@ -634,11 +634,10 @@ test("only the Dashboard origin can use a browser login at auth/me", async () =>
   const token = await seedDashboardFixtureAndLogin();
   const call = authMe as unknown as (event: RequestEvent) => Promise<Response>;
   const req = event("/api/auth/me", { origin: dashboardOrigin, token });
-  req.request.headers.set("cf-ipcountry", "CN");
   const response = await call(req);
   expectCredentialedCors(response);
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ id: ownerId, cowork_enabled: false });
+  expect(await response.json()).toMatchObject({ id: ownerId });
   const denied = await call(event("/api/auth/me", { origin: "https://example.com", token }));
   expect(denied.status).toBe(401);
   expect(denied.headers.get("access-control-allow-origin")).toBeNull();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useTranslator } from '$lib/i18n/context'
+  import { t } from '$lib/i18n'
   import type { UploadItem } from '$lib/uploads/draft'
   import { Button } from '$lib/components/ui/button/index.js'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
@@ -7,7 +7,6 @@
   import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
 
-  const t = useTranslator()
 
   let { name, status, value, disabled = false, onretry, onselect }: {
     name: string

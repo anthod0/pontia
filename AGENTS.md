@@ -25,7 +25,7 @@ Read `../pontia-docs/AGENTS.local.md` if it exists and treat it as part of this 
 Run checks for each affected module.
 
 - Rust crates use `just check-crate <crate>`, `just clippy-crate <crate>`, and `just test-crate <crate>`. Use `just lint-crate-js <crate>` for JavaScript or TypeScript in a crate. Format the Rust workspace with `just fmt-rust` or verify formatting with `just fmt-check-rust`.
-- Apps use `just check-dashboard`, `just check-cloud`, `just check-cowork`, and `just check-cron`. Use `just check-shared` for `apps/shared` and the apps workspace manifest.
+- Apps use `just check-dashboard`, `just check-cloud`, and `just check-cron`. Use `just check-shared` for `apps/shared` and the apps workspace manifest.
 - Client and npm packages use `just check-pi-client`, `just check-claude-client`, `just check-shared-client`, and `just check-npm-cli`.
 - Each app and client entry above has a matching `fmt-*` recipe, including `fmt-shared` and `fmt-npm-cli`. Use `just lint-scripts` for repository scripts.
 

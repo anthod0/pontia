@@ -11,10 +11,6 @@
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import CircleIcon from 'phosphor-svelte/lib/CircleIcon'
   import { botBubbleClass, highlightableClass, userBubbleClass } from './messageBubble'
-  import CoworkRequestCard from './CoworkRequestCard.svelte'
-  import { isCoworkPrompt } from '$lib/coworkRequest'
-  import { copyText } from '$lib/copyText'
-  import { toast } from 'svelte-sonner'
   import BotQuoteBlock from './BotQuoteBlock.svelte'
   import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon'
   import MessageTime from '$lib/components/MessageTime.svelte'
@@ -39,8 +35,6 @@
     onmenu,
     onworkflowopen,
     ontodos,
-    rawId,
-    onhideraw,
     workflows,
   }: {
     chat: BotChatController
@@ -49,27 +43,20 @@
     onmenu: ReturnType<typeof BotMessageActions>['openMenu']
     onworkflowopen: (id: string) => void
     ontodos: () => void
-    rawId: string | null
-    onhideraw: () => void
     workflows: WorkflowListItemView[] | undefined
   } = $props()
   const origin = $derived({ bot_id: chat.botId, topic_id: chat.view.topic ?? undefined })
   const timeline = $derived(chat.timeline)
-  async function copyRaw(content: string) {
-    if (await copyText(content)) toast.success($t('common.copied'))
-    else toast.error($t('files.copyFailed'))
-  }
   const quotableProps = { 'data-bot-quotable': '', tabindex: 0, role: 'article' } as const
   const parts = $derived(
     entry.kind === 'user_input'
       ? parseUserInput(entry.content)
-      : { text: entry.content, quote: null, files: [], secrets: [], request: null },
+      : { text: entry.content, quote: null, files: [], secrets: [] },
   )
   const local = $derived(entry.id.startsWith("local:"))
   const failed = $derived(entry.status === 'failed' || (local && chat.sendStatus(entry.id).retrying))
   const pending = $derived(local && entry.status !== "failed")
   const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
-  const request = $derived(parts.request)
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
   const quotable = $derived(!timeline.bot?.archived_at && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
   const canReply = $derived(mobile && quotable)
@@ -179,7 +166,7 @@
         {...!parts.text ? quotableProps : {}}
       />
     {/if}
-    {#if parts.files.length && !request}
+    {#if parts.files.length}
       <UploadedFiles
         files={parts.files}
         sessionId={fileSession}
@@ -217,34 +204,6 @@
           </SharedFiles>
         {/if}
       {/each}
-    {:else if request}
-      <CoworkRequestCard
-        {request}
-        files={parts.files}
-        sessionId={fileSession}
-        botName={timeline.bot?.name ?? ''}
-        class={highlightableClass}
-        {...quotableProps}
-        data-cowork-request
-      />
-      {#if request.ownerNote}
-        <div class="{userBubbleClass} {highlightableClass} text-sm leading-[1.85]" {...quotableProps}>
-          <UserMessageBody content={request.ownerNote} message="" quoteSource />
-        </div>
-      {/if}
-      {#if rawId === entry.id}
-        <section class="min-w-0 rounded-item border border-dashed bg-surface p-3 text-xs text-muted-foreground">
-          <header class="mb-2 flex flex-wrap items-center gap-2">
-            <span class="mr-auto">{$t('bots.coworkRequest.rawTitle')}</span>
-            <Button size="sm" variant="ghost" onclick={() => void copyRaw(entry.content)}>{$t('common.copy')}</Button>
-            <Button size="sm" variant="ghost" onclick={onhideraw}>{$t('bots.coworkRequest.hideRaw')}</Button>
-          </header>
-          <pre
-            class="max-h-[260px] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono">{#each entry.content.split(/(<\/?(?:source|instructions|user_uploads?)\b)/g) as token, i}{#if i % 2}<span
-                  class="text-primary">{token}</span
-                >{:else}{token}{/if}{/each}</pre>
-        </section>
-      {/if}
     {:else if parts.text}
       <div class="{userBubbleClass} {highlightableClass} space-y-2 text-sm leading-[1.85]" {...quotableProps}>
         {#if parts.quote}
@@ -259,15 +218,11 @@
             onjump={() => void chat.jumpTo(target, current.kind === 'file' ? current.path : null)}
           />
         {/if}
-        {#if isCoworkPrompt(parts.text)}
-          <UserMessageBody content={parts.text} message={entry.content} quoteSource />
-        {:else}
-          <UserMessageBody content={parts.text} message={entry.content} quoteSource>
-            {#snippet workflow(reference)}
-              <WorkflowReferenceCard workflowId={reference.workflow_id} title={reference.title} workflow={workflows?.find(item => item.workflow_id === reference.workflow_id)} onopen={onworkflowopen} />
-            {/snippet}
-          </UserMessageBody>
-        {/if}
+        <UserMessageBody content={parts.text} message={entry.content} quoteSource>
+          {#snippet workflow(reference)}
+            <WorkflowReferenceCard workflowId={reference.workflow_id} title={reference.title} workflow={workflows?.find(item => item.workflow_id === reference.workflow_id)} onopen={onworkflowopen} />
+          {/snippet}
+        </UserMessageBody>
       </div>
     {/if}
     {#if !failed || entry.bookmarked_at || (chat.view.mode === 'stream' && entry.topics?.length) || (mobile && entry.todo?.state === 'open')}
