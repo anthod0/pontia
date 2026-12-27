@@ -199,8 +199,8 @@ test("preserves Cloud authentication failure status", async () => {
 });
 
 test("constructs a Cloud sign-in URL that returns only to the public Dashboard", () => {
-  expect(dashboardSignInUrl(`/${handle}/workspaces?view=recent#active`)).toBe(
-    `https://pontia.dev/login?return_to=${encodeURIComponent(`https://app.pontia.dev/${handle}/workspaces?view=recent#active`)}`,
+  expect(dashboardSignInUrl(`/${handle}/settings/workspaces?view=recent#active`)).toBe(
+    `https://pontia.dev/login?return_to=${encodeURIComponent(`https://app.pontia.dev/${handle}/settings/workspaces?view=recent#active`)}`,
   );
   expect(() => dashboardSignInUrl("//attacker.example/path")).toThrow();
 });

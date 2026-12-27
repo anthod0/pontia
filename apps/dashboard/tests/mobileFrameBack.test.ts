@@ -1,4 +1,5 @@
 import "./shallowRouting";
+import { translate } from "$lib/i18n";
 import { pushState } from "$app/navigation";
 import { base } from "$app/paths";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -29,5 +30,24 @@ test.each([true, false])(
     render(MobileSettingsHost, { page: MobileBotTitlePlaceholder });
     await fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(location.pathname + location.search).toBe(base + "/bots/review"));
+  },
+);
+
+test.each([
+  ["/settings/workspaces", "settings.workspaces", "/settings", "Back"],
+  ["/apps", "mcp.title", "/settings", "Back"],
+  ["/schedules", "schedule.title", "/settings", "Back"],
+  ["/triggers", "trigger.title", "/settings", "Back"],
+  ["/triggers/new", "trigger.new", "/triggers", "Close"],
+  ["/triggers?edit&id=example", "trigger.edit", "/triggers?id=example", "Close"],
+  ["/chat", "nav.newChat", "/sessions", "Close"],
+] as const)(
+  "direct entry to %s shows %s and returns to %s",
+  async (path, title, destination, action) => {
+    pushState(base + path, {});
+    render(MobileSettingsHost, { page: MobileBotTitlePlaceholder });
+    expect(screen.getByRole("heading", { name: translate(title) })).toBeVisible();
+    await fireEvent.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(location.pathname + location.search).toBe(base + destination));
   },
 );

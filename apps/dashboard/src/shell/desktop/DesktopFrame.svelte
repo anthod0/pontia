@@ -8,7 +8,7 @@
   import { provideTopBarAction, provideTopBarTopic } from '../../components/layout/topBarAction'
   import DownloadCenter from '../../components/layout/DownloadCenter.svelte'
   import SettingsShell from '../../components/settings/SettingsShell.svelte'
-  import { isSettingsPath } from '../../components/settings/sections'
+  import { desktopRoute } from './desktopRoute'
   import { dashboardRelativePath } from '$lib/dashboardRoutes'
   import { provideFilePreviewNavigator } from '../../components/chat/filePreviewContext'
   import { CHAT_MIN_WIDTH, FILE_PREVIEW_MIN_WIDTH, filePreviewWidth } from '../../components/chat/filePreviewWidth'
@@ -21,7 +21,6 @@
     sidebar: Snippet
     topbar: Snippet
   } = $props()
-  let currentPath = $state(dashboardRelativePath())
   const docked = new MediaQuery('(min-width: 1024px)')
   const path = $derived(dashboardRelativePath(page.url.pathname))
   const panelOpen = $derived(supportedPanelTab(path, panelTab(page.url.searchParams, path.startsWith('/bots/'))) !== null)
@@ -32,23 +31,9 @@
   // Local file links open in the session side panel. The Bot chat page opens them in its own panel.
   provideFilePreviewNavigator({ open: target => sessionPanel.openFile(target) })
 
-  function updatePath(): void {
-    currentPath = dashboardRelativePath()
-  }
+  const mainClass = $derived($desktopRoute.settings ? 'min-w-0 flex-1 bg-surface' : $desktopRoute.chat ? 'min-w-0 flex-1 bg-surface px-4 md:px-8' : 'min-w-0 flex-1 bg-surface p-4 md:p-6')
 
-  function updatePathAfterNavigation(): void {
-    setTimeout(updatePath, 0)
-  }
-
-  function isChatPath(path: string): boolean {
-    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || /^\/bots\/[^/]+$/.test(path)
-  }
-
-  const settingsPath = $derived(isSettingsPath(currentPath))
-  const chatPath = $derived(isChatPath(currentPath))
-  const mainClass = $derived(settingsPath ? 'min-w-0 flex-1 bg-surface' : chatPath ? 'min-w-0 flex-1 bg-surface px-4 md:px-8' : 'min-w-0 flex-1 bg-surface p-4 md:p-6')
-
-  const contentClass = $derived(settingsPath || chatPath ? 'min-w-0 w-full' : 'mx-auto min-w-0 w-full max-w-7xl')
+  const contentClass = $derived($desktopRoute.settings || $desktopRoute.chat ? 'min-w-0 w-full' : 'mx-auto min-w-0 w-full max-w-7xl')
   let contentInset = $state<HTMLElement | null>(null)
 
   $effect(() => {
@@ -73,8 +58,6 @@
   })
 </script>
 
-<svelte:window onpopstate={updatePath} onclick={updatePathAfterNavigation} />
-
 <Sidebar.Provider class="desktop-shell">
   {@render sidebar()}
   <div class="file-preview-layout flex min-w-0 flex-1" class:panel-open={panelOpen} class:animate-panel={animatePanel}
@@ -84,7 +67,7 @@
     <Sidebar.Inset bind:ref={contentInset} class="bg-surface lg:mr-[var(--file-preview-width)]">
       <FileDropZone>
         <!-- On chat pages only the top bar buttons take pointer input, so the feed beneath still scrolls. -->
-        <div class={['sticky z-10 flex items-center', chatPath ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
+        <div class={['sticky z-10 flex items-center', $desktopRoute.chat ? 'pointer-events-none' : 'bg-surface']} style="top: var(--visual-viewport-top, 0px)">
           <div class="@container min-w-0 flex-1">
             {@render topbar()}
           </div>
@@ -93,7 +76,7 @@
         </div>
         <main class={mainClass}>
           <div class={contentClass}>
-            {#if settingsPath}
+            {#if $desktopRoute.settings}
               <SettingsShell>
                 {@render children()}
               </SettingsShell>

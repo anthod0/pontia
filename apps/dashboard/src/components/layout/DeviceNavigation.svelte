@@ -2,8 +2,7 @@
   import { page } from '$app/state'
   import SquaresFour from 'phosphor-svelte/lib/SquaresFourIcon'
   import ArrowsClockwise from 'phosphor-svelte/lib/ArrowsClockwiseIcon'
-  import Lightning from 'phosphor-svelte/lib/LightningIcon'
-  import Clock from 'phosphor-svelte/lib/ClockCountdownIcon'
+  import { apps, automation } from '../../shell/deviceNavigation'
   import Caret from 'phosphor-svelte/lib/CaretRightIcon'
   import * as Sidebar from '$lib/components/ui/sidebar'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
@@ -11,10 +10,6 @@
   import { navigate, dashboardRelativePath } from '$lib/navigation'
 
   let { mobile = false, handle }: { mobile?: boolean; handle?: string } = $props()
-  const automation = [
-    { path: '/schedules', label: 'schedule.title', icon: Clock },
-    { path: '/triggers', label: 'trigger.title', icon: Lightning },
-  ] as const
   const path = $derived(dashboardRelativePath(page.url.pathname))
   const active = (route: string) => path === route || path.startsWith(route + '/')
   const open = (route: string) => navigate(route, undefined, { scope: handle ? '/' + handle : undefined })
@@ -22,8 +17,8 @@
 
 {#if mobile}
   <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('nav.apps')}</h2>
-  <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => open('/apps')}>
-    <SquaresFour />{$t('mcp.title')}<Caret class="ml-auto text-muted-foreground" />
+  <button class="mobile-row mb-5 w-full rounded-panel border bg-card px-3" onclick={() => open(apps.path)}>
+    <SquaresFour />{$t(apps.label)}<Caret class="ml-auto text-muted-foreground" />
   </button>
   <h2 class="mb-2 text-sm font-medium text-muted-foreground">{$t('schedule.automation')}</h2>
   <div class="mb-5 divide-y rounded-panel border bg-card px-3">
@@ -35,7 +30,7 @@
   </div>
 {:else}
   <Sidebar.MenuItem>
-    <Sidebar.MenuButton class="h-9 text-13" isActive={active('/apps')} tooltipContent={$t('nav.apps')} onclick={() => open('/apps')}>
+    <Sidebar.MenuButton class="h-9 text-13" isActive={active(apps.path)} tooltipContent={$t('nav.apps')} onclick={() => open(apps.path)}>
       <SquaresFour /><span>{$t('nav.apps')}</span>
     </Sidebar.MenuButton>
   </Sidebar.MenuItem>

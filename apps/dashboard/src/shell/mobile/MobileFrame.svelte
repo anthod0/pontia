@@ -15,7 +15,6 @@
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
-  import { isSettingsSectionActive, settingsSections } from '../../components/settings/sections'
   import type { DeviceRuntime } from '../../device/runtime'
   import { useDashboardHost } from '../../device/hostContext'
   import MobileDeviceSheet from './MobileDeviceSheet.svelte'
@@ -24,7 +23,7 @@
   import MobileTabBar from './MobileTabBar.svelte'
   import MobileBotsPage from '../../views/mobile/MobileBotsPage.svelte'
   import MobileBotTitlePlaceholder from '../../views/mobile/bots/MobileBotTitlePlaceholder.svelte'
-  import { tabs, parentTab } from './tabs'
+  import { mobilePage, parentTab } from './tabs'
 
   let { device, children }: { device?: DeviceRuntime; children: Snippet } = $props()
   const cowork = tryUseCowork()
@@ -57,16 +56,13 @@
   const showList = $derived(!!directory && path === '/bots' && page.url.searchParams.get('view') === 'list')
   const covered = $derived(stack.layers.some(layer => layer.content))
   const chat = $derived(botChat || !!page.params.sessionId)
-  const newChat = $derived(path === '/chat' || path === '/new')
-  const tab = $derived(tabs.find(tab => tab.path === path))
+  const { tab, newChat, triggerForm, title: pageTitle } = $derived(mobilePage(path, page.url.searchParams))
   const hasTabs = $derived(!!tab && !$keyboardOpen && !stack.layers.length)
-  const section = $derived(settingsSections.find(section => isSettingsSectionActive(section, path)))
   const bot = $derived(directory?.bots?.find(bot => bot.bot_id === page.params.botId))
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived(((path === '/' && !directory?.bots) || (botChat && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
-  const triggerForm = $derived(path === '/triggers/new' || (path === '/triggers' && page.url.searchParams.has('edit')))
-  const title = $derived(managing ? $t('bots.details') : bot?.name ?? sessionTitle ?? $t(tab?.label ?? section?.label ?? (path === '/apps' ? 'mcp.title' : path === '/triggers/new' ? 'trigger.new' : path === '/triggers' ? triggerForm ? 'trigger.edit' : 'trigger.title' : path === '/schedules' ? 'schedule.title' : newChat ? 'nav.newChat' : path.startsWith('/chat/') ? 'sessions.title' : 'mobile.chats')))
+  const title = $derived(managing ? $t('bots.details') : bot?.name ?? sessionTitle ?? $t(pageTitle))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
       const layers = botChat && !topic && list && shade ? { list, shade } : undefined

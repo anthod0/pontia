@@ -16,7 +16,7 @@
   import { provideRailFlyout } from './railFlyout'
   import DeviceSessionList from './DeviceSessionList.svelte'
   import DeviceBotList from '../bots/DeviceBotList.svelte'
-  import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
+  import { isSettingsPath, settingsSections } from '../settings/sections'
 
   let { teamEntry, groups, deviceSwitcher, deviceName, multi = false, onNewChat = () => void navigate('/chat'), onSettings = () => void navigate('/settings/common'), settingsDisabled = false, settingsScope, deviceHandle, showDeviceNavigation = true, showBackToChat = false }: {
     teamEntry?: Snippet
@@ -105,7 +105,7 @@
         <Sidebar.GroupContent>
           <Sidebar.Menu aria-label={$t('settings.sections')}>
             {#each settingsSections.filter(section => !settingsDisabled || section.path === '/settings/shortcuts') as section (section.path)}
-              {@const active = isSettingsSectionActive(section, currentPath)}
+              {@const active = section.path === currentPath}
               <Sidebar.MenuItem>
                 <Sidebar.MenuButton isActive={active} tooltipContent={$t(section.label)}>
                   {#snippet child({ props })}

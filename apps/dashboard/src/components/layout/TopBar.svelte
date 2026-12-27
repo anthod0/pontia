@@ -7,10 +7,9 @@
   import { useDeviceRuntime } from '../../device/context';
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import BotAvatar from '../bots/BotAvatar.svelte'
-  import { dashboardRelativePath } from '$lib/dashboardRoutes'
   import { sessionChatTitle } from '$lib/session-chat/sessionChat'
   import RenameSessionDialog from '../chat/RenameSessionDialog.svelte'
-  import { isSettingsPath, isSettingsSectionActive, settingsSections } from '../settings/sections'
+  import { desktopRoute } from '../../shell/desktop/desktopRoute'
   import { snapshotSessionOverview } from "../../queries/sessionOverview";
   import DesktopIcon from 'phosphor-svelte/lib/DesktopIcon'
   let {deviceName}: {deviceName?: string} = $props()
@@ -19,25 +18,13 @@
   const { sessionDetail, sessionDetailError, updateSessionTitle } = device.sessions;
   const { createSessionOverviewQuery } = device.sessionOverview;
 
-  let currentPath = $state(dashboardRelativePath())
   const overviewQuery = createSessionOverviewQuery()
   const overview = $derived(snapshotSessionOverview(overviewQuery.data))
   let renameDialogOpen = $state(false)
   let renameBusy = $state(false)
   let renameError = $state<string | null>(null)
 
-  function updatePath(): void {
-    currentPath = dashboardRelativePath()
-  }
-
-  function updatePathAfterNavigation(): void {
-    setTimeout(updatePath, 0)
-  }
-
-  function isChatPath(path: string): boolean {
-    return path === '/chat' || path === '/new' || path === '/' || path === '/bot' || path.startsWith('/chat/') || /^\/bots\/[^/]+$/.test(path)
-  }
-
+  const currentPath = $derived($desktopRoute.path)
   const sessionId = $derived(currentPath.startsWith('/chat/') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')
   const botId = $derived(currentPath.startsWith('/bots/') && !currentPath.endsWith('/manage') ? decodeURIComponent(currentPath.split('/')[2] ?? '') : '')
   const bots = createAllBots(device,()=>!!botId)
@@ -52,9 +39,6 @@
     ? ($sessionDetail?.session.session_id === sessionId ? $sessionDetail.session : ($sessionDetailError ? null : overviewSession))
     : null)
   const title = $derived(session ? sessionChatTitle(session, $t) : '')
-  const chatPath = $derived(isChatPath(currentPath))
-  const settingsPath = $derived(isSettingsPath(currentPath))
-  const settingsTitle = $derived($t(settingsSections.find((section) => isSettingsSectionActive(section, currentPath))?.label ?? 'settings.title'))
   function openRenameDialog(): void {
     renameError = null
     renameDialogOpen = true
@@ -75,13 +59,11 @@
   }
 </script>
 
-<svelte:window onpopstate={updatePath} onclick={updatePathAfterNavigation} />
-
-<header class={['flex items-center', chatPath ? 'pointer-events-none h-12 gap-2 px-4' : settingsPath ? 'bg-surface h-12' : 'bg-surface h-8 px-4']}>
-  {#if settingsPath}
-    <h1 class="px-6 text-base font-semibold text-heading">{settingsTitle}</h1>
-  {:else if title || currentBot || (chatPath && deviceName)}
-    <div class={['flex min-w-0 items-center gap-1', $topicCapsule && 'shrink-0', chatPath && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
+<header class={['flex items-center', $desktopRoute.chat ? 'pointer-events-none h-12 gap-2 px-4' : $desktopRoute.settings ? 'bg-surface h-12' : 'bg-surface h-8 px-4']}>
+  {#if $desktopRoute.settings}
+    <h1 class="px-6 text-base font-semibold text-heading">{$t($desktopRoute.settingsTitle)}</h1>
+  {:else if title || currentBot || ($desktopRoute.chat && deviceName)}
+    <div class={['flex min-w-0 items-center gap-1', $topicCapsule && 'shrink-0', $desktopRoute.chat && 'pointer-events-auto h-8 rounded-chip bg-popover px-1 border border-border']}>
       {#if deviceName}
         <span class="ml-2 flex min-w-0 items-center gap-1.5 text-13 text-muted-foreground @max-[30rem]:hidden"><DesktopIcon size={14}/><span class="max-w-36 truncate">{deviceName}</span>{#if title || currentBot}<span aria-hidden="true">/</span>{/if}</span>
       {/if}

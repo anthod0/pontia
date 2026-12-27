@@ -14,11 +14,7 @@ export function workspaceTitle(workspace: WorkspaceView): string {
   return workspace.name ?? workspace.display_path ?? workspace.workspace_id;
 }
 
-export function clientTitle(clientType: string, translate: Translator = defaultTranslate): string {
-  return clientType || translate("clients.client");
-}
-
-export function sessionContextUsageLabel(
+function sessionContextUsageLabel(
   session: SessionView,
   translate: Translator = defaultTranslate,
 ): string | null {
@@ -33,20 +29,17 @@ export function sessionContextUsageLabel(
   return summary;
 }
 
-export function sessionHandleTitle(session: SessionView): string | null {
+function sessionHandleTitle(session: SessionView): string | null {
   const handle = session.handle?.trim();
   return handle || null;
 }
 
-export function sessionWorkspace(
-  session: SessionView,
-  workspaces: WorkspaceView[],
-): WorkspaceView | null {
+function sessionWorkspace(session: SessionView, workspaces: WorkspaceView[]): WorkspaceView | null {
   if (!session.workspace_id) return null;
   return workspaces.find((workspace) => workspace.workspace_id === session.workspace_id) ?? null;
 }
 
-export function sessionWorkspaceTitle(
+function sessionWorkspaceTitle(
   session: SessionView,
   workspaces: WorkspaceView[],
   translate: Translator = defaultTranslate,
@@ -61,7 +54,7 @@ export function sessionWorkspaceTitle(
   );
 }
 
-export function sessionWorkspacePath(
+function sessionWorkspacePath(
   session: SessionView,
   workspaces: WorkspaceView[],
   translate: Translator = defaultTranslate,
@@ -80,7 +73,7 @@ function isOutsideGitRepository(status: WorkspaceGitStatusView | undefined): boo
   return status?.state === "observed" && status.repo_root === null;
 }
 
-export function gitStatusLabel(
+function gitStatusLabel(
   status: WorkspaceGitStatusView | undefined,
   translate: Translator = defaultTranslate,
 ): string {
@@ -108,24 +101,7 @@ export function hasGitChangeCounts(status: WorkspaceGitStatusView | undefined): 
   );
 }
 
-export function gitStatusCompactText(
-  status: WorkspaceGitStatusView | undefined,
-  translate: Translator = defaultTranslate,
-): string | null {
-  if (!status) return null;
-  const parts = [gitBranchLabel(status, translate)];
-  if (status.ahead) parts.push(`↑${status.ahead}`);
-  if (status.behind) parts.push(`↓${status.behind}`);
-  if (hasGitChangeCounts(status)) {
-    if (status.staged_count) parts.push(`+${status.staged_count}`);
-    if (status.unstaged_count) parts.push(`~${status.unstaged_count}`);
-    if (status.untracked_count) parts.push(`?${status.untracked_count}`);
-    if (status.conflicted_count) parts.push(`!${status.conflicted_count}`);
-  }
-  return parts.join(" ");
-}
-
-export function gitStatusAriaLabel(
+function gitStatusAriaLabel(
   status: WorkspaceGitStatusView | undefined,
   translate: Translator = defaultTranslate,
 ): string {
@@ -136,7 +112,7 @@ export function gitStatusAriaLabel(
   });
 }
 
-export function gitStatusTitle(
+function gitStatusTitle(
   session: SessionView,
   status: WorkspaceGitStatusView | undefined,
   gitStatusErrors: Record<string, string | null | undefined>,
@@ -144,12 +120,6 @@ export function gitStatusTitle(
 ): string {
   const error = session.workspace_id ? gitStatusErrors[session.workspace_id] : null;
   return status?.failure ?? error ?? gitStatusAriaLabel(status, translate);
-}
-
-export function gitStatusToneClass(status: WorkspaceGitStatusView | undefined): string {
-  if (!status || status.state === "unknown") return "text-muted-foreground";
-  if (status.state === "error") return "text-destructive";
-  return status.clean ? "text-success " : "text-warning ";
 }
 
 export function sessionMetadataItems(

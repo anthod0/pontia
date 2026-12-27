@@ -55,7 +55,7 @@
 {:else if device}
   {#key device}
     <DeviceProvider {device} onboarding>
-      {#if handle && (currentPath === '/chat' || currentPath === '/new')}
+      {#if handle && currentPath === '/chat'}
         <NewChatPage routeScope={host.routeScope} {deviceSelector} />
       {:else if handle}
         {@render children()}
@@ -70,7 +70,7 @@
   {#if isMobileShell()}<MobileBotChatSkeleton />{:else}<BotChatSkeleton />{/if}
 {:else if currentPath.startsWith('/chat/')}
   <SessionConversationSkeleton />
-{:else if currentPath === '/chat' || currentPath === '/new'}
+{:else if currentPath === '/chat'}
   <div class="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-4" aria-busy="true">
     <Skeleton class="size-20 rounded-full" /><Skeleton class="h-6 w-56" />
   </div>
