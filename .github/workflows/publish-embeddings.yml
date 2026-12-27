@@ -1,0 +1,145 @@
+name: Publish embeddings
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Sign and verify assets without publishing to R2
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-embeddings
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Microsoft.ML.OnnxRuntime 1.31.0 omits Intel macOS. Build it away from signing keys.
+  intel:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: microsoft/onnxruntime
+          ref: 402979ac1bef89dcd55add41eaa7277c407599eb # v1.31.0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build Intel macOS ONNX Runtime
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.5"
+        run: |
+          ./build.sh --update --config Release --osx_arch x86_64 --build_shared_lib \
+            --compile_no_warning_as_error --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF
+          cmake --build build/MacOS/Release --target onnxruntime --parallel 3
+          cp -L build/MacOS/Release/libonnxruntime.dylib libonnxruntime.dylib
+      - uses: actions/upload-artifact@v7
+        with:
+          name: intel-runtime
+          path: libonnxruntime.dylib
+
+  publish:
+    needs: intel
+    runs-on: macos-15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: intel-runtime
+          path: runtimes/x86_64-apple-darwin
+      - name: Extract Linux and Apple Silicon ONNX Runtime libraries
+        run: |
+          curl -fsSL --retry 3 -o ort.zip \
+            https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.31.0/microsoft.ml.onnxruntime.1.31.0.nupkg
+          echo '7e35fdb4f5adb62f01e60798e2e5ed05108f5fbbe1cca03fbcc37903cf7c5e3b  ort.zip' | shasum -a 256 -c -
+          unzip -j ort.zip runtimes/linux-x64/native/libonnxruntime.so -d runtimes/x86_64-unknown-linux-gnu
+          unzip -j ort.zip runtimes/linux-arm64/native/libonnxruntime.so -d runtimes/aarch64-unknown-linux-gnu
+          unzip -j ort.zip runtimes/osx-arm64/native/libonnxruntime.dylib -d runtimes/aarch64-apple-darwin
+          lipo runtimes/x86_64-apple-darwin/libonnxruntime.dylib -verify_arch x86_64
+          lipo runtimes/aarch64-apple-darwin/libonnxruntime.dylib -verify_arch arm64
+      - name: Download EmbeddingGemma Q4 and include distribution notices
+        run: |
+          mkdir model
+          base=https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/5090578d9565bb06545b4552f76e6bc2c93e4a66
+          for file in onnx/model_q4.onnx onnx/model_q4.onnx_data tokenizer.json; do
+            curl -fsSL --retry 3 "$base/$file" -o "model/${file##*/}"
+          done
+          curl -fsSL --retry 3 https://gemma.ai/resources/terms.md.txt -o model/GEMMA_TERMS_OF_USE.txt
+          shasum -a 256 -c - <<'SUMS'
+          ad1dfee81a70f7944b9b9d1cc6e48075b832881cf33fab2f2b248be78f3f0043  model/model_q4.onnx
+          599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02  model/model_q4.onnx_data
+          4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47  model/tokenizer.json
+          62ecf72b0b40271d6ef66d49368be0cfafe66ecb3b98a39ef0e9746af5983ba3  model/GEMMA_TERMS_OF_USE.txt
+          SUMS
+          cat > model/NOTICE <<'NOTICE'
+          Gemma is provided under and subject to the Gemma Terms of Use found at gemma.ai/resources/terms
+          Section 3.2 use restrictions apply, including https://gemma.ai/resources/prohibited-use/
+          Google EmbeddingGemma 300M converted to ONNX and quantized to Q4 by ONNX Community.
+          https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX
+
+          Microsoft ONNX Runtime 1.31.0
+          https://github.com/microsoft/onnxruntime
+          NOTICE
+          unzip -p ort.zip LICENSE ThirdPartyNotices.txt >> model/NOTICE
+      - name: Sign macOS libraries and verify signed manifest
+        env:
+          MACOS_APPLICATION_CERTIFICATE_BASE64: ${{ secrets.MACOS_APPLICATION_CERTIFICATE_BASE64 }}
+          MACOS_APPLICATION_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_APPLICATION_CERTIFICATE_PASSWORD }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_PUBLIC_KEY: ${{ vars.RELEASE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          keychain="$RUNNER_TEMP/embeddings.keychain-db"
+          certificate="$RUNNER_TEMP/application.p12"
+          password="$(openssl rand -hex 32)"
+          security create-keychain -p "$password" "$keychain"
+          trap 'rm -f "$certificate"; security delete-keychain "$keychain"' EXIT
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_APPLICATION_CERTIFICATE_BASE64" | base64 -D > "$certificate"
+          security import "$certificate" -k "$keychain" -P "$MACOS_APPLICATION_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          MACOS_APPLICATION_IDENTITY="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / {print $2}')"
+          [[ "$MACOS_APPLICATION_IDENTITY" =~ ^[[:xdigit:]]{40}$ ]]
+          export MACOS_APPLICATION_IDENTITY
+          python3 .github/scripts/package-embeddings.py model runtimes dist
+          (cd dist/semantic/31 && shasum -a 256 -c SHA256SUMS)
+      - name: Publish verified objects to R2, manifest last
+        if: ${{ !inputs.dry_run }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          cd dist
+          for key in semantic/31/*/* semantic/31/SHA256SUMS semantic/31/manifest.json; do
+            cache='public, max-age=60'
+            case "$key" in
+              *.json) type=application/json ;;
+              */NOTICE|*.txt|*/SHA256SUMS) type=text/plain ;;
+              # Timestamped signatures change on republish. Refresh shared caches with the manifest.
+              *.dylib) type=application/octet-stream; cache='public, max-age=31536000, s-maxage=60' ;;
+              *) type=application/octet-stream; cache='public, max-age=31536000' ;;
+            esac
+            aws --endpoint-url "$R2_ENDPOINT" s3api put-object \
+              --bucket "$R2_BUCKET" --key "$key" --body "$key" \
+              --content-type "$type" --cache-control "$cache"
+            aws --endpoint-url "$R2_ENDPOINT" s3api get-object \
+              --bucket "$R2_BUCKET" --key "$key" "$RUNNER_TEMP/downloaded"
+            cmp "$key" "$RUNNER_TEMP/downloaded"
+          done
