@@ -1,6 +1,6 @@
 <svelte:head>
-	<title>How Pontia Works: Local Coding Agents &amp; E2EE Remote Access</title>
-	<meta name="description" content="Run Claude Code, Codex, and Pi locally with a browser dashboard over an end-to-end encrypted relay. See Pontia's architecture and data boundaries." />
+	<title>How Pontia Lets You Control Local AI Coding Agents Remotely</title>
+	<meta name="description" content="Run Claude Code, Codex, Pi, or Grok Build on your device. With Pontia, manage sessions from your browser over an end-to-end encrypted connection." />
 </svelte:head>
 
 # How Pontia works
