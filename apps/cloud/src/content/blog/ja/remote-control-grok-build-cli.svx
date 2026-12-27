@@ -1,6 +1,6 @@
 ---
-title: "Grok Build CLI をスマホから遠隔操作する構成と手順"
-description: "Grok Build CLI の導入とデバイスコード認証、ACP 経由での Pontia 接続、Claude Code や Codex との役割分担を解説します。"
+title: "Grok Build CLI のリモート操作：ACP でスマホ・ブラウザから接続"
+description: "Grok Build CLI 内蔵の ACP と Pontia で、ローカルセッションをスマホ・ブラウザから遠隔操作する手順です。Linux・macOS 導入、認証、Claude Code・Codex との比較も解説します。"
 published: "2026-11-27"
 cta:
   title: "ACP 経由で Grok Build を接続"
