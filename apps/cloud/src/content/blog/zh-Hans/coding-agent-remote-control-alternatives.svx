@@ -1,13 +1,13 @@
 ---
-title: "用手机控制 Codex、Claude Code 和 Pi：7 款远程方案实测对比"
-description: "对比 Claude Code Remote Control、ChatGPT 手机端、Happy、T3 Code、Conductor、Pontia 和 SSH/tmux 七种方案，并结合 Clash、sing-box 与公司 VPN 环境给出选型建议。"
+title: "Claude Code 与 Codex 远程控制替代方案：7 款手机操控工具对比"
+description: "想同时远程控制 Claude Code、Codex 和 Pi？对比官方远程、Happy、T3 Code、Conductor、Pontia 与 SSH/tmux 共 7 款方案，附 Linux 服务器与 Clash/公司 VPN 选型。"
 published: "2026-11-12"
 cta:
   title: "用自己的设备试试远程控制"
   text: "注册运行 Agent 的机器，再用手机浏览器打开它的会话，就能按自己的网络环境试用。"
 ---
 
-把写代码交给终端里的 Coding Agent 之后，大家很快都会冒出一个很现实的需求：任务跑在办公室的 Mac、家里的台式机，或者云上的 Linux 开发机里，人不在电脑前时，怎么用手机看一眼进度、点一下审批，或者顺手补两句要求？
+Claude Code Remote Control 只服务自家客户端，ChatGPT 手机端远程控制 Codex 也需要一台常亮的 Mac 或 Windows 桌面端做桥梁。如果你同时用多款终端 Coding Agent、把任务跑在无头 Linux 服务器上，或者平时开着 Clash、sing-box 和公司 VPN，这篇文章把市面上 7 款本地远程控制方案放在一起对比：Claude Code Remote Control、ChatGPT 手机端、Happy、T3 Code、Conductor、Pontia 和 SSH/Mosh + tmux。
 
 市面上的工具这半年冒出来不少，名字各有各的叫法，但拆开底层看，它们干的都是同一件事：让 Agent 继续跑在你自己控制的机器上，然后给手机提供一扇远程操作的窗口。
 
