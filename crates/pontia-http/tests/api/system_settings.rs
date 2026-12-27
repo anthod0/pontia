@@ -153,6 +153,7 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
     // Hold the install lock so even a release build stays offline.
     let lock = std::fs::File::create(model.join("install.lock")).unwrap();
     lock.lock().unwrap();
+    assert_eq!(get_json(state.clone(), STATUS).await.1["has_data"], false);
     std::fs::write(model.join("manifest.json"), b"partial").unwrap();
     assert_eq!(patch(true).await.unwrap().status(), StatusCode::OK);
     async fn semantic_event(stream: &mut Body) {
@@ -182,6 +183,7 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
     let (_, status) = get_json(state.clone(), STATUS).await;
     assert_eq!(status["enabled"], true);
     assert_eq!(status["assets"]["state"], "failed");
+    assert_eq!(status["has_data"], true);
     assert!(status["last_error"].is_string());
     assert_eq!(status["backfill"]["status"], "idle");
     assert_eq!(action("start").await.1["backfill"]["total"], 2);
@@ -208,16 +210,17 @@ async fn semantic_settings_control_backfill_and_purge_and_notify_dashboard() {
         "paused"
     );
     assert_eq!(action("cancel").await.1["backfill"]["status"], "idle");
-    assert!(model.exists());
+    std::fs::remove_file(model.join("manifest.json")).unwrap();
     sqlx::query("INSERT INTO bot_memory_embeddings(memory_id,chunk_index,model_id,content_hash,quant_format,dim,vector) VALUES('fact0',0,'embeddinggemma-300m-q4',zeroblob(32),'i8_scale',768,zeroblob(772))").execute(&app.db).await.unwrap();
-    assert_eq!(get_json(state.clone(), STATUS).await.1["indexed"], 1);
+    let (_, status) = get_json(state.clone(), STATUS).await;
+    assert_eq!(status["indexed"], 1);
+    assert_eq!(status["has_data"], true);
     assert_eq!(patch(true).await.unwrap().status(), StatusCode::OK);
     assert_eq!(action("start").await.1["backfill"]["status"], "running");
     let (code, status) = post_json(state.clone(), PURGE, json!({})).await;
     assert_eq!(code, StatusCode::OK, "{status}");
     assert_eq!(status["enabled"], false);
-    assert_eq!(status["vector_bytes"], 0);
-    assert_eq!(status["asset_bytes"], 0);
+    assert_eq!(status["has_data"], false);
     assert_eq!(status["unindexed"], 2);
     assert_eq!(status["backfill"]["status"], "idle");
     assert!(!model.exists());

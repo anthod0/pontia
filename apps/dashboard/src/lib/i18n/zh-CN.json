@@ -842,7 +842,6 @@
   "semantic.ready": "就绪",
   "semantic.failed": "模型不可用",
   "semantic.degraded": "语义搜索异常，仍可使用关键词检索",
-  "semantic.disk": "磁盘占用 {size} MB",
   "semantic.counts": "已索引 {indexed} 条 · 未索引 {unindexed} 条",
   "semantic.start": "开始索引存量记忆",
   "semantic.pause": "暂停",

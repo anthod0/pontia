@@ -335,17 +335,17 @@ async fn disable_and_purge_leave_cjk_search_intact() {
     assert_eq!(index.status().await.unwrap().indexed, 1);
     create(&service, "queued").await;
     index.configure(SemanticSearch::Disabled).await.unwrap();
-    assert_eq!(index.status().await.unwrap().indexed, 1);
+    let status = index.status().await.unwrap();
+    assert_eq!(status.indexed, 1);
+    assert!(status.has_vectors);
     assert_eq!(
         search(&service, SearchMode::Auto, 10).await.0[0].memory.id,
         id
     );
     index.purge().await.unwrap();
     let status = index.status().await.unwrap();
-    assert_eq!(
-        (status.indexed, status.unindexed, status.vector_bytes),
-        (0, 2, 0)
-    );
+    assert_eq!((status.indexed, status.unindexed), (0, 2));
+    assert!(!status.has_vectors);
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM bot_memory_embedding_queue")
             .fetch_one(&pool)

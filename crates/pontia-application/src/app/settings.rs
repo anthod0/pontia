@@ -178,9 +178,9 @@ impl SystemSettings {
         .map_err(|e| e.to_string())?
     }
 
-    pub async fn asset_bytes(&self) -> Result<u64, String> {
+    pub async fn has_assets(&self) -> Result<bool, String> {
         let home = self.pontia_home.clone();
-        tokio::task::spawn_blocking(move || pontia_memory::asset_bytes(&home))
+        tokio::task::spawn_blocking(move || pontia_memory::has_assets(&home))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())

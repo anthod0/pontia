@@ -11,7 +11,7 @@ mod vector;
 mod worker;
 
 #[cfg(feature = "inference")]
-pub use assets::{AssetManager, asset_bytes, purge_assets};
+pub use assets::{AssetManager, has_assets, purge_assets};
 #[cfg(feature = "semantic")]
 pub use vector::{DIM, MODEL, VECTOR_BYTES, cosine, decode, quantize};
 #[cfg(feature = "semantic")]

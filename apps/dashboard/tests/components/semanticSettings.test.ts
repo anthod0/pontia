@@ -7,8 +7,7 @@ import { testDevice as device } from "../deviceFixture";
 const off: SemanticStatus = {
   enabled: false,
   assets: { state: "disabled", downloaded_bytes: 0, total_bytes: 0 },
-  asset_bytes: 0,
-  vector_bytes: 0,
+  has_data: false,
   indexed: 0,
   unindexed: 10,
   backfill: { status: "idle", processed: 0, total: 0 },
@@ -17,7 +16,7 @@ const off: SemanticStatus = {
 const ready: SemanticStatus = {
   ...off,
   enabled: true,
-  asset_bytes: 250000000,
+  has_data: true,
   assets: { ...off.assets, state: "ready" },
 };
 
@@ -66,6 +65,7 @@ function setup(initial: SemanticStatus) {
 test("enables semantic search only on request and refreshes download progress from device events", async () => {
   const { writes, changed } = setup(off);
   await screen.findByText("Off");
+  expect(screen.queryByRole("button", { name: "Remove model and vectors" })).toBeNull();
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(screen.getByRole("link")).toHaveAttribute("href", "https://ai.google.dev/gemma/terms");
   expect(writes).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ test("controls backfill and displays processed memories", async () => {
 });
 
 test("requires confirmation to purge retained vectors while disabled", async () => {
-  const { writes } = setup({ ...off, vector_bytes: 10000 });
+  const { writes } = setup({ ...off, has_data: true });
   const name = "Remove model and vectors";
   await fireEvent.click(await screen.findByRole("button", { name }));
   const dialog = await screen.findByRole("alertdialog");

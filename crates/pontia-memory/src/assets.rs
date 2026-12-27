@@ -243,9 +243,8 @@ pub fn purge_assets(home: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn asset_bytes(home: &Path) -> Result<u64> {
+pub fn has_assets(home: &Path) -> Result<bool> {
     let mut dirs = asset_roots(home)?;
-    let mut bytes = 0;
     while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -256,12 +255,12 @@ pub fn asset_bytes(home: &Path) -> Result<u64> {
             };
             if meta.is_dir() {
                 dirs.push(entry.path());
-            } else if meta.is_file() {
-                bytes += meta.len();
+            } else if meta.is_file() && meta.len() > 0 {
+                return Ok(true);
             }
         }
     }
-    Ok(bytes)
+    Ok(false)
 }
 
 // Only fixed path components and locally computed hex digests enter the filesystem.
@@ -475,9 +474,9 @@ mod tests {
         let assets = manager.verified()?;
         fs::write(assets.library, b"evil")?;
         assert!(manager.verified().is_err());
-        assert!(asset_bytes(home.path())? > 24);
+        assert!(has_assets(home.path())?);
         purge_assets(home.path())?;
-        assert_eq!(asset_bytes(home.path())?, 0);
+        assert!(!has_assets(home.path())?);
         Ok(())
     }
 

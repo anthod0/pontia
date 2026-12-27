@@ -1095,8 +1095,7 @@ export interface SemanticStatus {
     downloaded_bytes: number;
     total_bytes: number;
   };
-  asset_bytes: number;
-  vector_bytes: number;
+  has_data: boolean;
   indexed: number;
   unindexed: number;
   backfill: {

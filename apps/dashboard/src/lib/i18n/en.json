@@ -842,7 +842,6 @@
   "semantic.ready": "Ready",
   "semantic.failed": "Model unavailable",
   "semantic.degraded": "Limited availability · Keyword search available",
-  "semantic.disk": "Disk usage · {size} MB",
   "semantic.counts": "Indexed {indexed} · Unindexed {unindexed}",
   "semantic.start": "Index existing memories",
   "semantic.pause": "Pause",

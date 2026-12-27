@@ -10,7 +10,7 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum Action {
-    /// Show model, download, disk usage and indexing status
+    /// Show model, download and indexing status
     Status,
     /// Enable semantic search and prepare local assets
     Enable,

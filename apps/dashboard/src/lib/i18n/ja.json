@@ -842,7 +842,6 @@
   "semantic.ready": "準備完了",
   "semantic.failed": "モデルを利用できません",
   "semantic.degraded": "セマンティック検索に問題があります。キーワード検索は利用できます",
-  "semantic.disk": "ディスク使用量 {size} MB",
   "semantic.counts": "インデックス済み {indexed} 件 · 未処理 {unindexed} 件",
   "semantic.start": "既存のメモリをインデックスに追加",
   "semantic.pause": "一時停止",

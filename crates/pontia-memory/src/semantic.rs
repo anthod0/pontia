@@ -24,7 +24,7 @@ pub enum BackfillError {
 pub struct IndexStatus {
     pub indexed: i64,
     pub unindexed: i64,
-    pub vector_bytes: i64,
+    pub has_vectors: bool,
     pub backfill_status: String,
     pub backfill_processed: i64,
     pub backfill_total: i64,
@@ -217,7 +217,7 @@ impl SemanticIndexCoordinator {
             )
             SELECT (SELECT count(*) FROM eligible WHERE indexed) AS indexed,
             (SELECT count(*) FROM eligible WHERE NOT indexed) AS unindexed,
-            (SELECT coalesce(sum(length(vector)),0) FROM bot_memory_embeddings) AS vector_bytes,
+            EXISTS(SELECT 1 FROM bot_memory_embeddings) AS has_vectors,
             backfill_status,backfill_processed,backfill_total,
             coalesce(backfill_error,(SELECT last_error FROM bot_memory_embedding_queue WHERE last_error IS NOT NULL ORDER BY enqueued_at DESC LIMIT 1)) AS last_error FROM bot_memory_semantic_state"
         ).bind(MODEL).fetch_one(&self.pool).await?;

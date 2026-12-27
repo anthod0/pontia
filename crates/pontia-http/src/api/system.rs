@@ -119,13 +119,12 @@ pub async fn patch_system_settings(
 pub async fn semantic_status(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let settings = state.settings();
     let status = settings.index().status().await.map_err(internal)?;
-    let asset_bytes = settings.asset_bytes().await.map_err(internal)?;
+    let has_data = status.has_vectors || settings.has_assets().await.map_err(internal)?;
     let assets = settings.assets().borrow().clone();
     Ok(Json(json!({
         "enabled":*settings.semantic_enabled().borrow(),
         "assets":assets,
-        "asset_bytes":asset_bytes,
-        "vector_bytes":status.vector_bytes,
+        "has_data":has_data,
         "worker_resident":status.worker_resident,
         "indexed":status.indexed,
         "unindexed":status.unindexed,

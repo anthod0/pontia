@@ -67,18 +67,14 @@
   {:else if status}
     {@const { assets, backfill } = status}
     {@const active = backfill.status === 'idle' || backfill.status === 'completed' ? null : backfill.status}
-    {@const bytes = status.asset_bytes + status.vector_bytes}
     {@const degraded = status.enabled && (assets.state === 'failed' || status.last_error)}
     <div class="space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span role="status" class={degraded ? 'text-destructive' : 'text-heading'}>
-          {$t(degraded ? 'semantic.degraded' : `semantic.${assets.state}`)}
-          {#if assets.state === 'downloading' && assets.total_bytes}
-            {$number(assets.downloaded_bytes / assets.total_bytes, { style: 'percent' })}
-          {/if}
-        </span>
-        <span class="text-muted-foreground">{$t('semantic.disk', { size: $number(bytes / 1e6, { maximumFractionDigits: 2 }) })}</span>
-      </div>
+      <p role="status" class={degraded ? 'text-destructive' : 'text-heading'}>
+        {$t(degraded ? 'semantic.degraded' : `semantic.${assets.state}`)}
+        {#if assets.state === 'downloading' && assets.total_bytes}
+          {$number(assets.downloaded_bytes / assets.total_bytes, { style: 'percent' })}
+        {/if}
+      </p>
       {#if assets.state === 'downloading'}
         <Progress aria-label={$t('semantic.downloading')} value={assets.total_bytes ? assets.downloaded_bytes : null} max={assets.total_bytes || 100} />
       {/if}
@@ -110,7 +106,7 @@
         <Progress aria-label={$t('semantic.start')} value={backfill.processed} max={backfill.total || 1} />
       {/if}
     </div>
-    {#if bytes > 0}
+    {#if status.has_data}
       <AlertDialog.Root bind:open={confirming}>
         <AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })} disabled={busy}>{$t('semantic.purge')}</AlertDialog.Trigger>
         <AlertDialog.Content>
