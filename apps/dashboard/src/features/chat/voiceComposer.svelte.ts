@@ -216,7 +216,7 @@ export function createVoiceComposer(options: {
     if (state === "requesting") return t("voice.allowPrompt");
     if (state === "finalizing") return t("voice.finishing");
     if (state === "preparing") return t("voice.preparing");
-    return t(active ? "voice.stop" : "voice.tooltip");
+    return t(active ? "voice.stop" : "voice.start");
   });
   return {
     supported,

@@ -1,8 +1,6 @@
 <script lang="ts">
   import { t } from '$lib/i18n'
   import { shortcuts } from '$lib/shortcuts/store.svelte'
-  import { listVoiceModels } from '$lib/voice'
-  import { voiceActivity } from '$lib/voice/models.svelte'
   import type { VoiceComposer } from '../../features/chat/voiceComposer.svelte'
   import * as PromptInput from '$lib/components/ai-elements/prompt-input'
   import * as Popover from '$lib/components/ui/popover'
@@ -21,21 +19,12 @@
     mobile?: boolean
     pill?: boolean
   } = $props()
-  let first = $state(false)
   let help = $state(false)
   const finishing = $derived(voice.state === 'finalizing')
   const progress = $derived(voice.progress)
   const ratio = $derived(progress ? (voice.switching ? progress.packLoaded/progress.packBytes : progress.loaded/progress.total) : 0)
   const size = $derived(mobile ? 'mobile-icon size-11' : pill ? 'size-9' : 'size-8')
   const timer = $derived(Math.floor(voice.seconds/60) + ':' + String(voice.seconds%60).padStart(2,'0'))
-
-  $effect(() => {
-    if (mobile || voice.pending) return
-    void voiceActivity.revision
-    let current = true
-    void listVoiceModels().then(models => { if (current) first = !models.totalBytes }, () => {})
-    return () => { current = false }
-  })
 </script>
 
 {#snippet denied()}
@@ -73,9 +62,8 @@
 {:else}
   <PromptInput.Submit type="button" variant="ghost" disabled={finishing || (!voice.pending && disabled)}
     ariaLabel={$t(voice.pending ? 'voice.stop' : 'voice.start')}
-    tooltip={voice.hint}
+    tooltip={voice.state === 'preparing' ? $t('voice.preparing') : voice.hint}
     shortcut={mobile ? undefined : shortcuts.label('toggleVoiceInput')}
-    secondaryTooltip={first && !voice.pending ? $t('voice.firstDownload',{size:'42 MB'}) : undefined}
     class={cn('relative shrink-0 rounded-full bg-primary/13 p-0 text-primary transition-[width,background-color] duration-160 hover:bg-primary/22 hover:text-primary disabled:opacity-100 dark:bg-primary/20',
       voice.active && !mobile ? 'h-9 gap-2 pl-3 pr-1.5 tabular-nums' : size)}
     onmousedown={event => event.preventDefault()} onclick={voice.toggle}>

@@ -62,6 +62,14 @@ const button = (name: string) => screen.getByRole("button", { name });
 const toggle = () => fireEvent.keyDown(window, { key: "v", code: "KeyV", altKey: true });
 const transcript = { type: "transcript", text: { committed: "hello", partial: " there" } } as const;
 
+test("voice tooltip shows only the action and shortcut before the first download", async () => {
+  const user = userEvent.setup();
+  render(MessageComposer, { value: "", onSubmit: vi.fn() });
+  await user.hover(button("Voice input"));
+  const tooltip = (await screen.findByText("Voice input")).closest('[data-slot="tooltip-content"]');
+  expect(tooltip).toHaveTextContent(/^Voice input\s*Alt\+V$/);
+});
+
 test.each([false, true])(
   "Enter only stops recording and never submits (mobile %s)",
   async (mobile) => {
