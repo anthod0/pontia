@@ -55,7 +55,7 @@
       <button type="button" class="mobile-row" onclick={() => stack.back(() => (secretOpen = true))}>
         <KeyIcon />{$t('secrets.secret')}
       </button>
-      {#if voice.supported}
+      {#if voice.available}
         <button type="button" class="mobile-row" onclick={() => { menuOpen = false; voice.toggle() }}>
           {@render voiceItem()}
         </button>
@@ -75,7 +75,7 @@
       onCloseAutoFocus={event => { if (secretOpen) event.preventDefault() }}>
       <DropdownMenu.Item onSelect={onSelectFile}><FileIcon />{$t('secrets.file')}</DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => (secretOpen = true)}><KeyIcon />{$t('secrets.secret')}</DropdownMenu.Item>
-      {#if voice.supported}
+      {#if voice.available}
         <DropdownMenu.Item onSelect={voice.toggle}>
           {@render voiceItem()}
           {#if shortcuts.label('toggleVoiceInput')}<Kbd class="ml-auto">{shortcuts.label('toggleVoiceInput')}</Kbd>{/if}

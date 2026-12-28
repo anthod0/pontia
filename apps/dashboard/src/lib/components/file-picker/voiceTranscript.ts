@@ -1,10 +1,9 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory, history, undo, redo } from "@tiptap/pm/history";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export interface VoicePreview {
-  at: number;
   committed: string;
   partial: string;
 }
@@ -38,17 +37,6 @@ export const voiceTranscript = Extension.create({
   },
 });
 
-function prefix(state: EditorState, at: number, text: string) {
-  const before = state.doc.textBetween(at - 1, at, "", "\n");
-  return before &&
-    text &&
-    !/[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(
-      before + text[0],
-    )
-    ? " "
-    : "";
-}
-
 // Keep provisional words out of draft persistence, command matching and undo history.
 export function previewTranscript(editor: Editor, preview?: VoicePreview, onlyWidget = false) {
   if (
@@ -61,28 +49,21 @@ export function previewTranscript(editor: Editor, preview?: VoicePreview, onlyWi
     return;
   const decorations: Decoration[] = [];
   if (preview && (preview.committed || preview.partial)) {
-    const { at, committed, partial } = preview;
+    const { committed, partial } = preview;
     const span = document.createElement("span");
     const tail = document.createElement("span");
     tail.className = "text-muted-foreground";
     tail.textContent = partial;
-    span.append(prefix(editor.state, at, committed + partial) + committed, tail);
-    decorations.push(Decoration.widget(at, span, { side: -1 }));
+    span.append(committed, tail);
+    decorations.push(Decoration.widget(1, span, { side: -1 }));
   }
   editor.view.dispatch(editor.state.tr.setMeta(transcript, decorations));
 }
 
-export function transcriptTransaction(state: EditorState, at: number, text: string) {
-  const value = prefix(state, at, text) + text;
-  const tr = closeHistory(state.tr).insertText(value, at, at);
-  const end = at + value.length;
-  tr.setSelection(TextSelection.create(tr.doc, end));
-  tr.setMeta(transcript, [Decoration.inline(at, end, { class: "bg-selected" })]);
-  return tr;
-}
-
-export function insertTranscript(editor: Editor, at: number, text: string) {
+export function insertTranscript(editor: Editor, text: string) {
   if (!text) return;
-  editor.view.dispatch(transcriptTransaction(editor.state, at, text).scrollIntoView());
+  const tr = closeHistory(editor.state.tr).insertText(text);
+  tr.setMeta(transcript, [Decoration.inline(1, 1 + text.length, { class: "bg-selected" })]);
+  editor.view.dispatch(tr.scrollIntoView());
   editor.view.dispatch(closeHistory(editor.state.tr));
 }

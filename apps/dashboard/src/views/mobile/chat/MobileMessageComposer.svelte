@@ -105,6 +105,7 @@
     editor: () => (expanded ? expandedInput : inlineInput)?.getEditor(),
     history: () => controller.history,
     disabled: () => voiceDisabled,
+    empty: () => value === '',
     mobile: true,
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, !!onInterrupt))

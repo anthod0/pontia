@@ -39,7 +39,10 @@ export class VoiceInput {
     return this.phase;
   }
 
-  constructor(private emit: (event: VoiceEvent) => void) {}
+  constructor(
+    private emit: (event: VoiceEvent) => void,
+    private canStart: () => boolean,
+  ) {}
 
   private transition(state: VoiceState) {
     this.phase = state;
@@ -54,7 +57,7 @@ export class VoiceInput {
   }
 
   async start(language: string) {
-    if (this.mic || this.phase === "finalizing") return;
+    if (!this.canStart() || this.mic || this.phase === "finalizing") return;
     stopActive?.();
     this.release();
     stopActive = () => this.stop();
@@ -79,6 +82,7 @@ export class VoiceInput {
         () => this.error("Microphone disconnected"),
       );
       if (mic.signal.aborted) return;
+      if (!this.canStart()) return this.cancel();
       const worker = (this.worker = new Worker(new URL("./voice.worker.ts", import.meta.url), {
         type: "module",
       }));

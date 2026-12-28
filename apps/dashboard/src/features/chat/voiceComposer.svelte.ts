@@ -13,24 +13,19 @@ import {
   type VoiceState,
 } from "$lib/voice";
 import { voiceActivity } from "$lib/voice/models.svelte";
-import { promptTextFromDocument } from "$lib/file-picker/fileMention";
 import type { InputHistory } from "./inputHistory";
-import {
-  insertTranscript,
-  previewTranscript,
-  transcriptTransaction,
-} from "$lib/components/file-picker/voiceTranscript";
+import { insertTranscript, previewTranscript } from "$lib/components/file-picker/voiceTranscript";
 
 export function createVoiceComposer(options: {
   editor: () => Editor | null | undefined;
   history: () => InputHistory | undefined;
   disabled: () => boolean;
+  empty: () => boolean;
   mobile?: boolean;
 }) {
   const supported = supportsVoiceInput();
   let state = $state<VoiceState>("idle");
-  let at = 1;
-  let original: Editor["state"] | undefined;
+  const available = $derived(supported && options.empty());
   let committed = $state("");
   let partial = $state("");
   let models = $state.raw<Awaited<ReturnType<typeof listVoiceModels>>>();
@@ -62,13 +57,12 @@ export function createVoiceComposer(options: {
   let seconds = $state(0);
   let level = $state(0);
   let retryToast: string | number | undefined;
-  const engine = new VoiceInput(receive);
+  const engine = new VoiceInput(receive, options.empty);
   const active = $derived(state === "preparing" || state === "listening" || state === "finalizing");
   const pending = $derived(active || state === "requesting");
   const preview = $derived(
     active
       ? {
-          at,
           committed: committed + (state === "finalizing" ? partial : ""),
           partial: state === "finalizing" ? "" : partial,
         }
@@ -80,32 +74,18 @@ export function createVoiceComposer(options: {
   }
   function insert(text: string) {
     const editor = options.editor();
-    if (editor && !editor.isDestroyed) insertTranscript(editor, at, text);
-  }
-  function captureCursor() {
-    original = options.editor()?.state;
-    at = original?.selection.head ?? 1;
-  }
-
-  function saveCommitted(history: InputHistory | undefined) {
-    if (!history || !original || !committed) return;
-    const tr = transcriptTransaction(original, at, committed);
-    history.blur(promptTextFromDocument(tr.doc.toJSON()));
+    if (editor && !editor.isDestroyed && options.empty()) insertTranscript(editor, text);
   }
 
   function receive(event: VoiceEvent) {
     switch (event.type) {
       case "state":
         if (pending && ["idle", "inserted", "error", "denied"].includes(event.state)) {
-          original = undefined;
           voiceActivity.language = undefined;
           voiceActivity.revision++;
         }
         state = event.state;
-        if (state === "preparing") {
-          captureCursor();
-          focus();
-        }
+        if (state === "preparing") focus();
         if (state === "idle") {
           const editor = options.editor();
           if (editor && !editor.isDestroyed) previewTranscript(editor);
@@ -130,7 +110,7 @@ export function createVoiceComposer(options: {
       case "stopped":
         if (event.reason === "no-speech") toast.info(t("voice.noSpeech"));
         if (event.reason === "background") {
-          saveCommitted(options.history());
+          if (committed) options.history()?.blur(committed);
           insert(committed);
           engine.cancel();
         }
@@ -153,10 +133,10 @@ export function createVoiceComposer(options: {
 
   async function toggle() {
     if (pending) return engine.stop();
-    if (!supported || options.disabled() || setup) return;
+    if (!available || options.disabled() || setup) return;
     if (checking) {
       await checking;
-      if (pending || options.disabled() || !options.editor()) return;
+      if (pending || !available || options.disabled() || !options.editor()) return;
     }
     if (!models) {
       toast.error(t("voice.cacheError"));
@@ -200,7 +180,7 @@ export function createVoiceComposer(options: {
     return () =>
       untrack(() => {
         if (retryToast !== undefined) toast.dismiss(retryToast);
-        if (active) saveCommitted(history);
+        if (active && committed) history?.blur(committed);
         if (state !== "idle") engine.cancel();
       });
   });
@@ -213,6 +193,9 @@ export function createVoiceComposer(options: {
   });
   return {
     supported,
+    get available() {
+      return available;
+    },
     toggle,
     get status() {
       switch (state) {
@@ -263,7 +246,7 @@ export function createVoiceComposer(options: {
     action(empty: boolean, interrupt: boolean) {
       if (pending) return "voice";
       if (empty && interrupt) return "interrupt";
-      return empty && supported ? "voice" : "send";
+      return empty && available ? "voice" : "send";
     },
   };
 }

@@ -225,6 +225,7 @@
     editor: () => (fullscreenOpen ? fullscreenEditor : editor)?.getEditor(),
     history: () => controller.history,
     disabled: () => voiceDisabled,
+    empty: () => value === '',
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, interruptMode))
 

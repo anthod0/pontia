@@ -6,6 +6,7 @@ import MessageComposer from "../../src/components/chat/MessageComposer.svelte";
 import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
 import VoiceSettingsSection from "../../src/components/settings/VoiceSettingsSection.svelte";
 import { dispatchShortcut } from "$lib/shortcuts/dispatch";
+import * as overlays from "$lib/mobile/overlayStack.svelte";
 import * as cache from "$lib/voice/cache";
 import { baseAssets, packFor } from "$lib/voice/models";
 import { voiceActivity } from "$lib/voice/models.svelte";
@@ -103,7 +104,7 @@ test.each([false, true])(
 
 test("a pack without the engine opens setup from the menu", async () => {
   keys.add(packFor("zh")!.key);
-  render(MessageComposer, { draftId: "test", value: "draft", onSubmit: vi.fn() });
+  render(MessageComposer, { draftId: "test", value: "", onSubmit: vi.fn() });
   await userEvent.click(button("Add"));
   await userEvent.click(await screen.findByRole("menuitem", { name: /Set up voice input/ }));
   expect(await screen.findByRole("button", { name: /Download · 7.4 MB/ })).toBeVisible();
@@ -112,7 +113,7 @@ test("a pack without the engine opens setup from the menu", async () => {
 
 test("shortcut opens setup when only the engine is cached", async () => {
   for (const asset of baseAssets) keys.add(asset.key);
-  render(MessageComposer, { value: "draft", onSubmit: vi.fn() });
+  render(MessageComposer, { value: "", onSubmit: vi.fn() });
   await toggle();
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(openMicrophone).not.toHaveBeenCalled();
@@ -134,7 +135,6 @@ test.each([false, true])(
       });
     else render(MessageComposer, { value: "", onSubmit });
     const editor = screen.getByRole("textbox");
-    await fireEvent.keyDown(editor, { key: "Enter" });
     await fireEvent.click(await screen.findByRole("button", { name: "Voice input" }));
     const stop = button("Stop voice input");
     if (!mobile) expect(stop).toHaveTextContent("0:00");
@@ -150,27 +150,61 @@ test.each([false, true])(
     expect(editor).toHaveTextContent("Hello there.");
     await waitFor(() => expect(button("Send")).toBeEnabled());
     expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Voice input" })).toBeNull();
+    await toggle();
+    expect(openMicrophone).toHaveBeenCalledOnce();
+    expect(editor.textContent).toBe("Hello there.");
     await fireEvent.keyDown(editor, { key: "z", code: "KeyZ", ctrlKey: true });
     expect(editor.textContent).toBe("");
+    expect(await screen.findByRole("button", { name: "Voice input" })).toBeEnabled();
   },
 );
 
-test("Alt+V appends at cursor, Escape cancels finalization", async () => {
+test.each([false, true])(
+  "typed drafts block voice buttons, menu and shortcut (mobile %s)",
+  async (mobile) => {
+    cacheModels();
+    const props = { value: "draft", draftId: "test", onSubmit: vi.fn() };
+    if (mobile) {
+      const stack = new overlays.MobileOverlayStack();
+      vi.spyOn(stack, "open").mockReturnValue("add");
+      vi.spyOn(overlays, "useMobileStack").mockReturnValue(stack);
+      render(MobileMessageComposer, { ...props, commands: [], busy: false, submitDisabled: false });
+    } else render(MessageComposer, props);
+    await waitFor(() => expect(button("Add")).toBeEnabled());
+    await toggle();
+    expect(openMicrophone).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: /voice input/i })).toBeNull();
+    await userEvent.click(button("Add"));
+    const menu = await screen.findByRole(mobile ? "dialog" : "menu");
+    expect(within(menu).queryByText(/voice input/i)).toBeNull();
+  },
+);
+
+test("whitespace blocks voice setup until cleared", async () => {
+  const composer = render(MessageComposer, { value: " ", onSubmit: vi.fn() });
+  await toggle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Set up voice input" })).toBeNull();
+  await composer.rerender({ value: "" });
+  expect(button("Set up voice input")).toBeEnabled();
+});
+
+test("Alt+V starts on empty input and Escape cancels finalization", async () => {
   cacheModels();
   const onSubmit = vi.fn();
-  render(MessageComposer, { value: "one three", onSubmit });
+  render(MessageComposer, { value: "", onSubmit });
   const editor = screen.getByRole("textbox");
-  editor.focus();
-  window.getSelection()!.collapse(editor.querySelector("p")!.firstChild, 3);
-  await fireEvent(document, new Event("selectionchange"));
   await toggle();
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
   await worker.emit({ type: "ready", language: "en" });
   await worker.emit(transcript);
-  expect(editor.textContent).toBe("one hello there three");
+  expect(editor.textContent).toBe("hello there");
   await toggle();
   expect(button("Stop voice input")).toBeDisabled();
   await fireEvent.keyDown(window, { key: "Escape" });
-  expect(editor.textContent).toBe("one three");
+  expect(editor.textContent).toBe("");
   expect(worker.terminate).toHaveBeenCalled();
   expect(onSubmit).not.toHaveBeenCalled();
 });
@@ -242,7 +276,7 @@ test("pack removal keeps the shared engine until clear all is confirmed", async 
 test("leaving a draft stores only committed speech in its history", async () => {
   cacheModels();
   const component = render(MessageComposer, {
-    value: "original",
+    value: "",
     draftId: "first",
     onSubmit: vi.fn(),
   });
@@ -255,27 +289,27 @@ test("leaving a draft stores only committed speech in its history", async () => 
   const key = Object.keys(localStorage).find((key) => key.includes("inputHistory"))!;
   expect(JSON.parse(localStorage.getItem(key)!)).toContainEqual({
     draft: "first",
-    text: "original hello",
+    text: "hello",
   });
 });
 
-test("A local language change replaces provisional text and CJK is inserted without a space", async () => {
+test("A local language change replaces provisional text", async () => {
   cacheModels();
   const onSubmit = vi.fn();
-  render(MessageComposer, { value: "请", onSubmit });
+  render(MessageComposer, { value: "", onSubmit });
   await toggle();
   await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
   await worker.emit(transcript);
   await worker.emit({ type: "transcript", text: { committed: "打开", partial: "文档" } });
   await worker.emit({ type: "ready", language: "zh" });
   const editor = screen.getByRole("textbox");
-  expect(editor.textContent).toBe("请打开文档");
+  expect(editor.textContent).toBe("打开文档");
   await fireEvent.click(button("Stop voice input"));
   await worker.emit({ type: "complete", text: { committed: "打开文档。", partial: "" } });
   await fireEvent.keyDown(editor, { key: "Enter", repeat: true });
   expect(onSubmit).not.toHaveBeenCalled();
   await fireEvent.keyDown(editor, { key: "Enter" });
-  expect(onSubmit).toHaveBeenCalledWith("请打开文档。", "immediate");
+  expect(onSubmit).toHaveBeenCalledWith("打开文档。", "immediate");
 });
 
 test("mobile reserves the empty slot for interrupt and uses send for a draft", async () => {

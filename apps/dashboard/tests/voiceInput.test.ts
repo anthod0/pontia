@@ -18,7 +18,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mic.mockResolvedValue("Default");
   events.length = 0;
-  input = new VoiceInput((event) => events.push(event));
+  input = new VoiceInput(
+    (event) => events.push(event),
+    () => true,
+  );
   vi.stubGlobal(
     "Worker",
     class {
@@ -36,6 +39,20 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+it("refuses a draft before startup and rechecks when microphone permission returns", async () => {
+  let draft = "typed";
+  input = new VoiceInput(vi.fn(), () => !draft);
+  await input.start("en");
+  expect(mic).not.toHaveBeenCalled();
+  draft = "";
+  const start = input.start("en");
+  draft = "typed while waiting";
+  await start;
+  expect(input.state).toBe("idle");
+  expect(mic.mock.calls[0][0].aborted).toBe(true);
+  expect(postMessage).not.toHaveBeenCalled();
 });
 
 it("waits for permission before loading, then stops the mic immediately before finalizing", async () => {
@@ -85,7 +102,7 @@ it("releases the mic and worker after a recognition failure", async () => {
 
 it("stops another composer first and stops when leaving the page", async () => {
   await input.start("en");
-  const next = new VoiceInput(vi.fn());
+  const next = new VoiceInput(vi.fn(), () => true);
   await next.start("en");
   expect(input.state).toBe("finalizing");
   window.dispatchEvent(new Event("pagehide"));
