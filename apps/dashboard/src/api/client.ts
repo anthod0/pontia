@@ -1435,6 +1435,8 @@ export function createApi(device: DeviceRuntime) {
       request<{ remote_ready: boolean; edge_online: boolean }>("/triggers/webhook/readiness", {
         signal,
       }),
+    githubOrgs: (signal?: AbortSignal) =>
+      request<{ login: string }[]>("/triggers/github/orgs", { signal }),
     githubApps: (signal?: AbortSignal) => request<GithubApp[]>("/triggers/github/apps", { signal }),
     refreshGithub: (id: string, signal?: AbortSignal) =>
       request<GithubApp>(githubPath(id) + "/refresh", {

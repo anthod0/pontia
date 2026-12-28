@@ -61,6 +61,20 @@ async fn dashboard_webhook_readiness_requires_auth_and_reports_only_status() {
     );
 }
 
+#[tokio::test]
+async fn github_org_suggestions_require_dashboard_authentication() {
+    let app = TestApp::new().await;
+    call(
+        &app,
+        "invalid",
+        "GET",
+        &format!("{DASH}/github/orgs"),
+        Value::Null,
+        StatusCode::UNAUTHORIZED,
+    )
+    .await;
+}
+
 fn rule(kind: &str, id: &str) -> Value {
     json!({"name":"Load","source_kind":"system_load","source_config":{"cpu_percent":90},"delivery_target_kind":kind,"delivery_target_id":id})
 }

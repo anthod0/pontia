@@ -729,6 +729,42 @@ async function chooseGithubOption(field: string, name: string) {
   await fireEvent.keyDown(document, { key: "Escape" });
 }
 
+async function openGithubOrganization(orgs: { login: string }[]) {
+  githubMocks().apps.mockResolvedValue([]);
+  vi.spyOn(testDevice.api, "githubOrgs").mockResolvedValue(orgs);
+  const prepare = vi
+    .spyOn(testDevice.api, "prepareGithub")
+    .mockRejectedValue(new Error("cancelled"));
+  await githubForm();
+  await fireEvent.click(await screen.findByRole("button", { name: "Organization" }));
+  return prepare;
+}
+
+test("creates an app for the selected organization or switches back to personal ownership", async () => {
+  const prepare = await openGithubOrganization([{ login: "octo" }, { login: "acme" }]);
+  expect(screen.getByRole("button", { name: /Create on GitHub/ })).toBeDisabled();
+  await chooseGithubOption("Organization login", "acme");
+  await fireEvent.click(screen.getByRole("button", { name: /Create on GitHub/ }));
+  expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ org: "acme" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Personal account" }));
+  await fireEvent.click(screen.getByRole("button", { name: /Create on GitHub/ }));
+  expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ org: undefined }));
+});
+
+test.each([true, false])(
+  "accepts a manual organization with suggestions available: %s",
+  async (available) => {
+    const prepare = await openGithubOrganization(available ? [{ login: "octo" }] : []);
+    if (available) await chooseGithubOption("Organization login", "Enter another organization");
+    const input = screen.getByRole("textbox", { name: "Organization login" });
+    await fireEvent.input(input, { target: { value: "  " } });
+    expect(screen.getByRole("button", { name: /Create on GitHub/ })).toBeDisabled();
+    await fireEvent.input(input, { target: { value: " other-org " } });
+    await fireEvent.click(screen.getByRole("button", { name: /Create on GitHub/ }));
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ org: "other-org" }));
+  },
+);
+
 test("connecting another app preserves the active app and event selection on cancel", async () => {
   githubMocks();
   await githubForm();

@@ -1,9 +1,10 @@
 use super::*;
 use axum::routing::delete;
-use pontia_trigger::source::github::{GithubApp, ManifestRequest, UnlinkError};
+use pontia_trigger::source::github::{GithubApp, ManifestRequest, UnlinkError, github_orgs};
 
 pub(super) fn management(bound_port: u16) -> Router {
     Router::new()
+        .route("/triggers/github/orgs", get(orgs))
         .route(
             "/triggers/github/manifest-sessions",
             post(prepare).layer(Extension(bound_port)),
@@ -49,6 +50,10 @@ pub(super) async fn apps(Extension(api): Extension<Api>) -> Reply {
         .map(|app| view(&api, app))
         .collect();
     Ok(ok(Value::Array(apps)))
+}
+
+async fn orgs() -> Reply {
+    Ok(ok(json!(github_orgs("gh").await)))
 }
 
 async fn prepare(

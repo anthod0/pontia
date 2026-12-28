@@ -71,7 +71,22 @@
   const subscribed = $derived(app?.subscribed_events)
   const choices = $derived([...new Set([...(subscribed ?? Object.keys(eventActions)), ...config.events])])
   let connecting = $state(false)
-  let org = $state('')
+  let organization = $state(false)
+  const manualOption = ':manual'
+  let selectedOrg = $state('')
+  let manualOrg = $state('')
+  const orgs = createQuery(
+    () => ({
+      queryKey: [device.id, 'githubOrgs'],
+      enabled: organization && (!app || connecting),
+      retry: false,
+      refetchOnWindowFocus: false,
+      queryFn: ({ signal }) => device.api.githubOrgs(signal),
+    }),
+    () => device.queryClient,
+  )
+  const manual = $derived(!orgs.data?.length || selectedOrg === manualOption)
+  const org = $derived(manual ? manualOrg.trim() : selectedOrg)
   let error = $state('')
   let focus = $state(untrack(() => !!returned?.app))
   let eventsPanel = $state<HTMLFieldSetElement>()
@@ -116,7 +131,7 @@
       const session = await device.api.prepareGithub({
         redirect_url: base + '?github_callback=1',
         setup_url: base + '?github_installed=1',
-        org: org.trim() || undefined,
+        org: organization ? org : undefined,
       })
       depart(() => postManifest(session))
     } catch (e) {
@@ -183,12 +198,50 @@
 
 {#snippet connectButton()}
   <p class="text-muted-foreground">{$t('github.explain')}</p>
-  <details>
-    <summary class="cursor-pointer text-primary">{$t('github.org')}</summary>
-    <Input class="mt-2" aria-label={$t('github.org')} placeholder={$t('github.orgName')} bind:value={org} />
-  </details>
+  <div class="flex flex-wrap gap-2">
+    {#each [false, true] as isOrg}
+      {@const active = organization === isOrg}
+      <Button
+        variant="outline"
+        aria-pressed={active}
+        class={active ? 'border-primary bg-selected text-primary' : ''}
+        onclick={() => (organization = isOrg)}
+      >
+        {#if active}<Check weight="bold" aria-hidden="true" />{/if}
+        {isOrg ? $t('github.org') : $t('github.personal')}
+      </Button>
+    {/each}
+  </div>
+  {#if organization}
+    {#if orgs.data?.length}
+      <ResponsiveSelect
+        label={$t('github.orgName')}
+        options={[...orgs.data, null]}
+        keyOf={(item) => item?.login ?? manualOption}
+        labelOf={(item) => item?.login ?? $t('github.otherOrg')}
+        bind:value={selectedOrg}
+        triggerClass="w-full min-w-0 bg-background"
+        side="bottom"
+      >
+        {#snippet trigger()}
+          <span class="truncate">{manual ? $t('github.otherOrg') : selectedOrg || $t('github.selectOrg')}</span>
+        {/snippet}
+        {#snippet option(item)}
+          {item?.login ?? $t('github.otherOrg')}
+        {/snippet}
+      </ResponsiveSelect>
+    {/if}
+    {#if manual}
+      <Input
+        aria-label={$t('github.orgName')}
+        placeholder={$t('github.orgName')}
+        bind:value={manualOrg}
+        oninput={() => (selectedOrg = manualOption)}
+      />
+    {/if}
+  {/if}
   <Button
-    disabled={busy || !probe.data?.remote_ready}
+    disabled={busy || !probe.data?.remote_ready || (organization && !org)}
     class="h-auto min-h-9 justify-self-start whitespace-normal"
     onclick={connect}
   >
