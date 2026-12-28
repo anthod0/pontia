@@ -7,7 +7,7 @@
 
   let { scope, onselect }: { scope?: string; onselect?: () => void } = $props()
   const path = $derived(dashboardRelativePath(page.url.pathname))
-  const active = $derived((path === '/bots' || /^\/bots\/[^/]+\/manage$/.test(path)) && (!scope || page.url.pathname === scope + path))
+  const active = $derived(/^\/bots\/[^/]+\/manage$/.test(path) && (!scope || page.url.pathname === scope + path))
 
   function open() {
     onselect?.()

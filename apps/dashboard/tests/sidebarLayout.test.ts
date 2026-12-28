@@ -241,12 +241,12 @@ test("opens the all sessions page from the Sessions header", async () => {
   expect(mocks.navigate).toHaveBeenCalledWith("/sessions");
 });
 
-test("the Bot header opens the directory without an active Bot and marks it current", async () => {
+test("the Bots button stays neutral on the directory page and still opens it", async () => {
   vi.spyOn(page, "url", "get").mockReturnValue(new URL("http://localhost/dashboard/bots"));
   try {
     render(AppSidebarHost);
     const button = screen.getByRole("button", { name: "Bots" });
-    expect(button).toHaveAttribute("aria-current", "page");
+    expect(button).not.toHaveAttribute("aria-current");
     await fireEvent.click(button);
     expect(mocks.navigate).toHaveBeenCalledWith("/bots", undefined, { scope: undefined });
   } finally {
