@@ -194,7 +194,6 @@
   "bots.custom": "已自定义",
   "bots.missing": "找不到此 Bot",
   "bots.openChat": "进入聊天",
-  "bots.emptyTopics": "还没有话题",
   "bots.noMatches": "没有匹配结果",
   "bots.title": "Bot",
   "bots.createMenu": "创建 Bot 或话题",

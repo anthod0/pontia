@@ -2,7 +2,8 @@
   import { untrack } from 'svelte'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
+  import CountedTabsList from '$lib/components/CountedTabsList.svelte'
+  import * as Tabs from '$lib/components/ui/tabs'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { formatRelativeTime } from '$lib/format'
@@ -26,18 +27,16 @@
   const commands = createTopicCommands(device, botId, () => dashboardPath('/bots/' + encodeURIComponent(botId)))
   const chat = { ...commands, jumpTo: (message: string) => openBotView(botId, { message }) }
   let search = $state('')
-  let expanded = $state(false)
   const active = managementTopics(device, botId, 'open')
-  const historyQuery = managementTopics(device, botId, 'archived')
-  const error = $derived(active.query.error ?? historyQuery.query.error)
+  const archived = managementTopics(device, botId, 'archived')
   const filter = $derived(search.trim().toLowerCase())
   const matches = (topic: BotTopicSummary) => topic.title.toLowerCase().includes(filter)
-  function filterTopics(value: string) {
-    search = value
-    expanded = !!value.trim()
-  }
   const results = $derived(active.rows.filter(matches))
-  const history = $derived(historyQuery.rows.filter(matches))
+  const history = $derived(archived.rows.filter(matches))
+  const tabs = $derived([
+    { value: 'open', label: $t('common.active'), count: results.length, query: active.query },
+    { value: 'archived', label: $t('botTopics.archived'), count: history.length, query: archived.query },
+  ])
   const groups = $derived([
     { label: 'botTopics.pinned', rows: results.filter((topic) => topic.pinned) },
     { label: 'botTopics.recent', rows: results.filter((topic) => !topic.pinned) },
@@ -123,50 +122,40 @@
 <div class="mb-2 flex flex-wrap items-center gap-2">
   <h2 class="mr-auto font-semibold">
     {$t('botTopics.topics')}
-    <span class="ml-1 text-xs font-normal text-muted-foreground">{active.rows.length + historyQuery.rows.length}</span>
+    <span class="ml-1 text-xs font-normal text-muted-foreground">{active.rows.length + archived.rows.length}</span>
   </h2>
   <Input
     type="search"
-    bind:value={() => search, filterTopics}
+    bind:value={search}
     class="h-7 w-32 sm:w-48"
     aria-label={$t('bots.filterTopics')}
     placeholder={$t('bots.filterTopics')}
   />
   {#if !bot.archived_at}<BotNewTopicButton {botId} onopen={open} />{/if}
 </div>
-<div class="border-t">
-  {#if error}
-    <ErrorToast
-      message={error}
-      retry={() => (active.query.error ? active.query.refetch() : historyQuery.query.refetch())}
-    />
-  {:else if active.query.isPending || historyQuery.query.isPending}<LoadingRows compact />
-  {:else}
-    {#each groups as group}
-      {#if group.rows.length}
-        <h3 class="pt-3 pb-1 text-xs font-medium text-muted-foreground">{$t(group.label)}</h3>
-        {#each group.rows as topic (topic.id)}{@render row(topic)}{/each}
+<Tabs.Root value="open">
+  <CountedTabsList label={$t('botTopics.topics')} {tabs} />
+  {#each tabs as { value, count, query } (value)}
+    <Tabs.Content {value} class="border-t">
+      {#if query.error}
+        <ErrorToast message={query.error} retry={() => query.refetch()} />
+      {:else if query.isPending}
+        <LoadingRows compact />
+      {:else if !count}
+        <p class="py-10 text-center text-muted-foreground">
+          {$t(filter ? 'bots.noMatches' : value === 'open' ? 'botTopics.emptyActive' : 'botTopics.emptyArchived')}
+        </p>
+      {:else if value === 'open'}
+        {#each groups as group}
+          {#if group.rows.length}
+            <h3 class="pt-3 pb-1 text-xs font-medium text-muted-foreground">{$t(group.label)}</h3>
+            {#each group.rows as topic (topic.id)}{@render row(topic)}{/each}
+          {/if}
+        {/each}
+      {:else}
+        {#each history as topic (topic.id)}{@render row(topic)}{/each}
       {/if}
-    {/each}
-    {#if !results.length && !history.length}
-      <p class="py-10 text-center text-muted-foreground">{$t(filter ? 'bots.noMatches' : 'bots.emptyTopics')}</p>
-    {/if}
-    {#if history.length}
-      <div class="pt-1">
-        <button
-          class="flex w-full items-center gap-2 rounded-item py-2 text-13 text-muted-foreground hover:bg-muted"
-          aria-expanded={expanded}
-          onclick={() => (expanded = !expanded)}
-        >
-          <ArchiveIcon />{$t('botTopics.archived')}
-          {history.length}
-          <CaretRightIcon class={['ml-auto', expanded && 'rotate-90']} />
-        </button>
-        {#if expanded}
-          {#each history as topic (topic.id)}{@render row(topic)}{/each}
-        {/if}
-      </div>
-    {/if}
-  {/if}
-</div>
+    </Tabs.Content>
+  {/each}
+</Tabs.Root>
 {#if commands.renaming}<BotRenameTopicDialog chat={commands} topic={commands.renaming} />{/if}

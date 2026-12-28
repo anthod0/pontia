@@ -207,8 +207,12 @@ test("Bot list shows latest activity and opens settings where topics can be filt
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "release" } });
   expect(screen.getByText("Release notes")).toBeVisible();
   expect(screen.queryByText("Pinned item")).toBeNull();
+  expect(screen.getByRole("tab", { name: "Active 1", selected: true })).toBeVisible();
+  await fireEvent.click(screen.getByRole("tab", { name: "Archived 0" }));
+  expect(screen.getByText("No matches")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Release notes/ })).toBeNull();
   await fireEvent.input(screen.getByLabelText("Filter by topic title"), { target: { value: "" } });
-  await fireEvent.click(screen.getByRole("button", { name: "Archived 1" }));
+  expect(screen.getByRole("tab", { name: "Archived 1", selected: true })).toBeVisible();
   await fireEvent.click(screen.getByText("Old discussion"));
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first?topic=topic4", { replaceState: false });
 });

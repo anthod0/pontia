@@ -194,7 +194,6 @@
   "bots.custom": "カスタム",
   "bots.missing": "Bot が見つかりません",
   "bots.openChat": "チャットを開く",
-  "bots.emptyTopics": "トピックはまだありません",
   "bots.noMatches": "一致する項目がありません",
   "bots.title": "Bot",
   "bots.createMenu": "Bot またはトピックを作成",
