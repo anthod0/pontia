@@ -209,7 +209,7 @@
         <Alert.Description>
           {$t(`github.${action}Warning`, { n: action === 'force' ? count : hook.trigger_count })}
           {#if action === 'unlink' || action === 'force'}
-            <span class="mt-2 block"><GithubDeletionGuide settingsUrl={app.settings_url} /></span>
+            <span class="mt-2 block"><GithubDeletionGuide compact settingsUrl={app.settings_url} /></span>
           {/if}
         </Alert.Description>
       {/if}

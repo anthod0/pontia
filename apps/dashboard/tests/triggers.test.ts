@@ -919,10 +919,9 @@ async function manage(name: string) {
   await fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
-function expectDeletionGuide(container: HTMLElement, settingsUrl: string) {
+function expectDeletionLink(container: HTMLElement, settingsUrl: string, name: RegExp) {
   const guide = within(container);
-  expect(guide.getByText(/The app stays on GitHub.*Delete GitHub App/)).toBeInTheDocument();
-  const link = guide.getByRole("link", { name: /Open Advanced on GitHub/ });
+  const link = guide.getByRole("link", { name });
   expect(link).toHaveAttribute("href", settingsUrl + "/advanced");
   expect(link).toHaveAttribute("target", "_blank");
 }
@@ -942,12 +941,16 @@ test("keeps the organization app deletion link after the disconnected app leaves
   await githubForm();
   await manage("Disconnect app");
   const dialog = await screen.findByRole("alertdialog");
-  expectDeletionGuide(dialog, settings_url);
+  expect(dialog).toHaveTextContent("This disconnects the app only on this device.");
+  expect(dialog).not.toHaveTextContent("Delete GitHub App");
+  expectDeletionLink(dialog, settings_url, /Delete the app on GitHub/);
   apps.mockResolvedValue([]);
   await fireEvent.click(within(dialog).getByText("Disconnect app"));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Manage app" })).toBeNull());
   const title = await screen.findByText(/pontia-example.*App disconnected/);
-  expectDeletionGuide(title.closest("[data-sonner-toast]")!, settings_url);
+  const notification = title.closest<HTMLElement>("[data-sonner-toast]")!;
+  expect(notification).toHaveTextContent(/The app stays on GitHub.*Delete GitHub App/);
+  expectDeletionLink(notification, settings_url, /Open Advanced on GitHub/);
   expect(toast.getActiveToasts()).toContainEqual(
     expect.objectContaining({ duration: Infinity, closeButton: true }),
   );
@@ -974,10 +977,12 @@ test("shows rotated URLs, confirms rotation and requires separate consent for fo
   await fireEvent.click(screen.getByText("Close"));
   for (const confirm of [false, true]) {
     await manage("Disconnect app");
-    await screen.findByText(/Remove this app/);
+    await screen.findByText("This disconnects the app only on this device.");
     await fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Disconnect app"));
-    await screen.findByText(/disable 4 linked triggers/);
-    expectDeletionGuide(screen.getByRole("alertdialog"), app.settings_url);
+    await screen.findByText("This will disconnect the app locally and disable 4 linked triggers.");
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).not.toHaveTextContent("Delete GitHub App");
+    expectDeletionLink(dialog, app.settings_url, /Delete the app on GitHub/);
     expect(unlink).toHaveBeenLastCalledWith(app.app_record_id, false);
     await fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
