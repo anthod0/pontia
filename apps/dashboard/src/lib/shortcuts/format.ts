@@ -2,11 +2,13 @@ const appleKeySymbols: Record<string, string> = {
   Mod: "⌘",
   Ctrl: "⌃",
   Alt: "⌥",
+  AltRight: "Right ⌥",
   Shift: "⇧",
 };
 
 const otherKeyLabels: Record<string, string> = {
   Mod: "Ctrl",
+  AltRight: "Right Alt",
 };
 
 export function isApplePlatform(): boolean {

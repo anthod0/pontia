@@ -63,7 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const button = (name: string) => screen.getByRole("button", { name });
-const toggle = () => fireEvent.keyDown(window, { key: "v", code: "KeyV", altKey: true });
+const toggle = () => fireEvent.keyDown(window, { key: "Alt", code: "AltRight", altKey: true });
 const transcript = { type: "transcript", text: { committed: "hello", partial: " there" } } as const;
 
 function cacheModels() {
@@ -193,7 +193,7 @@ test("whitespace blocks voice setup until cleared", async () => {
   expect(button("Set up voice input")).toBeEnabled();
 });
 
-test("Alt+V starts on empty input and Escape cancels finalization", async () => {
+test("Right Alt starts on empty input and Escape cancels finalization", async () => {
   cacheModels();
   const onSubmit = vi.fn();
   render(MessageComposer, { value: "", onSubmit });
@@ -225,7 +225,7 @@ test("voice menu overrides interrupt until cancelled", async () => {
   await waitFor(() => expect(button("Add")).toBeEnabled());
   await user.click(button("Add"));
   const menu = await screen.findByRole("menuitem", { name: /Voice input/ });
-  expect(menu).toHaveTextContent("Alt+V");
+  expect(menu).toHaveTextContent("Right Alt");
   await user.click(menu);
   expect(button("Stop voice input")).toBeEnabled();
   await fireEvent.keyDown(window, { key: "Escape" });
@@ -398,7 +398,7 @@ async function renderVoice(mobile = false) {
 }
 
 const finalResult = { type: "complete", text: { committed: "Final", partial: " words" } } as const;
-const keyUp = () => fireEvent.keyUp(window, { key: "v", code: "KeyV", altKey: true });
+const keyUp = () => fireEvent.keyUp(window, { key: "Alt", code: "AltRight" });
 
 test.each([false, true])(
   "short press records from down and keeps dictation editable (mobile %s)",
@@ -425,7 +425,7 @@ test.each([false, true])(
     await pointer("pointerdown");
     await vi.advanceTimersByTimeAsync(301);
     await worker.emit(transcript);
-    expect(screen.getByText("Release to send")).toBeVisible();
+    expect(screen.getByText(mobile ? "Release to send" : "Release to stop")).toBeVisible();
     await pointer("pointermove", -10);
     expect(screen.getByText("Release to cancel")).toBeVisible();
     await pointer("pointerup", -10);
@@ -439,7 +439,7 @@ test.each([false, true])(
 test.each([false, true])(
   "moving back and releasing waits for final words (mobile %s)",
   async (mobile) => {
-    const { pointer, onSubmit } = await renderVoice(mobile);
+    const { pointer, editor, onSubmit } = await renderVoice(mobile);
     const vibrate = vi.fn();
     Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
     onTestFinished(() => {
@@ -458,11 +458,40 @@ test.each([false, true])(
     expect(onSubmit).not.toHaveBeenCalled();
     await worker.emit(finalResult);
     if (mobile) expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words");
-    else expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words", "immediate");
+    else {
+      expect(editor).toHaveTextContent("Final words");
+      expect(onSubmit).not.toHaveBeenCalled();
+      await fireEvent.keyDown(editor, { key: "Enter" });
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words", "immediate");
+    }
   },
 );
 
-test("short Alt+V toggles dictation", async () => {
+test("only standalone Right Alt starts voice input and suppresses the browser default", async () => {
+  await renderVoice();
+  for (const extra of [
+    { code: "AltLeft" },
+    { code: "KeyV", key: "v" },
+    { shiftKey: true },
+    { ctrlKey: true },
+    { metaKey: true },
+    { repeat: true },
+  ]) {
+    await fireEvent.keyDown(window, { key: "Alt", code: "AltRight", altKey: true, ...extra });
+  }
+  expect(openMicrophone).not.toHaveBeenCalled();
+  const event = new KeyboardEvent("keydown", {
+    code: "AltRight",
+    key: "Alt",
+    altKey: true,
+    cancelable: true,
+  });
+  await fireEvent(window, event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(openMicrophone).toHaveBeenCalledOnce();
+});
+
+test("short Right Alt toggles dictation", async () => {
   const { editor, onSubmit } = await renderVoice();
   await toggle();
   await keyUp();
@@ -475,7 +504,7 @@ test("short Alt+V toggles dictation", async () => {
 });
 
 test.each(["release", "alt", "escape", "button", "empty"])(
-  "held Alt+V ends via %s",
+  "held Right Alt ends via %s",
   async (end) => {
     const { editor, onSubmit } = await renderVoice();
     await toggle();
@@ -484,17 +513,16 @@ test.each(["release", "alt", "escape", "button", "empty"])(
     expect(screen.getByText("Esc to cancel")).toBeVisible();
     if (end === "escape") await fireEvent.keyDown(window, { key: "Escape" });
     if (end === "button") await fireEvent.click(button("Cancel"));
-    if (end === "alt") await fireEvent.keyUp(window, { key: "Alt", code: "AltLeft" });
+    if (end === "alt") {
+      await fireEvent.keyUp(window, { key: "Alt", code: "AltLeft" });
+      expect(screen.getByText("Release to stop")).toBeVisible();
+    }
     await keyUp();
     await worker.emit(
       end === "empty" ? { type: "complete", text: { committed: "  ", partial: "" } } : finalResult,
     );
-    if (end === "release" || end === "alt")
-      expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words", "immediate");
-    else {
-      expect(onSubmit).not.toHaveBeenCalled();
-      expect(editor.textContent).toBe("");
-    }
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(editor.textContent).toBe(end === "release" || end === "alt" ? "Final words" : "");
   },
 );
 

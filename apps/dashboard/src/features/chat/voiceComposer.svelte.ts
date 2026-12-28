@@ -21,8 +21,7 @@ export function createVoiceComposer(options: {
   history: () => InputHistory | undefined;
   disabled: () => boolean;
   empty: () => boolean;
-  mobile?: boolean;
-  send: (text: string) => void;
+  mobile?: { send: (text: string) => void };
 }) {
   const supported = supportsVoiceInput();
   let state = $state<VoiceState>("idle");
@@ -65,7 +64,7 @@ export function createVoiceComposer(options: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let holding = $state(false);
   let cancelling = $state(false);
-  let direct = false;
+  let sendOnComplete: ((text: string) => void) | undefined;
 
   function clearPress() {
     clearTimeout(timer);
@@ -92,9 +91,10 @@ export function createVoiceComposer(options: {
   function release(source: number | KeyboardEvent) {
     if (press !== source) return;
     if (cancelling) return engine.cancel();
-    direct = holding;
+    const held = holding;
+    if (held) sendOnComplete = options.mobile?.send;
     clearPress();
-    if (direct) engine.stop();
+    if (held) engine.stop();
     else if (options.mobile && active) focus();
   }
 
@@ -124,7 +124,7 @@ export function createVoiceComposer(options: {
         }
         if (["idle", "error", "denied"].includes(event.state)) {
           clearPress();
-          direct = false;
+          sendOnComplete = undefined;
         }
         state = event.state;
         if (state === "preparing" && (!options.mobile || press === undefined)) focus();
@@ -147,11 +147,12 @@ export function createVoiceComposer(options: {
         break;
       case "complete": {
         const text = event.text.committed + event.text.partial;
-        if (direct) {
-          direct = false;
-          if (text.trim() && options.empty()) options.send(text);
+        if (sendOnComplete) {
+          const send = sendOnComplete;
+          sendOnComplete = undefined;
+          if (text.trim() && options.empty()) send(text);
         } else {
-          insert(text);
+          if (options.mobile || text.trim()) insert(text);
           focus();
         }
         break;
@@ -224,7 +225,11 @@ export function createVoiceComposer(options: {
     }
     function keyup(event: KeyboardEvent) {
       if (typeof press !== "object") return;
-      if (event.code === press.code || press.getModifierState(event.key)) release(press);
+      if (
+        event.code === press.code ||
+        (press.code !== "AltRight" && press.getModifierState(event.key))
+      )
+        release(press);
     }
     function blur() {
       if (press !== undefined) engine.cancel();

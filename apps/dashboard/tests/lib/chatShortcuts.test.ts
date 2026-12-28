@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   activeOnPath,
+  comboKeys,
   eventCombo,
   ignoredEvent,
   matches,
@@ -100,6 +101,12 @@ test("conflicts include shifted reverse actions and each position in overlapping
 });
 
 describe("formatShortcutKeys", () => {
+  test("voice input displays the right modifier as a single key", () => {
+    const keys = comboKeys(registry.toggleVoiceInput.combo);
+    expect(formatShortcutKeys(keys, true)).toBe("Right ⌥");
+    expect(formatShortcutKeys(keys, false)).toBe("Right Alt");
+  });
+
   test("uses macOS symbols without separators on Apple platforms", () => {
     expect(formatShortcutKeys(["Mod", "B"], true)).toBe("⌘B");
     expect(formatShortcutKeys(["Alt", "J"], true)).toBe("⌥J");

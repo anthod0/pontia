@@ -226,10 +226,6 @@
     history: () => controller.history,
     disabled: () => voiceDisabled,
     empty: () => value === '',
-    send(text) {
-      value = text
-      submitAndCloseFullscreen()
-    },
   })
   const cancelStyle = $derived(voice.cancelling && 'border-destructive! ring-3 ring-destructive/15 [&_[role=textbox]]:line-through [&_[role=textbox]]:decoration-destructive')
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, interruptMode))

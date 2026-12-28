@@ -40,7 +40,7 @@ const definitions = {
   openChatByPosition: { label: "shortcuts.openByPosition", scope: "chat", combo: alt("Digit1-9") },
   newChat: { label: "chat.new", scope: "chat", combo: alt("KeyN") },
   focusInput: { label: "shortcuts.focusInput", scope: "input", combo: alt("KeyL") },
-  toggleVoiceInput: { label: "shortcuts.toggleVoiceInput", scope: "input", combo: alt("KeyV") },
+  toggleVoiceInput: { label: "shortcuts.toggleVoiceInput", scope: "input", combo: alt("AltRight") },
   toggleGit: { label: "shortcuts.toggleGit", scope: "session", combo: alt("KeyG") },
   previousDevice: { label: "shortcuts.previousDevice", scope: "all", combo: alt("KeyM") },
   switchAgentClient: {
@@ -173,6 +173,7 @@ const keyLabels: Record<string, string> = {
   Period: ".",
 };
 export function comboKeys(combo: KeyCombo): string[] {
+  if (combo.code === "AltRight") return [combo.code];
   const question = combo.shift && combo.code === "Slash";
   const key = question ? "?" : (keyLabels[combo.code] ?? combo.code.replace(/^(Key|Digit)/, ""));
   return [

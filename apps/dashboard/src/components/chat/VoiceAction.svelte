@@ -81,7 +81,7 @@
       <VoiceHoldOverlay bind:this={overlay} {voice} {timer}/>
     {:else}
       <span class={cn('pointer-events-none absolute right-0 bottom-full z-10 mb-2 flex items-center gap-2 rounded-action bg-heading px-2.5 py-1.5 text-xs whitespace-nowrap text-background shadow-md', voice.cancelling && 'bg-destructive text-white')}>
-        <span>{$t(voice.cancelling ? 'voice.releaseCancel' : 'voice.releaseSend')}</span>
+        <span>{$t(voice.cancelling ? 'voice.releaseCancel' : 'voice.releaseStop')}</span>
         <span class="h-3 border-l border-current opacity-25"></span>
         <span class="opacity-70">{$t(voice.keyboard ? 'voice.escCancel' : voice.cancelling ? 'voice.moveBack' : 'voice.moveCancel')}</span>
       </span>
@@ -121,8 +121,8 @@
       {#if !finishing}
         <span class={cn('grid place-items-center rounded-full bg-primary-solid text-primary-foreground motion-reduce:scale-100!', mobile ? 'size-[30px]' : 'size-6', voice.cancelling && 'bg-destructive text-white')}
           style:scale={mobile ? 1+voice.level*.08 : 1}>
-          {#if voice.keyboard}<XIcon class="size-4"/>
-          {:else if voice.holding}<PaperPlaneTiltIcon weight="fill" class="size-3.5"/>
+          {#if voice.keyboard || voice.cancelling && !mobile}<XIcon class="size-4"/>
+          {:else if mobile && voice.holding}<PaperPlaneTiltIcon weight="fill" class="size-3.5"/>
           {:else}<StopIcon weight="fill" class="size-3"/>{/if}
         </span>
       {/if}
