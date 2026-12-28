@@ -1236,7 +1236,7 @@ async function openBotContextMenu() {
   return screen.getByRole("menu", { name: "Bot actions" });
 }
 
-test("right-clicking a sidebar Bot offers details, reload, archive and delete", async () => {
+test("right-clicking a sidebar Bot offers settings, reload, archive and delete", async () => {
   mockSidebarBot();
   const menu = await openBotContextMenu();
 
@@ -1244,8 +1244,8 @@ test("right-clicking a sidebar Bot offers details, reload, archive and delete", 
     within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent?.trim()),
-  ).toEqual(["Bot details", "Reload Bot session", "Archive Bot", "Delete Bot"]);
-  await fireEvent.click(within(menu).getByRole("menuitem", { name: "Bot details" }));
+  ).toEqual(["Bot settings", "Reload Bot session", "Archive Bot", "Delete Bot"]);
+  await fireEvent.click(within(menu).getByRole("menuitem", { name: "Bot settings" }));
   expect(mocks.navigate).toHaveBeenCalledWith("/bots/bot-1/manage", undefined, {
     scope: undefined,
   });
@@ -1689,18 +1689,14 @@ function mockCurrentBot() {
   window.history.pushState({}, "", "/dashboard/bots/bot-1");
 }
 
-test("Bot top bar links to details from its name", async () => {
+test("Clicking the Bot name in the top bar opens its settings directly", async () => {
   mockCurrentBot();
   render(TopBar);
 
   const banner = screen.getByRole("banner");
   await fireEvent.click(await within(banner).findByRole("button", { name: "Release Captain" }));
 
-  const details = await screen.findByRole("menuitem", { name: "Bot details" });
-  expect(screen.getAllByRole("menuitem")).toHaveLength(1);
-  await fireEvent.click(details);
   expect(mocks.navigate).toHaveBeenCalledWith("/bots/bot-1/manage");
-  expect(within(banner).queryByRole("button", { name: "More" })).not.toBeInTheDocument();
   vi.restoreAllMocks();
 });
 

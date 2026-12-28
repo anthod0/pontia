@@ -124,7 +124,7 @@ test.each([undefined, "/office-mac"])(
   },
 );
 
-test("Bot list shows latest activity and opens details where topics can be filtered and opened", async () => {
+test("Bot list shows latest activity and opens settings where topics can be filtered and opened", async () => {
   window.history.replaceState({}, "", "/dashboard/bots");
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([first]);
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
@@ -186,14 +186,14 @@ test("Bot list shows latest activity and opens details where topics can be filte
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
   goto.mockClear();
   await fireEvent.click(screen.getByRole("button", { name: "Bot actions" }));
-  const details = await screen.findByRole("menuitem", { name: "Bot details" });
+  const settings = await screen.findByRole("menuitem", { name: "Bot settings" });
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
-    "Bot details",
+    "Bot settings",
     "Reload Bot session",
     "Archive Bot",
     "Delete Bot",
   ]);
-  await fireEvent.click(details);
+  await fireEvent.click(settings);
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
   list.unmount();
   vi.mocked(testDevice.api.getBotMessages).mockClear();
@@ -256,7 +256,7 @@ test("archived Bots are collapsed and their details are read-only", async () => 
 });
 
 test.each(["desktop", "mobile"])(
-  "%s Bot details discard a cancelled draft and save settings and instructions inline",
+  "%s Bot settings discard a cancelled draft and save settings and instructions inline",
   async (layout) => {
     vi.spyOn(shellMode, "isMobileShell").mockReturnValue(layout === "mobile");
     const updated = {

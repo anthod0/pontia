@@ -174,7 +174,7 @@
   "bots.all": "Active",
   "bots.filter": "Filter Bots",
   "bots.filterTopics": "Filter by topic title",
-  "bots.details": "Bot details",
+  "bots.settings": "Bot settings",
   "bots.archive": "Archive Bot",
   "bots.unarchive": "Unarchive",
   "bots.archiveTitle": "Archive {name}?",

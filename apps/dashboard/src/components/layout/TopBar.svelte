@@ -3,7 +3,6 @@
   import { t } from "$lib/i18n"
   import { createAllBots } from '../../features/bots/botDirectory.svelte'
   import { navigate } from '$lib/navigation'
-  import * as Menu from '$lib/components/ui/dropdown-menu'
   import { useDeviceRuntime } from '../../device/context';
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import BotAvatar from '../bots/BotAvatar.svelte'
@@ -69,7 +68,9 @@
       {/if}
       {#if botId && currentBot}
         <h1 class="mx-1 min-w-0 max-w-80">
-          <Menu.Root><Menu.Trigger
+          <button
+            type="button"
+            onclick={()=>void navigate('/bots/'+encodeURIComponent(botId)+'/manage')}
             class="flex w-full min-w-0 items-center gap-1.5 rounded-chip px-2 text-left text-sm font-normal text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none py-0.5"
             title={currentBot.name}
             aria-label={currentBot.name}
@@ -77,10 +78,7 @@
             <BotAvatar shape={currentBot.avatar_shape} color={currentBot.avatar_color} class="size-5" />
             <span class={['min-w-0 truncate', $topicCapsule && '@max-[30rem]:hidden']}>{currentBot.name}</span>
             {#if currentBot.archived_at}<span class="rounded-chip bg-muted px-2 text-xs">{$t('botTopics.archived')}</span>{/if}
-          </Menu.Trigger>
-          <Menu.Content align="start">
-            <Menu.Item onSelect={()=>void navigate('/bots/'+encodeURIComponent(botId)+'/manage')}>{$t('bots.details')}</Menu.Item>
-          </Menu.Content></Menu.Root>
+          </button>
         </h1>
       {:else if title}
         <h1 class="mx-1 min-w-0 max-w-80">

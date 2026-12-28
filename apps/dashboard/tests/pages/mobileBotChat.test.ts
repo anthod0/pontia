@@ -205,12 +205,12 @@ test("quoting a todo returns to the current Bot draft and sends both together", 
   );
 });
 
-test("the mobile chat menu opens Bot details for configuration", async () => {
+test("the mobile chat menu opens Bot settings for configuration", async () => {
   openChat();
   await fireEvent.click(await screen.findByRole("button", { name: "Chat actions" }));
   const menu = within(await screen.findByRole("dialog"));
   expect(menu.queryByRole("button", { name: "Edit Bot" })).toBeNull();
-  await fireEvent.click(menu.getByRole("button", { name: "Bot details" }));
+  await fireEvent.click(menu.getByRole("button", { name: "Bot settings" }));
   await waitFor(() => expect(location.pathname).toBe("/dashboard/bots/review/manage"));
 });
 

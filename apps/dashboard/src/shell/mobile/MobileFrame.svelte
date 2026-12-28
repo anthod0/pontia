@@ -60,7 +60,7 @@
   // The entry page usually reopens a Bot chat, so while loading it and a Bot chat hold the Bot title's place.
   const titlePending = $derived(((path === '/' && !directory?.bots) || (botChat && !bot))
     && host.activeDevice?.state !== 'offline' && !host.loadError && !host.onboarding)
-  const title = $derived(managing ? $t('bots.details') : bot?.name ?? sessionTitle ?? $t(pageTitle))
+  const title = $derived(managing ? $t('bots.settings') : bot?.name ?? sessionTitle ?? $t(pageTitle))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
       const layers = botChat && !topic && list && shade ? { list, shade } : undefined

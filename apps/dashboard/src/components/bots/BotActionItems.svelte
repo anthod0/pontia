@@ -5,7 +5,7 @@
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
 
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
-  import InfoIcon from 'phosphor-svelte/lib/InfoIcon'
+  import GearIcon from 'phosphor-svelte/lib/GearIcon'
   type Action = {
     disabled?: boolean
     destructive?: boolean
@@ -38,10 +38,10 @@
 {#snippet reloadContent()}<ArrowClockwiseIcon />{$t('bots.reload')}{/snippet}
 {#snippet deleteContent()}<TrashIcon />{$t('bots.delete')}{/snippet}
 
-{#snippet detailContent()}<InfoIcon />{$t('bots.details')}{/snippet}
+{#snippet settingsContent()}<GearIcon />{$t('bots.settings')}{/snippet}
 {#snippet archiveContent()}<ArchiveIcon />{$t(archived ? 'bots.unarchive' : 'bots.archive')}{/snippet}
 
-{#if details}{@render item({ select: details }, detailContent)}{/if}
+{#if details}{@render item({ select: details }, settingsContent)}{/if}
 {#if !archived}
   {@render item({ select: reload, disabled: reloading }, reloadContent)}
 {/if}
