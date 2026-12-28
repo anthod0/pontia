@@ -61,7 +61,7 @@
 				</div>
 				<div class="rounded-md border bg-muted/40 p-4">
 					<p class="text-sm">{content.hint}</p>
-					<Collapsible.Content class="mt-4 border-t pt-4 font-mono text-13 leading-relaxed whitespace-pre-wrap wrap-anywhere">{content.text}</Collapsible.Content>
+					<Collapsible.Content forceMount class="data-[state=closed]:hidden mt-4 border-t pt-4 font-mono text-13 leading-relaxed whitespace-pre-wrap wrap-anywhere">{content.text}</Collapsible.Content>
 				</div>
 			</Collapsible.Root>
 		</Tabs.Content>

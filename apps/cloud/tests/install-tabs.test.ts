@@ -46,6 +46,7 @@ test("Agent installation comes first and is selected when a prompt is available"
     expect(body.indexOf(prompt.tab)).toBeLessThan(body.indexOf("macOS"));
     expect(body).toContain(prompt.copy);
     expect(body).toContain(prompt.show);
+    expect(body).toContain(prompt.text);
     expect(body.indexOf(prompt.copy)).toBeLessThan(body.indexOf(prompt.show));
     expect(await selectedTab(render(InstallTabs, { props: { label } }).body)).toBe("npx");
   } finally {

@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateLlms } from "../scripts/generate-llms";
+import { installCommands } from "../src/lib/install-commands";
 
 async function withCloud(run: (root: string) => Promise<void>) {
   const testRoot = await mkdtemp(join(resolve(tmpdir()), "pontia-llms-"));
@@ -64,6 +65,30 @@ test("indexes every nested subpage without generating docs.md", async () => {
       expect(await output(root, new URL(link).pathname)).toStartWith("# ");
     }
     expect(await readdir(join(root, "static"))).not.toContain("docs.md");
+  });
+});
+
+test("exports the Agent prompt and all manual installation methods", async () => {
+  await withCloud(async (root) => {
+    const docs = join(root, "src/content/docs/en");
+    for (const name of ["getting-started.svx", "install-prompt.txt"]) {
+      await cp(new URL(`../src/content/docs/en/${name}`, import.meta.url), join(docs, name));
+    }
+    await putPage(root, "manual", "Setup", "Summary", '<InstallTabs label="Methods" />');
+    await generateLlms(root);
+
+    const prompt = (await readFile(join(docs, "install-prompt.txt"), "utf8")).trim();
+    const setup = await output(root, "docs/getting-started.md");
+    const manual = await output(root, "docs/manual.md");
+    expect(setup).toContain(["```text", prompt, "```"].join("\n"));
+    expect(manual).not.toContain(prompt);
+    for (const markdown of [setup, manual]) {
+      expect(markdown).not.toMatch(/<InstallTabs|promptText/);
+      expect(markdown).toContain("https://pontia.dev/download/macos");
+      for (const command of Object.values(installCommands)) {
+        expect(markdown).toContain(["```sh", command, "```"].join("\n"));
+      }
+    }
   });
 });
 
