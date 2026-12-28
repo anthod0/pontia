@@ -64,12 +64,19 @@ impl SqliteInboxRepository {
         .await?)
     }
 
-    pub async fn next_message(&self, session_id: &str) -> Result<Option<InboxMessageRow>> {
+    pub async fn next_messages(
+        &self,
+        session_id: &str,
+        limit: i64,
+    ) -> Result<Vec<InboxMessageRow>> {
         Ok(sqlx::query_as::<_, InboxMessageRow>(
-            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages WHERE session_id=? ORDER BY priority DESC,created_at,rowid LIMIT 1",
+            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages
+             WHERE session_id=?1 AND priority=(SELECT MAX(priority) FROM inbox_messages WHERE session_id=?1)
+             ORDER BY created_at,rowid LIMIT ?2",
         )
         .bind(session_id)
-        .fetch_optional(&self.pool)
+        .bind(limit)
+        .fetch_all(&self.pool)
         .await?)
     }
 
@@ -80,6 +87,15 @@ impl SqliteInboxRepository {
                 .fetch_one(&self.pool)
                 .await?,
         )
+    }
+
+    pub async fn remove_batch(&self, session_id: &str, ids: &[String]) -> Result<()> {
+        sqlx::query("DELETE FROM inbox_messages WHERE session_id=? AND message_id IN (SELECT value FROM json_each(?))")
+            .bind(session_id)
+            .bind(sqlx::types::Json(ids))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn remove(&self, session_id: &str, message_id: &str) -> Result<u64> {
@@ -127,14 +143,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             expected
         );
+        let batch = repository.next_messages("s", 16).await.unwrap();
+        assert_eq!(
+            batch
+                .iter()
+                .map(|r| r.message_id.as_str())
+                .collect::<Vec<_>>(),
+            expected[..3]
+        );
         for id in expected {
             assert_eq!(
-                repository
-                    .next_message("s")
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .message_id,
+                repository.next_messages("s", 1).await.unwrap()[0].message_id,
                 id
             );
             repository.remove("s", id).await.unwrap();

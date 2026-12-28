@@ -2126,57 +2126,76 @@ test.each([false, true])(
   },
 );
 
-test("a topic dispatch failure replaces no_reply and retries the original user input", async () => {
-  await goto("/dashboard/bots/quotes?topic=btop_1");
-  serve([reply]);
-  const input = message(3, "user_input", "Check the renewal");
-  vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
-    turn_id: "t",
-    session_id: "s",
-    input: {
-      summary: `<source type="user" message_id="${input.id}" />\n\nCheck the renewal`,
-    },
-  } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
-  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
-    topic: renewalTopic,
-    root_message: reply,
-    next_before: null,
-    entries: [
-      { ...input, membership: "reply" },
-      { ...message(4, "user_input", "Queued next"), no_reply: true, membership: "reply" },
-      {
-        id: "first-notice",
-        kind: "turn.failed",
-        session_id: "s",
-        turn_id: "previous",
-        created_at: message(5, "bot_reply", "").created_at,
-        failure: { category: "auth", summary: "Sign-in expired", retryable: false },
-      },
-      {
-        id: "notice",
-        kind: "turn.dispatch_failed",
-        session_id: "s",
-        turn_id: "t",
-        created_at: message(6, "bot_reply", "").created_at,
-        failure: { category: "network", summary: "Connection lost", retryable: true },
-      },
-    ],
-  });
-  const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
-  const send = sent();
-  render(BotChatPage, { botId: bot.bot_id });
-  const log = within(await screen.findByRole("log"));
-  const group = within(await log.findByRole("group"));
-  expect(group.getByRole("button", { name: "1 more", expanded: false })).toBeVisible();
-  expect(log.getByRole("button", { name: "Retry" })).toBe(
-    group.getByRole("button", { name: "Retry" }),
-  );
-  await fireEvent.click(group.getByRole("button", { name: "Retry" }));
-  expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
-  await waitFor(() =>
-    expect(send).toHaveBeenCalledExactlyOnceWith(bot.bot_id, input.content, renewalTopic.id),
-  );
-});
+test.each(["single", "mixed", "multiple", "truncated"] as const)(
+  "a topic dispatch failure retries only the original user inputs (%s)",
+  async (scenario) => {
+    await goto("/dashboard/bots/quotes?topic=btop_1");
+    serve([reply]);
+    const input = message(3, "user_input", "Renew");
+    const next = message(4, "user_input", "Queued next");
+    const original = `<source type="user" message_id="${input.id}" />\n\n${input.content}`;
+    const second = `<source type="user" message_id="${next.id}" />\n\n${next.content}`;
+    const batch = (first: string, last: string) =>
+      `[Message 1/2]\n\n${first}\n\n---\n\n[Message 2/2]\n\n${last}`;
+    const summaries = {
+      single: original,
+      mixed: batch('<source type="helper" />\n\nReport', original),
+      multiple: batch(original, second),
+      truncated: batch(original + "x".repeat(35), second),
+    };
+    vi.spyOn(testDevice.api, "getTurn").mockResolvedValue({
+      turn_id: "t",
+      session_id: "s",
+      input: { summary: summaries[scenario].slice(0, 200) },
+    } as Awaited<ReturnType<typeof testDevice.api.getTurn>>);
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      next_before: null,
+      entries: [
+        { ...input, membership: "reply" },
+        { ...next, no_reply: true, membership: "reply" },
+        {
+          id: "first-notice",
+          kind: "turn.failed",
+          session_id: "s",
+          turn_id: "previous",
+          created_at: message(5, "bot_reply", "").created_at,
+          failure: { category: "auth", summary: "Sign-in expired", retryable: false },
+        },
+        {
+          id: "notice",
+          kind: "turn.dispatch_failed",
+          session_id: "s",
+          turn_id: "t",
+          created_at: message(6, "bot_reply", "").created_at,
+          failure: { category: "network", summary: "Connection lost", retryable: true },
+        },
+      ],
+    });
+    const reload = vi.spyOn(testDevice.api, "reloadBotTopic").mockResolvedValue();
+    const send = sent();
+    render(BotChatPage, { botId: bot.bot_id });
+    const log = within(await screen.findByRole("log"));
+    const group = within(await log.findByRole("group"));
+    expect(group.getByRole("button", { name: "1 more", expanded: false })).toBeVisible();
+    expect(log.getByRole("button", { name: "Retry" })).toBe(
+      group.getByRole("button", { name: "Retry" }),
+    );
+    await fireEvent.click(group.getByRole("button", { name: "Retry" }));
+    if (scenario === "truncated") {
+      await group.findByRole("alert");
+      expect(reload).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      return;
+    }
+    expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(scenario === "multiple" ? 2 : 1));
+    expect(send).toHaveBeenNthCalledWith(1, bot.bot_id, input.content, renewalTopic.id);
+    if (scenario === "multiple")
+      expect(send).toHaveBeenNthCalledWith(2, bot.bot_id, next.content, renewalTopic.id);
+  },
+);
 
 test("the slash reload command targets the open topic", async () => {
   await goto("/dashboard/bots/quotes?topic=btop_1");

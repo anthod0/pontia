@@ -106,9 +106,10 @@ pub(super) async fn project_failure_in_tx(
         EventType::InboxMessageFailed | EventType::TurnDispatchFailed
     ) && let Some(id) = event.payload["message_id"].as_str()
     {
-        sqlx::query("DELETE FROM inbox_messages WHERE session_id=? AND message_id=?")
+        sqlx::query("DELETE FROM inbox_messages WHERE session_id=? AND (message_id=? OR message_id IN (SELECT value FROM json_each(?)))")
             .bind(&event.session_id)
             .bind(id)
+            .bind(&event.payload["message_ids"])
             .execute(&mut **tx)
             .await?;
     }

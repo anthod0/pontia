@@ -2,6 +2,7 @@ export interface SourceHeader {
   /** The header line exactly as it appears in the message. */
   line: string;
   type: string;
+  messageId: string | null;
   senderBotId: string | null;
   triggerName?: string;
   triggerId?: string;
@@ -24,6 +25,7 @@ export function parseSourceHeader(text: string): SourceHeader | null {
     ...(triggerName ? { triggerName } : {}),
     ...(triggerId ? { triggerId } : {}),
     type: element.getAttribute("type") ?? "",
+    messageId: element.getAttribute("message_id"),
     senderBotId: element.getAttribute("sender_bot_id"),
     senderName: element.getAttribute("sender_name"),
   };

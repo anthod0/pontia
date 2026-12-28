@@ -11,6 +11,7 @@ import { toast } from "svelte-sonner";
 import { BotTimeline, compareBotEntries } from "$lib/botTimeline.svelte";
 import { useDeviceRuntime } from "../../device/context";
 import { openBotChatStream } from "../../services/botChatStream";
+import { parseSourceHeader } from "$lib/sourceHeader";
 import { quotedMessage, type BotQuote } from "$lib/botQuote";
 import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
@@ -386,27 +387,40 @@ export function createBotChat(botId: string) {
 
   async function retryNotice(entry: BotNotice) {
     if (reloading || !canRetryNotice(entry)) return;
-    let message = pendingInput;
+    let messages = pendingInput ? [pendingInput] : [];
     if (entry.session_id && entry.turn_id) {
       const turn = await device.api.getTurn(entry.session_id, entry.turn_id, {
         signal: timeline.signal,
       });
-      const id = /^<source type="user" message_id="([^"\s]+)" \/>/.exec(
-        turn.input?.summary ?? "",
-      )?.[1];
-      if (!id) throw new Error(translate("failure.enterPrompt"));
-      const local = conversation.find((row) => row.id === id);
-      message =
-        local?.kind === "user_input"
-          ? local
-          : ((await device.api.getBotMessageContext(botId, id, timeline.signal)).messages.find(
-              (row) => row.id === id && row.kind === "user_input",
-            ) ?? null);
+      const summary = turn.input?.summary ?? "";
+      const count = Number(/^\[Message 1\/(\d+)\]\n\n/.exec(summary)?.[1]);
+      const inputs = count ? summary.split(/\n\n---\n\n(?=\[Message \d+\/\d+\]\n\n)/) : [summary];
+      if (count && inputs.length !== count) throw new Error(translate("failure.enterPrompt"));
+      messages = [];
+      for (const [index, part] of inputs.entries()) {
+        const header = count ? `[Message ${index + 1}/${count}]\n\n` : "";
+        if (!part.startsWith(header)) throw new Error(translate("failure.enterPrompt"));
+        const source = parseSourceHeader(part.slice(header.length));
+        if (!source) throw new Error(translate("failure.enterPrompt"));
+        if (source.type !== "user") continue;
+        const id = source.messageId;
+        if (!id) throw new Error(translate("failure.enterPrompt"));
+        const local = conversation.find((row) => row.id === id);
+        const message =
+          local?.kind === "user_input"
+            ? local
+            : (await device.api.getBotMessageContext(botId, id, timeline.signal)).messages.find(
+                (row) => row.id === id && row.kind === "user_input",
+              );
+        if (!message) throw new Error(translate("failure.enterPrompt"));
+        messages.push(message);
+      }
     }
-    if (!message) throw new Error(translate("failure.enterPrompt"));
+    if (!messages.length) throw new Error(translate("failure.enterPrompt"));
     if (reloading || !canRetryNotice(entry)) return;
-    if (message.status === "failed") await retry(message.id, view.topic ?? undefined);
-    else await reloadAndResend(message);
+    if (messages.length === 1 && messages[0].status === "failed")
+      await retry(messages[0].id, view.topic ?? undefined);
+    else await reloadAndResend(messages);
   }
   const reloading = $derived(!!reloadOperations[scope]);
   function showReloadError(error: unknown) {
@@ -433,13 +447,13 @@ export function createBotChat(botId: string) {
     }
   }
 
-  async function reloadAndResend(message: BotMessage) {
+  async function reloadAndResend(messages: BotMessage[]) {
     const draftScope = scope;
     const topic = view.topic;
     if (reloading) return;
     const operation = (async () => {
       await reloadSession(topic);
-      await deliver(message.content, null, topic ?? undefined);
+      for (const message of messages) await deliver(message.content, null, topic ?? undefined);
     })();
     reloadOperations[draftScope] = operation;
     try {
@@ -677,7 +691,7 @@ export function createBotChat(botId: string) {
     },
     retryNotice,
     async retryNoReply() {
-      if (unanswered) await reloadAndResend(unanswered).catch(showReloadError);
+      if (unanswered) await reloadAndResend([unanswered]).catch(showReloadError);
     },
   };
 }

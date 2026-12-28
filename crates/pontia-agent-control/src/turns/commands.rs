@@ -49,7 +49,7 @@ impl TurnCommandService {
         let _guard = actor.lock().await;
         actor.set_phase(crate::inbox::SessionPhase::StartingTurn);
         let (turn_id, result) = match self
-            .submit_start_turn(session_id, payload, metadata, None, None)
+            .submit_start_turn(session_id, payload, metadata, &[], None)
             .await
         {
             Ok(delivery) => delivery,
@@ -80,7 +80,7 @@ impl TurnCommandService {
         session_id: &str,
         payload: InputPayload,
         metadata: Value,
-        queued_message_id: Option<&str>,
+        queued_message_ids: &[String],
         prepared_turn_id: Option<&str>,
     ) -> Result<(Option<String>, ControlResult<InputReceipt>)> {
         if payload.text.trim().is_empty() {
@@ -153,7 +153,7 @@ impl TurnCommandService {
         let failure = match &receipt {
             ControlResult::Rejected(
                 Error::Unavailable(_) | Error::StateConflict(_) | Error::Conflict { .. },
-            ) if queued_message_id.is_some() || turn_id.is_none() => None,
+            ) if !queued_message_ids.is_empty() || turn_id.is_none() => None,
             ControlResult::Rejected(error) => Some(("delivery_rejected", error.to_string())),
             ControlResult::Unsupported(message) => Some(("delivery_unsupported", message.clone())),
             ControlResult::Unknown(message) => Some(("delivery_uncertain", message.clone())),
@@ -164,7 +164,6 @@ impl TurnCommandService {
                 "reason": reason,
                 "runtime_id": target.runtime_id,
                 "correlation_id": metadata["correlation_id"],
-                "message_id": queued_message_id,
                 "failure": {"message": message}
             });
             if matches!(receipt, ControlResult::Rejected(Error::Unavailable(_)))
@@ -172,8 +171,14 @@ impl TurnCommandService {
             {
                 data["retry_on_unavailable"] = json!(true);
             }
-            self.fail_dispatch(session_id, &session.client_type, turn_id.as_deref(), data)
-                .await?;
+            self.fail_dispatch(
+                session_id,
+                &session.client_type,
+                turn_id.as_deref(),
+                queued_message_ids,
+                data,
+            )
+            .await?;
         }
         Ok((turn_id, receipt))
     }
@@ -183,8 +188,13 @@ impl TurnCommandService {
         session: &str,
         client: &str,
         turn: Option<&str>,
-        data: Value,
+        queued_message_ids: &[String],
+        mut data: Value,
     ) -> Result<()> {
+        data["message_id"] = json!(queued_message_ids.first());
+        if queued_message_ids.len() > 1 {
+            data["message_ids"] = json!(queued_message_ids);
+        }
         let kind = if turn.is_some() {
             PontiaEventType::TurnDispatchFailed
         } else {

@@ -827,3 +827,86 @@ async fn safe_interrupt_rechecks_a_finished_turn_and_never_queues_control_errors
     }
     assert_eq!(*channel.input.lock().unwrap(), ["next"]);
 }
+
+async fn bot_mode(pool: &sqlx::SqlitePool) {
+    sqlx::query(r#"INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at,payload)
+        VALUES ('created','session','external_api','test-channel','session.created','2026-01-01T00:00:00Z','{"mode":"bot"}')"#)
+        .execute(pool).await.unwrap();
+}
+
+#[tokio::test]
+async fn bot_retries_the_priority_batch_then_delivers_the_singleton_unchanged() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    bot_mode(&inbox.pool).await;
+    sqlx::raw_sql(
+        "INSERT INTO inbox_messages(message_id,session_id,input_summary,priority) VALUES
+        ('normal','session','  later  ',0), ('z','session','one',1), ('a','session','two',1)",
+    )
+    .execute(&inbox.pool)
+    .await
+    .unwrap();
+    for error in [
+        Error::Unavailable("offline".into()),
+        Error::StateConflict("busy".into()),
+    ] {
+        *channel.next_error.lock().unwrap() = Some(error);
+        inbox.drain_inbox("session").await.unwrap();
+        assert_eq!(inbox.list_messages("session").await.unwrap().len(), 3);
+    }
+    inbox.drain_inbox("session").await.unwrap();
+    assert_eq!(
+        *channel.input.lock().unwrap(),
+        ["[Message 1/2]\n\none\n\n---\n\n[Message 2/2]\n\ntwo"]
+    );
+    assert_eq!(inbox.list_messages("session").await.unwrap().len(), 1);
+    complete_first_turn(&state.event_ingest_service()).await;
+    inbox.drain_inbox("session").await.unwrap();
+    assert_eq!(channel.input.lock().unwrap()[1], "  later  ");
+    assert!(inbox.list_messages("session").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn bot_terminal_failures_settle_only_the_selected_sixteen_messages() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    bot_mode(&inbox.pool).await;
+    for error in [
+        Error::Domain("rejected".into()),
+        Error::Unsupported("unsupported".into()),
+        Error::ControlUnknown("uncertain".into()),
+    ] {
+        for i in 1..=17 {
+            inbox
+                .queue_input_locked(&i.to_string(), "session", &i.to_string().into())
+                .await
+                .unwrap();
+        }
+        *channel.next_error.lock().unwrap() = Some(error);
+        inbox.drain_inbox("session").await.unwrap_err();
+        let pending = inbox.list_messages("session").await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].input, "17");
+        inbox.cancel_message("session", "17").await.unwrap();
+    }
+    let sent = channel.input.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].ends_with("[Message 16/16]\n\n16"));
+}
+
+#[tokio::test]
+async fn bot_counts_utf8_and_separators_and_never_skips_an_oversized_head() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    bot_mode(&inbox.pool).await;
+    let large = "界".repeat(16 * 1024 - 1);
+    let oversized = "x".repeat(48 * 1024 + 1);
+    for input in [&large[..], "b", &oversized, "c"] {
+        inbox.enqueue_if_live("session", input).await.unwrap();
+    }
+    for expected in [&large[..], "b", &oversized, "c"] {
+        inbox.drain_inbox("session").await.unwrap();
+        assert_eq!(channel.input.lock().unwrap().last().unwrap(), expected);
+        complete_first_turn(&state.event_ingest_service()).await;
+    }
+}

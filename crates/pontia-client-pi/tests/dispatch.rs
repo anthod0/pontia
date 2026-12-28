@@ -255,3 +255,33 @@ async fn running_runtime_exposes_its_current_connection_independently_of_session
         .unwrap();
     assert_eq!(view().await, Some(false));
 }
+
+#[tokio::test]
+async fn bot_batch_stays_within_the_escaped_submit_frame_and_waits_for_acceptance() {
+    let (pool, _root, state) = setup().await;
+    let inbox = state.inbox_commands();
+    inbox.stop_scheduling().await;
+    let (peer, mut requests) = support::attach(&state, "sess_pi", "rtinst_pi", "native_pi").await;
+    ready(&pool).await;
+    sqlx::query(r#"INSERT INTO events(event_id,session_id,source,client_type,event_type,occurred_at,payload)
+        VALUES ('created','sess_pi','external_api','pi','session.created','2026-01-01T00:00:00Z','{"mode":"bot"}')"#)
+        .execute(&pool).await.unwrap();
+    for input in ["first", "second", &"\"".repeat(33 * 1024)] {
+        inbox.enqueue_if_live("sess_pi", input).await.unwrap();
+    }
+    let dispatch = tokio::spawn(async move { state.inbox_commands().drain_inbox("sess_pi").await });
+    let request = tokio::time::timeout(Duration::from_secs(3), requests.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        request.params["input"],
+        "[Message 1/2]\n\nfirst\n\n---\n\n[Message 2/2]\n\nsecond"
+    );
+    assert_eq!(inbox.list_messages("sess_pi").await.unwrap().len(), 3);
+    peer.reply(request.id, json!({"accepted":true}))
+        .await
+        .unwrap();
+    dispatch.await.unwrap().unwrap();
+    assert_eq!(inbox.list_messages("sess_pi").await.unwrap().len(), 1);
+}

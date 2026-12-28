@@ -1963,21 +1963,25 @@ async fn safe_interrupt_keeps_main_and_topic_processing_and_preserves_background
         assert_eq!(status().await, WorkStatus::Processing);
         finish(&control, &session, EventType::TurnInterrupted).await;
         assert_eq!(status().await, WorkStatus::Processing);
-        for expected in ["urgent", "background", "calendar connected."] {
-            inbox.drain_inbox(&session).await.unwrap();
-            assert_eq!(status().await, WorkStatus::Processing);
-            assert!(
-                client
-                    .inputs
-                    .lock()
-                    .unwrap()
-                    .last()
-                    .unwrap()
-                    .input
-                    .ends_with(expected)
-            );
-            finish(&control, &session, EventType::TurnCompleted).await;
-        }
+        inbox.drain_inbox(&session).await.unwrap();
+        assert_eq!(status().await, WorkStatus::Processing);
+        let urgent = client.inputs.lock().unwrap()[before].input.clone();
+        assert!(urgent.starts_with("<source type=\"user\""));
+        assert!(urgent.ends_with("urgent"));
+        finish(&control, &session, EventType::TurnCompleted).await;
+
+        inbox.drain_inbox(&session).await.unwrap();
+        assert_eq!(status().await, WorkStatus::Processing);
+        let batch = client.inputs.lock().unwrap()[before + 1].input.clone();
+        let (helper, notice) = batch.split_once("\n\n---\n\n[Message 2/2]\n\n").unwrap();
+        assert!(helper.starts_with("[Message 1/2]\n\n<source "));
+        assert!(helper.ends_with("background"));
+        assert_eq!(
+            notice,
+            "<source type=\"system_notification\" />\n\ncalendar connected."
+        );
+        finish(&control, &session, EventType::TurnCompleted).await;
+        assert_eq!(client.inputs.lock().unwrap().len(), before + 2);
         assert!(inbox.list_messages(&session).await.unwrap().is_empty());
     }
 }

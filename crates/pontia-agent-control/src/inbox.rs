@@ -7,6 +7,7 @@ use pontia_core::{
     error::{Error, Result},
     ids::new_message_id,
 };
+use pontia_storage_sqlite::models::inbox::InboxMessageRow;
 use pontia_storage_sqlite::repositories::{
     inbox::{InboxPriority, SqliteInboxRepository},
     turns::SqliteTurnRepository,
@@ -206,7 +207,14 @@ impl InboxCommandService {
             .active_turn(session_id)
             .await?;
         let inbox_repository = SqliteInboxRepository::new(self.pool.clone());
-        let Some(row) = inbox_repository.next_message(session_id).await? else {
+        let limit = match query.session_mode(session_id).await {
+            Ok(pontia_core::SessionMode::Bot) => 16,
+            // Sessions without a creation event have no recorded mode.
+            Ok(_) | Err(Error::NotFound(_)) => 1,
+            Err(error) => return Err(error),
+        };
+        let mut rows = inbox_repository.next_messages(session_id, limit).await?;
+        let Some(row) = rows.first() else {
             return Ok(());
         };
         if !adapter.input_available(session_id).await? {
@@ -231,10 +239,9 @@ impl InboxCommandService {
         {
             return Ok(());
         }
-        let message_id = row.message_id;
-        let input = row.input_summary;
-        let metadata = row.metadata;
-        let mut metadata: Value = serde_json::from_str(&metadata)?;
+        let mut metadata: Value = serde_json::from_str(&row.metadata)?;
+        let input = batch_input(&mut rows, &session.client_type)?;
+        let message_ids: Vec<_> = rows.into_iter().map(|row| row.message_id).collect();
         if !metadata.is_object() {
             metadata = json!({});
         }
@@ -245,7 +252,7 @@ impl InboxCommandService {
                 session_id,
                 input.into(),
                 metadata,
-                Some(&message_id),
+                &message_ids,
                 prepared_turn_id,
             )
             .await
@@ -260,10 +267,15 @@ impl InboxCommandService {
                         | crate::DeliveryError::Uncertain(_)
                 ) {
                     actor.cancel_start();
-                    self.turns.fail_dispatch(
-                        session_id, &session.client_type, prepared_turn_id,
-                        json!({"message_id": message_id, "failure": {"message": error.to_string()}}),
-                    ).await?;
+                    self.turns
+                        .fail_dispatch(
+                            session_id,
+                            &session.client_type,
+                            prepared_turn_id,
+                            &message_ids,
+                            json!({"failure": {"message": error.to_string()}}),
+                        )
+                        .await?;
                 }
                 Err(error)
             }
@@ -271,7 +283,9 @@ impl InboxCommandService {
         match delivery {
             Ok(_) => {
                 actor.finish_start();
-                inbox_repository.remove(session_id, &message_id).await?;
+                inbox_repository
+                    .remove_batch(session_id, &message_ids)
+                    .await?;
                 self.notify_available(session_id);
             }
             Err(crate::DeliveryError::Offline(_)) => {
@@ -288,6 +302,38 @@ impl InboxCommandService {
         }
         Ok(())
     }
+}
+
+fn batch_input(rows: &mut Vec<InboxMessageRow>, client_type: &str) -> Result<String> {
+    const MAX_BYTES: usize = 48 * 1024;
+    const SEPARATOR: &str = "\n\n---\n\n";
+
+    let mut size = 0;
+    let mut count = 0;
+    for row in rows.iter() {
+        size += row.input_summary.len();
+        if size > MAX_BYTES {
+            break;
+        }
+        count += 1;
+    }
+    for n in (2..=count).rev() {
+        let input = rows[..n]
+            .iter()
+            .enumerate()
+            .map(|(i, row)| format!("[Message {}/{}]\n\n{}", i + 1, n, row.input_summary))
+            .collect::<Vec<_>>()
+            .join(SEPARATOR);
+        // Leave room for the RPC envelope in Pi's 64 KiB submit frame.
+        if input.len() <= MAX_BYTES
+            && (client_type != "pi" || serde_json::to_vec(&input)?.len() <= 63 * 1024)
+        {
+            rows.truncate(n);
+            return Ok(input);
+        }
+    }
+    rows.truncate(1);
+    Ok(std::mem::take(&mut rows[0].input_summary))
 }
 
 #[cfg(test)]

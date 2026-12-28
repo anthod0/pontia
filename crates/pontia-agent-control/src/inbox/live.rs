@@ -276,13 +276,7 @@ impl InboxCommandService {
         actor.set_phase(SessionPhase::StartingTurn);
         let delivery = match self
             .turns
-            .submit_start_turn(
-                session_id,
-                input.clone(),
-                input.metadata.clone(),
-                None,
-                None,
-            )
+            .submit_start_turn(session_id, input.clone(), input.metadata.clone(), &[], None)
             .await
         {
             Ok(delivery) => delivery,
@@ -348,13 +342,7 @@ impl InboxCommandService {
                 actor.set_phase(SessionPhase::StartingTurn);
                 let (_, result) = match self
                     .turns
-                    .submit_start_turn(
-                        session_id,
-                        input.clone(),
-                        input.metadata.clone(),
-                        None,
-                        None,
-                    )
+                    .submit_start_turn(session_id, input.clone(), input.metadata.clone(), &[], None)
                     .await
                 {
                     Ok(delivery) => delivery,
