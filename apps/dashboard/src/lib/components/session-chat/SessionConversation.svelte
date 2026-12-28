@@ -251,6 +251,16 @@
     return turns
   }
 
+  // A prompt sent mid-Turn shares its footer with earlier messages, but needs its own viewport space.
+  function promptGroups(items: ConversationDisplayItem[]): ConversationDisplayItem[][] {
+    const groups: ConversationDisplayItem[][] = []
+    for (const item of items) {
+      if (!groups.length || (item.kind === 'message' && item.message.role === 'user')) groups.push([])
+      groups[groups.length - 1].push(item)
+    }
+    return groups
+  }
+
   function lastMessageId(turn: ConversationDisplayTurn): string | null {
     return turn.items.findLast((item) => item.kind === 'message')?.id ?? null
   }
@@ -515,20 +525,30 @@
       {#each displayTurns as displayTurn, index (displayTurn.id)}
         {@const showProgress = displayTurn.id === progressTurnId}
         {@const liveMessageId = showProgress ? lastMessageId(displayTurn) : null}
+        {@const groups = promptGroups(displayTurn.items)}
         <div
           data-chat-turn={displayTurn.turnId ? '' : undefined}
           data-chat-turn-id={displayTurn.turnId}
           class="flex min-w-0 flex-col gap-4"
-          class:latest-turn={index === displayTurns.length - 1 && displayTurn.turnId !== null}
         >
-          {#each displayTurn.items as displayItem (displayItem.id)}
-            {@render conversationItem(displayItem, displayItem.id === liveMessageId)}
+          {#each groups as group, groupIndex (group[0].id)}
+            {@const lastGroup = groupIndex === groups.length - 1}
+            <div
+              class="flex min-w-0 flex-col gap-4"
+              class:latest-prompt={lastGroup && index === displayTurns.length - 1 && displayTurn.turnId !== null}
+            >
+              {#each group as displayItem (displayItem.id)}
+                {@render conversationItem(displayItem, displayItem.id === liveMessageId)}
+              {/each}
+              {#if lastGroup}
+                {@render turnFooter(displayTurn, showProgress)}
+                {#if failuresAfter.has(index)}{@render failureRow?.(failuresAfter.get(index)!)}{/if}
+                {#if showBottomStatus && index === displayTurns.length - 1}
+                  <AgentBottomStatus state={sessionState} class="py-0" />
+                {/if}
+              {/if}
+            </div>
           {/each}
-          {@render turnFooter(displayTurn, showProgress)}
-          {#if failuresAfter.has(index)}{@render failureRow?.(failuresAfter.get(index)!)}{/if}
-          {#if showBottomStatus && index === displayTurns.length - 1}
-            <AgentBottomStatus state={sessionState} class="py-0" />
-          {/if}
         </div>
       {/each}
     </Conversation.Content>
@@ -537,7 +557,13 @@
 
 
 <style>
-  .latest-turn {
+  /* Chromium can restore a clamped scroll position when the streamed reply grows. */
+  :global(html):has(.latest-prompt),
+  :global(.mobile-body):has(.latest-prompt) {
+    overflow-anchor: none;
+  }
+
+  .latest-prompt {
     min-height: max(0px, calc(100dvh - var(--chat-top-offset, 4rem) - var(--chat-bottom-padding, 0px)));
   }
 </style>

@@ -2581,35 +2581,38 @@ test.each(["idle", "busy"])(
     );
     await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
     expect(scrollTo).toHaveBeenCalledWith({ top: 4096 });
+    expect(screen.getByText("continue this session").closest(".latest-prompt")).toBeVisible();
+
     const submittedTurn = turn({
       session_id: "session-2",
       turn_id: "turn-2",
       input: { summary: "continue this session" },
     });
-    mocks.timelineState.set(
-      timelineStateValue({
-        sessionId: "session-2",
-        items: timelineItemsFromTurns([submittedTurn]),
-        latestTurnId: "turn-2",
-        status: "ready",
-      }),
-    );
-    await waitFor(() =>
-      expect(document.querySelector('[data-chat-message-id="turn-2:user"]')).toBeInTheDocument(),
-    );
-    mocks.timelineState.set(
-      timelineStateValue({
-        sessionId: "session-2",
-        items: timelineItemsFromTurns([
-          { ...submittedTurn, output: { summary: "Updated reply." } },
-        ]),
-        latestTurnId: "turn-2",
-        status: "ready",
-      }),
-    );
-    await screen.findByText("Updated reply.");
-    await new Promise(requestAnimationFrame);
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+    // A delivered prompt can become a mid-Turn input when the native timeline arrives.
+    const earlier = timelineItemsFromTurns([
+      { ...submittedTurn, input: { summary: "Earlier prompt" }, output: { summary: "Working." } },
+    ]).map((item) => ({ ...item, item_id: `earlier-${item.item_id}` }));
+    for (const reply of ["Updated", "Updated reply."]) {
+      mocks.timelineState.set(
+        timelineStateValue({
+          sessionId: "session-2",
+          items: [
+            ...(state === "busy" ? earlier : []),
+            ...timelineItemsFromTurns([{ ...submittedTurn, output: { summary: reply } }]),
+          ],
+          latestTurnId: "turn-2",
+          status: "ready",
+        }),
+      );
+      await screen.findByText(reply);
+      await new Promise(requestAnimationFrame);
+      const anchor = document.querySelector(".latest-prompt");
+      expect(anchor?.querySelector('[data-chat-message-id="turn-2:user"]')).toBeInTheDocument();
+      expect(anchor).toContainElement(screen.getByText("continue this session"));
+      expect(anchor).toContainElement(screen.getByText(reply));
+      if (state === "busy") expect(anchor).not.toContainElement(screen.getByText("Earlier prompt"));
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    }
     scrollTo.mockRestore();
   },
 );
