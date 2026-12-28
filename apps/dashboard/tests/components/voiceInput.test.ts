@@ -5,6 +5,8 @@ import { tick } from "svelte";
 import MessageComposer from "../../src/components/chat/MessageComposer.svelte";
 import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
 import VoiceSettingsSection from "../../src/components/settings/VoiceSettingsSection.svelte";
+import { shortcuts } from "$lib/shortcuts/store.svelte";
+import { languagePreference } from "$lib/i18n";
 import { dispatchShortcut } from "$lib/shortcuts/dispatch";
 import * as overlays from "$lib/mobile/overlayStack.svelte";
 import * as cache from "$lib/voice/cache";
@@ -225,23 +227,103 @@ test("permission refusal offers an explanation and retry", async () => {
   expect(button("Stop voice input")).toBeEnabled();
 });
 
-test("voice settings show the browser recognition label without the explanatory paragraph", () => {
+test("voice settings share shortcut recording and restore defaults", async () => {
+  onTestFinished(() => shortcuts.reset());
   render(VoiceSettingsSection);
-  expect(screen.getByText("Recognized in this browser")).toBeVisible();
-  expect(screen.queryByText(/Speech is turned into text on this device/)).toBeNull();
+  const record = button("Change shortcut for Start or stop voice input");
+  await fireEvent.click(record);
+  await fireEvent.keyDown(record, { code: "KeyY", altKey: true });
+  expect(shortcuts.label("toggleVoiceInput")).toBe("Alt+Y");
+  await fireEvent.click(button("Restore default for Start or stop voice input"));
+  expect(shortcuts.changed("toggleVoiceInput")).toBe(false);
+});
+
+test.each([
+  ["en", "Chinese", "Add language"],
+  ["zh-CN", "中文", "添加语言"],
+  ["ja", "中国語", "言語を追加"],
+] as const)("voice settings localize pack names in %s", async (locale, name, add) => {
+  languagePreference.set(locale);
+  onTestFinished(() => languagePreference.set("system"));
+  cacheModels();
+  render(VoiceSettingsSection);
+  expect(await screen.findByText(name)).toBeVisible();
+  expect(screen.getAllByText("中文")).toHaveLength(1);
+  expect(button(add)).toBeEnabled();
+});
+
+test("setup waits for confirmation and includes the engine in the first download", async () => {
+  const install = vi
+    .spyOn(cache, "downloadVoiceModels")
+    .mockImplementation(async () => cacheModels());
+  render(VoiceSettingsSection);
+  await userEvent.click(await screen.findByRole("button", { name: "Choose a language pack" }));
+  await userEvent.click(await screen.findByText("Chinese"));
+  expect(install).not.toHaveBeenCalled();
+  await userEvent.click(button("Download · 44.7 MB"));
+  expect(install.mock.calls[0][0]).toEqual(packFor("zh"));
+  expect(await screen.findByRole("button", { name: "Add language" })).toBeEnabled();
+});
+
+test("adding a language searches browser matches, starts immediately and locks changes", async () => {
+  cacheModels();
+  const install = vi
+    .spyOn(cache, "downloadVoiceModels")
+    .mockImplementation((_pack, signal, update) => {
+      update(1e6, 4e6);
+      return new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      );
+    });
+  render(VoiceSettingsSection);
+  const add = await screen.findByRole("button", { name: "Add language" });
+  await userEvent.click(add);
+  const search = await screen.findByRole("searchbox");
+  expect(screen.getByText("Matches your browser languages")).toBeVisible();
+  expect(
+    within(screen.getByRole("group", { name: "Add language" })).getAllByRole("button")[0],
+  ).toHaveTextContent("English");
+  for (const term of ["French", "Deutsch", "fr de"]) {
+    await fireEvent.input(search, { target: { value: term } });
+    expect(screen.getByText("French · German")).toBeVisible();
+  }
+  await userEvent.click(screen.getByText("French · German"));
+  expect(install.mock.calls[0][0]).toEqual(packFor("fr"));
+  await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+  expect(screen.getByText("25%")).toBeVisible();
+  expect(add).toBeDisabled();
+  expect(button("Clear all")).toBeDisabled();
+  expect(button("Delete Chinese language pack")).toBeDisabled();
+  await fireEvent.click(button("Cancel"));
+  await waitFor(() => expect(add).toBeEnabled());
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+test("a missing engine can be repaired and a failed download dismissed", async () => {
+  keys.add(packFor("zh")!.key);
+  keys.add(baseAssets[0].key);
+  const install = vi.spyOn(cache, "downloadVoiceModels").mockRejectedValue(new Error());
+  render(VoiceSettingsSection);
+  await fireEvent.click(await screen.findByRole("button", { name: "Download · 6.5 MB" }));
+  expect(install.mock.calls[0][0]).toBeUndefined();
+  expect(await screen.findByRole("alert")).toBeVisible();
+  await fireEvent.click(button("Retry"));
+  expect(install).toHaveBeenCalledTimes(2);
+  await fireEvent.click(button("Close"));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("pack removal keeps the shared engine until clear all is confirmed", async () => {
   const zh = packFor("zh")!;
   for (const asset of [...baseAssets, zh]) keys.add(asset.key);
   render(VoiceSettingsSection);
-  expect(await screen.findByText("7.4 MB")).toBeVisible();
-  expect(screen.getByText("Speech engine").closest('[data-slot="item"]')).toHaveTextContent(
-    /^Speech engine\s*7\.4 MB$/,
-  );
+  expect(
+    await screen.findByText("44.7 MB used, including 7.4 MB for the speech engine"),
+  ).toBeVisible();
   voiceActivity.language = "zh";
   await tick();
-  const remove = button("Delete 中文 language pack");
+  expect(screen.getByText("In use")).toBeVisible();
+  const remove = button("Delete Chinese language pack");
   expect(remove).toBeDisabled();
   expect(button("Clear all")).toBeDisabled();
   voiceActivity.language = undefined;
@@ -253,7 +335,7 @@ test("pack removal keeps the shared engine until clear all is confirmed", async 
   const dialog = await screen.findByRole("alertdialog");
   expect(keys.size).toBe(baseAssets.length);
   await userEvent.click(within(dialog).getByRole("button", { name: "Clear all" }));
-  expect(await screen.findByRole("button", { name: "Download Speech engine" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: /^Download · / })).toBeEnabled();
   expect(keys.size).toBe(0);
   expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
 });
@@ -345,11 +427,11 @@ test("settings can retry and cancel a failed download without recording", async 
     );
   vi.stubGlobal("fetch", network);
   render(VoiceSettingsSection);
-  await fireEvent.click(await screen.findByRole("button", { name: "Download Speech engine" }));
-  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /^Download · / }));
+  await fireEvent.click(await screen.findByRole("button", { name: /^Retry · / }));
   await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
   await fireEvent.click(button("Cancel"));
-  await waitFor(() => expect(button("Download Speech engine")).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Download · / })).toBeEnabled());
   expect(network.mock.calls[1][1].signal.aborted).toBe(true);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(openMicrophone).not.toHaveBeenCalled();
