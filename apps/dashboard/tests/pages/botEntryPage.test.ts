@@ -1,7 +1,7 @@
 import * as shellMode from "$lib/hooks/shellMode.svelte";
 import Toaster from "../../src/lib/components/ui/sonner/sonner.svelte";
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import BotEntryPage from "../../src/pages/BotEntryPage.svelte";
 import BotManagement from "../../src/pages/BotManagement.svelte";
@@ -260,7 +260,7 @@ test("archived Bots are collapsed and their details are read-only", async () => 
 });
 
 test.each(["desktop", "mobile"])(
-  "%s Bot settings discard a cancelled draft and save settings and instructions inline",
+  "%s Bot settings discard a cancelled draft and save settings and instructions in the editor",
   async (layout) => {
     vi.spyOn(shellMode, "isMobileShell").mockReturnValue(layout === "mobile");
     const updated = {
@@ -280,31 +280,63 @@ test.each(["desktop", "mobile"])(
     const instructions = vi
       .spyOn(testDevice.api, "saveBotInstructions")
       .mockResolvedValue(undefined);
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+    render(Toaster);
     render(BotManagement, { botId: "first" });
     const edit = await screen.findByRole("button", { name: "Edit" });
     expect(screen.queryByText(first.bot_id)).toBeNull();
     expect(screen.queryByText(/2023/)).toBeNull();
     await fireEvent.click(edit);
-    expect(screen.queryByRole("navigation") !== null).toBe(layout === "desktop");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const sheet = await screen.findByRole("dialog", { name: "Edit Bot" });
+    expect(sheet).toHaveAttribute("data-side", "right");
+    if (layout === "mobile") {
+      expect(sheet).toHaveClass("data-[side=right]:w-full");
+      expect(sheet.querySelector("header button[type=submit]")).toHaveTextContent("Save");
+    }
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    const close = screen.getByRole("button", { name: layout === "mobile" ? "Back" : "Close" });
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Draft" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await screen.findByText("Unsaved: Identity");
+    await fireEvent.click(close);
+    await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" });
+    await fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Draft");
+    await fireEvent.click(close);
+    await fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Discard changes",
+      }),
+    );
     expect(save).not.toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit configuration" }));
+    await waitFor(() =>
+      expect(scroll.mock.contexts).toContain(screen.getByText("Runtime").closest("section")),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: layout === "mobile" ? "Back" : "Cancel" }),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: /Custom.*1 line/ }));
+    await waitFor(() =>
+      expect(scroll.mock.contexts).toContain(screen.getByLabelText("AGENTS.md").closest("section")),
+    );
     const name = screen.getByLabelText("Name");
     expect(name).toHaveValue("Pontia");
     const submit = screen.getByRole("button", { name: "Save" });
-    await waitFor(() => expect(submit).toBeEnabled());
     await fireEvent.input(name, { target: { value: "  " } });
     expect(submit).toBeDisabled();
     await fireEvent.input(name, { target: { value: " Scout " } });
-    await fireEvent.input(screen.getByLabelText("Description"), {
+    await fireEvent.input(screen.getByLabelText(/Description/), {
       target: { value: " Research " },
     });
     await fireEvent.click(screen.getByRole("radio", { name: "Mochi" }));
-    await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
     await fireEvent.input(screen.getByLabelText("AGENTS.md"), { target: { value: "New rules" } });
+    await screen.findByText("Unsaved: Identity and Instructions");
     await fireEvent.click(submit);
+    await screen.findByText("Saved settings for Scout");
     await screen.findByRole("heading", { name: "Scout" });
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Scout", description: "Research", avatar_shape: "mochi" }),

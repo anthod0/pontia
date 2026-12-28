@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import { languagePreference } from "../../src/lib/i18n";
 import type { Bot } from "../../src/api/types";
+import BotEditSheet from "../../src/components/bots/BotEditSheet.svelte";
 import BotSettingsForm from "../../src/components/bots/BotSettingsForm.svelte";
 
 const bot: Bot = {
@@ -46,8 +47,8 @@ afterEach(() => vi.restoreAllMocks());
 
 test("searches the catalog and saves the selected model ID when editing a Bot", async () => {
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
-  render(BotSettingsForm, { bot, onsaved: vi.fn() });
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveTextContent("First model"));
   await fireEvent.click(screen.getByLabelText("Model"));
   await fireEvent.input(screen.getByLabelText("Search models"), {
     target: { value: "provider/second" },
@@ -80,7 +81,11 @@ test("requires an explicit choice when a saved effort is missing from the catalo
     fetched_at: Date.now(),
     default_model: null,
   });
-  render(BotSettingsForm, { bot: { ...bot, reasoning_effort: "removed" }, onsaved: vi.fn() });
+  render(BotEditSheet, {
+    section: "profile",
+    bot: { ...bot, reasoning_effort: "removed" },
+    onclose: vi.fn(),
+  });
   await screen.findByRole("alert");
   const submit = screen.getByRole("button", { name: "Save" });
   expect(submit).toBeDisabled();
@@ -113,9 +118,9 @@ test("switching clients clears the selection and loads that client catalog", asy
         },
   );
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
-  render(BotSettingsForm, { bot, onsaved: vi.fn() });
+  render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
   const submit = screen.getByRole("button", { name: "Save" });
-  await waitFor(() => expect(submit).toBeEnabled());
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveTextContent("First model"));
   const client = screen.getByLabelText("Agent client");
   expect(client).toHaveTextContent(/^Pi$/);
   await fireEvent.keyDown(client, { key: "ArrowDown" });
@@ -152,20 +157,20 @@ test("opens the client picker without submitting the Bot form on mobile", async 
     matches: query.includes("max-width"),
   })) as typeof matchMedia;
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
-  const onsaved = vi.fn();
+  const onclose = vi.fn();
 
   try {
-    render(BotSettingsForm, { bot, onsaved });
+    render(BotEditSheet, { section: "profile", bot, onclose });
     const trigger = await screen.findByLabelText("Agent client");
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    await waitFor(() => expect(trigger).toHaveTextContent("Pi"));
     await fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByRole("group", { name: "Agent client" })).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.getByRole("group", { name: "Agent client" })).toBeVisible();
     expect(save).not.toHaveBeenCalled();
-    expect(onsaved).not.toHaveBeenCalled();
+    expect(onclose).not.toHaveBeenCalled();
   } finally {
     window.matchMedia = matchMedia;
   }
@@ -181,7 +186,8 @@ test("retries a failed catalog request and requires an available model before sa
       fetched_at: Date.now(),
       default_model: null,
     });
-  render(BotSettingsForm, { bot, onsaved: vi.fn() });
+  render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Updated" } });
   await screen.findByRole("alert");
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -197,7 +203,8 @@ test.each([{ catalog: [] }, { catalog: models.slice(1) }])(
       fetched_at: Date.now(),
       default_model: catalog[0]?.id ?? null,
     });
-    render(BotSettingsForm, { bot, onsaved: vi.fn() });
+    render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Updated" } });
     await waitFor(() =>
       expect(
         testDevice.queryClient.getQueryData(["agent-client-models", "pi", "default", "0.70.2"]),
@@ -221,7 +228,7 @@ test("preselects the client default model for a new Bot in the selected language
   const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
   render(BotSettingsForm, { onsaved: vi.fn() });
   expect(testDevice.api.getBotInstructions).not.toHaveBeenCalled();
-  expect(screen.queryByRole("tab", { name: "指令" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("AGENTS.md")).not.toBeInTheDocument();
   await fireEvent.input(screen.getByLabelText("名称"), { target: { value: "New" } });
   await waitFor(() => expect(screen.getByLabelText("模型")).toHaveTextContent("Second model"));
   await fireEvent.click(screen.getByRole("button", { name: "创建 Bot" }));
@@ -237,7 +244,8 @@ test("preselects the client default model for a new Bot in the selected language
 test("keeps the saved model usable while a client upgrade refreshes its catalog", async () => {
   const saved = { models, default_model: null, version: "0.70.2", fetched_at: Date.now() };
   const api = vi.mocked(testDevice.api.listAgentClientModels).mockResolvedValue(saved);
-  const first = render(BotSettingsForm, { bot, onsaved: vi.fn() });
+  const first = render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Updated" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
   first.unmount();
   testDevice.queryClient.clear();
@@ -246,7 +254,8 @@ test("keeps the saved model usable while a client upgrade refreshes its catalog"
   ]);
   const pending = Promise.withResolvers<typeof saved>();
   api.mockResolvedValueOnce(saved).mockReturnValueOnce(pending.promise);
-  render(BotSettingsForm, { bot, onsaved: vi.fn() });
+  render(BotEditSheet, { section: "profile", bot, onclose: vi.fn() });
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Updated" } });
   await waitFor(() => expect(screen.getByLabelText("Model")).toHaveTextContent("First model"));
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   pending.resolve({
@@ -261,34 +270,33 @@ test("keeps the saved model usable while a client upgrade refreshes its catalog"
 test("loads instructions on retry and preserves the draft when writing fails", async () => {
   render(Toaster);
   vi.mocked(testDevice.api.getBotInstructions).mockRejectedValueOnce(new Error("Offline"));
-  vi.spyOn(testDevice.api, "saveBot").mockResolvedValue(bot);
+  const save = vi.spyOn(testDevice.api, "saveBot").mockResolvedValue({ ...bot, name: "Updated" });
   const write = vi
     .spyOn(testDevice.api, "saveBotInstructions")
     .mockRejectedValueOnce(new Error("Write failed"))
     .mockResolvedValue(undefined);
-  const onsaved = vi.fn();
-  const form = render(BotSettingsForm, { bot, onsaved });
+  const onclose = vi.fn();
+  const form = render(BotEditSheet, { section: "profile", bot, onclose });
   const submit = screen.getByRole("button", { name: "Save" });
-  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
   const editor = screen.getByRole("textbox", { name: "AGENTS.md" });
   await screen.findByRole("alert");
   expect(submit).toBeDisabled();
   expect(editor).toBeDisabled();
   await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(editor).toHaveValue("# Existing rules\n"));
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Updated" } });
   const draft = "  # Updated\n\n";
   await fireEvent.input(editor, { target: { value: draft } });
-  await fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
-  expect(screen.queryByRole("textbox", { name: "AGENTS.md" })).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("tab", { name: "Instructions" }));
   expect(editor).toHaveValue(draft);
   await fireEvent.click(submit);
   await screen.findByText("Write failed");
-  expect(onsaved).not.toHaveBeenCalled();
-  await form.rerender({ bot: { ...bot }, onsaved });
+  expect(onclose).not.toHaveBeenCalled();
+  expect(screen.getByText("Unsaved: Instructions")).toBeVisible();
+  await form.rerender({ bot: { ...bot }, onclose });
   expect(testDevice.api.getBotInstructions).toHaveBeenCalledTimes(2);
   expect(editor).toHaveValue(draft);
   await fireEvent.click(submit);
-  await waitFor(() => expect(onsaved).toHaveBeenCalledWith(bot));
+  await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledOnce();
   expect(write).toHaveBeenLastCalledWith(bot.bot_id, draft);
 });

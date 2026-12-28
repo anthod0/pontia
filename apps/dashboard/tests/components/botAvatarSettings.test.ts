@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { testDevice } from "../deviceFixture";
 import type { Bot } from "../../src/api/types";
-import BotSettingsForm from "../../src/components/bots/BotSettingsForm.svelte";
+import BotEditSheet from "../../src/components/bots/BotEditSheet.svelte";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -37,8 +37,8 @@ test("edits an avatar, retains the selection after a failed save, and saves it o
     .spyOn(testDevice.api, "saveBot")
     .mockRejectedValueOnce(new Error("Offline"))
     .mockResolvedValue(saved);
-  const onsaved = vi.fn();
-  render(BotSettingsForm, { bot, onsaved });
+  const onclose = vi.fn();
+  render(BotEditSheet, { section: "profile", bot, onclose });
   expect(screen.getByRole("radio", { name: "Cloud" })).toBeChecked();
   expect(screen.getByRole("radio", { name: "Aqua" })).toBeChecked();
   await fireEvent.click(screen.getByRole("radio", { name: "Onigiri" }));
@@ -49,9 +49,9 @@ test("edits an avatar, retains the selection after a failed save, and saves it o
   await waitFor(() => expect(submit).toBeEnabled());
   await fireEvent.click(submit);
   await screen.findByRole("alert");
-  expect(onsaved).not.toHaveBeenCalled();
+  expect(onclose).not.toHaveBeenCalled();
   await fireEvent.click(submit);
-  await waitFor(() => expect(onsaved).toHaveBeenCalledWith(saved));
+  await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
   expect(writeInstructions).not.toHaveBeenCalled();
   expect(save).toHaveBeenLastCalledWith(
     {

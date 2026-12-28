@@ -1,5 +1,4 @@
 <script lang="ts">
-  import * as Tabs from '$lib/components/ui/tabs'
   import { showErrorToast } from '$lib/errorToast'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
   import ResponsiveSelect from '$lib/components/ui/overlay/ResponsiveSelect.svelte'
@@ -15,11 +14,9 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import { Input } from '$lib/components/ui/input/index.js'
   import { Label } from '$lib/components/ui/label/index.js'
-  import { Textarea } from '$lib/components/ui/textarea/index.js'
   import { useAgentClientOnboardingStatus } from '../../features/onboarding/context.svelte'
 
-  let { bot, onboarding, oncancel, onsaved, saving = $bindable(false) }: {
-    bot?: Bot
+  let { onboarding, oncancel, onsaved, saving = $bindable(false) }: {
     onboarding?: 'desktop' | 'mobile'
     oncancel?: () => void
     onsaved: (bot: Bot) => void
@@ -35,60 +32,26 @@
     }),
     () => device.queryClient,
   )
-  let name = $derived(bot?.name ?? (onboarding ? 'Pontia' : ''))
-  let description = $derived(bot?.description ?? '')
-  const botId = $derived(bot?.bot_id)
-  let instructions = $state('')
-  let loadedInstructions = $state<string>()
-  let loadError = $state('')
-  let loadAttempt = $state(0)
-  const waitingForInstructions = $derived(!!bot && loadedInstructions === undefined)
-
-  $effect(() => {
-    void loadAttempt
-    if (!botId) return
-    const controller = new AbortController()
-    loadedInstructions = undefined
-    instructions = ''
-    loadError = ''
-    device.api.getBotInstructions(botId, controller.signal).then((content) => {
-      if (controller.signal.aborted) return
-      instructions = content
-      loadedInstructions = content
-    }).catch((error) => {
-      if (!controller.signal.aborted) loadError = error instanceof Error ? error.message : String(error)
-    })
-    return () => controller.abort()
-  })
-
+  let name = $derived(onboarding ? 'Pontia' : '')
   const initialAvatar = randomAvatar()
-  let avatarShape = $derived(bot?.avatar_shape ?? initialAvatar.shape)
-  let avatarColor = $derived(bot?.avatar_color ?? initialAvatar.color)
-  let model = $derived(bot?.model ?? '')
-  let reasoningEffort = $derived(bot?.reasoning_effort ?? '')
+  let avatarShape = $state(initialAvatar.shape)
+  let avatarColor = $state(initialAvatar.color)
+  let model = $state('')
+  let reasoningEffort = $state('')
   let effortUnavailable = $state(false)
   let modelAvailable = $state(false)
-  let clientId = $state('')
-
+  let clientId = $derived(clients.data?.[0]?.id ?? '')
   const selected = $derived(clients.data?.find((client) => client.id === clientId))
-
-  $effect(() => {
-    if (!clientId && clients.data) {
-      clientId = (bot
-        ? clients.data.find((client) => client.client_type === bot?.client_type && client.client_key === bot?.client_key)?.id
-        : clients.data[0]?.id) ?? ''
-    }
-  })
 
   async function save(event: SubmitEvent) {
     event.preventDefault()
-    if (!selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions || saving) return
+    if (!selected || !name.trim() || !modelAvailable || effortUnavailable || saving) return
     saving = true
 
     try {
       const input = {
         name: name.trim(),
-        description: description.trim() || null,
+        description: null,
         avatar_shape: avatarShape,
         avatar_color: avatarColor,
         client_type: selected.client_type,
@@ -96,14 +59,8 @@
         model: model.trim(),
         reasoning_effort: reasoningEffort || null,
       }
-      const saved = bot
-        ? await device.api.saveBot(input, bot.bot_id)
-        : await device.api.saveBot(input, undefined, $currentLocale)
+      const saved = await device.api.saveBot(input, undefined, $currentLocale)
       void device.queryClient.invalidateQueries({ queryKey: ['bots'] })
-      if (bot && instructions !== loadedInstructions) {
-        await device.api.saveBotInstructions(bot.bot_id, instructions)
-        device.queryClient.setQueryData(['bot-instructions', bot.bot_id], instructions)
-      }
       onsaved(saved)
     } catch (failure) {
       showErrorToast(failure)
@@ -113,22 +70,13 @@
   }
 </script>
 
-{#snippet avatar()}
+<form class="grid min-w-0 gap-4" onsubmit={save}>
   <BotAvatarPicker bind:shape={avatarShape} bind:color={avatarColor} disabled={saving} />
-{/snippet}
-
-{#snippet settings()}
   {#if onboarding !== 'desktop'}
     <div class="grid gap-2">
       <Label for={`${id}-name`}>{$t('bots.name')}</Label>
       <Input id={`${id}-name`} bind:value={name} required />
     </div>
-    {#if bot}
-      <div class="grid gap-2">
-        <Label for={`${id}-description`}>{$t('bots.description')}</Label>
-        <Textarea id={`${id}-description`} bind:value={description} rows={2} />
-      </div>
-    {/if}
   {/if}
   <div class="grid gap-2">
     <Label for={`${id}-client`}>{$t('clients.agentClient')}</Label>
@@ -159,48 +107,17 @@
     <Label for={`${id}-model`}>{$t('bots.model')}</Label>
     {#if selected}
       {#key clientId}
-        <ModelEffortPicker id={`${id}-model`} client={selected} bind:model bind:effort={reasoningEffort} savedEffort={bot?.model === model ? bot.reasoning_effort : null}
+        <ModelEffortPicker id={`${id}-model`} client={selected} bind:model bind:effort={reasoningEffort}
           bind:available={modelAvailable} bind:effortUnavailable disabled={saving} />
       {/key}
     {:else}
       <ModelSelectPlaceholder id={`${id}-model`} label={$t('model.choose')} />
     {/if}
   </div>
-{/snippet}
-
-<form class="grid min-w-0 gap-4" onsubmit={save}>
-  {#if bot}
-    <Tabs.Root value="settings" class="@container min-w-0 gap-4">
-      <Tabs.List class="w-full md:max-w-sm" aria-label={$t('bots.config')}>
-        <Tabs.Trigger value="settings">{$t('settings.title')}</Tabs.Trigger>
-        <Tabs.Trigger value="instructions">{$t('bots.instructionsTab')}</Tabs.Trigger>
-      </Tabs.List>
-      <Tabs.Content value="settings" class="grid min-w-0 gap-5 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:gap-8">
-        <div class="min-w-0">{@render avatar()}</div>
-        <div class="grid min-w-0 gap-4">
-          {@render settings()}
-        </div>
-      </Tabs.Content>
-      <Tabs.Content value="instructions" class="min-h-0">
-        <div class="flex h-full min-h-0 flex-col gap-2">
-          <Label for={`${id}-instructions`} class="font-mono">AGENTS.md</Label>
-          <Textarea id={`${id}-instructions`} bind:value={instructions} spellcheck={false}
-            class="field-sizing-fixed min-h-72 flex-1 px-3 py-3 font-mono leading-relaxed"
-            disabled={saving || waitingForInstructions} aria-describedby={`${id}-instructions-hint`}
-            placeholder={waitingForInstructions && !loadError ? $t('common.loading') : undefined} />
-          <p id={`${id}-instructions-hint`} class="text-xs text-muted-foreground">{$t('bots.instructionsHint')}</p>
-        </div>
-      </Tabs.Content>
-    </Tabs.Root>
-    {#if loadError}<ErrorToast message={loadError} retry={() => { loadAttempt++ }} />{/if}
-  {:else}
-    {@render avatar()}
-    {@render settings()}
-  {/if}
-  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', bot ? 'border-t pt-3' : !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
+  <div class={['flex justify-end gap-2 touch-target:[&_button]:min-h-11', !onboarding && 'max-md:sticky max-md:bottom-0 max-md:bg-popover max-md:py-1']}>
     {#if oncancel}<Button variant="outline" type="button" disabled={saving} onclick={oncancel}>{$t('common.cancel')}</Button>{/if}
-    <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable || waitingForInstructions}>
-      {$t(bot ? 'common.save' : onboarding ? 'bots.startChat' : 'bots.create')}
+    <Button class={onboarding === 'mobile' ? 'w-full' : undefined} type="submit" disabled={saving || !selected || !name.trim() || !modelAvailable || effortUnavailable}>
+      {$t(onboarding ? 'bots.startChat' : 'bots.create')}
     </Button>
   </div>
 </form>

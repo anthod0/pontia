@@ -6,7 +6,6 @@
     bot: Bot
     profile: Snippet
     actions: Snippet
-    editor?: Snippet
     configuration: Snippet
     automation: Snippet
     management: Snippet
@@ -32,7 +31,7 @@
   import { openBotView } from '../../features/bots/topicRoute'
   import { scheduleList } from '../../features/schedules/queries'
   import { triggerList } from '../../features/triggers/queries'
-  import BotSettingsForm from './BotSettingsForm.svelte'
+  import BotEditSheet, { type BotEditSection } from './BotEditSheet.svelte'
   import BotClientSummary from './BotClientSummary.svelte'
 
   let {
@@ -43,8 +42,8 @@
     remove,
   }: { bot: Bot; last: boolean; menu: Snippet<[Bot]>; archive: () => void; remove: () => void } =
     $props()
-  let editing = $state(false)
-  const showForm = $derived(editing && !bot.archived_at)
+  let editing = $state<BotEditSection>()
+  const edit = (section: BotEditSection = 'profile') => (editing = section)
   const device = useDeviceRuntime()
   const id = $derived(bot.bot_id)
   const instructions = createQuery(
@@ -62,7 +61,7 @@
   const Layout = $derived(isMobileShell() ? MobileBotDetails : DesktopBotDetails)
 </script>
 
-<Layout {bot} editor={showForm ? editor : undefined}>
+<Layout {bot}>
   {#snippet profile()}
     <div class="flex items-center gap-2">
       <h1 class="truncate text-xl md:text-2xl font-semibold text-heading">{bot.name}</h1>
@@ -84,16 +83,21 @@
       <Button variant="outline" onclick={chat}><ChatCircleIcon />{$t('bots.viewChat')}</Button>
       <Button onclick={archive}>{$t('bots.unarchive')}</Button>
     {:else}
-      {#if !editing}
-        <Button variant="outline" onclick={() => (editing = true)}><PencilSimpleIcon />{$t('common.edit')}</Button>
-      {/if}
+      <Button variant="outline" onclick={() => edit()}><PencilSimpleIcon />{$t('common.edit')}</Button>
       <Button onclick={chat}><ChatCircleIcon />{$t('bots.openChat')}</Button>
     {/if}
     {@render menu(bot)}
   {/snippet}
 
   {#snippet configuration()}
-    <h2 class="mb-3 font-semibold">{$t('bots.config')}</h2>
+    <div class="mb-3 flex items-center justify-between">
+      <h2 class="font-semibold">{$t('bots.config')}</h2>
+      {#if !bot.archived_at}
+        <Button size="xs" variant="ghost" aria-label={$t('bots.editConfig')} class="-mr-2 text-muted-foreground max-md:h-11" onclick={() => edit('runtime')}>
+          <PencilSimpleIcon />{$t('common.edit')}
+        </Button>
+      {/if}
+    </div>
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 break-words [&>dt]:text-muted-foreground">
       <dt>{$t('clients.agentClient')}</dt>
       <dd>{dashboardClient(bot.client_type)?.displayName(bot.client_key) ?? bot.client_type}</dd>
@@ -101,17 +105,27 @@
       <dd class="min-w-0 font-mono text-xs">{bot.model}</dd>
       <dt>{$t('effort.title')}</dt>
       <dd>{bot.reasoning_effort ?? $t('effort.default')}</dd>
-      <dt>{$t('bots.instructionsTab')}</dt>
+      <dt>{$t('bots.instructions')}</dt>
       <dd class="min-w-0">
         {#if instructions.error}<ErrorToast message={instructions.error} retry={() => instructions.refetch()} />
-        {:else if instructions.data?.trim()}
-          <details>
-            <summary class="cursor-pointer list-none">
-              {$t('bots.custom')} <span class="float-right text-primary">{$t('bots.profileHint.view')}</span>
-            </summary>
-            <p class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap">{instructions.data}</p>
-          </details>
-        {:else}{instructions.isPending ? '…' : $t('effort.default')}{/if}
+        {:else if bot.archived_at}
+          {#if instructions.data?.trim()}
+            <details>
+              <summary class="cursor-pointer list-none">
+                {$t('bots.custom')} <span class="float-right text-primary">{$t('bots.profileHint.view')}</span>
+              </summary>
+              <p class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap">{instructions.data}</p>
+            </details>
+          {:else}{instructions.isPending ? '…' : $t('effort.default')}{/if}
+        {:else}
+          <button class="flex w-full items-center gap-2 text-left hover:text-primary"
+            onclick={() => edit('instructions')}>
+            {#if instructions.data?.trim()}{$t('bots.custom')}
+              <span class="text-muted-foreground">· {$t('bots.lines', { count: instructions.data.trim().split('\n').length })}</span>
+            {:else}{instructions.isPending ? '…' : $t('effort.default')}{/if}
+            <CaretRightIcon class="ml-auto text-muted-foreground" />
+          </button>
+        {/if}
       </dd>
     </dl>
   {/snippet}
@@ -162,7 +176,6 @@
   {/snippet}
 </Layout>
 
-{#snippet editor()}
-  <h2 class="mb-4 font-semibold">{$t('bots.config')}</h2>
-  <BotSettingsForm {bot} oncancel={() => (editing = false)} onsaved={() => (editing = false)} />
-{/snippet}
+{#if editing && !bot.archived_at}
+  <BotEditSheet {bot} section={editing} onclose={() => (editing = undefined)} />
+{/if}
