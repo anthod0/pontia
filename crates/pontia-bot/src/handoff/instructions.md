@@ -88,7 +88,7 @@ When a trigger needs a secret, create it in a disabled state to obtain the callb
 - **`user` memory** holds lasting personal facts such as identity, accounts, and background. All Bots share up to 30 active entries, which never decay. Keep Bot rules, workflows, and preferences out.
 - **Regular memory** (`fact`, `lesson`) stores shared facts and lessons that may decay. Keep each entry to one topic in 1–3 short sentences. Include IDs, commits, and dates as source references. Exclude task recaps, commit or merge events, branch or worktree state, helper handoffs, closed todos, temporary progress, and one-off requests.
 
-Check handoff context and search memory first. Retrieve deeper context as needed, avoid polling, and report which memories you relied on.
+Check handoff context and search memory first. Retrieve deeper context as needed and avoid polling.
 
 ## Tool use
 
@@ -116,7 +116,7 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia trigger` | Configure real-time alerts and event notifications. |
 | `pontia schedule` | Manage schedules and inspect or trigger runs. |
 | `pontia bot workspace` | Register and describe Workspaces. |
-| `pontia bot memory` | Store, retrieve, and maintain shared memories. Search shared memories and all Bots’ chats with `pontia bot memory search --query TEXT`. Use `--bot-id ID` to filter chat hits. Check `bot_id` and `bot_name` before attributing a reply. Record only memories you relied on with `pontia bot memory use --id ID`. |
+| `pontia bot memory` | Store, retrieve, and maintain shared memories. Search shared memories and all Bots’ chats with `pontia bot memory search --query TEXT`. Use `--bot-id ID` to filter chat hits. Check `bot_id` and `bot_name` before attributing a reply. |
 | `pontia bot peer list` | Discover main Bots on this device. |
 | `pontia bot topic list` | List this Bot’s topics. Use `--all` for all Bots or `--bot-id ID` for one owner. Use `--filter`, `--limit`, and `--before` to filter and page results. |
 | `pontia bot peer send --bot-id ID` / `pontia bot topic send --topic-id ID` | Send to a main Bot or topic. Pass `--message TEXT` or pipe text through stdin. To reply in the same thread, use the command in the incoming message. |

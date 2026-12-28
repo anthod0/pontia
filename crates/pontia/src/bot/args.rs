@@ -648,8 +648,6 @@ pub(super) enum MemoryCommand {
         #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=100))]
         limit: u32,
     },
-    /// Record memories actually used in a response or decision (Bot)
-    Use(MemoryIds),
 }
 
 #[derive(Debug, Subcommand, Serialize)]
@@ -812,12 +810,10 @@ mod tests {
     }
 
     #[test]
-    fn memory_read_and_use_accept_repeatable_id_and_memory_id() {
-        for action in ["read", "use"] {
-            for flag in ["--id", "--memory-id"] {
-                let request = parse_memory(&[action, flag, "a", flag, "b"]);
-                assert_eq!(request["input"]["ids"], serde_json::json!(["a", "b"]));
-            }
+    fn memory_read_accepts_repeatable_id_and_memory_id() {
+        for flag in ["--id", "--memory-id"] {
+            let request = parse_memory(&["read", flag, "a", flag, "b"]);
+            assert_eq!(request["input"]["ids"], serde_json::json!(["a", "b"]));
         }
     }
 

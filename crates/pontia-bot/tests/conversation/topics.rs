@@ -1402,14 +1402,7 @@ async fn active_topic_session_can_use_shared_device_tools() {
     assert_eq!(&read["memories"][0]["id"], id);
     let neighbors = retrieval::memory(&memories, &session, "neighbors", json!({"id":id})).await;
     assert_eq!(neighbors["memories"], json!([]));
-    let used = retrieval::memory(
-        &memories,
-        &session,
-        "use",
-        json!({"ids":[created["memory"]["id"]]}),
-    )
-    .await;
-    assert_eq!(used["affected"], 1);
+    assert!(read["memories"][0]["last_read_at"].is_string());
     let messages = SessionMessages::new(
         pontia_agent_control::TurnTimelineService::new(control.event_ingest_service()),
         identity,

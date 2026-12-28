@@ -64,7 +64,6 @@ impl MemoryService {
                 }
             }
             Archive(_) => bot || access.role == BotRole::Dreaming,
-            Use(_) => matches!(access.role, BotRole::Bot | BotRole::Topic),
             Link(_) | Unlink(_) | Pending { .. } | Organize { .. } => {
                 access.role == BotRole::Dreaming
             }
@@ -147,15 +146,6 @@ impl MemoryService {
                     memories: self.store.read(&input.ids, workspace, bot).await?,
                 })
             }
-            Use(input) => {
-                validate_ids(&input.ids)?;
-                let workspace = scope(access, input.workspace_id.as_deref())?;
-                let affected = self
-                    .store
-                    .feedback(&input.ids, workspace, &now.format(&Rfc3339)?)
-                    .await?;
-                Ok(MemoryResponse::Changed { affected })
-            }
             Search(input) => {
                 let limit = limit(input.limit, 10, 30)?;
                 let chat = match (input.scope, access.bot_id.as_deref()) {
@@ -225,12 +215,20 @@ impl MemoryService {
         } else {
             self.semantic().query(input.query).await
         };
-        let mut results = self
+        let mut hits = self
             .store
             .search(&query, workspace, vector.as_deref(), now, limit)
             .await?;
-        let has_more = results.len() > limit;
-        results.truncate(limit);
+        let has_more = hits.len() > limit;
+        hits.truncate(limit);
+        let mut refresh = Vec::new();
+        let mut results = Vec::with_capacity(limit);
+        for candidate in hits {
+            if candidate.refresh {
+                refresh.push(candidate.hit.memory.id.clone());
+            }
+            results.push(candidate.hit);
+        }
         if !results.is_empty() && results.len() < limit {
             let ids: Vec<_> = results.iter().map(|hit| hit.memory.id.as_str()).collect();
             let remaining = (limit - results.len()).min(SEARCH_NEIGHBOR_LIMIT);
@@ -244,6 +242,11 @@ impl MemoryService {
                 relevance: 0.0,
                 score: 0.0,
             }));
+        }
+        if !refresh.is_empty() {
+            self.store
+                .refresh_last_read(&refresh, workspace, &now.format(&Rfc3339)?)
+                .await?;
         }
         Ok(MemorySearchPage { results, has_more })
     }

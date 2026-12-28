@@ -212,12 +212,9 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
         .call("reader-session", &["read", "--id", id, "--id", hidden_id])
         .await;
     assert_eq!(read["memories"].as_array().unwrap().len(), 1);
-    assert!(read["memories"][0]["last_read_at"].is_null());
-    f.call("bot-session", &["use", "--id", id]).await;
-    let used = f.call("reader-session", &["read", "--id", id]).await;
-    assert!(used["memories"][0]["last_read_at"].is_string());
+    assert!(read["memories"][0]["last_read_at"].is_string());
     assert_eq!(
-        used["memories"][0]["updated_at"],
+        read["memories"][0]["updated_at"],
         created["memory"]["updated_at"]
     );
     f.call(
@@ -293,7 +290,6 @@ async fn cli_runs_memory_lifecycle_through_authenticated_http_and_sqlite() {
             "reader-session",
             vec!["create", "--kind", "fact", "--content", "bad"],
         ),
-        ("reader-session", vec!["use", "--id", id]),
         (
             "bot-session",
             vec!["archive", "--id", id, "--archived", "true"],

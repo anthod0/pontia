@@ -66,7 +66,7 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot memory link` / `unlink` | Adicionar ou remover um vínculo entre memórias ativas |
 | `pontia bot memory read` / `neighbors` | Ler memórias por ID ou consultar vínculos diretos |
 | `pontia bot memory search --query TEXT` | Por padrão, pesquisa as memórias e os chats de todos os Bots deste dispositivo. Use `--bot-id ID` para filtrar os chats. Use `--scope memory` ou `--scope chat` para escolher uma fonte |
-| `pontia bot memory retrieve` / `use` | Iniciar recuperação profunda somente leitura ou registrar memórias usadas |
+| `pontia bot memory retrieve` | Iniciar recuperação profunda somente leitura |
 | `pontia bot dreaming clarify` | Pedir ao Bot que esclareça memórias ambíguas |
 
 Gravações de memória pelo Dreaming usam a opção global `--reason` para registrar as evidências. Resultados paginados de `session-messages`, `helper check`, `memory pending` e `memory neighbors` imprimem o próximo comando; `helper check` também mostra uso de contexto e compactação manual.

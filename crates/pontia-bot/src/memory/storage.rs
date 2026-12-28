@@ -87,7 +87,7 @@ impl Store {
         .bind(&input.id)
         .fetch_optional(&mut *tx)
         .await?;
-        // Feedback owns last_read_at; never write a previously read copy of that field.
+        // Search owns last_read_at; never write a previously read copy of that field.
         let rowid: i64 = sqlx::query_scalar(
             "UPDATE bot_memories SET organized = ?, kind = ?, content = ?, importance = ?, occurred_at = ?, sources = ?, updated_at = ?
              WHERE id = ? AND (? = 'user' OR (kind = 'user') = (? = 'bot')) AND (? IS NULL OR workspace_id = ?) RETURNING rowid"
@@ -198,16 +198,17 @@ impl Store {
         Ok(query.build_query_as().fetch_all(&self.pool).await?)
     }
 
-    pub async fn feedback(
+    pub async fn refresh_last_read(
         &self,
         ids: &[String],
         workspace: Option<&str>,
         now: &str,
-    ) -> Result<u64> {
+    ) -> Result<()> {
         let mut query = QueryBuilder::<Sqlite>::new("UPDATE bot_memories SET last_read_at = ");
         query.push_bind(now).push(" WHERE ");
         append_ids(&mut query, ids, workspace);
-        Ok(query.build().execute(&self.pool).await?.rows_affected())
+        query.build().execute(&self.pool).await?;
+        Ok(())
     }
 
     pub async fn graph(&self) -> Result<super::MemoryGraph> {

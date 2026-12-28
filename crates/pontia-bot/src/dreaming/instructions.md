@@ -8,7 +8,7 @@ For each pending entry:
 - Enforce atomic graph nodes: one topic per entry, 1–3 short sentences as current truth (no narration or appended update chains). Strip provenance (IDs, commits, dates) from `content` into `sources`. Split multi-topic entries and connect related nodes with `link`.
 - Duplicates: rewrite the keeper `content` cleanly (never concatenate), merge `sources`, then archive duplicates.
 - Corrections: rewrite the old entry `content` in place (keep ID, creation time, Workspace), append the new source to `sources`, and archive the correction unless independently useful. If truth is unclear, keep both linked and state the uncertainty.
-- Never archive solely for age, low use, or low importance; never alter usage timestamps; never merge across Workspaces solely by wording.
+- Never archive solely for age, low use, or low importance; never merge across Workspaces solely by wording.
 - Finish each entry with `memory organize --id ID --organized true --reason '…'` (archive duplicates first). Pass `--reason` on every write.
 
 Use `--reason` to summarize the change (or why no change was needed) and its supporting evidence. Consult `--help` for named arguments. Preserve sources and event times when replacing content. Finish related work before archiving an entry. Leave unfinished entries pending; use `--organized false` to reopen work if necessary. Each command commits independently. On failure, stop; committed changes remain and the next hourly round will see unfinished entries. Do not retry the whole round or invent a separate progress file.

@@ -87,6 +87,55 @@ async fn wait_for(pool: &SqlitePool, predicate: &str) {
     .unwrap();
 }
 
+async fn refreshed(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT content FROM bot_memories WHERE last_read_at IS NOT NULL ORDER BY content",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn fts_refreshes_only_close_matches_on_the_returned_page() {
+    let (service, pool, _) = fixture().await;
+    create(&service, "部署甲").await;
+    create(&service, "部署乙").await;
+    create(
+        &service,
+        "部署 one two three four five six seven eight nine ten",
+    )
+    .await;
+    let (first, more) = search(&service, SearchMode::Fts, 1).await;
+    assert!(more);
+    assert_eq!(refreshed(&pool).await, [first[0].memory.content.as_str()]);
+    let (all, _) = search(&service, SearchMode::Fts, 10).await;
+    assert_eq!(all.len(), 3);
+    assert_eq!(refreshed(&pool).await, ["部署乙", "部署甲"]);
+}
+
+#[tokio::test]
+async fn semantic_refresh_requires_both_absolute_and_relative_relevance() {
+    let (service, pool, mock) = fixture().await;
+    service
+        .semantic()
+        .configure(SemanticSearch::Mock(mock))
+        .await
+        .unwrap();
+    create(&service, "tail").await;
+    wait_for(&pool, "SELECT count(*)=0 FROM bot_memory_embedding_queue").await;
+    let (hits, _) = search(&service, SearchMode::Semantic, 10).await;
+    assert_eq!(hits.len(), 1);
+    assert!(refreshed(&pool).await.is_empty());
+
+    create(&service, "runner").await;
+    create(&service, "top").await;
+    wait_for(&pool, "SELECT count(*)=0 FROM bot_memory_embedding_queue").await;
+    let (hits, _) = search(&service, SearchMode::Semantic, 10).await;
+    assert_eq!(hits.len(), 3);
+    assert_eq!(refreshed(&pool).await, ["top"]);
+}
+
 #[tokio::test]
 async fn debounce_maxp_partition_reranking_and_sparse_graph() {
     let (service, pool, mock) = fixture().await;
@@ -112,6 +161,10 @@ async fn debounce_maxp_partition_reranking_and_sparse_graph() {
     assert!(mock.batches.lock().unwrap().is_empty());
     wait_for(&pool, "SELECT count(*)=0 FROM bot_memory_embedding_queue").await;
     assert_eq!(mock.batches.lock().unwrap().len(), 1);
+    let (hits, more) = search(&service, SearchMode::Semantic, 2).await;
+    assert!(more);
+    assert_eq!(hits[1].memory.id, legacy);
+    assert_eq!(refreshed(&pool).await, ["seed", "部署存量"]);
     let (hits, more) = search(&service, SearchMode::Auto, 10).await;
     assert!(!more);
     assert_eq!(
@@ -123,9 +176,7 @@ async fn debounce_maxp_partition_reranking_and_sparse_graph() {
     assert!((hits[0].relevance - 0.55).abs() < 0.005);
     assert!((hits[0].score / hits[0].relevance - 1.12).abs() < 0.001);
     assert_eq!(hits[3].score, 0.);
-    let (hits, more) = search(&service, SearchMode::Semantic, 2).await;
-    assert!(more);
-    assert_eq!(hits[1].memory.id, legacy);
+    assert_eq!(refreshed(&pool).await, ["runner", "seed", "部署存量"]);
     assert_eq!(search(&service, SearchMode::Fts, 10).await.0.len(), 2);
     service
         .semantic()

@@ -257,12 +257,6 @@ async fn update_keeps_index_consistent_and_archive_hides_all_read_paths() {
         f.neighbors("reader", &b["id"], None).await["memories"],
         json!([])
     );
-    assert_eq!(
-        f.call("bot", "use", json!({"ids":[a["id"]]}))
-            .await
-            .unwrap()["affected"],
-        0
-    );
     f.archive(&a["id"], false).await;
     assert_eq!(
         f.search("after", None, None).await["results"][0]["memory"]["id"],
@@ -390,7 +384,7 @@ async fn graph_is_undirected_deduplicated_and_cannot_cross_read_scope() {
 }
 
 #[tokio::test]
-async fn only_assigned_roles_can_write_or_report_use() {
+async fn only_assigned_roles_can_write() {
     let f = Fixture::new().await;
     let a = f.create(Some("a"), "role").await;
     let b = f.create(Some("b"), "role").await;
@@ -420,7 +414,6 @@ async fn only_assigned_roles_can_write_or_report_use() {
             json!({"memory_a_id":a["id"],"memory_b_id":b["id"]}),
             vec!["dreaming"],
         ),
-        ("use", json!({"ids":[a["id"]]}), vec!["bot"]),
         (
             "read",
             json!({"ids":[a["id"]]}),
@@ -476,12 +469,6 @@ async fn only_assigned_roles_can_write_or_report_use() {
         .await,
         Err(Error::NotFound)
     ));
-    assert_eq!(
-        f.call("bot-a", "use", json!({"ids":[b["id"]]}))
-            .await
-            .unwrap()["affected"],
-        0
-    );
 }
 
 fn hit_ids(result: &Value) -> Vec<&Value> {
@@ -510,7 +497,12 @@ async fn search_only_fills_spare_slots_from_one_hop_and_caps_neighbors() {
     assert_eq!(full["has_more"], false);
     for limit in [2, 30] {
         let result = f.search("seed", None, Some(limit)).await;
-        assert_eq!(result["results"][0], full["results"][0]);
+        assert_eq!(result["results"][0]["memory"]["id"], seed["id"]);
+        assert_eq!(result["results"][0]["score"], full["results"][0]["score"]);
+        assert_eq!(
+            result["results"][0]["relevance"],
+            full["results"][0]["relevance"]
+        );
         let ids = hit_ids(&result);
         assert_eq!(
             ids[1..],
@@ -572,7 +564,10 @@ async fn search_deduplicates_by_earliest_seed_then_orders_by_importance_and_fres
             &later["id"]
         ]
     );
-    assert_eq!(f.search("seed", None, None).await, result);
+    assert_eq!(
+        hit_ids(&f.search("seed", None, None).await),
+        hit_ids(&result)
+    );
 }
 
 #[tokio::test]
@@ -589,12 +584,11 @@ async fn search_filters_neighbors_before_filling_requested_or_bound_workspace() 
     f.archive(&archived["id"], true).await;
     let scoped = f.search("seed", Some("a"), None).await;
     assert_eq!(hit_ids(&scoped), [&seed["id"], &active["id"]]);
-    assert_eq!(
-        f.call("reader-a", "search", json!({"query":"seed"}))
-            .await
-            .unwrap()["memory"],
-        scoped
-    );
+    let bound = f
+        .call("reader-a", "search", json!({"query":"seed"}))
+        .await
+        .unwrap();
+    assert_eq!(hit_ids(&bound["memory"]), hit_ids(&scoped));
     assert_eq!(hit_ids(&f.search("seed", None, None).await).len(), 4);
 }
 
@@ -613,7 +607,7 @@ fn close(actual: f64, expected: f64) {
 }
 
 #[tokio::test]
-async fn scoring_uses_importance_six_day_half_life_and_only_explicit_use() {
+async fn scoring_uses_importance_six_day_half_life_and_search_refresh() {
     let f = Fixture::new().await;
     let mut memories = Vec::new();
     for importance in ["low", "normal", "high"] {
@@ -636,14 +630,11 @@ async fn scoring_uses_importance_six_day_half_life_and_only_explicit_use() {
     f.days(6);
     let six = f.search("score", None, None).await;
     close(ratio(&six, &memories[1]["id"]), 17.0 / 12.0);
-    f.days(12);
+    let before = f.read(&memories[1]["id"]).await;
+    assert!(before["last_read_at"].is_string());
+    f.days(18);
     let twelve = f.search("score", None, None).await;
     close(ratio(&twelve, &memories[1]["id"]), 11.0 / 8.0);
-    let before = f.read(&memories[1]["id"]).await;
-    assert!(before["last_read_at"].is_null());
-    f.call("bot", "use", json!({"ids":[before["id"],before["id"]]}))
-        .await
-        .unwrap();
     let used = f.read(&before["id"]).await;
     assert_ne!(used["last_read_at"], before["last_read_at"]);
     let mut expected = before.clone();
@@ -653,7 +644,7 @@ async fn scoring_uses_importance_six_day_half_life_and_only_explicit_use() {
         ratio(&f.search("score", None, None).await, &before["id"]),
         1.5,
     );
-    f.days(18);
+    f.days(24);
     close(
         ratio(&f.search("score", None, None).await, &before["id"]),
         17.0 / 12.0,
@@ -727,39 +718,34 @@ async fn filtering_precedes_candidates_and_limit_refers_to_reranked_candidates()
 }
 
 #[tokio::test]
-async fn content_updates_and_feedback_preserve_each_other_in_both_orders_and_concurrently() {
+async fn content_updates_and_search_preserve_each_other_in_both_orders_and_concurrently() {
     let f = Fixture::new().await;
     let original = f.create(None, "before").await;
     let update =
         json!({"id":original["id"],"kind":"lesson","content":"updated","importance":"high"});
     f.days(1);
-    f.call("bot", "use", json!({"ids":[original["id"]]}))
-        .await
-        .unwrap();
-    let first_use = f.read(&original["id"]).await["last_read_at"].clone();
+    f.search("before", None, None).await;
+    let first_read = f.read(&original["id"]).await["last_read_at"].clone();
     f.days(2);
     f.call("dreaming", "update", update.clone()).await.unwrap();
     let updated = f.read(&original["id"]).await;
-    assert_eq!(updated["last_read_at"], first_use);
+    assert_eq!(updated["last_read_at"], first_read);
     f.days(3);
-    f.call("bot", "use", json!({"ids":[original["id"]]}))
-        .await
-        .unwrap();
+    f.search("updated", None, None).await;
     let used = f.read(&original["id"]).await;
     assert_eq!(used["updated_at"], updated["updated_at"]);
     assert_eq!(used["content"], "updated");
-    assert_ne!(used["last_read_at"], first_use);
+    assert_ne!(used["last_read_at"], first_read);
     f.days(4);
     let mut update = update;
-    update["content"] = json!("concurrent content");
-    let (write, feedback) = tokio::join!(
+    update["content"] = json!("updated concurrent content");
+    let (write, _) = tokio::join!(
         f.call("dreaming", "update", update),
-        f.call("bot", "use", json!({"ids":[original["id"]]}))
+        f.search("updated", None, None)
     );
     write.unwrap();
-    feedback.unwrap();
     let final_memory = f.read(&original["id"]).await;
-    assert_eq!(final_memory["content"], "concurrent content");
+    assert_eq!(final_memory["content"], "updated concurrent content");
     assert_eq!(final_memory["updated_at"], final_memory["last_read_at"]);
     assert_ne!(final_memory["last_read_at"], used["last_read_at"]);
     assert_eq!(
@@ -782,9 +768,7 @@ async fn unfinished_entries_survive_partial_work_and_completion_does_not_change_
         .await
         .unwrap();
     assert_eq!(first["memories"][0]["id"], a["id"]);
-    f.call("bot", "use", json!({"ids":[a["id"]]}))
-        .await
-        .unwrap();
+    f.search("new", None, None).await;
     let used = f.read(&a["id"]).await;
     f.call("dreaming", "update", json!({"id":a["id"],"kind":"fact","content":"partially updated","importance":"normal","sources":a["sources"]})).await.unwrap();
     // A later invocation still sees the changed but unfinished item.
@@ -880,7 +864,7 @@ async fn dashboard_list_pages_active_memories_by_update_time_and_searches_conten
     f.days(3);
     let archived = f.create(None, "gone").await;
     f.archive(&archived["id"], true).await;
-    f.call("bot", "use", json!({"ids":[ids[0]]})).await.unwrap();
+    f.search("first", None, None).await;
     let read_before: Option<String> =
         sqlx::query_scalar("SELECT last_read_at FROM bot_memories WHERE id = ?")
             .bind(ids[0].as_str())

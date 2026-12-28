@@ -92,7 +92,6 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot memory search --query TEXT` | Search memories and chats from all Bots on this device by default. Use `--bot-id ID` to narrow chat results. Use `--scope memory` or `--scope chat` for one source |
 | `pontia bot memory retrieve` | Start a read-only deep-retrieval helper |
 | `pontia bot memory neighbors` | Read one hop of linked active memories |
-| `pontia bot memory use` | Record memories used in a response or decision |
 | `pontia bot dreaming clarify` | Ask a Bot to clarify ambiguous memories |
 
 Memory writes performed by Dreaming use the global `--reason` option to record their evidence. Paginated `session-messages`, `helper check`, `memory pending`, and `memory neighbors` results print the next command to run. `helper check` also reports context usage and manual-compaction availability.

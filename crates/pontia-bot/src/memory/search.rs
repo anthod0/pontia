@@ -31,6 +31,11 @@ fn score(
     Ok(relevance * (1.0 + i * importance + f * freshness))
 }
 
+pub(super) struct Candidate {
+    pub hit: MemoryHit,
+    pub refresh: bool,
+}
+
 impl Store {
     pub async fn search(
         &self,
@@ -39,7 +44,7 @@ impl Store {
         query: Option<&[f32]>,
         now: OffsetDateTime,
         limit: usize,
-    ) -> Result<Vec<MemoryHit>> {
+    ) -> Result<Vec<Candidate>> {
         // Keep coverage, MaxP and the complementary FTS slice on the same snapshot.
         let mut tx = self.pool.begin().await?;
         let (mut hits, partial) = if let Some(query) = query {
@@ -59,6 +64,11 @@ impl Store {
              ORDER BY bm25(bot_memory_fts), m.id LIMIT 100"
         ).bind(match_query(terms)).bind(workspace).bind(partial.then_some(MODEL)).fetch_all(&mut *tx).await?;
         let mut lexical = Vec::with_capacity(rows.len());
+        // SQL orders by raw relevance before importance and freshness are applied.
+        let Some(first) = rows.first() else {
+            return Ok(hits);
+        };
+        let best_lexical: f64 = first.try_get("relevance")?;
         for row in rows {
             let memory = Memory::from_row(&row)?;
             let relevance = row.try_get("relevance")?;
@@ -69,16 +79,20 @@ impl Store {
                 now,
                 false,
             )?;
-            lexical.push(MemoryHit {
-                memory,
-                relevance,
-                score,
+            lexical.push(Candidate {
+                refresh: relevance >= best_lexical * 0.7,
+                hit: MemoryHit {
+                    memory,
+                    relevance,
+                    score,
+                },
             });
         }
         lexical.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then_with(|| a.memory.id.cmp(&b.memory.id))
+            b.hit
+                .score
+                .total_cmp(&a.hit.score)
+                .then_with(|| a.hit.memory.id.cmp(&b.hit.memory.id))
         });
         // Reserve one slot for the best legacy match on crowded pages.
         if hits.len() >= limit && limit > 1 && !lexical.is_empty() {
@@ -95,7 +109,7 @@ async fn vectors(
     workspace: Option<&str>,
     now: OffsetDateTime,
     limit: usize,
-) -> Result<Option<(Vec<MemoryHit>, bool)>> {
+) -> Result<Option<(Vec<Candidate>, bool)>> {
     let mut partial = false;
     let mut ranked = Vec::new();
     let mut best = 0.0_f64;
@@ -153,10 +167,13 @@ async fn vectors(
     let hits = ranked
         .into_iter()
         .zip(memories)
-        .map(|((_, relevance, score), memory)| MemoryHit {
-            memory,
-            relevance,
-            score,
+        .map(|((_, relevance, score), memory)| Candidate {
+            refresh: relevance >= best - 0.10 && relevance >= 0.38,
+            hit: MemoryHit {
+                memory,
+                relevance,
+                score,
+            },
         })
         .collect();
     Ok(Some((hits, partial)))

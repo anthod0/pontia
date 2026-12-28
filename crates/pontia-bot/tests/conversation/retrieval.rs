@@ -244,7 +244,7 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
 }
 
 #[tokio::test]
-async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing_memories() {
+async fn retrieval_can_change_workspace_filters_and_follow_graph_without_editing_memories() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let (_id, session) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
@@ -298,7 +298,7 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         )
         .await
         .unwrap();
-    let before: Vec<Memory> = sqlx::query_as("SELECT * FROM bot_memories ORDER BY id")
+    let mut before: Vec<Memory> = sqlx::query_as("SELECT * FROM bot_memories ORDER BY id")
         .fetch_all(&pool)
         .await
         .unwrap();
@@ -374,7 +374,6 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
             "unlink",
             json!({"memory_a_id":ids[0], "memory_b_id":ids[1]}),
         ),
-        ("use", json!({"ids":[ids[0]]})),
     ] {
         let result = commands
             .execute(
@@ -393,6 +392,12 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
         .fetch_all(&pool)
         .await
         .unwrap();
+    for (original, current) in before.iter_mut().zip(&after) {
+        if !original.archived {
+            assert!(current.last_read_at.is_some());
+            original.last_read_at.clone_from(&current.last_read_at);
+        }
+    }
     assert_eq!(
         serde_json::to_value(before).unwrap(),
         serde_json::to_value(after).unwrap()
@@ -404,9 +409,6 @@ async fn retrieval_can_change_workspace_filters_and_follow_graph_without_writing
     .await
     .unwrap();
     assert_eq!(edges_before, edges_after);
-    memory(&commands, &session, "use", json!({"ids":[ids[0]]})).await;
-    let used = memory(&commands, &reader, "read", json!({"ids":[ids[0]]})).await;
-    assert!(used["memories"][0]["last_read_at"].is_string());
 }
 
 #[tokio::test]

@@ -74,7 +74,7 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot memory link` / `unlink` | 添加或移除两条活跃记忆之间的链接 |
 | `pontia bot memory read` / `neighbors` | 按 ID 读取记忆或读取一跳关联记忆 |
 | `pontia bot memory search --query TEXT` | 默认搜索记忆和本设备所有 Bot 的聊天记录。用 `--bot-id ID` 限定聊天来源。用 `--scope memory` 或 `--scope chat` 限定来源 |
-| `pontia bot memory retrieve` / `use` | 启动只读深度检索，或记录本次使用的记忆 |
+| `pontia bot memory retrieve` | 启动只读深度检索 |
 | `pontia bot dreaming clarify` | 请 Bot 澄清有歧义的记忆 |
 
 Dreaming 执行记忆写入时使用全局 `--reason` 记录依据。分页的 `session-messages`、`helper check`、`memory pending` 和 `memory neighbors` 会打印下一页命令；`helper check` 也会显示上下文用量与手动压缩能力。

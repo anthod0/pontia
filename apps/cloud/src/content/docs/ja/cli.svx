@@ -66,7 +66,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot memory link` / `unlink` | 2 件のアクティブなメモリ間のリンクを追加・削除します |
 | `pontia bot memory read` / `neighbors` | ID での読み取り、1 ホップのリンク先の取得を行います |
 | `pontia bot memory search --query TEXT` | 既定ではメモリとこのデバイス上のすべての Bot のチャットを検索します。`--bot-id ID` でチャットの対象を限定できます。`--scope memory` または `--scope chat` で対象を絞れます |
-| `pontia bot memory retrieve` / `use` | 読み取り専用の深い検索を開始し、使用したメモリを記録します |
+| `pontia bot memory retrieve` | 読み取り専用の深い検索を開始します |
 | `pontia bot dreaming clarify` | あいまいなメモリの確認を Bot に依頼します |
 
 Dreaming によるメモリ書き込みでは、グローバルの `--reason` で根拠を記録します。ページングされる `session-messages`、`helper check`、`memory pending`、`memory neighbors` は次ページのコマンドを表示し、`helper check` はコンテキスト使用量と手動圧縮機能も表示します。

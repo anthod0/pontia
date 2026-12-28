@@ -192,7 +192,6 @@ pub enum MemoryCommand {
     Read(ReadMemories),
     Search(SearchMemories),
     Neighbors(MemoryNeighbors),
-    Use(ReadMemories),
     Pending {
         after: Option<String>,
         limit: Option<usize>,
