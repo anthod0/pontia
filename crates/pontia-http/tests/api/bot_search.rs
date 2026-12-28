@@ -138,6 +138,32 @@ async fn matches_chinese_substrings_in_one_bot_newest_first() {
 }
 
 #[tokio::test]
+async fn matches_separated_terms_and_keeps_fts_and_substring_pages_distinct() {
+    let app = fixture().await;
+    assert_eq!(ids(&app, &[("q", "磁盘 部署")]).await.0, ["m2"]);
+    assert_eq!(ids(&app, &[("q", "filename file")]).await.0, ["m5"]);
+    assert_eq!(ids(&app, &[("q", "署")]).await.0, ["m2", "m1"]);
+    assert_eq!(ids(&app, &[("q", "emp")]).await.0, ["m6"]);
+    let (first, next) = ids(&app, &[("q", "ie"), ("limit", "1")]).await;
+    assert_eq!(first, ["t3"]);
+    assert_eq!(next, "t3");
+    assert_eq!(
+        ids(&app, &[("q", "ie"), ("before", "t3")]).await.0,
+        ["t2", "t1"]
+    );
+
+    insert(&app, "exact", "bot_reply", "2026-11-21T00:00:00Z", "ie").await;
+    assert_eq!(ids(&app, &[("q", "ie")]).await.0, ["exact"]);
+    assert!(
+        ids(&app, &[("q", "ie"), ("before", "exact")])
+            .await
+            .0
+            .is_empty()
+    );
+    assert!(ids(&app, &[("q", "部署 elsewhere")]).await.0.is_empty());
+}
+
+#[tokio::test]
 async fn treats_like_wildcards_and_escape_characters_as_text() {
     let app = fixture().await;
     assert_eq!(ids(&app, &[("q", "100%")]).await.0, ["m3"]);
@@ -313,16 +339,17 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
     .execute(&app.db)
     .await
     .unwrap();
-    for (session, expected) in [
-        ("reader", vec!["m2", "m1"]),
-        ("other-reader", vec!["other"]),
+    for (session, query, expected) in [
+        ("reader", "部署", vec!["m2", "m1"]),
+        ("reader", "部署 磁盘", vec!["m2"]),
+        ("other-reader", "部署", vec!["other"]),
     ] {
         let (status, body) = chat_tool(
             &app,
             "memory",
             session,
             session,
-            json!({"action":"search","input":{"query":"部署","scope":"chat"}}),
+            json!({"action":"search","input":{"query":query,"scope":"chat"}}),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -720,6 +747,34 @@ async fn file_searches_match_decoded_names_and_paths() {
             "r1",
             &[("attachment_block", "image", "/out/chart.webp", "chart.webp")]
         )]
+    );
+    assert_eq!(
+        hits(&app, &[("type", "file"), ("q", "ut/rep")]).await,
+        [hit(
+            "r1",
+            &[("markdown_link", "file", "/out/report.md", "report.md")]
+        )]
+    );
+    insert(
+        &app,
+        "encoded",
+        "bot_reply",
+        "2026-11-22T00:00:00Z",
+        "[link](/out/my%20report.md)",
+    )
+    .await;
+    assert_eq!(
+        hits(&app, &[("type", "file"), ("q", "report")]).await,
+        [
+            hit(
+                "encoded",
+                &[("markdown_link", "file", "/out/my report.md", "my report.md")]
+            ),
+            hit(
+                "r1",
+                &[("markdown_link", "file", "/out/report.md", "report.md")]
+            ),
+        ]
     );
     // Message text and secrets are not file names.
     for (kind, q) in [

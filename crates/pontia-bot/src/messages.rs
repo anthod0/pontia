@@ -217,7 +217,7 @@ impl MessageService {
             MessageKind::BotReply => (content.into(), None),
         };
         let mut message = append_message(
-            &mut *conn,
+            conn,
             bot_id,
             kind,
             &content,
@@ -283,14 +283,8 @@ impl MessageService {
                 message: crate::identity::IdentityError.to_string(),
             });
         }
-        let mut message = append_message(
-            &mut *tx,
-            bot_id,
-            MessageKind::BotReply,
-            &reply.message,
-            None,
-        )
-        .await?;
+        let mut message =
+            append_message(&mut tx, bot_id, MessageKind::BotReply, &reply.message, None).await?;
         for target in reply
             .related_to
             .iter()
@@ -614,8 +608,8 @@ async fn link_message(
     Ok(result.rows_affected() == 1)
 }
 
-async fn append_message<'a>(
-    executor: impl sqlx::SqliteExecutor<'a>,
+async fn append_message(
+    conn: &mut sqlx::SqliteConnection,
     bot_id: &str,
     kind: MessageKind,
     content: &str,
@@ -624,7 +618,7 @@ async fn append_message<'a>(
     if content.trim().is_empty() {
         return Err(Error::Domain("message content cannot be empty".into()));
     }
-    sqlx::query_as(
+    let message = sqlx::query_as(
         "INSERT INTO bot_messages (id, bot_id, kind, content, link_source, no_reply)
              SELECT ?, bot_id, ?, ?, ?, ? FROM bots WHERE bot_id = ? RETURNING *",
     )
@@ -634,9 +628,11 @@ async fn append_message<'a>(
     .bind(link_source)
     .bind(kind == MessageKind::UserInput)
     .bind(bot_id)
-    .fetch_optional(executor)
+    .fetch_optional(&mut *conn)
     .await?
-    .ok_or_else(|| Error::NotFound(format!("Bot {bot_id} not found")))
+    .ok_or_else(|| Error::NotFound(format!("Bot {bot_id} not found")))?;
+    pontia_memory::fts::index_pending_messages(conn).await?;
+    Ok(message)
 }
 
 #[cfg(test)]

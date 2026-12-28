@@ -3591,6 +3591,7 @@ dependencies = [
  "fs2",
  "libc",
  "ort",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

@@ -34,7 +34,8 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     let all = sqlx::migrate!("./migrations");
     conn.ensure_migrations_table().await?;
     const MEMORY_CONTENT: i64 = 136;
-    const CUSTOM_MIGRATIONS: &[i64] = &[129, 130, 135, MEMORY_CONTENT];
+    const MESSAGE_FTS: i64 = 138;
+    const CUSTOM_MIGRATIONS: &[i64] = &[129, 130, 135, MEMORY_CONTENT, MESSAGE_FTS];
     let applied = conn.list_applied_migrations().await?;
     for migration in all
         .iter()
@@ -49,11 +50,15 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
             .to_mut()
             .retain(|m| m.version < migration.version);
         through.run(&mut *conn).await?;
-        if migration.version == MEMORY_CONTENT {
+        if matches!(migration.version, MEMORY_CONTENT | MESSAGE_FTS) {
             use sqlx::Acquire;
             let mut tx = conn.begin().await?;
             tx.apply(migration).await?;
-            pontia_memory::fts::backfill(&mut tx).await?;
+            if migration.version == MEMORY_CONTENT {
+                pontia_memory::fts::backfill(&mut tx).await?;
+            } else {
+                pontia_memory::fts::index_pending_messages(&mut tx).await?;
+            }
             tx.commit().await?;
             continue;
         }

@@ -58,6 +58,47 @@ pub async fn backfill(conn: &mut SqliteConnection) -> sqlx::Result<()> {
     }
 }
 
+fn message_tokens(content: &str) -> String {
+    let mut terms = tokens(content);
+    // A Markdown attachment may be stored as /out/my%20report.pdf. Keep both
+    // representations searchable. The Bot checks the decoded attachment itself.
+    if content.contains("](") && content.contains('%') {
+        for part in content.split_whitespace().filter(|part| part.contains('%')) {
+            let decoded = percent_encoding::percent_decode_str(part).decode_utf8_lossy();
+            if decoded != part {
+                terms.extend(tokens(&decoded));
+            }
+        }
+    }
+    terms.join(" ")
+}
+
+/// Drain the migration or trigger queue inside the caller's write transaction.
+pub async fn index_pending_messages(conn: &mut SqliteConnection) -> sqlx::Result<()> {
+    loop {
+        let rows = sqlx::query_as::<_, (i64, String)>(
+            "SELECT m.rowid, m.content FROM bot_message_fts_pending p
+             JOIN bot_messages m ON m.rowid = p.message_rowid ORDER BY p.message_rowid LIMIT 100",
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        let Some(&(last, _)) = rows.last() else {
+            return Ok(());
+        };
+        for (rowid, content) in rows {
+            sqlx::query("INSERT OR REPLACE INTO bot_message_fts(rowid, content) VALUES (?, ?)")
+                .bind(rowid)
+                .bind(message_tokens(&content))
+                .execute(&mut *conn)
+                .await?;
+        }
+        sqlx::query("DELETE FROM bot_message_fts_pending WHERE message_rowid <= ?")
+            .bind(last)
+            .execute(&mut *conn)
+            .await?;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

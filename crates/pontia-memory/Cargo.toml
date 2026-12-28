@@ -22,6 +22,7 @@ ed25519-dalek = { optional = true, version = "3", features = ["pkcs8", "pem"] }
 fs2 = { optional = true, version = "0.4" }
 libc = { optional = true, version = "0.2" }
 ort = { optional = true, version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31"] }
+percent-encoding = "2"
 reqwest = { optional = true, version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { workspace = true, features = ["derive"], optional = true }
 serde_json = { workspace = true, optional = true }

@@ -1,4 +1,5 @@
 use pontia_core::{Error, Result};
+use pontia_memory::fts;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -60,7 +61,7 @@ impl MessageService {
         if !(1..=100).contains(&limit) {
             return Err(Error::Domain("limit must be between 1 and 100".into()));
         }
-        let mut cursor = match before {
+        let cursor = match before {
             Some(before) => {
                 let anchor: Option<(i64,)> = sqlx::query_as(
                     "SELECT timeline_ms FROM bot_messages WHERE bot_id = ? AND id = ?",
@@ -79,17 +80,66 @@ impl MessageService {
             SearchType::File => Some(MediaKind::File),
             SearchType::Image => Some(MediaKind::Image),
         };
-        let needle = query.to_ascii_lowercase();
+        let terms = fts::tokens(query);
+        let expression = (!terms.is_empty()).then(|| format!("\"{}\"", terms.join("\" AND \"")));
+        if expression.is_some()
+            && sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM bot_message_fts_pending)")
+                .fetch_one(&self.pool)
+                .await?
+        {
+            // Direct SQL writes bypass append_message. Drain them before reading the index.
+            let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+            fts::index_pending_messages(&mut tx).await?;
+            tx.commit().await?;
+        }
+        let mut filter = SearchFilter {
+            bot_id,
+            query,
+            media,
+            expression: expression.as_deref(),
+        };
+        let mut hits = self
+            .collect_hits(&filter, cursor.clone(), limit + 1)
+            .await?;
+        // The public cursor is just a message ID. Recheck the first page on an empty
+        // continuation so LIKE pages continue, but exhausted MATCH pages stay empty.
+        if filter.expression.is_some()
+            && hits.is_empty()
+            && (before.is_none() || self.collect_hits(&filter, None, 1).await?.is_empty())
+        {
+            filter.expression = None;
+            hits = self.collect_hits(&filter, cursor, limit + 1).await?;
+        }
+        let more = hits.len() > limit as usize;
+        hits.truncate(limit as usize);
+        let next_before = more.then(|| hits.last().unwrap().message.id.clone());
+        super::hydrate_messages_topics(
+            &mut *self.pool.acquire().await?,
+            hits.iter_mut().map(|hit| &mut hit.message).collect(),
+        )
+        .await?;
+        Ok(SearchPage {
+            messages: hits,
+            next_before,
+        })
+    }
+
+    async fn collect_hits(
+        &self,
+        filter: &SearchFilter<'_>,
+        mut cursor: Option<(i64, String)>,
+        count: u32,
+    ) -> Result<Vec<SearchHit>> {
+        let media = filter.media;
+        let needle = filter.query.to_ascii_lowercase();
         let mut hits = Vec::new();
         loop {
             let batch = if media.is_some() {
                 ATTACHMENT_BATCH
             } else {
-                limit + 1
+                count
             };
-            let rows = self
-                .candidates(bot_id, query, media.is_some(), cursor.as_ref(), batch)
-                .await?;
+            let rows = self.candidates(filter, cursor.as_ref(), batch).await?;
             let exhausted = rows.len() < batch as usize;
             if let Some(last) = rows.last() {
                 cursor = Some((last.timeline_ms, last.message.id.clone()));
@@ -116,42 +166,38 @@ impl MessageService {
                     message,
                     attachments,
                 });
-                if hits.len() > limit as usize {
+                if hits.len() == count as usize {
                     break;
                 }
             }
-            if exhausted || hits.len() > limit as usize {
+            if exhausted || hits.len() == count as usize {
                 break;
             }
         }
-        let more = hits.len() > limit as usize;
-        hits.truncate(limit as usize);
-        let next_before = more.then(|| hits.last().unwrap().message.id.clone());
-        super::hydrate_messages_topics(
-            &mut *self.pool.acquire().await?,
-            hits.iter_mut().map(|hit| &mut hit.message).collect(),
-        )
-        .await?;
-        Ok(SearchPage {
-            messages: hits,
-            next_before,
-        })
+        Ok(hits)
     }
 
-    /// Messages older than `cursor` whose content contains `query`, or for file searches,
-    /// that may refer to a file whose name or path contains it.
     async fn candidates(
         &self,
-        bot_id: &str,
-        query: &str,
-        files: bool,
+        filter: &SearchFilter<'_>,
         cursor: Option<&(i64, String)>,
         limit: u32,
     ) -> Result<Vec<TimedMessage>> {
-        let mut sql = sqlx::QueryBuilder::new(format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE m.bot_id = "
-        ));
-        sql.push_bind(bot_id);
+        let query = filter.query;
+        let files = filter.media.is_some();
+        let mut sql = sqlx::QueryBuilder::new(format!("SELECT {MESSAGE_COLUMNS} FROM "));
+        if let Some(expression) = filter.expression {
+            // Drive the join from MATCH instead of scanning the Bot's timeline index.
+            sql.push(
+                "bot_message_fts CROSS JOIN bot_messages m ON m.rowid = bot_message_fts.rowid
+                      WHERE bot_message_fts MATCH ",
+            )
+            .push_bind(expression)
+            .push(" AND ");
+        } else {
+            sql.push("bot_messages m WHERE ");
+        }
+        sql.push("m.bot_id = ").push_bind(filter.bot_id);
         if files {
             sql.push(
                 " AND ((m.kind = 'user_input' AND m.content LIKE '%<user_upload path=%')
@@ -159,25 +205,27 @@ impl MessageService {
                       OR m.content LIKE '%](/%' OR m.content LIKE '%](</%')))",
             );
         }
-        // Stored file paths and names can be XML-escaped or percent-encoded, so for file
-        // searches the content filter only narrows by text that is never encoded.
-        if !files
-            || !query.is_empty()
-                && query.chars().all(|character| {
-                    character.is_ascii_alphanumeric()
-                        || matches!(character, '-' | '.' | '_' | '/' | '~')
-                })
-        {
-            let pattern = format!(
-                "%{}%",
-                query
-                    .replace('\\', "\\\\")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_")
-            );
-            sql.push(" AND m.content LIKE ")
-                .push_bind(pattern)
-                .push(" ESCAPE '\\'");
+        if filter.expression.is_none() {
+            // Encoded attachment paths need a decoded substring check in collect_hits.
+            if !files
+                || !query.is_empty()
+                    && query.chars().all(|c| {
+                        c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '/' | '~')
+                    })
+            {
+                push_like(&mut sql, query);
+            }
+        } else if !files {
+            // Keep literal LIKE metacharacters and ASCII-only case folding without
+            // requiring separate search terms to be adjacent.
+            for word in query.split_whitespace() {
+                if word.chars().any(|c| {
+                    matches!(c, '%' | '_' | '\\')
+                        || !c.is_ascii() && (c.is_lowercase() || c.is_uppercase())
+                }) {
+                    push_like(&mut sql, word);
+                }
+            }
         }
         if let Some((ms, id)) = cursor {
             sql.push(" AND (m.timeline_ms, m.id) < (")
@@ -189,5 +237,73 @@ impl MessageService {
         sql.push(" ORDER BY m.timeline_ms DESC, m.id DESC LIMIT ")
             .push_bind(limit);
         Ok(sql.build_query_as().fetch_all(&self.pool).await?)
+    }
+}
+
+struct SearchFilter<'a> {
+    bot_id: &'a str,
+    query: &'a str,
+    media: Option<MediaKind>,
+    expression: Option<&'a str>,
+}
+
+fn push_like(sql: &mut sqlx::QueryBuilder<'_, sqlx::Sqlite>, query: &str) {
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    sql.push(" AND m.content LIKE ")
+        .push_bind(format!("%{escaped}%"))
+        .push(" ESCAPE '\\'");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::messages::MessageKind;
+
+    #[tokio::test]
+    async fn append_indexes_immediately_and_content_edits_replace_terms() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO bots(bot_id,name,client_type,client_key,model)
+            VALUES ('a','A','missing','test','model')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let service = MessageService::new(pool.clone());
+        let message = service
+            .append("a", MessageKind::UserInput, "Rust 自动部署")
+            .await
+            .unwrap();
+        let indexed: String = sqlx::query_scalar("SELECT content FROM bot_message_fts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(indexed, "rust 自动 动部 部署");
+        sqlx::query("UPDATE bot_messages SET content='Python 出现错误' WHERE id=?")
+            .bind(&message.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let page = service
+            .search("a", "错误 python", SearchType::All, None, 10)
+            .await
+            .unwrap();
+        assert_eq!(page.messages[0].message.id, message.id);
+        assert!(
+            service
+                .search("a", "rust", SearchType::All, None, 10)
+                .await
+                .unwrap()
+                .messages
+                .is_empty()
+        );
     }
 }
