@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.16] - 2026-12-29
+
+### Changed
+
+- New user messages can interrupt a busy Bot or Topic at a safe point. Background messages wait their turn, and Bots process queued messages of the same priority together.
+- Search for languages and download speech models in the redesigned Dashboard voice settings.
+- GitHub trigger setup suggests organizations from the GitHub CLI and clarifies who owns the GitHub App. Deletion instructions remain visible after you disconnect the app.
+
 ## [0.12.15] - 2026-12-28
 
 ### Added
