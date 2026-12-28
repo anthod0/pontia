@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.15] - 2026-12-28
+
+### Added
+
+- Search chat history across all Bots on this device or filter by Bot with `--bot-id`.
+- Open Bot settings from the Dashboard top bar and switch between active and archived topics.
+
+### Changed
+
+- Download speech models in Dashboard settings before dictating. On desktop, use Right Alt to dictate and edit the transcript before sending. On mobile, hold to record, then release to send or slide up to cancel.
+- Memory searches automatically refresh highly relevant memories.
+
+### Removed
+
+- Removed `pontia bot memory use`.
+
 ## [0.12.14] - 2026-12-28
 
 ### Added
