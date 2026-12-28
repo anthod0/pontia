@@ -265,6 +265,7 @@ async fn memory_search_continues_only_the_chat_page() {
     let data = json!({
         "memory":{"results":[],"has_more":false},
         "chat":{"messages": [{
+            "bot_id": "b", "bot_name": "Beta",
             "message_id": "message-2", "created_at": "2026-11-20T00:00:02Z",
             "sender": "bot", "content": "deployment failed"
         }], "next_before": "message-2"}
@@ -276,6 +277,8 @@ async fn memory_search_continues_only_the_chat_page() {
             "search",
             "--query",
             "deployment",
+            "--bot-id",
+            "b",
             "--type",
             "file",
             "--limit",
@@ -288,10 +291,16 @@ async fn memory_search_continues_only_the_chat_page() {
         String::from_utf8_lossy(&first.stderr)
     );
     let output = String::from_utf8_lossy(&first.stdout);
-    for field in ["memory:", "chat:", "message id: message-2"] {
+    for field in [
+        "memory:",
+        "chat:",
+        "bot id: b",
+        "bot name: Beta",
+        "message id: message-2",
+    ] {
         assert!(output.contains(field), "{output}");
     }
-    let mut expected = json!({"action":"search","input":{"query":"deployment","scope":"all","before":null,"workspace_id":null,"type":"file","limit":1}});
+    let mut expected = json!({"action":"search","input":{"query":"deployment","bot_id":"b","scope":"all","before":null,"workspace_id":null,"type":"file","limit":1}});
     assert_eq!(f.requests.try_recv().unwrap()["command"], expected);
     let second = f.continue_page(&first).await;
     assert!(second.status.success());
@@ -303,6 +312,27 @@ async fn memory_search_continues_only_the_chat_page() {
 #[tokio::test]
 async fn chat_history_reads_main_pages_and_single_messages() {
     let mut f = Fixture::new("chat-history", json!({"messages":[],"next_before":"m2"})).await;
+    let search = f
+        .cli(&[
+            "chat-history",
+            "search",
+            "--query",
+            "deploy",
+            "--bot-id",
+            "b",
+        ])
+        .await;
+    assert!(
+        search.status.success(),
+        "{}",
+        String::from_utf8_lossy(&search.stderr)
+    );
+    let mut expected =
+        json!({"action":"search","bot_id":"b","query":"deploy","limit":10,"before":null});
+    assert_eq!(f.requests.try_recv().unwrap()["input"], expected);
+    assert!(f.continue_page(&search).await.status.success());
+    expected["before"] = json!("m2");
+    assert_eq!(f.requests.try_recv().unwrap()["input"], expected);
     let first = f.cli(&["chat-history", "--limit", "2"]).await;
     assert!(first.status.success());
     assert_eq!(

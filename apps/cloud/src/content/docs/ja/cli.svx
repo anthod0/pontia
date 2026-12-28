@@ -54,6 +54,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot link-message` | 引用のないユーザーメッセージを 1〜5 件の以前のメッセージに関連付けます |
 | `pontia bot todo mark` / `todo resolve` | 既存メッセージの todo を開始または解決します |
 | `pontia bot set-description` | 現在の Bot の空の説明を記入します |
+| `pontia bot chat-history search --query TEXT` | このデバイス上の全 Bot のチャットを検索します。検索や履歴の取得時に `--bot-id ID` で Bot を指定できます |
 | `pontia bot chat-history [--topic-id ID]` / `context --message-id ID` | メインチャットやトピックをページ単位で読み、`--message-id ID` で 1 件のメッセージを取得します |
 | `pontia bot session-messages --session-id ID` | 既定では該当する項目を5件表示。--before または --after でページ移動し、--include-tools でツールを含める |
 | `pontia bot session-messages item --session-id ID --item-id ID` | 項目の全文を UTF-8 のチャンクで読み取る |
@@ -64,7 +65,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot memory create` / `update` / `archive` | メモリを作成、置換、アーカイブ、復元します。作成時・置換時の `--kind` は `user`、`fact`、`lesson` から選びます |
 | `pontia bot memory link` / `unlink` | 2 件のアクティブなメモリ間のリンクを追加・削除します |
 | `pontia bot memory read` / `neighbors` | ID での読み取り、1 ホップのリンク先の取得を行います |
-| `pontia bot memory search --query TEXT` | 既定ではメモリとこの Bot のチャットを検索します。`--scope memory` または `--scope chat` で対象を絞れます |
+| `pontia bot memory search --query TEXT` | 既定ではメモリとこのデバイス上のすべての Bot のチャットを検索します。`--bot-id ID` でチャットの対象を限定できます。`--scope memory` または `--scope chat` で対象を絞れます |
 | `pontia bot memory retrieve` / `use` | 読み取り専用の深い検索を開始し、使用したメモリを記録します |
 | `pontia bot dreaming clarify` | あいまいなメモリの確認を Bot に依頼します |
 

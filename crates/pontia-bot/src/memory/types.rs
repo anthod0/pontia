@@ -113,6 +113,7 @@ pub enum SearchScope {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SearchMemories {
+    pub bot_id: Option<String>,
     #[serde(default)]
     pub scope: SearchScope,
     #[serde(default, rename = "type")]
@@ -225,6 +226,8 @@ pub struct ChatSearchPage {
 
 #[derive(Debug, Serialize)]
 pub struct ChatSearchHit {
+    bot_id: String,
+    bot_name: String,
     message_id: String,
     created_at: String,
     sender: &'static str,
@@ -240,6 +243,8 @@ impl From<crate::messages::SearchPage> for ChatSearchPage {
                 .messages
                 .into_iter()
                 .map(|hit| ChatSearchHit {
+                    bot_id: hit.message.bot_id,
+                    bot_name: hit.bot_name,
                     message_id: hit.message.id,
                     created_at: hit.message.created_at,
                     sender: match hit.message.kind {

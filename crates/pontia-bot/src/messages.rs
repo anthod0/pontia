@@ -404,17 +404,17 @@ impl MessageService {
 
     pub(crate) async fn chronological_context(
         &self,
-        bot_id: &str,
+        bot_id: Option<&str>,
         id: &str,
         radius: u32,
     ) -> Result<Vec<BotMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut rows = sqlx::query_as(&format!(
-            "WITH anchor AS (SELECT timeline_ms,id FROM bot_messages WHERE bot_id=?1 AND id=?2),
-             older AS (SELECT id FROM bot_messages WHERE bot_id=?1
+            "WITH anchor AS (SELECT bot_id,timeline_ms,id FROM bot_messages WHERE (?1 IS NULL OR bot_id=?1) AND id=?2),
+             older AS (SELECT id FROM bot_messages WHERE bot_id=(SELECT bot_id FROM anchor)
                  AND (timeline_ms,id) < (SELECT timeline_ms,id FROM anchor)
                  ORDER BY timeline_ms DESC,id DESC LIMIT ?3),
-             newer AS (SELECT id FROM bot_messages WHERE bot_id=?1
+             newer AS (SELECT id FROM bot_messages WHERE bot_id=(SELECT bot_id FROM anchor)
                  AND (timeline_ms,id) > (SELECT timeline_ms,id FROM anchor)
                  ORDER BY timeline_ms,id LIMIT ?3)
              SELECT {MESSAGE_COLUMNS} FROM bot_messages m
@@ -436,17 +436,16 @@ impl MessageService {
 
     pub(crate) async fn timeline_page(
         &self,
-        bot_id: &str,
+        bot_id: Option<&str>,
         page: TimePage<'_>,
         limit: u32,
     ) -> Result<Vec<TimedMessage>> {
         let mut query = sqlx::QueryBuilder::new(format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = "
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE {VISIBLE_WITHOUT_TOPIC_REPLIES}"
         ));
-        query
-            .push_bind(bot_id)
-            .push(" AND ")
-            .push(VISIBLE_WITHOUT_TOPIC_REPLIES);
+        if let Some(bot_id) = bot_id {
+            query.push(" AND m.bot_id = ").push_bind(bot_id);
+        }
         if let TimePage::Before(ms, id) | TimePage::After(ms, id) = page {
             query.push(if matches!(page, TimePage::After(..)) {
                 " AND (timeline_ms, id) > ("
@@ -471,12 +470,12 @@ impl MessageService {
 
     pub(crate) async fn timeline_message(
         &self,
-        bot_id: &str,
+        bot_id: Option<&str>,
         id: &str,
     ) -> Result<Option<TimedMessage>> {
         let mut tx = self.pool.begin().await?;
         let mut row: Option<TimedMessage> = sqlx::query_as(&format!(
-            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id = ? AND id = ? AND {VISIBLE_WITHOUT_TOPIC_REPLIES}"
+            "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE (?1 IS NULL OR bot_id = ?1) AND id = ?2 AND {VISIBLE_WITHOUT_TOPIC_REPLIES}"
         ))
         .bind(bot_id)
         .bind(id)

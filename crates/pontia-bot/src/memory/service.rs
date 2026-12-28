@@ -161,10 +161,10 @@ impl MemoryService {
                 let chat = match (input.scope, access.bot_id.as_deref()) {
                     (SearchScope::Memory, _) | (SearchScope::All, None) => None,
                     (SearchScope::Chat, None) => return Err(Error::Forbidden),
-                    (_, Some(bot_id)) => {
+                    (_, Some(_)) => {
                         let page = crate::messages::MessageService::new(self.store.pool.clone())
                             .search(
-                                bot_id,
+                                input.bot_id.as_deref(),
                                 &input.query,
                                 input.kind,
                                 input.before.as_deref(),

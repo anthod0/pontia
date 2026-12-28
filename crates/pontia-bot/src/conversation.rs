@@ -437,7 +437,7 @@ impl ConversationService {
     ) -> Result<crate::messages::SearchPage> {
         self.records.get(bot_id).await?;
         self.messages
-            .search(bot_id, query, kind, before, limit)
+            .search(Some(bot_id), query, kind, before, limit)
             .await
     }
 

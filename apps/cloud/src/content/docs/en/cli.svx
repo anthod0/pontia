@@ -67,6 +67,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot topic update --topic-id ID` | Change `--title`, `--status` (`open` or `archived`), or `--pinned` (`true` or `false`) |
 | `pontia bot topic set-summary` | Replace the current topic summary with `--summary TEXT` or stdin |
 | `pontia bot topic send --topic-id ID` | Send `--message TEXT` or stdin to a topic. Use `--to-main` in place of the topic ID for the main chat. Add `--reply-to ID` to reply |
+| `pontia bot chat-history search --query TEXT` | Search all Bots’ chats on this device. Add `--bot-id ID` to search or read one Bot’s history |
 | `pontia bot chat-history [--topic-id ID]` | Read main chat or topic history with `--before` and `--limit`, or one message with `--message-id ID` |
 | `pontia bot chat-history context --message-id ID` | Read a matched chat message with its chronological neighbors |
 | `pontia bot session-messages --session-id ID` | Read five matching items by default. Use --before or --after to page and --include-tools to include tools |
@@ -88,7 +89,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot memory link` | Link two active memories |
 | `pontia bot memory unlink` | Remove a link between memories |
 | `pontia bot memory read` | Read active memories by ID |
-| `pontia bot memory search --query TEXT` | Search memories and this Bot’s chat by default. Use `--scope memory` or `--scope chat` for one source |
+| `pontia bot memory search --query TEXT` | Search memories and chats from all Bots on this device by default. Use `--bot-id ID` to narrow chat results. Use `--scope memory` or `--scope chat` for one source |
 | `pontia bot memory retrieve` | Start a read-only deep-retrieval helper |
 | `pontia bot memory neighbors` | Read one hop of linked active memories |
 | `pontia bot memory use` | Record memories used in a response or decision |

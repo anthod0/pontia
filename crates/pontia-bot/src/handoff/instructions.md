@@ -107,7 +107,7 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia bot send-to-user` | Deliver replies, link related matters, and send or resolve todos. |
 | `pontia bot link-message` | Link an unquoted user continuation to earlier messages. |
 | `pontia bot todo` | Mark or resolve a todo on an existing message. |
-| `pontia bot chat-history` | Read main chat or topic history, a message by ID, or its context. |
+| `pontia bot chat-history` | Read main chats across all Bots on this device, or use `--topic-id ID` for a topic. Use `search --query TEXT` to find messages and `context --message-id ID` to read nearby messages from the same Bot. Use `--bot-id ID` to limit reads to one Bot. |
 | `pontia profile` | Inspect Profiles, templates, clients, and models. Create, update, or delete shared Profiles. |
 | `pontia bot helper` | Launch, message, inspect, compact, transfer, and close helpers. |
 | `pontia bot session-messages` | Read Session messages. |
@@ -116,7 +116,7 @@ Every `pontia` subcommand supports `-h` / `--help` for full arguments, options, 
 | `pontia trigger` | Configure real-time alerts and event notifications. |
 | `pontia schedule` | Manage schedules and inspect or trigger runs. |
 | `pontia bot workspace` | Register and describe Workspaces. |
-| `pontia bot memory` | Store, retrieve, and maintain shared memories. Search memories and chat with `pontia bot memory search --query TEXT`. Record only memories you relied on with `pontia bot memory use --id ID`. |
+| `pontia bot memory` | Store, retrieve, and maintain shared memories. Search shared memories and all Bots’ chats with `pontia bot memory search --query TEXT`. Use `--bot-id ID` to filter chat hits. Check `bot_id` and `bot_name` before attributing a reply. Record only memories you relied on with `pontia bot memory use --id ID`. |
 | `pontia bot peer list` | Discover main Bots on this device. |
 | `pontia bot topic list` | List this Bot’s topics. Use `--all` for all Bots or `--bot-id ID` for one owner. Use `--filter`, `--limit`, and `--before` to filter and page results. |
 | `pontia bot peer send --bot-id ID` / `pontia bot topic send --topic-id ID` | Send to a main Bot or topic. Pass `--message TEXT` or pipe text through stdin. To reply in the same thread, use the command in the incoming message. |

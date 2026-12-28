@@ -3,7 +3,7 @@ use pontia_memory::fts;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BotMessage, MESSAGE_COLUMNS, MessageService, TimedMessage,
+    BotMessage, MESSAGE_COLUMNS, MessageService,
     attachments::{Attachment, MediaKind, attachments},
 };
 
@@ -21,12 +21,18 @@ pub enum SearchType {
     Image,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, sqlx::FromRow)]
 pub struct SearchHit {
+    #[serde(skip)]
+    timeline_ms: i64,
+    #[serde(skip)]
+    pub(crate) bot_name: String,
+    #[sqlx(flatten)]
     #[serde(flatten)]
     pub message: BotMessage,
     /// The matching files of the message, for file and image searches.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(skip)]
     pub attachments: Option<Vec<Attachment>>,
 }
 
@@ -43,7 +49,7 @@ impl MessageService {
     /// match file names and paths, and list every file or image without a query.
     pub(crate) async fn search(
         &self,
-        bot_id: &str,
+        bot_id: Option<&str>,
         query: &str,
         kind: SearchType,
         before: Option<&str>,
@@ -64,7 +70,7 @@ impl MessageService {
         let cursor = match before {
             Some(before) => {
                 let anchor: Option<(i64,)> = sqlx::query_as(
-                    "SELECT timeline_ms FROM bot_messages WHERE bot_id = ? AND id = ?",
+                    "SELECT timeline_ms FROM bot_messages WHERE (?1 IS NULL OR bot_id = ?1) AND id = ?2",
                 )
                 .bind(bot_id)
                 .bind(before)
@@ -144,8 +150,9 @@ impl MessageService {
             if let Some(last) = rows.last() {
                 cursor = Some((last.timeline_ms, last.message.id.clone()));
             }
-            for TimedMessage { message, .. } in rows {
-                let attachments = match media {
+            for mut hit in rows {
+                let message = &hit.message;
+                hit.attachments = match media {
                     None => None,
                     Some(media) => {
                         let found: Vec<_> = attachments(message.kind, &message.content)
@@ -162,10 +169,7 @@ impl MessageService {
                         Some(found)
                     }
                 };
-                hits.push(SearchHit {
-                    message,
-                    attachments,
-                });
+                hits.push(hit);
                 if hits.len() == count as usize {
                     break;
                 }
@@ -182,22 +186,28 @@ impl MessageService {
         filter: &SearchFilter<'_>,
         cursor: Option<&(i64, String)>,
         limit: u32,
-    ) -> Result<Vec<TimedMessage>> {
+    ) -> Result<Vec<SearchHit>> {
         let query = filter.query;
         let files = filter.media.is_some();
-        let mut sql = sqlx::QueryBuilder::new(format!("SELECT {MESSAGE_COLUMNS} FROM "));
-        if let Some(expression) = filter.expression {
-            // Drive the join from MATCH instead of scanning the Bot's timeline index.
+        let mut sql = sqlx::QueryBuilder::new(format!(
+            "SELECT {MESSAGE_COLUMNS}, b.name AS bot_name FROM "
+        ));
+        if filter.expression.is_some() {
+            // Drive the join from MATCH instead of scanning the timeline index.
             sql.push(
-                "bot_message_fts CROSS JOIN bot_messages m ON m.rowid = bot_message_fts.rowid
-                      WHERE bot_message_fts MATCH ",
-            )
-            .push_bind(expression)
-            .push(" AND ");
+                "bot_message_fts CROSS JOIN bot_messages m ON m.rowid = bot_message_fts.rowid",
+            );
         } else {
-            sql.push("bot_messages m WHERE ");
+            sql.push("bot_messages m");
         }
-        sql.push("m.bot_id = ").push_bind(filter.bot_id);
+        sql.push(" JOIN bots b ON b.bot_id = m.bot_id WHERE TRUE");
+        if let Some(expression) = filter.expression {
+            sql.push(" AND bot_message_fts MATCH ")
+                .push_bind(expression);
+        }
+        if let Some(bot_id) = filter.bot_id {
+            sql.push(" AND m.bot_id = ").push_bind(bot_id);
+        }
         if files {
             sql.push(
                 " AND ((m.kind = 'user_input' AND m.content LIKE '%<user_upload path=%')
@@ -241,7 +251,7 @@ impl MessageService {
 }
 
 struct SearchFilter<'a> {
-    bot_id: &'a str,
+    bot_id: Option<&'a str>,
     query: &'a str,
     media: Option<MediaKind>,
     expression: Option<&'a str>,
@@ -261,6 +271,51 @@ fn push_like(sql: &mut sqlx::QueryBuilder<'_, sqlx::Sqlite>, query: &str) {
 mod tests {
     use super::*;
     use crate::messages::MessageKind;
+
+    #[tokio::test]
+    async fn device_search_pages_across_bots_at_the_same_timestamp() {
+        let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+            .await
+            .unwrap();
+        pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
+                ('a','Alpha','missing','test','model'), ('b','Beta','missing','test','model');
+             INSERT INTO bot_messages(id,bot_id,kind,content,created_at) VALUES
+                ('m1','a','user_input','deployment','2026-11-20T00:00:00Z'),
+                ('m2','b','bot_reply','deployment','2026-11-20T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let service = MessageService::new(pool);
+        for query in ["deployment", "ploy"] {
+            let first = service
+                .search(None, query, SearchType::All, None, 1)
+                .await
+                .unwrap();
+            assert_eq!(first.messages[0].bot_name, "Beta");
+            assert_eq!(first.next_before.as_deref(), Some("m2"));
+            let second = service
+                .search(
+                    None,
+                    query,
+                    SearchType::All,
+                    first.next_before.as_deref(),
+                    1,
+                )
+                .await
+                .unwrap();
+            assert_eq!(second.messages[0].bot_name, "Alpha");
+            assert!(second.next_before.is_none());
+            let scoped = service
+                .search(Some("a"), query, SearchType::All, None, 10)
+                .await
+                .unwrap();
+            assert_eq!(scoped.messages.len(), 1);
+            assert_eq!(scoped.messages[0].message.bot_id, "a");
+        }
+    }
 
     #[tokio::test]
     async fn append_indexes_immediately_and_content_edits_replace_terms() {
@@ -293,13 +348,13 @@ mod tests {
             .await
             .unwrap();
         let page = service
-            .search("a", "错误 python", SearchType::All, None, 10)
+            .search(Some("a"), "错误 python", SearchType::All, None, 10)
             .await
             .unwrap();
         assert_eq!(page.messages[0].message.id, message.id);
         assert!(
             service
-                .search("a", "rust", SearchType::All, None, 10)
+                .search(Some("a"), "rust", SearchType::All, None, 10)
                 .await
                 .unwrap()
                 .messages

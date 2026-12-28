@@ -133,13 +133,13 @@ impl TopicService {
         around: Option<&str>,
         limit: u32,
     ) -> Result<TopicMessagesPage> {
-        self.messages_page(bot, id, before, around, limit, true)
+        self.messages_page(Some(bot), id, before, around, limit, true)
             .await
     }
 
     pub(crate) async fn topic_chat_history(
         &self,
-        bot: &str,
+        bot: Option<&str>,
         id: &str,
         before: Option<&str>,
         limit: u32,
@@ -150,7 +150,7 @@ impl TopicService {
 
     async fn messages_page(
         &self,
-        bot: &str,
+        bot: Option<&str>,
         id: &str,
         before: Option<&str>,
         around: Option<&str>,
@@ -163,6 +163,7 @@ impl TopicService {
         }
         let mut tx = self.pool.begin().await?;
         let topic = topic_summary(&mut tx, bot, id).await?;
+        let bot = topic.bot_id.as_str();
         let mut root_message: Option<BotMessage> = sqlx::query_as(&format!(
             "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE m.id=?"
         ))

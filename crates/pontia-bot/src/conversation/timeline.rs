@@ -289,7 +289,11 @@ impl ConversationService {
 
     /// Entries around a timeline item.
     async fn around(&self, bot: &Bot, id: &str, limit: u32) -> Result<(Vec<TimedEntry>, bool)> {
-        let anchor = if let Some(row) = self.messages.timeline_message(&bot.bot_id, id).await? {
+        let anchor = if let Some(row) = self
+            .messages
+            .timeline_message(Some(&bot.bot_id), id)
+            .await?
+        {
             Some(TimedEntry::from(row))
         } else if let Some(event) = trigger_page(
             &self.control.db(),
@@ -366,7 +370,7 @@ impl ConversationService {
     ) -> Result<Vec<TimedEntry>> {
         let mut rows: Vec<_> = self
             .messages
-            .timeline_page(&bot.bot_id, page, limit)
+            .timeline_page(Some(&bot.bot_id), page, limit)
             .await?
             .into_iter()
             .map(TimedEntry::from)

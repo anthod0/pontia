@@ -44,6 +44,7 @@ async fn create(service: &MemoryService, text: &str) -> String {
 
 async fn search(service: &MemoryService, mode: SearchMode, limit: usize) -> (Vec<MemoryHit>, bool) {
     let command = MemoryCommand::Search(SearchMemories {
+        bot_id: None,
         scope: SearchScope::Memory,
         before: None,
         kind: Default::default(),

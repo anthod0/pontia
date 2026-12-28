@@ -127,6 +127,10 @@ async fn matches_chinese_substrings_in_one_bot_newest_first() {
     let app = fixture().await;
     let (found, next) = ids(&app, &[("q", "部署")]).await;
     assert_eq!(found, ["m2", "m1"]);
+    let (status, other) = search(&app, "b", &[("q", "部署")]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other["data"]["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(other["data"]["messages"][0]["id"], "other");
     assert!(next.is_null());
     let (status, body) = search(&app, "a", &[("q", "部署")]).await;
     assert_eq!(status, StatusCode::OK);
@@ -328,7 +332,7 @@ async fn only_the_current_main_bot_can_create_a_bot() {
 }
 
 #[tokio::test]
-async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_chat() {
+async fn retrieval_searches_all_bots_and_keeps_context_in_the_source_chat() {
     let app = retrieval_fixture().await;
     sqlx::raw_sql(
         "INSERT INTO bot_topics(id,bot_id,root_message_id,title) VALUES ('topic','a','m6','Topic');
@@ -340,9 +344,9 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
     .await
     .unwrap();
     for (session, query, expected) in [
-        ("reader", "部署", vec!["m2", "m1"]),
+        ("reader", "部署", vec!["other", "m2", "m1"]),
         ("reader", "部署 磁盘", vec!["m2"]),
-        ("other-reader", "部署", vec!["other"]),
+        ("other-reader", "部署", vec!["other", "m2", "m1"]),
     ] {
         let (status, body) = chat_tool(
             &app,
@@ -362,12 +366,50 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
             .collect();
         assert_eq!(ids, expected);
     }
+    let (status, page) = chat_tool(
+        &app,
+        "chat-history",
+        "reader",
+        "reader",
+        json!({"action":"search","query":"部署","limit":1}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let hit = &page["data"]["messages"][0];
+    assert_eq!(hit["bot_id"], "b");
+    assert_eq!(hit["bot_name"], "B");
+    assert_eq!(page["data"]["next_before"], "other");
+    let (status, context) = chat_tool(
+        &app,
+        "chat-history",
+        "reader",
+        "reader",
+        json!({"action":"context","message_id":hit["message_id"],"radius":3}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{context}");
+    let messages = context["data"]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0]["bot_id"], "b");
+    assert_eq!(messages[0]["id"], "other");
     for (session, credential, input, expected) in [
         (
             "reader",
             "reader",
-            json!({"action":"main","limit":2}),
+            json!({"action":"main","bot_id":"a","limit":2}),
             vec!["m7", "t3"],
+        ),
+        (
+            "reader",
+            "reader",
+            json!({"action":"main","before":"other","limit":1}),
+            vec!["m7"],
+        ),
+        (
+            "reader",
+            "reader",
+            json!({"action":"main","limit":2}),
+            vec!["other", "t3"],
         ),
         (
             "reader",
@@ -376,8 +418,8 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
             vec!["m5", "m6"],
         ),
         (
-            "reader",
-            "reader",
+            "other-reader",
+            "other-reader",
             json!({"action":"context","message_id":"t1","radius":2}),
             vec!["m6", "m7", "t1", "t2", "t3"],
         ),
@@ -400,15 +442,15 @@ async fn retrieval_search_and_chronological_context_stay_in_the_requesting_bot_c
     }
     for (input, status) in [
         (
-            json!({"action":"context","message_id":"other","radius":1}),
+            json!({"action":"context","bot_id":"a","message_id":"other","radius":1}),
             StatusCode::NOT_FOUND,
         ),
         (
-            json!({"action":"main","limit":1,"before":"other"}),
+            json!({"action":"main","bot_id":"a","limit":1,"before":"other"}),
             StatusCode::BAD_REQUEST,
         ),
         (
-            json!({"action":"search","query":"部署","limit":1}),
+            json!({"action":"search","query":"部署","bot_id":"a","before":"other","limit":1}),
             StatusCode::BAD_REQUEST,
         ),
         (
@@ -434,6 +476,18 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
         ("helper", "reader"),
         ("helper", "helper"),
     ] {
+        assert_eq!(
+            chat_tool(
+                &app,
+                "chat-history",
+                session,
+                credential,
+                json!({"action":"context","message_id":"other","radius":1})
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
         assert_eq!(
             chat_tool(&app, "memory", session, credential, search.clone())
                 .await
@@ -467,7 +521,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
 }
 
 #[tokio::test]
-async fn current_bot_search_returns_message_identity_sender_time_and_content() {
+async fn memory_search_returns_source_bot_message_identity_sender_time_and_content() {
     let app = retrieval_fixture().await;
     let (status, created) = chat_tool(
         &app,
@@ -509,8 +563,7 @@ async fn current_bot_search_returns_message_identity_sender_time_and_content() {
         }
     }
     for input in [
-        json!({"query":"部署","before":"other"}),
-        json!({"query":"部署","bot_id":"b"}),
+        json!({"query":"部署","bot_id":"a","before":"other"}),
         json!({"query":"部署","scope":"unknown"}),
     ] {
         assert_eq!(
@@ -526,20 +579,21 @@ async fn current_bot_search_returns_message_identity_sender_time_and_content() {
             StatusCode::BAD_REQUEST
         );
     }
-    assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m2");
-    assert_eq!(body["data"]["chat"]["messages"][0]["sender"], "bot");
-    assert_eq!(
-        body["data"]["chat"]["messages"][0]["created_at"],
-        "2026-11-20T00:00:02Z"
-    );
-    assert_eq!(
-        body["data"]["chat"]["messages"][0]["content"],
-        "部署日志显示磁盘已满"
-    );
+    let messages = body["data"]["chat"]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[0]["message_id"], "other");
+    assert_eq!(messages[0]["bot_id"], "b");
+    assert_eq!(messages[0]["bot_name"], "B");
+    assert_eq!(messages[1]["bot_id"], "a");
+    assert_eq!(messages[1]["bot_name"], "A");
+    assert_eq!(messages[1]["message_id"], "m2");
+    assert_eq!(messages[1]["sender"], "bot");
+    assert_eq!(messages[1]["created_at"], "2026-11-20T00:00:02Z");
+    assert_eq!(messages[1]["content"], "部署日志显示磁盘已满");
 }
 
 #[tokio::test]
-async fn current_bot_search_pages_and_filters_attachments() {
+async fn filtered_chat_search_pages_and_filters_attachments() {
     let app = retrieval_fixture().await;
     insert(
         &app,
@@ -550,12 +604,13 @@ async fn current_bot_search_pages_and_filters_attachments() {
     )
     .await;
 
-    let first = json!({"action":"search","input":{"query":"部署","limit":1}});
+    let first = json!({"action":"search","input":{"bot_id":"a","query":"部署","limit":1}});
     let (_, body) = chat_tool(&app, "memory", "main-a", "main-a", first).await;
     assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m2");
     assert_eq!(body["data"]["chat"]["next_before"], "m2");
 
-    let second = json!({"action":"search","input":{"query":"部署","before":"m2","limit":1}});
+    let second =
+        json!({"action":"search","input":{"bot_id":"a","query":"部署","before":"m2","limit":1}});
     let (_, body) = chat_tool(&app, "memory", "main-a", "main-a", second).await;
     assert_eq!(body["data"]["chat"]["messages"][0]["message_id"], "m1");
     assert!(body["data"]["chat"]["next_before"].is_null());
@@ -574,15 +629,15 @@ async fn current_bot_search_pages_and_filters_attachments() {
 }
 
 #[tokio::test]
-async fn memory_search_rejects_foreign_credentials_and_never_crosses_bot_chats() {
+async fn memory_search_filters_by_target_bot_and_rejects_foreign_credentials() {
     let app = retrieval_fixture().await;
 
     let (_, body) = chat_tool(
         &app,
         "memory",
-        "main-b",
-        "main-b",
-        json!({"action":"search","input":{"query":"部署","limit":10}}),
+        "main-a",
+        "main-a",
+        json!({"action":"search","input":{"bot_id":"b","query":"部署","limit":10}}),
     )
     .await;
     let ids: Vec<_> = body["data"]["chat"]["messages"]
@@ -918,7 +973,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
             .unwrap();
     assert_eq!(replies, 1);
     let read = json!({"action":"topic","topic_id":"cold","limit":10});
-    for caller in ["main-a", "topic"] {
+    for caller in ["main-a", "topic", "main-b", "reader"] {
         let (status, body) = chat_tool(&app, "chat-history", caller, caller, read.clone()).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["data"]["entries"][0]["id"], "m7");
@@ -953,6 +1008,13 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     );
     sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) SELECT 'foreign',id,'root',timeline_ms FROM bot_messages WHERE id='other'")
         .execute(&app.db).await.unwrap();
+    let (status, page) = call(
+        "chat-history",
+        json!({"action":"topic","topic_id":"foreign","limit":1}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["data"]["entries"][0]["bot_id"], "b");
     let mut cursor = None;
     let mut discovered = Vec::new();
     loop {
@@ -991,7 +1053,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
     assert_eq!(
         call(
             "chat-history",
-            json!({"action":"topic","topic_id":"foreign","limit":1})
+            json!({"action":"topic","bot_id":"a","topic_id":"foreign","limit":1})
         )
         .await
         .0,
@@ -1052,20 +1114,6 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
             "main-b",
             json!({"topic_id":"missing","message":"x"}),
             StatusCode::NOT_FOUND,
-        ),
-        (
-            "chat-history",
-            "main-b",
-            "main-b",
-            read.clone(),
-            StatusCode::NOT_FOUND,
-        ),
-        (
-            "chat-history",
-            "reader",
-            "reader",
-            read.clone(),
-            StatusCode::FORBIDDEN,
         ),
         (
             "chat-history",

@@ -421,6 +421,7 @@ async fn cold_topic_coordination_round_trip_is_visible_and_bound_to_one_spoke() 
         .chat_history(
             &main,
             pontia_bot::conversation::chat_history::ChatQuery::Topic {
+                bot_id: None,
                 topic_id: topics[0].clone(),
                 before: None,
                 limit: 1,

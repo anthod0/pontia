@@ -286,7 +286,7 @@ impl TopicService {
     }
 
     pub(crate) async fn summary(&self, bot: &str, id: &str) -> Result<BotTopicSummary> {
-        topic_summary(&mut *self.pool.acquire().await?, bot, id).await
+        topic_summary(&mut *self.pool.acquire().await?, Some(bot), id).await
     }
 
     pub async fn create_topic(
@@ -373,7 +373,7 @@ impl TopicService {
         } else {
             None
         };
-        let topic = topic_summary(&mut tx, bot_id, &id).await?;
+        let topic = topic_summary(&mut tx, Some(bot_id), &id).await?;
         tx.commit().await?;
         Ok(CreatedTopic {
             topic,
@@ -443,7 +443,7 @@ impl TopicService {
         } else {
             None
         };
-        let topic = topic_summary(&mut tx, bot, id).await?;
+        let topic = topic_summary(&mut tx, Some(bot), id).await?;
         tx.commit().await?;
         Ok((topic, status_changed, retired))
     }
@@ -537,16 +537,18 @@ pub(crate) async fn set_session_summary(
 
 async fn topic_summary(
     conn: &mut SqliteConnection,
-    bot: &str,
+    bot: Option<&str>,
     id: &str,
 ) -> Result<BotTopicSummary> {
-    sqlx::query_as::<_, SummaryRow>(&format!("{SUMMARY} WHERE t.bot_id=? AND t.id=?"))
-        .bind(bot)
-        .bind(id)
-        .fetch_optional(conn)
-        .await?
-        .map(Into::into)
-        .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))
+    sqlx::query_as::<_, SummaryRow>(&format!(
+        "{SUMMARY} WHERE (?1 IS NULL OR t.bot_id=?1) AND t.id=?2"
+    ))
+    .bind(bot)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .map(Into::into)
+    .ok_or_else(|| Error::NotFound(format!("Topic {id} not found")))
 }
 
 pub(super) async fn attach_reply(

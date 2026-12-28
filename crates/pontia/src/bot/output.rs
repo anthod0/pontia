@@ -40,6 +40,8 @@ pub(super) fn continuation(endpoint: &str, input: &Value, data: &Value) -> Optio
         (
             if endpoint == "topic/list" {
                 "pontia bot topic list"
+            } else if input["action"] == "search" {
+                "pontia bot chat-history search"
             } else {
                 "pontia bot chat-history"
             }

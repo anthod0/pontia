@@ -27,7 +27,7 @@ pub(super) enum BotTool {
     /// Create, message, inspect, transfer, compact, or close helpers; helpers use reply to report to their Bot
     #[command(subcommand)]
     Helper(HelperCommand),
-    /// Read this Bot's chat history
+    /// Read chat history across Bots on this device
     ChatHistory(ChatHistory),
     /// Read Session messages without changing execution state
     SessionMessages(SessionMessages),
@@ -59,6 +59,9 @@ pub(super) enum BotTool {
 #[derive(Debug, Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub(super) struct ChatHistory {
+    /// Restrict history to one Bot
+    #[arg(long, global = true)]
+    bot_id: Option<String>,
     /// Read this topic instead of the main chat
     #[arg(long, conflicts_with = "message_id")]
     topic_id: Option<String>,
@@ -254,6 +257,15 @@ impl TopicCommand {
 
 #[derive(Debug, Subcommand)]
 pub(super) enum ChatHistoryCommand {
+    /// Search chat messages across Bots on this device
+    Search {
+        #[arg(long, allow_hyphen_values = true)]
+        query: String,
+        #[arg(long)]
+        before: Option<String>,
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+    },
     /// Read the matched message and its chronological neighbors
     Context {
         #[arg(long)]
@@ -267,11 +279,29 @@ pub(super) enum ChatHistoryCommand {
 impl ChatHistory {
     pub(super) fn into_query(self) -> pontia_bot::conversation::chat_history::ChatQuery {
         use pontia_bot::conversation::chat_history::ChatQuery;
-        if let Some(ChatHistoryCommand::Context { message_id, radius }) = self.command {
-            return ChatQuery::Context { message_id, radius };
+        let bot_id = self.bot_id;
+        if let Some(command) = self.command {
+            return match command {
+                ChatHistoryCommand::Search {
+                    query,
+                    before,
+                    limit,
+                } => ChatQuery::Search {
+                    bot_id,
+                    query,
+                    before,
+                    limit,
+                },
+                ChatHistoryCommand::Context { message_id, radius } => ChatQuery::Context {
+                    bot_id,
+                    message_id,
+                    radius,
+                },
+            };
         }
         if let Some(message_id) = self.message_id {
             return ChatQuery::Context {
+                bot_id,
                 message_id,
                 radius: 0,
             };
@@ -280,11 +310,16 @@ impl ChatHistory {
         let limit = self.limit.unwrap_or(10);
         match self.topic_id {
             Some(topic_id) => ChatQuery::Topic {
+                bot_id,
                 topic_id,
                 before,
                 limit,
             },
-            None => ChatQuery::Main { before, limit },
+            None => ChatQuery::Main {
+                bot_id,
+                before,
+                limit,
+            },
         }
     }
 }
@@ -565,12 +600,16 @@ pub(super) enum MemoryCommand {
     Unlink(MemoryEdge),
     /// Read active memories by ID without updating their usage time
     Read(MemoryIds),
-    /// Search memories and this Bot’s chat
+    /// Search memories and chat across Bots on this device
     Search {
         #[arg(long, allow_hyphen_values = true)]
         query: String,
         #[arg(long, default_value = "all", value_parser = ["all", "memory", "chat"])]
         scope: String,
+        /// Restrict chat matches to one Bot
+        #[arg(long)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
         /// Continue from chat.next_before for older chat matches
         #[arg(long)]
         before: Option<String>,
@@ -757,6 +796,9 @@ mod tests {
     fn memory_search_accepts_one_query() {
         let request = parse_memory(&["search", "--query", "部署 Rust"]);
         assert_eq!(request["input"]["query"], "部署 Rust");
+        assert!(request["input"].get("bot_id").is_none());
+        let scoped = parse_memory(&["search", "--query", "部署", "--bot-id", "b"]);
+        assert_eq!(scoped["input"]["bot_id"], "b");
         assert_eq!(request["input"]["scope"], "all");
         for scope in ["all", "memory", "chat"] {
             let request = parse_memory(&["search", "--query", "部署", "--scope", scope]);
@@ -893,11 +935,14 @@ mod tests {
     }
 
     #[test]
-    fn chat_history_commands_parse_only_scoped_reads() {
+    fn chat_history_commands_parse_device_and_bot_reads() {
         for args in [
             vec![],
             vec!["--before", "m1", "--limit", "2"],
             vec!["--topic-id", "t"],
+            vec!["--bot-id", "b"],
+            vec!["search", "--query", "部署"],
+            vec!["context", "--message-id", "m1", "--bot-id", "b"],
             vec!["--message-id", "m1"],
             vec!["context", "--message-id", "m1", "--radius", "0"],
         ] {

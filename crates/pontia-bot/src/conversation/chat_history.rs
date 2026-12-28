@@ -7,16 +7,29 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatQuery {
+    Search {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
+        query: String,
+        before: Option<String>,
+        limit: u32,
+    },
     Main {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
         before: Option<String>,
         limit: u32,
     },
     Topic {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
         topic_id: String,
         before: Option<String>,
         limit: u32,
     },
     Context {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
         message_id: String,
         radius: u32,
     },
@@ -25,6 +38,7 @@ pub enum ChatQuery {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum ChatResult {
+    Search(crate::memory::ChatSearchPage),
     Main {
         messages: Vec<BotMessage>,
         next_before: Option<String>,
@@ -37,24 +51,43 @@ pub enum ChatResult {
 
 impl ConversationService {
     pub async fn chat_history(&self, session_id: &str, query: ChatQuery) -> Result<ChatResult> {
+        self.require_history_reader(session_id).await?;
         match query {
+            ChatQuery::Search {
+                bot_id,
+                query,
+                before,
+                limit,
+            } => {
+                let page = self
+                    .messages
+                    .search(
+                        bot_id.as_deref(),
+                        &query,
+                        crate::messages::SearchType::All,
+                        before.as_deref(),
+                        limit,
+                    )
+                    .await?;
+                Ok(ChatResult::Search(page.into()))
+            }
             ChatQuery::Topic {
+                bot_id,
                 topic_id,
                 before,
                 limit,
             } => {
-                let bot_id = match self.topic_owner(session_id).await? {
-                    Some((bot, _)) => bot,
-                    None => self.require_bot(session_id).await?.bot_id,
-                };
                 let page = self
                     .topics()
-                    .topic_chat_history(&bot_id, &topic_id, before.as_deref(), limit)
+                    .topic_chat_history(bot_id.as_deref(), &topic_id, before.as_deref(), limit)
                     .await?;
                 Ok(ChatResult::Topic(Box::new(page)))
             }
-            ChatQuery::Main { before, limit } => {
-                let bot_id = self.history_reader_bot_id(session_id).await?;
+            ChatQuery::Main {
+                bot_id,
+                before,
+                limit,
+            } => {
                 if !(1..=100).contains(&limit) {
                     return Err(Error::Domain("limit must be between 1 and 100".into()));
                 }
@@ -62,7 +95,7 @@ impl ConversationService {
                     Some(id) => {
                         let anchor = self
                             .messages
-                            .timeline_message(&bot_id, id)
+                            .timeline_message(bot_id.as_deref(), id)
                             .await?
                             .ok_or_else(|| Error::Domain("Invalid chat history cursor".into()))?;
                         TimePage::Before(anchor.timeline_ms, id)
@@ -71,7 +104,7 @@ impl ConversationService {
                 };
                 let mut rows = self
                     .messages
-                    .timeline_page(&bot_id, bound, limit + 1)
+                    .timeline_page(bot_id.as_deref(), bound, limit + 1)
                     .await?;
                 let more = rows.len() > limit as usize;
                 rows.truncate(limit as usize);
@@ -82,28 +115,33 @@ impl ConversationService {
                     next_before,
                 })
             }
-            ChatQuery::Context { message_id, radius } => {
-                let bot_id = self.history_reader_bot_id(session_id).await?;
+            ChatQuery::Context {
+                bot_id,
+                message_id,
+                radius,
+            } => {
                 if radius > 50 {
                     return Err(Error::Domain("radius must be between 0 and 50".into()));
                 }
                 Ok(ChatResult::Context {
                     messages: self
                         .messages
-                        .chronological_context(&bot_id, &message_id, radius)
+                        .chronological_context(bot_id.as_deref(), &message_id, radius)
                         .await?,
                 })
             }
         }
     }
 
-    async fn history_reader_bot_id(&self, session_id: &str) -> Result<String> {
-        if let Some(bot) = self.bot_for_session(session_id).await? {
-            Ok(bot.bot_id)
-        } else if let Some((bot_id, _)) = self.topic_owner(session_id).await? {
-            Ok(bot_id)
-        } else if let Some((bot_id, BotRole::Retrieval)) = self.active_helper(session_id).await? {
-            Ok(bot_id)
+    async fn require_history_reader(&self, session_id: &str) -> Result<()> {
+        if self.bot_for_session(session_id).await?.is_some()
+            || self.topic_owner(session_id).await?.is_some()
+            || matches!(
+                self.active_helper(session_id).await?,
+                Some((_, BotRole::Retrieval))
+            )
+        {
+            Ok(())
         } else {
             Err(Error::Conflict {
                 code: "bot_session_required",
