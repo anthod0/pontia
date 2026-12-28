@@ -4,7 +4,13 @@ import { rate } from "./detection";
 import type { VoiceCommand, VoiceResult } from "./recognition";
 
 export { supportsVoiceInput } from "./microphone";
-export { initialLanguage, listVoiceModels, deleteVoicePack, clearVoiceModels } from "./cache";
+export {
+  downloadVoiceModels,
+  initialLanguage,
+  listVoiceModels,
+  deleteVoicePack,
+  clearVoiceModels,
+} from "./cache";
 export { packFor } from "./models";
 export type VoiceState =
   | "idle"

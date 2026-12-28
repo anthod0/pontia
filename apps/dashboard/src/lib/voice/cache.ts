@@ -18,9 +18,30 @@ export function markUsed(language: string) {
   if (pack) localStorage.setItem(used(pack), String(Date.now()));
 }
 
-export async function listVoiceModels() {
+async function cachedKeys() {
   const cache = await caches.open(cacheName);
-  const keys = new Set((await cache.keys()).map((request) => request.url));
+  return new Set((await cache.keys()).map((request) => request.url));
+}
+
+export async function downloadVoiceModels(
+  pack: Asset | undefined,
+  signal: AbortSignal,
+  progress: (loaded: number, total: number) => void,
+) {
+  const keys = await cachedKeys();
+  signal.throwIfAborted();
+  const missing = (pack ? [...baseAssets, pack] : baseAssets).filter((file) => !keys.has(file.key));
+  const total = missing.reduce((sum, file) => sum + file.bytes, 0);
+  let loaded = 0;
+  progress(0, total);
+  for (const file of missing) {
+    await loadAsset(file, signal, (bytes) => progress(loaded + bytes, total), "cache");
+    loaded += file.bytes;
+  }
+}
+
+export async function listVoiceModels() {
+  const keys = await cachedKeys();
   const installed = (asset: Asset) => keys.has(asset.key);
   const base = baseAssets.filter(installed);
   const languages = packs
@@ -49,11 +70,11 @@ export async function clearVoiceModels() {
   for (const pack of packs) localStorage.removeItem(used(pack));
 }
 
-export async function loadAsset(
-  asset: Asset,
-  signal: AbortSignal,
-  progress: (bytes: number) => void,
-) {
+type LoadArgs = [asset: Asset, signal: AbortSignal, progress: (bytes: number) => void];
+
+export function loadAsset(...args: [...LoadArgs, "cache"]): Promise<undefined>;
+export function loadAsset(...args: LoadArgs): Promise<Uint8Array<ArrayBuffer>>;
+export async function loadAsset(...[asset, signal, progress, mode]: [...LoadArgs, "cache"?]) {
   const cache = await caches.open(cacheName);
   let response = await cache.match(asset.key);
   if (!response) {
@@ -84,10 +105,11 @@ export async function loadAsset(
     if (offset !== asset.bytes || hash !== asset.hash)
       throw new Error("Invalid voice asset: " + asset.url);
     signal.throwIfAborted();
-    await cache.put(asset.key, new Response(data));
     response = new Response(data);
+    await cache.put(asset.key, mode === "cache" ? response : new Response(data));
   }
   signal.throwIfAborted();
+  if (mode === "cache") return;
   if (asset.url.endsWith(".gz"))
     response = new Response(response.body!.pipeThrough(new DecompressionStream("gzip")));
   return new Uint8Array(await response.arrayBuffer());

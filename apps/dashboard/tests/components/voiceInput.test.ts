@@ -42,6 +42,7 @@ beforeEach(() => {
   );
   vi.stubGlobal("caches", {
     open: async () => ({
+      match: async () => undefined,
       keys: async () => Array.from(keys, (url) => ({ url })),
       delete: async (key: string) => keys.delete(key),
     }),
@@ -198,7 +199,7 @@ test("pack removal keeps the shared engine until clear all is confirmed", async 
   const dialog = await screen.findByRole("alertdialog");
   expect(keys.size).toBe(baseAssets.length);
   await userEvent.click(within(dialog).getByRole("button", { name: "Clear all" }));
-  expect(await screen.findByText(/Nothing downloaded yet/)).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Download Speech engine" })).toBeEnabled();
   expect(keys.size).toBe(0);
   expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
 });
@@ -267,5 +268,29 @@ test("settings show pack progress without offering to delete an unfinished pack"
   render(VoiceSettingsSection);
   expect(await screen.findByText(/中文 · Downloading 50%/)).toBeVisible();
   expect(screen.getByRole("progressbar")).toBeVisible();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
+  expect(button("Download Speech engine")).toBeDisabled();
+});
+
+test("settings can retry and cancel a failed download without recording", async () => {
+  vi.mocked(openMicrophone).mockClear();
+  const network = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockImplementationOnce(
+      (_url, { signal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }),
+    );
+  vi.stubGlobal("fetch", network);
+  render(VoiceSettingsSection);
+  await fireEvent.click(await screen.findByRole("button", { name: "Download Speech engine" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+  await fireEvent.click(button("Cancel"));
+  await waitFor(() => expect(button("Download Speech engine")).toBeEnabled());
+  expect(network.mock.calls[1][1].signal.aborted).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(openMicrophone).not.toHaveBeenCalled();
 });

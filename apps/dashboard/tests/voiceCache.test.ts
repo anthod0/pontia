@@ -8,7 +8,9 @@ import {
   clearVoiceModels,
   deleteVoicePack,
   loadAsset,
+  downloadVoiceModels,
 } from "../src/lib/voice/cache";
+import * as models from "../src/lib/voice/models";
 import { baseAssets, packFor, packs, sessionCode } from "../src/lib/voice/models";
 
 const stored = new Map<string, Response>();
@@ -16,6 +18,10 @@ const preferences = new Map<string, string>();
 const network = vi.fn();
 const en = packFor("en")!,
   zh = packFor("zh")!;
+const fixture = { bytes: 3, hash: "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0=" };
+const engine = { ...baseAssets[0], ...fixture };
+const pack = { ...zh, ...fixture };
+
 beforeEach(() => {
   stored.clear();
   preferences.clear();
@@ -75,16 +81,15 @@ it("uses the last confirmed language, browser locale and English in priority ord
 });
 
 it("downloads once on demand, checks bytes and reads the persistent cache offline", async () => {
-  const file = { ...baseAssets[0], bytes: 3, hash: "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0=" };
   const signal = new AbortController().signal;
   const progress = vi.fn();
   expect((await listVoiceModels()).totalBytes).toBe(0);
   expect(network).not.toHaveBeenCalled();
   network.mockResolvedValueOnce(new Response("abc"));
-  const bytes = await loadAsset(file, signal, progress);
+  const bytes = await loadAsset(engine, signal, progress);
   expect(progress.mock.calls).toEqual([[0], [3]]);
   progress.mockClear();
-  expect(await loadAsset(file, signal, progress)).toEqual(bytes);
+  expect(await loadAsset(engine, signal, progress)).toEqual(bytes);
   expect(progress).not.toHaveBeenCalled();
   expect(network).toHaveBeenCalledTimes(1);
 });
@@ -136,4 +141,47 @@ it("clears the base, all packs and remembered language without touching other pr
   await clearVoiceModels();
   expect((await listVoiceModels()).totalBytes).toBe(0);
   expect([...preferences]).toEqual([["theme", "dark"]]);
+});
+
+it("downloads the missing engine and pack with combined progress", async () => {
+  vi.spyOn(models, "baseAssets", "get").mockReturnValue([engine]);
+  network.mockImplementation(async () => new Response("abc"));
+  const progress = vi.fn();
+  await downloadVoiceModels(pack, new AbortController().signal, progress);
+  expect(progress).toHaveBeenCalledWith(3, 6);
+  expect(progress).toHaveBeenLastCalledWith(6, 6);
+  expect(await listVoiceModels()).toMatchObject({ baseReady: true, languages: [{ key: zh.key }] });
+});
+
+it("keeps the engine on pack failure and retries only the missing bytes", async () => {
+  vi.spyOn(models, "baseAssets", "get").mockReturnValue([engine]);
+  network
+    .mockResolvedValueOnce(new Response("abc"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response("abc"));
+  const progress = vi.fn();
+  const run = () => downloadVoiceModels(pack, new AbortController().signal, progress);
+  await expect(run()).rejects.toThrow("503");
+  expect(await listVoiceModels()).toMatchObject({ baseReady: true, languages: [] });
+  await run();
+  expect(progress).toHaveBeenLastCalledWith(3, 3);
+  expect(stored.has(zh.key)).toBe(true);
+});
+
+it("can cancel an engine-only download and resume from the partial cache", async () => {
+  const cached = baseAssets[1];
+  vi.spyOn(models, "baseAssets", "get").mockReturnValue([cached, engine]);
+  stored.set(cached.key, new Response());
+  network.mockImplementation(async () => new Response("abc"));
+  const controller = new AbortController();
+  await expect(
+    downloadVoiceModels(undefined, controller.signal, (loaded) => {
+      if (loaded) controller.abort();
+    }),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(stored.has(engine.key)).toBe(false);
+  const progress = vi.fn();
+  await downloadVoiceModels(undefined, new AbortController().signal, progress);
+  expect(progress).toHaveBeenLastCalledWith(3, 3);
+  expect(await listVoiceModels()).toMatchObject({ baseReady: true, languages: [] });
 });
