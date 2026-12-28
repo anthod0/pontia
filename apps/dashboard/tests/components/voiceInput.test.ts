@@ -158,6 +158,12 @@ test("permission refusal offers an explanation and retry", async () => {
   expect(button("Stop voice input")).toBeEnabled();
 });
 
+test("voice settings show the browser recognition label without the explanatory paragraph", () => {
+  render(VoiceSettingsSection);
+  expect(screen.getByText("Recognized in this browser")).toBeVisible();
+  expect(screen.queryByText(/Speech is turned into text on this device/)).toBeNull();
+});
+
 test("pack removal keeps the shared engine until clear all is confirmed", async () => {
   const zh = packFor("zh")!;
   for (const asset of [...baseAssets, zh]) keys.add(asset.key);

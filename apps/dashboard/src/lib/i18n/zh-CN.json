@@ -845,7 +845,6 @@
   "voice.noSpeech": "没有听到说话，已停止。",
   "voice.bufferFull": "已录 60 秒，下载完成后会识别这段录音。",
   "voice.settingsRow": "在此浏览器中识别",
-  "voice.settingsBody": "语音在本机转成文字，音频不会上传。语言自动识别：第一次说某种语言时自动下载对应语言包并保存在此浏览器，之后离线也能用。",
   "voice.packs": "语言包",
   "voice.packsTotal": "共 {size}",
   "voice.engine": "基础引擎",

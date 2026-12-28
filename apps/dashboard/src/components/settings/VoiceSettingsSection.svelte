@@ -53,7 +53,6 @@
     <Item.Root class="px-0" size="sm">
       <Item.Content>
         <Item.Title>{$t('voice.settingsRow')}</Item.Title>
-        <Item.Description class="line-clamp-none">{$t('voice.settingsBody')}</Item.Description>
       </Item.Content>
     </Item.Root>
     {#if failed}

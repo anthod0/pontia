@@ -845,7 +845,6 @@
   "voice.noSpeech": "No speech heard. Stopped.",
   "voice.bufferFull": "Recorded 60 seconds. It will be transcribed when the download finishes.",
   "voice.settingsRow": "Recognized in this browser",
-  "voice.settingsBody": "Speech is turned into text on this device and audio is never uploaded. The language is detected automatically. A language pack downloads the first time you speak that language, stays in this browser, and then works offline.",
   "voice.packs": "Language packs",
   "voice.packsTotal": "{size} total",
   "voice.engine": "Speech engine",
