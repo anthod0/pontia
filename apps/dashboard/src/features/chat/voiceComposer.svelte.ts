@@ -63,13 +63,14 @@ export function createVoiceComposer(options: {
   let press: number | KeyboardEvent | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let holding = $state(false);
-  let cancelling = $state(false);
+  const slide = $state(options.mobile ? { cancelling: false } : undefined);
   let sendOnComplete: ((text: string) => void) | undefined;
 
   function clearPress() {
     clearTimeout(timer);
     press = undefined;
-    holding = cancelling = false;
+    holding = false;
+    if (slide) slide.cancelling = false;
   }
 
   function begin(source: number | KeyboardEvent) {
@@ -83,14 +84,14 @@ export function createVoiceComposer(options: {
 
   function move(id: number, y: number, top: number) {
     const above = y < top;
-    if (press !== id || !holding || cancelling === above) return;
-    cancelling = above;
-    if (options.mobile) navigator.vibrate?.(8);
+    if (!slide || press !== id || !holding || slide.cancelling === above) return;
+    slide.cancelling = above;
+    navigator.vibrate?.(8);
   }
 
   function release(source: number | KeyboardEvent) {
     if (press !== source) return;
-    if (cancelling) return engine.cancel();
+    if (slide?.cancelling) return engine.cancel();
     const held = holding;
     if (held) sendOnComplete = options.mobile?.send;
     clearPress();
@@ -215,10 +216,11 @@ export function createVoiceComposer(options: {
     if (!pending && state !== "inserted") return;
     function keydown(event: KeyboardEvent) {
       if (!pending && !(event.repeat && event.key === "Enter")) return;
-      if (event.key !== "Enter" && event.key !== "Escape") return;
+      const cancel = options.mobile && event.key === "Escape";
+      if (event.key !== "Enter" && !cancel) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (event.key === "Escape") {
+      if (cancel) {
         engine.cancel();
         focus();
       } else engine.stop();
@@ -277,7 +279,7 @@ export function createVoiceComposer(options: {
       return holding;
     },
     get cancelling() {
-      return cancelling;
+      return slide?.cancelling;
     },
     get keyboard() {
       return holding && typeof press === "object";

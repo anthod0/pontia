@@ -36,10 +36,8 @@
     voice.begin(event.pointerId)
   }
 
-  function move(event: PointerEvent & {currentTarget: HTMLElement}) {
-    if (!voice.holding) return
-    const top = mobile ? overlay?.top() : event.currentTarget.closest("form")?.getBoundingClientRect().top
-    if (top !== undefined) voice.move(event.pointerId, event.clientY, top)
+  function move(event: PointerEvent) {
+    if (overlay) voice.move(event.pointerId, event.clientY, overlay.top())
   }
 </script>
 
@@ -80,10 +78,8 @@
     {#if mobile}
       <VoiceHoldOverlay bind:this={overlay} {voice} {timer}/>
     {:else}
-      <span class={cn('pointer-events-none absolute right-0 bottom-full z-10 mb-2 flex items-center gap-2 rounded-action bg-heading px-2.5 py-1.5 text-xs whitespace-nowrap text-background shadow-md', voice.cancelling && 'bg-destructive text-white')}>
-        <span>{$t(voice.cancelling ? 'voice.releaseCancel' : 'voice.releaseStop')}</span>
-        <span class="h-3 border-l border-current opacity-25"></span>
-        <span class="opacity-70">{$t(voice.keyboard ? 'voice.escCancel' : voice.cancelling ? 'voice.moveBack' : 'voice.moveCancel')}</span>
+      <span class="pointer-events-none absolute right-0 bottom-full z-10 mb-2 rounded-action bg-heading px-2.5 py-1.5 text-xs whitespace-nowrap text-background shadow-md">
+        {$t('voice.releaseStop')}
       </span>
     {/if}
   {/if}
@@ -94,8 +90,8 @@
     class={cn('relative touch-none select-none shrink-0 rounded-full bg-primary/13 p-0 text-primary transition-[width,background-color] duration-160 hover:bg-primary/22 hover:text-primary disabled:opacity-100 dark:bg-primary/20',
       voice.active && !mobile ? 'h-9 gap-2 pl-3 pr-1.5 tabular-nums' : size,
       voice.cancelling && 'bg-destructive/15! text-destructive!')}
-    onpointerdown={down} onpointermove={move}
-    onpointerup={event => { move(event); voice.release(event.pointerId) }}
+    onpointerdown={down} onpointermove={mobile ? move : undefined}
+    onpointerup={event => { if (mobile) move(event); voice.release(event.pointerId) }}
     onpointercancel={event => voice.cancelPointer(event.pointerId)}
     onlostpointercapture={event => voice.cancelPointer(event.pointerId)}
     oncontextmenu={event => event.preventDefault()}
@@ -121,7 +117,7 @@
       {#if !finishing}
         <span class={cn('grid place-items-center rounded-full bg-primary-solid text-primary-foreground motion-reduce:scale-100!', mobile ? 'size-[30px]' : 'size-6', voice.cancelling && 'bg-destructive text-white')}
           style:scale={mobile ? 1+voice.level*.08 : 1}>
-          {#if voice.keyboard || voice.cancelling && !mobile}<XIcon class="size-4"/>
+          {#if voice.keyboard}<XIcon class="size-4"/>
           {:else if mobile && voice.holding}<PaperPlaneTiltIcon weight="fill" class="size-3.5"/>
           {:else}<StopIcon weight="fill" class="size-3"/>{/if}
         </span>

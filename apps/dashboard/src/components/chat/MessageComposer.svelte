@@ -227,7 +227,6 @@
     disabled: () => voiceDisabled,
     empty: () => value === '',
   })
-  const cancelStyle = $derived(voice.cancelling && 'border-destructive! ring-3 ring-destructive/15 [&_[role=textbox]]:line-through [&_[role=textbox]]:decoration-destructive')
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, interruptMode))
 
   export function focusInput(): void {
@@ -437,7 +436,7 @@
 
 {@render tray?.()}
 
-<PromptInput.Root bind:ref={composerForm} class={cn('relative', cancelStyle, tray && 'z-1', compact ? 'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center' : 'w-full', dropHighlighted && 'border-primary ring-3 ring-primary/20')} onSubmit={() => submit()}>
+<PromptInput.Root bind:ref={composerForm} class={cn('relative', tray && 'z-1', compact ? 'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center' : 'w-full', dropHighlighted && 'border-primary ring-3 ring-primary/20')} onSubmit={() => submit()}>
   {@render composerContext(captionId)}
   {#if controller.uploads}
     <div class={compact ? 'col-span-3 row-start-2' : 'contents'}>
@@ -483,7 +482,7 @@
         <Dialog.Description>{$t('chat.longerFollowUp')}</Dialog.Description>
       </Dialog.Header>
 
-      <PromptInput.Root class={cn(cancelStyle, 'relative mt-2 flex min-h-0 w-full flex-1 flex-col shadow-none')} onSubmit={submitAndCloseFullscreen}>
+      <PromptInput.Root class="relative mt-2 flex min-h-0 w-full flex-1 flex-col shadow-none" onSubmit={submitAndCloseFullscreen}>
         {@render composerContext(captionId + "-expanded")}
         {#if controller.uploads}<UploadAttachments bind:this={fullscreenUploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />{/if}
         <PromptInput.Body class="min-h-0 flex-1" onpastecapture={pasteFiles}>
