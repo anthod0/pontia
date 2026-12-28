@@ -24,6 +24,7 @@ pub(crate) fn clients_with_channel(channel: Arc<Channel>) -> super::ClientRegist
         let mut spec = crate::client_contract::TEST_SPEC.clone();
         spec.client_type = "test-channel";
         spec.capabilities.interrupt = true;
+        spec.capabilities.stream_output = true;
         spec.capabilities.steer = true;
         spec.adapter.dispatch = DispatchBehavior::Connected;
         spec.adapter.terminate = TerminateBehavior::Connected;
@@ -62,6 +63,8 @@ pub(crate) struct Channel {
     pub interrupt_requests: AtomicUsize,
     pub delayed: bool,
     pub provision_result:
+        std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<pontia_core::Result<()>>>>,
+    pub interrupt_result:
         std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<pontia_core::Result<()>>>>,
     pub next_error: std::sync::Mutex<Option<pontia_core::Error>>,
     pub started: tokio::sync::Notify,
@@ -159,6 +162,11 @@ impl ClientSession for Channel {
     ) -> DeliveryOperation<'a> {
         Box::pin(async move {
             self.interrupt_requests.fetch_add(1, Ordering::SeqCst);
+            let result = self.interrupt_result.lock().unwrap().take();
+            if let Some(result) = result {
+                self.started.notify_one();
+                result.await.unwrap()?;
+            }
             Ok(())
         })
     }

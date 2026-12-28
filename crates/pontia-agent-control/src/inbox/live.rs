@@ -11,13 +11,22 @@ pub enum SendMode {
     Immediate,
     Queue,
     Interrupt,
+    SafeInterrupt,
 }
 
-#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum SendOutcome {
     Delivered,
-    Queued { message_id: String },
+    Queued {
+        message_id: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        interrupting: bool,
+    },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 enum ImmediateSendError {
@@ -98,7 +107,10 @@ impl InboxCommandService {
         self.queue_input_locked(&message_id, session_id, &input)
             .await?;
         self.notify_available(session_id);
-        Ok(SendOutcome::Queued { message_id })
+        Ok(SendOutcome::Queued {
+            message_id,
+            interrupting: false,
+        })
     }
 
     pub async fn has_unsettled_input_after(
@@ -137,42 +149,52 @@ impl InboxCommandService {
         }
         let actor = self.scheduler.session(session_id);
         let _guard = actor.lock().await;
-        match mode {
-            SendMode::Immediate => {
-                let session = self
-                    .queries
-                    .get_session_control(session_id)
-                    .await
-                    .map_err(crate::DeliveryError::from)?
-                    .ok_or_else(|| {
-                        crate::DeliveryError::StateChanged(format!(
-                            "session {session_id} not found"
-                        ))
-                    })?;
-                let busy = matches!(session.state.as_str(), "busy" | "waiting_for_interaction");
-                if busy && !session.capabilities.steer {
-                    self.queue_or_deliver_locked(session_id, input, &actor)
+        if mode == SendMode::Queue {
+            return self
+                .queue_or_deliver_locked(session_id, input, &actor, InboxPriority::Normal)
+                .await;
+        }
+        let session = self
+            .queries
+            .get_session_control(session_id)
+            .await
+            .map_err(crate::DeliveryError::from)?
+            .ok_or_else(|| {
+                crate::DeliveryError::StateChanged(format!("session {session_id} not found"))
+            })?;
+        let busy = matches!(session.state.as_str(), "busy" | "waiting_for_interaction");
+        if matches!(mode, SendMode::Interrupt | SendMode::SafeInterrupt) {
+            if !busy
+                && SqliteTurnRepository::new(self.pool.clone())
+                    .active_turn(session_id)
+                    .await?
+                    .is_none()
+            {
+                return self
+                    .send_idle_after_interrupt_locked(session_id, input, &actor, mode)
+                    .await;
+            }
+            if mode == SendMode::Interrupt || session.capabilities.interrupt {
+                return self
+                    .interrupt_input_locked(session_id, input, &actor, mode)
+                    .await;
+            }
+        }
+        // SafeInterrupt falls back to Immediate when the client cannot interrupt.
+        if busy && !session.capabilities.steer {
+            self.queue_or_deliver_locked(session_id, input, &actor, InboxPriority::Normal)
+                .await
+        } else {
+            match self
+                .deliver_immediate_locked(session_id, input.clone(), &actor)
+                .await
+            {
+                Err(ImmediateSendError::Delivery(crate::DeliveryError::Unsupported(_))) if busy => {
+                    self.queue_or_deliver_locked(session_id, input, &actor, InboxPriority::Normal)
                         .await
-                } else {
-                    match self
-                        .deliver_immediate_locked(session_id, input.clone(), &actor)
-                        .await
-                    {
-                        Err(ImmediateSendError::Delivery(crate::DeliveryError::Unsupported(_)))
-                            if busy =>
-                        {
-                            self.queue_or_deliver_locked(session_id, input, &actor)
-                                .await
-                        }
-                        result => result.map_err(ImmediateSendError::into_delivery),
-                    }
                 }
+                result => result.map_err(ImmediateSendError::into_delivery),
             }
-            SendMode::Queue => {
-                self.queue_or_deliver_locked(session_id, input, &actor)
-                    .await
-            }
-            SendMode::Interrupt => self.interrupt_input_locked(session_id, input, &actor).await,
         }
     }
 
@@ -287,6 +309,7 @@ impl InboxCommandService {
         session_id: &str,
         input: InputPayload,
         actor: &SessionActor,
+        priority: InboxPriority,
     ) -> std::result::Result<SendOutcome, crate::DeliveryError> {
         let repository = SqliteInboxRepository::new(self.pool.clone());
         let force_queue = input.force_queue;
@@ -362,7 +385,7 @@ impl InboxCommandService {
             }
         }
         let message_id = new_message_id().to_string();
-        self.queue_input_locked(&message_id, session_id, &input)
+        self.enqueue_locked(&message_id, session_id, &input, priority)
             .await?;
         if force_queue {
             self.drain_inbox_locked(session_id, actor)
@@ -376,9 +399,29 @@ impl InboxCommandService {
             .map_err(crate::DeliveryError::from)?
             .is_some()
         {
-            Ok(SendOutcome::Queued { message_id })
+            Ok(SendOutcome::Queued {
+                message_id,
+                interrupting: false,
+            })
         } else {
             Ok(SendOutcome::Delivered)
+        }
+    }
+
+    async fn send_idle_after_interrupt_locked(
+        &self,
+        session_id: &str,
+        input: InputPayload,
+        actor: &SessionActor,
+        mode: SendMode,
+    ) -> std::result::Result<SendOutcome, crate::DeliveryError> {
+        if mode == SendMode::SafeInterrupt {
+            self.queue_or_deliver_locked(session_id, input, actor, InboxPriority::Normal)
+                .await
+        } else {
+            self.deliver_immediate_locked(session_id, input, actor)
+                .await
+                .map_err(ImmediateSendError::into_delivery)
         }
     }
 
@@ -387,33 +430,33 @@ impl InboxCommandService {
         session_id: &str,
         input: InputPayload,
         actor: &SessionActor,
+        mode: SendMode,
     ) -> std::result::Result<SendOutcome, crate::DeliveryError> {
-        let active = SqliteTurnRepository::new(self.pool.clone())
-            .active_turn(session_id)
-            .await
-            .map_err(crate::DeliveryError::from)?;
-        let session = self
-            .queries
-            .get_session_control(session_id)
-            .await
-            .map_err(crate::DeliveryError::from)?
-            .ok_or_else(|| {
-                crate::DeliveryError::StateChanged(format!("session {session_id} not found"))
-            })?;
-        if active.is_none() && !matches!(session.state.as_str(), "busy" | "waiting_for_interaction")
-        {
-            return self
-                .deliver_immediate_locked(session_id, input, actor)
-                .await
-                .map_err(ImmediateSendError::into_delivery);
-        }
-        actor.set_phase(SessionPhase::Interrupting);
+        let interrupt_mode = if mode == SendMode::SafeInterrupt {
+            crate::InterruptMode::Safe
+        } else {
+            actor.set_phase(SessionPhase::Interrupting);
+            crate::InterruptMode::Force
+        };
         match self
             .turns
-            .interrupt_current_turn_locked(session_id, actor, crate::InterruptMode::Force)
+            .interrupt_current_turn_locked(session_id, actor, interrupt_mode)
             .await
         {
-            Ok(_) => self.queue_or_deliver_locked(session_id, input, actor).await,
+            Ok(_) if mode == SendMode::SafeInterrupt => {
+                let message_id = new_message_id().to_string();
+                self.enqueue_locked(&message_id, session_id, &input, InboxPriority::Interrupt)
+                    .await?;
+                self.notify_available(session_id);
+                Ok(SendOutcome::Queued {
+                    message_id,
+                    interrupting: true,
+                })
+            }
+            Ok(_) => {
+                self.queue_or_deliver_locked(session_id, input, actor, InboxPriority::Interrupt)
+                    .await
+            }
             Err(error) => match crate::DeliveryError::from(error) {
                 crate::DeliveryError::StateChanged(_) => {
                     let active = SqliteTurnRepository::new(self.pool.clone())
@@ -436,9 +479,8 @@ impl InboxCommandService {
                             "session is not idle after interrupt state changed".into(),
                         ));
                     }
-                    self.deliver_immediate_locked(session_id, input, actor)
+                    self.send_idle_after_interrupt_locked(session_id, input, actor, mode)
                         .await
-                        .map_err(ImmediateSendError::into_delivery)
                 }
                 error => Err(error),
             },

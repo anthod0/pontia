@@ -448,7 +448,8 @@ CREATE TABLE inbox_messages (
   session_id TEXT NOT NULL REFERENCES sessions (session_id),
   input_summary TEXT NOT NULL,
   metadata TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  priority INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE agent_profiles (
@@ -640,10 +641,10 @@ CREATE INDEX idx_tasks_session ON tasks (session_id, created_at, task_id);
 
 CREATE INDEX idx_task_events_task ON task_events (task_id, created_at, event_id);
 
-CREATE INDEX idx_inbox_messages_session_created ON inbox_messages (
+CREATE INDEX idx_inbox_messages_session_priority_created ON inbox_messages (
   session_id,
-  created_at,
-  message_id
+  priority DESC,
+  created_at
 );
 
 CREATE UNIQUE INDEX idx_sessions_workspace_handle ON sessions (workspace_id, handle)

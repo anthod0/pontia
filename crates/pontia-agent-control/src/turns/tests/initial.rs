@@ -60,7 +60,7 @@ async fn initial_input_uses_the_injected_channel_after_ready() {
         )
         .await
         .unwrap();
-    let crate::SendOutcome::Queued { message_id } = delivery else {
+    let crate::SendOutcome::Queued { message_id, .. } = delivery else {
         panic!("input must remain queued until the Session is ready");
     };
     // The client's ready fact commits Session and runtime readiness together.

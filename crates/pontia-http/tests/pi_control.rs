@@ -641,3 +641,65 @@ async fn shutdown_accepts_an_acknowledgement_but_not_one_from_a_replaced_connect
         }
     }
 }
+
+#[tokio::test]
+async fn safe_interrupt_message_replays_the_receipt_without_repeating_the_rpc() {
+    let (state, _root) = state().await;
+    bind(&state, "sess_input", "rt_input").await;
+    sqlx::raw_sql(
+        "UPDATE sessions SET state='busy' WHERE session_id='sess_input';
+        INSERT INTO turns(turn_id,session_id,state) VALUES ('turn_input','sess_input','running');",
+    )
+    .execute(&state.db())
+    .await
+    .unwrap();
+    let (client, mut requests) = attach(&state, "sess_input", "rt_input").await;
+    let send = || {
+        crate::common::http::router(state.clone()).oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/sessions/sess_input/messages")
+                .header("authorization", "Bearer token")
+                .header("content-type", "application/json")
+                .header("Idempotency-Key", "safe-input")
+                .body(Body::from(
+                    json!({"input":"next","mode":"safe_interrupt"}).to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+    let first = tokio::spawn(send());
+    let request = tokio::time::timeout(Duration::from_secs(3), requests.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(request.method, "interrupt");
+    client
+        .reply(request.id, json!({"accepted":true}))
+        .await
+        .unwrap();
+    let first = first.await.unwrap().unwrap();
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let body: Value =
+        serde_json::from_slice(&first.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let receipt = &body["data"]["delivery"];
+    assert_eq!(receipt["status"], "queued");
+    assert_eq!(receipt["interrupting"], true);
+    let replay = tokio::time::timeout(Duration::from_secs(3), send())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.status(), StatusCode::OK);
+    let replay: Value =
+        serde_json::from_slice(&replay.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(replay["data"], body["data"]);
+    assert!(requests.try_recv().is_err());
+    let messages = state
+        .control()
+        .inbox_commands()
+        .list_messages("sess_input")
+        .await
+        .unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(receipt["message_id"], messages[0].message_id);
+}

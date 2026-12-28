@@ -237,3 +237,47 @@ async fn legacy_inbox_routes_are_removed() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn safe_interrupt_without_interrupt_support_steers_or_queues() {
+    use pontia_agent_control::client_contract::AgentClientCapabilities;
+    for steer in [true, false] {
+        let scope =
+            GenericClientTestScope::new()
+                .await
+                .with_capabilities(AgentClientCapabilities {
+                    steer,
+                    ..AgentClientCapabilities::generic_default()
+                });
+        let (state, _workspace, _pontia_home) = test_state().await;
+        let session_id = create_session(state.clone()).await;
+        let first = send(
+            state.clone(),
+            &session_id,
+            "start",
+            json!({"input":"start","mode":"safe_interrupt"}),
+        )
+        .await;
+        assert_eq!(first.1["data"]["delivery"]["status"], "delivered");
+        sqlx::query("UPDATE sessions SET state='busy' WHERE session_id=?")
+            .bind(&session_id)
+            .execute(&state.db())
+            .await
+            .unwrap();
+        let (status, body) = send(
+            state,
+            &session_id,
+            "next",
+            json!({"input":"next","mode":"safe_interrupt"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let delivery = &body["data"]["delivery"];
+        assert_eq!(
+            delivery["status"],
+            if steer { "delivered" } else { "queued" }
+        );
+        assert!(delivery.get("interrupting").is_none());
+        assert_eq!(scope.recorded_inputs().len(), if steer { 2 } else { 1 });
+    }
+}

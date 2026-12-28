@@ -3,10 +3,16 @@ use sqlx::SqlitePool;
 
 use crate::models::inbox::InboxMessageRow;
 
+pub enum InboxPriority {
+    Normal = 0,
+    Interrupt = 1,
+}
+
 pub struct NewInboxMessage<'a> {
     pub message_id: &'a str,
     pub session_id: &'a str,
     pub input: &'a str,
+    pub priority: InboxPriority,
     pub metadata: &'a str,
 }
 
@@ -22,12 +28,13 @@ impl SqliteInboxRepository {
 
     pub async fn enqueue(&self, message: NewInboxMessage<'_>) -> Result<bool> {
         Ok(sqlx::query(
-            "INSERT INTO inbox_messages (message_id,session_id,input_summary,metadata) VALUES (?,?,?,?) ON CONFLICT(message_id) DO NOTHING",
+            "INSERT INTO inbox_messages (message_id,session_id,input_summary,metadata,priority) VALUES (?,?,?,?,?) ON CONFLICT(message_id) DO NOTHING",
         )
         .bind(message.message_id)
         .bind(message.session_id)
         .bind(message.input)
         .bind(message.metadata)
+        .bind(message.priority as i64)
         .execute(&self.pool)
         .await?
         .rows_affected()
@@ -36,7 +43,7 @@ impl SqliteInboxRepository {
 
     pub async fn list_messages(&self, session_id: &str) -> Result<Vec<InboxMessageRow>> {
         Ok(sqlx::query_as::<_, InboxMessageRow>(
-            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages WHERE session_id=? ORDER BY created_at,rowid",
+            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages WHERE session_id=? ORDER BY priority DESC,created_at,rowid",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -59,7 +66,7 @@ impl SqliteInboxRepository {
 
     pub async fn next_message(&self, session_id: &str) -> Result<Option<InboxMessageRow>> {
         Ok(sqlx::query_as::<_, InboxMessageRow>(
-            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages WHERE session_id=? ORDER BY created_at,rowid LIMIT 1",
+            "SELECT message_id,session_id,input_summary,metadata,created_at FROM inbox_messages WHERE session_id=? ORDER BY priority DESC,created_at,rowid LIMIT 1",
         )
         .bind(session_id)
         .fetch_optional(&self.pool)
@@ -102,6 +109,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn priority_then_timestamp_then_rowid_determine_list_and_dispatch_order() {
+        let (pool, _root) = pool().await;
+        sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state) VALUES ('s','pi','busy');
+            INSERT INTO inbox_messages(message_id,session_id,input_summary,created_at,priority) VALUES
+              ('normal','s','task','1',0),
+              ('later','s','task','3',1),
+              ('z','s','task','2',1),
+              ('a','s','task','2',1);")
+            .execute(&pool).await.unwrap();
+        let repository = SqliteInboxRepository::new(pool);
+        let rows = repository.list_messages("s").await.unwrap();
+        let expected = ["z", "a", "later", "normal"];
+        assert_eq!(
+            rows.iter()
+                .map(|r| r.message_id.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        for id in expected {
+            assert_eq!(
+                repository
+                    .next_message("s")
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .message_id,
+                id
+            );
+            repository.remove("s", id).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn removes_sent_messages_from_the_queue() {
         let (pool, _test_root) = pool().await;
         sqlx::query(
@@ -117,6 +157,7 @@ mod tests {
                 session_id: "session",
                 input: "input",
                 metadata: "{}",
+                priority: InboxPriority::Normal,
             })
             .await
             .unwrap();

@@ -81,7 +81,7 @@ async fn cloned_control_preserves_session_actor_and_event_wakeup() {
         .await
         .unwrap();
     let authenticated = state.clone();
-    let crate::SendOutcome::Queued { message_id } = authenticated
+    let crate::SendOutcome::Queued { message_id, .. } = authenticated
         .inbox_commands()
         .send("session", "queued".into(), crate::SendMode::Queue)
         .await
@@ -378,7 +378,7 @@ async fn offline_queued_send_remains_pending() {
     let (_root, state, channel) = connected_inbox().await;
     *channel.next_error.lock().unwrap() = Some(Error::Unavailable("channel offline".into()));
 
-    let crate::SendOutcome::Queued { message_id } = state
+    let crate::SendOutcome::Queued { message_id, .. } = state
         .inbox_commands()
         .send(
             "session",
@@ -408,7 +408,7 @@ async fn state_changed_delivery_remains_pending_and_retries_once() {
         message: "became busy".into(),
     });
 
-    let crate::SendOutcome::Queued { message_id } = state
+    let crate::SendOutcome::Queued { message_id, .. } = state
         .inbox_commands()
         .send(
             "session",
@@ -454,7 +454,7 @@ async fn queued_messages_are_fifo_and_cancelled_input_is_not_sent() {
         .unwrap();
     let mut message_ids = Vec::new();
     for index in 0..3 {
-        let crate::SendOutcome::Queued { message_id } = inbox
+        let crate::SendOutcome::Queued { message_id, .. } = inbox
             .send("session", index.to_string().into(), crate::SendMode::Queue)
             .await
             .unwrap()
@@ -594,4 +594,207 @@ async fn late_failed_receipt_settles_queued_input_after_the_client_completed_the
         .unwrap();
     assert_eq!(view.state, "completed");
     assert!(view.failure.is_none());
+}
+
+async fn turn_fact(
+    state: &crate::AgentControl,
+    fact_type: EventType,
+    turn_id: Option<String>,
+) -> Option<String> {
+    state
+        .event_ingest_service()
+        .report_fact(crate::ReportedFact {
+            session_id: "session".into(),
+            turn_id,
+            report_key: None,
+            fact_type,
+            data: json!({"runtime_id":"runtime"}),
+        })
+        .await
+        .unwrap()
+        .turn_id
+}
+
+#[tokio::test]
+async fn safe_interrupt_starts_an_idle_turn_without_interrupting() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    assert_eq!(
+        inbox
+            .send("session", "now".into(), SendMode::SafeInterrupt)
+            .await
+            .unwrap(),
+        SendOutcome::Delivered
+    );
+    assert_eq!(*channel.input.lock().unwrap(), ["now"]);
+    assert_eq!(channel.interrupt_requests.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn idle_safe_interrupt_respects_an_existing_queue_and_legacy_receipts() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    inbox
+        .queue_input_locked("old", "session", &"old".into())
+        .await
+        .unwrap();
+    let receipt = inbox
+        .send("session", "new".into(), SendMode::SafeInterrupt)
+        .await
+        .unwrap();
+    let messages = inbox.list_messages("session").await.unwrap();
+    assert_eq!(messages[0].message_id, "old");
+    let legacy = json!({"status":"queued","message_id":messages[1].message_id});
+    assert_eq!(serde_json::to_value(&receipt).unwrap(), legacy);
+    assert_eq!(
+        serde_json::from_value::<SendOutcome>(legacy).unwrap(),
+        receipt
+    );
+    assert!(channel.input.lock().unwrap().is_empty());
+    assert_eq!(channel.interrupt_requests.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn interrupts_precede_older_queue_entries_and_keep_fifo_order() {
+    for mode in [SendMode::SafeInterrupt, SendMode::Interrupt] {
+        let (_root, state, channel) = connected_inbox().await;
+        let inbox = state.inbox_commands();
+        let turn = turn_fact(&state, EventType::TurnStarted, None).await;
+        for (text, mode) in [
+            ("background", SendMode::Queue),
+            ("first", mode),
+            ("second", SendMode::SafeInterrupt),
+        ] {
+            let receipt = inbox.send("session", text.into(), mode).await.unwrap();
+            let SendOutcome::Queued { interrupting, .. } = receipt else {
+                panic!("expected queued")
+            };
+            assert_eq!(interrupting, mode == SendMode::SafeInterrupt);
+        }
+        assert_eq!(channel.interrupt_requests.load(Ordering::SeqCst), 2);
+        assert!(channel.input.lock().unwrap().is_empty());
+        let messages = inbox.list_messages("session").await.unwrap();
+        assert_eq!(
+            messages
+                .iter()
+                .map(|m| m.input.as_str())
+                .collect::<Vec<_>>(),
+            ["first", "second", "background"]
+        );
+        turn_fact(&state, EventType::TurnInterrupted, turn).await;
+        for _ in 0..3 {
+            inbox.drain_inbox("session").await.unwrap();
+            complete_first_turn(&state.event_ingest_service()).await;
+        }
+        assert_eq!(
+            *channel.input.lock().unwrap(),
+            ["first", "second", "background"]
+        );
+    }
+}
+
+#[tokio::test]
+async fn safe_interrupt_waits_for_tools_then_dispatches_after_the_terminal_fact() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    let turn = turn_fact(&state, EventType::TurnStarted, None)
+        .await
+        .unwrap();
+    let producer = crate::LiveOutputProducer {
+        identity: crate::LiveOutputIdentity {
+            session_id: "session".into(),
+            turn_id: turn.clone(),
+            stream_id: "stream".into(),
+        },
+        source: crate::LiveOutputSource::RuntimeBound {
+            runtime_id: "runtime".into(),
+        },
+    };
+    let tool = serde_json::from_value(json!({
+        "kind":"tool_call","item_id":"tool","call_id":"call","tool_name":"bash",
+        "arguments":{},"status":{"phase":"running"}
+    }))
+    .unwrap();
+    state
+        .live_output()
+        .replace_snapshot(crate::LiveOutputSnapshotReplacement {
+            producer: producer.clone(),
+            sequence: 1,
+            items: vec![tool],
+        })
+        .await
+        .unwrap();
+    let outcome = inbox
+        .send("session", "next".into(), SendMode::SafeInterrupt)
+        .await
+        .unwrap();
+    assert!(matches!(
+        outcome,
+        SendOutcome::Queued {
+            interrupting: true,
+            ..
+        }
+    ));
+    assert_eq!(
+        inbox.scheduler.session("session").phase(),
+        SessionPhase::Busy
+    );
+    assert_eq!(channel.interrupt_requests.load(Ordering::SeqCst), 0);
+    state
+        .live_output()
+        .replace_snapshot(crate::LiveOutputSnapshotReplacement {
+            producer,
+            sequence: 2,
+            items: vec![],
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while channel.interrupt_requests.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    inbox.drain_inbox("session").await.unwrap();
+    assert!(channel.input.lock().unwrap().is_empty());
+    turn_fact(&state, EventType::TurnInterrupted, Some(turn)).await;
+    inbox.drain_inbox("session").await.unwrap();
+    assert_eq!(*channel.input.lock().unwrap(), ["next"]);
+}
+
+#[tokio::test]
+async fn safe_interrupt_rechecks_a_finished_turn_and_never_queues_control_errors() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    let turn = turn_fact(&state, EventType::TurnStarted, None).await;
+    for error in [
+        Error::Unavailable("offline".into()),
+        Error::ControlUnknown("unknown".into()),
+        Error::StateConflict("changed".into()),
+    ] {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *channel.interrupt_result.lock().unwrap() = Some(rx);
+        let offline = matches!(error, Error::Unavailable(_));
+        let changed = matches!(error, Error::StateConflict(_));
+        let (result, ()) = tokio::join!(
+            inbox.send("session", "next".into(), SendMode::SafeInterrupt),
+            async {
+                channel.started.notified().await;
+                if changed {
+                    turn_fact(&state, EventType::TurnCompleted, turn.clone()).await;
+                }
+                tx.send(Err(error)).unwrap();
+            }
+        );
+        if changed {
+            assert_eq!(result.unwrap(), SendOutcome::Delivered);
+        } else if offline {
+            assert!(matches!(result, Err(crate::DeliveryError::Offline(_))));
+        } else {
+            assert!(matches!(result, Err(crate::DeliveryError::Uncertain(_))));
+        }
+        assert!(inbox.list_messages("session").await.unwrap().is_empty());
+    }
+    assert_eq!(*channel.input.lock().unwrap(), ["next"]);
 }

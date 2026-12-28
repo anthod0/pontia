@@ -219,7 +219,7 @@ async fn exits_after_finishing_a_turn() {
 async fn after_idle_input_is_delivered_and_consumed_before_exit() {
     let (_root, state, channel) = fixture().await;
     fact(&state, EventType::TurnStarted, Some("first"), json!({})).await;
-    let SendOutcome::Queued { message_id } = state
+    let SendOutcome::Queued { message_id, .. } = state
         .inbox_commands()
         .send("session", "follow up".into(), SendMode::Queue)
         .await

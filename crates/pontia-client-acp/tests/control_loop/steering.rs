@@ -42,7 +42,7 @@ async fn submit(h: &Harness, session: &str, mode: SendMode) -> Submission {
             .unwrap();
             Submission::Delivered { turn_id }
         }
-        Ok(SendOutcome::Queued { message_id }) => Submission::Queued { message_id },
+        Ok(SendOutcome::Queued { message_id, .. }) => Submission::Queued { message_id },
         Err(error) => Submission::Error(error),
     }
 }

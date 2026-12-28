@@ -2,7 +2,7 @@ use pontia_storage_sqlite::{connect_sqlite, run_migrations};
 use sqlx::Row;
 
 #[tokio::test]
-async fn migration_keeps_only_pending_messages_in_the_five_column_queue() {
+async fn migration_keeps_only_pending_messages_in_the_priority_queue() {
     let test_root = tempfile::tempdir().unwrap();
     let database_url = format!(
         "sqlite://{}",
@@ -49,7 +49,8 @@ async fn migration_keeps_only_pending_messages_in_the_five_column_queue() {
             "session_id",
             "input_summary",
             "metadata",
-            "created_at"
+            "created_at",
+            "priority"
         ]
     );
     let rows = sqlx::query("SELECT * FROM inbox_messages")
@@ -64,5 +65,5 @@ async fn migration_keeps_only_pending_messages_in_the_five_column_queue() {
         rows[0].get::<String, _>("created_at"),
         "2026-01-01T00:00:00.000Z"
     );
-    assert_eq!(rows[0].columns().len(), 5);
+    assert_eq!(rows[0].get::<i64, _>("priority"), 0);
 }

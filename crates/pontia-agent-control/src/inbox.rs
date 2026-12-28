@@ -8,7 +8,8 @@ use pontia_core::{
     ids::new_message_id,
 };
 use pontia_storage_sqlite::repositories::{
-    inbox::SqliteInboxRepository, turns::SqliteTurnRepository,
+    inbox::{InboxPriority, SqliteInboxRepository},
+    turns::SqliteTurnRepository,
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -96,6 +97,17 @@ impl InboxCommandService {
         session_id: &str,
         input: &InputPayload,
     ) -> Result<()> {
+        self.enqueue_locked(message_id, session_id, input, InboxPriority::Normal)
+            .await
+    }
+
+    async fn enqueue_locked(
+        &self,
+        message_id: &str,
+        session_id: &str,
+        input: &InputPayload,
+        priority: InboxPriority,
+    ) -> Result<()> {
         let inbox_repository = SqliteInboxRepository::new(self.pool.clone());
         if input.text.trim().is_empty() {
             return Err(Error::Domain("message input must not be blank".to_string()));
@@ -115,6 +127,7 @@ impl InboxCommandService {
                     session_id,
                     input: &input.text,
                     metadata: &metadata,
+                    priority,
                 },
             )
             .await?;
