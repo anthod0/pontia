@@ -7,6 +7,7 @@
   import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon'
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon'
   import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon'
   import { t } from '$lib/i18n'
   import { navigate, dashboardPath } from '$lib/navigation'
@@ -30,6 +31,7 @@
   import type { Bot } from '../api/types'
 
   let { botId }: { botId?: string } = $props()
+  const MenuIcon = $derived(botId ? DotsThreeIcon : DotsThreeVerticalIcon)
   const device = useDeviceRuntime()
   const list = createAllBots(device)
   let search = $state('')
@@ -76,7 +78,7 @@
   <Menu.Root>
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} size="icon-sm" variant="ghost" aria-label={$t('bots.actions')}><DotsThreeIcon /></Button>
+        <Button {...props} size="icon-sm" variant="ghost" aria-label={$t('bots.actions')}><MenuIcon /></Button>
       {/snippet}
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max min-w-40">
