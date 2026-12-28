@@ -226,6 +226,16 @@
 </div>
 
 <style>
+  /* Align the chip with full-height glyphs above the x-height midpoint. */
+  div :global([data-mention="bot"]) {
+    position: relative;
+    top: -0.125em;
+  }
+
+  div :global([data-mention="bot"] > span) {
+    text-box: trim-both cap alphabetic;
+  }
+
   .deferred-markdown-rendering > :global(*) {
     content-visibility: auto;
     contain-intrinsic-size: auto 3rem;
