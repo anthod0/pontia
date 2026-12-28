@@ -174,8 +174,6 @@
   "bots.all": "使用中",
   "bots.filter": "Bot を絞り込む",
   "bots.filterTopics": "タイトルで絞り込む",
-  "bots.allTopics": "トピック {n} 件",
-  "bots.chat": "チャット",
   "bots.details": "Bot の詳細",
   "bots.archive": "Bot をアーカイブ",
   "bots.unarchive": "アーカイブを解除",

@@ -174,8 +174,6 @@
   "bots.all": "使用中",
   "bots.filter": "筛选 Bot",
   "bots.filterTopics": "筛选话题标题",
-  "bots.allTopics": "{n} 个话题",
-  "bots.chat": "聊天",
   "bots.details": "Bot 详情",
   "bots.archive": "归档 Bot",
   "bots.unarchive": "取消归档",

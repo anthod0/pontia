@@ -124,7 +124,7 @@ test.each([undefined, "/office-mac"])(
   },
 );
 
-test("Bot list links to chat and management, where paginated topics can be filtered and opened", async () => {
+test("Bot list shows latest activity and opens details where topics can be filtered and opened", async () => {
   window.history.replaceState({}, "", "/dashboard/bots");
   vi.spyOn(testDevice.api, "listBots").mockResolvedValue([first]);
   vi.spyOn(testDevice.api, "getBotMessages").mockResolvedValue({
@@ -151,7 +151,8 @@ test("Bot list links to chat and management, where paginated topics can be filte
         status: i === 4 ? "archived" : "open",
         archived_at: i === 4 ? "2026-12-09" : null,
         created_at: "2026-12-08",
-        last_activity_at: "2026-12-08",
+        last_activity_at:
+          i === 3 ? new Date(Date.now() - 2 * 86400000).toISOString() : "2026-12-08",
         message_count: 0,
         reply_count: 0,
         root_message_id: null,
@@ -171,7 +172,9 @@ test("Bot list links to chat and management, where paginated topics can be filte
   vi.spyOn(testDevice.api, "listTriggers").mockResolvedValue([]);
   vi.spyOn(testDevice.api, "listSchedules").mockResolvedValue([]);
   const list = render(BotsPage);
-  await screen.findByText("5 topics");
+  await screen.findByText("2 days ago");
+  expect(screen.queryByText(/\d+ topics/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
   expect(testDevice.api.listBots).toHaveBeenCalledWith(expect.any(AbortSignal), true);
   expect(screen.queryByText("Background work")).toBeNull();
   expect(screen.queryByLabelText(/open todos/)).toBeNull();
@@ -179,8 +182,6 @@ test("Bot list links to chat and management, where paginated topics can be filte
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "release" } });
   expect(screen.queryByText("Pontia")).toBeNull();
   await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "PONT" } });
-  await fireEvent.click(screen.getByRole("button", { name: "Chat" }));
-  expect(goto).toHaveBeenCalledWith("/dashboard/bots/first", { replaceState: false });
   await fireEvent.click(screen.getByText("Pontia"));
   expect(goto).toHaveBeenCalledWith("/dashboard/bots/first/manage", {});
   goto.mockClear();
