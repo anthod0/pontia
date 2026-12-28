@@ -45,8 +45,8 @@
       {#if bot.description}<span class="block truncate text-muted-foreground">{bot.description}</span>{/if}
     </span>
   </button>
-  <div class="pointer-events-none min-w-0 max-lg:order-last max-lg:w-full max-lg:pl-12 lg:w-[27%]">
-    <BotClientSummary {bot} />
+  <div class="pointer-events-none min-w-0 max-lg:order-last max-lg:w-full max-lg:pl-12 lg:w-[36%]">
+    <BotClientSummary {bot} list />
   </div>
   <span class="pointer-events-none text-xs text-muted-foreground md:w-28">
     {#if bot.archived_at}{$t('bots.archivedOn', {

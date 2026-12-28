@@ -2,11 +2,11 @@
   import { dashboardClient } from '../../clients'
   import type { Bot } from '../../api/types'
   import ClientIcon from '../chat/ClientIcon.svelte'
-  let { bot }: { bot: Bot } = $props()
+  let { bot, list = false }: { bot: Bot; list?: boolean } = $props()
 </script>
 
-<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
-  <ClientIcon clientType={bot.client_type} clientKey={bot.client_key} class="size-3.5 shrink-0" />
+<span class="flex min-w-0 items-center gap-1.5 text-muted-foreground whitespace-nowrap {list ? 'text-13' : 'text-xs'}">
+  <ClientIcon clientType={bot.client_type} clientKey={bot.client_key} class={list ? 'size-4' : 'size-3.5'} />
   {dashboardClient(bot.client_type)?.displayName(bot.client_key) ?? bot.client_type} ·
   <span class="truncate font-mono">{bot.model}</span>
   {#if bot.reasoning_effort}
