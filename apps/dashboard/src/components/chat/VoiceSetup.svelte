@@ -32,7 +32,7 @@
     <div class="my-4 grid min-w-0 sm:my-0 gap-2 text-sm">
       <span class="font-medium">{$t('voice.choosePack')}</span>
       <ResponsiveSelect value={selected.key} onValueChange={key => { selectedKey = key; download.reset() }}
-        label={$t('voice.choosePack')} triggerClass="w-full min-w-0" contentClass="max-w-[90vw]"
+        label={$t('voice.choosePack')} triggerClass="w-full min-w-0" align="start" contentClass="w-(--bits-select-anchor-width)"
         options={packs} keyOf={pack => pack.key} labelOf={pack => packName(pack.languages)} disabled={download.active}>
         {#snippet trigger()}<span class="truncate">{packName(selected.languages)}</span>{/snippet}
         {#snippet option(pack)}<span class="break-words whitespace-normal">{packName(pack.languages)}</span>{/snippet}
