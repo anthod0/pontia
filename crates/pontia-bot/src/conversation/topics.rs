@@ -245,7 +245,7 @@ impl ConversationService {
             &topic.bot_id,
             activity,
             &source_message("system_notification", &[], &notice),
-            DeliveryMode::StartIfNeeded(SendMode::Immediate),
+            DeliveryMode::StartIfNeeded(SendMode::Queue),
             None,
         )
         .await?;

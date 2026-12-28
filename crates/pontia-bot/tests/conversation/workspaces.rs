@@ -209,7 +209,7 @@ async fn project_helpers_follow_workspace_filters_and_accept_steering_on_their_r
         })
         .await
         .unwrap();
-    assert_eq!(reply["delivery"]["status"], "accepted");
+    assert_eq!(reply["delivery"]["status"], "queued");
     let sentinel = Path::new(&project.canonical_path).join("project.txt");
     std::fs::write(&sentinel, "existing project file").unwrap();
     helpers

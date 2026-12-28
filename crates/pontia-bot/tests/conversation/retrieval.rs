@@ -113,6 +113,7 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
         client.inputs.lock().unwrap().last().unwrap().session_id,
         session
     );
+    finish(&control, &session, EventType::TurnCompleted).await;
     let response = helpers
         .execute(HelperRequest {
             session_id: reader.clone(),
@@ -158,6 +159,7 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     let mut delivery = helpers.notification_delivery();
     events.catch_up().await.unwrap();
     events.catch_up().await.unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
     delivery.deliver_pending().await.unwrap();
     let notices: Vec<(String, String, bool)> = sqlx::query_as(
         "SELECT source_session_id, content, delivered FROM bot_notifications WHERE source_session_id = ?",

@@ -374,6 +374,35 @@ async fn rejected_start_after_ready_allows_the_next_queued_delivery() {
 }
 
 #[tokio::test]
+async fn offline_start_can_return_control_to_the_caller_without_enqueuing_a_duplicate() {
+    for mode in [SendMode::Queue, SendMode::SafeInterrupt] {
+        let (_root, state, channel) = connected_inbox().await;
+        let inbox = state.inbox_commands();
+        *channel.next_error.lock().unwrap() = Some(Error::Unavailable("offline".into()));
+        let input = crate::InputPayload::from("first")
+            .with_metadata(json!({"queue_on_unavailable": false}));
+        assert!(matches!(
+            inbox.send("session", input, mode).await,
+            Err(crate::DeliveryError::Offline(_))
+        ));
+        assert!(inbox.list_messages("session").await.unwrap().is_empty());
+
+        *channel.next_error.lock().unwrap() = Some(Error::Unavailable("offline".into()));
+        assert!(matches!(
+            inbox.send("session", "second".into(), mode).await.unwrap(),
+            SendOutcome::Queued {
+                interrupting: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            inbox.list_messages("session").await.unwrap()[0].input,
+            "second"
+        );
+    }
+}
+
+#[tokio::test]
 async fn offline_queued_send_remains_pending() {
     let (_root, state, channel) = connected_inbox().await;
     *channel.next_error.lock().unwrap() = Some(Error::Unavailable("channel offline".into()));

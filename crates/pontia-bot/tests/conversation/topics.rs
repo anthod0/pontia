@@ -324,7 +324,7 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
 
 #[tokio::test]
 async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() {
-    let (_root, pool, client, _, service) = fixture().await;
+    let (_root, pool, client, control, service) = fixture().await;
     let (bot, main) = bot(&service).await;
     sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
         .bind(&bot)
@@ -344,6 +344,7 @@ async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() 
         .session_id
         .clone();
     assert_ne!(old, main);
+    finish(&control, &old, EventType::TurnCompleted).await;
     client.unavailable.lock().unwrap().insert(old.clone());
     service
         .deliver_topic_input(&bot, "review", "next result")
@@ -353,6 +354,7 @@ async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() 
     assert_ne!(last.session_id, main);
     assert_ne!(last.session_id, old);
     assert_eq!(last.input, "next result");
+    finish(&control, &last.session_id, EventType::TurnCompleted).await;
     *client.all_unavailable.lock().unwrap() = true;
     let launches = client.session_modes.lock().unwrap().len();
     assert!(matches!(
@@ -1232,6 +1234,8 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
             );
             assert!(reply.input.contains("Findings"));
         }
+        let target = successor.as_ref().unwrap();
+        finish(&control, target, EventType::TurnCompleted).await;
         report_exit(&control, source, "client_exit").await;
         subscription.catch_up().await.unwrap();
         helpers
@@ -1239,6 +1243,7 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
             .deliver_pending()
             .await
             .unwrap();
+        finish(&control, target, EventType::TurnCompleted).await;
         let inputs = client.inputs.lock().unwrap();
         let notice = inputs.last().unwrap();
         assert_eq!(Some(&notice.session_id), successor.as_ref());
@@ -1544,7 +1549,7 @@ async fn direct_topic_with_first_message_returns_after_delivering_it() {
 
 #[tokio::test]
 async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update() {
-    let (_root, pool, client, _, service) = fixture().await;
+    let (_root, pool, client, control, service) = fixture().await;
     let (bot, _) = bot(&service).await;
     sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
         .bind(&bot)
@@ -1600,6 +1605,7 @@ async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update
         .set_topic_summary(&session, "Review complete")
         .await
         .unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
     service
         .deliver_topic_input(&bot, "review", "next")
         .await
@@ -1731,13 +1737,14 @@ async fn failed_target_invalidation_rolls_back_archive_and_deletion() {
 #[tokio::test]
 async fn mcp_connections_wake_only_the_originating_main_chat_or_topic() {
     use pontia_core::delivery::DeliveryTarget;
-    let (_root, pool, client, _, service) = fixture().await;
+    let (_root, pool, client, control, service) = fixture().await;
     let (bot, main) = bot(&service).await;
     sqlx::query("INSERT INTO bot_topics(id,bot_id,title) VALUES ('review',?,'Review')")
         .bind(&bot)
         .execute(&pool)
         .await
         .unwrap();
+    finish(&control, &main, EventType::TurnCompleted).await;
     client.inputs.lock().unwrap().clear();
     service
         .notify_mcp_connected(DeliveryTarget::bot_topic(&bot, "review"), "mcp:github")
@@ -1880,4 +1887,97 @@ async fn archiving_ends_both_sessions_and_preserves_topic_and_chat() {
     );
     let (_, next) = start_topic_session(&service, &client, &id, &topic.id).await;
     assert_ne!(next, session);
+}
+
+#[tokio::test]
+async fn safe_interrupt_keeps_main_and_topic_processing_and_preserves_background_input() {
+    const INTERRUPT_CLIENT: pontia_agent_control::client_contract::AgentClientSpec =
+        pontia_agent_control::client_contract::AgentClientSpec {
+            capabilities: AgentClientCapabilities {
+                interrupt: true,
+                ..CAPABILITIES
+            },
+            ..BOT_CLIENT
+        };
+    let (_root, _, client, control, service) = fixture_with_client(&INTERRUPT_CLIENT).await;
+    let (bot, main) = bot(&service).await;
+    let topic = service
+        .create_topic(
+            &bot,
+            CreateTopicInput {
+                root_message_id: None,
+                first_message: Some("start topic".into()),
+                title: "Review".into(),
+                include_context: false,
+            },
+        )
+        .await
+        .unwrap()
+        .topic;
+    let topic_session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    let helpers = HelperService::new(control.clone(), service.clone());
+    let inbox = control.inbox_commands();
+    for (topic_id, session) in [(None, main), (Some(topic.id.as_str()), topic_session)] {
+        let worker = helper(&helpers, &session).await;
+        let before = client.inputs.lock().unwrap().len();
+        let reply = helpers
+            .execute(HelperRequest {
+                session_id: worker,
+                command: HelperCommand::Reply {
+                    message: "background".into(),
+                },
+            })
+            .await
+            .unwrap();
+        assert_eq!(reply["delivery"]["status"], "queued");
+        let target = match topic_id {
+            Some(id) => pontia_core::delivery::DeliveryTarget::bot_topic(&bot, id),
+            None => pontia_core::delivery::DeliveryTarget::bot(&bot),
+        };
+        service
+            .notify_mcp_connected(target, "calendar")
+            .await
+            .unwrap();
+        assert!(client.interrupts.lock().unwrap().is_empty());
+        let sent = service
+            .send_in_topic(&bot, "urgent", topic_id)
+            .await
+            .unwrap();
+        assert_eq!(sent.delivery, Some(pontia_bot::BotInputDelivery::Accepted));
+        assert_eq!(
+            client.interrupts.lock().unwrap().pop(),
+            Some(session.clone())
+        );
+        assert_eq!(client.inputs.lock().unwrap().len(), before);
+        let status = async || match topic_id {
+            Some(id) => service.topic_work_status(&bot, id).await.unwrap(),
+            None => service.chat(&bot).await.unwrap().status,
+        };
+        assert_eq!(status().await, WorkStatus::Processing);
+        finish(&control, &session, EventType::TurnInterrupted).await;
+        assert_eq!(status().await, WorkStatus::Processing);
+        for expected in ["urgent", "background", "calendar connected."] {
+            inbox.drain_inbox(&session).await.unwrap();
+            assert_eq!(status().await, WorkStatus::Processing);
+            assert!(
+                client
+                    .inputs
+                    .lock()
+                    .unwrap()
+                    .last()
+                    .unwrap()
+                    .input
+                    .ends_with(expected)
+            );
+            finish(&control, &session, EventType::TurnCompleted).await;
+        }
+        assert!(inbox.list_messages(&session).await.unwrap().is_empty());
+    }
 }

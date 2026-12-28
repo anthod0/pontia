@@ -819,9 +819,15 @@ async fn user_and_helper_inputs_arriving_during_launch_go_only_to_new_session() 
     release.send(()).unwrap();
     rotating.await.unwrap();
     assert_eq!(user.await.unwrap().message.status, MessageStatus::Normal);
-    assert_eq!(reply.await.unwrap()["delivery"]["status"], "accepted");
+    let reply = reply.await.unwrap();
     let new = current(&conversation, &id).await.unwrap();
     assert_ne!(new, old);
+    if reply["delivery"]["status"] == "queued" {
+        finish(&control, &new, EventType::TurnCompleted).await;
+        control.inbox_commands().drain_inbox(&new).await.unwrap();
+    } else {
+        assert_eq!(reply["delivery"]["status"], "accepted");
+    }
     let inputs = client.inputs.lock().unwrap();
     let delivered: Vec<_> = inputs
         .iter()

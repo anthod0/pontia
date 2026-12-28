@@ -18,7 +18,7 @@ async fn latest_dreaming_session_id(control: &AgentControl) -> Option<String> {
 async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper() {
     let (_root, pool, client, control, conversation) = fixture().await;
     let (bot_id, bot_session) = bot(&conversation).await;
-    let (other_bot, _) = bot(&conversation).await;
+    let (other_bot, other_session) = bot(&conversation).await;
     let memories = MemoryCommands::new(
         MemoryService::new(pool.clone()),
         Arc::new(conversation.clone()),
@@ -99,6 +99,7 @@ async fn one_device_round_survives_failure_and_restart_without_becoming_a_helper
     let unauthorized: DreamingRequest = serde_json::from_value(json!({"session_id":bot_session,"command":{"action":"clarify","input":{"bot_id":other_bot,"message":"Unauthorized clarification"}}})).unwrap();
     assert!(service.execute(unauthorized).await.is_err());
     assert_eq!(client.inputs.lock().unwrap().len(), before);
+    finish(&control, &other_session, EventType::TurnCompleted).await;
     let clarify: DreamingRequest = serde_json::from_value(json!({"session_id":first,"command":{"action":"clarify","input":{"bot_id":other_bot,"message":"Which evidence applies?"}}})).unwrap();
     service.execute(clarify).await.unwrap();
     assert_eq!(client.inputs.lock().unwrap().len(), before + 1);

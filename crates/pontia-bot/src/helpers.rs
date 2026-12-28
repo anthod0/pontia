@@ -15,9 +15,7 @@ use sqlx::SqlitePool;
 use std::path::Path;
 
 use crate::{
-    conversation::ConversationService,
-    delivery::{BotInputDelivery, send_input},
-    handoff::HelperContext,
+    conversation::ConversationService, delivery::BotInputDelivery, handoff::HelperContext,
     identity::BotRole,
 };
 
@@ -256,13 +254,15 @@ impl HelperService {
             } => {
                 self.require_helper(&bot_id, initiator, &session_id).await?;
                 nonempty(&message)?;
-                let result = send_input(
-                    &self.control,
-                    &session_id,
-                    InputPayload::new(source_message("bot", &[], &message)),
-                    SendMode::Immediate,
-                )
-                .await;
+                let result = self
+                    .control
+                    .inbox_commands()
+                    .send(
+                        &session_id,
+                        InputPayload::new(source_message("bot", &[], &message)),
+                        SendMode::Immediate,
+                    )
+                    .await;
                 if result.is_ok() {
                     sqlx::query(
                         "UPDATE bot_helpers
@@ -511,21 +511,23 @@ impl HelperService {
         let outcome = outcome?;
         let session_id = outcome.session.session_id.as_str();
         let message = source_message("bot", &[], &message);
-        let delivery = send_input(
-            &self.control,
-            session_id,
-            if retrieval {
-                InputPayload::new(message).force_queue()
-            } else {
-                InputPayload::new(message)
-            },
-            if retrieval {
-                SendMode::Queue
-            } else {
-                SendMode::Immediate
-            },
-        )
-        .await;
+        let delivery = self
+            .control
+            .inbox_commands()
+            .send(
+                session_id,
+                if retrieval {
+                    InputPayload::new(message).force_queue()
+                } else {
+                    InputPayload::new(message)
+                },
+                if retrieval {
+                    SendMode::Queue
+                } else {
+                    SendMode::Immediate
+                },
+            )
+            .await;
         if retrieval && (delivery.is_ok() || matches!(&delivery, Err(DeliveryError::Uncertain(_))))
         {
             self.control

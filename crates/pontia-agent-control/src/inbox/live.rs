@@ -376,6 +376,13 @@ impl InboxCommandService {
                         actor.cancel_start();
                         return Err(error);
                     }
+                    // Some callers recover an unavailable Session themselves.
+                    Err(error @ crate::DeliveryError::Offline(_))
+                        if input.metadata["queue_on_unavailable"] == false =>
+                    {
+                        actor.cancel_start();
+                        return Err(error);
+                    }
                     Err(
                         crate::DeliveryError::Offline(_) | crate::DeliveryError::StateChanged(_),
                     ) => {

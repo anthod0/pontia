@@ -78,6 +78,20 @@ async fn transfer_to_an_offline_peer_topic_moves_queued_notices_and_replies() {
         .deliver_pending()
         .await
         .unwrap();
+    let session = client
+        .inputs
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .session_id
+        .clone();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&session)
+        .await
+        .unwrap();
     let topic_session = {
         let inputs = client.inputs.lock().unwrap();
         let notice = inputs.iter().find(|i| i.input.contains(&content)).unwrap();
@@ -95,6 +109,7 @@ async fn transfer_to_an_offline_peer_topic_moves_queued_notices_and_replies() {
             .unwrap(),
         (b.clone(), Some("review".into()))
     );
+    finish(&control, &topic_session, EventType::TurnCompleted).await;
     helpers
         .execute(reply("Progress after handoff"))
         .await
@@ -249,10 +264,12 @@ async fn ineligible_helpers_and_invalid_destinations_do_not_enqueue_handoffs() {
 #[tokio::test]
 async fn reply_during_transfer_reaches_the_recipient_or_is_in_the_handoff() {
     let (_root, pool, client, control, conversation) = fixture().await;
-    let helpers = HelperService::new(control, conversation.clone());
+    let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, source) = bot(&conversation).await;
     let (destination, recipient) = bot(&conversation).await;
     let worker = helper(&helpers, &source).await;
+    finish(&control, &source, EventType::TurnCompleted).await;
+    finish(&control, &recipient, EventType::TurnCompleted).await;
     let transfer = command(
         &source,
         "transfer",

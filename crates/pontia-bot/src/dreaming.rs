@@ -11,7 +11,6 @@ use tokio::sync::{Mutex, watch};
 
 use crate::{
     conversation::ConversationService,
-    delivery::send_input,
     identity::{BotIdentity, BotRole},
 };
 
@@ -113,13 +112,15 @@ impl DreamingService {
             "Organize all unfinished memories. Start with `pontia bot memory pending`, following every page. {pending} memories are currently pending. Available Bots for an essential clarification (choose one by context): {}",
             serde_json::to_string(&recipients)?
         );
-        let delivery = send_input(
-            &self.control,
-            session_id,
-            InputPayload::new(input).force_queue(),
-            SendMode::Queue,
-        )
-        .await;
+        let delivery = self
+            .control
+            .inbox_commands()
+            .send(
+                session_id,
+                InputPayload::new(input).force_queue(),
+                SendMode::Queue,
+            )
+            .await;
         if delivery.is_ok()
             || matches!(
                 &delivery,

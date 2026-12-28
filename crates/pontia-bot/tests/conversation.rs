@@ -46,6 +46,7 @@ struct Client {
     inputs: Mutex<Vec<AgentInput>>,
     notification_attempts: Mutex<Vec<tokio::time::Instant>>,
     steer: Mutex<Option<bool>>,
+    interrupts: Mutex<Vec<String>>,
     reject_tasks: Mutex<bool>,
     blocked: Mutex<Option<String>>,
     unavailable: Mutex<std::collections::HashSet<String>>,
@@ -229,6 +230,19 @@ impl ClientSession for Client {
             })
         })
     }
+    fn interrupt<'a>(
+        &'a self,
+        _events: EventIngestService,
+        target: &'a ControlTarget,
+    ) -> DeliveryOperation<'a> {
+        Box::pin(async move {
+            self.interrupts
+                .lock()
+                .unwrap()
+                .push(target.session_id.clone());
+            Ok(())
+        })
+    }
     fn steer<'a>(
         &'a self,
         events: EventIngestService,
@@ -350,6 +364,7 @@ impl Client {
     fn capabilities(&self) -> AgentClientCapabilities {
         AgentClientCapabilities {
             accept_task: !*self.reject_tasks.lock().unwrap(),
+            interrupt: true,
             steer: self.steer.lock().unwrap().unwrap_or(CAPABILITIES.steer),
             ..CAPABILITIES
         }
@@ -686,6 +701,7 @@ async fn unavailable_session_is_replaced_and_the_input_redelivered() {
         .lock()
         .unwrap()
         .insert(replacement.clone());
+    finish(&control, &replacement, EventType::TurnCompleted).await;
     service
         .deliver_input(&id, "<source type=\"system_notification\" />\n\nRecovered")
         .await
@@ -1462,6 +1478,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (bot_id, session) = bot(&conversation).await;
     let helper = helper(&helpers, &session).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
     let summary_limit = "好".repeat(500);
     let long_reply = format!("{summary_limit}！");
     for (message, expected, expected_summary) in [
@@ -1502,6 +1519,9 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
             assert_eq!(inputs.len(), before + 1);
             assert_eq!(inputs.last().unwrap().input, expected_input);
         }
+        if expected == "accepted" {
+            finish(&control, &session, EventType::TurnCompleted).await;
+        }
         let (summary, at): (String, String) = sqlx::query_as(
             "SELECT last_reply_summary, last_reply_at FROM bot_helpers WHERE session_id = ?",
         )
@@ -1514,6 +1534,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
             .unwrap();
         assert_eq!(at.offset(), time::UtcOffset::UTC);
     }
+    finish(&control, &session, EventType::TurnCompleted).await;
     *client.blocked.lock().unwrap() = Some(session.clone());
     helpers
         .notification_delivery()
@@ -1550,6 +1571,12 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
     *client.blocked.lock().unwrap() = None;
     let mut delivery = recovered.notification_delivery();
     delivery.deliver_pending().await.unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&session)
+        .await
+        .unwrap();
     let pending: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM bot_notifications WHERE delivered = 0")
             .fetch_one(&pool)
@@ -1794,6 +1821,7 @@ async fn completed_helper_compaction_notifies_its_bot() {
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, bot_session) = bot(&conversation).await;
     let helper = helper(&helpers, &bot_session).await;
+    finish(&control, &bot_session, EventType::TurnCompleted).await;
     report_compaction(
         &control,
         &helper,
@@ -1840,6 +1868,7 @@ async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, bot_session) = bot(&conversation).await;
     let helper = helper(&helpers, &bot_session).await;
+    finish(&control, &bot_session, EventType::TurnCompleted).await;
     report_compaction(
         &control,
         &helper,
@@ -1909,6 +1938,7 @@ async fn reliable_helper_failures_are_durable_and_event_replay_does_not_duplicat
         .await
         .unwrap();
     assert_eq!(before, 0);
+    finish(&control, &session, EventType::TurnCompleted).await;
     *client.blocked.lock().unwrap() = Some(session.clone());
     finish(&control, &helper, EventType::TurnFailed).await;
     let snapshot = control
@@ -1991,6 +2021,7 @@ async fn failed_notification_delivery_waits_for_backoff_instead_of_retrying_imme
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, session) = bot(&conversation).await;
     let helper = helper(&helpers, &session).await;
+    finish(&control, &session, EventType::TurnCompleted).await;
     *client.blocked.lock().unwrap() = Some(session.clone());
     finish(&control, &helper, EventType::TurnFailed).await;
     let snapshot = control
@@ -2051,10 +2082,19 @@ async fn failed_notification_delivery_waits_for_backoff_instead_of_retrying_imme
     .await
     .unwrap();
     // Each failed attempt held both queued notifications until the retry deadline.
-    // The last two attempts successfully delivered the two notifications in one pass.
+    // The first successful notice starts a Turn and the second stays in the Inbox.
+    assert_eq!(
+        control
+            .inbox_commands()
+            .list_messages(&session)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     let attempts = client.notification_attempts.lock().unwrap().clone();
-    assert!(attempts.len() >= 3);
-    for pair in attempts[..attempts.len() - 1].windows(2) {
+    assert!(attempts.len() >= 2);
+    for pair in attempts.windows(2) {
         assert!(pair[1] - pair[0] >= std::time::Duration::from_secs(2));
     }
     stop.send(true).unwrap();

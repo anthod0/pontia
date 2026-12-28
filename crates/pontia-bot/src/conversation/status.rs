@@ -140,10 +140,11 @@ impl ConversationService {
         if matches!(snapshot.state.as_str(), "exited" | "error") {
             return Ok(false);
         }
-        if snapshot
-            .turns
-            .iter()
-            .any(|turn| matches!(turn.state.as_str(), "queued" | "running"))
+        if snapshot.has_unsettled_input
+            || snapshot
+                .turns
+                .iter()
+                .any(|turn| matches!(turn.state.as_str(), "queued" | "running"))
         {
             return Ok(true);
         }

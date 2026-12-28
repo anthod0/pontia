@@ -182,7 +182,18 @@ async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients
     tokio::time::advance(Duration::from_millis(1999)).await;
     assert_eq!(client.inputs.lock().unwrap().len(), before);
     tokio::time::advance(Duration::from_millis(2)).await;
-    wait_for_inputs(&client, before + 1).await;
+    let timeout = std::time::Instant::now() + Duration::from_secs(10);
+    let inbox = control.inbox_commands();
+    let queued = loop {
+        if let Some(input) = inbox.list_messages(&active).await.unwrap().pop() {
+            break input;
+        }
+        assert!(
+            std::time::Instant::now() < timeout,
+            "Timed out waiting for queued notice"
+        );
+        tokio::task::yield_now().await;
+    };
     let workspace = format!(
         "Workspace registered: {}\nPath: {}\nDescription: project",
         new.workspace_id, new.canonical_path
@@ -190,21 +201,17 @@ async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients
     let common = format!(
         "<source type=\"system_notification\" />\n\n{workspace}\n\nAgent Profile created: reviewer\nName: reviewer\nDescription: "
     );
-    {
-        let inputs = client.inputs.lock().unwrap();
-        assert_eq!(inputs[before].session_id, active);
-        assert_eq!(
-            inputs[before].input,
-            format!(
-                "{common}\n\nUser reopened todo on Bot message {task} (previously closed by user): \"One {}\"",
-                "字".repeat(76)
-            )
-        );
-    }
+    assert_eq!(
+        queued.input,
+        format!(
+            "{common}\n\nUser reopened todo on Bot message {task} (previously closed by user): \"One {}\"",
+            "字".repeat(76)
+        )
+    );
     tokio::time::advance(Duration::from_secs(1)).await;
-    wait_for_inputs(&client, before + 2).await;
-    assert_eq!(client.inputs.lock().unwrap()[before + 1].session_id, idle);
-    assert_eq!(client.inputs.lock().unwrap()[before + 1].input, common);
+    wait_for_inputs(&client, before + 1).await;
+    assert_eq!(client.inputs.lock().unwrap()[before].session_id, idle);
+    assert_eq!(client.inputs.lock().unwrap()[before].input, common);
     assert_eq!(
         control.queries().list_turns(&active).await.unwrap().len(),
         1
@@ -234,6 +241,8 @@ async fn bot_registrations_exclude_the_initiator_and_failed_delivery_is_forgotte
     let (root, pool, client, control, service) = fixture().await;
     let (_, origin) = bot(&service).await;
     let (_, peer) = bot(&service).await;
+    finish(&control, &peer, EventType::TurnCompleted).await;
+    finish(&control, &origin, EventType::TurnCompleted).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let commands =
@@ -250,6 +259,7 @@ async fn bot_registrations_exclude_the_initiator_and_failed_delivery_is_forgotte
     wait_for_inputs(&client, before + 1).await;
     assert_eq!(client.inputs.lock().unwrap()[before].session_id, peer);
     *client.blocked.lock().unwrap() = None;
+    finish(&control, &peer, EventType::TurnCompleted).await;
     control
         .agent_profiles()
         .create(profile("second", MODEL, None), None)
@@ -282,6 +292,8 @@ async fn profile_changes_reach_other_bots_and_skip_the_source() {
         fixture_with_clients(&[&BOT_CLIENT, &NO_STEER_CLIENT]).await;
     let (_, origin) = bot(&service).await;
     let (_, peer) = bot(&service).await;
+    finish(&control, &peer, EventType::TurnCompleted).await;
+    finish(&control, &origin, EventType::TurnCompleted).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let before = client.inputs.lock().unwrap().len();
@@ -350,9 +362,10 @@ async fn profile_changes_reach_other_bots_and_skip_the_source() {
 
 #[tokio::test]
 async fn targeted_system_notices_reach_only_the_selected_bot() {
-    let (_root, _pool, client, _control, service) = fixture().await;
+    let (_root, _pool, client, control, service) = fixture().await;
     let (selected_bot, selected_session) = bot(&service).await;
     let (_, other_session) = bot(&service).await;
+    finish(&control, &selected_session, EventType::TurnCompleted).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let before = client.inputs.lock().unwrap().len();
@@ -406,6 +419,7 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
         .await
         .unwrap();
 
+    finish(&control, &main_session, EventType::TurnCompleted).await;
     wait_for_inputs(&client, before + 2).await;
     stop.send(true).unwrap();
     notices.await.unwrap();
@@ -476,8 +490,9 @@ async fn topic_creation_notifies_the_owner_and_wakes_the_topic_session() {
 
 #[tokio::test]
 async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
-    let (_root, _, client, _, service) = fixture().await;
+    let (_root, _, client, control, service) = fixture().await;
     let (owner, main) = bot(&service).await;
+    finish(&control, &main, EventType::TurnCompleted).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let before = client.inputs.lock().unwrap().len();
@@ -511,8 +526,9 @@ async fn direct_topic_creation_notifies_the_main_bot_without_a_root() {
 async fn topic_status_notifies_the_owner_once_per_transition() {
     use pontia_bot::messages::topics::{TopicStatus, UpdateTopicInput};
 
-    let (_root, _, client, _, service) = fixture().await;
+    let (_root, _, client, control, service) = fixture().await;
     let (owner, main) = bot(&service).await;
+    finish(&control, &main, EventType::TurnCompleted).await;
     let before = client.inputs.lock().unwrap().len();
     let topic = service
         .create_topic(
@@ -679,6 +695,8 @@ async fn live_topics_receive_shared_changes_and_only_their_own_todos() {
         .await
         .unwrap()
         .message;
+    finish(&control, &first, EventType::TurnCompleted).await;
+    finish(&control, &sibling, EventType::TurnCompleted).await;
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let notices = tokio::spawn(service.system_notices().run(receiver));
     let before = client.inputs.lock().unwrap().len();

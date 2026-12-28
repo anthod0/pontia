@@ -5,11 +5,7 @@ use pontia_core::{
 };
 
 use super::{Activity, ConversationService, ConversationUpdate, SentBotMessage};
-use crate::{
-    delivery::{BotInputDelivery, send_input},
-    messages::MessageKind,
-    records::Bot,
-};
+use crate::{delivery::BotInputDelivery, messages::MessageKind, records::Bot};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum DeliveryMode {
@@ -165,7 +161,7 @@ impl ConversationService {
                 &message.content,
                 activity,
                 None,
-                DeliveryMode::StartIfNeeded(SendMode::Immediate),
+                DeliveryMode::StartIfNeeded(SendMode::SafeInterrupt),
                 Some(&message.id),
             )
             .await;
@@ -216,7 +212,7 @@ impl ConversationService {
 
     /// Routes input by stable Bot identity, resolving the current Session at delivery time.
     pub async fn deliver_input(&self, bot_id: &str, input: &str) -> Result<BotInputDelivery> {
-        self.deliver_input_with_mode(bot_id, None, input, SendMode::Immediate)
+        self.deliver_input_with_mode(bot_id, None, input, SendMode::Queue)
             .await
     }
 
@@ -226,7 +222,7 @@ impl ConversationService {
         topic: &str,
         input: &str,
     ) -> Result<BotInputDelivery> {
-        self.deliver_input_with_mode(bot, Some(topic), input, SendMode::Immediate)
+        self.deliver_input_with_mode(bot, Some(topic), input, SendMode::Queue)
             .await
     }
 
@@ -271,14 +267,7 @@ impl ConversationService {
             )));
         }
         let delivery = self
-            .submit_to_session(
-                bot,
-                session,
-                &activity,
-                input.into(),
-                None,
-                SendMode::Immediate,
-            )
+            .submit_to_session(bot, session, &activity, input.into(), None, SendMode::Queue)
             .await?;
         activity.notify(ConversationUpdate::Changed);
         Ok(delivery)
@@ -364,15 +353,13 @@ impl ConversationService {
             .await?;
         let send_mode = match mode {
             DeliveryMode::StartIfNeeded(mode) => mode,
-            DeliveryMode::LiveOnly => SendMode::Immediate,
+            DeliveryMode::LiveOnly => SendMode::Queue,
         };
         let payload = |retry: bool| {
-            let payload = InputPayload::from(input);
-            if retry {
-                payload.with_metadata(serde_json::json!({"retry_on_unavailable": true}))
-            } else {
-                payload
-            }
+            InputPayload::from(input).with_metadata(serde_json::json!({
+                "retry_on_unavailable": retry,
+                "queue_on_unavailable": false,
+            }))
         };
         if let Some(topic) = &activity.topic_id {
             let bot = self.records.get(bot_id).await?;
@@ -562,7 +549,11 @@ impl ConversationService {
         }
         self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), true, Some(position))
             .await?;
-        let result = send_input(&self.control, session_id, payload, send_mode).await;
+        let result = self
+            .control
+            .inbox_commands()
+            .send(session_id, payload, send_mode)
+            .await;
         if result.is_err() && !matches!(&result, Err(DeliveryError::Uncertain(_))) {
             self.set_awaiting_reply(bot_id, activity.topic_id.as_deref(), false, None)
                 .await?;

@@ -2,6 +2,7 @@ WITH topic_state AS (
     SELECT t.*,
            s.session_id IS NOT NULL AND s.state NOT IN ('exited','error') AND t.awaiting_reply AND (
                t.awaiting_reply_after IS NULL OR
+               EXISTS (SELECT 1 FROM inbox_messages WHERE session_id=s.session_id) OR
                EXISTS (SELECT 1 FROM turns WHERE session_id=s.session_id AND state IN ('queued','running')) OR
                NOT EXISTS (
                    SELECT 1 FROM events e JOIN domain_event_positions p USING(event_id)

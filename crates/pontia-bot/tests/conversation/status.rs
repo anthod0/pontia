@@ -267,6 +267,16 @@ async fn helper_replies_and_system_notifications_process_until_answer_or_turn_en
     finish(&control, &session, EventType::TurnCompleted).await;
     assert_eq!(
         conversation.chat(&id).await.unwrap().status,
+        WorkStatus::Processing
+    );
+    control
+        .inbox_commands()
+        .drain_inbox(&session)
+        .await
+        .unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    assert_eq!(
+        conversation.chat(&id).await.unwrap().status,
         WorkStatus::Idle
     );
     conversation
@@ -285,6 +295,7 @@ async fn helper_replies_and_system_notifications_process_until_answer_or_turn_en
         conversation.chat(&id).await.unwrap().status,
         WorkStatus::Idle
     );
+    finish(&control, &session, EventType::TurnCompleted).await;
     conversation
         .deliver_input(
             &id,

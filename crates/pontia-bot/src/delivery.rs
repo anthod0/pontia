@@ -1,4 +1,4 @@
-use pontia_agent_control::{AgentControl, DeliveryError, InputPayload, SendMode, SendOutcome};
+use pontia_agent_control::SendOutcome;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -11,29 +11,30 @@ pub enum BotInputDelivery {
 impl From<SendOutcome> for BotInputDelivery {
     fn from(outcome: SendOutcome) -> Self {
         match outcome {
-            SendOutcome::Delivered => Self::Accepted,
+            SendOutcome::Delivered
+            | SendOutcome::Queued {
+                interrupting: true, ..
+            } => Self::Accepted,
             SendOutcome::Queued { .. } => Self::Queued,
         }
     }
 }
 
-pub async fn send_input(
-    control: &AgentControl,
-    session_id: &str,
-    input: InputPayload,
-    mode: SendMode,
-) -> Result<SendOutcome, DeliveryError> {
-    let result = control
-        .inbox_commands()
-        .send(session_id, input.clone(), mode)
-        .await;
-    match result {
-        Err(DeliveryError::Unsupported(_)) if mode == SendMode::Immediate => {
-            control
-                .inbox_commands()
-                .send(session_id, input, SendMode::Queue)
-                .await
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_non_interrupting_queued_input_is_shown_as_queued() {
+        for (interrupting, expected) in [
+            (true, BotInputDelivery::Accepted),
+            (false, BotInputDelivery::Queued),
+        ] {
+            let outcome = SendOutcome::Queued {
+                message_id: "input".into(),
+                interrupting,
+            };
+            assert_eq!(BotInputDelivery::from(outcome), expected);
         }
-        result => result,
     }
 }
