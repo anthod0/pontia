@@ -58,6 +58,7 @@ export async function loadAsset(
   let response = await cache.match(asset.key);
   if (!response) {
     signal.throwIfAborted();
+    progress(0);
     // oxlint-disable-next-line no-restricted-globals -- Public model assets are independent of device ApiAccess.
     const remote = await fetch(asset.url, {
       signal,
@@ -86,7 +87,6 @@ export async function loadAsset(
     await cache.put(asset.key, new Response(data));
     response = new Response(data);
   }
-  progress(asset.bytes);
   signal.throwIfAborted();
   if (asset.url.endsWith(".gz"))
     response = new Response(response.body!.pipeThrough(new DecompressionStream("gzip")));

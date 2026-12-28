@@ -107,7 +107,7 @@
     mobile: true,
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, !!onInterrupt))
-  const inputPlaceholder = $derived(voice.state === 'preparing' ? voice.hint : placeholder)
+  const inputPlaceholder = $derived(voice.progress && voice.state === 'preparing' ? voice.hint : placeholder)
 
   export function focusInput() {
     (expanded ? expandedInput : inlineInput)?.focusEnd()

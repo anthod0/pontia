@@ -97,7 +97,7 @@
               </Item.Actions>
             </Item.Root>
           {/each}
-          {#if download && !models.languages.some(pack => pack.key === packFor(download.language)?.key)}
+          {#if download?.packBytes && !models.languages.some(pack => pack.key === packFor(download.language)?.key)}
             {#if models.totalBytes}<Item.Separator class="my-0" />{/if}
             {@const pack = packFor(download.language)}
             <Item.Root size="sm">

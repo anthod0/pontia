@@ -82,8 +82,10 @@ it("downloads once on demand, checks bytes and reads the persistent cache offlin
   expect(network).not.toHaveBeenCalled();
   network.mockResolvedValueOnce(new Response("abc"));
   const bytes = await loadAsset(file, signal, progress);
-  expect(progress).toHaveBeenCalledWith(3);
+  expect(progress.mock.calls).toEqual([[0], [3]]);
+  progress.mockClear();
   expect(await loadAsset(file, signal, progress)).toEqual(bytes);
+  expect(progress).not.toHaveBeenCalled();
   expect(network).toHaveBeenCalledTimes(1);
 });
 

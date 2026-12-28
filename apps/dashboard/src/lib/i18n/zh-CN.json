@@ -829,7 +829,6 @@
   "voice.downloadingShort": "正在下载语音模型 {percent}… 可以先说话",
   "voice.switching": "下载{language}语言包 {done} / {total}",
   "voice.switchingStatus": "切换语言中",
-  "voice.preparing": "准备中",
   "voice.listening": "正在听",
   "voice.finishing": "整理中",
   "voice.stop": "停止语音输入",

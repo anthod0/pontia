@@ -87,6 +87,9 @@ test.each([false, true])(
     const editor = screen.getByRole("textbox");
     await fireEvent.keyDown(editor, { key: "Enter" });
     await fireEvent.click(button("Voice input"));
+    const stop = button("Stop voice input");
+    expect(stop.querySelector("[stroke-dasharray]")).toBeNull();
+    if (!mobile) expect(stop).toHaveTextContent("0:00");
     await worker.emit({ type: "ready", language: "en" });
     await worker.emit(transcript);
     expect(editor).toHaveAttribute("contenteditable", "false");
@@ -116,6 +119,7 @@ test("Alt+V appends at cursor, switching mutes the entire preview, Escape cancel
   await worker.emit(transcript);
   expect(editor.textContent).toBe("one hello there three");
   await worker.emit({ type: "switching", language: "zh" });
+  expect(button("Stop voice input").querySelector("[stroke-dasharray]")).toBeNull();
   await worker.emit({
     type: "progress",
     language: "zh",

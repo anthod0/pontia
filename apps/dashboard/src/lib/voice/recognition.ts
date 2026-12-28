@@ -60,14 +60,16 @@ export class Recognition {
       if (signal.aborted) return;
       this.loaded.set(asset, bytes);
       const pack = packFor(this.language)!;
-      const files = this.current ? [pack] : [...baseAssets, pack];
+      const files = (this.current ? [pack] : [...baseAssets, pack]).filter((file) =>
+        this.loaded.has(file),
+      );
       this.emit({
         type: "progress",
         language: this.language,
         loaded: files.reduce((n, file) => n + (this.loaded.get(file) ?? 0), 0),
         total: files.reduce((n, file) => n + file.bytes, 0),
         packLoaded: this.loaded.get(pack) ?? 0,
-        packBytes: pack.bytes,
+        packBytes: this.loaded.has(pack) ? pack.bytes : 0,
       });
     });
   }
@@ -79,6 +81,7 @@ export class Recognition {
     // Several decoders share one pack. Keep an in-flight download if only the code changed.
     if (this.pending === pack && language !== this.current) return;
     this.download?.abort();
+    if (this.pending) this.loaded.delete(this.pending);
     this.pending = undefined;
     if (language === this.current) {
       this.emit({ type: "ready", language });

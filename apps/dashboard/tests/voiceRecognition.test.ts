@@ -79,6 +79,31 @@ it.each([
   if (move) expect(result).toEqual({ language: "zh", confirmed: false });
 });
 
+it.each([baseAssets[0], en])(
+  "counts only the missing asset $key in download progress",
+  async (missing) => {
+    load.mockImplementation(async (asset, _signal, progress) => {
+      if (asset === missing) {
+        progress(0);
+        progress(asset.bytes);
+      }
+      return bytes;
+    });
+    run.start();
+    await vi.waitFor(() => expect(engine.start).toHaveBeenCalledOnce());
+    expect(events.filter((event) => event.type === "progress")).toEqual(
+      [0, missing.bytes].map((loaded) => ({
+        type: "progress",
+        language: "en",
+        loaded,
+        total: missing.bytes,
+        packLoaded: missing === en ? loaded : 0,
+        packBytes: missing === en ? en.bytes : 0,
+      })),
+    );
+  },
+);
+
 it("starts all downloads together and preempts the initial pack even after stop", async () => {
   load.mockImplementation(async (asset, signal, progress) => {
     if (asset === en)

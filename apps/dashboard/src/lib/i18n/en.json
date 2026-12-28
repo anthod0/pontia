@@ -829,7 +829,6 @@
   "voice.downloadingShort": "Downloading speech model {percent}… Start talking",
   "voice.switching": "Downloading {language} ({done} / {total})",
   "voice.switchingStatus": "Switching language",
-  "voice.preparing": "Preparing",
   "voice.listening": "Listening",
   "voice.finishing": "Finishing",
   "voice.stop": "Stop voice input",

@@ -76,6 +76,7 @@ export function createVoiceComposer(options: {
     switch (event.type) {
       case "state":
         if (pending && ["idle", "inserted", "error", "denied"].includes(event.state)) {
+          progress = undefined;
           original = undefined;
           voiceActivity.language = undefined;
           voiceActivity.download = undefined;
@@ -102,6 +103,7 @@ export function createVoiceComposer(options: {
         break;
       case "switching":
         switching = event.language;
+        voiceActivity.download = undefined;
         progress = undefined;
         break;
       case "ready":
@@ -196,14 +198,13 @@ export function createVoiceComposer(options: {
   });
 
   const hint = $derived.by(() => {
-    if (switching && pending)
-      return progress
-        ? t("voice.switching", {
-            language: languageName(switching),
-            done: megabytes(progress.packLoaded),
-            total: megabytes(progress.packBytes),
-          })
-        : t("voice.switchingStatus");
+    if (switching && pending && !progress) return t("voice.switchingStatus");
+    if (switching && progress?.packBytes)
+      return t("voice.switching", {
+        language: languageName(switching),
+        done: megabytes(progress.packLoaded),
+        total: megabytes(progress.packBytes),
+      });
     if (progress && pending)
       return options.mobile
         ? t("voice.downloadingShort", {
@@ -215,7 +216,6 @@ export function createVoiceComposer(options: {
           });
     if (state === "requesting") return t("voice.allowPrompt");
     if (state === "finalizing") return t("voice.finishing");
-    if (state === "preparing") return t("voice.preparing");
     return t(active ? "voice.stop" : "voice.start");
   });
   return {
@@ -223,6 +223,7 @@ export function createVoiceComposer(options: {
     toggle,
     get status() {
       switch (state) {
+        case "preparing":
         case "listening":
           return t("voice.listening");
         case "switching":
