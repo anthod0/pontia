@@ -1,3 +1,6 @@
+import GithubDeletionGuide from "../src/features/triggers/GithubDeletionGuide.svelte";
+import { toast } from "svelte-sonner";
+import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
 import { deviceContext } from "../src/device/context";
 import WebhookUrl from "../src/features/triggers/WebhookUrl.svelte";
 import { ApiError } from "../src/api/errors";
@@ -908,6 +911,49 @@ test("restores the installed app, limits filters by event and saves only selecte
     }),
   );
 });
+async function manage(name: string) {
+  await fireEvent.pointerDown(await screen.findByRole("button", { name: "Manage app" }), {
+    button: 0,
+    pointerType: "mouse",
+  });
+  await fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
+function expectDeletionGuide(container: HTMLElement, settingsUrl: string) {
+  const guide = within(container);
+  expect(guide.getByText(/The app stays on GitHub.*Delete GitHub App/)).toBeInTheDocument();
+  const link = guide.getByRole("link", { name: /Open Advanced on GitHub/ });
+  expect(link).toHaveAttribute("href", settingsUrl + "/advanced");
+  expect(link).toHaveAttribute("target", "_blank");
+}
+
+test("keeps the settings link when no app-specific Advanced path can be derived", () => {
+  const settingsUrl = "https://github.com/settings/apps";
+  render(GithubDeletionGuide, { props: { settingsUrl } });
+  expect(screen.getByRole("link")).toHaveAttribute("href", settingsUrl);
+});
+
+test("keeps the organization app deletion link after the disconnected app leaves the list", async () => {
+  const { apps } = githubMocks();
+  const settings_url = "https://github.com/organizations/acme/settings/apps/example";
+  apps.mockResolvedValue([{ ...app, settings_url }]);
+  vi.spyOn(testDevice.api, "unlinkGithub").mockResolvedValue({ data: null });
+  render(Toaster);
+  await githubForm();
+  await manage("Disconnect app");
+  const dialog = await screen.findByRole("alertdialog");
+  expectDeletionGuide(dialog, settings_url);
+  apps.mockResolvedValue([]);
+  await fireEvent.click(within(dialog).getByText("Disconnect app"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Manage app" })).toBeNull());
+  const title = await screen.findByText(/pontia-example.*App disconnected/);
+  expectDeletionGuide(title.closest("[data-sonner-toast]")!, settings_url);
+  expect(toast.getActiveToasts()).toContainEqual(
+    expect.objectContaining({ duration: Infinity, closeButton: true }),
+  );
+  toast.dismiss();
+});
+
 test("shows rotated URLs, confirms rotation and requires separate consent for forced unlink", async () => {
   githubMocks();
   const sign = vi
@@ -917,13 +963,6 @@ test("shows rotated URLs, confirms rotation and requires separate consent for fo
     .spyOn(testDevice.api, "unlinkGithub")
     .mockRejectedValue(new ApiError("used", "app_in_use", 409, false, { trigger_count: 4 }));
   await githubForm();
-  async function manage(name: string) {
-    await fireEvent.pointerDown(await screen.findByRole("button", { name: "Manage app" }), {
-      button: 0,
-      pointerType: "mouse",
-    });
-    await fireEvent.click(await screen.findByRole("menuitem", { name }));
-  }
   await manage("Rotate URL");
   await screen.findByText(/all 3 linked triggers/);
   expect(sign).not.toHaveBeenCalled();
@@ -938,6 +977,7 @@ test("shows rotated URLs, confirms rotation and requires separate consent for fo
     await screen.findByText(/Remove this app/);
     await fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Disconnect app"));
     await screen.findByText(/disable 4 linked triggers/);
+    expectDeletionGuide(screen.getByRole("alertdialog"), app.settings_url);
     expect(unlink).toHaveBeenLastCalledWith(app.app_record_id, false);
     await fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {

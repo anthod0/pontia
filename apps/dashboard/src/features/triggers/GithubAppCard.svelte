@@ -8,6 +8,7 @@
   import type { GithubApp } from '../../api/triggers'
   import { useDeviceRuntime } from '../../device/context'
   import { date, triggerError } from './model'
+  import GithubDeletionGuide from './GithubDeletionGuide.svelte'
   import { refresh } from './queries'
   import * as Menu from '$lib/components/ui/dropdown-menu'
   import * as Dialog from '$lib/components/ui/dialog'
@@ -53,16 +54,16 @@
         toast.success($t('github.updated'))
         close()
       } else {
-        const advanced = app.settings_url + '/advanced'
+        const { name, settings_url } = app
         await device.api.unlinkGithub(id, action === 'force')
         close()
-        await refresh(device)
-        toast.success($t('github.disconnected'), {
-          action: {
-            label: $t('github.advanced'),
-            onClick: () => window.open(advanced, '_blank', 'noopener,noreferrer'),
-          },
+        toast(`${name} · ${$t('github.disconnected')}`, {
+          description: GithubDeletionGuide,
+          componentProps: { settingsUrl: settings_url },
+          duration: Infinity,
+          closeButton: true,
         })
+        await refresh(device)
         removed?.()
         return
       }
@@ -207,6 +208,9 @@
       {:else}
         <Alert.Description>
           {$t(`github.${action}Warning`, { n: action === 'force' ? count : hook.trigger_count })}
+          {#if action === 'unlink' || action === 'force'}
+            <span class="mt-2 block"><GithubDeletionGuide settingsUrl={app.settings_url} /></span>
+          {/if}
         </Alert.Description>
       {/if}
       <Alert.Footer>
