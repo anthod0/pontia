@@ -59,30 +59,50 @@ struct HelperEventHandler {
 impl HelperEventHandler {
     async fn handle(&self, event: PositionedEvent) -> Result<()> {
         // A launch failure can arrive before create() associates the Helper Session.
-        let helper: Option<(String, Option<i64>)> = sqlx::query_as(
+        let helper: Option<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
             "UPDATE bot_helpers SET session_id = ? WHERE reference = ?
-             RETURNING bot_id, bot_close_requested_after_position",
+             RETURNING bot_id, bot_close_requested_after_position, user_exit_requested_after_position",
         )
         .bind(&event.session_id)
         .bind(&event.application_ref)
         .fetch_optional(&self.queue.pool)
         .await?;
-        let Some((bot_id, bot_close_position)) = helper else {
+        let Some((bot_id, bot_close_position, user_exit_position)) = helper else {
             return Ok(());
         };
-        if event.event_type == "session.exited"
-            && bot_close_position.is_some_and(|position| event.position > position)
-        {
-            return Ok(());
+        let exited = event.event_type == "session.exited";
+        let bot_closed =
+            exited && bot_close_position.is_some_and(|position| event.position > position);
+        let user_exit = user_exit_position.filter(|&position| exited && event.position > position);
+        if !bot_closed {
+            let mut content = event_notice(&event)?;
+            if user_exit.is_some() {
+                content.push_str("\nUser requested session exit.");
+            }
+            self.queue
+                .enqueue(
+                    &format!("event:{}", event.event_id),
+                    &bot_id,
+                    &event.session_id,
+                    &content,
+                )
+                .await?;
         }
-        let payload: Value = serde_json::from_str(&event.payload)?;
-        let content = match event.event_type.as_str() {
-            "session.compaction_completed" => compaction_completed(&payload),
-            "session.compaction_failed" => compaction_failed(&payload),
-            _ => match pontia_core::domain::FailureInfo::from_event(
-                event.event_type.parse()?,
-                &payload,
-            )? {
+        if let Some(position) = user_exit {
+            super::clear_user_exit(&self.queue.pool, &event.session_id, position).await?;
+        }
+        Ok(())
+    }
+}
+
+fn event_notice(event: &PositionedEvent) -> Result<String> {
+    let payload: Value = serde_json::from_str(&event.payload)?;
+    Ok(match event.event_type.as_str() {
+        "session.compaction_completed" => compaction_completed(&payload),
+        "session.compaction_failed" => compaction_failed(&payload),
+        _ => {
+            match pontia_core::domain::FailureInfo::from_event(event.event_type.parse()?, &payload)?
+            {
                 Some(failure) => format!(
                     "Observed {} at {} (event {}).\n{}{}",
                     event.event_type,
@@ -94,18 +114,10 @@ impl HelperEventHandler {
                         .map(|code| format!("\nCode: {code}"))
                         .unwrap_or_default()
                 ),
-                None => lifecycle_notice(&event, &payload),
-            },
-        };
-        self.queue
-            .enqueue(
-                &format!("event:{}", event.event_id),
-                &bot_id,
-                &event.session_id,
-                &content,
-            )
-            .await
-    }
+                None => lifecycle_notice(event, &payload),
+            }
+        }
+    })
 }
 
 fn compaction_completed(payload: &Value) -> String {

@@ -1734,6 +1734,7 @@ async fn externally_exited_helper_notifies_its_bot() {
     let notices = helper_notifications(&pool, &helper).await;
     assert_eq!(notices.len(), 1);
     assert!(notices[0].contains("session.exited"));
+    assert!(!notices[0].contains("User requested session exit."));
 }
 
 #[tokio::test]

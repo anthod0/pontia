@@ -540,3 +540,74 @@ async fn restart_rejects_terminal_session() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "state_conflict");
 }
+
+async fn exit_helper_without_runtime(
+    state: &AppState,
+    initial_state: &str,
+) -> (StatusCode, String) {
+    let pool = state.db();
+    sqlx::query(
+        "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
+         VALUES ('helper', 'generic', ?, 'bot', 'helper:owner:00000000-0000-0000-0000-000000000001')",
+    )
+    .bind(initial_state)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model)
+         VALUES ('owner','Owner','generic','default','test');
+         INSERT INTO bot_helpers(reference,bot_id,session_id)
+         SELECT application_ref,'owner',session_id FROM sessions WHERE session_id='helper'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let events = pontia_bot::helpers::HelperService::new(
+        state.control().clone(),
+        http::conversations(state),
+    )
+    .register_events()
+    .await
+    .unwrap();
+    let (status, _) = request(
+        state.clone(),
+        "POST",
+        "/api/v1/sessions/helper/exit",
+        Some(TOKEN),
+        None,
+        None,
+    )
+    .await;
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        report_session_exit(state, "helper").await;
+    }
+    events.catch_up().await.unwrap();
+    let notice = sqlx::query_scalar(
+        "SELECT content FROM bot_notifications WHERE source_session_id='helper'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    (status, notice)
+}
+
+#[tokio::test]
+async fn user_exit_notifies_bot_with_request_and_reason() {
+    let _scope = GenericClientTestScope::new().await;
+    let (state, _workspace, _home) = test_state().await;
+    let (status, notice) = exit_helper_without_runtime(&state, "error").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(notice.contains("User requested session exit."));
+    assert!(notice.contains("Known reason: \"management_exit\""));
+}
+
+#[tokio::test]
+async fn failed_user_exit_does_not_mark_later_helper_exit() {
+    let _scope = GenericClientTestScope::new().await;
+    let (state, _workspace, _home) = test_state().await;
+    let (status, notice) = exit_helper_without_runtime(&state, "idle").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(notice.contains("session.exited"));
+    assert!(!notice.contains("User requested session exit."));
+}

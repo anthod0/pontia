@@ -267,10 +267,11 @@ pub async fn exit_session(
     headers: HeaderMap,
     Path(session_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let service = state.control().session_commands();
+    let control = state.control();
     let operation = format!("exit_session:{session_id}");
     let outcome = idempotent(&state, &headers, operation, || async move {
-        Ok(json!({"session": service.terminate_session(&session_id).await?}))
+        let session = pontia_bot::helpers::request_user_exit(control, &session_id).await?;
+        Ok(json!({"session": session}))
     })
     .await?;
     Ok((StatusCode::OK, ok(outcome.data)).into_response())

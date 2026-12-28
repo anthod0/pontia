@@ -1,0 +1,1 @@
+ALTER TABLE bot_helpers ADD COLUMN user_exit_requested_after_position INTEGER;
