@@ -177,6 +177,9 @@ test("pack removal keeps the shared engine until clear all is confirmed", async 
   for (const asset of [...baseAssets, zh]) keys.add(asset.key);
   render(VoiceSettingsSection);
   expect(await screen.findByText("7.4 MB")).toBeVisible();
+  expect(screen.getByText("Speech engine").closest('[data-slot="item"]')).toHaveTextContent(
+    /^Speech engine\s*7\.4 MB$/,
+  );
   voiceActivity.language = "zh";
   await tick();
   const remove = button("Delete 中文 language pack");

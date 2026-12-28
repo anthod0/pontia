@@ -846,7 +846,6 @@
   "voice.packs": "言語パック",
   "voice.packsTotal": "合計 {size}",
   "voice.engine": "音声認識エンジン",
-  "voice.engineBody": "音声認識、発話検出、句読点、言語検出 · 全言語共通",
   "voice.packDownloading": "ダウンロード中 {percent}",
   "voice.deletePack": "{language} の言語パックを削除",
   "voice.packDeleted": "{language} の言語パックを削除し、{size} を解放しました。",

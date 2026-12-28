@@ -846,7 +846,6 @@
   "voice.packs": "Language packs",
   "voice.packsTotal": "{size} total",
   "voice.engine": "Speech engine",
-  "voice.engineBody": "Recognizer, voice detection, punctuation, and language detection · Shared by all languages",
   "voice.packDownloading": "Downloading {percent}",
   "voice.deletePack": "Delete {language} language pack",
   "voice.packDeleted": "Deleted the {language} language pack and freed {size}.",

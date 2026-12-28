@@ -846,7 +846,6 @@
   "voice.packs": "语言包",
   "voice.packsTotal": "共 {size}",
   "voice.engine": "基础引擎",
-  "voice.engineBody": "识别引擎、语音检测、标点分段、语种识别 · 所有语言共用",
   "voice.packDownloading": "下载中 {percent}",
   "voice.deletePack": "删除 {language} 语言包",
   "voice.packDeleted": "已删除「{language}」语言包，释放 {size}。",

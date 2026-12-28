@@ -82,10 +82,7 @@
         <Item.Group class="gap-0! rounded-item border">
           {#if models.baseBytes}
             <Item.Root size="sm">
-              <Item.Content>
-                <Item.Title>{$t('voice.engine')}</Item.Title>
-                <Item.Description class="line-clamp-none">{$t('voice.engineBody')}</Item.Description>
-              </Item.Content>
+              <Item.Content><Item.Title>{$t('voice.engine')}</Item.Title></Item.Content>
               <span class="mr-9 tabular-nums text-muted-foreground">{megabytes(models.baseBytes)}</span>
             </Item.Root>
           {/if}
