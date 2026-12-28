@@ -22,6 +22,7 @@ export function createVoiceComposer(options: {
   disabled: () => boolean;
   empty: () => boolean;
   mobile?: boolean;
+  send: (text: string) => void;
 }) {
   const supported = supportsVoiceInput();
   let state = $state<VoiceState>("idle");
@@ -60,6 +61,43 @@ export function createVoiceComposer(options: {
   const engine = new VoiceInput(receive, options.empty);
   const active = $derived(state === "preparing" || state === "listening" || state === "finalizing");
   const pending = $derived(active || state === "requesting");
+  let press: number | KeyboardEvent | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let holding = $state(false);
+  let cancelling = $state(false);
+  let direct = false;
+
+  function clearPress() {
+    clearTimeout(timer);
+    press = undefined;
+    holding = cancelling = false;
+  }
+
+  function begin(source: number | KeyboardEvent) {
+    if (pending || !language || !available || options.disabled() || setup) return toggle();
+    press = source;
+    timer = setTimeout(() => {
+      if (pending) holding = true;
+    }, 301);
+    return toggle();
+  }
+
+  function move(id: number, y: number, top: number) {
+    const above = y < top;
+    if (press !== id || !holding || cancelling === above) return;
+    cancelling = above;
+    if (options.mobile) navigator.vibrate?.(8);
+  }
+
+  function release(source: number | KeyboardEvent) {
+    if (press !== source) return;
+    if (cancelling) return engine.cancel();
+    direct = holding;
+    clearPress();
+    if (direct) engine.stop();
+    else if (options.mobile && active) focus();
+  }
+
   const preview = $derived(
     active
       ? {
@@ -84,8 +122,12 @@ export function createVoiceComposer(options: {
           voiceActivity.language = undefined;
           voiceActivity.revision++;
         }
+        if (["idle", "error", "denied"].includes(event.state)) {
+          clearPress();
+          direct = false;
+        }
         state = event.state;
-        if (state === "preparing") focus();
+        if (state === "preparing" && (!options.mobile || press === undefined)) focus();
         if (state === "idle") {
           const editor = options.editor();
           if (editor && !editor.isDestroyed) previewTranscript(editor);
@@ -103,11 +145,19 @@ export function createVoiceComposer(options: {
         committed = event.text.committed;
         partial = event.text.partial;
         break;
-      case "complete":
-        insert(event.text.committed + event.text.partial);
-        focus();
+      case "complete": {
+        const text = event.text.committed + event.text.partial;
+        if (direct) {
+          direct = false;
+          if (text.trim() && options.empty()) options.send(text);
+        } else {
+          insert(text);
+          focus();
+        }
         break;
+      }
       case "stopped":
+        clearPress();
         if (event.reason === "no-speech") toast.info(t("voice.noSpeech"));
         if (event.reason === "background") {
           if (committed) options.history()?.blur(committed);
@@ -132,6 +182,7 @@ export function createVoiceComposer(options: {
   }
 
   async function toggle() {
+    if (holding) return engine.cancel();
     if (pending) return engine.stop();
     if (!available || options.disabled() || setup) return;
     if (checking) {
@@ -156,7 +207,7 @@ export function createVoiceComposer(options: {
 
   if (supported && !options.mobile)
     registerShortcut("toggleVoiceInput", (event) => {
-      if (!event.repeat) toggle();
+      if (!event.repeat) begin(event);
     });
 
   $effect(() => {
@@ -171,8 +222,21 @@ export function createVoiceComposer(options: {
         focus();
       } else engine.stop();
     }
+    function keyup(event: KeyboardEvent) {
+      if (typeof press !== "object") return;
+      if (event.code === press.code || press.getModifierState(event.key)) release(press);
+    }
+    function blur() {
+      if (press !== undefined) engine.cancel();
+    }
+    window.addEventListener("keyup", keyup, true);
+    window.addEventListener("blur", blur);
     window.addEventListener("keydown", keydown, true);
-    return () => window.removeEventListener("keydown", keydown, true);
+    return () => {
+      window.removeEventListener("keyup", keyup, true);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("keydown", keydown, true);
+    };
   });
 
   $effect(() => {
@@ -180,6 +244,7 @@ export function createVoiceComposer(options: {
     return () =>
       untrack(() => {
         if (retryToast !== undefined) toast.dismiss(retryToast);
+        clearPress();
         if (active && committed) history?.blur(committed);
         if (state !== "idle") engine.cancel();
       });
@@ -197,6 +262,21 @@ export function createVoiceComposer(options: {
       return available;
     },
     toggle,
+    begin,
+    move,
+    release,
+    cancelPointer(id: number) {
+      if (press === id) engine.cancel();
+    },
+    get holding() {
+      return holding;
+    },
+    get cancelling() {
+      return cancelling;
+    },
+    get keyboard() {
+      return holding && typeof press === "object";
+    },
     get status() {
       switch (state) {
         case "preparing":

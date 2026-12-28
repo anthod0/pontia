@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, onTestFinished, expect, test, vi } from "vitest";
 import { tick } from "svelte";
 import MessageComposer from "../../src/components/chat/MessageComposer.svelte";
 import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
@@ -55,6 +55,7 @@ beforeEach(() => {
   window.addEventListener("keydown", dispatchShortcut);
 });
 afterEach(() => {
+  vi.useRealTimers();
   window.removeEventListener("keydown", dispatchShortcut);
   voiceActivity.language = undefined;
   keys.clear();
@@ -105,6 +106,7 @@ test.each([false, true])(
 test("a pack without the engine opens setup from the menu", async () => {
   keys.add(packFor("zh")!.key);
   render(MessageComposer, { draftId: "test", value: "", onSubmit: vi.fn() });
+  await waitFor(() => expect(button("Add")).toBeEnabled());
   await userEvent.click(button("Add"));
   await userEvent.click(await screen.findByRole("menuitem", { name: /Set up voice input/ }));
   expect(await screen.findByRole("button", { name: /Download · 7.4 MB/ })).toBeVisible();
@@ -368,4 +370,143 @@ test("settings can retry and cancel a failed download without recording", async 
   expect(network.mock.calls[1][1].signal.aborted).toBe(true);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(openMicrophone).not.toHaveBeenCalled();
+});
+
+async function renderVoice(mobile = false) {
+  cacheModels();
+  const onSubmit = vi.fn();
+  const props = { value: "", draftId: mobile ? "hold-mobile" : "hold-desktop", onSubmit };
+  if (mobile)
+    render(MobileMessageComposer, { ...props, commands: [], busy: false, submitDisabled: false });
+  else render(MessageComposer, props);
+  await waitFor(() => expect(button("Add")).toBeEnabled());
+  const mic = await screen.findByRole("button", { name: "Voice input" });
+  Object.defineProperty(mic, "setPointerCapture", { value: vi.fn() });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pointer = (type: string, clientY = 125) =>
+    fireEvent(
+      mic,
+      new PointerEvent(type, {
+        pointerId: 7,
+        isPrimary: true,
+        bubbles: true,
+        clientY,
+        pointerType: mobile ? "touch" : "mouse",
+      }),
+    );
+  return { onSubmit, pointer, editor: screen.getByRole("textbox") };
+}
+
+const finalResult = { type: "complete", text: { committed: "Final", partial: " words" } } as const;
+const keyUp = () => fireEvent.keyUp(window, { key: "v", code: "KeyV", altKey: true });
+
+test.each([false, true])(
+  "short press records from down and keeps dictation editable (mobile %s)",
+  async (mobile) => {
+    const { pointer, editor, onSubmit } = await renderVoice(mobile);
+    await pointer("pointerdown");
+    expect(openMicrophone).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(300);
+    await pointer("pointerup");
+    await fireEvent.click(button("Stop voice input"), { detail: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(screen.queryByText("Release to send")).toBeNull();
+    await fireEvent.click(button("Stop voice input"));
+    await worker.emit(finalResult);
+    expect(editor).toHaveTextContent("Final words");
+    expect(onSubmit).not.toHaveBeenCalled();
+  },
+);
+
+test.each([false, true])(
+  "hold, move above boundary and release cancels (mobile %s)",
+  async (mobile) => {
+    const { pointer, editor, onSubmit } = await renderVoice(mobile);
+    await pointer("pointerdown");
+    await vi.advanceTimersByTimeAsync(301);
+    await worker.emit(transcript);
+    expect(screen.getByText("Release to send")).toBeVisible();
+    await pointer("pointermove", -10);
+    expect(screen.getByText("Release to cancel")).toBeVisible();
+    await pointer("pointerup", -10);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    await worker.emit(finalResult);
+    expect(editor.textContent).toBe("");
+    expect(onSubmit).not.toHaveBeenCalled();
+  },
+);
+
+test.each([false, true])(
+  "moving back and releasing waits for final words (mobile %s)",
+  async (mobile) => {
+    const { pointer, onSubmit } = await renderVoice(mobile);
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    onTestFinished(() => {
+      Reflect.deleteProperty(navigator, "vibrate");
+    });
+    await pointer("pointerdown");
+    await vi.advanceTimersByTimeAsync(301);
+    await worker.emit(transcript);
+    await pointer("pointermove", -10);
+    await pointer("pointermove", -20);
+    await pointer("pointermove");
+    expect(vibrate).toHaveBeenCalledTimes(mobile ? 2 : 0);
+    if (mobile) expect(vibrate).toHaveBeenCalledWith(8);
+    await pointer("pointerup");
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: "stop" }, []);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await worker.emit(finalResult);
+    if (mobile) expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words");
+    else expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words", "immediate");
+  },
+);
+
+test("short Alt+V toggles dictation", async () => {
+  const { editor, onSubmit } = await renderVoice();
+  await toggle();
+  await keyUp();
+  await vi.advanceTimersByTimeAsync(350);
+  await toggle();
+  await keyUp();
+  await worker.emit(finalResult);
+  expect(editor).toHaveTextContent("Final words");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test.each(["release", "alt", "escape", "button", "empty"])(
+  "held Alt+V ends via %s",
+  async (end) => {
+    const { editor, onSubmit } = await renderVoice();
+    await toggle();
+    await vi.advanceTimersByTimeAsync(301);
+    await worker.emit(transcript);
+    expect(screen.getByText("Esc to cancel")).toBeVisible();
+    if (end === "escape") await fireEvent.keyDown(window, { key: "Escape" });
+    if (end === "button") await fireEvent.click(button("Cancel"));
+    if (end === "alt") await fireEvent.keyUp(window, { key: "Alt", code: "AltLeft" });
+    await keyUp();
+    await worker.emit(
+      end === "empty" ? { type: "complete", text: { committed: "  ", partial: "" } } : finalResult,
+    );
+    if (end === "release" || end === "alt")
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Final words", "immediate");
+    else {
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(editor.textContent).toBe("");
+    }
+  },
+);
+
+test("losing pointer capture discards an interrupted hold", async () => {
+  const { pointer, onSubmit, editor } = await renderVoice(true);
+  await pointer("pointerdown");
+  await vi.advanceTimersByTimeAsync(301);
+  await worker.emit(transcript);
+  await pointer("lostpointercapture");
+  await pointer("pointerup");
+  await worker.emit(finalResult);
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(editor.textContent).toBe("");
+  expect(onSubmit).not.toHaveBeenCalled();
 });

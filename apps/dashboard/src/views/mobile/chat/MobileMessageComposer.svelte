@@ -106,6 +106,10 @@
     history: () => controller.history,
     disabled: () => voiceDisabled,
     empty: () => value === '',
+    send(text) {
+      value = text
+      if (submit() && expanded && !controller.command) stack.back()
+    },
     mobile: true,
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, !!onInterrupt))
