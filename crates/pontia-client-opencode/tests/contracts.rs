@@ -2846,6 +2846,7 @@ async fn tui_tool_lifecycle_maps_managed_calls_and_results() {
     .unwrap();
     let items = items.as_array().unwrap();
     let tool = |id: &str| items.iter().find(|item| item["call_id"] == id).unwrap();
+    assert_eq!(tool("tool_read")["status"], json!({"phase":"running"}));
     assert_eq!(
         tool("tool_search")["managed_tool_use"]["input"],
         json!({"type":"web_search","query":"rust"})

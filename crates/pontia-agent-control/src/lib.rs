@@ -67,7 +67,7 @@ pub use sessions::{
     CreateSessionRequest, CreatedSession, InitialTaskRequest, SessionCommandService,
     SessionCreationStatus, SetSessionReasoningEffortRequest, UpdateSessionRequest,
 };
-pub use turns::TurnCommandService;
+pub use turns::{InterruptMode, TurnCommandService};
 pub use views::{
     ContextUsageCapability, ContextUsageView, EventView, QueuedMessageView, SessionCapabilities,
     SessionLineageView, SessionView, TurnInputView, TurnOutputView, TurnView,

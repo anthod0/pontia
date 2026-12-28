@@ -387,6 +387,38 @@ async fn pi_interrupt_and_shutdown_use_rpc_and_wait_for_client_lifecycle_facts()
     sqlx::query("INSERT INTO turns(turn_id,session_id,state) VALUES ('turn_control','sess_models','running')")
         .execute(&state.db()).await.unwrap();
     let (client, mut requests) = attach(&state, "sess_models", "rt_models").await;
+    let output = state.control().live_output();
+    output
+        .replace_snapshot(pontia_agent_control::LiveOutputSnapshotReplacement {
+            producer: pontia_agent_control::LiveOutputProducer {
+                identity: pontia_agent_control::LiveOutputIdentity {
+                    session_id: "sess_models".into(),
+                    turn_id: "turn_control".into(),
+                    stream_id: "output".into(),
+                },
+                source: pontia_agent_control::LiveOutputSource::RuntimeBound {
+                    runtime_id: "rt_models".into(),
+                },
+            },
+            sequence: 1,
+            items: vec![
+                serde_json::from_value(json!({
+                    "kind":"tool_call","item_id":"tool","call_id":"call","tool_name":"bash",
+                    "arguments":{},"status":{"phase":"running"}
+                }))
+                .unwrap(),
+            ],
+        })
+        .await
+        .unwrap();
+    for path in ["interrupt", "turns/turn_control/interrupt"] {
+        let (status, body) = control_request(&state, "POST", path, json!({"mode":"safe"})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["turn"]["turn_id"], "turn_control");
+        assert_eq!(body["data"]["mode"], "safe");
+        assert_eq!(body["data"]["status"], "waiting_for_tools");
+        assert!(requests.try_recv().is_err());
+    }
     for (method, resource, rpc_method) in [
         ("POST", "interrupt", "interrupt"),
         ("POST", "exit", "shutdown"),
@@ -409,6 +441,10 @@ async fn pi_interrupt_and_shutdown_use_rpc_and_wait_for_client_lifecycle_facts()
             .unwrap();
         let (status, body) = task.await.unwrap();
         assert_eq!(status, StatusCode::OK, "{body}");
+        if rpc_method == "interrupt" {
+            assert_eq!(body["data"]["mode"], "force");
+            assert_eq!(body["data"]["status"], "requested");
+        }
     }
     let query = pontia_agent_control::ControlQueryService::new(state.db());
     assert_eq!(

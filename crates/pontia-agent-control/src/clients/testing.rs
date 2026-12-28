@@ -59,6 +59,7 @@ pub(crate) struct Channel {
     pub closed: AtomicBool,
     pub ready_on_start: AtomicBool,
     pub exit_requests: AtomicUsize,
+    pub interrupt_requests: AtomicUsize,
     pub delayed: bool,
     pub provision_result:
         std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<pontia_core::Result<()>>>>,
@@ -156,7 +157,10 @@ impl ClientSession for Channel {
         _events: EventIngestService,
         _target: &'a ControlTarget,
     ) -> DeliveryOperation<'a> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async move {
+            self.interrupt_requests.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
     }
     fn exit<'a>(
         &'a self,

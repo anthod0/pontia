@@ -17,6 +17,7 @@ pub struct TurnCommandService {
     pub(super) queries: ControlQueryService,
     pub(super) clients: crate::clients::ClientExecutionService,
     pub(super) scheduler: crate::inbox::InboxScheduler,
+    pub(super) safe: super::SafeInterruptCoordinator,
 }
 
 impl TurnCommandService {
@@ -26,6 +27,7 @@ impl TurnCommandService {
         queries: ControlQueryService,
         clients: crate::clients::ClientExecutionService,
         scheduler: crate::inbox::InboxScheduler,
+        safe: super::SafeInterruptCoordinator,
     ) -> Self {
         Self {
             pool,
@@ -33,6 +35,7 @@ impl TurnCommandService {
             queries,
             clients,
             scheduler,
+            safe,
         }
     }
 

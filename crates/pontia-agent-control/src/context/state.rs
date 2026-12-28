@@ -83,13 +83,14 @@ impl AgentControl {
             &builder.clients,
         ));
         store.mcp = Some(mcp.clone());
+        let live_output = LiveOutputService::new(builder.db.clone(), builder.live_output.clone())
+            .with_clients(builder.clients.clone());
         let mut ingest = crate::EventIngestService::new(
             store,
             builder.clients.clone(),
             crate::ingestion::PostCommitEffects::new(
                 builder.agent_events.clone(),
-                crate::LiveOutputService::new(builder.db.clone(), builder.live_output.clone())
-                    .with_clients(builder.clients.clone()),
+                live_output.clone(),
                 scheduler.clone(),
             ),
         );
@@ -111,6 +112,11 @@ impl AgentControl {
             queries.clone(),
             execution.clone(),
             scheduler.clone(),
+            crate::turns::SafeInterruptCoordinator::new(
+                live_output,
+                builder.agent_events.clone(),
+                builder.shutdown.clone(),
+            ),
         );
         let branches = crate::BranchReplayService::new(
             builder.db.clone(),

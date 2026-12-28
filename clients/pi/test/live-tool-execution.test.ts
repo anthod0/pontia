@@ -67,7 +67,7 @@ test("snapshots keep same-name parallel calls, cumulative output and final error
   publisher.toolExecution(end("two", true, "error"));
   publisher.toolExecution(start("one"));
   await vi.advanceTimersByTimeAsync(75);
-  const updates = bodies[1].updates;
+  const updates = bodies.slice(1).flatMap((body) => body.updates);
   expect(updates.filter((u: any) => u.type === "tool_call").map((u: any) => u.call_id)).toEqual([
     "two",
   ]);
@@ -133,12 +133,12 @@ test("JSON escaping cannot disable later results and assistant text", async () =
   publisher.toolExecution(start("one"));
   publisher.toolExecution(update("one", "\u0000".repeat(400_000)));
   await vi.advanceTimersByTimeAsync(75);
-  expect(bodies[0].items[0].output.truncated).toBe(true);
-  expect(Buffer.byteLength(JSON.stringify(bodies[0]))).toBeLessThan(MAX_RPC_FRAME_BYTES);
+  expect(bodies[1].items[0].output.truncated).toBe(true);
+  expect(Buffer.byteLength(JSON.stringify(bodies[1]))).toBeLessThan(MAX_RPC_FRAME_BYTES);
   publisher.toolExecution(end("one", true, "native failure"));
   publisher.appendText("continued after failure");
   await vi.advanceTimersByTimeAsync(75);
-  expect(bodies.at(-1).updates).toContainEqual(
+  expect(bodies[2].updates).toContainEqual(
     expect.objectContaining({
       type: "tool_status_updated",
       status: { phase: "ended", outcome: "failed" },
@@ -152,7 +152,13 @@ test("JSON escaping cannot disable later results and assistant text", async () =
 
 test("combined snapshot accounts for the RPC envelope and tool metadata", async () => {
   const { publisher, bodies } = setup();
-  for (let index = 0; index < 20; index++) publisher.toolExecution(start(String(index)));
+  for (let index = 0; index < 20; index++) {
+    publisher.appendToolCall({
+      callId: String(index),
+      toolName: "bash",
+      arguments: { command: String(index) },
+    });
+  }
   publisher.appendText("t".repeat(1024 * 1024));
   publisher.toolExecution(update("0", "x".repeat(1024 * 1024)));
   await vi.advanceTimersByTimeAsync(75);
@@ -203,5 +209,30 @@ test("bounds disconnected pending updates and oversized UTF-8 content while reta
   expect(item.output.truncated).toBe(true);
   expect(item.status).toEqual({ phase: "ended", outcome: "failed" });
   expect(item.result.truncated).toBe(true);
+  await publisher.close();
+});
+
+test("tool boundaries bypass batching and an in-flight start is followed at 0ms", async () => {
+  const { publisher, bodies } = setup();
+  publisher.appendReasoning("think");
+  publisher.toolExecution(start("one"));
+  expect(bodies[0].items[1].status).toEqual({ phase: "running" });
+  publisher.toolExecution(end("one", false, "done"));
+  expect(bodies).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(bodies[1].updates).toMatchObject([
+    { type: "tool_result", result: { content: "done" } },
+    { type: "tool_status_updated", status: { phase: "ended" } },
+  ]);
+  publisher.appendText("after");
+  publisher.appendReasoning("more");
+  await vi.advanceTimersByTimeAsync(74);
+  expect(bodies).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(bodies).toHaveLength(3);
+  publisher.toolExecution(start("two"));
+  await vi.advanceTimersByTimeAsync(0);
+  publisher.toolExecution(end("two", true, "error"));
+  expect(bodies[4].updates).toHaveLength(2);
   await publisher.close();
 });

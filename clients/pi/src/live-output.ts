@@ -109,6 +109,7 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private flushing: Promise<boolean> | undefined;
+  private flushAfterRequest = false;
   private closing = false;
   private disabled = false;
 
@@ -222,6 +223,7 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
       if (item.status) return;
       item.status = { phase: "running" };
       this.enqueue({ type: "tool_status_updated", call_id: callId, status: item.status });
+      this.flushTools();
     } else if (native.type === "tool_execution_update") {
       if (item.status?.phase === "ended" || !("partialResult" in native)) return;
       const partial = asRecord(native.partialResult);
@@ -248,6 +250,7 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
       item.output = { text: retained, truncated };
       this.enqueue({ type: "tool_output_updated", call_id: callId, ...item.output });
     } else if (native.type === "tool_execution_end") {
+      const before = this.sequence;
       if (native.result !== undefined) {
         const text = toolResultContent(native.result);
         const truncated = nativeTruncated(native.result);
@@ -278,7 +281,17 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
         item.status = status;
         this.enqueue({ type: "tool_status_updated", call_id: callId, status });
       }
+      if (this.sequence !== before) this.flushTools();
     }
+  }
+
+  private flushTools(): void {
+    this.clearTimers();
+    if (this.flushing) {
+      this.flushAfterRequest = true;
+      return;
+    }
+    this.publishPending();
   }
 
   private toolBytes(): number {
@@ -345,9 +358,7 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
     if (this.closing || this.disabled || this.timer || this.retryTimer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.flush().then((synchronized) => {
-        if (!synchronized && !this.closing) this.scheduleRetry();
-      });
+      this.publishPending();
     }, delay);
   }
 
@@ -355,16 +366,25 @@ export class LiveOutputPublisher implements LiveOutputPublisherLike {
     if (this.closing || this.disabled || this.retryTimer) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
-      void this.flush().then((synchronized) => {
-        if (!synchronized && !this.closing) this.scheduleRetry();
-      });
+      this.publishPending();
     }, RETRY_DELAY_MS);
+  }
+
+  private publishPending(): void {
+    void this.flush().then((synchronized) => {
+      if (!synchronized && !this.timer) this.scheduleRetry();
+    });
   }
 
   private async flush(): Promise<boolean> {
     if (this.flushing) return this.flushing;
     this.flushing = this.flushCurrent().finally(() => {
       this.flushing = undefined;
+      if (this.flushAfterRequest) {
+        this.flushAfterRequest = false;
+        this.clearTimers();
+        this.scheduleFlush(0);
+      }
     });
     return this.flushing;
   }

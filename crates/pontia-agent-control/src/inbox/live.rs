@@ -410,7 +410,7 @@ impl InboxCommandService {
         actor.set_phase(SessionPhase::Interrupting);
         match self
             .turns
-            .interrupt_current_turn_locked(session_id, actor)
+            .interrupt_current_turn_locked(session_id, actor, crate::InterruptMode::Force)
             .await
         {
             Ok(_) => self.queue_or_deliver_locked(session_id, input, actor).await,

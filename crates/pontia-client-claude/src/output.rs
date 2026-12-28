@@ -69,13 +69,22 @@ pub(crate) async fn publish(
             } else {
                 (name, arguments.clone())
             };
-            vec![LiveOutputUpdate::ToolCall {
-                item_id: format!("tool:{call_id}"),
-                call_id: call_id.into(),
-                tool_name: title.into(),
-                arguments: preview,
-                managed_tool_use: crate::tool_use::from_call(name, arguments),
-            }]
+            vec![
+                LiveOutputUpdate::ToolCall {
+                    item_id: format!("tool:{call_id}"),
+                    call_id: call_id.into(),
+                    tool_name: title.into(),
+                    arguments: preview,
+                    managed_tool_use: crate::tool_use::from_call(name, arguments),
+                },
+                LiveOutputUpdate::ToolStatusUpdated {
+                    call_id: call_id.into(),
+                    status: LiveToolStatus {
+                        phase: LiveToolPhase::Running,
+                        outcome: None,
+                    },
+                },
+            ]
         }
         Some("tool_progress") => vec![LiveOutputUpdate::ToolStatusUpdated {
             call_id: field(event, "call_id")?.into(),

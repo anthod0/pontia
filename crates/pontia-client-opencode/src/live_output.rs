@@ -99,13 +99,22 @@ pub(crate) async fn publish_event(
             publish_updates(
                 &output,
                 producer,
-                vec![LiveOutputUpdate::ToolCall {
-                    item_id: format!("tool:{call_id}"),
-                    call_id: call_id.into(),
-                    tool_name: name.clone(),
-                    managed_tool_use: crate::tool_use::from_call(&name, &arguments),
-                    arguments,
-                }],
+                vec![
+                    LiveOutputUpdate::ToolCall {
+                        item_id: format!("tool:{call_id}"),
+                        call_id: call_id.into(),
+                        tool_name: name.clone(),
+                        managed_tool_use: crate::tool_use::from_call(&name, &arguments),
+                        arguments,
+                    },
+                    LiveOutputUpdate::ToolStatusUpdated {
+                        call_id: call_id.into(),
+                        status: LiveToolStatus {
+                            phase: LiveToolPhase::Running,
+                            outcome: None,
+                        },
+                    },
+                ],
             )
             .await
         }

@@ -611,3 +611,38 @@ async fn failed_user_exit_does_not_mark_later_helper_exit() {
     assert!(notice.contains("session.exited"));
     assert!(!notice.contains("User requested session exit."));
 }
+
+#[tokio::test]
+async fn both_interrupt_routes_validate_optional_mode_before_dispatch() {
+    let _scope = GenericClientTestScope::new().await;
+    let (state, _workspace, _home) = test_state().await;
+    let session = create_session(state.clone()).await;
+    let turn = submit_turn(state.clone(), &session).await;
+    for path in [
+        format!("/api/v1/sessions/{session}/interrupt"),
+        format!("/api/v1/sessions/{session}/turns/{turn}/interrupt"),
+    ] {
+        for body in [
+            json!(null),
+            json!({}),
+            json!({"mode":"safe"}),
+            json!({"mode":"force"}),
+        ] {
+            let (status, result) =
+                request(state.clone(), "POST", &path, Some(TOKEN), None, Some(body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(result["error"]["code"], "unsupported");
+        }
+        for body in [
+            json!({"mode":"later"}),
+            json!({"extra":true}),
+            json!({"mode":null}),
+            json!([]),
+        ] {
+            let (status, result) =
+                request(state.clone(), "POST", &path, Some(TOKEN), None, Some(body)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(result["error"]["code"], "invalid_request");
+        }
+    }
+}

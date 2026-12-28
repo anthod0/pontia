@@ -252,11 +252,19 @@ pub async fn interrupt_session(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(session_id): Path<String>,
+    body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
     let service = state.control().turn_commands();
-    let operation = format!("interrupt_current:{session_id}");
+    let mode = super::turns::interrupt_mode(&body)?;
+    let mut operation = format!("interrupt_current:{session_id}");
+    if mode == pontia_agent_control::InterruptMode::Safe {
+        operation.push_str(":safe");
+    }
     let outcome = idempotent(&state, &headers, operation, || async move {
-        Ok(service.interrupt_current_turn(&session_id).await?.data)
+        Ok(service
+            .interrupt_current_turn_with_mode(&session_id, mode)
+            .await?
+            .data)
     })
     .await?;
     Ok((StatusCode::OK, ok(outcome.data)).into_response())

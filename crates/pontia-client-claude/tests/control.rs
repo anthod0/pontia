@@ -1813,6 +1813,7 @@ async fn live_read_tool_uses_the_standard_managed_card() {
         .iter()
         .find(|item| item["call_id"] == "read-call")
         .unwrap();
+    assert_eq!(read["status"], json!({"phase":"running"}));
     assert_eq!(
         read["managed_tool_use"],
         json!({

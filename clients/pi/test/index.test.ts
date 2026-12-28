@@ -1995,12 +1995,13 @@ describe("pontia pi extension lifecycle", () => {
       "turn.output",
       "turn.completed",
     ]);
-    expect(bodies[0].items[0]).toMatchObject({
-      status: { phase: "ended", outcome: "failed" },
-      output: { text: "partial" },
-      result: { error: "failed" },
-    });
-    expect(bodies[0].items[1].text).toBe("continuing");
+    expect(bodies[0].items[0].status).toEqual({ phase: "running" });
+    expect(bodies.flatMap((body) => body.updates ?? [])).toMatchObject([
+      { type: "tool_output_updated", text: "partial" },
+      { type: "tool_result", result: { error: "failed" } },
+      { type: "tool_status_updated", status: { phase: "ended", outcome: "failed" } },
+      { type: "assistant_text_delta", delta: "continuing" },
+    ]);
   });
 
   test("uses a fresh backend-provided canonical turn id for each real pi agent_start", async () => {
