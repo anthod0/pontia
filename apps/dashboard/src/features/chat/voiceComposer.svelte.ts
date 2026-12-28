@@ -6,11 +6,13 @@ import { registerShortcut } from "$lib/shortcuts/dispatch";
 import {
   VoiceInput,
   initialLanguage,
+  listVoiceModels,
+  packFor,
   supportsVoiceInput,
   type VoiceEvent,
   type VoiceState,
 } from "$lib/voice";
-import { languageName, megabytes, voiceActivity, type Download } from "$lib/voice/models.svelte";
+import { voiceActivity } from "$lib/voice/models.svelte";
 import { promptTextFromDocument } from "$lib/file-picker/fileMention";
 import type { InputHistory } from "./inputHistory";
 import {
@@ -31,25 +33,44 @@ export function createVoiceComposer(options: {
   let original: Editor["state"] | undefined;
   let committed = $state("");
   let partial = $state("");
-  let switching = $state("");
-  let progress = $state.raw<Download>();
+  let models = $state.raw<Awaited<ReturnType<typeof listVoiceModels>>>();
+  let checking: Promise<void> | undefined;
+  let setup = $state(false);
+  const language = $derived.by(() => {
+    if (!models?.baseReady || !models.languages.length) return;
+    const preferred = initialLanguage(navigator.language);
+    return models.languages.some((pack) => pack.key === packFor(preferred)?.key)
+      ? preferred
+      : models.languages[0].languages[0];
+  });
+
+  $effect(() => {
+    if (!supported) return;
+    void voiceActivity.revision;
+    const request = listVoiceModels()
+      .catch(() => undefined)
+      .then((result) => {
+        if (checking !== request) return;
+        models = result;
+        checking = undefined;
+      });
+    checking = request;
+    return () => {
+      checking = undefined;
+    };
+  });
   let seconds = $state(0);
   let level = $state(0);
   let retryToast: string | number | undefined;
   const engine = new VoiceInput(receive);
-  const active = $derived(
-    state === "preparing" ||
-      state === "switching" ||
-      state === "listening" ||
-      state === "finalizing",
-  );
+  const active = $derived(state === "preparing" || state === "listening" || state === "finalizing");
   const pending = $derived(active || state === "requesting");
   const preview = $derived(
     active
       ? {
           at,
-          committed: switching ? "" : committed + (state === "finalizing" ? partial : ""),
-          partial: switching ? committed + partial : state === "finalizing" ? "" : partial,
+          committed: committed + (state === "finalizing" ? partial : ""),
+          partial: state === "finalizing" ? "" : partial,
         }
       : undefined,
   );
@@ -76,16 +97,13 @@ export function createVoiceComposer(options: {
     switch (event.type) {
       case "state":
         if (pending && ["idle", "inserted", "error", "denied"].includes(event.state)) {
-          progress = undefined;
           original = undefined;
           voiceActivity.language = undefined;
-          voiceActivity.download = undefined;
           voiceActivity.revision++;
         }
         state = event.state;
         if (state === "preparing") {
           captureCursor();
-          voiceActivity.language = initialLanguage(navigator.language);
           focus();
         }
         if (state === "idle") {
@@ -97,24 +115,11 @@ export function createVoiceComposer(options: {
         seconds = Math.floor(event.seconds);
         level = Math.min(1, event.rms * 12);
         break;
-      case "progress":
-        progress = event;
-        voiceActivity.download = event;
-        break;
-      case "switching":
-        switching = event.language;
-        voiceActivity.download = undefined;
-        progress = undefined;
-        break;
       case "ready":
         voiceActivity.language = event.language;
-        voiceActivity.download = undefined;
         voiceActivity.revision++;
-        switching = "";
-        progress = undefined;
         break;
       case "transcript":
-      case "replace":
         committed = event.text.committed;
         partial = event.text.partial;
         break;
@@ -122,12 +127,8 @@ export function createVoiceComposer(options: {
         insert(event.text.committed + event.text.partial);
         focus();
         break;
-      case "unavailable":
-        toast.warning(t("voice.offlinePack", { language: languageName(event.language) }));
-        break;
       case "stopped":
         if (event.reason === "no-speech") toast.info(t("voice.noSpeech"));
-        if (event.reason === "buffer-full") toast.info(t("voice.bufferFull"));
         if (event.reason === "background") {
           saveCommitted(options.history());
           insert(committed);
@@ -136,34 +137,41 @@ export function createVoiceComposer(options: {
         break;
       case "error": {
         const device = event.message.match(/^No microphone signal: (.*)$/)?.[1];
-        retryToast = toast.error(
-          device
-            ? t("voice.noSound", { device })
-            : t(event.retryable ? "voice.downloadFailed" : "voice.deniedTitle"),
-          {
-            action: {
-              label: t("common.retry"),
-              onClick: () => {
-                if (state !== "error" || options.disabled()) return;
-                captureCursor();
-                engine.retry();
-              },
+        retryToast = toast.error(device ? t("voice.noSound", { device }) : t("voice.inputFailed"), {
+          action: {
+            label: t("common.retry"),
+            onClick: () => {
+              if (state !== "error" || options.disabled()) return;
+              toggle();
             },
           },
-        );
+        });
         break;
       }
     }
   }
 
-  function toggle() {
+  async function toggle() {
     if (pending) return engine.stop();
-    if (!supported || options.disabled()) return;
+    if (!supported || options.disabled() || setup) return;
+    if (checking) {
+      await checking;
+      if (pending || options.disabled() || !options.editor()) return;
+    }
+    if (!models) {
+      toast.error(t("voice.cacheError"));
+      voiceActivity.revision++;
+      return;
+    }
     if (retryToast !== undefined) toast.dismiss(retryToast);
-    committed = partial = switching = "";
+    if (!language) {
+      setup = true;
+      return;
+    }
+    committed = partial = "";
     level = seconds = 0;
-    progress = undefined;
-    void engine.start();
+    voiceActivity.language = language;
+    await engine.start(language);
   }
 
   if (supported && !options.mobile)
@@ -198,22 +206,7 @@ export function createVoiceComposer(options: {
   });
 
   const hint = $derived.by(() => {
-    if (switching && pending && !progress) return t("voice.switchingStatus");
-    if (switching && progress?.packBytes)
-      return t("voice.switching", {
-        language: languageName(switching),
-        done: megabytes(progress.packLoaded),
-        total: megabytes(progress.packBytes),
-      });
-    if (progress && pending)
-      return options.mobile
-        ? t("voice.downloadingShort", {
-            percent: Math.floor((progress.loaded / progress.total) * 100) + "%",
-          })
-        : t("voice.downloading", {
-            done: megabytes(progress.loaded),
-            total: megabytes(progress.total),
-          });
+    if (!pending && !language) return t("voice.setup");
     if (state === "requesting") return t("voice.allowPrompt");
     if (state === "finalizing") return t("voice.finishing");
     return t(active ? "voice.stop" : "voice.start");
@@ -226,8 +219,6 @@ export function createVoiceComposer(options: {
         case "preparing":
         case "listening":
           return t("voice.listening");
-        case "switching":
-          return t("voice.switchingStatus");
         case "inserted":
           return t("voice.inserted");
         case "denied":
@@ -257,11 +248,17 @@ export function createVoiceComposer(options: {
     get seconds() {
       return seconds;
     },
-    get progress() {
-      return progress;
+    get locked() {
+      return !language && !pending;
     },
-    get switching() {
-      return switching;
+    get setup() {
+      return setup;
+    },
+    closeSetup() {
+      setup = false;
+    },
+    get models() {
+      return models;
     },
     action(empty: boolean, interrupt: boolean) {
       if (pending) return "voice";

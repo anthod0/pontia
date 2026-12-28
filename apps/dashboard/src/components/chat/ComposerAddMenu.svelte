@@ -5,6 +5,8 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import type { VoiceComposer } from '../../features/chat/voiceComposer.svelte'
+  import LockedMicrophone from './LockedMicrophone.svelte'
   import MicrophoneIcon from 'phosphor-svelte/lib/MicrophoneIcon'
   import { Kbd } from '$lib/components/ui/kbd'
   import { shortcuts } from '$lib/shortcuts/store.svelte'
@@ -14,9 +16,9 @@
   import type { DeviceSecret } from '../../api/types'
   import SecretInputDialog from './SecretInputDialog.svelte'
 
-  let {disabled, onVoice, onSelectFile, onUpload, onConfirm, onClose}: {
+  let {disabled, voice, onSelectFile, onUpload, onConfirm, onClose}: {
     disabled: boolean
-    onVoice?: () => void
+    voice: VoiceComposer
     onSelectFile: () => void
     onUpload: (file: File) => void
     onConfirm: (secret: DeviceSecret) => void
@@ -26,6 +28,14 @@
   let secretOpen = $state(false)
   const stack = useMobileStack()
 </script>
+
+{#snippet voiceItem()}
+  {#if voice.locked}
+    <LockedMicrophone />{$t('voice.setup')}
+  {:else}
+    <MicrophoneIcon />{$t('voice.start')}
+  {/if}
+{/snippet}
 
 {#if stack}
   <Sheet.Root bind:open={menuOpen}>
@@ -45,9 +55,9 @@
       <button type="button" class="mobile-row" onclick={() => stack.back(() => (secretOpen = true))}>
         <KeyIcon />{$t('secrets.secret')}
       </button>
-      {#if onVoice}
-        <button type="button" class="mobile-row" onclick={() => { menuOpen = false; onVoice?.() }}>
-          <MicrophoneIcon />{$t('voice.start')}
+      {#if voice.supported}
+        <button type="button" class="mobile-row" onclick={() => { menuOpen = false; voice.toggle() }}>
+          {@render voiceItem()}
         </button>
       {/if}
     </BottomSheet>
@@ -65,9 +75,9 @@
       onCloseAutoFocus={event => { if (secretOpen) event.preventDefault() }}>
       <DropdownMenu.Item onSelect={onSelectFile}><FileIcon />{$t('secrets.file')}</DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => (secretOpen = true)}><KeyIcon />{$t('secrets.secret')}</DropdownMenu.Item>
-      {#if onVoice}
-        <DropdownMenu.Item onSelect={onVoice}>
-          <MicrophoneIcon />{$t('voice.start')}
+      {#if voice.supported}
+        <DropdownMenu.Item onSelect={voice.toggle}>
+          {@render voiceItem()}
           {#if shortcuts.label('toggleVoiceInput')}<Kbd class="ml-auto">{shortcuts.label('toggleVoiceInput')}</Kbd>{/if}
         </DropdownMenu.Item>
       {/if}

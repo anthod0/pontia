@@ -1,4 +1,4 @@
-import { loadAsset } from "./cache";
+import { readAsset } from "./cache";
 import { Detection } from "./detection";
 import { baseAssets, packFor, sessionCode, type Asset } from "./models";
 import { TinyAsr, type Transcript } from "./tinyasr";
@@ -6,33 +6,25 @@ import { TinyAsr, type Transcript } from "./tinyasr";
 export type VoiceCommand =
   | { type: "start"; language: string; locale: string }
   | { type: "audio"; frame: Float32Array; voiced: boolean }
-  | { type: "stop" | "retry" };
+  | { type: "stop" };
 export type VoiceResult =
-  | {
-      type: "progress";
-      language: string;
-      loaded: number;
-      total: number;
-      packLoaded: number;
-      packBytes: number;
-    }
-  | { type: "ready" | "switching" | "confirmed" | "unavailable"; language: string }
-  | { type: "transcript" | "replace" | "complete"; text: Transcript }
-  | { type: "error"; message: string; retryable: boolean };
+  | { type: "ready" | "confirmed"; language: string }
+  | { type: "transcript" | "complete"; text: Transcript }
+  | { type: "error"; message: string };
+
+async function requiredAsset(asset: Asset) {
+  const bytes = await readAsset(asset);
+  if (!bytes) throw new Error("Missing voice asset: " + asset.key);
+  return bytes;
+}
 
 export class Recognition {
-  private frames: Float32Array[] = [];
   private detection = new Detection();
-  private engine?: TinyAsr;
-  private base?: Promise<[TinyAsr, Uint8Array, Uint8Array]>;
-  private controller = new AbortController();
-  private download?: AbortController;
-  private pending?: Asset;
-  private loaded = new Map<Asset, number>();
-  private current = "";
-  private cursor = 0;
-  private stopped = false;
-  private failed = false;
+  private frames: Float32Array[] = [];
+  private engine!: TinyAsr;
+  private vad!: Uint8Array;
+  private para!: Uint8Array;
+  private pack!: Uint8Array;
 
   constructor(
     private language: string,
@@ -40,132 +32,52 @@ export class Recognition {
     private emit: (result: VoiceResult) => void,
   ) {}
 
-  start() {
-    const [wasm, lid, vad, para] = baseAssets.map((asset) =>
-      this.load(asset, this.controller.signal),
+  async start() {
+    const [wasm, lid, vad, para, pack] = await Promise.all(
+      [...baseAssets, packFor(this.language)!].map(requiredAsset),
     );
-    const engine = Promise.all([wasm, lid]).then(([bytes, model]) => {
-      const instance = new TinyAsr(bytes, model);
-      this.engine = instance;
-      if (!this.failed) this.detect();
-      return instance;
-    });
-    this.base = Promise.all([engine, vad, para]);
-    this.base.catch((error) => this.fail(error));
-    void this.select(this.language);
+    this.engine = new TinyAsr(wasm, lid);
+    this.vad = vad;
+    this.para = para;
+    this.select(this.language, pack);
   }
 
-  private load(asset: Asset, signal: AbortSignal) {
-    return loadAsset(asset, signal, (bytes) => {
-      if (signal.aborted) return;
-      this.loaded.set(asset, bytes);
-      const pack = packFor(this.language)!;
-      const files = (this.current ? [pack] : [...baseAssets, pack]).filter((file) =>
-        this.loaded.has(file),
-      );
-      this.emit({
-        type: "progress",
-        language: this.language,
-        loaded: files.reduce((n, file) => n + (this.loaded.get(file) ?? 0), 0),
-        total: files.reduce((n, file) => n + file.bytes, 0),
-        packLoaded: this.loaded.get(pack) ?? 0,
-        packBytes: this.loaded.has(pack) ? pack.bytes : 0,
-      });
-    });
-  }
-
-  private async select(language: string) {
+  private select(language: string, pack: Uint8Array) {
+    this.engine.start(sessionCode(language, this.locale), pack, this.vad, this.para);
     this.language = language;
-    const pack = packFor(language)!;
-    if (this.current || this.frames.length) this.emit({ type: "switching", language });
-    // Several decoders share one pack. Keep an in-flight download if only the code changed.
-    if (this.pending === pack && language !== this.current) return;
-    this.download?.abort();
-    if (this.pending) this.loaded.delete(this.pending);
-    this.pending = undefined;
-    if (language === this.current) {
-      this.emit({ type: "ready", language });
-      return;
-    }
-    this.pending = pack;
-    const controller = (this.download = new AbortController());
-    try {
-      const [[engine, vad, para], bytes] = await Promise.all([
-        this.base!,
-        this.load(pack, controller.signal),
-      ]);
-      if (controller.signal.aborted) return;
-      this.pending = undefined;
-      engine.start(sessionCode(this.language, this.locale), bytes, vad, para);
-      const replay = !!this.current;
-      this.current = this.language;
-      this.cursor = 0;
-      this.flush(replay, true);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (this.pending && this.current && error instanceof TypeError) {
-        this.pending = undefined;
-        this.emit({ type: "unavailable", language: this.language });
-        this.language = this.current;
-        this.flush(false, true);
-      } else this.fail(error);
-    }
+    this.pack = pack;
+    this.emit({ type: "ready", language });
   }
 
-  audio(frame: Float32Array, voiced: boolean) {
-    if (this.stopped) return;
+  private async detect(stop: boolean) {
+    const result = this.detection.check((audio) => this.engine.predict(audio), stop);
+    if (!result) return;
+    const { language } = result;
+    if (language !== this.language) {
+      const asset = packFor(language)!;
+      const pack = asset === packFor(this.language) ? this.pack : await readAsset(asset);
+      if (!pack) return;
+      this.select(language, pack);
+      // A different local decoder needs the utterance prefix to correct the preview.
+      let text: Transcript | undefined;
+      for (const frame of this.frames) text = this.engine.push(frame) ?? text;
+      this.emit({ type: "transcript", text: text ?? { committed: "", partial: "" } });
+    }
+    if (result.confirmed) this.emit({ type: "confirmed", language });
+  }
+
+  async audio(frame: Float32Array, voiced: boolean) {
+    const text = this.engine.push(frame);
+    if (text) this.emit({ type: "transcript", text });
+    if (this.detection.done) return;
     this.frames.push(frame);
     this.detection.collect(this.frames, voiced);
-    if (this.failed) return;
-    this.detect();
-    this.flush(false);
+    await this.detect(false);
+    if (this.detection.done) this.frames = [];
   }
 
-  private detect() {
-    if (!this.engine) return;
-    const result = this.detection.check((audio) => this.engine!.predict(audio), this.stopped);
-    if (!result) return;
-    if (result.confirmed) this.emit({ type: "confirmed", language: result.language });
-    if (result.language !== this.language) void this.select(result.language);
-  }
-
-  private flush(replay: boolean, ready = false) {
-    if (!this.engine || this.current !== this.language) return;
-    let text: Transcript | undefined;
-    while (this.cursor < this.frames.length) {
-      text = this.engine.push(this.frames[this.cursor++]) ?? text;
-    }
-    if (replay) this.emit({ type: "replace", text: text ?? { committed: "", partial: "" } });
-    else if (text) this.emit({ type: "transcript", text });
-    if (ready) this.emit({ type: "ready", language: this.current });
-    if (this.stopped) {
-      this.emit({ type: "complete", text: this.engine.finish() });
-      this.frames = [];
-      this.detection.clearAudio();
-    }
-  }
-
-  stop() {
-    if (this.failed) return;
-    this.stopped = true;
-    this.detect();
-    this.flush(false);
-  }
-
-  fail(error: unknown) {
-    if (this.failed) return;
-    this.failed = true;
-    this.controller.abort();
-    this.download?.abort();
-    this.emit({ type: "error", message: String(error), retryable: true });
-  }
-
-  retry() {
-    const next = new Recognition(this.language, this.locale, this.emit);
-    next.frames = this.frames;
-    next.detection = this.detection;
-    next.stopped = true;
-    next.start();
-    return next;
+  async stop() {
+    await this.detect(true);
+    this.emit({ type: "complete", text: this.engine.finish() });
   }
 }

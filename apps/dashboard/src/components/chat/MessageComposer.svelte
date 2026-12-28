@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VoiceSetup from './VoiceSetup.svelte'
   import VoiceAction from './VoiceAction.svelte'
   import { createVoiceComposer } from '../../features/chat/voiceComposer.svelte'
   import type { ChatMention } from '$lib/chatMention'
@@ -226,7 +227,6 @@
     disabled: () => voiceDisabled,
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, interruptMode))
-  const inputPlaceholder = $derived(voice.progress && voice.state === 'preparing' ? voice.hint : placeholder)
 
   export function focusInput(): void {
     (fullscreenOpen ? fullscreenEditor : editor)?.focusEnd()
@@ -322,6 +322,7 @@
   }
 </script>
 
+{#if voice.setup}<VoiceSetup {voice}/>{/if}
 {#if voice.supported}<span class="sr-only" role="status">{voice.status}</span>{/if}
 {#if controller.detected}
   <SecretInputDialog open={true} suggestion={controller.detected} onConfirm={controller.finishReview} onDismiss={() => controller.finishReview()} onClose={focusInput} />
@@ -329,7 +330,7 @@
 
 {#snippet uploadButton(picker: { choose: () => void } | null)}
   {#if controller.uploads}
-    <ComposerAddMenu onVoice={voice.supported ? voice.toggle : undefined} disabled={voice.pending || !!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
+    <ComposerAddMenu {voice} disabled={voice.pending || !!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
 
   {/if}
 {/snippet}
@@ -443,7 +444,7 @@
   {/if}
   <PromptInput.Body class={compact ? 'col-start-2 row-start-3' : undefined} onpastecapture={pasteFiles}>
     <div bind:this={inlineInput} class="relative">
-      <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={editor} id={inputId} describedBy={topicTitle ? captionId : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} placeholder={inputPlaceholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={cn('no-scrollbar', fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4')} />
+      <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={editor} id={inputId} describedBy={topicTitle ? captionId : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget {autofocus} onkeydown={handleKeydown} onfocus={onFocus} class={cn('no-scrollbar', fullscreen ? (compact ? 'pl-1.5 pr-0' : 'px-4') : 'min-h-14 px-4 py-4')} />
       {#if fullscreen && !compact}
         <Button type="button" variant="ghost" size="icon-sm" class="absolute right-1 top-1 sm:hidden" aria-label={$t('chat.expandComposer')} onclick={() => void openFullscreen()}>
           <ArrowsOutIcon class="size-4" />
@@ -484,7 +485,7 @@
         {@render composerContext(captionId + "-expanded")}
         {#if controller.uploads}<UploadAttachments bind:this={fullscreenUploadPicker} draft={controller.uploads} disabled={disabled || busy || controller.sending} />{/if}
         <PromptInput.Body class="min-h-0 flex-1" onpastecapture={pasteFiles}>
-          <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={fullscreenEditor} describedBy={topicTitle ? captionId + "-expanded" : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} commandSide="bottom" onCommand={controller.executeCommand} {workspaceId} placeholder={inputPlaceholder} {disabled} {mentionIdentities} shortcutFocusTarget autofocus onkeydown={handleKeydown} onfocus={onFocus} class={cn('h-full min-h-[52px] overscroll-contain pr-2', topicTitle && 'pl-4')} />
+          <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} {onSelectTopic} history={controller.history} bind:this={fullscreenEditor} describedBy={topicTitle ? captionId + "-expanded" : undefined} bind:value {hasPrefix} onRemovePrefix={removePrefixItem} {commands} commandSide="bottom" onCommand={controller.executeCommand} {workspaceId} {placeholder} {disabled} {mentionIdentities} shortcutFocusTarget autofocus onkeydown={handleKeydown} onfocus={onFocus} class={cn('h-full min-h-[52px] overscroll-contain pr-2', topicTitle && 'pl-4')} />
         </PromptInput.Body>
         {#if command?.disabledReason}<p role="status" class="pb-2 text-xs text-muted-foreground">{command.disabledReason}</p>{/if}
         <PromptInput.Toolbar class={controller.uploads ? 'shrink-0 pt-0' : 'shrink-0 justify-end pt-0'}>

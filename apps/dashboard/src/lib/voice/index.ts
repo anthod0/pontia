@@ -1,23 +1,16 @@
-import { initialLanguage, markUsed, rememberLanguage } from "./cache";
+import { markUsed, rememberLanguage } from "./cache";
 import { openMicrophone } from "./microphone";
 import { rate } from "./detection";
 import type { VoiceCommand, VoiceResult } from "./recognition";
 
 export { supportsVoiceInput } from "./microphone";
-export {
-  downloadVoiceModels,
-  initialLanguage,
-  listVoiceModels,
-  deleteVoicePack,
-  clearVoiceModels,
-} from "./cache";
+export { initialLanguage, listVoiceModels, deleteVoicePack, clearVoiceModels } from "./cache";
 export { packFor } from "./models";
 export type VoiceState =
   | "idle"
   | "requesting"
   | "preparing"
   | "listening"
-  | "switching"
   | "finalizing"
   | "inserted"
   | "denied"
@@ -28,7 +21,7 @@ export type VoiceEvent =
   | { type: "level"; rms: number; seconds: number }
   | {
       type: "stopped";
-      reason: "silence" | "no-speech" | "duration" | "buffer-full" | "manual" | "background";
+      reason: "silence" | "no-speech" | "duration" | "manual" | "background";
     }
   | { type: "cancelled" };
 
@@ -38,12 +31,9 @@ export class VoiceInput {
   private worker?: Worker;
   private mic?: AbortController;
   private idleTimer?: ReturnType<typeof setTimeout>;
-  private releaseTimer?: ReturnType<typeof setTimeout>;
   private samples = 0;
   private lastVoice = 0;
-  private waitingSince = 0;
   private noise: number[] = [];
-  private retryable = false;
   private phase: VoiceState = "idle";
   get state() {
     return this.phase;
@@ -63,12 +53,12 @@ export class VoiceInput {
     );
   }
 
-  async start() {
+  async start(language: string) {
     if (this.mic || this.phase === "finalizing") return;
     stopActive?.();
     this.release();
     stopActive = () => this.stop();
-    this.samples = this.lastVoice = this.waitingSince = 0;
+    this.samples = this.lastVoice = 0;
     this.noise = [];
     const mic = (this.mic = new AbortController());
     this.transition("requesting");
@@ -99,8 +89,7 @@ export class VoiceInput {
         if (worker === this.worker) this.error(event.message);
       };
       this.transition("preparing");
-      const locale = navigator.language;
-      this.send({ type: "start", locale, language: initialLanguage(locale) });
+      this.send({ type: "start", locale: navigator.language, language });
     } catch (error) {
       if (mic.signal.aborted) return;
       if (error instanceof DOMException && error.name === "NotAllowedError") {
@@ -128,14 +117,13 @@ export class VoiceInput {
       if (!this.lastVoice && this.noise.every((level) => level <= -120))
         this.error("No microphone signal: " + device);
       else this.stop(this.lastVoice ? "silence" : "no-speech");
-    } else if (this.phase !== "listening" && this.samples - this.waitingSince >= 60 * rate)
-      this.stop("buffer-full");
+    }
   }
 
   private result(event: VoiceResult) {
     switch (event.type) {
       case "error":
-        this.error(event.message, event.retryable);
+        this.error(event.message);
         return;
       case "confirmed":
         rememberLanguage(event.language);
@@ -144,14 +132,10 @@ export class VoiceInput {
         markUsed(event.language);
         if (this.mic) this.transition("listening");
         break;
-      case "switching":
-        if (this.phase === "listening") this.waitingSince = this.samples;
-        if (this.mic) this.transition("switching");
-        break;
       case "complete":
+        this.release();
         this.transition("inserted");
         this.idleTimer = setTimeout(() => this.transition("idle"), 1200);
-        this.releaseTimer = setTimeout(() => this.release(), 120000);
         break;
     }
     this.emit(event);
@@ -175,19 +159,10 @@ export class VoiceInput {
     this.mic = undefined;
   }
 
-  private error(message: string, retryable = false) {
-    this.closeMic();
-    if (!retryable) this.release();
-    this.retryable = retryable;
+  private error(message: string) {
+    this.release();
     this.transition("error");
-    this.emit({ type: "error", message, retryable });
-  }
-
-  retry() {
-    if (!this.retryable) return this.start();
-    this.retryable = false;
-    this.transition("finalizing");
-    this.send({ type: "retry" });
+    this.emit({ type: "error", message });
   }
 
   cancel() {
@@ -199,9 +174,7 @@ export class VoiceInput {
   private release() {
     this.closeMic();
     clearTimeout(this.idleTimer);
-    clearTimeout(this.releaseTimer);
     this.worker?.terminate();
     this.worker = undefined;
-    this.retryable = false;
   }
 }

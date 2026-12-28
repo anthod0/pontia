@@ -35,7 +35,7 @@ export async function downloadVoiceModels(
   let loaded = 0;
   progress(0, total);
   for (const file of missing) {
-    await loadAsset(file, signal, (bytes) => progress(loaded + bytes, total), "cache");
+    await downloadAsset(file, signal, (bytes) => progress(loaded + bytes, total));
     loaded += file.bytes;
   }
 }
@@ -70,46 +70,39 @@ export async function clearVoiceModels() {
   for (const pack of packs) localStorage.removeItem(used(pack));
 }
 
-type LoadArgs = [asset: Asset, signal: AbortSignal, progress: (bytes: number) => void];
-
-export function loadAsset(...args: [...LoadArgs, "cache"]): Promise<undefined>;
-export function loadAsset(...args: LoadArgs): Promise<Uint8Array<ArrayBuffer>>;
-export async function loadAsset(...[asset, signal, progress, mode]: [...LoadArgs, "cache"?]) {
-  const cache = await caches.open(cacheName);
-  let response = await cache.match(asset.key);
-  if (!response) {
-    signal.throwIfAborted();
-    progress(0);
-    // oxlint-disable-next-line no-restricted-globals -- Public model assets are independent of device ApiAccess.
-    const remote = await fetch(asset.url, {
-      signal,
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-    });
-    if (!remote.ok || !remote.body) throw new Error("Voice download failed: " + remote.status);
-    const reader = remote.body.getReader();
-    const data = new Uint8Array(asset.bytes);
-    let offset = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      data.set(value, offset);
-      offset += value.length;
-      progress(offset);
-    }
-    const digest = await crypto.subtle.digest("SHA-256", data);
-    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)))
-      .replaceAll("+", "-")
-      .replaceAll("/", "_");
-    if (offset !== asset.bytes || hash !== asset.hash)
-      throw new Error("Invalid voice asset: " + asset.url);
-    signal.throwIfAborted();
-    response = new Response(data);
-    await cache.put(asset.key, mode === "cache" ? response : new Response(data));
-  }
+async function downloadAsset(asset: Asset, signal: AbortSignal, progress: (bytes: number) => void) {
   signal.throwIfAborted();
-  if (mode === "cache") return;
+  // oxlint-disable-next-line no-restricted-globals -- Public model assets are independent of device ApiAccess.
+  const remote = await fetch(asset.url, {
+    signal,
+    cache: "no-store",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+  });
+  if (!remote.ok || !remote.body) throw new Error("Voice download failed: " + remote.status);
+  const reader = remote.body.getReader();
+  const data = new Uint8Array(asset.bytes);
+  let offset = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    data.set(value, offset);
+    offset += value.length;
+    progress(offset);
+  }
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const hash = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_");
+  if (offset !== asset.bytes || hash !== asset.hash)
+    throw new Error("Invalid voice asset: " + asset.url);
+  signal.throwIfAborted();
+  await (await caches.open(cacheName)).put(asset.key, new Response(data));
+}
+
+export async function readAsset(asset: Asset) {
+  let response = await (await caches.open(cacheName)).match(asset.key);
+  if (!response) return;
   if (asset.url.endsWith(".gz"))
     response = new Response(response.body!.pipeThrough(new DecompressionStream("gzip")));
   return new Uint8Array(await response.arrayBuffer());

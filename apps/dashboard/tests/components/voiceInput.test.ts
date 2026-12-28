@@ -6,6 +6,7 @@ import MessageComposer from "../../src/components/chat/MessageComposer.svelte";
 import MobileMessageComposer from "../../src/views/mobile/chat/MobileMessageComposer.svelte";
 import VoiceSettingsSection from "../../src/components/settings/VoiceSettingsSection.svelte";
 import { dispatchShortcut } from "$lib/shortcuts/dispatch";
+import * as cache from "$lib/voice/cache";
 import { baseAssets, packFor } from "$lib/voice/models";
 import { voiceActivity } from "$lib/voice/models.svelte";
 import type { VoiceResult } from "$lib/voice/recognition";
@@ -31,6 +32,7 @@ class TestWorker {
   }
 }
 beforeEach(() => {
+  vi.mocked(openMicrophone).mockClear();
   stubAnchoredPopupLayout();
   Element.prototype.scrollIntoView = vi.fn();
   worker = new TestWorker();
@@ -54,7 +56,6 @@ beforeEach(() => {
 afterEach(() => {
   window.removeEventListener("keydown", dispatchShortcut);
   voiceActivity.language = undefined;
-  voiceActivity.download = undefined;
   keys.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -63,17 +64,64 @@ const button = (name: string) => screen.getByRole("button", { name });
 const toggle = () => fireEvent.keyDown(window, { key: "v", code: "KeyV", altKey: true });
 const transcript = { type: "transcript", text: { committed: "hello", partial: " there" } } as const;
 
-test("voice tooltip shows only the action and shortcut before the first download", async () => {
-  const user = userEvent.setup();
-  render(MessageComposer, { value: "", onSubmit: vi.fn() });
-  await user.hover(button("Voice input"));
-  const tooltip = (await screen.findByText("Voice input")).closest('[data-slot="tooltip-content"]');
-  expect(tooltip).toHaveTextContent(/^Voice input\s*Alt\+V$/);
+function cacheModels() {
+  for (const asset of [...baseAssets, packFor("zh")!]) keys.add(asset.key);
+}
+
+test.each([false, true])(
+  "missing models open setup without requesting the mic (mobile %s)",
+  async (mobile) => {
+    if (mobile)
+      render(MobileMessageComposer, {
+        value: "",
+        draftId: "test",
+        commands: [],
+        busy: false,
+        submitDisabled: false,
+        onSubmit: vi.fn(),
+      });
+    else render(MessageComposer, { value: "", onSubmit: vi.fn() });
+    await fireEvent.click(button("Set up voice input"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Choose a language pack")).toBeVisible();
+    expect(openMicrophone).not.toHaveBeenCalled();
+    const install = vi.spyOn(cache, "downloadVoiceModels").mockImplementation(async () => {
+      cacheModels();
+    });
+    await fireEvent.click(within(dialog).getByRole("button", { name: /Download ·/ }));
+    expect(install).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(openMicrophone).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole("button", { name: "Voice input" }));
+    expect(worker.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "start", language: "zh" }),
+      [],
+    );
+    expect(openMicrophone).toHaveBeenCalledOnce();
+  },
+);
+
+test("a pack without the engine opens setup from the menu", async () => {
+  keys.add(packFor("zh")!.key);
+  render(MessageComposer, { draftId: "test", value: "draft", onSubmit: vi.fn() });
+  await userEvent.click(button("Add"));
+  await userEvent.click(await screen.findByRole("menuitem", { name: /Set up voice input/ }));
+  expect(await screen.findByRole("button", { name: /Download · 7.4 MB/ })).toBeVisible();
+  expect(openMicrophone).not.toHaveBeenCalled();
+});
+
+test("shortcut opens setup when only the engine is cached", async () => {
+  for (const asset of baseAssets) keys.add(asset.key);
+  render(MessageComposer, { value: "draft", onSubmit: vi.fn() });
+  await toggle();
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(openMicrophone).not.toHaveBeenCalled();
 });
 
 test.each([false, true])(
   "Enter only stops recording and never submits (mobile %s)",
   async (mobile) => {
+    cacheModels();
     const onSubmit = vi.fn();
     if (mobile)
       render(MobileMessageComposer, {
@@ -87,9 +135,8 @@ test.each([false, true])(
     else render(MessageComposer, { value: "", onSubmit });
     const editor = screen.getByRole("textbox");
     await fireEvent.keyDown(editor, { key: "Enter" });
-    await fireEvent.click(button("Voice input"));
+    await fireEvent.click(await screen.findByRole("button", { name: "Voice input" }));
     const stop = button("Stop voice input");
-    expect(stop.querySelector("[stroke-dasharray]")).toBeNull();
     if (!mobile) expect(stop).toHaveTextContent("0:00");
     await worker.emit({ type: "ready", language: "en" });
     await worker.emit(transcript);
@@ -108,7 +155,8 @@ test.each([false, true])(
   },
 );
 
-test("Alt+V appends at cursor, switching mutes the entire preview, Escape cancels finalization", async () => {
+test("Alt+V appends at cursor, Escape cancels finalization", async () => {
+  cacheModels();
   const onSubmit = vi.fn();
   render(MessageComposer, { value: "one three", onSubmit });
   const editor = screen.getByRole("textbox");
@@ -119,21 +167,6 @@ test("Alt+V appends at cursor, switching mutes the entire preview, Escape cancel
   await worker.emit({ type: "ready", language: "en" });
   await worker.emit(transcript);
   expect(editor.textContent).toBe("one hello there three");
-  await worker.emit({ type: "switching", language: "zh" });
-  expect(button("Stop voice input").querySelector("[stroke-dasharray]")).toBeNull();
-  await worker.emit({
-    type: "progress",
-    language: "zh",
-    loaded: 2,
-    total: 8,
-    packLoaded: 2,
-    packBytes: 8,
-  });
-  expect(button("Stop voice input").querySelector("[stroke-dasharray]")).toHaveAttribute(
-    "stroke-dasharray",
-    "25 100",
-  );
-  expect(editor.querySelector(".text-muted-foreground")).toHaveTextContent("hello there");
   await toggle();
   expect(button("Stop voice input")).toBeDisabled();
   await fireEvent.keyDown(window, { key: "Escape" });
@@ -143,6 +176,7 @@ test("Alt+V appends at cursor, switching mutes the entire preview, Escape cancel
 });
 
 test("voice menu overrides interrupt until cancelled", async () => {
+  cacheModels();
   const user = userEvent.setup();
   render(MessageComposer, {
     draftId: "test",
@@ -163,9 +197,10 @@ test("voice menu overrides interrupt until cancelled", async () => {
 });
 
 test("permission refusal offers an explanation and retry", async () => {
+  cacheModels();
   vi.mocked(openMicrophone).mockRejectedValueOnce(new DOMException("blocked", "NotAllowedError"));
   render(MessageComposer, { value: "", onSubmit: vi.fn() });
-  await fireEvent.click(button("Voice input"));
+  await fireEvent.click(await screen.findByRole("button", { name: "Voice input" }));
   await userEvent.click(button("Can't use the microphone"));
   await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
   expect(button("Stop voice input")).toBeEnabled();
@@ -205,12 +240,14 @@ test("pack removal keeps the shared engine until clear all is confirmed", async 
 });
 
 test("leaving a draft stores only committed speech in its history", async () => {
+  cacheModels();
   const component = render(MessageComposer, {
     value: "original",
     draftId: "first",
     onSubmit: vi.fn(),
   });
   await toggle();
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
   await worker.emit(transcript);
   await component.rerender({ draftId: "second", value: "next" });
   expect(worker.terminate).toHaveBeenCalled();
@@ -222,13 +259,14 @@ test("leaving a draft stores only committed speech in its history", async () => 
   });
 });
 
-test("replay replaces provisional text and CJK is inserted without a space", async () => {
+test("A local language change replaces provisional text and CJK is inserted without a space", async () => {
+  cacheModels();
   const onSubmit = vi.fn();
   render(MessageComposer, { value: "请", onSubmit });
   await toggle();
+  await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
   await worker.emit(transcript);
-  await worker.emit({ type: "switching", language: "zh" });
-  await worker.emit({ type: "replace", text: { committed: "打开", partial: "文档" } });
+  await worker.emit({ type: "transcript", text: { committed: "打开", partial: "文档" } });
   await worker.emit({ type: "ready", language: "zh" });
   const editor = screen.getByRole("textbox");
   expect(editor.textContent).toBe("请打开文档");
@@ -256,20 +294,23 @@ test("mobile reserves the empty slot for interrupt and uses send for a draft", a
   expect(screen.queryByRole("button", { name: "Voice input" })).toBeNull();
 });
 
-test("settings show pack progress without offering to delete an unfinished pack", async () => {
-  voiceActivity.download = {
-    type: "progress",
-    language: "zh",
-    loaded: 1,
-    total: 2,
-    packLoaded: 1,
-    packBytes: 2,
-  };
-  render(VoiceSettingsSection);
-  expect(await screen.findByText(/中文 · Downloading 50%/)).toBeVisible();
-  expect(screen.getByRole("progressbar")).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
-  expect(button("Download Speech engine")).toBeDisabled();
+test("setup shows progress, retries and cancels without recording", async () => {
+  const network = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockImplementationOnce(
+      (_url, { signal }) =>
+        new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    );
+  vi.stubGlobal("fetch", network);
+  render(MessageComposer, { value: "", onSubmit: vi.fn() });
+  await fireEvent.click(button("Set up voice input"));
+  await fireEvent.click(await screen.findByRole("button", { name: /Download ·/ }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Retry ·/ }));
+  expect(await screen.findByRole("progressbar")).toBeVisible();
+  await fireEvent.click(button("Cancel"));
+  expect(network.mock.calls[1][1].signal.aborted).toBe(true);
+  expect(openMicrophone).not.toHaveBeenCalled();
 });
 
 test("settings can retry and cancel a failed download without recording", async () => {

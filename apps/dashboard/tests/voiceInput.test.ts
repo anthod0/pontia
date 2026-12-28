@@ -38,8 +38,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("waits for permission before loading, then stops the mic immediately and keeps downloading", async () => {
-  const start = input.start();
+it("waits for permission before loading, then stops the mic immediately before finalizing", async () => {
+  const start = input.start("en");
   expect(input.state).toBe("requesting");
   expect(postMessage).not.toHaveBeenCalled();
   await start;
@@ -55,44 +55,38 @@ it("waits for permission before loading, then stops the mic immediately and keep
   expect(input.state).toBe("inserted");
   vi.advanceTimersByTime(1200);
   expect(input.state).toBe("idle");
-  vi.advanceTimersByTime(118800);
   expect(terminate).toHaveBeenCalledOnce();
 });
 
 it("handles permission denial, a cancelled prompt and late results", async () => {
   mic.mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
-  await input.start();
+  await input.start("en");
   expect(input.state).toBe("denied");
-  const retry = input.retry();
+  const retry = input.start("en");
   input.cancel();
   await retry;
   expect(postMessage).not.toHaveBeenCalled();
-  await input.start();
+  await input.start("en");
   result({ type: "ready", language: "en" });
   expect(input.state).toBe("listening");
-  result({ type: "switching", language: "zh" });
-  expect(input.state).toBe("switching");
   input.cancel();
   result({ type: "complete", text: { committed: "old", partial: "" } });
   expect(input.state).toBe("idle");
   expect(events.at(-1)?.type).toBe("cancelled");
 });
 
-it("retries an interrupted download in the same worker with the mic closed", async () => {
-  await input.start();
-  result({ type: "error", message: "failed", retryable: true });
+it("releases the mic and worker after a recognition failure", async () => {
+  await input.start("en");
+  result({ type: "error", message: "failed" });
   expect(input.state).toBe("error");
   expect(mic.mock.calls[0][0].aborted).toBe(true);
-  await input.retry();
-  expect(input.state).toBe("finalizing");
-  expect(postMessage).toHaveBeenLastCalledWith({ type: "retry" }, []);
-  expect(mic).toHaveBeenCalledOnce();
+  expect(terminate).toHaveBeenCalledOnce();
 });
 
 it("stops another composer first and stops when leaving the page", async () => {
-  await input.start();
+  await input.start("en");
   const next = new VoiceInput(vi.fn());
-  await next.start();
+  await next.start("en");
   expect(input.state).toBe("finalizing");
   window.dispatchEvent(new Event("pagehide"));
   expect(next.state).toBe("finalizing");
@@ -102,11 +96,9 @@ it("stops another composer first and stops when leaving the page", async () => {
 it.each([
   ["silence", 250],
   ["no-speech", 250],
-  ["buffer-full", 1500],
   ["duration", 15000],
 ] as const)("auto-stops for %s at the frame boundary", async (reason, count) => {
-  await input.start();
-  if (reason !== "buffer-full") result({ type: "ready", language: "en" });
+  await input.start("en");
   const frame = mic.mock.calls[0][1];
   const sound = new Float32Array(640).fill(0.2);
   const quiet = new Float32Array(640).fill(0.0001);

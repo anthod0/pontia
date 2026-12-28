@@ -7,7 +7,7 @@ import {
   markUsed,
   clearVoiceModels,
   deleteVoicePack,
-  loadAsset,
+  readAsset,
   downloadVoiceModels,
 } from "../src/lib/voice/cache";
 import * as models from "../src/lib/voice/models";
@@ -80,23 +80,17 @@ it("uses the last confirmed language, browser locale and English in priority ord
   expect(sessionCode("nn", "nn-NO")).toBe("no-Nynorsk");
 });
 
-it("downloads once on demand, checks bytes and reads the persistent cache offline", async () => {
-  const signal = new AbortController().signal;
-  const progress = vi.fn();
-  expect((await listVoiceModels()).totalBytes).toBe(0);
+it("reads cached assets without ever fetching on a miss", async () => {
+  expect(await readAsset(engine)).toBeUndefined();
+  stored.set(engine.key, new Response("abc"));
+  expect(await readAsset(engine)).toEqual(new Uint8Array([97, 98, 99]));
   expect(network).not.toHaveBeenCalled();
-  network.mockResolvedValueOnce(new Response("abc"));
-  const bytes = await loadAsset(engine, signal, progress);
-  expect(progress.mock.calls).toEqual([[0], [3]]);
-  progress.mockClear();
-  expect(await loadAsset(engine, signal, progress)).toEqual(bytes);
-  expect(progress).not.toHaveBeenCalled();
-  expect(network).toHaveBeenCalledTimes(1);
 });
 
 it("never caches corrupt, failed or aborted downloads", async () => {
   const controller = new AbortController();
-  const load = () => loadAsset({ ...en, bytes: 3 }, controller.signal, vi.fn());
+  for (const asset of baseAssets) stored.set(asset.key, new Response());
+  const load = () => downloadVoiceModels({ ...en, bytes: 3 }, controller.signal, vi.fn());
   network
     .mockResolvedValueOnce(new Response("abc"))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -104,7 +98,7 @@ it("never caches corrupt, failed or aborted downloads", async () => {
   await expect(load()).rejects.toThrow("503");
   controller.abort();
   await expect(load()).rejects.toThrow();
-  expect(stored.size).toBe(0);
+  expect(stored.has(en.key)).toBe(false);
   expect(network).toHaveBeenCalledTimes(2);
 });
 

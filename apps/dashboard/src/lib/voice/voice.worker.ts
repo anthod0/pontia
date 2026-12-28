@@ -1,26 +1,25 @@
 import { Recognition, type VoiceCommand } from "./recognition";
 
 let recognition: Recognition;
+let pending = Promise.resolve();
 self.onmessage = ({ data }: MessageEvent<VoiceCommand>) => {
-  try {
-    switch (data.type) {
-      case "start":
-        recognition = new Recognition(data.language, data.locale, (result) =>
-          self.postMessage(result),
-        );
-        recognition.start();
-        break;
-      case "audio":
-        recognition.audio(data.frame, data.voiced);
-        break;
-      case "stop":
-        recognition.stop();
-        break;
-      case "retry":
-        recognition = recognition.retry();
-        break;
-    }
-  } catch (error) {
-    recognition.fail(error);
-  }
+  // Process frames and stop in order across asynchronous cache reads.
+  pending = pending
+    .then(() => {
+      switch (data.type) {
+        case "start":
+          recognition = new Recognition(data.language, data.locale, (result) =>
+            self.postMessage(result),
+          );
+          return recognition.start();
+        case "audio":
+          return recognition.audio(data.frame, data.voiced);
+        case "stop":
+          return recognition.stop();
+      }
+    })
+    .catch((error) => {
+      self.postMessage({ type: "error", message: String(error) });
+      self.close();
+    });
 };

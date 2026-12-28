@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VoiceSetup from '../../../components/chat/VoiceSetup.svelte'
   import VoiceAction from '../../../components/chat/VoiceAction.svelte'
   import { createVoiceComposer } from '../../../features/chat/voiceComposer.svelte'
   import type { ChatMention } from '$lib/chatMention'
@@ -107,7 +108,6 @@
     mobile: true,
   })
   const primary = $derived(voice.action(!value.trim() && !controller.attachments.items.length && !controller.workflowReferences.length, !!onInterrupt))
-  const inputPlaceholder = $derived(voice.progress && voice.state === 'preparing' ? voice.hint : placeholder)
 
   export function focusInput() {
     (expanded ? expandedInput : inlineInput)?.focusEnd()
@@ -133,6 +133,7 @@
   }
 </script>
 
+{#if voice.setup}<VoiceSetup {voice}/>{/if}
 {#if voice.supported}<span class="sr-only" role="status">{voice.status}</span>{/if}
 {#if controller.detected}
   <SecretInputDialog open={true} suggestion={controller.detected} onConfirm={controller.finishReview} onDismiss={() => controller.finishReview()} onClose={focusInput} />
@@ -222,7 +223,7 @@
         onCommand={controller.executeCommand}
         commandSide="bottom"
         autofocus
-        placeholder={inputPlaceholder}
+        {placeholder}
         class="min-h-32 max-h-none p-3"
       />
     </div>
@@ -239,7 +240,7 @@
     </div>
   {/if}
   <div class={['flex items-end [&>.mobile-icon]:mb-0.5', showExpand && 'min-h-24']}>
-    <ComposerAddMenu onVoice={voice.supported ? voice.toggle : undefined} disabled={voice.pending || !!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
+    <ComposerAddMenu {voice} disabled={voice.pending || !!controller.uploadUnavailable} onSelectFile={() => picker?.choose()} onUpload={file => void controller.uploads?.add([file])} onConfirm={secret => controller.uploads?.addSecret(secret)} onClose={focusInput}/>
   <div class="min-w-0 flex-1 [&_[role=listbox]]:max-w-full" bind:clientHeight={height} onpastecapture={paste}>
     <ChatCommandInput voicePreview={voice.preview} onTextPaste={controller.reviewPaste} {topics} {mentions} topicCreation={controller.topicCreation} onSelectTopic={selectTopic}
       history={controller.history}
@@ -254,7 +255,7 @@
       onCommand={controller.executeCommand}
       shortcutFocusTarget
       {autofocus}
-      placeholder={inputPlaceholder}
+      {placeholder}
       class="no-scrollbar max-h-36 px-1"
     />
   </div>

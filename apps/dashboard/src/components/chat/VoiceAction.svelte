@@ -7,6 +7,7 @@
   import * as Sheet from '$lib/components/ui/sheet'
   import BottomSheet from '$lib/components/ui/overlay/BottomSheet.svelte'
   import { Button } from '$lib/components/ui/button'
+  import LockedMicrophone from './LockedMicrophone.svelte'
   import MicrophoneIcon from 'phosphor-svelte/lib/MicrophoneIcon'
   import MicrophoneSlashIcon from 'phosphor-svelte/lib/MicrophoneSlashIcon'
   import SpinnerGapIcon from 'phosphor-svelte/lib/SpinnerGapIcon'
@@ -21,8 +22,6 @@
   } = $props()
   let help = $state(false)
   const finishing = $derived(voice.state === 'finalizing')
-  const progress = $derived(voice.progress)
-  const ratio = $derived(progress ? (voice.switching && progress.packBytes ? progress.packLoaded/progress.packBytes : progress.loaded/progress.total) : 0)
   const size = $derived(mobile ? 'mobile-icon size-11' : pill ? 'size-9' : 'size-8')
   const timer = $derived(Math.floor(voice.seconds/60) + ':' + String(voice.seconds%60).padStart(2,'0'))
 </script>
@@ -39,7 +38,7 @@
   </div>
 {/snippet}
 
-{#if voice.state === 'denied'}
+{#if voice.state === 'denied' && !voice.locked}
   {#if mobile}
     {@render denied()}
     <Sheet.Root bind:open={help}>
@@ -61,21 +60,18 @@
   {/if}
 {:else}
   <PromptInput.Submit type="button" variant="ghost" disabled={finishing || (!voice.pending && disabled)}
-    ariaLabel={$t(voice.pending ? 'voice.stop' : 'voice.start')}
+    ariaLabel={$t(voice.pending ? 'voice.stop' : voice.locked ? 'voice.setup' : 'voice.start')}
     tooltip={voice.hint}
     shortcut={mobile ? undefined : shortcuts.label('toggleVoiceInput')}
     class={cn('relative shrink-0 rounded-full bg-primary/13 p-0 text-primary transition-[width,background-color] duration-160 hover:bg-primary/22 hover:text-primary disabled:opacity-100 dark:bg-primary/20',
       voice.active && !mobile ? 'h-9 gap-2 pl-3 pr-1.5 tabular-nums' : size)}
     onmousedown={event => event.preventDefault()} onclick={voice.toggle}>
-    {#if !voice.active}
+    {#if voice.locked}
+      <LockedMicrophone class="size-6!"/>
+    {:else if !voice.active}
       <MicrophoneIcon class="size-5"/>
     {:else}
-      {#if progress}
-        <svg viewBox="0 0 24 24" class={mobile ? 'absolute size-10! -rotate-90' : 'size-4 -rotate-90'} fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" opacity=".2"/>
-          <circle cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="{ratio*100} 100"/>
-        </svg>
-      {:else if finishing}
+      {#if finishing}
         <SpinnerGapIcon class="size-5 animate-spin"/>
       {:else if !mobile}
         <span class="flex items-center gap-0.5" aria-hidden="true">
@@ -89,7 +85,7 @@
       {/if}
       {#if !finishing}
         <span class={cn('grid place-items-center rounded-full bg-primary-solid text-primary-foreground motion-reduce:scale-100!', mobile ? 'size-[30px]' : 'size-6')}
-          style:scale={mobile && !progress ? 1+voice.level*.08 : 1}>
+          style:scale={mobile ? 1+voice.level*.08 : 1}>
           <StopIcon weight="fill" class="size-3"/>
         </span>
       {/if}

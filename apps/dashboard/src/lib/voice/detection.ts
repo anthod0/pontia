@@ -31,8 +31,8 @@ export class Detection {
     this.copied = index + 1;
   }
 
-  clearAudio() {
-    this.speech.fill(0);
+  get done() {
+    return this.stage === stages.length && (this.confirmed || this.length > this.speech.length);
   }
 
   check(predict: (audio: Float32Array) => Prediction[], stop: boolean) {
