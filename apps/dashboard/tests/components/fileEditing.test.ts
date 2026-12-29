@@ -54,7 +54,8 @@ test.each(["Preview", "Source"])("guards switching from edit to %s", async (mode
   openFile();
   const input = await edit();
   expect(screen.getAllByRole("tab")).toEqual([tab("Preview"), tab("Source"), tab("Edit")]);
-  expect(screen.getByTitle("Unsaved changes")).toBeInTheDocument();
+  expect(screen.queryByTitle("Unsaved changes")).toBeNull();
+  expect(button("Save")).toBeEnabled();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   await fireEvent.click(tab(mode));
   expect(tab("Edit")).toHaveAttribute("aria-selected", "true");
@@ -63,7 +64,6 @@ test.each(["Preview", "Source"])("guards switching from edit to %s", async (mode
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(tab(mode)).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByTitle("Unsaved changes")).toBeNull();
 });
 
 test("mobile code files switch between source and edit with footer actions", async () => {

@@ -1282,7 +1282,6 @@
   "files.treeParseError": "Could not parse this {format} file. Open Source to inspect it.",
   "files.previewMode": "File view",
   "files.copyPath": "Copy file path",
-  "files.unsaved": "Unsaved changes",
   "files.discard": "Discard unsaved changes?",
   "files.conflict": "This file changed on disk. Copy your edits before refreshing to load the latest version.",
   "files.saveFailed": "Could not save the file. Try again.",

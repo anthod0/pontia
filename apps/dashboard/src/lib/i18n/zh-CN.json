@@ -1282,7 +1282,6 @@
   "files.treeParseError": "无法解析此 {format} 文件，请切换到源码查看。",
   "files.previewMode": "文件显示方式",
   "files.copyPath": "复制文件路径",
-  "files.unsaved": "未保存的更改",
   "files.discard": "放弃未保存的更改？",
   "files.conflict": "文件已在其他地方更改。请先复制你的修改，再刷新以加载最新版本。",
   "files.saveFailed": "保存文件失败，请重试。",

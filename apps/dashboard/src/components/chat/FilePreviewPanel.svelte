@@ -116,12 +116,7 @@ import {untrack} from 'svelte'
           {/if}
           <Tabs.Trigger value="source" class={trigger} aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
           {#if preview.editable}
-            <Tabs.Trigger value="edit" class={trigger} aria-label={$t('common.edit')} title={$t('common.edit')}>
-              <PencilSimpleIcon class="size-4" />
-              {#if preview.dirty}
-                <span class="absolute top-0 right-0 size-2 rounded-full bg-destructive" title={$t('files.unsaved')}><span class="sr-only">{$t('files.unsaved')}</span></span>
-              {/if}
-            </Tabs.Trigger>
+            <Tabs.Trigger value="edit" class={trigger} aria-label={$t('common.edit')} title={$t('common.edit')}><PencilSimpleIcon class="size-4" /></Tabs.Trigger>
           {/if}
         </Tabs.List>
       {/if}
