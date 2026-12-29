@@ -2,7 +2,10 @@ use super::{HelperService, associate, notifications::NotificationQueue, summary}
 use pontia_agent_control::{
     DurableSubscription, EventScope, PositionedEvent, SessionOwnership, SubscriptionConfig,
 };
-use pontia_core::{Result, domain::EventType};
+use pontia_core::{
+    Result,
+    domain::{EventType, FailureInfo},
+};
 use serde_json::Value;
 
 impl HelperService {
@@ -78,7 +81,7 @@ impl HelperEventHandler {
         if !bot_closed {
             let mut content = event_notice(&event)?;
             if user_exit.is_some() {
-                content.push_str("\nUser requested session exit.");
+                content.push_str("\nUser requested exit: true");
             }
             self.queue
                 .enqueue(
@@ -98,93 +101,103 @@ impl HelperEventHandler {
 
 fn event_notice(event: &PositionedEvent) -> Result<String> {
     let payload: Value = serde_json::from_str(&event.payload)?;
-    Ok(match event.event_type.as_str() {
-        "turn.completed" => {
-            "Helper completed its turn and became idle. Check its status or output.".into()
-        }
-        "session.compaction_completed" => compaction_completed(&payload),
-        "session.compaction_failed" => compaction_failed(&payload),
-        _ => {
-            match pontia_core::domain::FailureInfo::from_event(event.event_type.parse()?, &payload)?
-            {
-                Some(failure) => format!(
-                    "Observed {} at {} (event {}).\n{}{}",
-                    event.event_type,
-                    event.occurred_at,
-                    event.event_id,
-                    failure.summary,
-                    failure
-                        .code
-                        .map(|code| format!("\nCode: {code}"))
-                        .unwrap_or_default()
-                ),
-                None => lifecycle_notice(event, &payload),
+    let kind = event.event_type.as_str();
+    let title = match kind {
+        "turn.completed" => "Helper turn completed (idle).",
+        "session.exited" => "Helper session exited.",
+        "session.compaction_completed" => "Helper compaction completed.",
+        "session.compaction_failed" => "Helper compaction failed.",
+        _ => "Helper failure observed.",
+    };
+    let mut content = format!("{title}\nEvent: {kind}\nOccurred at: {}", event.occurred_at);
+    match kind {
+        "turn.completed" => {}
+        "session.compaction_completed" | "session.compaction_failed" => {
+            let trigger = payload["trigger"]
+                .as_str()
+                .expect("validated compaction event has a trigger");
+            content.push_str(&format!("\nTrigger: {trigger}"));
+            if kind == "session.compaction_failed" {
+                let aborted = payload["aborted"]
+                    .as_bool()
+                    .expect("validated failed compaction event has an aborted flag");
+                let error = payload["error_message"]
+                    .as_str()
+                    .map(summary)
+                    .unwrap_or_else(|| "not reported".into());
+                content.push_str(&format!("\nAborted: {aborted}\nError: {error}"));
+            } else if payload["tokens_before"].is_number() || payload["tokens_after"].is_number() {
+                let tokens = |key: &str| {
+                    payload[key]
+                        .as_u64()
+                        .map_or_else(|| "unknown".into(), |n| n.to_string())
+                };
+                content.push_str(&format!(
+                    "\nTokens: {} -> {}",
+                    tokens("tokens_before"),
+                    tokens("tokens_after")
+                ));
             }
         }
-    })
-}
-
-fn compaction_completed(payload: &Value) -> String {
-    let operation = payload["operation_id"]
-        .as_str()
-        .expect("validated compaction event has an operation ID");
-    let trigger = payload["trigger"]
-        .as_str()
-        .expect("validated compaction event has a trigger");
-    let mut content = format!(
-        "Helper compaction completed.\nOperation ID: {operation}\nTrigger: {trigger}\nResult: completed"
-    );
-    if let Some(id) = payload["native_compaction_id"].as_str() {
-        content.push_str(&format!("\nNative compaction ID: {id}"));
+        _ => content.push_str(&lifecycle_details(&payload)?),
     }
-    if payload["tokens_before"].is_number() || payload["tokens_after"].is_number() {
-        let before = payload["tokens_before"]
-            .as_u64()
-            .map_or_else(|| "unknown".into(), |tokens| tokens.to_string());
-        let after = payload["tokens_after"]
-            .as_u64()
-            .map_or_else(|| "unknown".into(), |tokens| tokens.to_string());
-        content.push_str(&format!("\nTokens: {before} -> {after}"));
+    Ok(content)
+}
+
+fn lifecycle_details(payload: &Value) -> Result<String> {
+    if payload["failure"].get("category").is_some() {
+        let failure: FailureInfo = serde_json::from_value(payload["failure"].clone())?;
+        let mut details = format!("\nSummary: {}", failure.summary);
+        if let Some(code) = failure.code {
+            details.push_str(&format!("\nCode: {code}"));
+        }
+        return Ok(details);
     }
-    content
+
+    let mut details = String::new();
+    for (key, label) in [
+        ("reason", "Reason"),
+        ("failure", "Failure"),
+        ("error", "Error"),
+    ] {
+        let value = &payload[key];
+        if let Some(message) = value.as_str().or_else(|| value["message"].as_str()) {
+            details.push_str(&format!("\n{label}: {}", summary(message)));
+        } else if !value.is_null() {
+            details.push_str(&format!("\n{label}: {}", summary(&value.to_string())));
+        }
+    }
+    Ok(details)
 }
 
-fn compaction_failed(payload: &Value) -> String {
-    let operation = payload["operation_id"]
-        .as_str()
-        .expect("validated compaction event has an operation ID");
-    let trigger = payload["trigger"]
-        .as_str()
-        .expect("validated compaction event has a trigger");
-    let aborted = payload["aborted"]
-        .as_bool()
-        .expect("validated failed compaction event has an aborted flag");
-    let error = payload["error_message"]
-        .as_str()
-        .map(summary)
-        .unwrap_or_else(|| "not reported".into());
-    format!(
-        "Helper compaction failed.\nOperation ID: {operation}\nTrigger: {trigger}\nResult: failed\nAborted: {aborted}\nError: {error}"
-    )
-}
+#[cfg(test)]
+mod tests {
+    use super::lifecycle_details;
+    use serde_json::json;
 
-fn lifecycle_notice(event: &PositionedEvent, payload: &Value) -> String {
-    let detail = ["reason", "failure", "error"]
-        .into_iter()
-        .filter_map(|key| {
-            payload
-                .get(key)
-                .filter(|value| !value.is_null())
-                .map(|value| format!("\nKnown {key}: {value}"))
-        })
-        .collect::<String>();
-    let qualification = if event.event_type == "session.exited" {
-        "\nSession exit does not establish task failure or termination of native execution or a shared client process."
-    } else {
-        ""
-    };
-    format!(
-        "Observed {} at {} (event {}).{detail}{qualification}",
-        event.event_type, event.occurred_at, event.event_id
-    )
+    #[test]
+    fn structured_failure_replaces_raw_details() {
+        let payload = json!({
+            "reason": "host_exited",
+            "failure": {"category": "client_process", "summary": "Process exited"},
+            "error": "raw error"
+        });
+        assert_eq!(
+            lifecycle_details(&payload).unwrap(),
+            "\nSummary: Process exited"
+        );
+    }
+
+    #[test]
+    fn raw_details_use_message_text_without_json_quotes() {
+        let payload = json!({
+            "reason": "startup_failed",
+            "failure": {"message": "Launch failed"},
+            "error": "Permission denied"
+        });
+        assert_eq!(
+            lifecycle_details(&payload).unwrap(),
+            "\nReason: startup_failed\nFailure: Launch failed\nError: Permission denied"
+        );
+    }
 }

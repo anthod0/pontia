@@ -544,7 +544,7 @@ async fn restart_rejects_terminal_session() {
 async fn exit_helper_without_runtime(
     state: &AppState,
     initial_state: &str,
-) -> (StatusCode, String) {
+) -> (StatusCode, String, String) {
     let pool = state.db();
     sqlx::query(
         "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
@@ -583,33 +583,39 @@ async fn exit_helper_without_runtime(
         report_session_exit(state, "helper").await;
     }
     events.catch_up().await.unwrap();
-    let notice = sqlx::query_scalar(
-        "SELECT content FROM bot_notifications WHERE source_session_id='helper'",
+    let (notice, time) = sqlx::query_as(
+        "SELECT n.content, e.occurred_at FROM bot_notifications n JOIN events e ON n.id = 'event:' || e.event_id WHERE n.source_session_id='helper'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    (status, notice)
+    (status, notice, time)
 }
 
 #[tokio::test]
 async fn user_exit_notifies_bot_with_request_and_reason() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _home) = test_state().await;
-    let (status, notice) = exit_helper_without_runtime(&state, "error").await;
+    let (status, notice, time) = exit_helper_without_runtime(&state, "error").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(notice.contains("User requested session exit."));
-    assert!(notice.contains("Known reason: \"management_exit\""));
+    assert_eq!(
+        notice,
+        format!(
+            "Helper session exited.\nEvent: session.exited\nOccurred at: {time}\nReason: management_exit\nUser requested exit: true"
+        )
+    );
 }
 
 #[tokio::test]
 async fn failed_user_exit_does_not_mark_later_helper_exit() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _home) = test_state().await;
-    let (status, notice) = exit_helper_without_runtime(&state, "idle").await;
+    let (status, notice, time) = exit_helper_without_runtime(&state, "idle").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(notice.contains("session.exited"));
-    assert!(!notice.contains("User requested session exit."));
+    assert_eq!(
+        notice,
+        format!("Helper session exited.\nEvent: session.exited\nOccurred at: {time}")
+    );
 }
 
 #[tokio::test]

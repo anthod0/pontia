@@ -1637,6 +1637,15 @@ async fn report_exit(control: &AgentControl, session: &str, reason: &str) {
         .unwrap();
 }
 
+async fn helper_event_time(pool: &sqlx::SqlitePool, session: &str, kind: &str) -> String {
+    sqlx::query_scalar("SELECT occurred_at FROM events WHERE session_id = ? AND event_type = ?")
+        .bind(session)
+        .bind(kind)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 async fn helper_notifications(pool: &sqlx::SqlitePool, session: &str) -> Vec<String> {
     sqlx::query_scalar("SELECT content FROM bot_notifications WHERE source_session_id = ?")
         .bind(session)
@@ -1690,19 +1699,27 @@ async fn helper_subscription_filters_application_and_event_type() {
             .await
             .unwrap();
     assert_eq!(notices.len(), 3);
-    assert!(notices.iter().any(|(_, content)| content.contains("idle")));
     assert!(notices.iter().all(|(session, _)| session == &owned));
-    assert!(
-        notices
-            .iter()
-            .any(|(_, content)| content.contains("session.error"))
-    );
-    assert!(
-        notices
-            .iter()
-            .any(|(_, content)| content.contains("Dispatch rejected")
-                && content.contains("rpc_error"))
-    );
+    for (kind, title, details) in [
+        ("turn.completed", "Helper turn completed (idle).", ""),
+        (
+            "session.error",
+            "Helper failure observed.",
+            "\nSummary: test failure\nCode: test failure",
+        ),
+        (
+            "turn.dispatch_failed",
+            "Helper failure observed.",
+            "\nSummary: Dispatch rejected\nCode: rpc_error",
+        ),
+    ] {
+        let time = helper_event_time(&pool, &owned, kind).await;
+        let expected = format!("{title}\nEvent: {kind}\nOccurred at: {time}{details}");
+        assert!(
+            notices.iter().any(|(_, content)| content == &expected),
+            "{notices:?}"
+        );
+    }
     conversation
         .register_failures()
         .await
@@ -1801,8 +1818,13 @@ async fn externally_exited_helper_notifies_its_bot() {
 
     let notices = helper_notifications(&pool, &helper).await;
     assert_eq!(notices.len(), 1);
-    assert!(notices[0].contains("session.exited"));
-    assert!(!notices[0].contains("User requested session exit."));
+    let time = helper_event_time(&pool, &helper, "session.exited").await;
+    assert_eq!(
+        notices[0],
+        format!(
+            "Helper session exited.\nEvent: session.exited\nOccurred at: {time}\nReason: client_exit"
+        )
+    );
 }
 
 #[tokio::test]
@@ -1858,7 +1880,7 @@ async fn external_exit_after_failed_bot_close_still_notifies_its_bot() {
 
 #[tokio::test]
 async fn completed_helper_compaction_notifies_its_bot() {
-    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (_root, pool, client, control, conversation) = fixture().await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, bot_session) = bot(&conversation).await;
     let helper = helper(&helpers, &bot_session).await;
@@ -1891,31 +1913,24 @@ async fn completed_helper_compaction_notifies_its_bot() {
         .drain_inbox(&bot_session)
         .await
         .unwrap();
+    let time = helper_event_time(&pool, &helper, "session.compaction_completed").await;
     let inputs = client.inputs.lock().unwrap();
     let delivered = inputs
         .iter()
-        .find(|input| input.input.contains("compact-operation"))
+        .find(|input| input.input.contains("Event: session.compaction_completed"))
         .unwrap();
     assert_eq!(delivered.session_id, bot_session);
-    assert!(
-        delivered
-            .input
-            .starts_with("<source type=\"system_notification\"")
+    assert_eq!(
+        delivered.input,
+        format!(
+            "<source type=\"system_notification\" helper_session_id=\"{helper}\" />\n\nHelper compaction completed.\nEvent: session.compaction_completed\nOccurred at: {time}\nTrigger: manual\nTokens: 1200 -> 300"
+        )
     );
-    for value in [
-        &helper,
-        "compact-operation",
-        "native-compact",
-        "1200",
-        "300",
-    ] {
-        assert!(delivered.input.contains(value));
-    }
 }
 
 #[tokio::test]
 async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
-    let (_root, _pool, client, control, conversation) = fixture().await;
+    let (_root, pool, client, control, conversation) = fixture().await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, bot_session) = bot(&conversation).await;
     let helper = helper(&helpers, &bot_session).await;
@@ -1947,20 +1962,19 @@ async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
         .drain_inbox(&bot_session)
         .await
         .unwrap();
+    let time = helper_event_time(&pool, &helper, "session.compaction_failed").await;
     let inputs = client.inputs.lock().unwrap();
     let delivered = inputs
         .iter()
-        .find(|input| input.input.contains("compact-operation"))
+        .find(|input| input.input.contains("Event: session.compaction_failed"))
         .unwrap();
     assert_eq!(delivered.session_id, bot_session);
-    assert!(
-        delivered
-            .input
-            .starts_with("<source type=\"system_notification\"")
+    assert_eq!(
+        delivered.input,
+        format!(
+            "<source type=\"system_notification\" helper_session_id=\"{helper}\" />\n\nHelper compaction failed.\nEvent: session.compaction_failed\nOccurred at: {time}\nTrigger: manual\nAborted: false\nError: native compactor failed"
+        )
     );
-    for value in [&helper, "compact-operation", "native compactor failed"] {
-        assert!(delivered.input.contains(value));
-    }
 }
 
 #[tokio::test]
@@ -2042,7 +2056,13 @@ async fn reliable_helper_failures_are_durable_and_event_replay_does_not_duplicat
         .unwrap();
     assert_eq!(contents.len(), 1);
     let content = &contents[0];
-    assert!(content.contains("turn.failed"));
+    let time = helper_event_time(&pool, &helper, "turn.failed").await;
+    assert_eq!(
+        content.as_str(),
+        format!(
+            "Helper failure observed.\nEvent: turn.failed\nOccurred at: {time}\nSummary: Turn failed"
+        )
+    );
     {
         let inputs = client.inputs.lock().unwrap();
         assert_eq!(
