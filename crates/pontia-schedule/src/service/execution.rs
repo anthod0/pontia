@@ -125,6 +125,9 @@ impl ScheduleService {
                 }
                 self.control
                     .session_commands()
+                    .with_origin(pontia_agent_control::CommandOrigin::application(
+                        APPLICATION_ID,
+                    ))
                     .terminate_session(&id)
                     .await?;
             }
@@ -214,7 +217,9 @@ impl ScheduleService {
 
     pub async fn recover(&self) -> Result<()> {
         let queries = self.control.queries();
-        let commands = self.control.session_commands();
+        let commands = self.control.session_commands().with_origin(
+            pontia_agent_control::CommandOrigin::application(APPLICATION_ID),
+        );
         for session in queries.list_owned_sessions(APPLICATION_ID).await? {
             let Some(owner) = queries.session_ownership(&session).await? else {
                 continue;

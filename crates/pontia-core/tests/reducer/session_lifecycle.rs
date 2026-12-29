@@ -28,6 +28,9 @@ fn reducer_projects_session_lifecycle_and_turn_busy_idle() {
         .apply(&event(EventType::TurnStarted, "sess_1", Some("turn_1")))
         .unwrap();
 
+    projection
+        .apply(&event(EventType::SessionExitRequested, "sess_1", None))
+        .unwrap();
     assert_eq!(
         projection.session("sess_1").unwrap().state,
         SessionState::Busy

@@ -64,7 +64,7 @@ pub use sessions::{
     AgentBinding, AgentBindingService, AgentBindingSessionContext, UpsertAgentBindingRequest,
 };
 pub use sessions::{
-    CreateSessionRequest, CreatedSession, InitialTaskRequest, SessionCommandService,
+    CommandOrigin, CreateSessionRequest, CreatedSession, InitialTaskRequest, SessionCommandService,
     SessionCreationStatus, SetSessionReasoningEffortRequest, UpdateSessionRequest,
 };
 pub use turns::{InterruptMode, TurnCommandService};

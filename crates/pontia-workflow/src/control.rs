@@ -51,7 +51,9 @@ impl WorkflowControlService {
             workflows,
             turns: app.turn_commands(),
             inbox: app.inbox_commands(),
-            sessions: app.session_commands(),
+            sessions: app
+                .session_commands()
+                .with_origin(pontia_agent_control::CommandOrigin::application("workflow")),
             #[cfg(test)]
             cancel_state_conflict_timeout: CANCEL_STATE_CONFLICT_TIMEOUT,
         }

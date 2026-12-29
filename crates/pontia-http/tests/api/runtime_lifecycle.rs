@@ -225,6 +225,23 @@ async fn exit_session_requests_runtime_shutdown_without_fabricating_exit_and_is_
     assert_eq!(third.1["data"]["session"]["state"], "idle");
     assert_eq!(first.1["data"]["session"]["current_turn_id"], Value::Null);
 
+    let requests = state
+        .control()
+        .queries()
+        .list_events_by_type(
+            &session_id,
+            pontia_core::domain::EventType::SessionExitRequested,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests
+            .iter()
+            .all(|payload| payload["origin"] == "external_api")
+    );
+
     let (events_status, events_body) = request(
         state,
         "GET",
@@ -434,6 +451,7 @@ async fn resume_exited_session_runs_resume_cycle_and_is_idempotent() {
             "session.starting",
             "session.started",
             "session.ready",
+            "session.exit_requested",
             "session.exited",
             "session.resuming",
             "session.started",
@@ -544,7 +562,7 @@ async fn restart_rejects_terminal_session() {
 async fn exit_helper_without_runtime(
     state: &AppState,
     initial_state: &str,
-) -> (StatusCode, String, String) {
+) -> (StatusCode, Vec<(String, String)>) {
     let pool = state.db();
     sqlx::query(
         "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
@@ -583,25 +601,34 @@ async fn exit_helper_without_runtime(
         report_session_exit(state, "helper").await;
     }
     events.catch_up().await.unwrap();
-    let (notice, time) = sqlx::query_as(
-        "SELECT n.content, e.occurred_at FROM bot_notifications n JOIN events e ON n.id = 'event:' || e.event_id WHERE n.source_session_id='helper'",
+    let notices = sqlx::query_as(
+        "SELECT n.content, e.occurred_at FROM bot_notifications n JOIN events e ON n.id = 'event:' || e.event_id WHERE n.source_session_id='helper' ORDER BY e.rowid",
     )
-    .fetch_one(&pool)
+    .fetch_all(&pool)
     .await
     .unwrap();
-    (status, notice, time)
+    (status, notices)
 }
 
 #[tokio::test]
 async fn user_exit_notifies_bot_with_request_and_reason() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _home) = test_state().await;
-    let (status, notice, time) = exit_helper_without_runtime(&state, "error").await;
+    let (status, notices) = exit_helper_without_runtime(&state, "error").await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(notices.len(), 2);
+    let (request, time) = &notices[0];
+    assert_eq!(
+        request,
+        &format!(
+            "User requested helper session exit.\nEvent: session.exit_requested\nOccurred at: {time}"
+        )
+    );
+    let (notice, time) = &notices[1];
     assert_eq!(
         notice,
-        format!(
-            "Helper session exited.\nEvent: session.exited\nOccurred at: {time}\nReason: management_exit\nUser requested exit: true"
+        &format!(
+            "Helper session exited.\nEvent: session.exited\nOccurred at: {time}\nReason: management_exit"
         )
     );
 }
@@ -610,11 +637,13 @@ async fn user_exit_notifies_bot_with_request_and_reason() {
 async fn failed_user_exit_does_not_mark_later_helper_exit() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _home) = test_state().await;
-    let (status, notice, time) = exit_helper_without_runtime(&state, "idle").await;
+    let (status, notices) = exit_helper_without_runtime(&state, "idle").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(notices.len(), 1);
+    let (notice, time) = &notices[0];
     assert_eq!(
         notice,
-        format!("Helper session exited.\nEvent: session.exited\nOccurred at: {time}")
+        &format!("Helper session exited.\nEvent: session.exited\nOccurred at: {time}")
     );
 }
 

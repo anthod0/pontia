@@ -157,8 +157,7 @@ impl ConversationService {
         let _delivery = activity.delivery.lock().await;
         if let Some(session) = self.records.active(bot_id).await?.current_session_id {
             let result = async {
-                self.control
-                    .session_commands()
+                crate::session_commands(&self.control)
                     .abort_session(&session)
                     .await?;
                 self.switch_generation(bot_id, &activity, None).await
@@ -665,9 +664,7 @@ impl ConversationService {
             return Ok(());
         }
         if let Some(topic) = topic {
-            if self
-                .control
-                .session_commands()
+            if crate::session_commands(&self.control)
                 .exit_if_idle(session)
                 .await?
             {
@@ -708,9 +705,7 @@ impl ConversationService {
         session: &str,
         next: Option<&str>,
     ) -> Result<bool> {
-        if !self
-            .control
-            .session_commands()
+        if !crate::session_commands(&self.control)
             .exit_if_idle(session)
             .await?
         {
@@ -744,14 +739,12 @@ impl ConversationService {
             let mut result = Ok(());
             for attempt in 0..RETIRE_ATTEMPTS {
                 result = if matches!(session.state.as_str(), "error" | "interrupted") {
-                    self.control
-                        .session_commands()
+                    crate::session_commands(&self.control)
                         .terminate_session(&session.session_id)
                         .await
                         .map(|_| ())
                 } else {
-                    self.control
-                        .session_commands()
+                    crate::session_commands(&self.control)
                         .exit_if_idle(&session.session_id)
                         .await
                         .map(|_| ())

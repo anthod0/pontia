@@ -299,9 +299,7 @@ impl ConversationService {
             if replied && caller.as_ref() == Some(&session) {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             }
-            if let Err(error) = service
-                .control
-                .session_commands()
+            if let Err(error) = crate::session_commands(&service.control)
                 .terminate_session(&session)
                 .await
             {

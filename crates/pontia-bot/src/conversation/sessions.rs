@@ -176,7 +176,7 @@ impl ConversationService {
         }
         let session = &snapshot.session_id;
         let queries = self.control.queries();
-        let commands = self.control.session_commands();
+        let commands = crate::session_commands(&self.control);
         if snapshot.client_type == "acp" {
             // Runtime exit precedes ACP's automatic native load. Wait for its outcome.
             let error = queries

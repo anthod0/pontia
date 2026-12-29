@@ -98,8 +98,25 @@ pub enum SessionCreationStatus {
 
 type CreationGates = HashMap<crate::SessionOwnership, Weak<AsyncMutex<()>>>;
 
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "origin", rename_all = "snake_case")]
+pub enum CommandOrigin {
+    ExternalApi,
+    Application { application_id: String },
+    System,
+}
+
+impl CommandOrigin {
+    pub fn application(application_id: &str) -> Self {
+        Self::Application {
+            application_id: application_id.into(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SessionCommandService {
+    origin: CommandOrigin,
     pool: SqlitePool,
     event_ingest: crate::EventIngestService,
     queries: crate::ControlQueryService,
@@ -112,6 +129,11 @@ pub struct SessionCommandService {
 }
 
 impl SessionCommandService {
+    pub fn with_origin(mut self, origin: CommandOrigin) -> Self {
+        self.origin = origin;
+        self
+    }
+
     pub fn queries(&self) -> crate::ControlQueryService {
         self.queries.clone()
     }
@@ -126,6 +148,7 @@ impl SessionCommandService {
         pontia_home: PathBuf,
     ) -> Self {
         Self {
+            origin: CommandOrigin::System,
             creation_gates: Arc::default(),
             fork_gate: std::sync::Arc::default(),
             pool,

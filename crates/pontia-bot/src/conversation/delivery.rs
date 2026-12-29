@@ -372,7 +372,7 @@ impl ConversationService {
                 };
                 let result = submit(&id, retry).await;
                 if retry && matches!(result, Err(Error::Unavailable(_))) {
-                    if let Err(error) = self.control.session_commands().terminate_session(&id).await {
+                    if let Err(error) = crate::session_commands(&self.control).terminate_session(&id).await {
                         tracing::warn!(%bot_id,%topic,%id,%error,"Cannot terminate the replaced Topic Session");
                     }
                     self.clear_topic_session(bot_id, topic).await?;
@@ -414,8 +414,7 @@ impl ConversationService {
             return result.map(Some);
         }
         tracing::warn!(%bot_id, %session_id, %reason, "Replacing a Bot Session that cannot accept input");
-        self.control
-            .session_commands()
+        crate::session_commands(&self.control)
             .terminate_session(&session_id)
             .await?;
         let bot = self.records.set_current_session(bot_id, None).await?;

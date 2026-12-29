@@ -278,7 +278,11 @@ pub async fn exit_session(
     let control = state.control();
     let operation = format!("exit_session:{session_id}");
     let outcome = idempotent(&state, &headers, operation, || async move {
-        let session = pontia_bot::helpers::request_user_exit(control, &session_id).await?;
+        let session = control
+            .session_commands()
+            .with_origin(pontia_agent_control::CommandOrigin::ExternalApi)
+            .terminate_session(&session_id)
+            .await?;
         Ok(json!({"session": session}))
     })
     .await?;

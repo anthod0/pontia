@@ -1,0 +1,1 @@
+ALTER TABLE bot_helpers DROP COLUMN user_exit_requested_after_position;

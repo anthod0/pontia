@@ -150,42 +150,6 @@ pub struct HelperService {
     notifications: notifications::NotificationQueue,
 }
 
-pub async fn request_user_exit(control: &AgentControl, session_id: &str) -> Result<SessionView> {
-    let pool = control.db();
-    let position: Option<i64> = sqlx::query_scalar(
-        "UPDATE bot_helpers SET user_exit_requested_after_position =
-            COALESCE((SELECT MAX(position) FROM domain_event_positions), 0)
-         WHERE session_id = ?1 AND user_exit_requested_after_position IS NULL
-           AND EXISTS (SELECT 1 FROM sessions WHERE session_id = ?1 AND state != 'exited')
-         RETURNING user_exit_requested_after_position",
-    )
-    .bind(session_id)
-    .fetch_optional(&pool)
-    .await?;
-    let session = control
-        .session_commands()
-        .terminate_session(session_id)
-        .await;
-    if session.is_err()
-        && let Some(position) = position
-    {
-        clear_user_exit(&pool, session_id, position).await?;
-    }
-    session
-}
-
-async fn clear_user_exit(pool: &SqlitePool, session_id: &str, position: i64) -> Result<()> {
-    sqlx::query(
-        "UPDATE bot_helpers SET user_exit_requested_after_position = NULL
-         WHERE session_id = ? AND user_exit_requested_after_position = ?",
-    )
-    .bind(session_id)
-    .bind(position)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 impl HelperService {
     pub fn new(control: AgentControl, conversation: ConversationService) -> Self {
         Self {
@@ -326,9 +290,7 @@ impl HelperService {
                 .await
                 .map_err(Error::from)?
                 .ok_or_else(forbidden)?;
-                let session = self
-                    .control
-                    .session_commands()
+                let session = crate::session_commands(&self.control)
                     .terminate_session(&session_id)
                     .await;
                 if session.is_err() {

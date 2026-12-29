@@ -147,6 +147,7 @@ impl ProjectionState {
         }
 
         let result = match event.event_type {
+            EventType::SessionExitRequested => return Ok(()),
             EventType::InteractionBlocked | EventType::InteractionUnblocked => Ok(()),
             EventType::SessionCreated => self.apply_session(event, SessionState::Created),
             EventType::SessionStarting | EventType::SessionResuming => {

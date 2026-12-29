@@ -784,8 +784,7 @@ CREATE TABLE bot_helpers (
     last_reply_summary TEXT,
     last_reply_at TEXT,
     bot_close_requested_after_position INTEGER,
-    initiator_topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE,
-    user_exit_requested_after_position INTEGER
+    initiator_topic_id TEXT REFERENCES bot_topics(id) ON DELETE CASCADE
 );
 CREATE INDEX idx_bot_helpers_bot ON bot_helpers(bot_id);
 

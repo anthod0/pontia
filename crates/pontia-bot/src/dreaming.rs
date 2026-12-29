@@ -167,8 +167,7 @@ impl DreamingService {
             "created" | "starting" if session.has_unsettled_input => false,
             "waiting_for_interaction" => {
                 self.reject_blocked_interactions(&id).await;
-                self.control
-                    .session_commands()
+                crate::session_commands(&self.control)
                     .terminate_session(&id)
                     .await?;
                 self.control
@@ -178,8 +177,7 @@ impl DreamingService {
                     .is_some_and(|session| session.state == "exited")
             }
             "created" | "starting" | "interrupted" | "error" => {
-                self.control
-                    .session_commands()
+                crate::session_commands(&self.control)
                     .terminate_session(&id)
                     .await?;
                 self.control

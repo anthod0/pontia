@@ -39,6 +39,7 @@ impl HelperService {
             EventType::TurnFailed,
             EventType::TurnDispatchFailed,
             EventType::SessionError,
+            EventType::SessionExitRequested,
             EventType::SessionExited,
             EventType::SessionCompactionCompleted,
             EventType::SessionCompactionFailed,
@@ -63,47 +64,47 @@ struct HelperEventHandler {
 impl HelperEventHandler {
     async fn handle(&self, event: PositionedEvent) -> Result<()> {
         // A launch failure can arrive before create() associates the Helper Session.
-        let helper: Option<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        let helper: Option<(String, Option<i64>)> = sqlx::query_as(
             "UPDATE bot_helpers SET session_id = ? WHERE reference = ?
-             RETURNING bot_id, bot_close_requested_after_position, user_exit_requested_after_position",
+             RETURNING bot_id, bot_close_requested_after_position",
         )
         .bind(&event.session_id)
         .bind(&event.application_ref)
         .fetch_optional(&self.queue.pool)
         .await?;
-        let Some((bot_id, bot_close_position, user_exit_position)) = helper else {
+        let Some((bot_id, bot_close_position)) = helper else {
             return Ok(());
         };
-        let exited = event.event_type == "session.exited";
-        let bot_closed = (exited || event.event_type == "turn.completed")
-            && bot_close_position.is_some_and(|position| event.position > position);
-        let user_exit = user_exit_position.filter(|&position| exited && event.position > position);
-        if !bot_closed {
-            let mut content = event_notice(&event)?;
-            if user_exit.is_some() {
-                content.push_str("\nUser requested exit: true");
-            }
-            self.queue
-                .enqueue(
-                    &format!("event:{}", event.event_id),
-                    &bot_id,
-                    &event.session_id,
-                    &content,
-                )
-                .await?;
+        let kind = event.event_type.as_str();
+        if matches!(
+            kind,
+            "session.exit_requested" | "session.exited" | "turn.completed"
+        ) && bot_close_position.is_some_and(|position| event.position > position)
+        {
+            return Ok(());
         }
-        if let Some(position) = user_exit {
-            super::clear_user_exit(&self.queue.pool, &event.session_id, position).await?;
+        let payload: Value = serde_json::from_str(&event.payload)?;
+        if kind == "session.exit_requested" && payload["origin"] != "external_api" {
+            return Ok(());
         }
+        let content = event_notice(&event, &payload)?;
+        self.queue
+            .enqueue(
+                &format!("event:{}", event.event_id),
+                &bot_id,
+                &event.session_id,
+                &content,
+            )
+            .await?;
         Ok(())
     }
 }
 
-fn event_notice(event: &PositionedEvent) -> Result<String> {
-    let payload: Value = serde_json::from_str(&event.payload)?;
+fn event_notice(event: &PositionedEvent, payload: &Value) -> Result<String> {
     let kind = event.event_type.as_str();
     let title = match kind {
         "turn.completed" => "Helper turn completed (idle).",
+        "session.exit_requested" => "User requested helper session exit.",
         "session.exited" => "Helper session exited.",
         "session.compaction_completed" => "Helper compaction completed.",
         "session.compaction_failed" => "Helper compaction failed.",
@@ -111,7 +112,7 @@ fn event_notice(event: &PositionedEvent) -> Result<String> {
     };
     let mut content = format!("{title}\nEvent: {kind}\nOccurred at: {}", event.occurred_at);
     match kind {
-        "turn.completed" => {}
+        "turn.completed" | "session.exit_requested" => {}
         "session.compaction_completed" | "session.compaction_failed" => {
             let trigger = payload["trigger"]
                 .as_str()
@@ -139,7 +140,7 @@ fn event_notice(event: &PositionedEvent) -> Result<String> {
                 ));
             }
         }
-        _ => content.push_str(&lifecycle_details(&payload)?),
+        _ => content.push_str(&lifecycle_details(payload)?),
     }
     Ok(content)
 }

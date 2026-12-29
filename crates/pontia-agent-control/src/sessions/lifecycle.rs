@@ -205,6 +205,8 @@ impl SessionCommandService {
                 {
                     crate::runtime::terminate_runtime(runtime.process_fingerprint.as_deref())?;
                 }
+                self.record_exit_request(session_id, &session.client_type)
+                    .await?;
                 self.event_ingest
                     .ingest_pontia_event(PontiaEvent::new(
                         session_id,
@@ -232,31 +234,50 @@ impl SessionCommandService {
         self.command_session(session_id).await
     }
 
+    async fn record_exit_request(&self, session_id: &str, client_type: &str) -> Result<()> {
+        let source = match self.origin {
+            super::CommandOrigin::ExternalApi => PontiaEventSource::ExternalApi,
+            _ => PontiaEventSource::SystemMonitor,
+        };
+        self.event_ingest
+            .ingest_pontia_event(PontiaEvent::new(
+                session_id,
+                None,
+                source,
+                client_type,
+                PontiaEventType::SessionExitRequested,
+                json!(self.origin),
+            ))
+            .await?;
+        Ok(())
+    }
+
     async fn exit_target(
         &self,
         client_type: &str,
         target: &crate::runtime::ControlTarget,
         mode: ClientExitMode,
     ) -> Result<bool> {
-        match self
+        let outcome = self
             .clients
             .for_client(client_type)?
             .exit(target, mode)
             .await
-            .into_result()?
-        {
-            ClientExitOutcome::Busy => return Ok(false),
-            ClientExitOutcome::Requested => {}
-            ClientExitOutcome::Confirmed { reason } => {
-                self.event_ingest
-                    .report_client_fact(
-                        &target.session_id,
-                        target.runtime_id.as_deref(),
-                        EventType::SessionExited,
-                        json!({"reason":reason}),
-                    )
-                    .await?;
-            }
+            .into_result()?;
+        if matches!(outcome, ClientExitOutcome::Busy) {
+            return Ok(false);
+        }
+        self.record_exit_request(&target.session_id, client_type)
+            .await?;
+        if let ClientExitOutcome::Confirmed { reason } = outcome {
+            self.event_ingest
+                .report_client_fact(
+                    &target.session_id,
+                    target.runtime_id.as_deref(),
+                    EventType::SessionExited,
+                    json!({"reason":reason}),
+                )
+                .await?;
         }
         Ok(true)
     }

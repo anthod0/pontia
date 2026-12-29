@@ -22,6 +22,7 @@ struct Channel {
     exits: AtomicUsize,
     exit_attempts: AtomicUsize,
     busy: AtomicBool,
+    confirmed: AtomicBool,
 }
 impl ClientSession for Channel {
     fn provision<'a>(
@@ -52,6 +53,11 @@ impl ClientSession for Channel {
                 return Ok(ClientExitOutcome::Busy);
             }
             self.exits.fetch_add(1, Ordering::SeqCst);
+            if self.confirmed.load(Ordering::SeqCst) {
+                return Ok(ClientExitOutcome::Confirmed {
+                    reason: "quit".into(),
+                });
+            }
             self.events
                 .get()
                 .expect("events initialized")
@@ -136,6 +142,7 @@ fn test_channel() -> Arc<Channel> {
         exits: AtomicUsize::new(0),
         exit_attempts: AtomicUsize::new(0),
         busy: AtomicBool::new(false),
+        confirmed: AtomicBool::new(false),
     })
 }
 async fn fixture() -> (tempfile::TempDir, AgentControl, Arc<Channel>) {
@@ -370,6 +377,41 @@ async fn pending_input_blocks_exit_until_removed() {
     wait_for(&state, "exited").await;
     state.inbox_commands().stop_scheduling().await;
     assert_eq!(channel.exits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn only_an_accepted_exit_of_a_live_session_records_a_request() {
+    let (_root, state, channel) = fixture().await;
+    let commands = state.session_commands();
+    channel.busy.store(true, Ordering::SeqCst);
+    assert!(!commands.exit_if_idle("session").await.unwrap());
+    assert!(
+        state
+            .queries()
+            .latest_event("session", EventType::SessionExitRequested)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    channel.busy.store(false, Ordering::SeqCst);
+    channel.confirmed.store(true, Ordering::SeqCst);
+    assert!(commands.exit_if_idle("session").await.unwrap());
+    commands.terminate_session("session").await.unwrap();
+    let events: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT event_type, payload ->> '$.origin' FROM events WHERE session_id='session'
+         AND event_type IN ('session.exit_requested','session.exited') ORDER BY rowid",
+    )
+    .fetch_all(&state.db())
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            ("session.exit_requested".into(), Some("system".into())),
+            ("session.exited".into(), None),
+        ]
+    );
 }
 
 #[tokio::test]

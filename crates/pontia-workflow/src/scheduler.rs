@@ -35,7 +35,8 @@ where
         Self {
             repository,
             sessions,
-            commands,
+            commands: commands
+                .with_origin(pontia_agent_control::CommandOrigin::application("workflow")),
         }
     }
 

@@ -13,3 +13,11 @@ pub mod session_messages;
 mod session_reference;
 pub mod system_notices;
 pub mod workspaces;
+
+fn session_commands(
+    control: &pontia_agent_control::AgentControl,
+) -> pontia_agent_control::SessionCommandService {
+    control
+        .session_commands()
+        .with_origin(pontia_agent_control::CommandOrigin::application("bot"))
+}

@@ -55,6 +55,8 @@ pub enum EventType {
     SessionStarted,
     #[serde(rename = "session.ready")]
     SessionReady,
+    #[serde(rename = "session.exit_requested")]
+    SessionExitRequested,
     #[serde(rename = "session.exited")]
     SessionExited,
     #[serde(rename = "session.error")]
@@ -211,6 +213,7 @@ impl std::fmt::Display for EventType {
             Self::SessionResuming => "session.resuming",
             Self::SessionStarted => "session.started",
             Self::SessionReady => "session.ready",
+            Self::SessionExitRequested => "session.exit_requested",
             Self::SessionExited => "session.exited",
             Self::SessionError => "session.error",
             Self::SessionTitleUpdated => "session.title_updated",
@@ -257,6 +260,7 @@ impl std::str::FromStr for EventType {
             "session.resuming" => Ok(Self::SessionResuming),
             "session.started" => Ok(Self::SessionStarted),
             "session.ready" => Ok(Self::SessionReady),
+            "session.exit_requested" => Ok(Self::SessionExitRequested),
             "session.exited" => Ok(Self::SessionExited),
             "session.error" => Ok(Self::SessionError),
             "session.title_updated" => Ok(Self::SessionTitleUpdated),

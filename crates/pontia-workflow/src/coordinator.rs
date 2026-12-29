@@ -64,7 +64,9 @@ where
         Self {
             repository,
             sessions,
-            commands: app.session_commands(),
+            commands: app
+                .session_commands()
+                .with_origin(pontia_agent_control::CommandOrigin::application("workflow")),
             turns: app.turn_commands(),
             inbox: app.inbox_commands(),
             timeline: pontia_agent_control::TurnTimelineService::new(app.event_ingest_service()),

@@ -67,7 +67,9 @@ impl ConversationService {
             && !matches!(snapshot.state.as_str(), "error" | "exited")
             && !(config_changed
                 && snapshot.state == "idle"
-                && self.control.session_commands().exit_if_idle(&id).await?)
+                && crate::session_commands(&self.control)
+                    .exit_if_idle(&id)
+                    .await?)
         {
             return Ok((id, true));
         }
@@ -133,8 +135,7 @@ impl ConversationService {
         if let Some(reference) = reference
             && let Some(session) = self.topic_session_id(&reference).await?
         {
-            self.control
-                .session_commands()
+            crate::session_commands(&self.control)
                 .abort_session(&session)
                 .await?;
         }

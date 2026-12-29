@@ -98,14 +98,12 @@ impl ConversationService {
             let ended = match state.as_str() {
                 "exited" => true,
                 "idle" => {
-                    self.control
-                        .session_commands()
+                    crate::session_commands(&self.control)
                         .exit_if_idle(&session)
                         .await?
                 }
                 "error" | "interrupted" => {
-                    self.control
-                        .session_commands()
+                    crate::session_commands(&self.control)
                         .terminate_session(&session)
                         .await?;
                     true

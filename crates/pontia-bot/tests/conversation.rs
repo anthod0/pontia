@@ -1790,6 +1790,14 @@ async fn bot_closed_helper_completion_and_exit_do_not_notify_its_bot() {
         })
         .await
         .unwrap();
+    let request = control
+        .queries()
+        .latest_event(&helper, EventType::SessionExitRequested)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(request["origin"], "application");
+    assert_eq!(request["application_id"], "bot");
     finish(&control, &helper, EventType::TurnCompleted).await;
     report_exit(&control, &helper, "management_exit").await;
     events.catch_up().await.unwrap();
@@ -1803,6 +1811,31 @@ async fn bot_closed_helper_completion_and_exit_do_not_notify_its_bot() {
     .unwrap();
     assert_eq!(completed, 1);
     assert!(helper_notifications(&pool, &helper).await.is_empty());
+}
+
+#[tokio::test]
+async fn only_external_exit_requests_notify_before_helper_exit() {
+    let (_root, pool, _client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, bot_session) = bot(&conversation).await;
+    let events = helpers.register_events().await.unwrap();
+    for origin in [
+        pontia_agent_control::CommandOrigin::System,
+        pontia_agent_control::CommandOrigin::ExternalApi,
+    ] {
+        let external = matches!(origin, pontia_agent_control::CommandOrigin::ExternalApi);
+        let id = helper(&helpers, &bot_session).await;
+        let session = control
+            .session_commands()
+            .with_origin(origin)
+            .terminate_session(&id)
+            .await
+            .unwrap();
+        assert_ne!(session.state, "exited");
+        events.catch_up().await.unwrap();
+        let notices = helper_notifications(&pool, &id).await;
+        assert_eq!(notices.len(), usize::from(external));
+    }
 }
 
 #[tokio::test]
