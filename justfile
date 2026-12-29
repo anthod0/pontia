@@ -30,8 +30,26 @@ fmt-check-rust:
 check-crate $crate:
     SQLX_OFFLINE=true cargo check -p "$crate" --all-targets --all-features
 
-test-crate $crate:
-    SQLX_OFFLINE=true cargo test -p "$crate"
+test-rust: (_test-rust "--workspace")
+
+test-crate crate: (_test-rust "-p" crate)
+
+[positional-arguments]
+[private]
+_test-rust +args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export SQLX_OFFLINE=true
+    if command -v cargo-nextest >/dev/null; then
+        nextest_args=()
+        if [[ $1 == -p ]]; then
+            nextest_args+=(--no-tests=pass)
+        fi
+        cargo nextest run "$@" "${nextest_args[@]}"
+        cargo test "$@" --doc
+    else
+        cargo test "$@"
+    fi
 
 clippy-crate $crate:
     SQLX_OFFLINE=true cargo clippy -p "$crate" --all-targets --all-features -- -D warnings
