@@ -1,4 +1,3 @@
-mod auto_update;
 mod launchd;
 mod systemd;
 

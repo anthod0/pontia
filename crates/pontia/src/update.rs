@@ -5,8 +5,8 @@ use std::{
 };
 
 #[cfg(target_os = "macos")]
-use crate::service::{current_uid, launchd_manager};
-use crate::{AutoUpdate, service::user_home};
+use crate::service::launchd_manager;
+use crate::service::user_home;
 #[cfg(target_os = "macos")]
 use pontia::manager::LaunchdManager;
 #[cfg(target_os = "linux")]
@@ -50,39 +50,6 @@ impl PreparedUpdate {
         self.0.install(restart)?;
         Ok(version)
     }
-}
-
-pub(super) fn run_auto_update(command: AutoUpdate) -> Result<bool, String> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        let runner = ProcessCommandRunner;
-        #[cfg(target_os = "linux")]
-        let (manager, directory) = (
-            SystemdManager::new(&runner),
-            match env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
-                Some(path) if path.is_absolute() => path,
-                _ => user_home()?.join(".config"),
-            }
-            .join("systemd/user"),
-        );
-        #[cfg(target_os = "macos")]
-        let (manager, directory) = (
-            LaunchdManager::new(&runner, current_uid(&runner)?),
-            user_home()?.join("Library/LaunchAgents"),
-        );
-        match command {
-            AutoUpdate::Disable => {
-                manager.disable_auto_update(&directory)?;
-                println!("Automatic updates disabled.");
-            }
-            AutoUpdate::Status => println!("{}", manager.auto_update_status()?),
-        }
-        Ok(true)
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    Err(format!(
-        "Automatic updates require systemd on Linux or launchd on macOS ({command:?})."
-    ))
 }
 
 pub(super) async fn run_update(

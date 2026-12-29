@@ -28,7 +28,7 @@ use service::{
     LifecycleCommand, apply_remote_edge, restart_service_for_remote_config, run_diagnostics,
     run_lifecycle, run_uninstall, sibling_pontiad, user_home,
 };
-use update::{run_auto_update, run_update};
+use update::run_update;
 
 const ROOT_HELP: &str = "\
 Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
@@ -128,9 +128,6 @@ enum Command {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[command(hide = true)]
     MaintainUpdatedClients { pontia_home: PathBuf },
-    /// Inspect or remove an existing automatic update schedule
-    #[command(subcommand)]
-    AutoUpdate(AutoUpdate),
     /// Remove local integrations, shell configuration, and autostart services
     #[command(
         after_help = "Keeps pontia and pontiad, configuration, credentials, history, and cloud registration.\nRemoves Pontia-managed Pi and Codex installations. Keeps other Agent Client installations and native conversations. Run pontia init to set up again."
@@ -177,14 +174,6 @@ enum Command {
     Workflow(workflow::WorkflowCommand),
     /// Use tools for the current Bot, retrieval or dreaming Session
     Bot(bot::BotCommand),
-}
-
-#[derive(Debug, Subcommand)]
-enum AutoUpdate {
-    /// Stop and remove the per-user update schedule
-    Disable,
-    /// Show the schedule and available run times
-    Status,
 }
 
 #[tokio::main]
@@ -362,7 +351,6 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             }
             Ok(true)
         }
-        Command::AutoUpdate(command) => run_auto_update(command),
         Command::Update => run_update(|_, _| Ok(())).await,
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         Command::MaintainUpdatedClients { pontia_home } => {
@@ -487,15 +475,6 @@ mod tests {
     #[test]
     fn cli_command_is_valid() {
         cli_command().debug_assert();
-    }
-
-    #[test]
-    fn auto_update_accepts_status_and_disable_but_rejects_enable() {
-        for action in ["status", "disable"] {
-            Cli::try_parse_from(["pontia", "auto-update", action]).unwrap();
-        }
-        let error = Cli::try_parse_from(["pontia", "auto-update", "enable"]).unwrap_err();
-        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
     }
 
     #[test]

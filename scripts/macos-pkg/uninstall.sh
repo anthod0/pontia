@@ -15,7 +15,6 @@ if launchctl print "$job" >/dev/null 2>&1; then
     launchctl bootout "$job"
 fi
 "$HOME/.local/bin/pontia" uninstall --yes
-"$HOME/.local/bin/pontia" auto-update disable
 rm -f "$HOME/.local/bin/pontia" "$HOME/.local/bin/pontiad" "$HOME/Library/Logs/Pontia/install.log"
 if [[ ${1:-} == --purge ]]; then
     rm -rf "${HOME:?}/.pontia"
