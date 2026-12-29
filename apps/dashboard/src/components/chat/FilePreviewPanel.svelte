@@ -105,7 +105,10 @@ import {untrack} from 'svelte'
         <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={preview.back} aria-label={$t('files.previewBack')} title={$t('files.previewBack')}><ArrowLeftIcon class="size-4" /></Button>
       {/if}
       <div class="min-w-0 flex-1">
-        <h2 class="truncate text-sm font-medium" title={preview.name}>{preview.name}</h2>
+        <h2 class="flex gap-1 text-sm font-medium" title={preview.name}>
+          <span class="truncate">{preview.name}</span>
+          {#if preview.dirty}<span class="shrink-0">*</span>{/if}
+        </h2>
         <p class="truncate font-mono text-xs text-muted-foreground" title={preview.path}>{preview.path}</p>
       </div>
       {#if preview.text !== null && (preview.hasPreview || preview.editable)}

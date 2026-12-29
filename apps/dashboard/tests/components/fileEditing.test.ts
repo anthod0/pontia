@@ -50,6 +50,17 @@ test.each([
   expect(screen.getAllByRole("tab")).toEqual([tab("Preview"), tab("Source")]);
 });
 
+test("marks the filename only while the draft differs from the original", async () => {
+  openFile(true, '"first"', "/work/guide.md");
+  await fireEvent.click(await screen.findByRole("tab", { name: "Edit" }));
+  const heading = screen.getByRole("heading", { name: "guide.md" });
+  const input = screen.getByRole("textbox");
+  await fireEvent.input(input, { target: { value: "# Draft" } });
+  expect(heading).toHaveAccessibleName("guide.md *");
+  await fireEvent.input(input, { target: { value: "# Original\n" } });
+  expect(heading).toHaveAccessibleName("guide.md");
+});
+
 test.each(["Preview", "Source"])("guards switching from edit to %s", async (mode) => {
   openFile();
   const input = await edit();
