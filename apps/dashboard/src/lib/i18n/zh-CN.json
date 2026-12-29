@@ -2192,7 +2192,7 @@
   "github.manage": "管理应用",
   "github.installed": "已安装到 {n} 个仓库",
   "github.pending": "已创建，待安装",
-  "github.choose": "选择仓库",
+  "github.manageRepos": "管理 App 授权仓库",
   "github.ping": "最近 Ping",
   "github.settings": "GitHub App 设置",
   "github.secret": "更新密钥",

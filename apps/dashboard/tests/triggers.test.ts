@@ -919,6 +919,17 @@ async function manage(name: string) {
   await fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
+test("opens repository authorization from the app menu and saves the trigger draft", async () => {
+  githubMocks().apps.mockResolvedValue([{ ...app, install_url: "#authorize" }]);
+  await githubForm();
+  await screen.findByText(app.name, { selector: "strong" });
+  expect(screen.queryByText(/Manage App repositories/)).toBeNull();
+  await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Review changes" } });
+  await manage("Manage App repositories ↗");
+  expect(location.hash).toBe("#authorize");
+  expect(JSON.stringify(sessionStorage)).toContain("Review changes");
+});
+
 function expectDeletionLink(container: HTMLElement, settingsUrl: string, name: RegExp) {
   const guide = within(container);
   const link = guide.getByRole("link", { name });
@@ -1070,6 +1081,7 @@ test("keeps saved repos removable without offering them when no repos are author
     },
   });
   await screen.findByText(/No repositories found/);
+  expect(screen.getByRole("button", { name: /Manage App repositories/ })).toBeTruthy();
   await fireEvent.click(screen.getByRole("combobox", { name: /Repositories/ }));
   expect(screen.queryByRole("option", { name: "org/old" })).toBeNull();
   await fireEvent.keyDown(document, { key: "Escape" });

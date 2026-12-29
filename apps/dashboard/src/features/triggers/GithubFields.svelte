@@ -49,6 +49,7 @@
     () => device.queryClient,
   )
   const app = $derived(apps.data?.find((a) => a.app_record_id === config.app_id))
+  const manageRepos = (url: string) => depart(() => location.assign(url))
   const step = $derived(!app ? 1 : app.installation_count ? 3 : 2)
   const live = createQuery(
     () => {
@@ -362,15 +363,9 @@
                     {/snippet}
                   </ResponsiveSelect>
                   {#if app}
-                    {#if app.installation_count}
-                      <Button
-                        size="sm"
-                        variant="link"
-                        onclick={() => depart(() => location.assign(app.install_url))}
-                      >
-                        {$t('github.choose')} ↗
-                      </Button>
-                    {:else}<span class="text-13 text-muted-foreground">{$t('github.pending')}</span>{/if}
+                    {#if !app.installation_count}
+                      <span class="text-13 text-muted-foreground">{$t('github.pending')}</span>
+                    {/if}
                     <Button
                       class="ml-auto"
                       size="sm"
@@ -380,7 +375,9 @@
                     >
                       {$t('common.refresh')}
                     </Button>
-                    {#key app.app_record_id}<GithubAppCard {app} removed={() => (config.app_id = '')} />{/key}
+                    {#key app.app_record_id}
+                      <GithubAppCard {app} {manageRepos} removed={() => (config.app_id = '')} />
+                    {/key}
                   {/if}
                 </div>
               {/if}
@@ -403,7 +400,7 @@
                   </p>{/if}
                 {#if step === 2}<Button
                     class="h-auto min-h-9 justify-self-start whitespace-normal"
-                    onclick={() => depart(() => location.assign(app.install_url))}
+                    onclick={() => manageRepos(app.install_url)}
                   >
                     {$t('github.install')} ↗
                   </Button>{/if}
@@ -480,7 +477,13 @@
       />
     {/if}
     {#if app && !app.installed_repos.length}
-      <p class="text-muted-foreground">{$t('github.noRepos')}</p>
+      <p class="text-muted-foreground">{$t('github.noRepos')}
+        {#if app.installation_count}
+          <Button variant="link" class="h-auto p-0" onclick={() => manageRepos(app.install_url)}>
+            {$t('github.manageRepos')} ↗
+          </Button>
+        {/if}
+      </p>
     {/if}
     {#if branching}<div class={['grid min-w-0 gap-[18px]', workflow && 'sm:grid-cols-2']}>
         {#if workflow}

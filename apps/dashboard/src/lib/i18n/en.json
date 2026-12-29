@@ -2192,7 +2192,7 @@
   "github.manage": "Manage app",
   "github.installed": "Installed on {n} repositories",
   "github.pending": "Created · Waiting for installation",
-  "github.choose": "Select repositories",
+  "github.manageRepos": "Manage App repositories",
   "github.ping": "Last ping",
   "github.settings": "GitHub App settings",
   "github.secret": "Update secret",

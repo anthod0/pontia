@@ -16,7 +16,11 @@
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import More from 'phosphor-svelte/lib/DotsThreeIcon'
-  let { app, removed }: { app: GithubApp; removed?: () => void } = $props()
+  let {
+    app,
+    removed,
+    manageRepos,
+  }: { app: GithubApp; removed?: () => void; manageRepos?: (url: string) => void } = $props()
   const stack = useMobileStack()
   let managing = $state(false)
   const actions = ['rotate', 'secret'] as const
@@ -93,6 +97,17 @@
   </p>
 {/snippet}
 {#snippet buttons()}
+  {#if manageRepos}
+    {#if app.installation_count}
+      <Button variant="link" onclick={() => manageRepos(app.install_url)}>
+        {$t('github.manageRepos')} ↗
+      </Button>
+    {/if}
+  {:else}
+    <a class="text-primary underline" href={app.install_url} target="_blank" rel="noreferrer">
+      {$t('github.manageRepos')} ↗
+    </a>
+  {/if}
   {#each actions as action}
     <Button
       size="sm"
@@ -137,6 +152,11 @@
       <Menu.Content align="end" class="w-72">
         <div class="px-2 py-1">{@render info()}</div>
         <Menu.Separator />
+        {#if app.installation_count && manageRepos}
+          <Menu.Item onSelect={() => manageRepos(app.install_url)}>
+            {$t('github.manageRepos')} ↗
+          </Menu.Item>
+        {/if}
         {#each actions as action}
           <Menu.Item disabled={busy} onSelect={() => choose(action)}>
             {$t(action === 'secret' ? 'github.secret' : `hook.${action}`)}
@@ -164,9 +184,6 @@
           ? $t('github.installed', { n: app.installed_repos.length })
           : $t('github.pending')}
       </span>
-      <a class="text-primary underline" href={app.install_url} target="_blank" rel="noreferrer">
-        {$t('github.choose')} ↗
-      </a>
     </div>
     {@render info()}
     <div class="flex flex-wrap items-center gap-2">{@render buttons()}</div>

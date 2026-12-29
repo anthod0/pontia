@@ -2192,7 +2192,7 @@
   "github.manage": "アプリを管理",
   "github.installed": "{n} 件のリポジトリにインストール済み",
   "github.pending": "作成済み・インストール待ち",
-  "github.choose": "リポジトリを選択",
+  "github.manageRepos": "アプリのアクセス許可リポジトリを管理",
   "github.ping": "最終 Ping",
   "github.settings": "GitHub App の設定",
   "github.secret": "シークレットを更新",
