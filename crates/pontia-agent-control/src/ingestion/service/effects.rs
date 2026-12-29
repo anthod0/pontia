@@ -39,6 +39,35 @@ impl PostCommitEffects {
         }
     }
 
+    pub(super) fn projected_phase(
+        event: &DomainEvent,
+        projection: &pontia_core::domain::ProjectionState,
+    ) -> Option<SessionPhase> {
+        match event.event_type {
+            // The client may finish before its interrupt receipt arrives. The
+            // projection ignores attempts to reopen an already terminal Turn.
+            EventType::TurnStarted | EventType::TurnInterruptRequested => {
+                let turn = projection.turn(event.turn_id.as_deref()?)?;
+                if turn.state.is_terminal() {
+                    return None;
+                }
+                Some(if event.event_type == EventType::TurnStarted {
+                    SessionPhase::Busy
+                } else {
+                    SessionPhase::Interrupting
+                })
+            }
+            EventType::InteractionUnblocked
+            | EventType::SessionExited
+            | EventType::SessionError
+            | EventType::TurnCompleted
+            | EventType::TurnFailed
+            | EventType::TurnDispatchFailed
+            | EventType::TurnInterrupted => Some(SessionPhase::Idle),
+            _ => None,
+        }
+    }
+
     pub(super) async fn apply(&self, event: &DomainEvent) -> Result<()> {
         if let Some(agent_events) = &self.agent_events {
             agent_events.publish(event.clone());
@@ -60,24 +89,6 @@ impl PostCommitEffects {
             }
         }
 
-        match event.event_type {
-            EventType::TurnStarted => self
-                .scheduler
-                .observe_phase(&event.session_id, SessionPhase::Busy),
-            EventType::TurnInterruptRequested => self
-                .scheduler
-                .observe_phase(&event.session_id, SessionPhase::Interrupting),
-            EventType::InteractionUnblocked
-            | EventType::SessionExited
-            | EventType::SessionError
-            | EventType::TurnCompleted
-            | EventType::TurnFailed
-            | EventType::TurnDispatchFailed
-            | EventType::TurnInterrupted => self
-                .scheduler
-                .observe_phase(&event.session_id, SessionPhase::Idle),
-            _ => {}
-        }
         let manual_compaction_finished = event.payload["trigger"] == "manual"
             && matches!(
                 event.event_type,

@@ -1,10 +1,7 @@
 use super::InboxCommandService;
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex, Weak,
-        atomic::{AtomicU8, Ordering},
-    },
+    sync::{Arc, Mutex, Weak},
 };
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -21,7 +18,6 @@ struct State {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[repr(u8)]
 pub(crate) enum SessionPhase {
     #[default]
     Idle,
@@ -34,7 +30,13 @@ pub(crate) enum SessionPhase {
 pub(crate) struct SessionActor {
     serial: AsyncMutex<()>,
     pub(crate) runtime_replacement: tokio::sync::RwLock<()>,
-    phase: AtomicU8,
+    phase: Mutex<PhaseState>,
+}
+
+#[derive(Debug, Default)]
+struct PhaseState {
+    current: SessionPhase,
+    position: i64,
 }
 
 impl SessionActor {
@@ -42,35 +44,42 @@ impl SessionActor {
         self.serial.lock().await
     }
 
-    pub(crate) fn set_phase(&self, phase: SessionPhase) {
-        self.phase.store(phase as u8, Ordering::Release);
-    }
-
-    pub(crate) fn finish_start(&self) {
-        let _ = self.phase.compare_exchange(
-            SessionPhase::StartingTurn as u8,
-            SessionPhase::Busy as u8,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
-    }
-
-    pub(crate) fn cancel_start(&self) {
-        let _ = self.phase.compare_exchange(
-            SessionPhase::StartingTurn as u8,
-            SessionPhase::Idle as u8,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
+    fn phase_state(&self) -> std::sync::MutexGuard<'_, PhaseState> {
+        self.phase.lock().expect("session phase lock")
     }
 
     pub(crate) fn phase(&self) -> SessionPhase {
-        match self.phase.load(Ordering::Acquire) {
-            value if value == SessionPhase::Idle as u8 => SessionPhase::Idle,
-            value if value == SessionPhase::StartingTurn as u8 => SessionPhase::StartingTurn,
-            value if value == SessionPhase::Busy as u8 => SessionPhase::Busy,
-            value if value == SessionPhase::Interrupting as u8 => SessionPhase::Interrupting,
-            _ => unreachable!("SessionPhase stores only declared discriminants"),
+        self.phase_state().current
+    }
+
+    pub(crate) fn phase_position(&self) -> i64 {
+        self.phase_state().position
+    }
+
+    // Commands hold the serial lock, but client facts can commit during their awaits.
+    pub(crate) fn set_phase_if_unchanged(&self, position: i64, phase: SessionPhase) {
+        let mut state = self.phase_state();
+        if state.position == position {
+            state.current = phase;
+        }
+    }
+
+    pub(crate) fn set_phase(&self, phase: SessionPhase) {
+        self.phase_state().current = phase;
+    }
+
+    pub(crate) fn finish_start(&self) {
+        self.resolve_start(SessionPhase::Busy);
+    }
+
+    pub(crate) fn cancel_start(&self) {
+        self.resolve_start(SessionPhase::Idle);
+    }
+
+    fn resolve_start(&self, phase: SessionPhase) {
+        let mut state = self.phase_state();
+        if state.current == SessionPhase::StartingTurn {
+            state.current = phase;
         }
     }
 }
@@ -96,9 +105,13 @@ impl InboxScheduler {
             .clone()
     }
 
-    pub(crate) fn observe_phase(&self, session: &str, phase: SessionPhase) {
+    pub(crate) fn observe_phase(&self, session: &str, position: i64, phase: SessionPhase) {
         let actor = self.session(session);
-        actor.set_phase(phase);
+        let mut state = actor.phase_state();
+        if position > state.position {
+            state.position = position;
+            state.current = phase;
+        }
     }
 
     pub fn wake(&self, session: String) {
@@ -187,8 +200,27 @@ mod tests {
         let _guard = actor.lock().await;
         actor.set_phase(SessionPhase::StartingTurn);
 
-        scheduler.observe_phase("session", SessionPhase::Idle);
+        let before = actor.phase_position();
+        scheduler.observe_phase("session", 5, SessionPhase::Idle);
+        actor.finish_start();
+        actor.set_phase_if_unchanged(before, SessionPhase::Interrupting);
 
+        assert_eq!(actor.phase(), SessionPhase::Idle);
+    }
+
+    #[test]
+    fn local_starts_preserve_the_last_committed_phase_position() {
+        let scheduler = InboxScheduler::default();
+        let actor = scheduler.session("session");
+        scheduler.observe_phase("session", 5, SessionPhase::Idle);
+        actor.set_phase(SessionPhase::StartingTurn);
+        scheduler.observe_phase("session", 4, SessionPhase::Busy);
+        scheduler.observe_phase("session", 5, SessionPhase::Idle);
+        assert_eq!(actor.phase(), SessionPhase::StartingTurn);
+        actor.finish_start();
+        scheduler.observe_phase("session", 3, SessionPhase::Idle);
+        assert_eq!(actor.phase(), SessionPhase::Busy);
+        scheduler.observe_phase("session", 6, SessionPhase::Idle);
         assert_eq!(actor.phase(), SessionPhase::Idle);
     }
 }

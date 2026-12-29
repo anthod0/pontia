@@ -204,6 +204,7 @@ impl InboxCommandService {
         input: InputPayload,
         actor: &SessionActor,
     ) -> std::result::Result<SendOutcome, ImmediateSendError> {
+        let position = actor.phase_position();
         let session = self
             .queries
             .get_session_control(session_id)
@@ -219,7 +220,7 @@ impl InboxCommandService {
             .await
             .map_err(ImmediateSendError::Control)?;
         if let Some(turn) = active {
-            actor.set_phase(SessionPhase::Busy);
+            actor.set_phase_if_unchanged(position, SessionPhase::Busy);
             if !session.capabilities.steer {
                 return Err(ImmediateSendError::Delivery(
                     crate::DeliveryError::Unsupported(format!(
@@ -265,7 +266,7 @@ impl InboxCommandService {
                 Err(error) => return Err(error),
             }
         } else if matches!(session.state.as_str(), "busy" | "waiting_for_interaction") {
-            actor.set_phase(SessionPhase::Busy);
+            actor.set_phase_if_unchanged(position, SessionPhase::Busy);
             return Err(ImmediateSendError::Delivery(
                 crate::DeliveryError::StateChanged(format!(
                     "session {session_id} is busy without an active turn"
@@ -430,7 +431,6 @@ impl InboxCommandService {
         let interrupt_mode = if mode == SendMode::SafeInterrupt {
             crate::InterruptMode::Safe
         } else {
-            actor.set_phase(SessionPhase::Interrupting);
             crate::InterruptMode::Force
         };
         match self

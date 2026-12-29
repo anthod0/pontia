@@ -322,7 +322,15 @@ impl EventIngestService {
                 result,
                 events,
                 max_position,
+                phase,
             } => {
+                // A commit may also include an accompanying runtime event.
+                // Only the primary event changes phase, once per transaction.
+                if let Some(phase) = phase {
+                    self.effects
+                        .scheduler
+                        .observe_phase(&result.session_id, max_position, phase);
+                }
                 self.effects.advance_head(max_position);
                 if let (Some(cache), Some(event)) = (&self.cache, events.last())
                     && self

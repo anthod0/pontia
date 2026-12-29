@@ -32,6 +32,7 @@ pub(super) enum CommitOutcome {
         result: EventIngestResult,
         events: Vec<DomainEvent>,
         max_position: i64,
+        phase: Option<crate::inbox::SessionPhase>,
     },
 }
 
@@ -457,6 +458,7 @@ impl EventCommitter {
         }
         Ok(CommitOutcome::Committed {
             max_position,
+            phase: super::PostCommitEffects::projected_phase(&event, &projection),
             events,
             result: EventIngestResult {
                 accepted: true,

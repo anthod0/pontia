@@ -73,6 +73,7 @@ impl TurnCommandService {
         actor: &crate::inbox::SessionActor,
         mode: InterruptMode,
     ) -> Result<ControlCommandOutcome> {
+        let position = actor.phase_position();
         let query = &self.queries;
         let session = query
             .get_session_control(session_id)
@@ -91,7 +92,7 @@ impl TurnCommandService {
             None,
         )
         .await?;
-        actor.set_phase(crate::inbox::SessionPhase::Interrupting);
+        actor.set_phase_if_unchanged(position, crate::inbox::SessionPhase::Interrupting);
         self.clients
             .for_client(&session.client_type)?
             .interrupt(&target)
@@ -155,6 +156,7 @@ impl TurnCommandService {
         actor: &crate::inbox::SessionActor,
         mode: InterruptMode,
     ) -> Result<ControlCommandOutcome> {
+        let position = actor.phase_position();
         let (session, turn, target) = self
             .validate_interrupt(session_id, turn_id, expected)
             .await?;
@@ -164,7 +166,7 @@ impl TurnCommandService {
                 duplicate: false,
             });
         }
-        actor.set_phase(crate::inbox::SessionPhase::Interrupting);
+        actor.set_phase_if_unchanged(position, crate::inbox::SessionPhase::Interrupting);
         self.interrupt_validated(&session, &turn, target, mode)
             .await
     }

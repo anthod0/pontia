@@ -227,6 +227,7 @@ impl PendingSafeInterrupt {
                 debounce = (!items.iter().any(running_tool)).then(|| Instant::now() + DEBOUNCE);
                 continue;
             };
+            let position = actor.phase_position();
             let (session, turn, target) = service
                 .validate_interrupt(session_id, turn_id, None)
                 .await?;
@@ -243,7 +244,7 @@ impl PendingSafeInterrupt {
             } else {
                 InterruptMode::Safe
             };
-            actor.set_phase(crate::inbox::SessionPhase::Interrupting);
+            actor.set_phase_if_unchanged(position, crate::inbox::SessionPhase::Interrupting);
             service
                 .interrupt_validated(&session, &turn, target, mode)
                 .await?;

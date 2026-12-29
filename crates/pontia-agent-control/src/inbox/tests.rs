@@ -910,3 +910,52 @@ async fn bot_counts_utf8_and_separators_and_never_skips_an_oversized_head() {
         complete_first_turn(&state.event_ingest_service()).await;
     }
 }
+
+#[tokio::test]
+async fn delayed_interrupt_request_cannot_block_queued_delivery() {
+    let (_root, state, channel) = connected_inbox().await;
+    let inbox = state.inbox_commands();
+    let actor = inbox.scheduler.session("session");
+    let turn = turn_fact(&state, EventType::TurnStarted, None).await;
+    inbox
+        .send("session", "next".into(), SendMode::Interrupt)
+        .await
+        .unwrap();
+    assert_eq!(actor.phase(), SessionPhase::Interrupting);
+    let position = actor.phase_position();
+    turn_fact(&state, EventType::TurnInterrupted, turn).await;
+    assert_eq!(actor.phase(), SessionPhase::Idle);
+
+    // Replay the request's phase effect after the terminal effect.
+    assert!(position < actor.phase_position());
+    inbox
+        .scheduler
+        .observe_phase("session", position, SessionPhase::Interrupting);
+    assert_eq!(actor.phase(), SessionPhase::Idle);
+    inbox.drain_inbox("session").await.unwrap();
+    assert_eq!(*channel.input.lock().unwrap(), ["next"]);
+    assert!(inbox.list_messages("session").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn interrupt_request_committed_after_terminal_fact_keeps_actor_idle() {
+    let (_root, state, _channel) = connected_inbox().await;
+    let turn = turn_fact(&state, EventType::TurnStarted, None).await;
+    turn_fact(&state, EventType::TurnInterrupted, turn.clone()).await;
+    state
+        .event_ingest_service()
+        .ingest_pontia_event(crate::PontiaEvent::new(
+            "session",
+            turn,
+            crate::PontiaEventSource::ExternalApi,
+            "test-channel",
+            crate::PontiaEventType::TurnInterruptRequested,
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        state.inbox_commands().scheduler.session("session").phase(),
+        SessionPhase::Idle
+    );
+}
