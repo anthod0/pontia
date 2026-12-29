@@ -13,19 +13,23 @@ async fn fixture() -> TestApp {
     app
 }
 
+fn file_uri(session: &str, endpoint: &str, path: &std::path::Path) -> String {
+    let mut url = reqwest::Url::parse(&format!(
+        "http://localhost/api/v1/sessions/{session}/files/{endpoint}"
+    ))
+    .unwrap();
+    url.query_pairs_mut()
+        .append_pair("path", path.to_str().unwrap());
+    url.as_str()["http://localhost".len()..].to_owned()
+}
+
 async fn path_content(
     app: &TestApp,
     session: &str,
     path: &std::path::Path,
     authenticated: bool,
 ) -> axum::response::Response {
-    let mut url = reqwest::Url::parse(&format!(
-        "http://localhost/api/v1/sessions/{session}/files/content"
-    ))
-    .unwrap();
-    url.query_pairs_mut()
-        .append_pair("path", path.to_str().unwrap());
-    let mut request = Request::builder().uri(&url.as_str()["http://localhost".len()..]);
+    let mut request = Request::builder().uri(file_uri(session, "content", path));
     if authenticated {
         request = request.header("Authorization", "Bearer test-token");
     }
@@ -392,7 +396,7 @@ async fn inspect_requires_session_access_and_returns_directory_or_file() {
         ),
         (
             &file,
-            json!({"kind":"file","media_type":"image/png","binary":true}),
+            json!({"kind":"file","media_type":"image/png","binary":true,"writable":false}),
         ),
     ] {
         let response = inspect("s", target, true).await.unwrap();
@@ -401,4 +405,172 @@ async fn inspect_requires_session_access_and_returns_directory_or_file() {
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), expected);
     }
+}
+
+async fn editing_app(root: &std::path::Path) -> TestApp {
+    let app = fixture().await;
+    sqlx::query("INSERT INTO workspaces (workspace_id, canonical_path, display_path) VALUES ('edit', ?, 'test')")
+        .bind(root.canonicalize().unwrap().to_str().unwrap()).execute(&app.db).await.unwrap();
+    sqlx::query("UPDATE sessions SET workspace_id='edit' WHERE session_id='s'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    app
+}
+
+async fn put_text(
+    app: &TestApp,
+    session: &str,
+    path: &std::path::Path,
+    text: &str,
+    version: &str,
+    auth: bool,
+) -> axum::response::Response {
+    let mut request =
+        Request::put(file_uri(session, "content", path)).header("content-type", "application/json");
+    if auth {
+        request = request.header("Authorization", "Bearer test-token");
+    }
+    let payload = serde_json::json!({"text":text, "expectedVersion":version});
+    app.router()
+        .oneshot(request.body(Body::from(payload.to_string())).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn writable(app: &TestApp, session: &str, path: &std::path::Path) -> bool {
+    let response = app
+        .router()
+        .oneshot(
+            Request::get(file_uri(session, "inspect", path))
+                .header("Authorization", "Bearer test-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice::<serde_json::Value>(&body).unwrap()["writable"]
+        .as_bool()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn saves_with_get_etag_and_detects_same_size_external_change() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let app = editing_app(root.path()).await;
+    let file = root.path().join("文 #1.md");
+    fs::write(&file, "BMW maintenance notes").unwrap();
+    assert!(writable(&app, "s", &file).await);
+    assert!(!writable(&app, "other", &file).await);
+    let get = path_content(&app, "s", &file, true).await;
+    let version = get.headers()["etag"].to_str().unwrap();
+    for (session, auth, status) in [
+        ("s", false, StatusCode::UNAUTHORIZED),
+        ("missing", true, StatusCode::NOT_FOUND),
+        ("other", true, StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(
+            put_text(&app, session, &file, "no", version, auth)
+                .await
+                .status(),
+            status
+        );
+    }
+    for (text, status) in [
+        ("a\0b".into(), StatusCode::BAD_REQUEST),
+        ("a".repeat(1024 * 1024 + 1), StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        assert_eq!(
+            put_text(&app, "s", &file, &text, version, true)
+                .await
+                .status(),
+            status
+        );
+    }
+    let response = put_text(&app, "s", &file, "# 文", version, true).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let saved = serde_json::from_slice::<serde_json::Value>(&body).unwrap();
+    let updated = saved["version"].as_str().unwrap();
+    assert_ne!(updated, version);
+    let get = path_content(&app, "s", &file, true).await;
+    assert_eq!(get.headers()["etag"], updated);
+    assert_eq!(
+        get.into_body().collect().await.unwrap().to_bytes(),
+        "# 文".as_bytes()
+    );
+    assert_eq!(
+        put_text(&app, "s", &file, "next", updated, true)
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let get = path_content(&app, "s", &file, true).await;
+    let modified = file.metadata().unwrap().modified().unwrap();
+    fs::write(&file, "edit").unwrap();
+    fs::File::open(&file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(
+        put_text(
+            &app,
+            "s",
+            &file,
+            "lost",
+            get.headers()["etag"].to_str().unwrap(),
+            true
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "edit");
+}
+
+#[tokio::test]
+async fn edits_reject_unsafe_paths_and_non_text_files() {
+    use std::{fs, os::unix::fs::symlink};
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("workspace");
+    fs::create_dir(&root).unwrap();
+    let app = editing_app(&root).await;
+    let outside = temp.path().join("outside");
+    fs::write(&outside, "outside").unwrap();
+    symlink(temp.path(), root.join("escape")).unwrap();
+    fs::write(root.join("id_rsa"), "key").unwrap();
+    fs::write(root.join("binary"), b"01234567890123456789\0").unwrap();
+    fs::write(root.join("invalid"), [0xff]).unwrap();
+    fs::write(root.join("large"), vec![b'x'; 1024 * 1024 + 1]).unwrap();
+    fs::create_dir(root.join("dir")).unwrap();
+    let internal = app.pontia_home().path().join("private.txt");
+    fs::write(&internal, "internal").unwrap();
+    for (path, status) in [
+        (outside.clone(), StatusCode::FORBIDDEN),
+        (root.join("escape/outside"), StatusCode::FORBIDDEN),
+        (root.join("id_rsa"), StatusCode::FORBIDDEN),
+        (internal, StatusCode::FORBIDDEN),
+        (root.join("binary"), StatusCode::BAD_REQUEST),
+        (root.join("invalid"), StatusCode::BAD_REQUEST),
+        (root.join("large"), StatusCode::PAYLOAD_TOO_LARGE),
+        (root.join("missing"), StatusCode::NOT_FOUND),
+        (root.join("dir"), StatusCode::NOT_FOUND),
+        ("relative".into(), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(
+            put_text(&app, "s", &path, "new", "stale", true)
+                .await
+                .status(),
+            status,
+            "{path:?}"
+        );
+    }
+    for name in ["escape/outside", "binary", "invalid", "large"] {
+        assert!(!writable(&app, "s", &root.join(name)).await);
+    }
+    assert_eq!(fs::read_to_string(outside).unwrap(), "outside");
+    assert!(!root.join("missing").exists());
 }

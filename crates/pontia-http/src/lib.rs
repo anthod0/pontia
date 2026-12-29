@@ -450,7 +450,7 @@ pub fn core_router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/sessions/{session_id}/files/content",
-            get(api::path_file_content),
+            get(api::path_file_content).put(api::write_file_content),
         )
         .route("/api/v1/sessions/{session_id}/turns", get(api::list_turns))
         .route(

@@ -3,9 +3,11 @@ use pontia_storage_sqlite::repositories::sessions::SqliteSessionRepository;
 use sqlx::SqlitePool;
 use std::{
     fs::File,
-    io::{Read, Seek},
+    io::{Read, Seek, Write},
     path::{Path, PathBuf},
 };
+
+const EDIT_LIMIT: u64 = 1024 * 1024;
 
 pub const MAX_FILE_SIZE: u64 = 1 << 30;
 
@@ -19,6 +21,12 @@ pub enum FileContentError {
     PathChanged,
     #[error("File exceeds the 1 GiB download limit")]
     TooLarge,
+    #[error("File exceeds the 1 MiB edit limit")]
+    EditTooLarge,
+    #[error("Only UTF-8 text without NUL bytes can be edited")]
+    InvalidText,
+    #[error("The file has changed since it was read")]
+    Conflict,
     #[error("Image exceeds the 25 MiB preview limit")]
     ImageTooLarge,
     #[error("Unsupported preview image")]
@@ -29,9 +37,15 @@ pub enum FileContentError {
 
 pub struct FileContent {
     pub file: File,
+    pub snapshot: Option<FileSnapshot>,
     pub size: u64,
     pub media_type: &'static str,
     pub name: String,
+}
+
+pub struct FileSnapshot {
+    pub bytes: Vec<u8>,
+    pub version: String,
 }
 
 const DIRECTORY_LIMIT: usize = 500;
@@ -42,6 +56,7 @@ pub enum PathInspection {
     File {
         media_type: &'static str,
         binary: bool,
+        writable: bool,
     },
     Directory {
         entries: Vec<DirectoryEntry>,
@@ -77,14 +92,41 @@ impl SessionFileService {
         }
     }
 
-    async fn validate_path(&self, session_id: &str, path: &Path) -> Result<()> {
-        if !self.sessions.exists(session_id).await? {
-            return Err(Error::NotFound(format!("Session {session_id} not found")));
-        }
+    async fn validate_path(&self, session_id: &str, path: &Path) -> Result<Option<PathBuf>> {
+        let session = self
+            .sessions
+            .get_session(session_id)
+            .await?
+            .ok_or_else(|| Error::NotFound(format!("Session {session_id} not found")))?;
         if !path.is_absolute() {
             return Err(Error::Domain("An absolute file path is required".into()));
         }
-        Ok(())
+        Ok(session
+            .workspace_id
+            .and(session.workspace_ref)
+            .map(PathBuf::from))
+    }
+
+    pub async fn write_content(
+        &self,
+        session_id: &str,
+        path: PathBuf,
+        text: String,
+        expected_version: String,
+    ) -> std::result::Result<String, FileContentError> {
+        let workspace = self
+            .validate_path(session_id, &path)
+            .await?
+            .ok_or(FileContentError::Forbidden)?;
+        let pontia_home = self.pontia_home.clone();
+        tokio::task::spawn_blocking(move || {
+            let home = std::env::home_dir();
+            let resolved = resolve_content(&path, &pontia_home, home.as_deref())?;
+            check_edit_path(&path, &resolved, &workspace, &pontia_home)?;
+            replace_text(&resolved, &text, &expected_version)
+        })
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?
     }
 
     pub async fn markdown_image(
@@ -110,10 +152,15 @@ impl SessionFileService {
         session_id: &str,
         path: PathBuf,
     ) -> std::result::Result<PathInspection, FileContentError> {
-        self.validate_path(session_id, &path).await?;
+        let workspace = self.validate_path(session_id, &path).await?;
         let pontia_home = self.pontia_home.clone();
         tokio::task::spawn_blocking(move || {
-            inspect_path(&path, &pontia_home, std::env::home_dir().as_deref())
+            inspect_path(
+                &path,
+                &pontia_home,
+                std::env::home_dir().as_deref(),
+                workspace.as_deref(),
+            )
         })
         .await
         .map_err(|e| Error::Io(std::io::Error::other(e)))?
@@ -124,14 +171,169 @@ impl SessionFileService {
         session_id: &str,
         path: PathBuf,
     ) -> std::result::Result<FileContent, FileContentError> {
-        self.validate_path(session_id, &path).await?;
+        let workspace = self.validate_path(session_id, &path).await?;
         let pontia_home = self.pontia_home.clone();
         tokio::task::spawn_blocking(move || {
-            read_content(&path, &pontia_home, std::env::home_dir().as_deref())
+            let resolved = resolve_content(&path, &pontia_home, std::env::home_dir().as_deref())?;
+            let mut content = opened_content(&path, &resolved)?;
+            if content.size <= EDIT_LIMIT
+                && workspace.is_some_and(|root| resolved.starts_with(root))
+            {
+                let bytes = read_bounded(&content.file)?;
+                content.size = bytes.len() as u64;
+                content.snapshot = Some(FileSnapshot {
+                    version: version(&bytes),
+                    bytes,
+                });
+            }
+            Ok(content)
         })
         .await
         .map_err(|e| FileContentError::Internal(Error::Io(std::io::Error::other(e))))?
     }
+}
+
+fn version(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("\"{:x}\"", Sha256::digest(bytes))
+}
+
+fn sensitive_edit_path(path: &Path) -> bool {
+    private_key(path)
+        || path.iter().any(|part| {
+            matches!(
+                part.to_str(),
+                Some(".git" | ".ssh" | ".gnupg" | ".aws" | ".kube" | ".npmrc" | ".netrc")
+            )
+        })
+        || path
+            .file_name()
+            .is_some_and(|name| name == ".env" || name.to_string_lossy().starts_with(".env."))
+}
+
+fn check_edit_path(
+    path: &Path,
+    resolved: &Path,
+    workspace: &Path,
+    pontia_home: &Path,
+) -> std::result::Result<(), FileContentError> {
+    use rustix::fs::{Access, access};
+    if !workspace.is_absolute()
+        || !resolved.starts_with(workspace)
+        || resolved == workspace
+        || sensitive_edit_path(path)
+        || sensitive_edit_path(resolved)
+        || resolved.starts_with(pontia_home)
+        || pontia_home
+            .canonicalize()
+            .is_ok_and(|home| resolved.starts_with(home))
+        || access(resolved, Access::WRITE_OK).is_err()
+        || access(
+            resolved.parent().unwrap(),
+            Access::WRITE_OK | Access::EXEC_OK,
+        )
+        .is_err()
+    {
+        return Err(FileContentError::Forbidden);
+    }
+    Ok(())
+}
+
+fn read_bounded(file: &File) -> std::result::Result<Vec<u8>, FileContentError> {
+    let mut bytes = Vec::new();
+    file.take(EDIT_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(content_io_error)?;
+    if bytes.len() as u64 > EDIT_LIMIT {
+        return Err(FileContentError::EditTooLarge);
+    }
+    Ok(bytes)
+}
+
+fn editable_bytes(file: &File) -> std::result::Result<Vec<u8>, FileContentError> {
+    let metadata = file.metadata().map_err(content_io_error)?;
+    if metadata.len() > EDIT_LIMIT {
+        return Err(FileContentError::EditTooLarge);
+    }
+    if metadata.permissions().readonly() {
+        return Err(FileContentError::Forbidden);
+    }
+    let bytes = read_bounded(file)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| FileContentError::InvalidText)?;
+    if text.contains('\0') {
+        return Err(FileContentError::InvalidText);
+    }
+    if text
+        .lines()
+        .any(|line| line.starts_with("-----BEGIN ") && line.contains("PRIVATE KEY-----"))
+    {
+        return Err(FileContentError::Forbidden);
+    }
+    Ok(bytes)
+}
+
+fn replace_text(
+    path: &Path,
+    text: &str,
+    expected: &str,
+) -> std::result::Result<String, FileContentError> {
+    use rustix::fs::{AtFlags, Mode, OFlags, openat, renameat, unlinkat};
+    use std::os::unix::fs::MetadataExt;
+    if text.len() as u64 > EDIT_LIMIT {
+        return Err(FileContentError::EditTooLarge);
+    }
+    if text.contains('\0') {
+        return Err(FileContentError::InvalidText);
+    }
+    let directory = open_directory(path.parent().unwrap()).map_err(content_io_error)?;
+    let file = open_file_at(&directory, path).map_err(content_io_error)?;
+    // Serialize saves to the same inode, including through symlink aliases.
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => FileContentError::Conflict,
+        std::fs::TryLockError::Error(error) => content_io_error(error),
+    })?;
+    let original = file.metadata().map_err(content_io_error)?;
+    if version(&editable_bytes(&file)?) != expected {
+        return Err(FileContentError::Conflict);
+    }
+
+    let temp = format!(".pontia-{}.tmp", uuid::Uuid::now_v7());
+    let replacement = File::from(
+        openat(
+            &directory,
+            &temp,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .map_err(|e| content_io_error(e.into()))?,
+    );
+    let result = (|| {
+        (&replacement)
+            .write_all(text.as_bytes())
+            .map_err(content_io_error)?;
+        replacement
+            .set_permissions(original.permissions())
+            .map_err(content_io_error)?;
+        replacement.sync_all().map_err(content_io_error)?;
+        let current = open_file_at(&directory, path).map_err(content_io_error)?;
+        let metadata = current.metadata().map_err(content_io_error)?;
+        if metadata.dev() != original.dev()
+            || metadata.ino() != original.ino()
+            || metadata.ctime() != original.ctime()
+            || metadata.ctime_nsec() != original.ctime_nsec()
+        {
+            return Err(FileContentError::Conflict);
+        }
+        renameat(&directory, &temp, &directory, path.file_name().unwrap())
+            .map_err(|e| content_io_error(e.into()))
+    })();
+    if result.is_err()
+        && let Err(error) = unlinkat(&directory, &temp, AtFlags::empty())
+    {
+        tracing::warn!(%error, %temp, "failed to remove temporary edit file");
+    }
+    result?;
+    Ok(version(text.as_bytes()))
 }
 
 fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) -> bool {
@@ -251,10 +453,7 @@ fn resolve_content(
     pontia_home: &Path,
     home: Option<&Path>,
 ) -> std::result::Result<PathBuf, FileContentError> {
-    let resolved = path.canonicalize().map_err(|error| match error.kind() {
-        std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
-        _ => content_io_error(error),
-    })?;
+    let resolved = path.canonicalize().map_err(content_io_error)?;
     if protected_pontia_path(path, &resolved, pontia_home) || sensitive_path(&resolved, home) {
         return Err(FileContentError::Forbidden);
     }
@@ -278,6 +477,7 @@ fn inspect_path(
     path: &Path,
     pontia_home: &Path,
     home: Option<&Path>,
+    workspace: Option<&Path>,
 ) -> std::result::Result<PathInspection, FileContentError> {
     use rustix::fs::Dir;
     let resolve = |path: &Path| {
@@ -290,8 +490,16 @@ fn inspect_path(
     let resolved = resolve(path)?;
     let meta = resolved.symlink_metadata().map_err(content_io_error)?;
     if meta.is_file() {
-        let (_, media_type, binary) = open_file(&resolved).map_err(content_io_error)?;
-        return Ok(PathInspection::File { media_type, binary });
+        let (file, media_type, binary) = open_file(&resolved).map_err(content_io_error)?;
+        let writable = workspace.is_some_and(|root| {
+            check_edit_path(path, &resolved, root, pontia_home).is_ok()
+                && editable_bytes(&file).is_ok()
+        });
+        return Ok(PathInspection::File {
+            media_type,
+            binary,
+            writable,
+        });
     }
     if !meta.is_dir() {
         return Err(FileContentError::NotFound);
@@ -352,6 +560,7 @@ fn opened_content(
         return Err(FileContentError::TooLarge);
     }
     Ok(FileContent {
+        snapshot: None,
         file,
         size,
         media_type,
@@ -365,6 +574,7 @@ fn content_io_error(error: std::io::Error) -> FileContentError {
         return FileContentError::PathChanged;
     }
     match error.kind() {
+        std::io::ErrorKind::PermissionDenied => FileContentError::Forbidden,
         std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput => {
             FileContentError::NotFound
         }
@@ -384,11 +594,10 @@ fn open_directory(path: &Path) -> std::io::Result<std::os::fd::OwnedFd> {
     Ok(directory)
 }
 
-fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
+fn open_file_at(directory: &std::os::fd::OwnedFd, path: &Path) -> std::io::Result<File> {
     use rustix::fs::{Mode, OFlags, openat};
-    let directory = open_directory(path.parent().unwrap_or(path))?;
-    let mut file = File::from(openat(
-        &directory,
+    let file = File::from(openat(
+        directory,
         path.file_name().ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidInput, "Path is not a file")
         })?,
@@ -401,6 +610,12 @@ fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
             "Path is not a regular file",
         ));
     }
+    Ok(file)
+}
+
+fn open_file(path: &Path) -> std::io::Result<(File, &'static str, bool)> {
+    let directory = open_directory(path.parent().unwrap_or(path))?;
+    let mut file = open_file_at(&directory, path)?;
     let mut head = [0; 16];
     let mut read = 0;
     while read < head.len() {
@@ -448,6 +663,106 @@ mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
 
+    async fn editing_service(root: &Path) -> SessionFileService {
+        let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+            .await
+            .unwrap();
+        pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+        sqlx::query("INSERT INTO workspaces (workspace_id, canonical_path, display_path) VALUES ('w', ?, 'test')")
+            .bind(root.to_str().unwrap()).execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO sessions (session_id, client_type, state, workspace_id) VALUES ('s', 'generic', 'idle', 'w')")
+            .execute(&pool).await.unwrap();
+        SessionFileService::new(pool, root.join("runtime"))
+    }
+
+    #[tokio::test]
+    async fn competing_edits_replace_once_and_preserve_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let service = editing_service(&root).await;
+        let path = root.join("script");
+        fs::write(&path, "before").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o751)).unwrap();
+        let mut old = File::open(&path).unwrap();
+        let token = service
+            .path_content("s", path.clone())
+            .await
+            .unwrap()
+            .snapshot
+            .unwrap()
+            .version;
+        let save =
+            |text: &str| service.write_content("s", path.clone(), text.into(), token.clone());
+        let results = tokio::join!(save("first"), save("second"));
+        let winner = match results {
+            (Ok(_), Err(FileContentError::Conflict)) => "first",
+            (Err(FileContentError::Conflict), Ok(_)) => "second",
+            other => panic!("unexpected save results {other:?}"),
+        };
+        assert_eq!(fs::read_to_string(&path).unwrap(), winner);
+        assert_eq!(
+            path.metadata().unwrap().permissions().mode() & 0o7777,
+            0o751
+        );
+        let mut previous = String::new();
+        old.read_to_string(&mut previous).unwrap();
+        assert_eq!(previous, "before");
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn read_exceptions_and_sensitive_files_cannot_be_edited() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let service = editing_service(&root).await;
+        symlink("config", root.join(".env")).unwrap();
+        for (name, text) in [
+            (".env", "sensitive alias"),
+            ("runtime/bot/example/AGENTS.md", "instructions"),
+            (".ssh/config", "config"),
+            (".env.local", "secret"),
+            ("credentials.pem", "-----BEGIN OPENSSH PRIVATE KEY-----"),
+            ("readonly", "text"),
+        ] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            if name == "readonly" {
+                let mut permissions = path.metadata().unwrap().permissions();
+                permissions.set_readonly(true);
+                fs::set_permissions(&path, permissions).unwrap();
+            }
+            assert!(
+                matches!(
+                    service.inspect("s", path.clone()).await.unwrap(),
+                    PathInspection::File {
+                        writable: false,
+                        ..
+                    }
+                ),
+                "{name}"
+            );
+            let token = service
+                .path_content("s", path.clone())
+                .await
+                .unwrap()
+                .snapshot
+                .unwrap()
+                .version;
+            assert!(
+                matches!(
+                    service
+                        .write_content("s", path.clone(), "new".into(), token)
+                        .await,
+                    Err(FileContentError::Forbidden)
+                ),
+                "{name}"
+            );
+            assert_eq!(fs::read_to_string(path).unwrap(), text);
+        }
+    }
+
     #[test]
     fn inspection_lists_safe_dotfiles_and_links() {
         let root = tempfile::tempdir().unwrap();
@@ -479,7 +794,7 @@ mod tests {
             symlink(from, home.join(to)).unwrap();
         }
         let _socket = std::os::unix::net::UnixListener::bind(home.join("socket")).unwrap();
-        let inspect = |path: &Path| inspect_path(path, &runtime, Some(home));
+        let inspect = |path: &Path| inspect_path(path, &runtime, Some(home), None);
         let PathInspection::Directory { entries, truncated } = inspect(home).unwrap() else {
             panic!()
         };
@@ -525,7 +840,7 @@ mod tests {
         for (name, expected) in [(".hidden", false), ("extra", true)] {
             fs::write(path.join(name), "").unwrap();
             let PathInspection::Directory { entries, truncated } =
-                inspect_path(path, &path.join("runtime"), None).unwrap()
+                inspect_path(path, &path.join("runtime"), None, None).unwrap()
             else {
                 panic!()
             };
