@@ -1281,6 +1281,8 @@
   "files.collapseAll": "すべて折りたたむ",
   "files.treeParseError": "この {format} ファイルを解析できませんでした。「ソース」で内容を確認してください。",
   "files.previewMode": "ファイル表示",
+  "files.locate": "フォルダーで表示",
+  "files.copyName": "ファイル名をコピー",
   "files.copyPath": "ファイルパスをコピー",
   "files.discard": "未保存の変更を破棄しますか？",
   "files.conflict": "ファイルが外部で変更されました。編集内容をコピーしてから、更新して最新版を読み込んでください。",

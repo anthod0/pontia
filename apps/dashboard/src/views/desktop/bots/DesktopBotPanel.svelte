@@ -251,7 +251,10 @@
       {#if file.current}
         {#key file.entry}<FilePreviewPanel owner={file} target={file.current} onselect={target => file.current = target} onclose={() => { file.entry = null }} />{/key}
       {:else if recentFiles.current.length}
-        <RecentFileList files={recentFiles.current} onopen={recent => openFile({ device, ...recent })} onclear={() => { recentFiles.current = [] }} />
+        <RecentFileList files={recentFiles.current}
+          onlocate={directory => { file.entry = { device, ...directory } }}
+          beforequote={fullscreen ? closePanel : closeOverlay}
+          onopen={recent => openFile({ device, ...recent })} onclear={() => { recentFiles.current = [] }} />
       {:else}
         {@render empty(true)}
       {/if}

@@ -700,3 +700,42 @@ test("following a file link and going back both update the shared URL", async ()
   expect(new URLSearchParams(location.search).get("file")).toBe("/work/notes.md");
   expect(history.length).toBe(entries);
 });
+
+test("locates a recent file in its directory without adding the directory to history", async () => {
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    render(SessionPanelHarness);
+    await fireEvent.click(screen.getByRole("link", { name: "Preview notes.md" }));
+    const panel = sidePanel();
+    await within(panel).findByRole("heading", { name: "notes" });
+    await fireEvent.click(within(panel).getByRole("button", { name: "Close file" }));
+    await fireEvent.contextMenu(within(panel).getByRole("button", { name: "Preview notes.md" }));
+    expect(await screen.findByRole("menuitem", { name: "Quote file" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    vi.mocked(testDevice.fileApi.inspectPath).mockResolvedValueOnce({
+      kind: "directory",
+      truncated: false,
+      entries: ["other.md", "notes.md"].map((name) => ({
+        name,
+        path: `/work/${name}`,
+        kind: "file",
+      })),
+    });
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Show in folder" }));
+    const selected = await within(panel).findByRole("button", { name: "notes.md" });
+    expect(selected).toHaveAttribute("aria-current", "true");
+    expect(scroll.mock.contexts).toContain(selected);
+    expect(testDevice.fileApi.inspectPath).toHaveBeenLastCalledWith(
+      "session-1",
+      "/work",
+      expect.any(AbortSignal),
+    );
+    await fireEvent.click(within(panel).getByRole("button", { name: "Close file" }));
+    expect(within(panel).getAllByRole("button", { name: /^Preview / })).toHaveLength(1);
+  } finally {
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});

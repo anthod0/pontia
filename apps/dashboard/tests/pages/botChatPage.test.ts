@@ -1328,3 +1328,33 @@ test("an archived Bot shows history and restores the composer only after unarchi
   expect(restore).toHaveBeenCalledWith(bot.bot_id, false);
   expect(await screen.findByRole("textbox")).toBeInTheDocument();
 });
+
+test("copies and quotes a recent artifact without reopening its preview", async () => {
+  localStorage.clear();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const original = navigator.clipboard;
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    attachments(["notes.md"]);
+    vi.spyOn(testDevice.fileApi, "pathFileContent").mockResolvedValue(new Response("# notes"));
+    render(BotChatPreviewHarness, { botId: bot.bot_id });
+    await fireEvent.click(await screen.findByRole("button", { name: "Preview notes.md" }));
+    const panel = await screen.findByRole("complementary");
+    await within(panel).findByRole("heading", { name: "notes" });
+    await fireEvent.click(within(panel).getByRole("button", { name: "Close file" }));
+    const row = await within(panel).findByRole("button", { name: "Preview notes.md" });
+    async function select(name: string) {
+      await fireEvent.contextMenu(row);
+      await fireEvent.click(await screen.findByRole("menuitem", { name }));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+    await select("Copy file name");
+    await select("Copy file path");
+    expect(writeText.mock.calls).toEqual([["notes.md"], ["/work/notes.md"]]);
+    await select("Quote file");
+    expect(await screen.findByLabelText("File /work/notes.md")).toBeVisible();
+    expect(document.querySelector("[data-file-preview]")).toBeNull();
+  } finally {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: original });
+  }
+});

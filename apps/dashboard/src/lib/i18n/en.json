@@ -1281,6 +1281,8 @@
   "files.collapseAll": "Collapse all",
   "files.treeParseError": "Could not parse this {format} file. Open Source to inspect it.",
   "files.previewMode": "File view",
+  "files.locate": "Show in folder",
+  "files.copyName": "Copy file name",
   "files.copyPath": "Copy file path",
   "files.discard": "Discard unsaved changes?",
   "files.conflict": "This file changed on disk. Copy your edits before refreshing to load the latest version.",

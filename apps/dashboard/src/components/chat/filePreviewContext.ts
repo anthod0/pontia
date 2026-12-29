@@ -8,6 +8,7 @@ export type FilePreviewTarget = {
   path: string;
   inspection?: DirectoryListing | { kind: "file"; writable?: boolean };
   parents?: string[];
+  revealPath?: string;
   anchor?: string | null;
 };
 

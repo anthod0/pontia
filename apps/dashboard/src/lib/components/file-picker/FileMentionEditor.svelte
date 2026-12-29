@@ -19,7 +19,7 @@
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import type { FilePickerFileView } from '../../../api/types'
   import { cn } from '$lib/utils.js'
-  import { promptDocumentFromText, promptTextFromDocument } from '../../file-picker/fileMention'
+  import { fileMentionAttributes, isFileMentionBoundary, promptDocumentFromText, promptTextFromDocument } from '../../file-picker/fileMention'
   import { createFileMentionExtension } from '../../file-picker/fileMentionExtension'
   import type { InputHistory } from '../../../features/chat/inputHistory'
   import { promptLineClass } from './promptLine'
@@ -326,6 +326,18 @@
       },
     })
 
+    if (shortcutFocusTarget) editor.view.dom.addEventListener('quote-file', event => {
+      if (!editor.isEditable) return
+      const file = (event as CustomEvent<FilePickerFileView>).detail
+      mentionIdentities.set(file.path, file)
+      const previous = editor.state.selection.$from.nodeBefore
+      const space = previous && previous.type.name !== 'hardBreak' && (!previous.isText || !isFileMentionBoundary(previous.text?.at(-1)))
+      editor.chain().focus().insertContent([
+        ...(space ? [{ type: 'text', text: ' ' }] : []),
+        { type: 'mention', attrs: fileMentionAttributes(file) },
+        { type: 'text', text: ' ' },
+      ]).run()
+    })
     editorState.editor = editor
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
 
