@@ -1689,7 +1689,8 @@ async fn helper_subscription_filters_application_and_event_type() {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(notices.len(), 2);
+    assert_eq!(notices.len(), 3);
+    assert!(notices.iter().any(|(_, content)| content.contains("idle")));
     assert!(notices.iter().all(|(session, _)| session == &owned));
     assert!(
         notices
@@ -1724,7 +1725,38 @@ async fn helper_subscription_filters_application_and_event_type() {
 }
 
 #[tokio::test]
-async fn bot_closed_helper_exit_does_not_notify_its_bot() {
+async fn helper_turn_completion_notifies_main_once_across_event_replay() {
+    let (_root, pool, client, control, conversation) = fixture().await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, main) = bot(&conversation).await;
+    let worker = helper(&helpers, &main).await;
+    let events = helpers.register_events().await.unwrap();
+    finish(&control, &main, EventType::TurnCompleted).await;
+    finish(&control, &worker, EventType::TurnCompleted).await;
+    events.catch_up().await.unwrap();
+    let mut delivery = helpers.notification_delivery();
+    delivery.deliver_pending().await.unwrap();
+    let count = {
+        let inputs = client.inputs.lock().unwrap();
+        let notice = inputs.last().unwrap();
+        assert_eq!(notice.session_id, main);
+        assert!(notice.input.starts_with(&format!(
+            "<source type=\"system_notification\" helper_session_id=\"{worker}\" />"
+        )));
+        assert!(notice.input.contains("idle"));
+        inputs.len()
+    };
+
+    sqlx::query("UPDATE event_subscriptions SET cursor_position = 0 WHERE subscriber_id = 'bot.helper_notifications'")
+        .execute(&pool).await.unwrap();
+    events.catch_up().await.unwrap();
+    delivery.deliver_pending().await.unwrap();
+    assert_eq!(helper_notifications(&pool, &worker).await.len(), 1);
+    assert_eq!(client.inputs.lock().unwrap().len(), count);
+}
+
+#[tokio::test]
+async fn bot_closed_helper_completion_and_exit_do_not_notify_its_bot() {
     let (_root, pool, _client, control, conversation) = fixture().await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
     let (_, bot_session) = bot(&conversation).await;
@@ -1741,9 +1773,18 @@ async fn bot_closed_helper_exit_does_not_notify_its_bot() {
         })
         .await
         .unwrap();
+    finish(&control, &helper, EventType::TurnCompleted).await;
     report_exit(&control, &helper, "management_exit").await;
     events.catch_up().await.unwrap();
 
+    let completed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM events WHERE session_id = ? AND event_type = 'turn.completed'",
+    )
+    .bind(&helper)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(completed, 1);
     assert!(helper_notifications(&pool, &helper).await.is_empty());
 }
 
@@ -1844,7 +1885,17 @@ async fn completed_helper_compaction_notifies_its_bot() {
         .await
         .unwrap();
 
-    let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
+    finish(&control, &bot_session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&bot_session)
+        .await
+        .unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let delivered = inputs
+        .iter()
+        .find(|input| input.input.contains("compact-operation"))
+        .unwrap();
     assert_eq!(delivered.session_id, bot_session);
     assert!(
         delivered
@@ -1890,7 +1941,17 @@ async fn failed_helper_compaction_notifies_its_bot_with_the_error() {
         .await
         .unwrap();
 
-    let delivered = client.inputs.lock().unwrap().last().unwrap().clone();
+    finish(&control, &bot_session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&bot_session)
+        .await
+        .unwrap();
+    let inputs = client.inputs.lock().unwrap();
+    let delivered = inputs
+        .iter()
+        .find(|input| input.input.contains("compact-operation"))
+        .unwrap();
     assert_eq!(delivered.session_id, bot_session);
     assert!(
         delivered

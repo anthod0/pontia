@@ -32,6 +32,7 @@ impl HelperService {
         let mut config = SubscriptionConfig::new("bot.helper_notifications");
         config.scope = EventScope::Application("bot".into());
         config.event_types = [
+            EventType::TurnCompleted,
             EventType::TurnFailed,
             EventType::TurnDispatchFailed,
             EventType::SessionError,
@@ -71,8 +72,8 @@ impl HelperEventHandler {
             return Ok(());
         };
         let exited = event.event_type == "session.exited";
-        let bot_closed =
-            exited && bot_close_position.is_some_and(|position| event.position > position);
+        let bot_closed = (exited || event.event_type == "turn.completed")
+            && bot_close_position.is_some_and(|position| event.position > position);
         let user_exit = user_exit_position.filter(|&position| exited && event.position > position);
         if !bot_closed {
             let mut content = event_notice(&event)?;
@@ -98,6 +99,9 @@ impl HelperEventHandler {
 fn event_notice(event: &PositionedEvent) -> Result<String> {
     let payload: Value = serde_json::from_str(&event.payload)?;
     Ok(match event.event_type.as_str() {
+        "turn.completed" => {
+            "Helper completed its turn and became idle. Check its status or output.".into()
+        }
         "session.compaction_completed" => compaction_completed(&payload),
         "session.compaction_failed" => compaction_failed(&payload),
         _ => {

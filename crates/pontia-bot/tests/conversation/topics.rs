@@ -1236,6 +1236,20 @@ async fn topic_helpers_reply_and_notify_after_the_initiating_session_exits() {
         }
         let target = successor.as_ref().unwrap();
         finish(&control, target, EventType::TurnCompleted).await;
+        finish(&control, source, EventType::TurnCompleted).await;
+        subscription.catch_up().await.unwrap();
+        helpers
+            .notification_delivery()
+            .deliver_pending()
+            .await
+            .unwrap();
+        {
+            let inputs = client.inputs.lock().unwrap();
+            let notice = inputs.last().unwrap();
+            assert_eq!(&notice.session_id, target);
+            assert!(notice.input.contains(source) && notice.input.contains("idle"));
+        }
+        finish(&control, target, EventType::TurnCompleted).await;
         report_exit(&control, source, "client_exit").await;
         subscription.catch_up().await.unwrap();
         helpers

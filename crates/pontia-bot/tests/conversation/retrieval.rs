@@ -38,7 +38,7 @@ pub(super) async fn memory(
 }
 
 #[tokio::test]
-async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
+async fn retrieval_delivers_its_reply_and_notifies_the_bot_of_completion_and_exit() {
     let (root, pool, client, control, conversation) = fixture().await;
     let (id, session) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation.clone());
@@ -161,6 +161,12 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     events.catch_up().await.unwrap();
     finish(&control, &session, EventType::TurnCompleted).await;
     delivery.deliver_pending().await.unwrap();
+    finish(&control, &session, EventType::TurnCompleted).await;
+    control
+        .inbox_commands()
+        .drain_inbox(&session)
+        .await
+        .unwrap();
     let notices: Vec<(String, String, bool)> = sqlx::query_as(
         "SELECT source_session_id, content, delivered FROM bot_notifications WHERE source_session_id = ?",
     )
@@ -168,10 +174,22 @@ async fn retrieval_delivers_its_reply_then_exits_and_notifies_the_bot_once() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].0, reader);
-    assert!(notices[0].1.contains("session.exited"));
-    assert!(notices[0].2);
+    assert_eq!(notices.len(), 2);
+    assert!(
+        notices
+            .iter()
+            .all(|(source, _, delivered)| source == &reader && *delivered)
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|(_, content, _)| content.contains("idle"))
+    );
+    assert!(
+        notices
+            .iter()
+            .any(|(_, content, _)| content.contains("session.exited"))
+    );
     let inputs = client.inputs.lock().unwrap().clone();
     let reply_position = inputs
         .iter()
