@@ -125,6 +125,7 @@
   }
 
   export function openFile(target: FilePreviewTarget) {
+    if (file.beforeClose?.() === false) return
     file.entry = target
     recentFiles.current = withRecentFile(recentFiles.current, { sessionId: target.sessionId, path: target.path })
     void panel.show('files')
@@ -150,9 +151,12 @@
     void navigate(`/chat/${encodeURIComponent(sessionId)}`, undefined, { preserveSidePanel: true })
   }
 
+  async function closePanel() {
+    if (file.beforeClose?.() !== false) await panel.close()
+  }
   async function closeOverlay() {
     if (!panel.wide && panel.open) {
-      await panel.close()
+      await closePanel()
       await tick()
     }
   }
@@ -200,7 +204,7 @@
     }}
     aria-label={activeWorkflows > 0 ? $t('workflows.sidebarWithActiveItems', { count: sidebarBadgeCount }) : count > 0 ? $t('bots.sidebarWithTodos', { count }) : $t('nav.sidebar')} title={$t('nav.sidebar')} aria-pressed={panel.open} onclick={event => {
       if (count > 0 && event.target instanceof Element && event.target.closest('[data-slot=badge]')) viewTodos()
-      else void (panel.open ? panel.close() : panel.show())
+      else void (panel.open ? closePanel() : panel.show())
     }}>
     {#if panel.open}<CaretRightIcon class="size-4" />{:else}<CaretLeftIcon class="size-4" />{/if}{#if sidebarBadgeCount > 0}<Badge class="absolute -top-1 -right-1 h-4 min-w-4 rounded-chip px-1 text-10 text-white tabular-nums">{sidebarBadgeCount > 99 ? '99+' : sidebarBadgeCount}</Badge>{/if}
   </Button>
@@ -220,7 +224,7 @@
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
-  <Tabs.Root bind:value={() => panel.tab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root activationMode={file.beforeClose ? 'manual' : 'automatic'} bind:value={() => panel.tab, next => { panel.tab = next as PanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
       <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
@@ -231,7 +235,7 @@
       <SidePanelTab value="git" icon={GitBranchIcon} label={$t('git.title')} />
       {#snippet actions()}
         {@render fullscreenButton()}
-        <Button variant="ghost" size="icon-circle-sm" class="p-0 max-lg:size-11 pointer-coarse:size-11" aria-label={$t('common.close')} title={$t('common.close')} onclick={() => panel.close()}><CaretRightIcon /></Button>
+        <Button variant="ghost" size="icon-circle-sm" class="p-0 max-lg:size-11 pointer-coarse:size-11" aria-label={$t('common.close')} title={$t('common.close')} onclick={() => closePanel()}><CaretRightIcon /></Button>
       {/snippet}
     </SidePanelHeader>
     <Tabs.Content value="preview" class="flex min-h-0 flex-col">
@@ -245,7 +249,7 @@
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
       {#if file.current}
-        {#key file.entry}<FilePreviewPanel target={file.current} onselect={target => file.current = target} onclose={() => { file.entry = null }} />{/key}
+        {#key file.entry}<FilePreviewPanel owner={file} target={file.current} onselect={target => file.current = target} onclose={() => { file.entry = null }} />{/key}
       {:else if recentFiles.current.length}
         <RecentFileList files={recentFiles.current} onopen={recent => openFile({ device, ...recent })} onclear={() => { recentFiles.current = [] }} />
       {:else}
@@ -286,4 +290,4 @@
   </Tabs.Root>
 {/snippet}
 
-<SidePanel open={panel.open} close={() => panel.close()} data-bot-chat-panel aria-label={$t('nav.sidebar')} children={panelContent} />
+<SidePanel open={panel.open} close={() => closePanel()} data-bot-chat-panel aria-label={$t('nav.sidebar')} children={panelContent} />

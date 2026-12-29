@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { beforeNavigate } from '$app/navigation'
+  import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
+  import { Textarea } from '$lib/components/ui/textarea/index.js'
+  import type { PanelFile } from './panelFile.svelte'
+  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import MediaPreview from "./MediaPreview.svelte"
   import PdfFilePreview from './PdfFilePreview.svelte'
   import DirectoryPreview from "./DirectoryPreview.svelte"
@@ -41,14 +46,37 @@ import {untrack} from 'svelte'
   } as const
   const skeletonLines = [42, 68, 55, 0, 74, 61, 83, 36, 0, 58, 70, 47, 64, 29]
 
-  let { target, onclose, openFile, onselect }: {
+  let { target, owner, onclose, openFile, onselect }: {
+    owner?: PanelFile
     target: FilePreviewTarget
     onclose: () => void
     openFile?: (next: FilePreviewTarget) => void
     onselect?: (next: FilePreviewTarget) => void
   } = $props()
   const preview = untrack(() => createFilePreview(target, openFile, onselect))
+  const stack = useMobileStack()
+  $effect(() => {
+    if (!preview.dirty) return
+    const host = owner ?? untrack(() => stack?.layers.at(-1))
+    if (!host) return
+    host.beforeClose = preview.discard
+    return () => { host.beforeClose = undefined }
+  })
+
+  beforeNavigate(event => {
+    if (!preview.dirty) return
+    if (event.willUnload || !preview.discard()) event.cancel()
+  })
+
+  function saveShortcut(event: KeyboardEvent) {
+    if (preview.editing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault()
+      void preview.save()
+    }
+  }
 </script>
+
+<svelte:window onkeydown={saveShortcut} />
 
 {#snippet actions()}
       {#if !preview.office && !preview.pdf && !preview.media}
@@ -74,15 +102,31 @@ import {untrack} from 'svelte'
         <h2 class="truncate text-sm font-medium" title={preview.name}>{preview.name}</h2>
         <p class="truncate font-mono text-xs text-muted-foreground" title={preview.path}>{preview.path}</p>
       </div>
-      {#if preview.hasPreview && preview.text !== null && (preview.text || preview.treeFormat)}
-        <Tabs.List aria-label={$t('files.previewMode')} class="shrink-0">
-          <Tabs.Trigger value="preview" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.preview')} title={$t('files.preview')}><EyeIcon class="size-4" /></Tabs.Trigger>
-          <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
-        </Tabs.List>
+      {#if preview.editing}
+        {#if preview.dirty}
+          <span class="mx-1 size-2 shrink-0 rounded-full bg-primary" title={$t('files.unsaved')}><span class="sr-only">{$t('files.unsaved')}</span></span>
+        {/if}
+        <Button variant="ghost" size="sm" disabled={preview.saving} onclick={preview.discard}>{$t('common.cancel')}</Button>
+        <Button size="sm" disabled={!preview.dirty || preview.saving} onclick={preview.save}>
+          {#if preview.saving}<CircleNotchIcon class="animate-spin" />{/if}
+          {$t('common.save')}
+        </Button>
+      {:else}
+        {#if preview.hasPreview && preview.text !== null && (preview.text || preview.treeFormat)}
+          <Tabs.List aria-label={$t('files.previewMode')} class="shrink-0">
+            <Tabs.Trigger value="preview" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.preview')} title={$t('files.preview')}><EyeIcon class="size-4" /></Tabs.Trigger>
+            <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
+          </Tabs.List>
+        {/if}
+        {#if preview.editable}
+          <Button variant="ghost" size="icon-circle-sm" class="p-0" aria-label={$t('common.edit')} title={$t('common.edit')} onclick={preview.edit}><PencilSimpleIcon class="size-4" /></Button>
+        {/if}
+        {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office && !preview.pdf} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
+        {#if !openFile && preview.showActions}{@render actions()}{/if}
       {/if}
-      {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office && !preview.pdf} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
-      {#if !openFile}{#if preview.showActions}{@render actions()}{/if}
-      <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={onclose} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>{/if}
+      {#if !openFile}
+        <Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.saving} onclick={() => { if (preview.discard()) onclose() }} aria-label={$t('files.closeFile')} title={$t('files.closeFile')}><XIcon class="size-4" /></Button>
+      {/if}
     </header>
     <span class="sr-only" role="status">{preview.copied ? $t('common.copied') : preview.receiving ? $t('files.receiving') : ''}</span>
     {#if preview.task?.error}
@@ -91,7 +135,23 @@ import {untrack} from 'svelte'
         <Alert.Description class="break-words">{preview.task.error}</Alert.Description>
       </Alert.Root>
     {/if}
-    {#if preview.failure}
+    {#if preview.editing}
+      {#if preview.saveError}
+        <Alert.Root variant="destructive" class="mx-3 mt-3 w-auto">
+          <WarningCircleIcon />
+          <Alert.Description>
+            {$t(preview.saveError)}
+            {#if preview.saveError === 'files.conflict'}
+              <Button variant="outline" size="sm" onclick={preview.refresh}>{$t('common.refresh')}</Button>
+            {/if}
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+      <Textarea bind:value={preview.draft} readonly={preview.saving} aria-label={preview.name}
+        spellcheck={false} autocapitalize="off"
+        class="min-h-0 flex-1 resize-none field-sizing-fixed rounded-none border-0 p-4 font-mono leading-relaxed focus-visible:ring-0 md:text-sm"
+        {@attach node => { node.focus() }} />
+    {:else if preview.failure}
       {@const state = failureStates[preview.failure.kind]}
       <Empty.Root role="alert" class="min-h-0 p-8">
         <Empty.Header>
@@ -164,7 +224,7 @@ import {untrack} from 'svelte'
       </div>
     {/if}
   </Tabs.Root>
-  {#if openFile && preview.showActions}<footer class="flex shrink-0 justify-around border-t p-2">{@render actions()}</footer>{/if}
+  {#if openFile && !preview.editing && preview.showActions}<footer class="flex shrink-0 justify-around border-t p-2">{@render actions()}</footer>{/if}
 </div>
 
 <style>

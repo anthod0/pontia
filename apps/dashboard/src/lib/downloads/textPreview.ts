@@ -11,7 +11,11 @@ export class TextPreviewError extends Error {
   }
 }
 
-export async function readTextPreview(response: Response, path = ""): Promise<string> {
+export async function readTextPreview(
+  response: Response,
+  path = "",
+  preserveBOM = false,
+): Promise<string> {
   const limit = textPreviewLimit(path);
   if ((responseSize(response) ?? 0) > limit) {
     await response.body?.cancel();
@@ -19,7 +23,7 @@ export async function readTextPreview(response: Response, path = ""): Promise<st
   }
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: false });
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: preserveBOM });
   let received = 0;
   let text = "";
   try {

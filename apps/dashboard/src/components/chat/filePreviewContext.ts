@@ -6,7 +6,7 @@ export type FilePreviewTarget = {
   device: DeviceRuntime;
   sessionId: string;
   path: string;
-  inspection?: DirectoryListing | { kind: "file" };
+  inspection?: DirectoryListing | { kind: "file"; writable?: boolean };
   parents?: string[];
   anchor?: string | null;
 };

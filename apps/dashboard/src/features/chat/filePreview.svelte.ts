@@ -1,6 +1,6 @@
 import { isPdf, officeFormat } from "../../components/chat/fileKind";
 import { readOfficePreview, type OfficePreview } from "$lib/downloads/officePreview";
-import type { DirectoryListing } from "../../api/sessionFiles";
+import { saveSessionFileContent, type DirectoryListing } from "../../api/sessionFiles";
 import { onDestroy, tick } from "svelte";
 import { fromStore } from "svelte/store";
 import { translate } from "$lib/i18n";
@@ -66,6 +66,56 @@ export function createFilePreview(
   let office = $state.raw<OfficePreview>(null);
   let media = $state(false);
   let text = $state<string | null>(null);
+  let bom = "";
+  let version = $state<string | null>(null);
+  let editing = $state(false);
+  let draft = $state("");
+  let saving = $state(false);
+  let saveError = $state<
+    "files.conflict" | "files.saveFailed" | "files.saveTooLarge" | "files.readOnly" | null
+  >(null);
+  const original = $derived(text?.replaceAll("\r\n", "\n"));
+  const dirty = $derived(editing && draft !== original);
+
+  function edit() {
+    draft = original ?? "";
+    editing = true;
+  }
+
+  function discard() {
+    if (saving || (dirty && !window.confirm(translate("files.discard")))) return false;
+    editing = false;
+    draft = "";
+    saveError = null;
+    return true;
+  }
+
+  async function save() {
+    if (!dirty || saving || !version) return;
+    saving = true;
+    saveError = null;
+    const content = text?.includes("\r\n") ? draft.replaceAll("\n", "\r\n") : draft;
+    try {
+      const result = await saveSessionFileContent(target.device, target.sessionId, path, {
+        text: bom + content,
+        expectedVersion: version,
+      });
+      text = content;
+      version = result.version;
+      editing = false;
+      draft = "";
+      copied = false;
+    } catch (cause) {
+      const status = cause instanceof ApiError ? cause.status : 0;
+      if (status === 409) saveError = "files.conflict";
+      else if (status === 413) saveError = "files.saveTooLarge";
+      else if (status === 403) saveError = "files.readOnly";
+      else saveError = "files.saveFailed";
+    } finally {
+      saving = false;
+    }
+  }
+
   let failure = $state<PreviewFailure | null>(null);
   let copied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,6 +134,7 @@ export function createFilePreview(
         if (next.anchor) void scrollToAnchor(next.anchor);
         return;
       }
+      if (!discard()) return;
       if (openFile) {
         openFile(next);
         return;
@@ -106,6 +157,7 @@ export function createFilePreview(
     office = null;
     media = false;
     text = null;
+    version = null;
     failure = null;
     copied = false;
     view = entry.anchor ? "preview" : entry.view;
@@ -134,9 +186,19 @@ export function createFilePreview(
           if (!blob) failure = { kind: "officeTooLarge" };
           pdf = blob;
         } else {
-          const content = await readTextPreview(response, entry.path);
+          const content = await readTextPreview(response, entry.path, true);
           if (controller.signal.aborted) return;
-          text = content;
+          bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
+          text = content.slice(bom.length);
+          const etag = response.headers.get("ETag");
+          if (etag && /^"[^"]+"$/.test(etag)) {
+            // Attachment rows know the file kind but have not inspected permissions yet.
+            const info =
+              inspection.writable === undefined
+                ? await device.fileApi.inspectPath(sessionId, entry.path, controller.signal)
+                : inspection;
+            if (!controller.signal.aborted && info.kind === "file" && info.writable) version = etag;
+          }
         }
       }
       await tick();
@@ -145,7 +207,7 @@ export function createFilePreview(
       else if (entry.scrollTop) scroller()?.scrollTo({ top: entry.scrollTop });
     }
     void load().catch((cause) => {
-      if (!controller.signal.aborted) failure = previewFailure(cause);
+      if (!controller.signal.aborted && text === null) failure = previewFailure(cause);
     });
     return () => controller.abort();
   });
@@ -167,6 +229,7 @@ export function createFilePreview(
   }
 
   function goBack(steps: number) {
+    if (!discard()) return;
     if (openFile) {
       window.history.go(-steps);
       return;
@@ -176,12 +239,13 @@ export function createFilePreview(
   }
 
   function refresh() {
+    if (!discard()) return;
     const content = scroller();
     history = [
       ...history.slice(0, -1),
       {
         ...current,
-        inspection: current.inspection?.kind === "file" ? current.inspection : undefined,
+        inspection: current.inspection?.kind === "file" ? { kind: "file" } : undefined,
         anchor: null,
         view,
         scrollTop: content?.scrollTop ?? 0,
@@ -212,6 +276,30 @@ export function createFilePreview(
   }
   return {
     refresh,
+    edit,
+    discard,
+    save,
+    get editable() {
+      return !!version;
+    },
+    get editing() {
+      return editing;
+    },
+    get dirty() {
+      return dirty;
+    },
+    get saving() {
+      return saving;
+    },
+    get saveError() {
+      return saveError;
+    },
+    get draft() {
+      return draft;
+    },
+    set draft(value: string) {
+      draft = value;
+    },
     copy,
     download,
     back: () => goBack(1),

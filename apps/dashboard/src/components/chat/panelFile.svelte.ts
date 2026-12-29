@@ -3,6 +3,7 @@ import type { FilePreviewTarget } from "./filePreviewContext";
 
 /** External selections start a new preview history. Following links updates the visible file within it. */
 export class PanelFile {
+  beforeClose = $state.raw<() => boolean>();
   entry = $state.raw<FilePreviewTarget | null>(null);
   current = $derived(this.entry);
 

@@ -10,6 +10,7 @@ type Layer = {
   subtitle?: string;
   modal?: boolean;
   content?: Snippet;
+  beforeClose?: () => boolean;
   dismiss?: () => void;
 };
 const key = Symbol("mobile overlays");
@@ -36,6 +37,11 @@ export class MobileOverlayStack {
     const removed = this.layers.slice(index + 1);
     if (!removed.length) return;
     this.#backPending = false;
+    if (removed.some((layer) => layer.beforeClose?.() === false)) {
+      this.#afterBack = undefined;
+      history.go(removed.length);
+      return;
+    }
     this.layers = this.layers.slice(0, index + 1);
     for (const layer of removed.reverse()) layer.dismiss?.();
     const after = this.#afterBack;

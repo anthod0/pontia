@@ -111,6 +111,7 @@ export class SessionPanel {
   }
 
   close(): Promise<void> {
+    if (this.file.beforeClose?.() === false) return Promise.resolve();
     this.focusPending = false;
     return this.#route.close();
   }
@@ -127,6 +128,7 @@ export class SessionPanel {
 
   /** Previews a file in the Files tab. This is where local file links in the chat open. */
   openFile(target: FilePreviewTarget): void {
+    if (this.file.beforeClose?.() === false) return;
     const recent = this.recentFiles(target.device);
     recent.current = withSessionRecentFile(recent.current, {
       sessionId: target.sessionId,

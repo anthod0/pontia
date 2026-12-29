@@ -79,7 +79,7 @@
 
 {#snippet panelContent(fullscreen: boolean, fullscreenButton: Snippet)}
   {#if !fullscreen}<FilePreviewResizer />{/if}
-  <Tabs.Root bind:value={() => panel.tab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root activationMode={panel.file.beforeClose ? 'manual' : 'automatic'} bind:value={() => panel.tab, next => { panel.tab = next as SessionPanelTab }} class="min-h-0 flex-1 gap-0">
     <SidePanelHeader>
       <SidePanelTab value="files" icon={ShapesIcon} label={$t('files.title')} />
       <SidePanelTab value="preview" icon={GlobeIcon} label={$t('preview.title')} />
@@ -103,7 +103,7 @@
     </Tabs.Content>
     <Tabs.Content value="files" class="flex min-h-0 flex-col">
       {#if panel.file.current}
-        {#key panel.file.entry}<FilePreviewPanel target={panel.file.current} onselect={target => panel.file.current = target} onclose={() => panel.closeFile()} />{/key}
+        {#key panel.file.entry}<FilePreviewPanel owner={panel.file} target={panel.file.current} onselect={target => panel.file.current = target} onclose={() => panel.closeFile()} />{/key}
       {:else if sessionFiles.length}
         <RecentFileList files={sessionFiles} onopen={file => panel.openFile({ device, ...file })}
           onclear={() => { recentFiles.current = withoutSessionRecentFiles(recentFiles.current, source.sessionId) }} />
