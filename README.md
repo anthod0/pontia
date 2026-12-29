@@ -3,7 +3,7 @@
   <h1>Pontia</h1>
 </div>
 
-Pontia runs persistent Bots on your own machines so you can delegate coding tasks from a desktop or mobile browser. Rather than watching a wall of terminal tabs and worktrees, or mixing parallel work in a single chat, you work with one or more Bots that coordinate background Helpers, isolate task contexts with Topics, and surface decisions in the Messages panel.
+Pontia runs persistent Bots on your own machines so you can control **Claude Code, Codex, OpenCode, Antigravity, Grok Build, Kiro, and Pi** from a desktop or mobile browser. Rather than watching a wall of terminal tabs and worktrees, or mixing parallel work in a single chat, you work with one or more Bots that coordinate background Helpers, isolate task contexts with Topics, and surface decisions in the Messages panel.
 
 🌐 [Website](https://pontia.dev) · 🖥️ [Dashboard](https://app.pontia.dev) · 📖 [Docs](https://pontia.dev/docs) · 🌍 [简体中文](README.zh-CN.md)
 
