@@ -23,6 +23,7 @@ function entry(path: string): string {
 export function renderSitemap(docSlugs: string[], posts: BlogPost[]): string {
   const urls = [
     entry("/"),
+    entry("/use-cases/parallel-coding-bots"),
     ...docSlugs.toSorted().map((slug) => entry(slug ? `/docs/${slug}` : "/docs")),
     entry("/changelog"),
     ...Array.from({ length: blogPageCount(posts.length) }, (_, index) =>
