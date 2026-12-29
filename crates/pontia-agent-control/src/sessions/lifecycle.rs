@@ -235,15 +235,11 @@ impl SessionCommandService {
     }
 
     async fn record_exit_request(&self, session_id: &str, client_type: &str) -> Result<()> {
-        let source = match self.origin {
-            super::CommandOrigin::ExternalApi => PontiaEventSource::ExternalApi,
-            _ => PontiaEventSource::SystemMonitor,
-        };
         self.event_ingest
             .ingest_pontia_event(PontiaEvent::new(
                 session_id,
                 None,
-                source,
+                self.origin.event_source(),
                 client_type,
                 PontiaEventType::SessionExitRequested,
                 json!(self.origin),

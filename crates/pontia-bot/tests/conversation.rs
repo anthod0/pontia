@@ -1813,6 +1813,77 @@ async fn bot_closed_helper_completion_and_exit_do_not_notify_its_bot() {
     assert!(helper_notifications(&pool, &helper).await.is_empty());
 }
 
+const INTERRUPT_CLIENT: pontia_agent_control::client_contract::AgentClientSpec =
+    pontia_agent_control::client_contract::AgentClientSpec {
+        capabilities: AgentClientCapabilities {
+            interrupt: true,
+            ..CAPABILITIES
+        },
+        ..BOT_CLIENT
+    };
+
+#[tokio::test]
+async fn helper_interrupt_requests_and_observed_interruptions_notify_independently() {
+    use pontia_agent_control::CommandOrigin;
+
+    let (_root, pool, _, control, conversation) = fixture_with_client(&INTERRUPT_CLIENT).await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, main) = bot(&conversation).await;
+    let events = helpers.register_events().await.unwrap();
+    for (origin, expected_requests) in [
+        (CommandOrigin::ExternalApi, 1),
+        (CommandOrigin::System, 0),
+        (CommandOrigin::application("workflow"), 0),
+    ] {
+        let worker = helper(&helpers, &main).await;
+        control
+            .turn_commands()
+            .with_origin(origin)
+            .interrupt_current_turn(&worker)
+            .await
+            .unwrap();
+        events.catch_up().await.unwrap();
+        assert_eq!(
+            helper_notifications(&pool, &worker).await.len(),
+            expected_requests
+        );
+
+        finish(&control, &worker, EventType::TurnInterrupted).await;
+        events.catch_up().await.unwrap();
+        assert_eq!(
+            helper_notifications(&pool, &worker).await.len(),
+            expected_requests + 1
+        );
+    }
+}
+
+#[tokio::test]
+async fn bot_closed_helper_interrupt_request_and_interruption_do_not_notify() {
+    let (_root, pool, _, control, conversation) = fixture_with_client(&INTERRUPT_CLIENT).await;
+    let helpers = HelperService::new(control.clone(), conversation.clone());
+    let (_, main) = bot(&conversation).await;
+    let worker = helper(&helpers, &main).await;
+    let events = helpers.register_events().await.unwrap();
+    helpers
+        .execute(HelperRequest {
+            session_id: main,
+            command: HelperCommand::Close {
+                session_id: worker.clone(),
+            },
+        })
+        .await
+        .unwrap();
+    control
+        .turn_commands()
+        .with_origin(pontia_agent_control::CommandOrigin::ExternalApi)
+        .interrupt_current_turn(&worker)
+        .await
+        .unwrap();
+    finish(&control, &worker, EventType::TurnInterrupted).await;
+    events.catch_up().await.unwrap();
+    assert!(helper_notifications(&pool, &worker).await.is_empty());
+}
+
 #[tokio::test]
 async fn only_external_exit_requests_notify_before_helper_exit() {
     let (_root, pool, _client, control, conversation) = fixture().await;

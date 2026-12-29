@@ -254,7 +254,10 @@ pub async fn interrupt_session(
     Path(session_id): Path<String>,
     body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
-    let service = state.control().turn_commands();
+    let service = state
+        .control()
+        .turn_commands()
+        .with_origin(pontia_agent_control::CommandOrigin::ExternalApi);
     let mode = super::turns::interrupt_mode(&body)?;
     let mut operation = format!("interrupt_current:{session_id}");
     if mode == pontia_agent_control::InterruptMode::Safe {

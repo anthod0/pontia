@@ -107,6 +107,13 @@ pub enum CommandOrigin {
 }
 
 impl CommandOrigin {
+    pub(crate) fn event_source(&self) -> crate::PontiaEventSource {
+        match self {
+            Self::ExternalApi => crate::PontiaEventSource::ExternalApi,
+            Self::Application { .. } | Self::System => crate::PontiaEventSource::SystemMonitor,
+        }
+    }
+
     pub fn application(application_id: &str) -> Self {
         Self::Application {
             application_id: application_id.into(),

@@ -1,5 +1,5 @@
 use super::TurnCommandService;
-use crate::{ControlCommandOutcome, PontiaEvent, PontiaEventSource, PontiaEventType};
+use crate::{ControlCommandOutcome, PontiaEvent, PontiaEventType};
 use pontia_core::{Error, Result};
 use pontia_storage_sqlite::repositories::turns::SqliteTurnRepository;
 use serde_json::json;
@@ -238,10 +238,10 @@ impl TurnCommandService {
             .ingest_pontia_event(PontiaEvent::new(
                 session_id.to_string(),
                 Some(turn_id.to_string()),
-                PontiaEventSource::ExternalApi,
+                self.origin.event_source(),
                 session.client_type.clone(),
                 PontiaEventType::TurnInterruptRequested,
-                json!({}),
+                json!(self.origin),
             ))
             .await?;
         let turn = query

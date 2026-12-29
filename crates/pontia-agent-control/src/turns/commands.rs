@@ -4,14 +4,15 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
-    ControlQueryService, EventIngestService, InputPayload, PontiaEvent, PontiaEventSource,
-    PontiaEventType, TurnView,
+    CommandOrigin, ControlQueryService, EventIngestService, InputPayload, PontiaEvent,
+    PontiaEventSource, PontiaEventType, TurnView,
     control::{ControlResult, InputReceipt},
     runtime::ControlTarget,
 };
 
 #[derive(Clone)]
 pub struct TurnCommandService {
+    pub(super) origin: CommandOrigin,
     pub(super) pool: SqlitePool,
     pub(super) event_ingest: EventIngestService,
     pub(super) queries: ControlQueryService,
@@ -21,6 +22,11 @@ pub struct TurnCommandService {
 }
 
 impl TurnCommandService {
+    pub fn with_origin(mut self, origin: CommandOrigin) -> Self {
+        self.origin = origin;
+        self
+    }
+
     pub(crate) fn new(
         pool: SqlitePool,
         event_ingest: EventIngestService,
@@ -30,6 +36,7 @@ impl TurnCommandService {
         safe: super::SafeInterruptCoordinator,
     ) -> Self {
         Self {
+            origin: CommandOrigin::System,
             pool,
             event_ingest,
             queries,

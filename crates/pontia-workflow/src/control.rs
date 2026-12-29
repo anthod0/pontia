@@ -49,7 +49,9 @@ impl WorkflowControlService {
     pub fn new(workflows: WorkflowState, app: &pontia_agent_control::AgentControl) -> Self {
         Self {
             workflows,
-            turns: app.turn_commands(),
+            turns: app
+                .turn_commands()
+                .with_origin(pontia_agent_control::CommandOrigin::application("workflow")),
             inbox: app.inbox_commands(),
             sessions: app
                 .session_commands()

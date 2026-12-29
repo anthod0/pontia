@@ -421,6 +421,7 @@ async fn pi_interrupt_and_shutdown_use_rpc_and_wait_for_client_lifecycle_facts()
     }
     for (method, resource, rpc_method) in [
         ("POST", "interrupt", "interrupt"),
+        ("POST", "turns/turn_control/interrupt", "interrupt"),
         ("POST", "exit", "shutdown"),
     ] {
         let task = {
@@ -464,6 +465,20 @@ async fn pi_interrupt_and_shutdown_use_rpc_and_wait_for_client_lifecycle_facts()
             .unwrap()
             .state,
         "running"
+    );
+    let interrupts = query
+        .list_events_by_type(
+            "sess_models",
+            pontia_core::domain::EventType::TurnInterruptRequested,
+            Some("turn_control"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(interrupts.len(), 2);
+    assert!(
+        interrupts
+            .iter()
+            .all(|payload| payload["origin"] == "external_api")
     );
     let facts: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM events WHERE event_type IN ('turn.interrupted','session.exited')",

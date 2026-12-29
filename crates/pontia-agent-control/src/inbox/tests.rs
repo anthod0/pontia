@@ -700,6 +700,17 @@ async fn interrupts_precede_older_queue_entries_and_keep_fifo_order() {
             };
             assert_eq!(interrupting, mode == SendMode::SafeInterrupt);
         }
+        let requests = state
+            .queries()
+            .list_events_by_type(
+                "session",
+                EventType::TurnInterruptRequested,
+                turn.as_deref(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests.iter().all(|payload| payload["origin"] == "system"));
         assert_eq!(channel.interrupt_requests.load(Ordering::SeqCst), 2);
         assert!(channel.input.lock().unwrap().is_empty());
         let messages = inbox.list_messages("session").await.unwrap();

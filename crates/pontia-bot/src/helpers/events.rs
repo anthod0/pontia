@@ -35,6 +35,8 @@ impl HelperService {
         let mut config = SubscriptionConfig::new("bot.helper_notifications");
         config.scope = EventScope::Application("bot".into());
         config.event_types = [
+            EventType::TurnInterruptRequested,
+            EventType::TurnInterrupted,
             EventType::TurnCompleted,
             EventType::TurnFailed,
             EventType::TurnDispatchFailed,
@@ -78,13 +80,19 @@ impl HelperEventHandler {
         let kind = event.event_type.as_str();
         if matches!(
             kind,
-            "session.exit_requested" | "session.exited" | "turn.completed"
+            "session.exit_requested"
+                | "session.exited"
+                | "turn.completed"
+                | "turn.interrupt_requested"
+                | "turn.interrupted"
         ) && bot_close_position.is_some_and(|position| event.position > position)
         {
             return Ok(());
         }
         let payload: Value = serde_json::from_str(&event.payload)?;
-        if kind == "session.exit_requested" && payload["origin"] != "external_api" {
+        if matches!(kind, "session.exit_requested" | "turn.interrupt_requested")
+            && payload["origin"] != "external_api"
+        {
             return Ok(());
         }
         let content = event_notice(&event, &payload)?;
@@ -103,6 +111,8 @@ impl HelperEventHandler {
 fn event_notice(event: &PositionedEvent, payload: &Value) -> Result<String> {
     let kind = event.event_type.as_str();
     let title = match kind {
+        "turn.interrupt_requested" => "User requested helper turn interrupt.",
+        "turn.interrupted" => "Helper turn interrupted.",
         "turn.completed" => "Helper turn completed (idle).",
         "session.exit_requested" => "User requested helper session exit.",
         "session.exited" => "Helper session exited.",
@@ -112,7 +122,10 @@ fn event_notice(event: &PositionedEvent, payload: &Value) -> Result<String> {
     };
     let mut content = format!("{title}\nEvent: {kind}\nOccurred at: {}", event.occurred_at);
     match kind {
-        "turn.completed" | "session.exit_requested" => {}
+        "turn.completed"
+        | "turn.interrupt_requested"
+        | "turn.interrupted"
+        | "session.exit_requested" => {}
         "session.compaction_completed" | "session.compaction_failed" => {
             let trigger = payload["trigger"]
                 .as_str()
