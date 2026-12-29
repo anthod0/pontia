@@ -16,32 +16,6 @@ fn configuration() -> Value {
 }
 
 #[tokio::test]
-async fn former_bot_tool_paths_return_not_found() {
-    let app = TestApp::new().await;
-    let router = crate::common::http::router(app.state.clone());
-    for tool in [
-        "session-messages",
-        "chat-history",
-        "memory",
-        "user",
-        "profile",
-        "workspace",
-        "description",
-        "link-message",
-        "todo",
-        "send-to-user",
-        "dreaming",
-        "helper",
-    ] {
-        let request = Request::post(format!("/api/v1/bot/{tool}"))
-            .body(Body::empty())
-            .unwrap();
-        let response = router.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{tool}");
-    }
-}
-
-#[tokio::test]
 async fn creating_a_bot_starts_with_an_empty_chat() {
     let app = TestApp::new().await;
     for locale in [None, Some("en"), Some("ja"), Some("zh-CN")] {

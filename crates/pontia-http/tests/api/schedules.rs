@@ -17,29 +17,6 @@ const DASHBOARD: &str = "/api/v1/schedules";
 const BASE: &str = "/local/schedules";
 
 #[tokio::test]
-async fn old_local_schedule_paths_are_removed() {
-    let app = TestApp::new().await;
-    let router = app.router();
-    for suffix in [
-        "",
-        "/id",
-        "/id/enable",
-        "/id/disable",
-        "/id/run",
-        "/id/runs",
-    ] {
-        let request = Request::get(format!("/api/v1/local/schedules{suffix}"))
-            .body(Body::empty())
-            .unwrap();
-        assert_eq!(
-            router.clone().oneshot(request).await.unwrap().status(),
-            StatusCode::NOT_FOUND,
-            "{suffix}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn schedules_require_a_valid_bearer_token() {
     let (state, _home) = TestApp::builder().build_state().await;
     let router = crate::common::http::router(state);

@@ -101,23 +101,6 @@ fn event_body(_event_id: &str, event_type: &str, session_id: &str, turn_id: &str
 }
 
 #[tokio::test]
-async fn post_turn_external_endpoint_is_removed() {
-    let _scope = GenericClientTestScope::new().await;
-    let (state, _workspace, _pontia_home) = test_state().await;
-    let session_id = create_session(state.clone()).await;
-
-    let (status, _) = request(
-        state,
-        "POST",
-        &format!("/api/v1/sessions/{session_id}/turns"),
-        Some(json!({"input":"continue work"})),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
-}
-
-#[tokio::test]
 async fn message_delivery_creates_turns_and_turn_events_are_queryable() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _pontia_home) = test_state().await;

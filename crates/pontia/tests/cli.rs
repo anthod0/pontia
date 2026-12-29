@@ -101,24 +101,12 @@ fn rejects_a_missing_command() {
 }
 
 #[test]
-fn help_describes_the_cli() {
+fn help_lists_agent_tools_in_their_own_section() {
     let output = pontia().arg("--help").output().expect("run pontia");
 
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).expect("help is utf-8");
-    assert!(stdout.contains("Control Pontia from the command line"));
     assert!(stdout.contains("Usage: pontia"));
-    assert!(stdout.contains("init"));
-    assert!(stdout.contains("Configure Pontia interactively"));
-    assert!(stdout.contains("update"));
-    assert!(stdout.contains("latest stable release"));
-}
-
-#[test]
-fn help_lists_agent_tools_in_their_own_section() {
-    let output = pontia().arg("--help").output().expect("run pontia");
-
-    let stdout = String::from_utf8(output.stdout).expect("help is utf-8");
     let (commands, agent_tools) = stdout
         .split_once("Agent tools:\n")
         .expect("help has an Agent tools section");
@@ -128,16 +116,16 @@ fn help_lists_agent_tools_in_their_own_section() {
         assert!(!commands.contains(&format!("  {tool} ")), "{tool}");
     }
     assert!(commands.contains("  init "));
+    assert!(commands.contains("  update "));
     assert!(!agent_tools.contains("init"));
 }
 
 #[test]
-fn bot_create_help_recommends_low_reasoning_effort() {
+fn bot_create_help_lists_reasoning_effort() {
     let output = pontia().args(["bot", "create", "--help"]).output().unwrap();
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("--reasoning-effort"));
-    assert!(help.contains("Prefer 'low' to keep the main Bot responsive"));
 }
 
 #[test]

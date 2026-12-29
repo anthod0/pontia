@@ -44,23 +44,6 @@ async fn healthz_returns_ok_json() {
 }
 
 #[tokio::test]
-async fn legacy_session_list_method_is_removed() {
-    let (state, _pontia_home) = test_state().await;
-    let response = http::router(state)
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/sessions")
-                .header("authorization", "Bearer test-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
-}
-
-#[tokio::test]
 async fn obsolete_http_endpoints_are_removed() {
     let app = TestApp::new().await;
     for (method, path) in [
@@ -99,6 +82,40 @@ async fn obsolete_http_endpoints_are_removed() {
             )
             .await
             .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
+    }
+}
+
+#[tokio::test]
+async fn removed_bot_and_schedule_routes_return_not_found_without_authentication() {
+    let app = TestApp::new().await;
+    let router = app.router();
+    for (method, path) in [
+        ("POST", "/api/v1/bot/session-messages"),
+        ("POST", "/api/v1/bot/chat-history"),
+        ("POST", "/api/v1/bot/memory"),
+        ("POST", "/api/v1/bot/user"),
+        ("POST", "/api/v1/bot/profile"),
+        ("POST", "/api/v1/bot/workspace"),
+        ("POST", "/api/v1/bot/description"),
+        ("POST", "/api/v1/bot/link-message"),
+        ("POST", "/api/v1/bot/todo"),
+        ("POST", "/api/v1/bot/send-to-user"),
+        ("POST", "/api/v1/bot/dreaming"),
+        ("POST", "/api/v1/bot/helper"),
+        ("GET", "/api/v1/local/schedules"),
+        ("GET", "/api/v1/local/schedules/id"),
+        ("GET", "/api/v1/local/schedules/id/enable"),
+        ("GET", "/api/v1/local/schedules/id/disable"),
+        ("GET", "/api/v1/local/schedules/id/run"),
+        ("GET", "/api/v1/local/schedules/id/runs"),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
     }
 }

@@ -223,19 +223,33 @@ async fn busy_message_without_steer_falls_back_to_queue_and_can_be_cancelled() {
 }
 
 #[tokio::test]
-async fn legacy_inbox_routes_are_removed() {
+async fn removed_session_routes_return_not_found_or_method_not_allowed() {
     let _scope = GenericClientTestScope::new().await;
     let (state, _workspace, _pontia_home) = test_state().await;
     let session_id = create_session(state.clone()).await;
-    let (status, _) = request(
-        state,
-        "GET",
-        &format!("/api/v1/sessions/{session_id}/inbox/messages"),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    for (method, path, body, expected) in [
+        (
+            "GET",
+            "/api/v1/sessions".to_owned(),
+            None,
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (
+            "GET",
+            format!("/api/v1/sessions/{session_id}/inbox/messages"),
+            None,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "POST",
+            format!("/api/v1/sessions/{session_id}/turns"),
+            Some(json!({"input":"continue work"})),
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+    ] {
+        let (status, _) = request(state.clone(), method, &path, None, body).await;
+        assert_eq!(status, expected, "{method} {path}");
+    }
 }
 
 #[tokio::test]

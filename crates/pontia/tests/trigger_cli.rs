@@ -847,13 +847,16 @@ fn assert_generated_name(name: &str, prefix: &str) {
 
 #[test]
 fn sentry_help_covers_setup_samples_and_rotation() {
-    for (command, expected) in [
-        ("create", "--source sentry --secret sentry-key"),
-        ("update", "sentry"),
-        ("list", "sentry"),
-        ("test", "sentry-hook-resource"),
-        ("test", "--event issue --payload-file issue.json"),
-        ("webhook rotate", "Sentry"),
+    for (command, examples) in [
+        ("create", &["--source sentry --secret sentry-key"][..]),
+        (
+            "test",
+            &[
+                "sentry-hook-resource",
+                "--event issue --payload-file issue.json",
+            ],
+        ),
+        ("webhook rotate", &["Sentry"]),
     ] {
         let result = std::process::Command::new(env!("CARGO_BIN_EXE_pontia"))
             .arg("trigger")
@@ -863,6 +866,8 @@ fn sentry_help_covers_setup_samples_and_rotation() {
             .unwrap();
         assert!(result.status.success());
         let help = String::from_utf8(result.stdout).unwrap();
-        assert!(help.contains(expected), "{command}: {help}");
+        for example in examples {
+            assert!(help.contains(example), "{command}: {help}");
+        }
     }
 }

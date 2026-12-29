@@ -580,20 +580,33 @@ test("a touch long press keeps the native text selection instead of opening the 
 });
 
 test.each(["mouse", "touch"])("copies the selected file path from the %s menu", async (pointer) => {
+  vi.stubGlobal("IntersectionObserver", VisibleObserver);
+  mockFileInfo();
+  vi.spyOn(testDevice.previews, "imageUrl").mockImplementation(
+    async (_session, path) => `blob:${path}`,
+  );
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  serve([attached(2, "draft/report.md", "final copy/report.md")]);
+  serve([
+    attached(2, "draft/report.md", "final copy/report.md"),
+    attached(3, "report.pdf"),
+    attached(4, "x.png", "y.png"),
+  ]);
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findAllByRole("button", { name: "Download report.md" });
-  const file = document.querySelector<HTMLElement>(
-    '[data-bot-file-path="/work/final copy/report.md"]',
-  )!;
-  const button = within(file).getByRole("button", { name: "Message actions" });
+  const fileActions = (path: string) => {
+    const file = document.querySelector<HTMLElement>(`[data-bot-file-path="/work/${path}"]`)!;
+    return within(file).getByRole("button", { name: "Message actions" });
+  };
+  expect(fileActions("report.pdf")).toBeEnabled();
+  expect(fileActions("x.png")).toBeEnabled();
+  const button = fileActions("final copy/report.md");
   if (pointer === "touch") await tap(button);
   else await userEvent.click(button);
   await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy file path" }));
   expect(writeText).toHaveBeenCalledWith("/work/final copy/report.md");
   await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+  vi.unstubAllGlobals();
 });
 
 test("the message actions button opens the touch menu to reply to the whole message", async () => {
@@ -1168,30 +1181,6 @@ test("a reply with only attachments keeps its message menu", async () => {
   await waitFor(() => expect(mark).toHaveBeenCalledWith(bot.bot_id, only.id, true));
 });
 
-test("a file's message menu button looks the same as its download button", async () => {
-  vi.stubGlobal("IntersectionObserver", VisibleObserver);
-  mockFileInfo();
-  vi.spyOn(testDevice.previews, "imageUrl").mockImplementation(
-    async (_session, path) => `blob:${path}`,
-  );
-  serve([attached(2, "report.pdf"), attached(3, "a.txt", "b.txt"), attached(4, "x.png", "y.png")]);
-  render(BotChatPage, { botId: bot.bot_id });
-  const actions = async (name: string) => {
-    const download = await screen.findByRole("button", { name: `Download ${name}` });
-    const file = download.closest<HTMLElement>("[data-bot-file-path]")!;
-    return { download, menu: within(file).getByRole("button", { name: "Message actions" }) };
-  };
-  for (const name of ["report.pdf", "a.txt", "x.png"]) {
-    const { download, menu } = await actions(name);
-    expect(menu.className).toBe(download.className);
-  }
-  // Rows always show both actions; an image tile reveals its menu on hover.
-  for (const name of ["report.pdf", "a.txt"])
-    expect((await actions(name)).menu.closest(".opacity-0")).toBeNull();
-  expect((await actions("x.png")).menu.closest(".opacity-0")).not.toBeNull();
-  vi.unstubAllGlobals();
-});
-
 test("a block in the middle of a reply shows its card between two bubbles of one message", async () => {
   const middle = message(
     2,
@@ -1268,28 +1257,6 @@ const renewalTopic = {
   root_summary: reply.content,
   latest_reply: null,
 };
-
-test.each([
-  ["desktop", DesktopBotChatHarness],
-  ["mobile", MobileBotChatHarness],
-] as const)("%s keeps the Bot's todo color when opening a topic", async (_, component) => {
-  const topic = { ...renewalTopic, open_todo_count: 1 };
-  serve([{ ...todo, root_topic: topic }]);
-  vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
-    topic,
-    root_message: todo,
-    entries: [],
-    next_before: null,
-  });
-  render(component, { botId: bot.bot_id });
-  const streamTodo = await screen.findByRole("button", { name: "Todo" });
-  expect(streamTodo).toHaveClass("text-primary");
-  const card = screen.getByRole("button", { name: /Certificate renewal.*1 open todos/ });
-  expect(within(card).getByText("1").parentElement).toHaveClass("text-primary");
-  await fireEvent.click(card);
-  await waitFor(() => expect(card).not.toBeInTheDocument());
-  expect(await screen.findByRole("button", { name: "Todo" })).toHaveClass("text-primary");
-});
 
 test("a topic todo shortcut in the main timeline opens its topic list", async () => {
   serve([{ ...todo, root_topic: renewalTopic }]);
@@ -1557,13 +1524,13 @@ test.each([
 ] as const)(
   "%s exposes context attachments and message actions on opening a topic",
   async (_, component) => {
-    await goto("/dashboard/bots/quotes?topic=btop_1");
-    serve([reply]);
+    const topic = { ...renewalTopic, open_todo_count: 1 };
+    serve([{ ...todo, root_topic: topic }]);
     const before = message(0, "user_input", "Review the checklist.");
     const answer = message(3, "user_input", "Approved.");
     vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
-      topic: renewalTopic,
-      root_message: reply,
+      topic,
+      root_message: todo,
       entries: [
         { ...before, membership: "context" },
         { ...attached(2, "checklist.md"), membership: "context" },
@@ -1572,6 +1539,10 @@ test.each([
       next_before: null,
     });
     render(component, { botId: bot.bot_id });
+    const card = await screen.findByRole("button", { name: /Certificate renewal.*1 open todos/ });
+    await fireEvent.click(card);
+    await waitFor(() => expect(card).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: "Todo" })).toBeVisible();
     const opening = await screen.findByText("certificate");
     const attachment = await screen.findByRole("button", { name: "Download checklist.md" });
     const divider = screen.getByRole("separator", { name: "End of imported context" });

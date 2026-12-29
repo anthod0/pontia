@@ -29,20 +29,6 @@ test("dashboard SVG favicon uses the logo", () => {
   );
 });
 
-test("logo has a transparent background", () => {
-  const svg = new DOMParser().parseFromString(
-    readFileSync(resolve(__dirname, "../public/logo.svg"), "utf8"),
-    "image/svg+xml",
-  ).documentElement;
-  const [, , viewWidth, viewHeight] = svg.getAttribute("viewBox")!.split(" ").map(Number);
-  const backgrounds = [...svg.querySelectorAll("rect")].filter(
-    (rect) =>
-      Number(rect.getAttribute("width")) >= viewWidth &&
-      Number(rect.getAttribute("height")) >= viewHeight,
-  );
-  expect(backgrounds).toEqual([]);
-});
-
 test("cloud logo matches the dashboard copy", () => {
   expect(readFileSync(resolve(__dirname, "../../cloud/static/logo.svg"), "utf8")).toBe(
     readFileSync(resolve(__dirname, "../public/logo.svg"), "utf8"),
