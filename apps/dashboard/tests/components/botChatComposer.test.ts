@@ -98,7 +98,7 @@ test("sends a file without text to the Bot and clears the attachment draft", asy
   expect(submit).toBeDisabled();
 });
 
-test("acknowledges queued Bot input without offering a failed-send retry", async () => {
+test("shows queued Bot input without a notification or retry", async () => {
   const { send, submit } = await openChat();
   send.mockResolvedValue({
     id: "queued",
@@ -109,7 +109,12 @@ test("acknowledges queued Bot input without offering a failed-send retry", async
     created_at: "2026-11-18T00:00:01Z",
   });
   await fireEvent.click(submit);
-  await waitFor(() => expect(toast.info).toHaveBeenCalledOnce());
+  await waitFor(() =>
+    expect(
+      screen.getByRole("log").querySelector('[data-bot-entry-id="queued"]'),
+    ).toBeInTheDocument(),
+  );
+  expect(toast.info).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Resend" })).not.toBeInTheDocument();
 });

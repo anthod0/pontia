@@ -56,7 +56,6 @@
   const local = $derived(entry.id.startsWith("local:"))
   const failed = $derived(entry.status === 'failed' || (local && chat.sendStatus(entry.id).retrying))
   const pending = $derived(local && entry.status !== "failed")
-  const pendingLabel = $derived(chat.posting(entry.id) ? 'chat.sendingShort' : 'state.queued')
   const fileSession = $derived(timeline.fileLinkSession?.session_id)
   const quotable = $derived(!timeline.bot?.archived_at && !local && entry.status === 'normal' && chat.detail.topic?.status !== 'archived')
   const canReply = $derived(mobile && quotable)
@@ -100,8 +99,8 @@
 {#snippet pendingMark()}
   <span
     role="img"
-    aria-label={$t(pendingLabel)}
-    title={$t(pendingLabel)}
+    aria-label={$t('chat.sendingShort')}
+    title={$t('chat.sendingShort')}
     class="inline-flex size-11 shrink-0 items-center justify-center self-end text-muted-foreground/40"
   >
     <CircleIcon class="size-3" />
@@ -238,7 +237,7 @@
         {/if}
         {#if entry.bookmarked_at}<BookmarkSimpleIcon size={12} weight="fill" /><span class="sr-only">{$t('bots.bookmarked')}</span>{/if}
         {#if !failed && !pending}<MessageTime value={entry.created_at} />
-        {:else if !failed && !mobile}<span class="px-1">{$t(pendingLabel)}</span>{/if}
+        {:else if !failed && !mobile}<span class="px-1">{$t('chat.sendingShort')}</span>{/if}
         {#if chat.view.mode === 'stream'}{#each entry.topics ?? [] as topic (topic.id)}
             {#if topic.id !== entry.root_topic?.id}<BotTopicTag variant="stream" botId={chat.botId} {topic} message={entry.id} />{/if}
           {/each}{/if}

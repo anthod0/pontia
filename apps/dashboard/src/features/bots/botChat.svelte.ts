@@ -81,7 +81,6 @@ export function createBotChat(botId: string) {
     (updated) => {
       if (updated.status === "archived") {
         detail.updateActivity(updated.id, { work_status: updated.work_status });
-        delete queuedMessages[updated.id];
       }
       timeline.refresh(true);
     },
@@ -117,7 +116,6 @@ export function createBotChat(botId: string) {
   let highlightedPath = $state<string | null>(null);
   let jumping = $state<string | null>(null);
   let missingQuotes = $state<string[]>([]);
-  let queuedMessages = $state<Record<string, string>>({});
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => {
     clearTimeout(highlightTimer);
@@ -193,7 +191,6 @@ export function createBotChat(botId: string) {
       (update) => {
         if (update.type === "topic_activity") {
           detail.updateActivity(update.topic_id, { work_status: update.work_status });
-          if (update.work_status.kind === "idle") delete queuedMessages[update.topic_id];
           return;
         }
         if (
@@ -202,13 +199,7 @@ export function createBotChat(botId: string) {
         )
           typing = update.type === "typing";
         if (update.type === "reset") {
-          queuedMessages = {};
           void device.queryClient.cancelQueries({ queryKey: ["bot-topics", botId] });
-        }
-        if (update.type === "message") {
-          for (const [target, id] of Object.entries(queuedMessages)) {
-            if (update.message.id === id) delete queuedMessages[target];
-          }
         }
         if (update.type !== "typing")
           void device.queryClient.invalidateQueries({ queryKey: ["bot-bookmarks", botId] });
@@ -253,13 +244,6 @@ export function createBotChat(botId: string) {
     if (topicId || message.topics?.length) timeline.message(message);
     else if (message.delivery === "accepted") timeline.optimisticMessage(message);
     else timeline.message(message);
-    queuedDelivery(message, topicId);
-  }
-  function queuedDelivery(message: BotMessage & { delivery?: string }, topicId?: string) {
-    if (message.delivery === "queued") {
-      if (isMobileShell()) queuedMessages[topicId ?? botId] = message.id;
-      else toast.info(translate("bots.queuedAfterTurn"));
-    }
   }
   const reloadOperations = $state<Record<string, Promise<void> | undefined>>({});
   async function deliver(content: string, sentQuote: BotQuote | null, topicId?: string) {
@@ -297,7 +281,6 @@ export function createBotChat(botId: string) {
         if (topic) detail.received(topic, message);
       }
       if (topic) void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
-      queuedDelivery(message, topic ?? undefined);
     },
   );
   $effect.pre(() => {
@@ -535,7 +518,6 @@ export function createBotChat(botId: string) {
   return {
     botId,
     rowKey: outbox.key,
-    posting: (id: string) => outbox.posting(id, view.topic),
     get mainEntries() {
       return outbox.withLocalRows(timeline.entries, null);
     },
@@ -644,9 +626,6 @@ export function createBotChat(botId: string) {
     },
     get reloading() {
       return reloading;
-    },
-    get queued() {
-      return !!queuedMessages[view.topic ?? botId];
     },
     set draft(value: string) {
       drafts[scope] = value;

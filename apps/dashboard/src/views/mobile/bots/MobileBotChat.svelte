@@ -52,7 +52,6 @@
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ArchiveIcon from 'phosphor-svelte/lib/ArchiveIcon'
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon'
-  import ClockIcon from 'phosphor-svelte/lib/ClockIcon'
   let { chat }: { chat: BotChatController } = $props()
   const timeline = $derived(chat.timeline)
   function retryRefresh() {
@@ -289,14 +288,7 @@
       class="bot-chat-dock pointer-events-none absolute inset-x-0 bottom-0 z-10 [&>div]:pointer-events-auto"
     >
       {#if !timeline.bot.archived_at && (!chat.view.topic || chat.detail.topic?.status === 'open')}
-        {#if chat.queued}
-          <p class="flex min-w-0 items-center gap-2 px-3 py-1 text-13 leading-5 text-muted-foreground" role="status">
-            <ClockIcon class="size-4 shrink-0" aria-hidden="true" />
-            <span class="truncate">{$t('bots.queuedAfterTurn')}</span>
-          </p>
-        {:else}
-          <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
-        {/if}
+        <BotComposerStatus bot={timeline.bot} status={chat.workStatus} mobile />
         <ProfileHint {chat} name={timeline.bot.name} />
       {/if}
       <MobilePinnedTopics topics={chat.pinnedTopics} current={chat.detail.topic} onselect={openTopic} />

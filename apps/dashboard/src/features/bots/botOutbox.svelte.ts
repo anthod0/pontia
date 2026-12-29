@@ -5,7 +5,6 @@ import type { BotMessage, FailureInfo } from "../../api/types";
 import type { BotQuote } from "$lib/botQuote";
 
 type Draft = { content: string; quote: BotQuote | null; topic: string | null };
-type Delivery = BotMessage & { delivery?: string };
 type Item = Draft & { row: BotMessage; failures: number };
 
 type Attempt = {
@@ -30,22 +29,18 @@ export class BotOutbox {
   private readonly before = new Map<string, string>();
   private aliases = new SvelteMap<string, string>();
   private queues = new Map<string | null, Promise<void>>();
-  private active = new SvelteMap<string | null, Attempt>();
+  private active = new Map<string | null, Attempt>();
 
   constructor(
     private readonly tail: (topic: string | null) => Attempt["previousTail"],
-    private readonly post: (item: Item) => Promise<Delivery>,
+    private readonly post: (item: Item) => Promise<BotMessage>,
     private readonly delivered: (
-      message: Delivery,
+      message: BotMessage,
       topic: string | null,
       alreadyVisible: boolean,
       failures: number,
     ) => void,
   ) {}
-
-  posting(id: string, topic: string | null) {
-    return this.active.get(topic)?.item.row.id === id;
-  }
 
   key = (id: string) => this.aliases.get(id) ?? id;
 

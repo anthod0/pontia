@@ -308,17 +308,14 @@ test("keeps both bubbles mounted across a serial POST and an early stream confir
   render(BotChatPage, { botId: bot.bot_id });
   await screen.findByText("certificate");
   const bubbles = [];
-  for (const [body, status] of [
-    ["first send", "Sending"],
-    ["second send", "queued"],
-  ]) {
+  for (const body of ["first send", "second send"]) {
     await typeReply(body);
     await fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const bubble = (await screen.findByText(body)).closest<HTMLElement>("[data-bot-entry-id]")!;
     expectPendingMessage(bubble);
     expect(within(bubble).queryByRole("button", { name: "Message actions" })).toBeNull();
     const meta = bubble.querySelector<HTMLElement>("[data-bot-message-meta]")!;
-    expect(meta).toHaveTextContent(status);
+    expect(meta).toHaveTextContent("Sending");
     expect(meta.querySelector("time")).toBeNull();
     bubbles.push(bubble);
   }

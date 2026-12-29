@@ -263,7 +263,6 @@
   "bots.noReplyRetry": "再試行",
   "bots.noReplyRetryHint": "セッションを再読み込みし、前のメッセージを再送信します",
   "bots.reloadReady": "次のメッセージから、最新の設定で新しいセッションを開始します。",
-  "bots.queuedAfterTurn": "次のターンの送信待ち",
   "bots.sendFailed": "メッセージを送信できませんでした",
   "bots.executionFailed": "Bot の実行に失敗しました",
   "bots.sessionExited": "Bot のセッションが終了しました",

@@ -263,7 +263,6 @@
   "bots.noReplyRetry": "Retry",
   "bots.noReplyRetryHint": "Reload the session and resend your previous message",
   "bots.reloadReady": "The next message will start a new session with the latest settings.",
-  "bots.queuedAfterTurn": "Message queued for the next turn",
   "bots.sendFailed": "Message failed to send",
   "bots.executionFailed": "Bot execution failed",
   "bots.sessionExited": "Bot Session exited",
