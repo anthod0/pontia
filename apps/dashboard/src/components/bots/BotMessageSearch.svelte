@@ -12,7 +12,7 @@
   import * as ToggleGroup from '$lib/components/ui/toggle-group/index.js'
   import MessageTime from '$lib/components/MessageTime.svelte'
   import { t } from '$lib/i18n'
-  import { markMatches, searchSnippet } from '$lib/botSearch'
+  import { markMatches, searchSnippet, type SnippetPart } from '$lib/botSearch'
   import type { Bot, BotMessageAttachment, BotSearchHit, BotSearchType } from '../../api/types'
   import { useDeviceRuntime } from '../../device/context'
   import BotTopicTag from './BotTopicTag.svelte'
@@ -77,7 +77,9 @@
   }
 </script>
 
-{#snippet marked(value: string)}{#each markMatches(value, query) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet marked(parts: SnippetPart[])}
+  {#each parts as part}{#if part.match}<mark class="rounded-tooltip bg-warning/50 px-0.5 font-semibold text-heading dark:bg-warning/80 dark:text-background">{part.text}</mark>{:else}{part.text}{/if}{/each}
+{/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
   <div class="shrink-0 space-y-2 border-b p-3">
@@ -129,7 +131,7 @@
                   <span class="truncate font-medium text-heading">{user ? $t('bots.you') : bot.name}</span>
                   <MessageTime value={message.created_at} class="ml-auto shrink-0 px-0" />
                 </span>
-                <span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{#each searchSnippet(message, query) as part}{#if part.match}<mark class="rounded-tooltip bg-primary/15 px-0.5 text-foreground">{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
+                <span class="line-clamp-3 text-13 leading-5 [overflow-wrap:anywhere]">{@render marked(searchSnippet(message, query))}</span>
               </span>
             </button>
             {#each message.topics ?? [] as topic}<BotTopicTag botId={bot.bot_id} {topic} message={message.id}/>{/each}
@@ -151,8 +153,8 @@
                 {:else}<FileIcon class="size-5" />{/if}
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-13 leading-5 font-medium text-heading">{@render marked(file.name)}</span>
-                <span class="block truncate text-xs text-muted-foreground">{@render marked(file.path)}</span>
+                <span class="block truncate text-13 leading-5 font-medium text-heading">{@render marked(markMatches(file.name, query))}</span>
+                <span class="block truncate text-xs text-muted-foreground">{@render marked(markMatches(file.path, query))}</span>
                 <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span class="truncate">{user ? $t('bots.you') : bot.name}</span>
                   <MessageTime value={message.created_at} class="ml-auto shrink-0 px-0" />
