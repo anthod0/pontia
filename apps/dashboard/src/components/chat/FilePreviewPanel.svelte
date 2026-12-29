@@ -3,7 +3,6 @@
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { Textarea } from '$lib/components/ui/textarea/index.js'
   import type { PanelFile } from './panelFile.svelte'
-  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import MediaPreview from "./MediaPreview.svelte"
   import PdfFilePreview from './PdfFilePreview.svelte'
   import DirectoryPreview from "./DirectoryPreview.svelte"
@@ -19,6 +18,8 @@
   import StructuredFilePreview from './StructuredFilePreview.svelte'
   import DeviceProvider from '../../device/DeviceProvider.svelte'
   import { type FilePreviewTarget } from './filePreviewContext'
+  import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
+  import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon'
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
   import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon'
   import BinaryIcon from 'phosphor-svelte/lib/BinaryIcon'
@@ -78,6 +79,15 @@ import {untrack} from 'svelte'
 
 <svelte:window onkeydown={saveShortcut} />
 
+{#snippet editActions()}
+  <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.saving} onclick={preview.discard} aria-label={$t('common.cancel')} title={$t('common.cancel')}>
+    <ArrowCounterClockwiseIcon class="size-4" />{#if openFile}{$t('common.cancel')}{/if}
+  </Button>
+  <Button size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={!preview.dirty || preview.saving} onclick={preview.save} aria-label={$t('common.save')} title={$t('common.save')}>
+    {#if preview.saving}<CircleNotchIcon class="size-4 animate-spin" />{:else}<CheckIcon class="size-4" />{/if}
+    {#if openFile}{$t('common.save')}{/if}
+  </Button>
+{/snippet}
 {#snippet actions()}
       {#if !preview.office && !preview.pdf && !preview.media}
       <Button variant="ghost" size="icon-circle-sm" class={openFile ? "min-h-11 w-auto gap-2 px-4" : "p-0"} disabled={preview.text === null} onclick={preview.copy} aria-label={$t('common.copy')} title={preview.copied ? $t('common.copied') : $t('common.copy')}>
@@ -88,12 +98,8 @@ import {untrack} from 'svelte'
         {#if preview.receiving}<CircleNotchIcon class="size-4 animate-spin" />{:else}<DownloadSimpleIcon class="size-4" />{/if}{#if openFile}{$t('files.download')}{/if}
       </Button>
 {/snippet}
-{#snippet sourceContent()}
-  <div class="file-source font-mono text-xs leading-relaxed">{@html preview.highlighted}</div>
-{/snippet}
-
 <div bind:this={preview.panel} aria-label={$t('files.preview')} data-file-preview class="flex min-h-0 min-w-0 flex-1 flex-col">
-  <Tabs.Root bind:value={preview.view} class="min-h-0 flex-1 gap-0">
+  <Tabs.Root bind:value={preview.view} activationMode="manual" disabled={preview.saving} class="min-h-0 flex-1 gap-0">
     <header class="flex shrink-0 items-center gap-1 border-b px-2 py-2">
       {#if preview.canGoBack}
         <Button variant="ghost" size="icon-circle-sm" class="p-0" onclick={preview.back} aria-label={$t('files.previewBack')} title={$t('files.previewBack')}><ArrowLeftIcon class="size-4" /></Button>
@@ -102,25 +108,26 @@ import {untrack} from 'svelte'
         <h2 class="truncate text-sm font-medium" title={preview.name}>{preview.name}</h2>
         <p class="truncate font-mono text-xs text-muted-foreground" title={preview.path}>{preview.path}</p>
       </div>
+      {#if preview.text !== null && (preview.hasPreview || preview.editable)}
+        {@const trigger = openFile ? "size-10 flex-none rounded-full p-0" : "size-6 flex-none rounded-full p-0"}
+        <Tabs.List aria-label={$t('files.previewMode')} class="shrink-0 rounded-full">
+          {#if preview.hasPreview}
+            <Tabs.Trigger value="preview" class={trigger} aria-label={$t('files.preview')} title={$t('files.preview')}><EyeIcon class="size-4" /></Tabs.Trigger>
+          {/if}
+          <Tabs.Trigger value="source" class={trigger} aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
+          {#if preview.editable}
+            <Tabs.Trigger value="edit" class={trigger} aria-label={$t('common.edit')} title={$t('common.edit')}>
+              <PencilSimpleIcon class="size-4" />
+              {#if preview.dirty}
+                <span class="absolute top-0 right-0 size-2 rounded-full bg-destructive" title={$t('files.unsaved')}><span class="sr-only">{$t('files.unsaved')}</span></span>
+              {/if}
+            </Tabs.Trigger>
+          {/if}
+        </Tabs.List>
+      {/if}
       {#if preview.editing}
-        {#if preview.dirty}
-          <span class="mx-1 size-2 shrink-0 rounded-full bg-primary" title={$t('files.unsaved')}><span class="sr-only">{$t('files.unsaved')}</span></span>
-        {/if}
-        <Button variant="ghost" size="sm" disabled={preview.saving} onclick={preview.discard}>{$t('common.cancel')}</Button>
-        <Button size="sm" disabled={!preview.dirty || preview.saving} onclick={preview.save}>
-          {#if preview.saving}<CircleNotchIcon class="animate-spin" />{/if}
-          {$t('common.save')}
-        </Button>
+        {#if !openFile}{@render editActions()}{/if}
       {:else}
-        {#if preview.hasPreview && preview.text !== null && (preview.text || preview.treeFormat)}
-          <Tabs.List aria-label={$t('files.previewMode')} class="shrink-0">
-            <Tabs.Trigger value="preview" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.preview')} title={$t('files.preview')}><EyeIcon class="size-4" /></Tabs.Trigger>
-            <Tabs.Trigger value="source" class="size-6 flex-none rounded-full p-0" aria-label={$t('files.source')} title={$t('files.source')}><CodeIcon class="size-4" /></Tabs.Trigger>
-          </Tabs.List>
-        {/if}
-        {#if preview.editable}
-          <Button variant="ghost" size="icon-circle-sm" class="p-0" aria-label={$t('common.edit')} title={$t('common.edit')} onclick={preview.edit}><PencilSimpleIcon class="size-4" /></Button>
-        {/if}
         {#if !preview.media}<Button variant="ghost" size="icon-circle-sm" class="p-0" disabled={preview.text === null && !preview.failure && !preview.directory && !preview.office && !preview.pdf} onclick={preview.refresh} aria-label={$t('common.refresh')} title={$t('common.refresh')}><ArrowClockwiseIcon class="size-4" /></Button>{/if}
         {#if !openFile && preview.showActions}{@render actions()}{/if}
       {/if}
@@ -136,21 +143,23 @@ import {untrack} from 'svelte'
       </Alert.Root>
     {/if}
     {#if preview.editing}
-      {#if preview.saveError}
-        <Alert.Root variant="destructive" class="mx-3 mt-3 w-auto">
-          <WarningCircleIcon />
-          <Alert.Description>
-            {$t(preview.saveError)}
-            {#if preview.saveError === 'files.conflict'}
-              <Button variant="outline" size="sm" onclick={preview.refresh}>{$t('common.refresh')}</Button>
-            {/if}
-          </Alert.Description>
-        </Alert.Root>
-      {/if}
-      <Textarea bind:value={preview.draft} readonly={preview.saving} aria-label={preview.name}
-        spellcheck={false} autocapitalize="off"
-        class="min-h-0 flex-1 resize-none field-sizing-fixed rounded-none border-0 p-4 font-mono leading-relaxed focus-visible:ring-0 md:text-sm"
-        {@attach node => { node.focus() }} />
+      <Tabs.Content value="edit" class="flex min-h-0 flex-col">
+        {#if preview.saveError}
+          <Alert.Root variant="destructive" class="mx-3 mt-3 w-auto">
+            <WarningCircleIcon />
+            <Alert.Description>
+              {$t(preview.saveError)}
+              {#if preview.saveError === 'files.conflict'}
+                <Button variant="outline" size="sm" onclick={preview.refresh}>{$t('common.refresh')}</Button>
+              {/if}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
+        <Textarea bind:value={preview.draft} readonly={preview.saving} aria-label={preview.name}
+          spellcheck={false} autocapitalize="off"
+          class="min-h-0 flex-1 resize-none field-sizing-fixed rounded-none border-0 p-4 font-mono leading-relaxed focus-visible:ring-0 md:text-sm"
+          {@attach node => { node.focus() }} />
+      </Tabs.Content>
     {:else if preview.failure}
       {@const state = failureStates[preview.failure.kind]}
       <Empty.Root role="alert" class="min-h-0 p-8">
@@ -195,36 +204,38 @@ import {untrack} from 'svelte'
           <Empty.Title>{$t('files.emptyFile')}</Empty.Title>
         </Empty.Header>
       </Empty.Root>
-    {:else if preview.hasPreview}
-      <Tabs.Content value="preview" class={['min-h-0 flex-1', preview.framePreview ? 'overflow-hidden' : preview.delimiter ? 'overflow-auto overscroll-contain' : 'overflow-auto overscroll-contain p-4']} data-file-preview-content>
-        {#if preview.framePreview}
-          {#if preview.view === 'preview'}
-            {#key [preview.path, preview.text]}
-              <HtmlFilePreview device={target.device} sessionId={target.sessionId} basePath={preview.path} title={$t('files.previewNamed', {name: preview.name})} text={preview.text} />
+    {:else}
+      {#if preview.hasPreview}
+        <Tabs.Content value="preview" class={['min-h-0 flex-1', preview.framePreview ? 'overflow-hidden' : preview.delimiter ? 'overflow-auto overscroll-contain' : 'overflow-auto overscroll-contain p-4']} data-file-preview-content>
+          {#if preview.framePreview}
+            {#if preview.view === 'preview'}
+              {#key [preview.path, preview.text]}
+                <HtmlFilePreview device={target.device} sessionId={target.sessionId} basePath={preview.path} title={$t('files.previewNamed', {name: preview.name})} text={preview.text} />
+              {/key}
+            {/if}
+          {:else if preview.delimiter}
+            <DelimitedTablePreview text={preview.text} delimiter={preview.delimiter} />
+          {:else if preview.treeFormat}
+            <StructuredFilePreview source={preview.text} format={preview.treeFormat} />
+          {:else}
+            {#key target.device}
+              <DeviceProvider device={target.device}>
+                <MarkdownFilePreview content={preview.text} sessionId={target.sessionId} linkBase={preview.path} />
+              </DeviceProvider>
             {/key}
           {/if}
-        {:else if preview.delimiter}
-          <DelimitedTablePreview text={preview.text} delimiter={preview.delimiter} />
-        {:else if preview.treeFormat}
-          <StructuredFilePreview source={preview.text} format={preview.treeFormat} />
-        {:else}
-          {#key target.device}
-            <DeviceProvider device={target.device}>
-              <MarkdownFilePreview content={preview.text} sessionId={target.sessionId} linkBase={preview.path} />
-            </DeviceProvider>
-          {/key}
-        {/if}
-      </Tabs.Content>
+        </Tabs.Content>
+      {/if}
       <Tabs.Content value="source" class="min-h-0 flex-1 overflow-auto overscroll-contain p-4" data-file-preview-content>
-        {@render sourceContent()}
+        <div class="file-source font-mono text-xs leading-relaxed">{@html preview.highlighted}</div>
       </Tabs.Content>
-    {:else}
-      <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-4" data-file-preview-content>
-        {@render sourceContent()}
-      </div>
     {/if}
   </Tabs.Root>
-  {#if openFile && !preview.editing && preview.showActions}<footer class="flex shrink-0 justify-around border-t p-2">{@render actions()}</footer>{/if}
+  {#if openFile && preview.showActions}
+    <footer class="flex shrink-0 justify-around border-t p-2">
+      {#if preview.editing}{@render editActions()}{:else}{@render actions()}{/if}
+    </footer>
+  {/if}
 </div>
 
 <style>

@@ -56,8 +56,10 @@ export function createFilePreview(
   const treeFormat = $derived(
     name.includes(".") && (language === "json" || language === "yaml") ? language : null,
   );
+  let text = $state<string | null>(null);
   const hasPreview = $derived(
-    language === "markdown" || framePreview || delimiter !== null || treeFormat !== null,
+    treeFormat !== null ||
+      (!!text && (language === "markdown" || framePreview || delimiter !== null)),
   );
   const key = $derived(downloadKey(target.device.id, target.sessionId, { path }));
   const task = $derived(tasks.current.find((task) => task.key === key));
@@ -65,7 +67,6 @@ export function createFilePreview(
   let pdf = $state.raw<Blob | null>(null);
   let office = $state.raw<OfficePreview>(null);
   let media = $state(false);
-  let text = $state<string | null>(null);
   let bom = "";
   let version = $state<string | null>(null);
   let editing = $state(false);
@@ -76,11 +77,6 @@ export function createFilePreview(
   >(null);
   const original = $derived(text?.replaceAll("\r\n", "\n"));
   const dirty = $derived(editing && draft !== original);
-
-  function edit() {
-    draft = original ?? "";
-    editing = true;
-  }
 
   function discard() {
     if (saving || (dirty && !window.confirm(translate("files.discard")))) return false;
@@ -276,7 +272,6 @@ export function createFilePreview(
   }
   return {
     refresh,
-    edit,
     discard,
     save,
     get editable() {
@@ -338,10 +333,15 @@ export function createFilePreview(
       return panel;
     },
     get view() {
-      return view;
+      return editing ? "edit" : hasPreview ? view : "source";
     },
     set view(next: string) {
-      view = next;
+      if (next === "edit") {
+        draft = original ?? "";
+        editing = true;
+      } else if (!editing || discard()) {
+        view = next;
+      }
     },
     get text() {
       return text;

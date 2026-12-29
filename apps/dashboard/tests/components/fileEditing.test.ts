@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openFile(writable = true, etag = '"first"') {
+function openFile(writable = true, etag = '"first"', path = "/work/a & b.md", mobile = false) {
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(
@@ -19,8 +19,9 @@ function openFile(writable = true, etag = '"first"') {
   const onclose = vi.fn();
   render(FilePreviewPanel, {
     props: {
-      target: { device: testDevice, sessionId: "s/1", path: "/work/a & b.md" },
+      target: { device: testDevice, sessionId: "s/1", path },
       onclose,
+      openFile: mobile ? vi.fn() : undefined,
     },
   });
   return { fetch, onclose };
@@ -28,8 +29,10 @@ function openFile(writable = true, etag = '"first"') {
 
 const button = (name: string) => screen.getByRole("button", { name });
 
+const tab = (name: string) => screen.getByRole("tab", { name });
+
 async function edit() {
-  await fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  await fireEvent.click(await screen.findByRole("tab", { name: "Edit" }));
   const input = screen.getByRole("textbox");
   expect(input).toHaveValue("# Original\n");
   expect(button("Save")).toBeDisabled();
@@ -44,7 +47,36 @@ test.each([
 ] as const)("requires write access and a strong ETag (%s, %s)", async (writable, etag) => {
   openFile(writable, etag);
   await screen.findByRole("heading", { name: "Original" });
-  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.getAllByRole("tab")).toEqual([tab("Preview"), tab("Source")]);
+});
+
+test.each(["Preview", "Source"])("guards switching from edit to %s", async (mode) => {
+  openFile();
+  const input = await edit();
+  expect(screen.getAllByRole("tab")).toEqual([tab("Preview"), tab("Source"), tab("Edit")]);
+  expect(screen.getByTitle("Unsaved changes")).toBeInTheDocument();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await fireEvent.click(tab(mode));
+  expect(tab("Edit")).toHaveAttribute("aria-selected", "true");
+  expect(input).toHaveValue("# Draft\n");
+  await fireEvent.click(tab(mode));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(tab(mode)).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByTitle("Unsaved changes")).toBeNull();
+});
+
+test("mobile code files switch between source and edit with footer actions", async () => {
+  openFile(true, '"first"', "/work/test.ts", true);
+  await screen.findByRole("tab", { name: "Edit" });
+  expect(screen.getAllByRole("tab")).toEqual([tab("Source"), tab("Edit")]);
+  expect(tab("Source")).toHaveAttribute("aria-selected", "true");
+  await fireEvent.click(tab("Edit"));
+  expect(button("Save").closest("footer")).toBeTruthy();
+  expect(button("Cancel").closest("footer")).toBeTruthy();
+  await fireEvent.click(tab("Source"));
+  expect(tab("Source")).toHaveAttribute("aria-selected", "true");
+  expect(button("Copy")).toBeInTheDocument();
 });
 
 test.each(["ctrlKey", "metaKey"])(
@@ -65,7 +97,7 @@ test.each(["ctrlKey", "metaKey"])(
       text: "\uFEFF# Draft\r\n",
       expectedVersion: '"first"',
     });
-    await fireEvent.click(button("Edit"));
+    await fireEvent.click(tab("Edit"));
     await fireEvent.input(screen.getByRole("textbox"), { target: { value: "# Updated" } });
     await fireEvent.click(button("Save"));
     await screen.findByRole("heading", { name: "Updated" });
