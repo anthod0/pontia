@@ -337,6 +337,57 @@ async fn falling_usage_and_incomplete_compactions_do_not_rotate() {
 }
 
 #[tokio::test]
+async fn main_bot_updates_only_requested_settings() {
+    let (_root, _pool, _client, control, conversation) = fixture().await;
+    let (id, session) = bot(&conversation).await;
+    let update =
+        |input| conversation.update_own_bot(&session, serde_json::from_value(input).unwrap());
+    for invalid in [
+        json!({}),
+        json!({"name":" "}),
+        json!({"model":""}),
+        json!({"reasoning_effort":"missing"}),
+        json!({"description":"x","clear_description":true}),
+        json!({"reasoning_effort":"high","clear_reasoning_effort":true}),
+    ] {
+        assert!(update(invalid).await.is_err());
+    }
+    let changed = update(
+        json!({"name":" Atlas ", "description":" First ", "client_type":"generic",
+        "client_key":"default", "model":"previous/model", "reasoning_effort":"high",
+        "avatar_shape":"ghost","avatar_color":"rose"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(changed.bot_id, id);
+    assert_eq!(changed.name, "Atlas");
+    assert_eq!(changed.description.as_deref(), Some("First"));
+    let edited = update(json!({"description":"Second"})).await.unwrap();
+    assert_eq!(edited.description.as_deref(), Some("Second"));
+    assert_eq!(edited.name, "Atlas");
+    assert_eq!(edited.model, "previous/model");
+    assert_eq!(edited.reasoning_effort.as_deref(), Some("high"));
+    assert_eq!(edited.avatar_shape, pontia_bot::records::AvatarShape::Ghost);
+    assert_eq!(edited.avatar_color, pontia_bot::records::AvatarColor::Rose);
+    let cleared = update(json!({"clear_description":true, "clear_reasoning_effort":true}))
+        .await
+        .unwrap();
+    assert!(cleared.description.is_none());
+    assert!(cleared.reasoning_effort.is_none());
+    let helpers = HelperService::new(control, conversation.clone());
+    let helper = helper(&helpers, &session).await;
+    assert!(
+        conversation
+            .update_own_bot(
+                &helper,
+                serde_json::from_value(json!({"name":"unauthorized"})).unwrap()
+            )
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn setting_a_description_refreshes_the_chat_and_reaches_the_next_generation() {
     let (_root, _pool, client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
@@ -347,7 +398,13 @@ async fn setting_a_description_refreshes_the_chat_and_reaches_the_next_generatio
     let mut updates = conversation.subscribe(&id);
     let delivered = client.inputs.lock().unwrap().len();
     conversation
-        .set_own_description(&old, "Plan releases")
+        .update_own_bot(
+            &old,
+            pontia_bot::records::BotUpdate {
+                description: Some("Plan releases".into()),
+                ..Default::default()
+            },
+        )
         .await
         .unwrap();
     assert!(matches!(

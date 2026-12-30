@@ -53,7 +53,7 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot send-to-user` | Lê a mensagem de stdin. Escolha exatamente uma opção: `--thread <bmsg_id>` para responder no mesmo chat ou tópico ou `--no-thread` para enviar uma mensagem independente. Com `--thread`, repita `--attach-user <user_msg_id>` para incluir mensagens do usuário sem citação. Também é possível abrir ou resolver todos. |
 | `pontia bot thread attach` | Inclui mensagens do usuário sem citação na mesma conversa sem enviar uma resposta. Indique a mensagem de referência com `--thread <bmsg_id>` e use `--message-id <user_msg_id>` uma vez para cada mensagem a incluir. |
 | `pontia bot todo mark` / `todo resolve` | Abrir ou resolver um todo em uma mensagem existente |
-| `pontia bot set-description` | Preencher a descrição vazia do Bot atual |
+| `pontia bot update` | Como Bot principal, altere pelo menos uma das suas configurações (`--name`, `--description` / `--clear-description`, `--client-type`, `--client-key`, `--model`, `--reasoning-effort` / `--clear-reasoning-effort`, `--avatar-shape`, `--avatar-color`) |
 | `pontia bot chat-history search --query TEXT` | Pesquise os chats de todos os Bots deste dispositivo. Use `--bot-id ID` para pesquisar ou ler o histórico de um único Bot |
 | `pontia bot chat-history [--topic-id ID]` / `context --message-id ID` | Ler páginas do chat principal ou de um tópico, ou uma mensagem com `--message-id ID` |
 | `pontia bot session-messages --session-id ID` | Ler cinco itens por padrão. Usar --before ou --after para paginar e --include-tools para incluir ferramentas |

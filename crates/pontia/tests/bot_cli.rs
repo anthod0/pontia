@@ -886,26 +886,67 @@ async fn thread_attach_forwards_all_messages() {
 }
 
 #[tokio::test]
-async fn set_description_requires_and_forwards_the_description() {
-    let mut fixture =
-        Fixture::new("description", json!({"description":"- Release planning"})).await;
-    let missing = fixture.cli(&["set-description"]).await;
-    assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("--description"));
-    let result = fixture
-        .cli(&["set-description", "--description", "- Release planning"])
+async fn update_requires_changes_and_forwards_bot_settings() {
+    let mut fixture = Fixture::new("update", json!({"bot":{"name":"Atlas"}})).await;
+    let removed = ["set", "description"].join("-");
+    for args in [
+        &[removed.as_str(), "--description", "old"][..],
+        &["update"],
+        &["update", "--bot-id", "other", "--name", "Atlas"],
+        &["update", "--description", "text", "--clear-description"],
+        &[
+            "update",
+            "--reasoning-effort",
+            "low",
+            "--clear-reasoning-effort",
+        ],
+        &["update", "--avatar-color", "unknown"],
+        &["update", "--avatar-shape", "unknown"],
+    ] {
+        let output = fixture.cli(args).await;
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+    let output = fixture
+        .cli(&[
+            "update",
+            "--name",
+            "Atlas",
+            "--description",
+            "- Release planning",
+            "--client-type",
+            "pi",
+            "--client-key",
+            "default",
+            "--model",
+            "test",
+            "--reasoning-effort",
+            "low",
+            "--avatar-shape",
+            "mochi",
+            "--avatar-color",
+            "aqua",
+        ])
         .await;
     assert!(
-        result.status.success(),
+        output.status.success(),
         "{}",
-        String::from_utf8_lossy(&result.stderr)
+        String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(
         fixture.requests.recv().await.unwrap(),
         json!({
-            "session_id":"caller-session", "input":{"description":"- Release planning"}
+            "session_id":"caller-session","input":{"name":"Atlas","description":"- Release planning",
+            "clear_description":false,"client_type":"pi","client_key":"default","model":"test",
+            "reasoning_effort":"low","clear_reasoning_effort":false,"avatar_shape":"mochi","avatar_color":"aqua"}
         })
     );
+    let output = fixture
+        .cli(&["update", "--clear-description", "--clear-reasoning-effort"])
+        .await;
+    assert!(output.status.success());
+    let request = fixture.requests.recv().await.unwrap();
+    assert_eq!(request["input"]["clear_description"], true);
+    assert_eq!(request["input"]["clear_reasoning_effort"], true);
 }
 
 #[tokio::test]

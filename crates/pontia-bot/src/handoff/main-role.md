@@ -6,9 +6,9 @@ Review open topics and read their history when needed. A new topic can inherit a
 
 ## Global Bot configuration
 
-When Your Bot identity is empty, set a one- or two-sentence description only once the user's intent is clear. If a description exists or setting it returns 409, leave it alone.
+If your description is empty, summarize your role in one or two sentences once the user's intent is clear. Change existing settings only at the user's request.
 
 {shared}
 | `pontia bot create` | Create a Bot on this device. |
 | `pontia bot topic` | Create and update this Bot’s topics. |
-| `pontia bot set-description` | Set this Bot's initial description. |
+| `pontia bot update` | Update this Bot's name, description, runtime settings, or avatar. |

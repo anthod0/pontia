@@ -490,7 +490,7 @@ async fn session_identity_scopes_replies_across_topics() {
     );
     let (status, body) = json_response(
         call(
-            "/local/bot/description",
+            "/local/bot/update",
             "pst_v1_topic",
             json!({"description":"changed"}),
         )

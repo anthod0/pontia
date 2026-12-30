@@ -13,8 +13,6 @@ use crate::identity::IdentityError;
 mod initialization;
 mod instructions;
 
-const BOT_DESCRIPTION_LIMIT: usize = 2_000;
-
 fn normalize_description(description: Option<&str>) -> Option<&str> {
     description.map(str::trim).filter(|text| !text.is_empty())
 }
@@ -89,6 +87,21 @@ pub struct BotConfiguration {
     pub client_key: String,
     pub model: String,
     pub reasoning_effort: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotUpdate {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub clear_description: bool,
+    pub avatar_shape: Option<AvatarShape>,
+    pub avatar_color: Option<AvatarColor>,
+    pub client_type: Option<String>,
+    pub client_key: Option<String>,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub clear_reasoning_effort: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -212,6 +225,58 @@ impl BotService {
     pub async fn update(&self, bot_id: &str, configuration: BotConfiguration) -> Result<Bot> {
         let _guard = self.initialization_gate.lock().await;
         self.active(bot_id).await?;
+        self.save_configuration(bot_id, configuration, None).await
+    }
+
+    pub(crate) async fn update_for_session(
+        &self,
+        bot_id: &str,
+        session_id: &str,
+        input: BotUpdate,
+    ) -> Result<Bot> {
+        if input == BotUpdate::default() {
+            return Err(Error::Domain("Specify at least one Bot field".into()));
+        }
+        if input.clear_description && input.description.is_some() {
+            return Err(Error::Domain(
+                "Cannot set and clear description together".into(),
+            ));
+        }
+        if input.clear_reasoning_effort && input.reasoning_effort.is_some() {
+            return Err(Error::Domain(
+                "Cannot set and clear reasoning_effort together".into(),
+            ));
+        }
+        let _guard = self.initialization_gate.lock().await;
+        let bot = self.active(bot_id).await?;
+        let configuration = BotConfiguration {
+            name: input.name.unwrap_or(bot.name),
+            description: if input.clear_description {
+                None
+            } else {
+                input.description.or(bot.description)
+            },
+            avatar_shape: input.avatar_shape,
+            avatar_color: input.avatar_color,
+            client_type: input.client_type.unwrap_or(bot.client_type),
+            client_key: input.client_key.unwrap_or(bot.client_key),
+            model: input.model.unwrap_or(bot.model),
+            reasoning_effort: if input.clear_reasoning_effort {
+                None
+            } else {
+                input.reasoning_effort.or(bot.reasoning_effort)
+            },
+        };
+        self.save_configuration(bot_id, configuration, Some(session_id))
+            .await
+    }
+
+    async fn save_configuration(
+        &self,
+        bot_id: &str,
+        configuration: BotConfiguration,
+        session_id: Option<&str>,
+    ) -> Result<Bot> {
         self.validate(&configuration).await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("UPDATE bot_topics SET config_changed=1 WHERE bot_id=?1 AND session_ref IS NOT NULL
@@ -221,7 +286,7 @@ impl BotService {
         let bot = sqlx::query_as(
             "UPDATE bots SET name = ?, description = ?, client_type = ?, client_key = ?, model = ?, reasoning_effort = ?,
              avatar_shape = COALESCE(?, avatar_shape), avatar_color = COALESCE(?, avatar_color),
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE bot_id = ? RETURNING *",
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE bot_id = ? AND (? IS NULL OR current_session_id = ?) RETURNING *",
         )
         .bind(configuration.name.trim())
         .bind(normalize_description(configuration.description.as_deref()))
@@ -232,51 +297,17 @@ impl BotService {
         .bind(configuration.avatar_shape)
         .bind(configuration.avatar_color)
         .bind(bot_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        .bind(session_id)
+        .bind(session_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| Error::Conflict {
+            code: "bot_session_required",
+            message: IdentityError.to_string(),
+        })?;
         tx.commit().await?;
         self.updated(bot_id);
         Ok(bot)
-    }
-
-    pub(crate) async fn set_description_if_empty(
-        &self,
-        bot_id: &str,
-        session_id: &str,
-        text: &str,
-    ) -> Result<Bot> {
-        let description = normalize_description(Some(text))
-            .ok_or_else(|| Error::Domain("description cannot be empty".into()))?;
-        if description.chars().count() > BOT_DESCRIPTION_LIMIT {
-            return Err(Error::Domain(format!(
-                "description exceeds {BOT_DESCRIPTION_LIMIT} characters"
-            )));
-        }
-        let bot = sqlx::query_as(
-            "UPDATE bots SET description = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE bot_id = ? AND current_session_id = ?
-               AND (description IS NULL OR trim(description, char(9, 10, 11, 12, 13, 32)) = '')
-             RETURNING *",
-        )
-        .bind(description)
-        .bind(bot_id)
-        .bind(session_id)
-        .fetch_optional(&self.pool)
-        .await?;
-        if let Some(bot) = bot {
-            self.updated(bot_id);
-            return Ok(bot);
-        }
-        if self.get(bot_id).await?.current_session_id.as_deref() != Some(session_id) {
-            return Err(Error::Conflict {
-                code: "bot_session_required",
-                message: IdentityError.to_string(),
-            });
-        }
-        Err(Error::Conflict {
-            code: "bot_description_already_set",
-            message: "This Bot already has a description. Only the user can change it.".into(),
-        })
     }
 
     pub(crate) async fn set_archived(

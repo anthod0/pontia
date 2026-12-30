@@ -45,18 +45,17 @@ async fn creating_a_bot_starts_with_an_empty_chat() {
     }
 }
 
-async fn set_description(
+async fn update_bot(
     router: &Router,
     session: &str,
     token: Option<&str>,
-    description: &str,
+    input: Value,
 ) -> (StatusCode, Value) {
-    let mut request =
-        Request::post("/local/bot/description").header("Content-Type", "application/json");
+    let mut request = Request::post("/local/bot/update").header("Content-Type", "application/json");
     if let Some(token) = token {
         request = request.header("authorization", format!("Bearer pst_v1_{token}"));
     }
-    let input = json!({"session_id":session, "input":{"description":description}});
+    let input = json!({"session_id":session, "input":input});
     json_response(
         router
             .clone()
@@ -68,7 +67,7 @@ async fn set_description(
 }
 
 #[tokio::test]
-async fn only_the_current_bot_can_fill_its_empty_description() {
+async fn only_the_current_main_bot_can_update_its_configuration() {
     let app = TestApp::new().await;
     let router = crate::common::http::router(app.state.clone());
     let long = "文".repeat(2001);
@@ -101,12 +100,14 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
     for (session, token) in [
         ("current", None),
         ("current", Some("old")),
-        ("old", Some("current")),
-        ("helper", Some("current")),
-        ("dream", Some("current")),
+        ("old", Some("old")),
+        ("helper", Some("helper")),
+        ("dream", Some("dream")),
     ] {
         assert_eq!(
-            set_description(&router, session, token, "test").await.0,
+            update_bot(&router, session, token, json!({"name":"test"}))
+                .await
+                .0,
             if token.is_some() {
                 StatusCode::FORBIDDEN
             } else {
@@ -114,7 +115,7 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
             }
         );
     }
-    let admin_only = Request::post("/local/bot/description")
+    let admin_only = Request::post("/local/bot/update")
         .header("Authorization", format!("Bearer {TOKEN}"))
         .header("Content-Type", "application/json")
         .body(Body::from(
@@ -125,10 +126,44 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
         router.clone().oneshot(admin_only).await.unwrap().status(),
         StatusCode::FORBIDDEN
     );
-    let set = |text| set_description(&router, "current", Some("current"), text);
-    let (status, body) = set("test").await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["error"]["code"], "bot_description_already_set");
+    let removed = Request::post("/local/bot/description")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        router.clone().oneshot(removed).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    let update = |input| update_bot(&router, "current", Some("current"), input);
+    for invalid in [
+        json!({}),
+        json!({"name":" "}),
+        json!({"bot_id":id,"name":"Other"}),
+        json!({"avatar_shape":"unknown"}),
+        json!({"avatar_color":"unknown"}),
+        json!({"client_type":""}),
+        json!({"client_key":""}),
+        json!({"model":" "}),
+        json!({"clear_description":true,"description":"x"}),
+        json!({"clear_reasoning_effort":true,"reasoning_effort":"low"}),
+    ] {
+        let (status, body) = update(invalid).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    let (status, body) = update(json!({"name":" New ", "description":" Changed ",
+        "avatar_shape":"cloud","avatar_color":"aqua", "client_type":"pi","client_key":"default",
+        "model":"new-model","clear_reasoning_effort":true}))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let updated = &body["data"]["bot"];
+    assert_eq!(updated["name"], "New");
+    assert_eq!(updated["description"], "Changed");
+    assert_eq!(updated["avatar_shape"], "cloud");
+    assert_eq!(updated["avatar_color"], "aqua");
+    assert_eq!(updated["model"], "new-model");
+    let (status, body) = update(json!({"clear_description":true})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["data"]["bot"]["description"].is_null());
+    assert_eq!(body["data"]["bot"]["name"], "New");
 
     for description in [&long[..], " \t　"] {
         config["description"] = json!(description);
@@ -147,29 +182,5 @@ async fn only_the_current_bot_can_fill_its_empty_description() {
                 json!(description)
             }
         );
-    }
-    assert_eq!(set("　 ").await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(set(&long).await.0, StatusCode::BAD_REQUEST);
-    let max = "文".repeat(2000);
-    let (one, two) = tokio::join!(set(&max), set(&max));
-    let (success, conflict) = if one.0 == StatusCode::OK {
-        (one, two)
-    } else {
-        (two, one)
-    };
-    assert_eq!(success.0, StatusCode::OK);
-    assert_eq!(success.1["data"], json!({"description":max}));
-    assert_eq!(conflict.0, StatusCode::CONFLICT);
-    assert_eq!(conflict.1["error"]["code"], "bot_description_already_set");
-    for legacy in ["", " \t\n"] {
-        sqlx::query("UPDATE bots SET description = ? WHERE bot_id = ?")
-            .bind(legacy)
-            .bind(id)
-            .execute(&app.db)
-            .await
-            .unwrap();
-        let (status, body) = set("  New role  ").await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(body["data"], json!({"description":"New role"}));
     }
 }

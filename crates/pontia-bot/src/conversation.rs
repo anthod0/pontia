@@ -14,7 +14,7 @@ use crate::{
     handoff::HandoffService,
     identity::{BotAccess, BotIdentity, BotRole, IdentityError},
     messages::{BotMessage, MessageService},
-    records::{Bot, BotConfiguration, BotService, CreateError},
+    records::{Bot, BotConfiguration, BotService, BotUpdate, CreateError},
     session_reference::BotSessionRef,
 };
 
@@ -503,11 +503,11 @@ impl ConversationService {
         }
     }
 
-    pub async fn set_own_description(&self, session_id: &str, description: &str) -> Result<Bot> {
+    pub async fn update_own_bot(&self, session_id: &str, input: BotUpdate) -> Result<Bot> {
         let bot = self.require_bot(session_id).await?;
         let updated = self
             .records
-            .set_description_if_empty(&bot.bot_id, session_id, description)
+            .update_for_session(&bot.bot_id, session_id, input)
             .await?;
         self.activity(&bot.bot_id)
             .notify(ConversationUpdate::Changed);

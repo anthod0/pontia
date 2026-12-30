@@ -22,7 +22,7 @@ const BOT_TOOLS: &[&str] = &[
     "chat-history",
     "memory",
     "workspace",
-    "description",
+    "update",
     "thread/attach",
     "todo",
     "send-to-user",

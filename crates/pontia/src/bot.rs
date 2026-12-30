@@ -40,9 +40,7 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         BotTool::Workspace(input) => ("workspace", json!(input), true),
         BotTool::ChatHistory(input) => ("chat-history", json!(input.into_query()), false),
         BotTool::SessionMessages(input) => ("session-messages", input.query(), false),
-        BotTool::SetDescription { description } => {
-            ("description", json!({ "description": description }), false)
-        }
+        BotTool::Update(input) => ("update", json!(input), false),
         BotTool::Thread(args::ThreadCommand::Attach {
             thread,
             message_ids,

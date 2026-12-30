@@ -53,7 +53,7 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 | `pontia bot send-to-user` | 从 stdin 读取消息。必须二选一：用 `--thread <bmsg_id>` 回复同一聊天或话题中的消息，或用 `--no-thread` 发送独立消息。回复时可重复指定 `--attach-user <user_msg_id>`，将未引用其他消息的用户发言一并归入同一线程。发送时也可创建或解决 todo。 |
 | `pontia bot thread attach` | 无需回复时，用 `--thread <bmsg_id>` 指定目标消息，用 `--message-id <user_msg_id>` 将未引用其他消息的用户发言归入同一线程。每条用户消息指定一次 `--message-id`。 |
 | `pontia bot todo mark` / `todo resolve` | 将现有消息标为开放 todo，或解决其 todo |
-| `pontia bot set-description` | 填写当前 Bot 的空白描述 |
+| `pontia bot update` | 仅主 Bot 可更新自身配置，至少指定一项 (`--name`, `--description` / `--clear-description`, `--client-type`, `--client-key`, `--model`, `--reasoning-effort` / `--clear-reasoning-effort`, `--avatar-shape`, `--avatar-color`) |
 | `pontia bot peer list` | 列出本机其他 Bot |
 | `pontia bot peer send --bot-id ID` | 通过 `--message TEXT` 或 stdin 发送消息。回复时可用 `--reply-to ID` 指定原消息 |
 | `pontia bot topic list` | 列出当前 Bot 的话题，用 `--all` 或 `--bot-id ID` 调整范围。`--filter` 可选 `open`（默认）、`todo` 或 `archived` |

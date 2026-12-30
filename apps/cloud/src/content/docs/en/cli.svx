@@ -59,7 +59,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot thread attach` | Add unquoted user messages to a thread without replying. Use `--thread <bmsg_id>` to select a message in the thread and specify `--message-id <user_msg_id>` once per user message. |
 | `pontia bot todo mark` | Mark an existing chat message as an open todo |
 | `pontia bot todo resolve` | Resolve a todo on an existing chat message |
-| `pontia bot set-description` | Fill the current Bot's empty description |
+| `pontia bot update` | As the main Bot, change at least one of your own settings (`--name`, `--description` / `--clear-description`, `--client-type`, `--client-key`, `--model`, `--reasoning-effort` / `--clear-reasoning-effort`, `--avatar-shape`, `--avatar-color`) |
 | `pontia bot peer list` | List other Bots on this device |
 | `pontia bot peer send --bot-id ID` | Send text via `--message TEXT` or stdin. Use `--reply-to ID` to address a reply |
 | `pontia bot topic list` | List this Bot’s topics, or use `--all` or `--bot-id ID`. Filter by `--filter open` (default), `todo`, or `archived` |

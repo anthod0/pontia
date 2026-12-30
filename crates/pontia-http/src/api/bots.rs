@@ -16,7 +16,7 @@ use pontia_bot::{
         TodoAction, TodoScope,
         topics::{CreateTopicInput, TopicListFilter, UpdateTopicInput},
     },
-    records::{BotConfiguration, CreateError},
+    records::{BotConfiguration, BotUpdate, CreateError},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -539,25 +539,19 @@ pub struct BotToolRequest<T> {
     input: T,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SetDescription {
-    description: String,
-}
-
-pub async fn set_description(
+pub async fn session_update(
     State(state): State<BotState>,
     headers: HeaderMap,
-    request: Result<Json<BotToolRequest<SetDescription>>, JsonRejection>,
+    request: Result<Json<BotToolRequest<BotUpdate>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
     let bot = state
         .bots()
-        .set_own_description(&request.session_id, &request.input.description)
+        .update_own_bot(&request.session_id, request.input)
         .await
         .map_err(bot_tool_error)?;
-    Ok(ok(json!({"description": bot.description})))
+    Ok(ok(json!({"bot": bot})))
 }
 
 #[derive(Deserialize)]

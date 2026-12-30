@@ -31,11 +31,8 @@ pub(super) enum BotTool {
     ChatHistory(ChatHistory),
     /// Read Session messages without changing execution state
     SessionMessages(SessionMessages),
-    /// Set this Bot's description while it is empty (at most 2,000 characters)
-    SetDescription {
-        #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
-        description: String,
-    },
+    /// Update this Bot's configuration (main Bot only)
+    Update(UpdateBot),
     /// Group user messages with an existing message
     #[command(subcommand)]
     Thread(ThreadCommand),
@@ -91,6 +88,31 @@ pub(super) struct CreateBot {
     /// Language for the new Bot's greeting
     #[arg(long, default_value = "en", value_parser = ["en", "zh-CN", "ja"])]
     locale: String,
+}
+
+#[derive(Debug, Args, Serialize)]
+#[group(required = true, multiple = true)]
+pub(super) struct UpdateBot {
+    #[arg(long)]
+    name: Option<String>,
+    #[arg(long, allow_hyphen_values = true, conflicts_with = "clear_description")]
+    description: Option<String>,
+    #[arg(long)]
+    clear_description: bool,
+    #[arg(long)]
+    client_type: Option<String>,
+    #[arg(long)]
+    client_key: Option<String>,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long, conflicts_with = "clear_reasoning_effort")]
+    reasoning_effort: Option<String>,
+    #[arg(long)]
+    clear_reasoning_effort: bool,
+    #[arg(long, value_parser = ["classic", "mochi", "cloud", "drop", "blob", "ghost", "onigiri", "egg", "pudding"])]
+    avatar_shape: Option<String>,
+    #[arg(long, value_parser = ["blue", "aqua", "green", "yellow", "orange", "purple", "indigo", "brown", "rose"])]
+    avatar_color: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]

@@ -53,7 +53,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot send-to-user` | stdin からメッセージを読み取ります。同じチャットやトピック内のメッセージに返信するには `--thread <bmsg_id>`、単独で送信するには `--no-thread` のどちらか一方を必ず指定します。返信時は引用のないユーザーメッセージごとに `--attach-user <user_msg_id>` を指定して同じスレッドに追加できます。todo の作成や解決もできます。 |
 | `pontia bot thread attach` | 返信せずに、引用のないユーザーメッセージを同じスレッドに追加します。`--thread <bmsg_id>` で対象のメッセージを指定し、追加するメッセージごとに `--message-id <user_msg_id>` を指定します。 |
 | `pontia bot todo mark` / `todo resolve` | 既存メッセージの todo を開始または解決します |
-| `pontia bot set-description` | 現在の Bot の空の説明を記入します |
+| `pontia bot update` | メイン Bot のみ、自身の設定を 1 つ以上変更できます (`--name`, `--description` / `--clear-description`, `--client-type`, `--client-key`, `--model`, `--reasoning-effort` / `--clear-reasoning-effort`, `--avatar-shape`, `--avatar-color`) |
 | `pontia bot chat-history search --query TEXT` | このデバイス上の全 Bot のチャットを検索します。検索や履歴の取得時に `--bot-id ID` で Bot を指定できます |
 | `pontia bot chat-history [--topic-id ID]` / `context --message-id ID` | メインチャットやトピックをページ単位で読み、`--message-id ID` で 1 件のメッセージを取得します |
 | `pontia bot session-messages --session-id ID` | 既定では該当する項目を5件表示。--before または --after でページ移動し、--include-tools でツールを含める |
