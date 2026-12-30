@@ -32,26 +32,6 @@
 	};
 
 	const jsonLd = `<script type="application/ld+json">${serializeJsonLd(structuredData)}\x3c/script>`;
-
-	const specs = [
-		[m.parallel_local_title, m.parallel_local_text],
-		[m.parallel_e2ee_title, m.parallel_e2ee_text],
-		[m.parallel_anywhere_title, m.parallel_anywhere_text],
-		[m.parallel_open_title, m.parallel_open_text]
-	];
-	const clientList = new Intl.ListFormat(getLocale(), { type: 'disjunction' }).format(clients.map((client) => client.client));
-	const questions = [
-		[m.parallel_os(), m.parallel_clients({ clients: clientList })],
-		[m.parallel_repo_q(), m.parallel_repo_a()],
-		[m.parallel_remote(), m.parallel_access()],
-		[m.parallel_price(), m.parallel_license()]
-	];
-	const docs = [
-		['/docs/bots', m.docs_bots()],
-		['/docs/bots/helpers', m.docs_bot_helpers()],
-		['/docs/bots/chat', m.docs_bot_chat()],
-		['/docs/remote-access', m.docs_remote_access()]
-	];
 </script>
 
 <svelte:head>
@@ -133,41 +113,6 @@
 			</ul>
 		</section>
 
-		<section class="page-width trust-wrap" aria-labelledby="trust-title" {@attach reveal()}>
-			<div class="trust">
-				<div class="trust-copy reveal">
-					<h2 id="trust-title" class="section-title">{m.parallel_trust_title()}</h2>
-					<p>{m.parallel_trust_text()}</p>
-					<a class="trust-link" href={localizeHref('/docs/security')}>{m.parallel_security_link()}<ArrowRightIcon size={12} /></a>
-				</div>
-				<dl>
-					{#each specs as [term, detail], index}
-						<div class="reveal" style:--i={index + 1}>
-							<dt><span>0{index + 1}</span>{term()}</dt>
-							<dd>{detail()}</dd>
-						</div>
-					{/each}
-				</dl>
-			</div>
-		</section>
-
-		<section class="faq page-width" aria-labelledby="faq-title" {@attach reveal()}>
-			<div class="faq-side reveal">
-				<h2 id="faq-title" class="section-title">{m.parallel_faq()}</h2>
-				<nav aria-label={m.nav_docs()}>
-					{#each docs as [href, label]}<a href={localizeHref(href)}>{label}<ArrowRightIcon size={12} /></a>{/each}
-				</nav>
-			</div>
-			<dl>
-				{#each questions as [question, answer], index}
-					<div class="reveal" style:--i={index + 1}>
-						<dt>{question}</dt>
-						<dd>{answer}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
-
 		<section class="closing page-width" aria-labelledby="closing-title" {@attach reveal()}>
 			<div class="cast reveal" aria-hidden="true">
 				{#each stories as story}
@@ -184,8 +129,8 @@
 
 <style>
 	.landing :global(:is(a.button, .skip-link)) { border-radius: var(--radius-action); }
-	:global(:root:lang(zh-Hans)) .landing :is(h1, h2, .lede, dd, .closing p) { word-break: keep-all; }
-	:global(:root:lang(ja)) .landing :is(h1, h2, .lede, dd, .closing p) { word-break: auto-phrase; }
+	:global(:root:lang(zh-Hans)) .landing :is(h1, h2, .lede, .closing p) { word-break: keep-all; }
+	:global(:root:lang(ja)) .landing :is(h1, h2, .lede, .closing p) { word-break: auto-phrase; }
 
 	.kicker { font: 12px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
 	.lede { font-size: 16px; line-height: 1.7; color: var(--muted-foreground); text-wrap: pretty; }
@@ -228,33 +173,7 @@
 	.roster a:hover { background: var(--surface); color: var(--primary); }
 	.roster a:hover > :global(svg) { opacity: 1; translate: 0 0; color: var(--primary); }
 
-	/* Trust: a dark spec sheet, matching the homepage's open-source panel. */
-	.trust { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 40px 72px; padding: 64px 56px; overflow: hidden; border: 1px solid #45433e; border-radius: var(--radius-panel); background: radial-gradient(ellipse 60% 80% at 0% 0%, rgb(142 192 124 / 12%), transparent 60%), #282828; color: #d5c4a1; }
-	:global(.dark) .trust { background: radial-gradient(ellipse 60% 80% at 0% 0%, rgb(142 192 124 / 10%), transparent 60%), #1d2021; }
-	.trust h2 { color: #fbf1c7; }
-	.trust-copy p { margin-top: 16px; max-width: 400px; font-size: 15px; line-height: 1.75; color: #bdae93; text-wrap: pretty; }
-	.trust-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 28px; font-size: 13px; font-weight: 500; color: #ebdbb2; }
-	.trust-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-	.trust-link:focus-visible { outline-color: #8ec07c; }
-	.trust dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; margin: 0; }
-	.trust dl div { padding-block: 20px 24px; border-top: 1px solid #45433e; }
-	.trust dt { display: flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 500; color: #fbf1c7; }
-	.trust dt span { font: 11px var(--font-mono); color: #8ec07c; }
-	.trust dd { margin: 8px 0 0; font-size: 14px; line-height: 1.7; color: #a89984; text-wrap: pretty; }
-
-	.faq { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 32px 72px; padding-block: 120px 96px; }
-	.faq nav { display: grid; justify-items: start; gap: 10px; margin-top: 28px; font-size: 14px; }
-	.faq nav a { display: inline-flex; align-items: center; gap: 6px; color: var(--link); }
-	.faq nav a :global(svg) { transition: translate 0.15s; }
-	.faq nav a:hover { color: var(--primary); }
-	.faq nav a:hover :global(svg) { translate: 3px 0; }
-	.faq dl { margin: 0; }
-	.faq dl div { padding-block: 22px; border-top: 1px solid var(--border); }
-	.faq dl div:last-child { border-bottom: 1px solid var(--border); }
-	.faq dt { font-size: 16px; font-weight: 500; color: var(--heading); }
-	.faq dd { margin: 8px 0 0; font-size: 15px; line-height: 1.7; color: var(--muted-foreground); }
-
-	.closing { display: flex; flex-direction: column; align-items: center; padding-block: 72px 120px; text-align: center; }
+	.closing { display: flex; flex-direction: column; align-items: center; padding-bottom: 120px; text-align: center; }
 	.cast { display: flex; gap: 10px; margin-bottom: 28px; }
 	.mascot { width: 40px; height: 40px; }
 	.closing h2 { font-size: 44px; }
@@ -266,15 +185,13 @@
 	}
 	@media (max-width: 1000px) {
 		.hero-foot { grid-template-columns: minmax(0, 1fr); }
-		.agents, .trust, .faq { grid-template-columns: minmax(0, 1fr); }
-		.trust { padding: 48px 40px; }
+		.agents { grid-template-columns: minmax(0, 1fr); }
 	}
 	@media (max-width: 760px) {
 		.hero { padding-top: 40px; }
 		.hero-foot .lede { font-size: 16px; }
 		.trace-wrap { margin-top: 44px; }
 		.agents { padding-block: 64px 88px; }
-		.faq { padding-block: 88px 64px; }
 		.closing h2 { font-size: 32px; }
 	}
 	@media (max-width: 600px) {
@@ -284,10 +201,8 @@
 		.roster li:nth-child(odd) { border-right: 0; }
 		.roster a { padding: 12px 6px; font-size: 17px; }
 		.roster a > :global(svg) { opacity: 1; translate: none; }
-		.trust { padding: 36px 22px; }
-		.trust dl { grid-template-columns: minmax(0, 1fr); }
 		.cast { gap: 6px; }
 		.mascot { width: 34px; height: 34px; }
-		.closing { padding-block: 56px 88px; }
+		.closing { padding-bottom: 88px; }
 	}
 </style>
