@@ -98,7 +98,7 @@ async fn removed_bot_and_schedule_routes_return_not_found_without_authentication
         ("POST", "/api/v1/bot/profile"),
         ("POST", "/api/v1/bot/workspace"),
         ("POST", "/api/v1/bot/description"),
-        ("POST", "/api/v1/bot/link-message"),
+        ("POST", "/api/v1/bot/thread/attach"),
         ("POST", "/api/v1/bot/todo"),
         ("POST", "/api/v1/bot/send-to-user"),
         ("POST", "/api/v1/bot/dreaming"),

@@ -21,7 +21,9 @@ use pontia_agent_control::{
     runtime::ControlTarget,
 };
 use pontia_bot::{
-    conversation::{ConversationService, ConversationUpdate, Reply, ReplyRequest, WorkStatus},
+    conversation::{
+        ConversationService, ConversationUpdate, Reply, ReplyRequest, ReplyThread, WorkStatus,
+    },
     identity::BotIdentity,
     messages::MessageStatus,
     records::BotConfiguration,
@@ -568,7 +570,8 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
             topic_summary: None,
             todo: false,
             resolve_todos: vec![],
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             message: text.into(),
         },
     };
@@ -827,7 +830,8 @@ async fn processing_shows_until_the_bot_answers_or_its_turn_ends() {
             topic_summary: None,
             todo: false,
             resolve_todos: vec![],
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             message: text.into(),
         },
     };
@@ -2935,8 +2939,8 @@ mod status;
 #[path = "conversation/compaction.rs"]
 mod compaction;
 
-#[path = "conversation/links.rs"]
-mod links;
+#[path = "conversation/threads.rs"]
+mod threads;
 
 #[path = "conversation/quotes.rs"]
 mod quotes;

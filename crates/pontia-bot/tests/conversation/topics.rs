@@ -1,6 +1,6 @@
 use super::*;
 use pontia_bot::messages::{
-    MessageKind, MessageLinks, MessageService, TodoAction, TodoScope,
+    MessageKind, MessageService, ThreadAttachment, TodoAction, TodoScope,
     topics::{
         CreateTopicInput, TopicEntry, TopicListFilter, TopicMembership, TopicService, TopicStatus,
         UpdateTopicInput,
@@ -17,7 +17,7 @@ fn create(root: &str, title: &str, include_context: bool) -> CreateTopicInput {
 }
 
 #[tokio::test]
-async fn link_message_requires_an_active_topic_session_and_membership_on_both_sides() {
+async fn attach_to_thread_requires_an_active_topic_session_and_membership_on_both_sides() {
     let (_root, pool, client, control, service) = fixture().await;
     let (bot, main) = bot(&service).await;
     let root = service.chat(&bot).await.unwrap().messages.remove(0);
@@ -35,8 +35,18 @@ async fn link_message_requires_an_active_topic_session_and_membership_on_both_si
         .append(&bot, MessageKind::UserInput, "Other topic")
         .await
         .unwrap();
-    service
+    let other_topic = service
         .create_topic(&bot, create(&other.id, "Other", false))
+        .await
+        .unwrap()
+        .topic;
+    let other_reply = messages
+        .append_in_topic(
+            &bot,
+            MessageKind::UserInput,
+            "In another topic",
+            Some(&other_topic.id),
+        )
         .await
         .unwrap();
     let input = service
@@ -52,32 +62,35 @@ async fn link_message_requires_an_active_topic_session_and_membership_on_both_si
         .unwrap()
         .session_id
         .clone();
-    let links = |source: &str, targets: &[&str]| MessageLinks {
-        message_id: source.into(),
-        related_to: targets.iter().map(|id| (*id).to_owned()).collect(),
+    let peer = messages
+        .append_in_topic(&bot, MessageKind::UserInput, "More", Some(&topic.id))
+        .await
+        .unwrap();
+    let attach = |source: &str, target: &str| ThreadAttachment {
+        thread: target.into(),
+        message_ids: vec![source.into()],
     };
-    let valid = links(&input.id, &[&root.id]);
+    let valid = attach(&input.id, &peer.id);
     let mut updates = service.subscribe(&bot);
-    service.link_message(&session, &valid).await.unwrap();
+    service.attach_to_thread(&session, &valid).await.unwrap();
     assert!(
         matches!(updates.try_recv(), Ok(ConversationUpdate::TopicChanged { topic_id }) if topic_id == topic.id)
     );
-    for id in [&outside.id, &other.id] {
-        for invalid in [links(id, &[&root.id]), links(&input.id, &[&root.id, id])] {
-            assert!(matches!(service.link_message(&session, &invalid).await,
-                Err(Error::NotFound(message)) if message.contains(id)));
+    for id in [&outside.id, &other.id, &root.id, &other_reply.id] {
+        for invalid in [attach(id, &input.id), attach(&input.id, id)] {
+            assert!(service.attach_to_thread(&session, &invalid).await.is_err());
         }
     }
     let context = service.message_context(&bot, &input.id).await.unwrap();
     assert_eq!(
         context.messages.iter().map(|m| &m.id).collect::<Vec<_>>(),
-        [&root.id, &input.id]
+        [&input.id, &peer.id]
     );
 
     let helpers = HelperService::new(control, service.clone());
     let helper_session = helper(&helpers, &session).await;
     assert!(matches!(
-        service.link_message(&helper_session, &valid).await,
+        service.attach_to_thread(&helper_session, &valid).await,
         Err(Error::Conflict {
             code: "bot_session_required",
             ..
@@ -95,16 +108,18 @@ async fn link_message_requires_an_active_topic_session_and_membership_on_both_si
         .await
         .unwrap();
     assert!(matches!(
-        service.link_message(&session, &valid).await,
+        service.attach_to_thread(&session, &valid).await,
         Err(Error::Conflict {
             code: "bot_session_required",
             ..
         })
     ));
-    service
-        .link_message(&main, &links(&input.id, &[&outside.id]))
-        .await
-        .unwrap();
+    assert!(
+        service
+            .attach_to_thread(&main, &attach(&input.id, &outside.id))
+            .await
+            .is_err()
+    );
 }
 
 async fn start_topic_session(
@@ -130,14 +145,14 @@ async fn start_topic_session(
 }
 
 #[tokio::test]
-async fn topic_cannot_replace_links_inherited_from_main_chat() {
+async fn topic_cannot_attach_messages_inherited_from_main_chat() {
     let (_root, pool, client, _, service) = fixture().await;
     let (bot, main) = bot(&service).await;
     let first = service.chat(&bot).await.unwrap().messages.remove(0);
     let messages = MessageService::new(pool);
-    let links = |source: &str, target: &str| MessageLinks {
-        message_id: source.into(),
-        related_to: [target.into()].into(),
+    let attach = |source: &str, target: &str| ThreadAttachment {
+        message_ids: vec![source.into()],
+        thread: target.into(),
     };
     let mut chain = vec![first.id];
     for text in ["parent", "context", "root"] {
@@ -146,7 +161,7 @@ async fn topic_cannot_replace_links_inherited_from_main_chat() {
             .await
             .unwrap();
         service
-            .link_message(&main, &links(&next.id, chain.last().unwrap()))
+            .attach_to_thread(&main, &attach(&next.id, chain.last().unwrap()))
             .await
             .unwrap();
         chain.push(next.id);
@@ -160,7 +175,7 @@ async fn topic_cannot_replace_links_inherited_from_main_chat() {
     for source in [&chain[2], &chain[3]] {
         assert!(matches!(
             service
-                .link_message(&session, &links(source, &chain[0]))
+                .attach_to_thread(&session, &attach(source, &chain[0]))
                 .await,
             Err(Error::Domain(_))
         ));
@@ -174,14 +189,35 @@ async fn topic_cannot_replace_links_inherited_from_main_chat() {
             .collect::<Vec<_>>(),
         chain
     );
-    service
-        .link_message(&session, &links(&input.id, &chain[2]))
-        .await
-        .unwrap();
+    assert!(
+        service
+            .attach_to_thread(&session, &attach(&input.id, &chain[2]))
+            .await
+            .is_err()
+    );
+    for id in [&chain[2], &chain[3]] {
+        let text = format!(
+            r#"<user_quote message_id="{id}" speaker="User">Original</user_quote>
+Continue"#
+        );
+        let quoted = messages
+            .append_in_topic(&bot, MessageKind::UserInput, &text, Some(&topic.id))
+            .await
+            .unwrap();
+        assert_eq!(quoted.content, text);
+        assert_eq!(
+            service
+                .message_context(&bot, &quoted.id)
+                .await
+                .unwrap()
+                .messages,
+            [quoted]
+        );
+    }
 }
 
 #[tokio::test]
-async fn topic_replies_only_link_to_messages_in_the_current_topic() {
+async fn topic_replies_only_target_replies_in_the_current_topic() {
     let (_root, pool, client, _, service) = fixture().await;
     let (bot, _) = bot(&service).await;
     let root = service.chat(&bot).await.unwrap().messages.remove(0);
@@ -209,18 +245,16 @@ async fn topic_replies_only_link_to_messages_in_the_current_topic() {
         input: Reply {
             topic_summary: None,
             message: "Follow up".into(),
-            related_to: vec![root.id.clone(), target],
+            thread: ReplyThread::Target(target),
+            attach_user_messages: vec![],
             resolve_todos: vec![],
             todo: false,
         },
     };
-    for invalid in [outside.id, other.id] {
+    for invalid in [outside.id, other.id, root.id] {
         assert!(matches!(
             service.send_to_user(reply(invalid)).await,
-            Err(Error::Conflict {
-                code: "bot_session_required",
-                ..
-            })
+            Err(Error::Domain(_))
         ));
     }
     let sent = service.send_to_user(reply(input.id.clone())).await.unwrap();
@@ -234,12 +268,17 @@ async fn topic_replies_only_link_to_messages_in_the_current_topic() {
             .into_iter()
             .map(|m| m.id)
             .collect::<Vec<_>>(),
-        [root.id, input.id, sent.message.id]
+        [input.id.clone(), sent.message.id]
     );
+    let derived = service
+        .create_topic(&bot, create(&input.id, "Derived", true))
+        .await
+        .unwrap();
+    assert_eq!(derived.imported_count, 0);
 }
 
 #[tokio::test]
-async fn concurrent_create_imports_only_ancestors_and_descendants() {
+async fn concurrent_create_imports_siblings_in_the_same_thread() {
     let (_root, pool, _, control, service) = fixture().await;
     let (bot, session) = bot(&service).await;
     let append = MessageService::new(pool);
@@ -253,7 +292,8 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
             topic_summary: None,
             message: "followup".into(),
             todo: false,
-            related_to: vec![target.into()],
+            thread: ReplyThread::Target(target.into()),
+            attach_user_messages: vec![],
             resolve_todos: vec![],
         },
     };
@@ -282,7 +322,7 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
         _ => panic!("one creation must win"),
     };
     let topic = created.topic;
-    assert_eq!(created.imported_count, 2);
+    assert_eq!(created.imported_count, 3);
     assert_eq!(topic.title, "发布");
     assert!(
         matches!(err,Error::Conflict{code:"topic_already_exists",message} if message==topic.id)
@@ -295,26 +335,21 @@ async fn concurrent_create_imports_only_ancestors_and_descendants() {
         .await
         .unwrap();
     assert_eq!(page.root_message.unwrap().id, root.id);
-    assert!(
-        matches!(&page.entries[0], TopicEntry::Message(m) if m.membership == TopicMembership::Root)
-    );
+    assert!(matches!(&page.entries[0], TopicEntry::Message(m) if m.message.id == sibling.id));
     assert!(matches!(&page.entries[1], TopicEntry::Message(m) if m.message.id == child.id));
     let older = service
         .topic_messages_page(&bot, &topic.id, page.next_before.as_deref(), None, 2)
         .await
         .unwrap();
-    assert_eq!(older.entries.len(), 1);
+    assert_eq!(older.entries.len(), 2);
     assert!(
         matches!(&older.entries[0], TopicEntry::Message(m) if m.membership == TopicMembership::Context)
     );
     assert!(matches!(&older.entries[0], TopicEntry::Message(m) if m.message.id == parent.id));
+    assert!(
+        matches!(&older.entries[1], TopicEntry::Message(m) if m.membership == TopicMembership::Root)
+    );
     assert!(older.next_before.is_none());
-    assert!(matches!(
-        service
-            .topic_messages_page(&bot, &topic.id, None, Some(&sibling.id), 2)
-            .await,
-        Err(Error::NotFound(_))
-    ));
     let around = service
         .topic_messages_page(&bot, &topic.id, None, Some(&root.id), 1)
         .await
@@ -365,7 +400,7 @@ async fn notifications_wake_the_topic_and_replace_an_unavailable_session_once() 
 }
 
 #[tokio::test]
-async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
+async fn topic_delivery_retry_preserves_prompt_and_leaves_threads_independent() {
     let (_root, _, client, control, service) = fixture().await;
     let (bot, session) = bot(&service).await;
     finish(&control, &session, EventType::TurnCompleted).await;
@@ -436,7 +471,7 @@ async fn topic_delivery_retry_preserves_prompt_and_leaves_dag_independent() {
 }
 
 #[tokio::test]
-async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membership() {
+async fn main_replies_keep_threads_and_todos_without_inheriting_topic_membership() {
     let (_root, _, _, _, service) = fixture().await;
     let (bot, session) = bot(&service).await;
     let root = service.chat(&bot).await.unwrap().messages.remove(0);
@@ -445,24 +480,25 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .await
         .unwrap()
         .topic;
-    let reply = |related_to, resolve_todos, todo| ReplyRequest {
+    let reply = |thread, resolve_todos, todo| ReplyRequest {
         session_id: session.clone(),
         input: Reply {
             topic_summary: None,
             message: "update".into(),
-            related_to,
+            thread,
+            attach_user_messages: vec![],
             resolve_todos,
             todo,
         },
     };
     let single = service
-        .send_to_user(reply(vec![root.id.clone()], vec![], false))
+        .send_to_user(reply(ReplyThread::Target(root.id.clone()), vec![], false))
         .await
         .unwrap()
         .message;
     assert!(single.topics.is_empty());
     let independent = service
-        .send_to_user(reply(vec![], vec![], true))
+        .send_to_user(reply(ReplyThread::None, vec![], true))
         .await
         .unwrap()
         .message;
@@ -493,7 +529,11 @@ async fn main_replies_keep_dag_links_and_todos_without_inheriting_topic_membersh
         .unwrap();
     assert_eq!(topic.open[0].id, independent.id);
     let shared = service
-        .send_to_user(reply(vec![single.id], vec![independent.id.clone()], true))
+        .send_to_user(reply(
+            ReplyThread::Target(single.id),
+            vec![independent.id.clone()],
+            true,
+        ))
         .await
         .unwrap()
         .message;
@@ -621,7 +661,8 @@ async fn archived_topic_keeps_its_pin_and_excludes_late_bot_replies() {
             input: Reply {
                 topic_summary: None,
                 message: "late reply".into(),
-                related_to: vec![root.id],
+                thread: ReplyThread::Target(root.id),
+                attach_user_messages: vec![],
                 resolve_todos: vec![],
                 todo: true,
             },
@@ -858,7 +899,8 @@ async fn a_topic_launch_does_not_block_main_or_another_topic() {
         input: Reply {
             topic_summary: None,
             message: "done".into(),
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             resolve_todos: vec![],
             todo: false,
         },
@@ -1043,7 +1085,8 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
             input: Reply {
                 topic_summary: None,
                 message: "release scope ".repeat(50),
-                related_to: vec![context.id],
+                thread: ReplyThread::Target(context.id),
+                attach_user_messages: vec![],
                 resolve_todos: vec![],
                 todo: true,
             },
@@ -1096,9 +1139,10 @@ async fn session_handoffs_preserve_topic_origins_and_isolate_chat() {
             .count(),
         1
     );
+    assert!(!handoff.contains("[Related to:"));
+    assert!(!handoff.contains("bthr_"));
     for body in [
         "[root]",
-        "[Related to:",
         "[Todo: open",
         "Bot (sendToUser)",
         "## Open todos",
@@ -1314,6 +1358,43 @@ async fn topic_todos_are_scoped() {
         .unwrap()
         .session_id
         .clone();
+    service
+        .session_todo(&session, &root.id, TodoAction::Mark)
+        .await
+        .unwrap();
+    let sent = service
+        .send_to_user(ReplyRequest {
+            session_id: session.clone(),
+            input: Reply {
+                message: "Done".into(),
+                topic_summary: None,
+                todo: false,
+                thread: ReplyThread::Target(question.id.clone()),
+                attach_user_messages: vec![],
+                resolve_todos: vec![root.id.clone()],
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(sent.resolved, std::slice::from_ref(&root.id));
+    assert_eq!(
+        service
+            .message_context(&bot, &root.id)
+            .await
+            .unwrap()
+            .messages
+            .len(),
+        1
+    );
+    assert_eq!(
+        service
+            .message_context(&bot, &question.id)
+            .await
+            .unwrap()
+            .messages
+            .len(),
+        2
+    );
     for action in [TodoAction::Mark, TodoAction::Resolve] {
         assert!(matches!(
             service.session_todo(&session, &outside.id, action).await,
@@ -1499,6 +1580,7 @@ async fn title_only_topic_returns_during_launch_and_delivers_greeting_before_use
     );
     assert!(greeting.input.contains(&topic.id));
     assert!(greeting.input.contains("one brief greeting"));
+    assert!(greeting.input.contains("send-to-user --no-thread"));
     assert!(greeting.input.contains("pontia bot send-to-user"));
     assert_eq!(
         user.input,
@@ -1589,7 +1671,8 @@ async fn topic_summary_reminder_follows_three_topic_replies_and_resets_on_update
                 input: Reply {
                     topic_summary: None,
                     message: format!("Update {count}"),
-                    related_to: vec![],
+                    thread: ReplyThread::None,
+                    attach_user_messages: vec![],
                     todo: false,
                     resolve_todos: vec![],
                 },

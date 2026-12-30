@@ -111,7 +111,7 @@ async fn topics_with_context() -> (TestApp, Router, String, String) {
     {
         message(&app, "a", id, &format!("2020-01-01T00:00:0{n}Z"), "normal").await;
     }
-    sqlx::query("INSERT INTO bot_message_links VALUES ('root','context')")
+    sqlx::query("UPDATE bot_messages SET thread_id='bthr_test' WHERE id IN ('root','context')")
         .execute(&app.db)
         .await
         .unwrap();
@@ -272,7 +272,7 @@ async fn todo_lists_and_counts_follow_main_and_topic_membership() {
 }
 
 #[tokio::test]
-async fn search_and_dag_context_return_imported_topic_membership() {
+async fn search_and_thread_context_return_imported_topic_membership() {
     let (_app, router, _, topic) = topics_with_context().await;
     for (path, params) in [
         ("/api/v1/bots/a/messages/search", vec![("q", "context")]),
@@ -423,7 +423,7 @@ async fn main_timeline_hides_reply_only_messages_and_keeps_shared_context_and_ro
 }
 
 #[tokio::test]
-async fn session_identity_scopes_replies_even_with_cross_topic_links() {
+async fn session_identity_scopes_replies_across_topics() {
     let (app, router, open, archived) = topics_with_context().await;
     let archived_path = format!("{TOPICS}/{archived}");
     let (status, body) = write_json(
@@ -443,8 +443,7 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
     .await
     .unwrap();
 
-    let input =
-        json!({"session_id":"s","input":{"message":"Follow up","related_to":["root","second"]}});
+    let input = json!({"session_id":"s","input":{"message":"Follow up","thread":null}});
     let request = Request::post("/local/bot/send-to-user")
         .header("Authorization", "Bearer pst_v1_s")
         .header("Content-Type", "application/json")
@@ -481,7 +480,7 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
             .unwrap();
         router.clone().oneshot(request)
     };
-    let input = json!({"message":"Topic reply","related_to":["second"]});
+    let input = json!({"message":"Topic reply","thread":null});
     assert_eq!(
         call("/local/bot/send-to-user", "pst_v1_s", input.clone())
             .await
@@ -509,23 +508,23 @@ async fn session_identity_scopes_replies_even_with_cross_topic_links() {
         call(
             "/local/bot/send-to-user",
             "pst_v1_topic",
-            json!({"message":"resolve elsewhere","resolve_todos":["context"]})
+            json!({"message":"resolve elsewhere","thread":null,"resolve_todos":[reply]})
         )
         .await
         .unwrap()
         .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::BAD_REQUEST
     );
     assert_eq!(
         call(
             "/local/bot/send-to-user",
             "pst_v1_topic",
-            json!({"message":"link elsewhere","related_to":["root"]})
+            json!({"message":"reply elsewhere","thread":reply})
         )
         .await
         .unwrap()
         .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::BAD_REQUEST
     );
     let (status, body) = json_response(
         call("/local/bot/send-to-user", "pst_v1_topic", input)

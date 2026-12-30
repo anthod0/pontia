@@ -34,7 +34,8 @@ async fn todo(service: &ConversationService, session: &str, text: &str) -> Strin
                 topic_summary: None,
                 message: text.into(),
                 todo: true,
-                related_to: vec![],
+                thread: ReplyThread::None,
+                attach_user_messages: vec![],
                 resolve_todos: vec![],
             },
         })

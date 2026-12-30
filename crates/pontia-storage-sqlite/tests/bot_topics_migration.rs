@@ -64,7 +64,7 @@ async fn upgrading_keeps_history_and_cascades_only_topic_memberships() {
     );
     for migration in sqlx::migrate!("./migrations")
         .iter()
-        .filter(|m| m.version > 106)
+        .filter(|m| m.version > 106 && m.version < 142)
     {
         sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
     }

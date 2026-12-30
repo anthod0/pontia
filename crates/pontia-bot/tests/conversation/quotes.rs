@@ -245,6 +245,7 @@ async fn saved_user_inputs_link_only_valid_quotes_from_the_same_chat() {
         .unwrap()
         .bot_id;
     let target = service.send(&a, "Original").await.unwrap().message;
+    let mut expected = vec![target.clone()];
     for content in [
         quoted("Original", false),
         quoted("Original", true),
@@ -253,7 +254,8 @@ async fn saved_user_inputs_link_only_valid_quotes_from_the_same_chat() {
         let content = content.replace(MESSAGE_ID, &target.id);
         let input = service.send(&a, &content).await.unwrap().message;
         let context = service.message_context(&a, &input.id).await.unwrap();
-        assert_eq!(context.messages, [target.clone(), input]);
+        expected.push(input);
+        assert_eq!(context.messages, expected);
         let foreign = service.send(&b, &content).await.unwrap().message;
         assert_eq!(
             service
@@ -291,7 +293,7 @@ async fn saved_user_inputs_link_only_valid_quotes_from_the_same_chat() {
 }
 
 #[tokio::test]
-async fn bot_replies_and_their_links_are_all_or_nothing() {
+async fn bot_replies_and_attachments_are_all_or_nothing() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let a = service
         .records()
@@ -322,13 +324,14 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
             message: "Response".into(),
             todo: false,
             resolve_todos: vec![],
-            related_to: targets,
+            thread: ReplyThread::Target(targets[0].clone()),
+            attach_user_messages: targets[1..].to_vec(),
         },
     };
     for targets in [
         vec![first.id.clone(), foreign.id],
         vec![first.id.clone(), "missing".into()],
-        vec![first.id.clone(); 6],
+        vec!["bthr_invalid".into()],
     ] {
         assert!(service.send_to_user(reply(targets)).await.is_err());
         assert_eq!(
@@ -358,7 +361,12 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
             .await
             .unwrap()
             .messages,
-        [first.clone(), second, response.clone(), followup.clone()]
+        [
+            first.clone(),
+            second.clone(),
+            response.clone(),
+            followup.clone()
+        ]
     );
     assert_eq!(
         service
@@ -366,6 +374,6 @@ async fn bot_replies_and_their_links_are_all_or_nothing() {
             .await
             .unwrap()
             .messages,
-        [first, response, followup]
+        [first, second, response, followup]
     );
 }

@@ -2,8 +2,8 @@ mod visibility;
 pub(crate) use visibility::VISIBLE_WITHOUT_TOPIC_REPLIES;
 mod attachments;
 pub use attachments::{Attachment, AttachmentSource, MediaKind};
-mod links;
-pub use links::MessageLinks;
+mod threads;
+pub use threads::{ThreadAttachment, validate_message_id};
 mod search;
 pub use search::{SearchHit, SearchPage, SearchType};
 pub mod topics;
@@ -18,20 +18,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::collections::BTreeSet;
 
-use crate::conversation::{Reply, SentReply};
-
-const CONTEXT_CTE: &str = "WITH RECURSIVE
-                selected AS (SELECT id, timeline_ms FROM bot_messages WHERE bot_id = ? AND id = ?),
-                ancestors(id) AS (
-                    SELECT id FROM selected UNION
-                    SELECT target_id FROM bot_message_links JOIN ancestors ON message_id = ancestors.id
-                ),
-                descendants(id) AS (
-                    SELECT id FROM selected UNION
-                    SELECT message_id FROM bot_message_links JOIN descendants ON target_id = descendants.id
-                )";
-
-const MAX_RELATED: usize = 5;
+use crate::conversation::{Reply, ReplyThread, SentReply};
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -199,7 +186,7 @@ impl MessageService {
         content: &str,
         topic_id: Option<&str>,
     ) -> Result<BotMessage> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let message = Self::append_in_transaction(&mut tx, bot_id, kind, content, topic_id).await?;
         tx.commit().await?;
         Ok(message)
@@ -216,17 +203,13 @@ impl MessageService {
             MessageKind::UserInput => crate::quote::user_input(content),
             MessageKind::BotReply => (content.into(), None),
         };
-        let mut message = append_message(
-            conn,
-            bot_id,
-            kind,
-            &content,
-            quoted.as_ref().map(|_| "quote"),
-        )
-        .await?;
-        if let Some(crate::quote::Target(target)) = quoted {
-            link_message(conn, &message, &target).await?;
-        }
+        let thread = match quoted {
+            Some(crate::quote::Target(target)) => {
+                threads::thread_for_target(conn, bot_id, topic_id, &target).await?
+            }
+            None => None,
+        };
+        let mut message = append_message(conn, bot_id, kind, &content, thread.as_deref()).await?;
         if let Some(id) = topic_id {
             #[derive(sqlx::FromRow)]
             struct Target {
@@ -260,12 +243,7 @@ impl MessageService {
         session_id: &str,
         reply: &Reply,
     ) -> Result<SentReply> {
-        if reply.related_to.len() > MAX_RELATED {
-            return Err(Error::Domain(
-                "at most five related messages are allowed".into(),
-            ));
-        }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let current = if let Some(topic) = topic_id {
             sqlx::query("UPDATE bot_topics SET awaiting_reply=0 WHERE bot_id=? AND id=? AND status='open'
                 AND session_ref=(SELECT application_ref FROM sessions WHERE session_id=? AND application_id='bot' AND state NOT IN ('exited','error'))")
@@ -283,32 +261,30 @@ impl MessageService {
                 message: crate::identity::IdentityError.to_string(),
             });
         }
-        let mut message =
-            append_message(&mut tx, bot_id, MessageKind::BotReply, &reply.message, None).await?;
-        for target in reply
-            .related_to
-            .iter()
-            .chain(&reply.resolve_todos)
-            .collect::<BTreeSet<_>>()
-        {
-            if let Some(topic) = topic_id {
-                let belongs: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT 1 FROM bot_topic_messages WHERE topic_id=? AND message_id=?)",
+        let thread = match &reply.thread {
+            ReplyThread::None if !reply.attach_user_messages.is_empty() => {
+                return Err(Error::Domain("Attaching messages requires --thread".into()));
+            }
+            ReplyThread::None => None,
+            ReplyThread::Target(target) => Some(
+                threads::attach_user_messages_in_tx(
+                    &mut tx,
+                    bot_id,
+                    topic_id,
+                    target,
+                    &reply.attach_user_messages,
                 )
-                .bind(topic).bind(target).fetch_one(&mut *tx).await?;
-                if !belongs {
-                    return Err(Error::Conflict {
-                        code: "bot_session_required",
-                        message: "A Topic Session can only link messages in its own topic".into(),
-                    });
-                }
-            }
-            if !link_message(&mut tx, &message, target).await? {
-                return Err(Error::Domain(format!(
-                    "related message {target} does not exist in this Bot chat"
-                )));
-            }
-        }
+                .await?,
+            ),
+        };
+        let mut message = append_message(
+            &mut tx,
+            bot_id,
+            MessageKind::BotReply,
+            &reply.message,
+            thread.as_deref(),
+        )
+        .await?;
         if let Some(id) = topic_id {
             if let Some(summary) = &reply.topic_summary {
                 topics::set_session_summary(&mut tx, bot_id, id, session_id, summary).await?;
@@ -325,6 +301,23 @@ impl MessageService {
         let mut resolved = Vec::new();
         let mut already_resolved = Vec::new();
         for target in reply.resolve_todos.iter().collect::<BTreeSet<_>>() {
+            validate_message_id(target).map_err(|message| Error::Domain(message.into()))?;
+            let allowed: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM bot_messages m WHERE bot_id=? AND id=? AND
+                CASE WHEN ? IS NULL THEN NOT EXISTS(SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND membership='reply')
+                ELSE EXISTS(SELECT 1 FROM bot_topic_messages WHERE message_id=m.id AND topic_id=?) END)",
+            )
+            .bind(bot_id)
+            .bind(target)
+            .bind(topic_id)
+            .bind(topic_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !allowed {
+                return Err(Error::Domain(format!(
+                    "Todo {target} is outside this conversation"
+                )));
+            }
             let updated = sqlx::query(
                 "UPDATE bot_todos SET state = 'done', resolved_by = 'bot',
                     resolved_message_id = ?, resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -365,19 +358,33 @@ impl MessageService {
 
     pub async fn context(&self, bot_id: &str, id: &str) -> Result<MessageContext> {
         let mut tx = self.pool.begin().await?;
-        let mut rows: Vec<TimedMessage> = sqlx::query_as(&format!(
-            "{CONTEXT_CTE}
-             SELECT {MESSAGE_COLUMNS} FROM bot_messages m CROSS JOIN selected s
-             WHERE m.id IN (SELECT id FROM ancestors UNION SELECT id FROM descendants)
-             ORDER BY m.id = s.id DESC, abs(m.timeline_ms - s.timeline_ms), m.id DESC LIMIT 51"
-        ))
+        let (thread, ms): (Option<String>, i64) = sqlx::query_as(
+            "SELECT thread_id,timeline_ms FROM bot_messages WHERE bot_id=? AND id=?",
+        )
         .bind(bot_id)
         .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
-        if rows.is_empty() {
-            return Err(Error::NotFound(format!("Bot message {id} not found")));
-        }
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| Error::NotFound("Bot message not found".into()))?;
+        let mut rows: Vec<TimedMessage> = if let Some(thread) = thread {
+            sqlx::query_as(&format!(
+                "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE bot_id=? AND thread_id=?
+                ORDER BY m.id=? DESC, abs(m.timeline_ms-?),m.id DESC LIMIT 51"
+            ))
+            .bind(bot_id)
+            .bind(thread)
+            .bind(id)
+            .bind(ms)
+            .fetch_all(&mut *tx)
+            .await?
+        } else {
+            sqlx::query_as(&format!(
+                "SELECT {MESSAGE_COLUMNS} FROM bot_messages m WHERE id=?"
+            ))
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?
+        };
         let truncated = rows.len() > 50;
         rows.truncate(50);
         rows.sort_by(|a, b| (a.timeline_ms, &a.message.id).cmp(&(b.timeline_ms, &b.message.id)));
@@ -589,42 +596,24 @@ pub(crate) async fn clear_no_reply<'a>(
     Ok(result.rows_affected() > 0)
 }
 
-async fn link_message(
-    tx: &mut sqlx::SqliteConnection,
-    message: &BotMessage,
-    target: &str,
-) -> Result<bool> {
-    let result = sqlx::query(
-        "INSERT INTO bot_message_links(message_id, target_id)
-        SELECT ?, id FROM bot_messages WHERE bot_id = ? AND id = ? AND id != ?",
-    )
-    .bind(&message.id)
-    .bind(&message.bot_id)
-    .bind(target)
-    .bind(&message.id)
-    .execute(tx)
-    .await?;
-    Ok(result.rows_affected() == 1)
-}
-
 async fn append_message(
     conn: &mut sqlx::SqliteConnection,
     bot_id: &str,
     kind: MessageKind,
     content: &str,
-    link_source: Option<&str>,
+    thread_id: Option<&str>,
 ) -> Result<BotMessage> {
     if content.trim().is_empty() {
         return Err(Error::Domain("message content cannot be empty".into()));
     }
     let message = sqlx::query_as(
-        "INSERT INTO bot_messages (id, bot_id, kind, content, link_source, no_reply)
+        "INSERT INTO bot_messages (id, bot_id, kind, content, thread_id, no_reply)
              SELECT ?, bot_id, ?, ?, ?, ? FROM bots WHERE bot_id = ? RETURNING *",
     )
     .bind(format!("bmsg_{}", uuid::Uuid::now_v7()))
     .bind(kind)
     .bind(content)
-    .bind(link_source)
+    .bind(thread_id)
     .bind(kind == MessageKind::UserInput)
     .bind(bot_id)
     .fetch_optional(&mut *conn)

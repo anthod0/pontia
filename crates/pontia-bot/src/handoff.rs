@@ -16,7 +16,7 @@ use crate::{
 
 pub use render::estimate_tokens;
 
-pub(crate) const TOPIC_CREATION_GREETING: &str = "On the topic creation notice, send the user one brief greeting with `pontia bot send-to-user`. \
+pub(crate) const TOPIC_CREATION_GREETING: &str = "On the topic creation notice, send the user one brief greeting with `pontia bot send-to-user --no-thread`. \
 You may ask whether to begin. Wait for the user's first message in this topic before assigning \
 helpers or executing any task. The root message and imported history are background.";
 
@@ -29,8 +29,6 @@ struct SharedContext {
 struct HistoryMessage {
     #[sqlx(flatten)]
     message: BotMessage,
-    #[sqlx(json)]
-    related_to: Vec<String>,
     #[sqlx(default)]
     membership: Option<String>,
 }
@@ -157,9 +155,7 @@ impl HandoffService {
              ), selected AS (
                 SELECT * FROM history WHERE membership IN ('root','context') UNION ALL SELECT * FROM replies
              )
-             SELECT {MESSAGE_COLUMNS}, h.membership,
-                (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
-                 WHERE message_id=m.id AND (m.kind='bot_reply' OR m.link_source='bot')) AS related_to
+             SELECT {MESSAGE_COLUMNS}, h.membership
              FROM selected h JOIN bot_messages m ON m.id=h.message_id
              ORDER BY (h.membership='root') DESC,h.message_timeline_ms DESC,h.message_id DESC"
         ))
@@ -239,13 +235,12 @@ impl HandoffService {
                 .await?
                 .ok_or_else(|| pontia_core::Error::NotFound(format!("Bot {bot_id} not found")))?;
         let shared = self.shared_context().await?;
-        let messages: Vec<HistoryMessage> = sqlx::query_as(
-            &format!("SELECT {MESSAGE_COLUMNS}, (SELECT json_group_array(target_id ORDER BY target_id) FROM bot_message_links
-                            WHERE message_id = m.id AND (m.kind = 'bot_reply' OR m.link_source = 'bot')) AS related_to
+        let messages: Vec<HistoryMessage> = sqlx::query_as(&format!(
+            "SELECT {MESSAGE_COLUMNS}
              FROM bot_messages m WHERE bot_id = ? AND {VISIBLE_WITHOUT_TOPIC_REPLIES}
              AND id NOT IN (SELECT value FROM json_each(?))
-             ORDER BY created_at DESC, id DESC LIMIT 25"),
-        )
+             ORDER BY created_at DESC, id DESC LIMIT 25"
+        ))
         .bind(bot_id)
         .bind(serde_json::json!(pending_message_ids).to_string())
         .fetch_all(&self.pool)

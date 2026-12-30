@@ -125,7 +125,8 @@ pub(super) async fn answer(conversation: &ConversationService, session: &str) {
                 topic_summary: None,
                 todo: false,
                 resolve_todos: vec![],
-                related_to: vec![],
+                thread: ReplyThread::None,
+                attach_user_messages: vec![],
                 message: "Received".into(),
             },
         })

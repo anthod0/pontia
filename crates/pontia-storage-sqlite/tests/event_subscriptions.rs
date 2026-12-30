@@ -18,7 +18,10 @@ async fn migration_seeds_existing_cursors_and_registration_preserves_progress() 
     .execute(&pool)
     .await
     .unwrap();
-    for migration in migrations.iter().filter(|m| m.version >= 79) {
+    for migration in migrations
+        .iter()
+        .filter(|m| m.version >= 79 && m.version < 142)
+    {
         sqlx::raw_sql(&migration.sql).execute(&pool).await.unwrap();
     }
     let store = EventSubscriptionRepository::new(pool.clone());

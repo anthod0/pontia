@@ -759,16 +759,16 @@ pub async fn chat_history(
     Ok(ok(json!(result)))
 }
 
-pub async fn link_message(
+pub async fn thread_attach(
     State(state): State<BotState>,
     headers: HeaderMap,
-    request: Result<Json<BotToolRequest<pontia_bot::messages::MessageLinks>>, JsonRejection>,
+    request: Result<Json<BotToolRequest<pontia_bot::messages::ThreadAttachment>>, JsonRejection>,
 ) -> Result<Json<ApiResponse<Value>>, ApiError> {
     let Json(request) = request.map_err(|error| ApiError::invalid_request(error.body_text()))?;
     super::bot_context::authorize_tool(&state, &headers, &request.session_id).await?;
     state
         .bots()
-        .link_message(&request.session_id, &request.input)
+        .attach_to_thread(&request.session_id, &request.input)
         .await
         .map_err(bot_tool_error)?;
     Ok(ok(json!(request.input)))

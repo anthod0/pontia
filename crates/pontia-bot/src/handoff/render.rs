@@ -388,14 +388,6 @@ fn chat_metadata(history: &HistoryMessage) -> String {
         };
         metadata.push_str(&format!(" [Todo: {state}, by {by}]"));
     }
-    if !history.related_to.is_empty() {
-        let targets = history
-            .related_to
-            .iter()
-            .map(|id| inline_data(id))
-            .collect::<Vec<_>>();
-        metadata.push_str(&format!(" [Related to: {}]", targets.join(", ")));
-    }
     metadata
 }
 

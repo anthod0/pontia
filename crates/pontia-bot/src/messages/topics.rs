@@ -296,9 +296,13 @@ impl TopicService {
     ) -> Result<CreatedTopic> {
         let title = validated_title(&input.title)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let root_ms = if let Some(root) = &input.root_message_id {
-            let (ms, status): (i64, MessageStatus) = sqlx::query_as(
-                "SELECT timeline_ms,status FROM bot_messages WHERE bot_id=? AND id=?",
+        let root_info = if let Some(root) = &input.root_message_id {
+            let (ms, status, thread): (i64, MessageStatus, Option<String>) = sqlx::query_as(
+                // A reply can itself become a root. Never import its owning topic's replies.
+                "SELECT timeline_ms,status,
+                    CASE WHEN NOT EXISTS (SELECT 1 FROM bot_topic_messages
+                        WHERE message_id=m.id AND membership='reply') THEN thread_id END
+                 FROM bot_messages m WHERE bot_id=? AND id=?",
             )
             .bind(bot_id)
             .bind(root)
@@ -321,7 +325,7 @@ impl TopicService {
                     message: id,
                 });
             }
-            Some(ms)
+            Some((ms, thread))
         } else {
             None
         };
@@ -341,16 +345,27 @@ impl TopicService {
         .bind(COLORS[count as usize % COLORS.len()])
         .execute(&mut *tx)
         .await?;
-        if let Some(ms) = root_ms {
+        if let Some((ms, _)) = &root_info {
             sqlx::query("INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms) VALUES(?,?,'root',?)")
             .bind(&id).bind(&input.root_message_id).bind(ms).execute(&mut *tx).await?;
         }
-        let imported_count = if input.include_context && root_ms.is_some() {
-            sqlx::query(&format!("{} INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
-                SELECT ?,m.id,'context',m.timeline_ms FROM bot_messages m CROSS JOIN selected s
-                WHERE m.id != s.id AND m.status='normal' AND m.id IN (SELECT id FROM ancestors UNION SELECT id FROM descendants)
-                ORDER BY abs(m.timeline_ms-s.timeline_ms),m.id DESC LIMIT {MAX_IMPORT_CONTEXT}",super::CONTEXT_CTE))
-                .bind(bot_id).bind(&input.root_message_id).bind(&id).execute(&mut *tx).await?.rows_affected()
+        let imported_count = if input.include_context
+            && let Some((ms, Some(thread))) = root_info
+        {
+            sqlx::query(&format!(
+                "INSERT INTO bot_topic_messages(topic_id,message_id,membership,message_timeline_ms)
+                SELECT ?,m.id,'context',m.timeline_ms FROM bot_messages m
+                WHERE m.bot_id=? AND m.thread_id=? AND m.id != ? AND m.status='normal'
+                ORDER BY abs(m.timeline_ms-?),m.id DESC LIMIT {MAX_IMPORT_CONTEXT}"
+            ))
+            .bind(&id)
+            .bind(bot_id)
+            .bind(thread)
+            .bind(&input.root_message_id)
+            .bind(ms)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
         } else {
             0
         };
@@ -717,7 +732,7 @@ mod tests {
             INSERT INTO bot_messages(id,bot_id,kind,content,created_at,status)
             SELECT CAST(n AS TEXT),'b','user_input','question',strftime('%Y-%m-%dT%H:%M:%fZ',n,'unixepoch'),
                    CASE WHEN n=1 THEN 'failed' ELSE 'normal' END FROM numbers;
-            INSERT INTO bot_message_links(message_id,target_id) SELECT id,'0' FROM bot_messages WHERE id!='0';")
+            UPDATE bot_messages SET thread_id='test';")
             .execute(&pool).await.unwrap();
         let topics = TopicService::new(pool);
         let created = topics

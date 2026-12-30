@@ -2,7 +2,7 @@ use super::*;
 use pontia_bot::messages::Todo;
 
 #[tokio::test]
-async fn closing_todos_is_atomic_scoped_and_links_the_explanation() {
+async fn closing_todos_is_atomic_scoped_and_independent_of_thread_selection() {
     let (_root, _pool, _client, _control, service) = fixture().await;
     let mut chats = Vec::new();
     for name in ["A", "B"] {
@@ -27,7 +27,8 @@ async fn closing_todos_is_atomic_scoped_and_links_the_explanation() {
             topic_summary: None,
             message: message.to_owned(),
             todo,
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             resolve_todos: targets.iter().map(|s| (*s).to_owned()).collect(),
         },
     };
@@ -68,22 +69,24 @@ async fn closing_todos_is_atomic_scoped_and_links_the_explanation() {
         false,
         &[&first.id, &second.id, &first.id],
     );
-    close.input.related_to.push(first.id.clone());
+    close.input.thread = ReplyThread::Target(first.id.clone());
     let sent = service.send_to_user(close).await.unwrap();
     assert_eq!(sent.resolved, [first.id.clone(), second.id.clone()]);
     assert!(sent.already_resolved.is_empty());
     assert!(service.todos(a).await.unwrap().open.is_empty());
-    for original in [first, second] {
+    for (original, expected) in [(first, 2), (second, 1)] {
         let context = service
             .message_context(a, &original.id)
             .await
             .unwrap()
             .messages;
-        assert_eq!(context.len(), 2);
+        assert_eq!(context.len(), expected);
         assert!(
             matches!(&context[0].todo, Some(Todo::Done { by, at, message_id: Some(id) }) if by == "bot" && !at.is_empty() && id == &sent.message.id)
         );
-        assert_eq!(context[1], sent.message);
+        if expected == 2 {
+            assert_eq!(context[1], sent.message);
+        }
         assert!(
             service
                 .send_to_user(reply(0, "Already closed", false, &[&original.id]))
@@ -118,7 +121,8 @@ async fn user_todo_changes_notify_once_and_preserve_who_closed_it() {
             topic_summary: None,
             message,
             todo,
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             resolve_todos,
         },
     };

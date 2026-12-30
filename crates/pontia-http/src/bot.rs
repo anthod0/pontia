@@ -191,7 +191,7 @@ pub fn bot_local_router(state: BotState) -> Router {
         .route("/bot/memory", post(api::memory_command))
         .route("/bot/workspace", post(api::workspace_command))
         .route("/bot/description", post(api::bots::set_description))
-        .route("/bot/link-message", post(api::bots::link_message))
+        .route("/bot/thread/attach", post(api::bots::thread_attach))
         .route("/bot/todo", post(api::bots::session_todo))
         .route("/bot/acknowledge-reply", post(api::bots::acknowledge_reply))
         .route("/bot/send-to-user", post(api::bots::reply))

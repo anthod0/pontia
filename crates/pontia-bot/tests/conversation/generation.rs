@@ -112,7 +112,8 @@ async fn exited_session_is_rebuilt_with_literal_braces_in_bot_reply() {
                 topic_summary: None,
                 todo: false,
                 resolve_todos: vec![],
-                related_to: vec![],
+                thread: ReplyThread::None,
+                attach_user_messages: vec![],
                 message: body.into(),
             },
         })
@@ -409,7 +410,8 @@ async fn both_upper_limits_wait_for_idle_and_keep_helpers_and_work_status() {
                     topic_summary: None,
                     todo: false,
                     resolve_todos: vec![],
-                    related_to: vec![],
+                    thread: ReplyThread::None,
+                    attach_user_messages: vec![],
                     message: "working".into(),
                 },
             })
@@ -489,7 +491,8 @@ async fn idle_deadline_restarts_after_the_last_helper_even_with_an_open_todo() {
                 topic_summary: None,
                 message: "Confirm release?".into(),
                 todo: true,
-                related_to: vec![],
+                thread: ReplyThread::None,
+                attach_user_messages: vec![],
                 resolve_todos: vec![],
             },
         })
@@ -1580,7 +1583,8 @@ async fn an_in_flight_reply_cannot_commit_after_its_generation_is_detached() {
             topic_summary: None,
             message: "late reply".into(),
             todo: false,
-            related_to: vec![],
+            thread: ReplyThread::None,
+            attach_user_messages: vec![],
             resolve_todos: vec![],
         },
     });
