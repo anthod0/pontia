@@ -19,6 +19,7 @@ export type SessionPanelSource = {
   device: DeviceRuntime;
   sessionId: string;
   workspaceId: string | null;
+  recentFileActions?: (file: RecentFile) => { locate?: () => void };
 };
 
 /**
@@ -133,6 +134,7 @@ export class SessionPanel {
     recent.current = withSessionRecentFile(recent.current, {
       sessionId: target.sessionId,
       path: target.path,
+      messageId: target.messageId,
     });
     this.file.entry = target;
     this.#show("files", false);

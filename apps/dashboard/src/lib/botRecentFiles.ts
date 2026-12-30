@@ -1,7 +1,13 @@
 import { PersistedState, scopedKey } from "./storage";
 
 /** A file opened in a side panel, read through the Session it was opened from. */
-export type RecentFile = { sessionId: string; path: string };
+export type RecentFile = {
+  sessionId: string;
+  path: string;
+  messageId?: string;
+  topicId?: string;
+  botAttachment?: boolean;
+};
 
 const recentFileLimit = 10;
 

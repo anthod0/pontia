@@ -1280,7 +1280,7 @@
   "files.collapseAll": "全部折叠",
   "files.treeParseError": "无法解析此 {format} 文件，请切换到源码查看。",
   "files.previewMode": "文件显示方式",
-  "files.locate": "定位到所在目录",
+  "files.locate": "定位到消息",
   "files.copyName": "复制文件名",
   "files.copyPath": "复制文件路径",
   "files.discard": "放弃未保存的更改？",

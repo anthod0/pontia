@@ -6,6 +6,9 @@ import { useDeviceRuntime } from "../../device/context";
 import { clientControlDetails, clientResumeWaitsForIdle } from "../../clients";
 import { onDestroy, onMount, tick } from "svelte";
 import { get } from "svelte/store";
+import { parseUploadMessage } from "$lib/uploads/message";
+import { attachedPaths } from "$lib/attachmentBlocks";
+import type { RecentFile } from "$lib/botRecentFiles";
 import { navigate } from "$lib/navigation";
 import { dashboardScope } from "$lib/dashboardRoutes";
 import { claimChatEntryAutofocus } from "$lib/chatEntryAutofocus";
@@ -504,7 +507,25 @@ export function createSessionChat(routeSessionId: () => string | null) {
 
   async function navigateFromRuler(turnId: string, role: ChatMessageRole): Promise<void> {
     if (!rulerNavigableTurnIds.includes(turnId)) return;
-    let target = chatMessageElement(turnId, role);
+    await scrollToMessage(() => chatMessageElement(turnId, role));
+  }
+
+  function recentFileActions(file: RecentFile) {
+    const id =
+      file.messageId ??
+      messages.findLast((message) =>
+        message.role === "assistant"
+          ? attachedPaths(message.content).includes(file.path)
+          : parseUploadMessage(message.content).files.some((upload) => upload.path === file.path),
+      )?.id;
+    if (!id) return {};
+    const find = () =>
+      document.querySelector<HTMLElement>(`[data-chat-message-id="${CSS.escape(id)}"]`);
+    return { locate: () => scrollToMessage(find, true) };
+  }
+
+  async function scrollToMessage(find: () => HTMLElement | null, highlight = false) {
+    let target = find();
     const visitedCursors = new Set<string | null>();
 
     while (!target) {
@@ -517,10 +538,14 @@ export function createSessionChat(routeSessionId: () => string | null) {
         ...(rulerTreeMode ? { topology: true } : {}),
       });
       await tick();
-      target = chatMessageElement(turnId, role);
+      target = find();
     }
 
     target.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (highlight) {
+      target.dataset.highlighted = "";
+      setTimeout(() => delete target.dataset.highlighted, 2000);
+    }
   }
 
   function currentSelectedSession(): SessionView | null {
@@ -1484,6 +1509,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
       return messages;
     },
     navigateFromRuler,
+    recentFileActions,
     retryFailure,
     get failureEvents() {
       return selectedCompactionEvents;

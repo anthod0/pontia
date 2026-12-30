@@ -1330,6 +1330,14 @@ test("an archived Bot shows history and restores the composer only after unarchi
 });
 
 test("copies and quotes a recent artifact without reopening its preview", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        matches: query === "(min-width: 1024px)",
+        addEventListener() {},
+        removeEventListener() {},
+      }) as MediaQueryList,
+  );
   localStorage.clear();
   const writeText = vi.fn().mockResolvedValue(undefined);
   const original = navigator.clipboard;
@@ -1352,7 +1360,14 @@ test("copies and quotes a recent artifact without reopening its preview", async 
     await select("Copy file path");
     expect(writeText.mock.calls).toEqual([["notes.md"], ["/work/notes.md"]]);
     await select("Quote file");
-    expect(await screen.findByLabelText("File /work/notes.md")).toBeVisible();
+    expect(await screen.findByRole("button", { name: /^Remove quote.*notes.md/ })).toBeVisible();
+    expect(screen.queryByLabelText("File /work/notes.md")).toBeNull();
+    await select("Locate message");
+    await waitFor(() =>
+      expect(document.querySelector('[data-bot-entry-id="bmsg-0"]')).toHaveAttribute(
+        "data-highlighted",
+      ),
+    );
     expect(document.querySelector("[data-file-preview]")).toBeNull();
   } finally {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: original });

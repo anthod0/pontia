@@ -40,7 +40,7 @@
   import BotContextList from '../../../components/bots/BotContextList.svelte'
   import RecentFileList from '../../../components/chat/files/RecentFileList.svelte'
   import RecentPreviewList from '../../../components/chat/preview/RecentPreviewList.svelte'
-  import { createRecentFiles, withRecentFile } from '$lib/botRecentFiles'
+  import { createRecentFiles, withRecentFile, type RecentFile } from '$lib/botRecentFiles'
   import { withRecentPreview } from '$lib/recentPreviews'
   import { botPanelTabs, type PanelTab } from '$lib/botPanelTab'
   import { SidePanelRoute } from '$lib/sidePanelRoute.svelte'
@@ -51,7 +51,8 @@
   import { activeWorkflowCount } from '../../../features/workflows/model'
   import { botWorkflowsQuery } from '../../../features/workflows/queries'
 
-  let { bot, topicTitle, ondraft, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
+  let { bot, recentFileActions, topicTitle, ondraft, count, fileLinkSession, onjump, onquote, onworkflowquote, onreply, bookmarkOrderTime, onbookmarkchange, ontodochange }: {
+    recentFileActions: (file: RecentFile) => { locate?: () => void; quote?: () => void }
     topicTitle?: string
     ondraft: (text: string, hint: string) => void
     bot: Bot
@@ -127,7 +128,8 @@
   export function openFile(target: FilePreviewTarget) {
     if (file.beforeClose?.() === false) return
     file.entry = target
-    recentFiles.current = withRecentFile(recentFiles.current, { sessionId: target.sessionId, path: target.path })
+    const { sessionId, path, messageId, topicId, botAttachment } = target
+    recentFiles.current = withRecentFile(recentFiles.current, { sessionId, path, messageId, topicId, botAttachment })
     void panel.show('files')
   }
 
@@ -252,8 +254,8 @@
         {#key file.entry}<FilePreviewPanel owner={file} target={file.current} onselect={target => file.current = target} onclose={() => { file.entry = null }} />{/key}
       {:else if recentFiles.current.length}
         <RecentFileList files={recentFiles.current}
-          onlocate={directory => { file.entry = { device, ...directory } }}
-          beforequote={fullscreen ? closePanel : closeOverlay}
+          actions={recentFileActions}
+          beforeAction={fullscreen ? closePanel : closeOverlay}
           onopen={recent => openFile({ device, ...recent })} onclear={() => { recentFiles.current = [] }} />
       {:else}
         {@render empty(true)}

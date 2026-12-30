@@ -1,14 +1,21 @@
+import type { RecentFile } from "$lib/botRecentFiles";
 import type { DirectoryListing } from "../../api/sessionFiles";
 import { getContext, setContext } from "svelte";
 import type { DeviceRuntime } from "../../device/runtime";
 
-export type FilePreviewTarget = {
+export function messageSource(element: HTMLElement) {
+  const row = element.closest<HTMLElement>("[data-bot-entry-id], [data-chat-message-id]");
+  if (!row) return {};
+  return {
+    messageId: row.dataset.botEntryId ?? row.dataset.chatMessageId,
+    botAttachment: element.closest("[data-bot-file-path]") ? true : undefined,
+  };
+}
+
+export type FilePreviewTarget = RecentFile & {
   device: DeviceRuntime;
-  sessionId: string;
-  path: string;
   inspection?: DirectoryListing | { kind: "file"; writable?: boolean };
   parents?: string[];
-  revealPath?: string;
   anchor?: string | null;
 };
 

@@ -178,7 +178,7 @@ import {untrack} from 'svelte'
       </Empty.Root>
     {:else if preview.directory}
       <DeviceProvider device={target.device}>
-        <DirectoryPreview revealPath={preview.path === target.path ? target.revealPath : undefined} sessionId={target.sessionId} listing={preview.directory} breadcrumbs={preview.breadcrumbs} goBack={preview.goBack} />
+        <DirectoryPreview sessionId={target.sessionId} listing={preview.directory} breadcrumbs={preview.breadcrumbs} goBack={preview.goBack} />
       </DeviceProvider>
     {:else if preview.pdf}
       <PdfFilePreview openLabel={$t('preview.newTab')} blob={preview.pdf} title={$t('files.previewNamed', {name: preview.name})} />

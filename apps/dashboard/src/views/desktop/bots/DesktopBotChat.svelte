@@ -29,7 +29,7 @@
   })
   let panel = $state<DesktopBotPanel>()
   provideLocalhostPreview(target => panel?.openPreview(target))
-  provideFilePreviewNavigator({open: file => panel?.openFile(file)})
+  provideFilePreviewNavigator({open: file => panel?.openFile({ ...file, topicId: file.messageId ? chat.view.topic ?? undefined : undefined })})
   registerShortcut('switchBot', event => {
     const next = adjacentValue((chat.bots ?? []).map(bot => bot.bot_id), chat.botId, event.shiftKey ? -1 : 1)
     if (next && next !== chat.botId) void navigate(`/bots/${encodeURIComponent(next)}`, undefined, { preserveSidePanel: true })
@@ -46,7 +46,7 @@
 {/snippet}
 
 {#if timeline.bot}
-  <DesktopBotPanel topicTitle={chat.detail.topic?.title} ondraft={chat.automationDraft} bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
+  <DesktopBotPanel recentFileActions={chat.recentFileActions} topicTitle={chat.detail.topic?.title} ondraft={chat.automationDraft} bind:this={panel} bot={timeline.bot} count={chat.openTodoCount} fileLinkSession={timeline.fileLinkSession} onjump={chat.jumpTo} onquote={chat.addQuote} onworkflowquote={chat.addWorkflowReference} onreply={chat.replyTodo} bookmarkOrderTime={chat.bookmarkOrderTime} onbookmarkchange={chat.changeBookmark} ontodochange={chat.changeTodo} />
   <!-- The feed scrolls beneath the transparent top bar, like the Session chat page. -->
   <section class="[:root:has(.connection-notice)_&]:pt-14 mx-auto -mt-12 flex h-dvh max-w-3xl flex-col" aria-label={timeline.bot.name}>
     <BotConversation {chat} oncontext={id=>panel?.viewContext(id)} onworkflowopen={id=>panel?.viewWorkflow(id)} ontodos={()=>panel?.viewTodos()} />

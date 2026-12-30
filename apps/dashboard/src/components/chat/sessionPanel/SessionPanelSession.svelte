@@ -6,17 +6,17 @@
   import { Button } from '$lib/components/ui/button/index.js'
   import { useTopBarAction } from '../../layout/topBarAction'
   import { useDeviceRuntime } from '../../../device/context'
-  import { useSessionPanel } from './sessionPanelContext.svelte'
+  import { useSessionPanel, type SessionPanelSource } from './sessionPanelContext.svelte'
 
   /** Connects the session page to the side panel: shows its Session there and adds the top bar button. */
-  let { sessionId, workspaceId }: { sessionId: string; workspaceId: string | null } = $props()
+  let { sessionId, workspaceId, recentFileActions }: Omit<SessionPanelSource, 'device'> = $props()
 
   const device = useDeviceRuntime()
   const panel = useSessionPanel()
   const action = useTopBarAction()
   const pressed = $derived(!!panel?.open && panel.source?.sessionId === sessionId)
 
-  $effect(() => panel?.attach({ device, sessionId, workspaceId }))
+  $effect(() => panel?.attach({ device, sessionId, workspaceId, recentFileActions }))
 
   onMount(() => {
     action?.set(sidebarButton)

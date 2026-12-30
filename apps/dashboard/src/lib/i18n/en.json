@@ -1280,7 +1280,7 @@
   "files.collapseAll": "Collapse all",
   "files.treeParseError": "Could not parse this {format} file. Open Source to inspect it.",
   "files.previewMode": "File view",
-  "files.locate": "Show in folder",
+  "files.locate": "Locate message",
   "files.copyName": "Copy file name",
   "files.copyPath": "Copy file path",
   "files.discard": "Discard unsaved changes?",

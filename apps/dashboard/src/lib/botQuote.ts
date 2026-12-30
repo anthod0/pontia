@@ -137,6 +137,10 @@ export function messageText(message: BotMessage): string {
   return parseUserInput(message.content).text;
 }
 
+export function fileQuote(messageId: string, path: string): BotQuote {
+  return { kind: "file", messageId, ...attachedFile(path) };
+}
+
 /** A quote of a message, or of one file attached to a Bot reply. */
 export function entryQuote(
   entry: BotEntry,
@@ -146,7 +150,7 @@ export function entryQuote(
   if (!("status" in entry)) return null;
   if (path !== null) {
     if (entry.kind !== "bot_reply" || !attachedPaths(entry.content).includes(path)) return null;
-    return { kind: "file", messageId: entry.id, ...attachedFile(path) };
+    return fileQuote(entry.id, path);
   }
   return limitQuote({
     kind: "message",

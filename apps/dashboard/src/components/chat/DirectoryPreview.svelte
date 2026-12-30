@@ -7,9 +7,8 @@
   import { fileKindOf } from './fileKind'
   import LocalPathOpener from './LocalPathOpener.svelte'
 
-  let { sessionId, revealPath, listing, breadcrumbs, goBack }: {
+  let { sessionId, listing, breadcrumbs, goBack }: {
     sessionId: string
-    revealPath?: string
     listing: DirectoryListing
     breadcrumbs: string[]
     goBack: (steps: number) => void
@@ -47,10 +46,7 @@
             {@const folder = entry.kind === 'directory'}
             {@const kind = fileKindOf(entry.name)}
             <li>
-              <button type="button" title={entry.name}
-                aria-current={entry.path === revealPath ? 'true' : undefined}
-                {@attach node => { if (entry.path === revealPath) node.scrollIntoView({ block: 'center' }) }}
-                class="aria-[current=true]:bg-primary/10 aria-[current=true]:text-primary flex min-h-11 w-full items-center gap-3 rounded-item px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onclick={() => open(entry.path, null, breadcrumbs)}>
+              <button type="button" title={entry.name} class="flex min-h-11 w-full items-center gap-3 rounded-item px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onclick={() => open(entry.path, null, breadcrumbs)}>
                 <span class={['grid size-8 shrink-0 place-items-center rounded-item', folder ? 'bg-primary/10 text-primary' : kind.tone]}>
                   {#if folder}<FolderIcon class="size-5" weight="duotone" /><span class="sr-only">{$t('files.folder')}</span>
                   {:else}<kind.icon class="size-5" weight="duotone" />{/if}

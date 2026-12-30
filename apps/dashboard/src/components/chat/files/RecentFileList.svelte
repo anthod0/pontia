@@ -4,28 +4,42 @@
   import { toast } from 'svelte-sonner'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
-  import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon'
+  import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
   import type { RecentFile } from '$lib/botRecentFiles'
+  import { isImagePath } from '$lib/downloads/localFilePath'
   import { fileKindOf } from '../fileKind'
 
   /** Files opened before in a side panel, newest first, to open again. */
-  let { files, onopen, onclear, onlocate, beforequote }: {
+  let { files, onopen, onclear, actions, beforeAction }: {
     files: RecentFile[]
-    onlocate?: (directory: RecentFile & { revealPath: string }) => void
-    beforequote?: () => Promise<void>
+    actions?: (file: RecentFile) => { locate?: () => void; quote?: () => void }
+    beforeAction?: () => Promise<void>
     onopen: (file: RecentFile) => void
     onclear: () => void
   } = $props()
   const id = $props.id()
-  let composer = $state.raw<HTMLElement | null>(null)
+  let locate = $state<(() => void) | undefined>()
+  let quote = $state<(() => void) | undefined>()
 
-  async function quote(path: string, name: string) {
-    const target = composer
-    await beforequote?.()
-    target?.dispatchEvent(new CustomEvent('quote-file', { detail: { path, name, kind: 'file' } }))
+  function prepare(file: RecentFile, name: string) {
+    const handlers = actions?.(file)
+    locate = handlers?.locate
+    const editor = document.querySelector('[data-chat-shortcut-focus-target="true"][contenteditable="true"]')
+    if (!editor) {
+      quote = undefined
+      return
+    }
+    quote = handlers?.quote ?? (() => {
+      editor.dispatchEvent(new CustomEvent('quote-file', { detail: { path: file.path, name, kind: 'file' } }))
+    })
+  }
+
+  async function run(action?: () => void) {
+    await beforeAction?.()
+    action?.()
   }
 
   async function copy(text: string) {
@@ -55,19 +69,16 @@
             </span>
           </button>
         {/snippet}
-        {#if onlocate}
-          <ContextMenu.Root onOpenChange={open => {
-            if (open) composer = document.querySelector('[data-chat-shortcut-focus-target="true"][contenteditable="true"]')
-          }}>
+        {#if actions}
+          <ContextMenu.Root onOpenChange={open => { if (open) prepare(recent, name) }}>
             <ContextMenu.Trigger>
               {#snippet child({ props })}{@render row(props)}{/snippet}
             </ContextMenu.Trigger>
             <ContextMenu.Content aria-label={name} class="w-44">
-              <ContextMenu.Item disabled={slash < 0 || recent.path === '/'}
-                onSelect={() => onlocate?.({ sessionId: recent.sessionId, path: recent.path.slice(0, slash) || '/', revealPath: recent.path })}>
-                <FolderOpenIcon />{$t('files.locate')}
+              <ContextMenu.Item disabled={!locate} onSelect={() => void run(locate)}>
+                <ChatTextIcon />{$t('files.locate')}
               </ContextMenu.Item>
-              <ContextMenu.Item disabled={!composer} onSelect={() => void quote(recent.path, name)}><QuotesIcon />{$t('bots.quoteFile')}</ContextMenu.Item>
+              <ContextMenu.Item disabled={!quote} onSelect={() => void run(quote)}><QuotesIcon />{isImagePath(recent.path) ? $t('bots.quoteImage') : $t('bots.quoteFile')}</ContextMenu.Item>
               <ContextMenu.Separator />
               <ContextMenu.Item onSelect={() => void copy(name)}><FileTextIcon />{$t('files.copyName')}</ContextMenu.Item>
               <ContextMenu.Item onSelect={() => void copy(recent.path)}><CopyIcon />{$t('files.copyPath')}</ContextMenu.Item>

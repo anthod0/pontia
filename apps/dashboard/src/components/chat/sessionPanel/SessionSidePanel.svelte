@@ -106,8 +106,8 @@
         {#key panel.file.entry}<FilePreviewPanel owner={panel.file} target={panel.file.current} onselect={target => panel.file.current = target} onclose={() => panel.closeFile()} />{/key}
       {:else if sessionFiles.length}
         <RecentFileList files={sessionFiles}
-          onlocate={directory => { panel.file.entry = { device, ...directory } }}
-          beforequote={async () => { if (!panel.wide || fullscreen) await panel.close() }}
+          actions={file => source.recentFileActions?.(file) ?? {}}
+          beforeAction={async () => { if (!panel.wide || fullscreen) await panel.close() }}
           onopen={file => panel.openFile({ device, ...file })}
           onclear={() => { recentFiles.current = withoutSessionRecentFiles(recentFiles.current, source.sessionId) }} />
       {:else}

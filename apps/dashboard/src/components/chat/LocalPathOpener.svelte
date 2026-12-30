@@ -16,7 +16,7 @@
   type ImageFailure = { kind: 'missing' | 'notImage' } | { kind: 'failed'; message: string }
   let { sessionId, children }: {
     sessionId: string
-    children: Snippet<[(path: string, anchor?: string | null, parents?: string[]) => void]>
+    children: Snippet<[(path: string, anchor?: string | null, parents?: string[], messageId?: string) => void]>
   } = $props()
   const device = useDeviceRuntime()
   const preview = useFilePreview()
@@ -38,7 +38,7 @@
     if (!enlarged) request?.abort()
   })
 
-  async function open(next: string, anchor?: string | null, parents?: string[]) {
+  async function open(next: string, anchor?: string | null, parents?: string[], messageId?: string) {
     preview.pendingInspection?.abort()
     const controller = new AbortController()
     preview.pendingInspection = pending = controller
@@ -50,7 +50,7 @@
         if (isRasterPreview(path, inspection.media_type)) return showImage()
         if (!canPreviewFile(name, inspection.binary)) return download()
       }
-      preview.open({ device, sessionId, path, anchor, inspection, parents })
+      preview.open({ device, sessionId, path, anchor, inspection, parents, messageId })
     } catch (cause) {
       if (!controller.signal.aborted) toast.error(cause instanceof ApiError && cause.status === 404
         ? $t('files.missing') : cause instanceof Error ? cause.message : String(cause))

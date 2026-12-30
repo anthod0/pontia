@@ -12,7 +12,8 @@ import { BotTimeline, compareBotEntries } from "$lib/botTimeline.svelte";
 import { useDeviceRuntime } from "../../device/context";
 import { openBotChatStream } from "../../services/botChatStream";
 import { parseSourceHeader } from "$lib/sourceHeader";
-import { quotedMessage, type BotQuote } from "$lib/botQuote";
+import type { RecentFile } from "$lib/botRecentFiles";
+import { entryQuote, fileQuote, parseUserInput, quotedMessage, type BotQuote } from "$lib/botQuote";
 import { isImagePath } from "$lib/downloads/localFilePath";
 import { createQuoteDraft } from "$lib/botQuoteDraft";
 import { translate, type Translator } from "$lib/i18n";
@@ -130,6 +131,31 @@ export function createBotChat(botId: string) {
     setQuote(next);
     await tick();
     composer?.focusInput();
+  }
+
+  function recentFileActions(file: RecentFile) {
+    const entries = view.topic ? detail.entries : timeline.entries;
+    const root = view.topic ? detail.root : null;
+    function matches(row: BotEntry) {
+      if (file.messageId) return row.id === file.messageId;
+      if (row.kind === "user_input")
+        return parseUserInput(row.content).files.some((upload) => upload.path === file.path);
+      return entryQuote(row, null, file.path) !== null;
+    }
+    const entry = entries.findLast(matches) ?? (root && matches(root) ? root : undefined);
+    const id = file.messageId ?? entry?.id;
+    if (!id) return {};
+    const topic = file.topicId ?? (entry ? view.topic : null);
+    // The source attachment may have scrolled out of the loaded history.
+    const quote = entry
+      ? entryQuote(entry, null, file.path)
+      : file.botAttachment
+        ? fileQuote(id, file.path)
+        : null;
+    return {
+      locate: () => (topic ? openBotView(botId, { topic, message: id }) : jumpTo(id)),
+      quote: quote ? () => addQuote(quote) : undefined,
+    };
   }
 
   async function addWorkflowReference(
@@ -644,6 +670,7 @@ export function createBotChat(botId: string) {
     copyTopicLink: commands.copyTopicLink,
     jumpTo,
     addQuote,
+    recentFileActions,
     addWorkflowReference,
     setQuote,
     retry,

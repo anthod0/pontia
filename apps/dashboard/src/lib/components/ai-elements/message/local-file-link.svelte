@@ -7,6 +7,7 @@
   import { t } from '$lib/i18n'
   import { isImagePath } from '$lib/downloads/localFilePath'
   import { canPreviewFile } from '../../../../components/chat/fileKind'
+  import { messageSource } from '../../../../components/chat/filePreviewContext'
   import LocalPathOpener from '../../../../components/chat/LocalPathOpener.svelte'
 
   let { sessionId, href, path, anchor = null, title, children: linkContent }: {
@@ -33,7 +34,7 @@
       aria-label={$t(image ? 'files.enlargeNamed' : previewable ? 'files.previewNamed' : 'files.downloadNamed', { name })}
       onclick={(event) => {
         event.preventDefault()
-        openPath(path, anchor)
+        openPath(path, anchor, undefined, messageSource(event.currentTarget).messageId)
       }}
     >
       {@render linkContent?.()}<span class="relative select-none" aria-hidden="true">{'\u2060'}{#if folder}<FolderIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if image}<ImageIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else if !previewable}<DownloadSimpleIcon class="absolute bottom-0.5 left-1 size-3.5" />{:else}<FileTextIcon class="absolute bottom-0.5 left-1 size-3.5" />{/if}</span>

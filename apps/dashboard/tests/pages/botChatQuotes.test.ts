@@ -20,6 +20,8 @@ import type {
 } from "../../src/api/types";
 import { openBotChatStream } from "../../src/services/botChatStream";
 import { ApiError } from "../../src/api/errors";
+import { createRecentFiles } from "../../src/lib/botRecentFiles";
+import BotChatPreviewHarness from "./BotChatPreviewHarness.svelte";
 import DesktopBotChatHarness from "./DesktopBotChatHarness.svelte";
 import MobileBotChatHarness from "./MobileBotChatHarness.svelte";
 import BotTopicTree from "../../src/components/bots/BotTopicTree.svelte";
@@ -2183,4 +2185,70 @@ test("the slash reload command targets the open topic", async () => {
   await waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id));
   expect(send).not.toHaveBeenCalled();
   expect(toast.success).not.toHaveBeenCalled();
+});
+
+test.each(["main", "topic"])("quotes the exact recent attachment in %s chat", async (mode) => {
+  const send = sent();
+  const first = attached(3, "checklist.md");
+  const second = attached(4, "checklist.md");
+  const topic = mode === "topic";
+  await goto("/dashboard/bots/quotes" + (topic ? "?topic=btop_1" : ""));
+  serve(topic ? [reply] : [first, second]);
+  if (topic)
+    vi.spyOn(testDevice.api, "getBotTopicMessages").mockResolvedValue({
+      topic: renewalTopic,
+      root_message: reply,
+      entries: [first, second],
+      next_before: null,
+    });
+  vi.spyOn(testDevice.fileApi, "pathFileContent").mockResolvedValue(new Response("# checklist"));
+  render(BotChatPreviewHarness, { botId: bot.bot_id });
+  await typeReply("Check it");
+  const previews = await screen.findAllByRole("button", { name: "Preview checklist.md" });
+  await fireEvent.click(previews[0]);
+  const panel = within(await screen.findByRole("complementary"));
+  await panel.findByRole("heading", { name: "checklist" });
+  await fireEvent.click(panel.getByRole("button", { name: "Close file" }));
+  const recent = createRecentFiles(testDevice.id, bot.bot_id).current[0];
+  expect(recent.messageId).toBe(first.id);
+  expect(recent.topicId).toBe(topic ? renewalTopic.id : undefined);
+  await quoteFromMenu(await panel.findByRole("button", { name: "Preview checklist.md" }));
+  await screen.findByRole("button", { name: /^Remove quote.*checklist.md/ });
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+  expect(screen.getByRole("textbox")).toHaveTextContent("Check it");
+  await fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      bot.bot_id,
+      `<user_quote message_id="${first.id}" speaker="Bot" path="/work/checklist.md">checklist.md</user_quote>\nCheck it`,
+      ...(topic ? [renewalTopic.id] : []),
+    ),
+  );
+});
+
+test("matches older recent files to attachments and mentions files without a message", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        matches: query === "(min-width: 1024px)",
+        addEventListener() {},
+        removeEventListener() {},
+      }) as MediaQueryList,
+  );
+  await goto("/dashboard/bots/quotes?panel=files");
+  serve([file]);
+  createRecentFiles(testDevice.id, bot.bot_id).current = ["checklist.md", "other.md"].map(
+    (name) => ({ sessionId: "s", path: "/work/" + name }),
+  );
+  render(BotChatPreviewHarness, { botId: bot.bot_id });
+  const panel = within(await screen.findByRole("complementary"));
+  await fireEvent.contextMenu(await panel.findByRole("button", { name: "Preview other.md" }));
+  expect(await screen.findByRole("menuitem", { name: "Locate message" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await fireEvent.click(screen.getByRole("menuitem", { name: "Quote file" }));
+  expect(await screen.findByLabelText("File /work/other.md")).toBeVisible();
+  await quoteFromMenu(panel.getByRole("button", { name: "Preview checklist.md" }));
+  expect(await screen.findByRole("button", { name: /^Remove quote.*checklist.md/ })).toBeVisible();
 });
