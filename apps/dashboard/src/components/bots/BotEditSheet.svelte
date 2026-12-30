@@ -237,6 +237,7 @@
               class={['field-sizing-fixed rounded-none border-0 px-3 py-3 font-mono text-13 leading-relaxed shadow-none focus-visible:ring-0', mobile ? 'min-h-64' : 'min-h-80']}
               disabled={saving || instructions === undefined} />
           </div>
+          <p class="mt-2 text-xs text-muted-foreground">{$t('bots.instructionsDescription')}</p>
           {#if savedInstructions.error}<ErrorToast message={savedInstructions.error} retry={() => savedInstructions.refetch()} />{/if}
         </section>
       </div>
