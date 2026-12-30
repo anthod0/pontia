@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.17] - 2026-12-30
+
+### Added
+
+- Edit writable Workspace text files directly in Dashboard previews. An asterisk marks unsaved changes, and Dashboard warns you if the file has changed on disk.
+- Right-click a recent file in desktop chat to locate it, quote it in a message, or copy its name or path.
+- Explore how Bots work in parallel on coding tasks with an animated timeline on the Pontia website.
+
+### Changed
+
+- Bots receive helper completion notices in the conversation that started the helper. Interruption requests are now reported separately from confirmed interruptions.
+- Manage repository access from the GitHub App actions in Dashboard trigger settings.
+
+### Fixed
+
+- Fixed a delay in delivering queued messages when an interruption request arrived after a turn ended.
+- Improved the contrast of message search highlights in light and dark themes.
+
+### Removed
+
+- Removed the local `pontia auto-update` command and update schedule management.
+
 ## [0.12.16] - 2026-12-29
 
 ### Changed
