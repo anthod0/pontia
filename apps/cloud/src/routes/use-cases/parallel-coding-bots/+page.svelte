@@ -62,8 +62,8 @@
 
 {#snippet actions(placement: string)}
 	<div class="actions">
-		<a class="button" href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement={placement}>{m.parallel_quickstart()}<ArrowRightIcon size={16} /></a>
-		<a class="github" href={repository} target="_blank" rel="noreferrer">{@render github()}{m.parallel_github()}<ArrowUpRightIcon size={12} /></a>
+		<a class="button quickstart" href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement={placement}>{m.parallel_quickstart()}<ArrowRightIcon size={16} /></a>
+		<a class="button button-secondary github" href={repository} target="_blank" rel="noreferrer">{@render github()}{m.parallel_github()}<ArrowUpRightIcon size={12} /></a>
 	</div>
 {/snippet}
 
@@ -145,9 +145,9 @@
 
 	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 	.actions .button { gap: 10px; }
-	.actions .button :global(svg) { transition: transform 0.2s var(--ease-out); }
-	.actions .button:hover :global(svg) { transform: translateX(3px); }
-	.github { display: inline-flex; align-items: center; gap: 7px; padding: 8px 6px; font-size: 14px; font-weight: 500; color: var(--foreground); }
+	.quickstart :global(svg) { transition: transform 0.2s var(--ease-out); }
+	.quickstart:hover :global(svg) { transform: translateX(3px); }
+	.actions .github { gap: 7px; }
 	.github :global(svg:last-child) { color: var(--muted-foreground); transition: translate 0.15s; }
 	.github:hover { color: var(--primary); }
 	.github:hover :global(svg:last-child) { translate: 2px -2px; color: var(--primary); }
