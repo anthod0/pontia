@@ -179,34 +179,34 @@
     </Menu.Root>
   {/if}
 {:else}
-  <div class="flex items-center justify-between gap-2">
-    <div class="grid min-w-0 gap-2 wrap-anywhere">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class={['size-2 rounded-full', app.installation_count ? 'bg-emerald-500' : 'bg-warning']}></span>
-        <strong>{app.name}</strong>
+  <div class="grid min-w-0 gap-2 wrap-anywhere">
+    <div class="flex flex-wrap items-center gap-x-2">
+      <span class={['size-2 rounded-full', app.installation_count ? 'bg-emerald-500' : 'bg-warning']}></span>
+      <strong>{app.name}</strong>
+      <div class="flex items-center gap-1">
         <span class="text-muted-foreground" title={app.installed_repos.join(', ')}>
           {app.installation_count
             ? $t('github.installed', { n: app.installed_repos.length })
             : $t('github.pending')}
         </span>
+        <Menu.Root>
+          <Menu.Trigger
+            class="grid size-8 shrink-0 place-items-center rounded-action hover:bg-muted pointer-coarse:size-11"
+            aria-label={$t('github.manage')}
+          >
+            <DotsThreeVerticalIcon size={20} weight="bold" />
+          </Menu.Trigger>
+          <Menu.Content align="end" class="w-max min-w-44">
+            {@render externalItem(app.install_url, $t('github.manageRepos'))}
+            {@render externalItem(app.settings_url, $t('github.settings'))}
+            <Menu.Separator />
+            {@render webhookItems()}
+            {@render unlinkItem()}
+          </Menu.Content>
+        </Menu.Root>
       </div>
-      {@render info()}
     </div>
-    <Menu.Root>
-      <Menu.Trigger
-        class="grid size-8 shrink-0 place-items-center rounded-action hover:bg-muted pointer-coarse:size-11"
-        aria-label={$t('github.manage')}
-      >
-        <DotsThreeVerticalIcon size={20} weight="bold" />
-      </Menu.Trigger>
-      <Menu.Content align="end" class="w-max min-w-44">
-        {@render externalItem(app.install_url, $t('github.manageRepos'))}
-        {@render externalItem(app.settings_url, $t('github.settings'))}
-        <Menu.Separator />
-        {@render webhookItems()}
-        {@render unlinkItem()}
-      </Menu.Content>
-    </Menu.Root>
+    {@render info()}
   </div>
 {/if}
 {#if hook.last_auth_error}<p class="w-full wrap-anywhere text-destructive">
