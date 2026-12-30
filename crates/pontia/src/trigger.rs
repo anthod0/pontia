@@ -53,6 +53,7 @@ Use secret names from 'pontia trigger secret list' for incoming webhooks:
   pontia trigger create --name Store --source shopify --secret shopify-key
   pontia trigger create --name Orders --source paddle --secret paddle-key
   pontia trigger create --name Deploy --source webhook --secret deploy-key
+  pontia trigger create --name Build --source webhook --auth-mode basic-auth --basic-username ci --secret build-password
   pontia trigger create --name Release --source webhook --auth-mode header-token --token-header Authorization --token-prefix 'Bearer ' --secret release-key
 
 Linear, Paddle, Sentry, Shopify and generic webhook triggers start disabled if you omit the
@@ -100,6 +101,7 @@ const SECRET_HELP: &str =
     "List names only. Use --secret with a stored name. Never pass a secret value.
   pontia trigger secret list
   pontia trigger create --name Deploy --source webhook --secret deploy-key
+  pontia trigger create --name Build --source webhook --auth-mode basic-auth --basic-username ci --secret build-password
   pontia trigger create --name Release --source webhook --auth-mode header-token --token-header Authorization --token-prefix 'Bearer ' --secret release-key
 
 You can import a UTF-8 file during create or update.
@@ -362,8 +364,11 @@ struct WebhookFields {
     #[arg(long, value_parser=["generic"])]
     preset: Option<String>,
     /// Authentication method (default hmac-sha256)
-    #[arg(long, value_parser=["hmac-sha256","standard-webhooks","header-token"])]
+    #[arg(long, value_parser=["hmac-sha256","standard-webhooks","header-token","basic-auth"])]
     auth_mode: Option<String>,
+    /// Username for basic-auth. Use --secret for the password secret name
+    #[arg(long)]
+    basic_username: Option<String>,
     /// Header carrying the shared token (header-token only, default X-Webhook-Token)
     #[arg(long)]
     token_header: Option<String>,
@@ -384,6 +389,9 @@ impl WebhookFields {
             .or(self.generate_secret.as_deref())
             .unwrap_or_default();
         let mut auth = json!({"mode":mode.replace('-',"_"),"secret_name":name});
+        if let Some(username) = &self.basic_username {
+            auth["username"] = json!(username);
+        }
         if let Some(header) = &self.token_header {
             auth["header"] = json!(header);
         }
@@ -560,6 +568,11 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             if source != Source::Webhook && webhook != WebhookFields::default() {
                 return Err("Webhook options require --source webhook".into());
+            }
+            if webhook.basic_username.is_some()
+                != (webhook.auth_mode.as_deref() == Some("basic-auth"))
+            {
+                return Err("Use --basic-username and --auth-mode basic-auth together".into());
             }
             if (webhook.token_header.is_some() || webhook.token_prefix.is_some())
                 && webhook.auth_mode.as_deref() != Some("header-token")

@@ -295,6 +295,31 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     )
     .await;
     let id = created.as_str().unwrap();
+    let basic = cli(
+        false,
+        &[
+            "create",
+            "--name",
+            "Build",
+            "--source",
+            "webhook",
+            "--auth-mode",
+            "basic-auth",
+            "--basic-username",
+            "ci",
+            "--secret",
+            "deploy",
+            "--bot-id",
+            "b",
+        ],
+    )
+    .await;
+    let basic_id = basic.as_str().unwrap();
+    assert_eq!(
+        cli(false, &["show", basic_id]).await["source_config"]["auth"],
+        json!({"mode":"basic_auth","secret_name":"deploy","username":"ci"})
+    );
+    cli(false, &["delete", basic_id]).await;
     let token = cli(
         false,
         &[

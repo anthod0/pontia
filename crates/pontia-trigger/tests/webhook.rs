@@ -210,6 +210,35 @@ impl Setup {
 }
 
 #[tokio::test]
+async fn basic_auth_requires_one_valid_authorization() {
+    let f = Setup::new().await;
+    let config = json!({
+        "preset": "generic",
+        "dedup": {"mode": "none"},
+        "auth": {"mode": "basic_auth", "username": "ci", "secret_name": "key"}
+    });
+    let (_, hook) = f.create(config, None).await;
+    let name = "Authorization";
+    let field = (name, "Basic Y2k6c2VjcmV0");
+    assert_eq!(f.post(hook, &[], "{}").await.0, 401);
+    assert_eq!(f.post(hook, &[field, field], "{}").await.0, 401);
+    for invalid in [
+        "Basic",
+        "Basic ",
+        "Basic !!!",
+        "Bearer Y2k6c2VjcmV0",
+        "Basic Y2k6c2VjcmV0, Basic Y2k6c2VjcmV0",
+        &format!("Basic {}", STANDARD.encode("other:secret")),
+        &format!("Basic {}", STANDARD.encode("ci:wrong")),
+    ] {
+        assert_eq!(f.post(hook, &[(name, invalid)], "{}").await.0, 401);
+    }
+    for valid in [field.1, "basic Y2k6c2VjcmV0", "BaSiC  Y2k6c2VjcmV0"] {
+        assert_eq!(f.post(hook, &[(name, valid)], "{}").await.0, 202);
+    }
+}
+
+#[tokio::test]
 async fn header_token_requires_one_exact_value() {
     let f = Setup::new().await;
     for (options, name, prefix) in [
@@ -512,6 +541,10 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         )
         .await;
     for bad in [
+        json!({"auth":{"mode":"basic_auth","secret_name":"key","username":""}}),
+        json!({"auth":{"mode":"basic_auth","secret_name":"key","username":"a:b"}}),
+        json!({"auth":{"mode":"basic_auth","secret_name":"key","username":"a\nb"}}),
+        json!({"auth":{"mode":"basic_auth","secret_name":"key","username":"a\tb"}}),
         json!({"auth":{"mode":"header_token","secret_name":"key","header":"bad name"}}),
         json!({"auth":{"mode":"header_token","secret_name":"key","header":"X-Pontia-Internal"}}),
         json!({"auth":{"mode":"header_token","secret_name":"key","header":"Cookie"}}),

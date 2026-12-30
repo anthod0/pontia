@@ -33,6 +33,7 @@ export interface Snapshot extends Sample {
   disks: Disk[];
 }
 export type WebhookAuth =
+  | { mode: "basic_auth"; username: string; secret_name: string }
   | { mode: "header_token"; secret_name: string; header?: string; prefix?: string }
   | { mode: "standard_webhooks"; secret_name: string; tolerance_sec?: number }
   | {

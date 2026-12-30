@@ -3,6 +3,11 @@ use crate::source::verification::{self, Encoding, Verified, standard_key};
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Auth {
+    #[serde(rename = "basic_auth")]
+    Basic {
+        username: String,
+        secret_name: String,
+    },
     HeaderToken {
         secret_name: String,
         header: Option<String>,
@@ -24,7 +29,8 @@ pub(super) enum Auth {
 impl Auth {
     fn secret_name(&self) -> &str {
         match self {
-            Self::HeaderToken { secret_name, .. }
+            Self::Basic { secret_name, .. }
+            | Self::HeaderToken { secret_name, .. }
             | Self::HmacSha256 { secret_name, .. }
             | Self::StandardWebhooks { secret_name, .. } => secret_name,
         }
@@ -37,6 +43,13 @@ impl Auth {
         Ok(key)
     }
     pub(super) fn validate(&self, store: Option<&dyn TriggerSecretStore>) -> Result<()> {
+        if let Self::Basic { username, .. } = self
+            && (username.is_empty()
+                || username.contains(':')
+                || username.chars().any(char::is_control))
+        {
+            return Err(Error::Domain("invalid basic auth username".into()));
+        }
         let valid = match self {
             Self::HmacSha256 {
                 header: Some(h), ..
@@ -79,6 +92,7 @@ impl Auth {
     ) -> Verified<()> {
         let key = self.secret(store)?;
         match self {
+            Self::Basic { username, .. } => verification::basic_auth(&key, headers, username),
             Self::HeaderToken { header, prefix, .. } => verification::header_token(
                 &key,
                 headers,

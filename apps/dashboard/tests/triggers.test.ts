@@ -581,6 +581,28 @@ test.each([
   expect(screen.getByLabelText("Trigger secret name")).toHaveValue("gh");
 });
 
+test("validates Basic Auth usernames and saves only the password secret name", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
+  const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
+  render(TriggerForm, { props: { row: webhook } });
+  await fireEvent.click(screen.getByRole("button", { name: "HTTP Basic Auth" }));
+  const username = screen.getByLabelText("Username");
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeDisabled();
+  await fireEvent.input(username, { target: { value: "a:b" } });
+  expect(save).toBeDisabled();
+  await fireEvent.input(username, { target: { value: "ci" } });
+  await vi.waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  expect(update).toHaveBeenCalledWith("hook", {
+    source_config: {
+      ...webhook.source_config,
+      auth: { mode: "basic_auth", secret_name: "gh", username: "ci" },
+    },
+  });
+});
+
 test("switches to token authentication and preserves the secret and exact prefix", async () => {
   mockTargets();
   vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);

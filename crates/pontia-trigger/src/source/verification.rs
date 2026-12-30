@@ -65,6 +65,19 @@ pub(super) fn header_token(
     let token = required(headers, name)?
         .strip_prefix(prefix)
         .ok_or("invalid token")?;
+    verify_token(key, token)
+}
+
+pub(super) fn basic_auth(password: &[u8], headers: &HeaderMap, username: &str) -> Verified<()> {
+    let (_, credentials) = required(headers, "authorization")?
+        .split_once(' ')
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Basic"))
+        .ok_or("invalid authorization scheme")?;
+    let expected = STANDARD.encode([username.as_bytes(), b":", password].concat());
+    verify_token(expected.as_bytes(), credentials.trim_start_matches(' '))
+}
+
+fn verify_token(key: &[u8], token: &str) -> Verified<()> {
     // Compare fixed-size digests so the comparison cannot short-circuit on secret length.
     bool::from(Sha256::digest(key).ct_eq(&Sha256::digest(token.as_bytes())))
         .then_some(())

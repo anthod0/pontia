@@ -46,6 +46,7 @@
     stateOf,
     restoredBotTarget,
     missingSigningSecret,
+    pendingSecretLabel,
     clock,
     rule,
     date,
@@ -72,6 +73,7 @@
   const x = $derived(row.source_kind === 'x_stream' ? row.source_config : null)
   const gh = $derived(row.source_kind === 'github' ? row.source_config : null)
   const app = $derived(gh ? apps?.find((a) => a.app_record_id === gh?.app_id) : undefined)
+  const basic = $derived(row.source_kind === 'webhook' && row.source_config.auth.mode === 'basic_auth' ? row.source_config.auth : null)
   const token = $derived(row.source_kind === 'webhook' && row.source_config.auth.mode === 'header_token' ? row.source_config.auth : null)
   const hook = $derived(
     row.source_kind === 'webhook'
@@ -125,7 +127,7 @@
   const warning = $derived(status === 'alerting' || status === 'pending')
   const label = $derived(
     status === 'disabled'
-      ? $t(missingSecret ? token ? 'hook.tokenPending' : 'hook.pending' : 'schedule.disabled')
+      ? missingSecret ? pendingSecretLabel(row, $t) : $t('schedule.disabled')
       : $t(`trigger.${status}`, {
           elapsed: clock(elapsed),
           total: clock(c?.sustain_sec ?? 0),
@@ -169,6 +171,7 @@
         ? [
             [$t('trigger.source'), hook.name],
             [$t('hook.auth'), hook.auth],
+            ...(basic ? [[$t('hook.basicUsername'), basic.username]] : []),
             ...(token ? [
               [$t('hook.tokenHeader'), token.header ?? 'X-Webhook-Token'],
               [$t('trigger.prefix'), token.prefix ? JSON.stringify(token.prefix) : '—'],

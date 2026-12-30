@@ -12,7 +12,7 @@
   import { useDeviceRuntime } from '../../device/context'
   import { cadence, runPath, runStatus, scheduleTitle, slot } from '../schedules/format'
   import { createBotList } from '../bots/botDirectory.svelte'
-  import { authLabel, restoredBotTarget, broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
+  import { authLabel, restoredBotTarget, broken, clock, date, githubSummary, missingSigningSecret, pendingSecretLabel, rule, stateOf } from '../triggers/model'
   import SourceIcon from '../triggers/SourceIcon.svelte'
 
   let {
@@ -55,7 +55,7 @@
     !event || !eventState
       ? ''
       : eventState === 'disabled'
-        ? $t(missingSecret ? 'hook.pending' : 'schedule.disabled')
+        ? missingSecret ? pendingSecretLabel(event, $t) : $t('schedule.disabled')
         : $t(`trigger.${eventState}`, {
             elapsed: clock(Math.max(0, Math.floor((now - Date.parse(event.breach_since ?? '')) / 1000) || 0)),
             total: clock(event.source_kind === 'system_load' ? event.source_config.sustain_sec : 0),

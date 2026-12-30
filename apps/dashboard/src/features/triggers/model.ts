@@ -158,8 +158,17 @@ export function date(value: string | null, locale: string, timeOnly = false) {
 export function capacity(used: number, total: number) {
   return [used, total].map((v) => (v / 2 ** 30).toFixed(1)).join(" / ") + " GiB";
 }
+export function pendingSecretLabel(input: TriggerInput, t: Translator) {
+  if (input.source_kind === "webhook") {
+    if (input.source_config.auth.mode === "basic_auth") return t("hook.basicPending");
+    if (input.source_config.auth.mode === "header_token") return t("hook.tokenPending");
+  }
+  return t("hook.pending");
+}
+
 export function authLabel(mode: WebhookConfig["auth"]["mode"], t: Translator) {
   return {
+    basic_auth: t("hook.basicAuth"),
     header_token: t("hook.headerToken"),
     standard_webhooks: "Standard Webhooks",
     hmac_sha256: "HMAC-SHA256",

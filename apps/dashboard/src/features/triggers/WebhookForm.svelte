@@ -27,9 +27,12 @@
   let adding = $state(false)
   const auth = $derived(draft.source_config.auth)
   const token = $derived(auth.mode === 'header_token')
+  const basic = $derived(auth.mode === 'basic_auth')
   const valid = $derived(
     !adding &&
-      (auth.mode === 'standard_webhooks' || auth.header === undefined || !!auth.header.trim()),
+      (auth.mode === 'basic_auth'
+        ? !!auth.username && !/[:\p{Cc}]/u.test(auth.username)
+        : auth.mode === 'standard_webhooks' || auth.header === undefined || !!auth.header.trim()),
   )
   const probe = createQuery(
     () => ({
@@ -49,14 +52,14 @@
   bind:custom
   {valid}
   {adding}
-  setupTitle={$t(token ? 'hook.auth' : 'hook.setup')}
+  setupTitle={$t(token || basic ? 'hook.auth' : 'hook.setup')}
   fallback="Webhook"
   testHint={(target) => $t('hook.test', { target })}
 >
   <SetupGuide steps={[
     { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
-    { text: $t(token ? 'hook.tokenSender' : 'hook.sender') },
-    { text: $t(token ? 'hook.tokenFinish' : 'hook.finish') },
+    { text: $t(basic ? 'hook.basicSender' : token ? 'hook.tokenSender' : 'hook.sender') },
+    { text: $t(basic ? 'hook.basicFinish' : token ? 'hook.tokenFinish' : 'hook.finish') },
   ]} />
   <WebhookFields bind:config={draft.source_config} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">

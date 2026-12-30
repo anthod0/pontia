@@ -135,7 +135,7 @@ export function sourceFor(kind: Kind, t: Translator) {
     hint: t(entry.hint),
     method: entry.method
       ? t(entry.method)
-      : `HMAC-SHA256 · Standard Webhooks · ${t("hook.headerToken")}`,
+      : `HMAC-SHA256 · Standard Webhooks · ${t("hook.headerToken")} · ${t("hook.basicAuth")}`,
     keywords: [entry.keywords, entry.localKeywords ? t(entry.localKeywords) : ""].join(" "),
   };
 }

@@ -8,10 +8,10 @@
   import type { WebhookConfig, WebhookAuth } from '../../api/triggers'
   let { config = $bindable(), adding = $bindable() }: { config: WebhookConfig; adding: boolean } = $props()
   let busy = $state(false)
-  const modes: WebhookAuth['mode'][] = ['hmac_sha256', 'standard_webhooks', 'header_token']
+  const modes: WebhookAuth['mode'][] = ['hmac_sha256', 'standard_webhooks', 'header_token', 'basic_auth']
   const secret = $derived(config.auth.secret_name)
   function changeMode(mode: WebhookAuth['mode']) {
-    config.auth = { mode, secret_name: secret }
+    config.auth = mode === 'basic_auth' ? { mode, username: '', secret_name: secret } : { mode, secret_name: secret }
     adding = false
   }
 </script>
@@ -31,7 +31,12 @@
     </Button>
   {/each}
 </div>
-{#if config.auth.mode === 'header_token'}
+{#if config.auth.mode === 'basic_auth'}
+  <label class="grid gap-1.5 font-medium">
+    {$t('hook.basicUsername')}<Input bind:value={config.auth.username} autocomplete="off" />
+  </label>
+  <small class="text-muted-foreground">{$t('hook.basicHint')}</small>
+{:else if config.auth.mode === 'header_token'}
   <div class="grid gap-3 sm:grid-cols-[2fr_1fr]">
     <label class="grid gap-1.5 font-medium">
       {$t('hook.tokenHeader')}<Input
