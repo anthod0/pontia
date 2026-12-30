@@ -400,7 +400,9 @@ impl TurnTimelineService {
             .iter()
             .find(|t| t.turn_id == turn_id)
             .ok_or(Error::TurnNotFound)?;
-        let entries = service.read_batch(session_id, &turns, vec![turn]).await?;
+        let entries = service
+            .read_selected_turns(session_id, &turns, &[turn])
+            .await?;
         Ok(entries
             .into_iter()
             .rev()

@@ -91,10 +91,8 @@ impl SessionState {
                 self.history_error = Some(HistoryIssue::LoadFailed(format!(
                     "ACP session/load failed: {error}"
                 )));
-            } else if self.history_error.is_none() && !self.preserves_history(&replay.messages) {
-                self.history_error = Some(HistoryIssue::Invalid(
-                    "ACP replay did not preserve the known native message history",
-                ));
+            } else if self.history_error.is_none() {
+                self.history_error = self.validate_history(&mut replay.messages).err();
             }
             let result = if let Some(issue) = self.history_error.clone() {
                 Err(issue.into())
@@ -112,10 +110,19 @@ impl SessionState {
         }
     }
 
-    fn preserves_history(&self, replay: &[crate::history::Message]) -> bool {
-        let unpositioned = self.agent.vendor.unpositioned_tools;
-        let history = crate::history::comparison_view(&self.history, unpositioned);
-        let replay = crate::history::comparison_view(replay, unpositioned);
+    fn validate_history(
+        &self,
+        replay: &mut [crate::history::Message],
+    ) -> std::result::Result<(), HistoryIssue> {
+        let (text_history, mut text_replay);
+        let (history, replay) = if self.agent.vendor.unpositioned_tools {
+            text_history = crate::history::without_tools(&self.history);
+            text_replay = crate::history::without_tools(replay);
+            (text_history.as_slice(), text_replay.as_mut_slice())
+        } else {
+            (self.history.as_slice(), replay)
+        };
+        let replay = crate::history::align_tools(history, replay);
         let start = self.steered_inputs.as_ref().map(|(offset, _)| *offset);
         let mismatch = |reason: &str,
                         index: usize,
@@ -130,7 +137,10 @@ impl SessionState {
                 .count();
             tracing::warn!(reason, ?start, index, expected_role = role, actual_role = ?actual.map(|(role,_)| role),
                 expected_bytes = expected.len(), actual_bytes = loaded.len(), offset, "ACP replay history mismatch");
-            false
+            Err(HistoryIssue::Invalid(format!(
+                "ACP replay history mismatch at index {index}: {reason}, expected {role}, got {}, byte offset {offset}",
+                actual.map_or("missing", |(role, _)| role)
+            )))
         };
         let mut user_bytes = 0;
         for (index, known) in history.iter().enumerate() {
@@ -185,22 +195,46 @@ impl SessionState {
                         };
                         remaining = rest;
                     }
-                    return remaining.is_empty()
-                        || mismatch(
-                            "missing steered input",
-                            replay.len(),
-                            "user",
-                            remaining,
-                            None,
-                        );
+                    if remaining.is_empty() {
+                        return Ok(());
+                    }
+                    return mismatch(
+                        "missing steered input",
+                        replay.len(),
+                        "user",
+                        remaining,
+                        None,
+                    );
                 }
             }
-            if known
-                .tool
-                .as_ref()
-                .zip(loaded.tool.as_ref())
-                .is_some_and(|(a, b)| a.0 == b.0)
-                || loaded.text == known.text
+            if known.tool_id() != loaded.tool_id() {
+                return mismatch("tool ID", index, known.role, known.text.as_bytes(), actual);
+            }
+            if let Some((_, Some(status))) = &known.tool
+                && matches!(status.as_str(), "completed" | "error")
+                && known.tool != loaded.tool
+            {
+                return mismatch(
+                    "tool status",
+                    index,
+                    known.role,
+                    known.text.as_bytes(),
+                    actual,
+                );
+            }
+            if known.raw_input != loaded.raw_input
+                || known.tool_name != loaded.tool_name
+                || known.managed_tool_use != loaded.managed_tool_use
+            {
+                return mismatch(
+                    "tool content",
+                    index,
+                    known.role,
+                    known.text.as_bytes(),
+                    actual,
+                );
+            }
+            if loaded.text == known.text
                 || ((known.role == "assistant"
                     || self.steering_history_pending && known.role == "user")
                     && index + 1 == history.len()
@@ -216,7 +250,10 @@ impl SessionState {
                 actual,
             );
         }
-        start.is_none() || mismatch("missing turn boundary", history.len(), "user", &[], None)
+        if start.is_some() {
+            return mismatch("missing turn boundary", history.len(), "user", &[], None);
+        }
+        Ok(())
     }
 }
 

@@ -9,7 +9,7 @@ use pontia_agent_control::client_contract::raw_transcripts::AgentBindingResolveR
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 
-pub(crate) use replay::{Message, Replay, append, collect, comparison_view, user_bytes};
+pub(crate) use replay::{Message, Replay, align_tools, append, collect, user_bytes, without_tools};
 pub(crate) use snapshot::native_history;
 
 pub(crate) fn unavailable() -> Error {
@@ -21,7 +21,7 @@ pub(crate) enum HistoryIssue {
     Pending(&'static str),
     ReattachedPrompt,
     LoadFailed(String),
-    Invalid(&'static str),
+    Invalid(String),
     IdentityMismatch,
 }
 
@@ -38,7 +38,7 @@ impl From<HistoryIssue> for Error {
             },
             HistoryIssue::Invalid(reason) => Error::Conflict {
                 code: "timeline_history_invalid",
-                message: reason.into(),
+                message: reason,
             },
             HistoryIssue::IdentityMismatch => identity_error(),
         }

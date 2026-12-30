@@ -110,7 +110,7 @@ async fn update(
     if let Some(replay) = replay {
         if replay.update(agent, update).is_err() {
             state.history_error = Some(HistoryIssue::Invalid(
-                "ACP history replay contains unsupported or unassociated message content",
+                "ACP history replay contains unsupported or unassociated message content".into(),
             ));
         }
         return Ok(());

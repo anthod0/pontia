@@ -102,7 +102,7 @@ impl ClientData for AcpAdapter {
 struct Snapshot {
     messages: Vec<Message>,
     checkpoints: Vec<crate::compaction::Checkpoint>,
-    checkpoints_complete: bool,
+    checkpoint_issue: Option<HistoryIssue>,
 }
 
 struct AcpHistory {
@@ -149,7 +149,11 @@ impl AcpHistory {
                     return Ok::<_, Error>(Snapshot {
                         messages: state.history.clone(),
                         checkpoints: state.checkpoints.clone(),
-                        checkpoints_complete: !state.checkpoints_need_replay,
+                        checkpoint_issue: state.checkpoints_need_replay.then(|| {
+                            state.history_error.clone().unwrap_or(HistoryIssue::Pending(
+                                "Waiting for native compaction checkpoints",
+                            ))
+                        }),
                     });
                 }
                 if self.resident {
@@ -159,12 +163,12 @@ impl AcpHistory {
                 Ok(Snapshot {
                     messages: replay.messages,
                     checkpoints: replay.checkpoints,
-                    checkpoints_complete: true,
+                    checkpoint_issue: None,
                 })
             })
             .await?;
-        if session_checkpoints && !snapshot.checkpoints_complete {
-            return Err(pending("Waiting for native compaction checkpoints").into());
+        if session_checkpoints && let Some(issue) = &snapshot.checkpoint_issue {
+            return Err(Error::from(issue.clone()).into());
         }
         read(&snapshot.messages, &snapshot.checkpoints)
     }

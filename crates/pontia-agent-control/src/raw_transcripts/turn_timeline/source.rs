@@ -181,10 +181,16 @@ impl TurnTimelineService {
             .clients
             .spec(&session.client_type)
             .is_some_and(|spec| spec.adapter.native_turn_identity);
+        // A Session without a runtime can still expose persisted history to
+        // source-required readers through its compaction history capability.
+        let can_read = session.capabilities.timeline
+            || (self.require_source
+                && session.runtimes.is_empty()
+                && session.capabilities.compaction_history);
         let ranges = if native_identity {
             None
         } else {
-            if !session.capabilities.timeline {
+            if !can_read {
                 return Err(TurnTimelineServiceError::CapabilityUnavailable);
             }
             Some(self.selected_ranges(
@@ -248,7 +254,7 @@ impl TurnTimelineService {
                 return Err(error);
             }
         };
-        if !session.capabilities.timeline {
+        if !can_read {
             return Err(TurnTimelineServiceError::CapabilityUnavailable);
         }
         let mut ranges = Vec::with_capacity(selected.len());

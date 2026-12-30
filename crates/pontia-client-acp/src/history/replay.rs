@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use pontia_agent_control::client_contract::raw_transcripts::{ManagedToolUse, ManagedToolUseInput};
 use pontia_core::Result;
 use serde_json::Value;
@@ -14,11 +16,20 @@ pub(crate) struct Message {
     pub(crate) tool_state: crate::tool_use::ToolState,
     pub(crate) raw_input: Option<Value>,
     pub(crate) raw_result: bool,
+    pub(crate) tool_batch_continues: bool,
     pub(crate) tool: Option<(String, Option<String>)>,
     pub(crate) managed_tool_use: Option<ManagedToolUse>,
 }
 
 impl Message {
+    pub(crate) fn tool_id(&self) -> Option<&str> {
+        self.tool.as_ref().map(|(id, _)| id.as_str())
+    }
+
+    fn native_tool_id(&self) -> Option<&str> {
+        self.tool_id().filter(|_| !is_plan_message(self))
+    }
+
     pub fn compaction_separator() -> Self {
         Self {
             role: "context_compaction",
@@ -114,9 +125,7 @@ fn collect_tool(messages: &mut Vec<Message>, update: &Value) {
         return;
     };
     move_plan_from_call_id(messages, id);
-    let matches_id = |message: &Message| {
-        !is_plan_message(message) && message.tool.as_ref().is_some_and(|(call, _)| call == id)
-    };
+    let matches_id = |message: &Message| message.native_tool_id() == Some(id);
     let status = update["status"]
         .as_str()
         .map(|s| if s == "failed" { "error" } else { s });
@@ -318,13 +327,7 @@ impl Replay {
 }
 
 // Moving a tool can split or join text chunks on either side of a replay.
-pub(crate) fn comparison_view(
-    messages: &[Message],
-    unpositioned_tools: bool,
-) -> std::borrow::Cow<'_, [Message]> {
-    if !unpositioned_tools {
-        return std::borrow::Cow::Borrowed(messages);
-    }
+pub(crate) fn without_tools(messages: &[Message]) -> Vec<Message> {
     let mut view = Vec::new();
     for message in messages.iter().filter(|m| m.tool.is_none()) {
         if matches!(message.role, "assistant" | "user" | "thinking") {
@@ -333,5 +336,50 @@ pub(crate) fn comparison_view(
             view.push(message.clone());
         }
     }
-    std::borrow::Cow::Owned(view)
+    view
+}
+
+// session/load may pair each result with its call. Only align overlapping
+// calls in the observed history, leaving the native rendering order intact.
+pub(crate) fn align_tools<'a>(
+    history: &[Message],
+    replay: &'a mut [Message],
+) -> Vec<&'a mut Message> {
+    let mut aligned: Vec<_> = replay.iter_mut().collect();
+    let mut start = 0;
+    let mut pending = HashSet::new();
+    for (index, message) in history.iter().take(aligned.len()).enumerate() {
+        let Some(id) = message.native_tool_id() else {
+            pending.clear();
+            start = index + 1;
+            continue;
+        };
+        if message.role == "tool_call" {
+            pending.insert(id);
+        } else {
+            pending.remove(id);
+        }
+        // A paired replay no longer shows the original overlap. Carry the
+        // observed batch boundaries forward for subsequent loads.
+        if (message.tool_batch_continues || !pending.is_empty())
+            && history
+                .get(index + 1)
+                .and_then(Message::native_tool_id)
+                .is_some()
+        {
+            aligned[index].tool_batch_continues = true;
+            continue;
+        }
+        let batch = &mut aligned[start..=index];
+        if batch.len() > 1 && batch.iter().all(|m| m.native_tool_id().is_some()) {
+            let positions: HashMap<_, _> = history[start..=index]
+                .iter()
+                .enumerate()
+                .map(|(i, m)| ((m.tool_id(), m.role), i))
+                .collect();
+            batch.sort_unstable_by_key(|m| positions.get(&(m.tool_id(), m.role)).copied());
+        }
+        start = index + 1;
+    }
+    aligned
 }
