@@ -246,7 +246,7 @@
   <div class="grid gap-2">
     <Label for={`${id}-description`}>{$t('profiles.description')}</Label>
     <Textarea id={`${id}-description`} bind:value={draft.description} class={botName ? "field-sizing-fixed" : undefined} rows={2} disabled={saving} />
-    <p class="text-xs text-muted-foreground">{botName ? $t('bots.profileHint.descriptionHint', {name: botName}) : $t('profiles.descriptionHint')}</p>
+    <p class="text-xs text-muted-foreground">{$t('profiles.descriptionHint')}</p>
   </div>
 
   {/snippet}

@@ -174,6 +174,7 @@
             <div class="grid gap-2">
               <Label for={`${id}-description`}>{$t('bots.description')} <span class="font-normal text-muted-foreground">· {$t('trigger.optional')}</span></Label>
               <Textarea id={`${id}-description`} bind:value={description} rows={2} disabled={saving} />
+              <p class="text-xs text-muted-foreground">{$t('bots.descriptionHint')}</p>
             </div>
             <BotAvatarPicker bind:shape={avatarShape} bind:color={avatarColor} disabled={saving} showPreview={false} />
           </div>
