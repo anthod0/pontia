@@ -1,6 +1,6 @@
 <script lang="ts">
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import * as Sidebar from '$lib/components/ui/sidebar'
   import { navigate } from '$lib/navigation'
@@ -24,7 +24,7 @@
         <button class="text-xs text-primary" onclick={() => host.retryDevice(device.handle)}>{$t('devices.retryConnection')}</button>
       {/if}
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger class="grid size-5 place-items-center rounded-full hover:bg-muted" aria-label={device.name}><DotsThreeIcon size={16}/></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger class="grid size-5 place-items-center rounded-full hover:bg-muted" aria-label={device.name}><DotsThreeVerticalIcon size={16}/></DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
           <DropdownMenu.Item onSelect={() => go('/settings/common')}>{$t('settings.title')}</DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => go('/schedules')}>{$t('schedule.title')}</DropdownMenu.Item>

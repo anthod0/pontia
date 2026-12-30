@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as Menu from '$lib/components/ui/dropdown-menu'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { createQuery } from '@tanstack/svelte-query'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button'
@@ -191,7 +191,7 @@
       />
       <Menu.Root>
         <Menu.Trigger disabled={busy} class="grid size-8 place-items-center rounded-action hover:bg-muted" aria-label={$t('bots.moreActions') + ' · ' + server.name}>
-          <DotsThreeIcon class="size-5" />
+          <DotsThreeVerticalIcon class="size-5" />
         </Menu.Trigger>
         <Menu.Content align="end" class="w-max min-w-40">
           {#if needsLogin && !customLogin}

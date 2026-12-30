@@ -8,7 +8,7 @@
   import { Textarea } from '$lib/components/ui/textarea'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { createCopyFeedback } from '$lib/copyFeedback.svelte'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon'
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
   import type { MemoryView, MemoryEdit, MemoryKind, MemoryImportance } from '../../api/types'
@@ -91,7 +91,7 @@
               variant="ghost"
               aria-label={$t('memory.more')}
             >
-              <DotsThreeIcon />
+              <DotsThreeVerticalIcon />
             </Button>{/snippet}
         </DropdownMenu.Trigger><DropdownMenu.Content align="end">
           <DropdownMenu.Item onSelect={() => void copy.copy(memory.id)}>

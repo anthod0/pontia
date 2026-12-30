@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as Menu from '$lib/components/ui/dropdown-menu'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import RemoveWorkspaceDialog from '../../../components/workspaces/RemoveWorkspaceDialog.svelte'
   import { tick, type Component } from 'svelte'
   import ErrorToast from '$lib/components/ErrorToast.svelte'
@@ -362,7 +362,7 @@
 {#snippet actions(workspace: WorkspaceView, title: string, unavailable = false)}
   <Menu.Root>
     <Menu.Trigger class="grid size-8 place-items-center rounded-action hover:bg-muted" aria-label={$t('bots.moreActions') + ' · ' + title}>
-      <DotsThreeIcon class="size-5" />
+      <DotsThreeVerticalIcon class="size-5" />
     </Menu.Trigger>
     <Menu.Content align="end" class="w-max min-w-40">
       {#if !unavailable}

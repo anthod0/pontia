@@ -5,6 +5,52 @@
     "correctness": "error"
   },
   "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "phosphor-svelte",
+            "importNames": ["DotsThree", "DotsThreeIcon"],
+            "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+          },
+          {
+            "name": "@lucide/svelte",
+            "importNames": [
+              "Ellipsis",
+              "MoreHorizontal",
+              "EllipsisIcon",
+              "MoreHorizontalIcon",
+              "LucideEllipsis",
+              "LucideMoreHorizontal"
+            ],
+            "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+          },
+          {
+            "name": "@lucide/svelte/icons",
+            "importNames": [
+              "Ellipsis",
+              "MoreHorizontal",
+              "EllipsisIcon",
+              "MoreHorizontalIcon",
+              "LucideEllipsis",
+              "LucideMoreHorizontal"
+            ],
+            "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+          }
+        ],
+        "patterns": [
+          {
+            "regex": "^phosphor-svelte/lib/DotsThree(Icon)?$",
+            "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+          },
+          {
+            "regex": "^@lucide/svelte/icons/(ellipsis|more-horizontal)$",
+            "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+          }
+        ]
+      }
+    ],
     "typescript/ban-ts-comment": "error",
     "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }]
   },
@@ -39,7 +85,48 @@
         "no-restricted-imports": [
           "error",
           {
-            "paths": [{ "name": "bits-ui", "message": "Use $lib/components/ui primitives." }]
+            "paths": [
+              { "name": "bits-ui", "message": "Use $lib/components/ui primitives." },
+              {
+                "name": "phosphor-svelte",
+                "importNames": ["DotsThree", "DotsThreeIcon"],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte/icons",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^phosphor-svelte/lib/DotsThree(Icon)?$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "regex": "^@lucide/svelte/icons/(ellipsis|more-horizontal)$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              }
+            ]
           }
         ]
       }
@@ -51,11 +138,50 @@
         "no-restricted-imports": [
           "error",
           {
-            "paths": [{ "name": "bits-ui", "message": "Use $lib/components/ui primitives." }],
+            "paths": [
+              { "name": "bits-ui", "message": "Use $lib/components/ui primitives." },
+              {
+                "name": "phosphor-svelte",
+                "importNames": ["DotsThree", "DotsThreeIcon"],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte/icons",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              }
+            ],
             "patterns": [
               {
                 "regex": "(^|/)modes/(local|public)(/|$|[?#])",
                 "message": "Shared code must reference mode dependencies through $dashboard-mode."
+              },
+              {
+                "regex": "^phosphor-svelte/lib/DotsThree(Icon)?$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "regex": "^@lucide/svelte/icons/(ellipsis|more-horizontal)$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
               }
             ]
           }
@@ -68,10 +194,49 @@
         "no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "phosphor-svelte",
+                "importNames": ["DotsThree", "DotsThreeIcon"],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "name": "@lucide/svelte/icons",
+                "importNames": [
+                  "Ellipsis",
+                  "MoreHorizontal",
+                  "EllipsisIcon",
+                  "MoreHorizontalIcon",
+                  "LucideEllipsis",
+                  "LucideMoreHorizontal"
+                ],
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              }
+            ],
             "patterns": [
               {
                 "regex": "(^|/)modes/(local|public)(/|$|[?#])",
                 "message": "Shared code must reference mode dependencies through $dashboard-mode."
+              },
+              {
+                "regex": "^phosphor-svelte/lib/DotsThree(Icon)?$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
+              },
+              {
+                "regex": "^@lucide/svelte/icons/(ellipsis|more-horizontal)$",
+                "message": "Use DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon' for more actions."
               }
             ]
           }

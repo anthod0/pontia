@@ -14,7 +14,7 @@
   import FolderIcon from 'phosphor-svelte/lib/FolderIcon'
   import FolderStarIcon from 'phosphor-svelte/lib/FolderStarIcon'
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import RenameWorkspaceDialog from '../../../components/workspaces/RenameWorkspaceDialog.svelte'
   import { createWorkspaceBrowser } from '../../../features/settings/workspaceBrowser.svelte'
   import type { WorkspaceView } from '../../../api/types'
@@ -98,7 +98,7 @@
           <button
             class="mobile-icon"
             aria-label={workspace.name ?? workspace.display_path}
-            onclick={() => menu(workspace)}><DotsThreeIcon /></button
+            onclick={() => menu(workspace)}><DotsThreeVerticalIcon /></button
           >
         </div>
       </MobileSwipeRow>
@@ -110,7 +110,7 @@
           <p class="truncate">{workspace.name ?? workspace.display_path}</p>
           <small>{browser.workspaceAvailabilityLabel(workspace.availability)}</small>
         </div>
-        <button class="mobile-icon" aria-label={workspace.name ?? workspace.display_path} onclick={() => menu(workspace)}><DotsThreeIcon /></button>
+        <button class="mobile-icon" aria-label={workspace.name ?? workspace.display_path} onclick={() => menu(workspace)}><DotsThreeVerticalIcon /></button>
       </div>
     {:else}<p class="py-8 text-center text-sm text-muted-foreground">{$t('workspaces.noneUnavailable')}</p>{/each}
   {:else}

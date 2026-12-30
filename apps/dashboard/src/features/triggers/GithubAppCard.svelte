@@ -15,7 +15,6 @@
   import ResponsiveDialog from '$lib/components/ui/overlay/ResponsiveDialog.svelte'
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
-  import More from 'phosphor-svelte/lib/DotsThreeIcon'
   import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   let {
     app,
@@ -148,7 +147,7 @@
 {#if removed}
   {#if isMobileShell()}
     <Button aria-label={$t('github.manage')} size="icon" variant="ghost" onclick={() => (managing = true)}>
-      <More />
+      <DotsThreeVerticalIcon />
     </Button>
     <Dialog.Root bind:open={managing}>
       <ResponsiveDialog mode="sheet" dismiss={() => (managing = false)}>
@@ -162,7 +161,7 @@
         class="grid size-8 place-items-center rounded-action hover:bg-muted"
         aria-label={$t('github.manage')}
       >
-        <More size={20} />
+        <DotsThreeVerticalIcon size={20} />
       </Menu.Trigger>
       <Menu.Content align="end" class="w-72">
         <div class="px-2 py-1">{@render info()}</div>

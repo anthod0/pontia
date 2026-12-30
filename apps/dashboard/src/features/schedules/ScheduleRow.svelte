@@ -12,7 +12,7 @@
   import CircleNotch from 'phosphor-svelte/lib/CircleNotchIcon'
   import { createQuery } from '@tanstack/svelte-query'
   import CaretDown from 'phosphor-svelte/lib/CaretDownIcon'
-  import More from 'phosphor-svelte/lib/DotsThreeIcon'
+  import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import { t, currentLocale } from '$lib/i18n'
   import { statusLabel, botWorkStatusLabel } from '$lib/i18n/status'
   import { dashboardPath } from '$lib/navigation'

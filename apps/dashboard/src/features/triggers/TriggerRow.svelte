@@ -28,7 +28,7 @@
   import BotAvatar from '../../components/bots/BotAvatar.svelte'
   import { createBotList } from '../bots/botDirectory.svelte'
   import Warning from 'phosphor-svelte/lib/WarningCircleIcon'
-  import More from 'phosphor-svelte/lib/DotsThreeIcon'
+  import More from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import Down from 'phosphor-svelte/lib/CaretDownIcon'
   import Send from 'phosphor-svelte/lib/PaperPlaneTiltIcon'
   import Eye from 'phosphor-svelte/lib/EyeIcon'

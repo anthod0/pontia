@@ -12,7 +12,7 @@
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import TrashIcon from 'phosphor-svelte/lib/TrashIcon'
-  import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   import ShieldCheckIcon from 'phosphor-svelte/lib/ShieldCheckIcon'
   import { Button } from '$lib/components/ui/button'
   import * as Item from '$lib/components/ui/item/index.js'
@@ -167,7 +167,7 @@
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
-                  <Button {...props} size="icon-sm" variant="ghost" aria-label={moreLabel} title={moreLabel}><DotsThreeIcon weight="bold" /></Button>
+                  <Button {...props} size="icon-sm" variant="ghost" aria-label={moreLabel} title={moreLabel}><DotsThreeVerticalIcon weight="bold" /></Button>
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end" class="min-w-40">
