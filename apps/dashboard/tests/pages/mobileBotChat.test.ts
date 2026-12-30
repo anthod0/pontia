@@ -106,12 +106,14 @@ test("selecting /reload from the mobile command menu reloads the Bot and clears 
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
   vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(844);
   const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();
+  const success = vi.spyOn(toast, "success").mockReturnValue("reload");
   openChat();
   const input = await screen.findByRole("textbox");
   await userEvent.type(input, "/");
   await userEvent.click(await screen.findByRole("option", { name: /\/reload/ }));
   await waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith("review"));
   await waitFor(() => expect(input.textContent).toBe(""));
+  expect(success).not.toHaveBeenCalled();
 });
 
 test("completes and reopens a todo from the mobile message menu", async () => {

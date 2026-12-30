@@ -1,3 +1,4 @@
+import { toast } from "svelte-sonner";
 import { tick } from "svelte";
 import { fromStore, writable } from "svelte/store";
 import { page } from "$app/state";
@@ -1255,11 +1256,13 @@ test("right-clicking a sidebar Bot offers settings, reload, archive and delete",
 test("the sidebar Bot menu reloads the Bot session", async () => {
   mockSidebarBot();
   const reload = vi.spyOn(testDevice.api, "reloadBot").mockResolvedValue();
+  const success = vi.spyOn(toast, "success").mockReturnValue("reload");
   const menu = await openBotContextMenu();
 
   await fireEvent.click(within(menu).getByRole("menuitem", { name: "Reload Bot session" }));
 
   expect(reload).toHaveBeenCalledWith("bot-1");
+  expect(success).not.toHaveBeenCalled();
   expect(mocks.navigate).not.toHaveBeenCalled();
   vi.restoreAllMocks();
 });

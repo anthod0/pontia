@@ -86,7 +86,6 @@
   async function reload(bot: Bot) {
     try {
       await directory.reload(bot.bot_id)
-      toast.success($t('bots.reloadReady'))
     } catch (error) {
       if (!isAbortError(error)) toast.error(error instanceof Error ? error.message : String(error), { duration: 6000 })
     }

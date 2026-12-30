@@ -422,7 +422,6 @@ export function createBotChat(botId: string) {
     try {
       await operation;
       if (drafts[draftScope]?.trim() === "/reload") drafts[draftScope] = "";
-      toast.success(translate("bots.reloadReady"));
     } catch (error) {
       showReloadError(error);
     } finally {

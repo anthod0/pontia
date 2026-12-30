@@ -65,7 +65,6 @@
     reloading = bot.bot_id
     try {
       await device.api.reloadBot(bot.bot_id)
-      toast.success($t('bots.reloadReady'))
     } catch (error) {
       showErrorToast(error)
     } finally {

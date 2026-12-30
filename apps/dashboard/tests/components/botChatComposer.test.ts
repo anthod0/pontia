@@ -260,9 +260,9 @@ test("reloads the Bot while processing and lets the user retry a failed reload",
   await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
   expect(editor).toHaveTextContent("/reload");
   await userEvent.keyboard("{Enter}");
-  await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+  await waitFor(() => expect(editor.textContent).toBe(""));
   expect(reload).toHaveBeenNthCalledWith(2, botId);
-  expect(editor.textContent).toBe("");
+  expect(toast.success).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
   expect(await loadUploadRecords(scope, draft)).toHaveLength(1);
 });

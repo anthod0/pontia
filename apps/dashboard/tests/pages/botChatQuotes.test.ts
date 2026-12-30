@@ -2182,4 +2182,5 @@ test("the slash reload command targets the open topic", async () => {
   await userEvent.keyboard("{Enter}");
   await waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith(bot.bot_id, renewalTopic.id));
   expect(send).not.toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
 });
