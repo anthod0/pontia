@@ -26,9 +26,10 @@
   const device = useDeviceRuntime()
   let adding = $state(false)
   const auth = $derived(draft.source_config.auth)
+  const token = $derived(auth.mode === 'header_token')
   const valid = $derived(
     !adding &&
-      (auth.mode !== 'hmac_sha256' || auth.header === undefined || !!auth.header.trim()),
+      (auth.mode === 'standard_webhooks' || auth.header === undefined || !!auth.header.trim()),
   )
   const probe = createQuery(
     () => ({
@@ -48,14 +49,14 @@
   bind:custom
   {valid}
   {adding}
-  setupTitle={$t('hook.setup')}
+  setupTitle={$t(token ? 'hook.auth' : 'hook.setup')}
   fallback="Webhook"
   testHint={(target) => $t('hook.test', { target })}
 >
   <SetupGuide steps={[
     { text: $t(row ? 'hook.copyUrl' : 'hook.create') },
-    { text: $t('hook.sender') },
-    { text: $t('hook.finish') },
+    { text: $t(token ? 'hook.tokenSender' : 'hook.sender') },
+    { text: $t(token ? 'hook.tokenFinish' : 'hook.finish') },
   ]} />
   <WebhookFields bind:config={draft.source_config} bind:adding />{#snippet preview(target, name)}
     <div class="grid gap-2">

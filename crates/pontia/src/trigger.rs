@@ -47,15 +47,16 @@ GitHub requires at least one subscribed event. Connect an App in Dashboard at
 X requires a Filtered Stream rule and a bearer token stored as a secret:
   pontia trigger create --name Posts --source x-stream --rule 'from:example' --secret x-token
 
-Use signing secret names from 'pontia trigger secret list' for incoming webhooks:
+Use secret names from 'pontia trigger secret list' for incoming webhooks:
   pontia trigger create --name Issues --source linear --secret linear-key
   pontia trigger create --name Errors --source sentry --secret sentry-key
   pontia trigger create --name Store --source shopify --secret shopify-key
   pontia trigger create --name Orders --source paddle --secret paddle-key
   pontia trigger create --name Deploy --source webhook --secret deploy-key
+  pontia trigger create --name Release --source webhook --auth-mode header-token --token-header Authorization --token-prefix 'Bearer ' --secret release-key
 
 Linear, Paddle, Sentry, Shopify and generic webhook triggers start disabled if you omit the
-signing secret. For Stripe, pass --disabled to omit the secret.
+secret. For Stripe, pass --disabled to omit the secret.
 Register the URL from show with the provider, then
 import the signing secret and enable the trigger:
   pontia trigger create --name Payments --source stripe --disabled
@@ -99,6 +100,7 @@ const SECRET_HELP: &str =
     "List names only. Use --secret with a stored name. Never pass a secret value.
   pontia trigger secret list
   pontia trigger create --name Deploy --source webhook --secret deploy-key
+  pontia trigger create --name Release --source webhook --auth-mode header-token --token-header Authorization --token-prefix 'Bearer ' --secret release-key
 
 You can import a UTF-8 file during create or update.
 Pair --secret-file with --secret to choose a new name, or omit --secret for an automatic name.
@@ -359,9 +361,15 @@ struct WebhookFields {
     /// Webhook preset (default generic)
     #[arg(long, value_parser=["generic"])]
     preset: Option<String>,
-    /// Signature verification method (default hmac-sha256)
-    #[arg(long, value_parser=["hmac-sha256","standard-webhooks"])]
+    /// Authentication method (default hmac-sha256)
+    #[arg(long, value_parser=["hmac-sha256","standard-webhooks","header-token"])]
     auth_mode: Option<String>,
+    /// Header carrying the shared token (header-token only, default X-Webhook-Token)
+    #[arg(long)]
+    token_header: Option<String>,
+    /// Exact prefix before the token, including spaces (header-token only, default empty)
+    #[arg(long)]
+    token_prefix: Option<String>,
     /// Generate a named secret on this device (local administrator only)
     #[arg(long, conflicts_with_all = ["secret", "secret_file"])]
     generate_secret: Option<String>,
@@ -375,7 +383,14 @@ impl WebhookFields {
             .as_deref()
             .or(self.generate_secret.as_deref())
             .unwrap_or_default();
-        json!({"preset":preset,"auth":{"mode":mode.replace('-',"_"),"secret_name":name}})
+        let mut auth = json!({"mode":mode.replace('-',"_"),"secret_name":name});
+        if let Some(header) = &self.token_header {
+            auth["header"] = json!(header);
+        }
+        if let Some(prefix) = &self.token_prefix {
+            auth["prefix"] = json!(prefix);
+        }
+        json!({"preset":preset,"auth":auth})
     }
 }
 
@@ -545,6 +560,13 @@ pub(crate) async fn run(cmd: TriggerCommand) -> Result<(), String> {
             }
             if source != Source::Webhook && webhook != WebhookFields::default() {
                 return Err("Webhook options require --source webhook".into());
+            }
+            if (webhook.token_header.is_some() || webhook.token_prefix.is_some())
+                && webhook.auth_mode.as_deref() != Some("header-token")
+            {
+                return Err(
+                    "--token-header and --token-prefix require --auth-mode header-token".into(),
+                );
             }
             secrets.validate_source(source)?;
             match source {

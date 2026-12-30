@@ -18,7 +18,7 @@
   <h2 class="font-semibold">{$t('trigger.status')}</h2>
   <p class="text-muted-foreground">
     {missingSigningSecret(draft)
-      ? $t('hook.pending')
+      ? $t(draft.source_kind === 'webhook' && draft.source_config.auth.mode === 'header_token' ? 'hook.tokenPending' : 'hook.pending')
       : received
       ? $t(row?.webhook ? 'hook.received' : 'trigger.last') + ' · ' + date(received, $currentLocale)
       : row

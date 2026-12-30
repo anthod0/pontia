@@ -22,7 +22,6 @@ const blocked = new Set([
   "http2-settings",
   "content-length",
   "expect",
-  "authorization",
   "cookie",
   "cookie2",
   "set-cookie",
@@ -65,7 +64,8 @@ function webhookHeaders(input: Headers) {
     // Fetch header names and values are byte strings.
     bytes += name.length + value.length + 32;
     if (++count > 64 || value.length > 8192 || bytes > 32 * 1024) return null;
-    headers.set(name, value);
+    // Authorization carries the routing JWT on the Cloud-to-edge hop.
+    headers.set(name === "authorization" ? "x-pontia-webhook-authorization" : name, value);
   }
   return headers;
 }

@@ -210,6 +210,45 @@ impl Setup {
 }
 
 #[tokio::test]
+async fn header_token_requires_one_exact_value() {
+    let f = Setup::new().await;
+    for (options, name, prefix) in [
+        (json!({}), "X-Webhook-Token", ""),
+        (json!({"header":"X-Custom","prefix":""}), "x-custom", ""),
+        (
+            json!({"header":"Authorization","prefix":"Bearer "}),
+            "authorization",
+            "Bearer ",
+        ),
+    ] {
+        let mut auth = json!({"mode":"header_token","secret_name":"key"});
+        auth.as_object_mut()
+            .unwrap()
+            .extend(options.as_object().unwrap().clone());
+        let (_, hook) = f
+            .create(json!({"preset":"generic","auth":auth}), None)
+            .await;
+        assert_eq!(f.post(hook, &[], "{}").await.0, 401);
+        for wrong in ["", "Secret", "secreT", "secre", "secret!", " secret"] {
+            assert_eq!(
+                f.post(hook, &[(name, &format!("{prefix}{wrong}"))], "{}")
+                    .await
+                    .0,
+                401
+            );
+        }
+        if !prefix.is_empty() {
+            assert_eq!(f.post(hook, &[(name, "Bearersecret")], "{}").await.0, 401);
+            assert_eq!(f.post(hook, &[(name, "secret")], "{}").await.0, 401);
+        }
+        let value = format!("{prefix}secret");
+        let field = (name, value.as_str());
+        assert_eq!(f.post(hook, &[field, field], "{}").await.0, 401);
+        assert_eq!(f.post(hook, &[field], "{}").await.0, 202);
+    }
+}
+
+#[tokio::test]
 async fn lifecycle_and_shared_secret() {
     let f = Setup::new().await;
     let cfg = json!({
@@ -473,6 +512,12 @@ async fn rejects_unsafe_configuration_and_keeps_route_on_edit() {
         )
         .await;
     for bad in [
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"bad name"}}),
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"X-Pontia-Internal"}}),
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"Cookie"}}),
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"X-Webhook-Event"}}),
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"Webhook-Id"}}),
+        json!({"auth":{"mode":"header_token","secret_name":"key","header":"Content-Type"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"key","header":"bad name"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"key","header":"X-Pontia-Internal"}}),
         json!({"auth":{"mode":"hmac_sha256","secret_name":"key","secret":"inline"}}),

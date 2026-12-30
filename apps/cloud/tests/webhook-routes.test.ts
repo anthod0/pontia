@@ -126,6 +126,8 @@ test("a fixed URL follows the device and forwards signed bytes without browser c
           "x-pontia-user": "test",
           "x-webhook-secret": "private",
           "x-gitlab-token": "private",
+          "x-pontia-webhook-authorization": "spoofed",
+          "x-webhook-token": "shared",
           authorization: "Bearer fake",
           cookie: "x=y",
         },
@@ -146,6 +148,8 @@ test("a fixed URL follows the device and forwards signed bytes without browser c
     expect(new Uint8Array(await request.arrayBuffer())).toEqual(body);
     for (const [key, value] of Object.entries(headers))
       expect(request.headers.get(key)).toBe(value);
+    expect(request.headers.get("x-pontia-webhook-authorization")).toBe("Bearer fake");
+    expect(request.headers.get("x-webhook-token")).toBe("shared");
     expect(request.headers.has("cookie")).toBe(false);
     for (const name of ["connection", "x-remove", "cf-ray", "x-forwarded-host", "x-pontia-user"])
       expect(request.headers.has(name)).toBe(false);

@@ -33,6 +33,7 @@ export interface Snapshot extends Sample {
   disks: Disk[];
 }
 export type WebhookAuth =
+  | { mode: "header_token"; secret_name: string; header?: string; prefix?: string }
   | { mode: "standard_webhooks"; secret_name: string; tolerance_sec?: number }
   | {
       mode: "hmac_sha256";

@@ -158,8 +158,9 @@ export function date(value: string | null, locale: string, timeOnly = false) {
 export function capacity(used: number, total: number) {
   return [used, total].map((v) => (v / 2 ** 30).toFixed(1)).join(" / ") + " GiB";
 }
-export function authLabel(mode: WebhookConfig["auth"]["mode"]) {
+export function authLabel(mode: WebhookConfig["auth"]["mode"], t: Translator) {
   return {
+    header_token: t("hook.headerToken"),
     standard_webhooks: "Standard Webhooks",
     hmac_sha256: "HMAC-SHA256",
   }[mode];

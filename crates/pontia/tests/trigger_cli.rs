@@ -295,6 +295,33 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     )
     .await;
     let id = created.as_str().unwrap();
+    let token = cli(
+        false,
+        &[
+            "create",
+            "--name",
+            "Release",
+            "--source",
+            "webhook",
+            "--auth-mode",
+            "header-token",
+            "--token-header",
+            "Authorization",
+            "--token-prefix",
+            "Bearer ",
+            "--secret",
+            "deploy",
+            "--bot-id",
+            "b",
+        ],
+    )
+    .await;
+    let token_id = token.as_str().unwrap();
+    assert_eq!(
+        cli(false, &["show", token_id]).await["source_config"]["auth"],
+        json!({"mode":"header_token","secret_name":"deploy","header":"Authorization","prefix":"Bearer "})
+    );
+    cli(false, &["delete", token_id]).await;
     let secret = std::fs::read_to_string(root.path().join("trigger-secrets/deploy")).unwrap();
     pontia_trigger::FileSecrets::new(root.path())
         .generate("linear-key")

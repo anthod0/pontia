@@ -95,8 +95,14 @@ async fn forwards_signed_route_raw_bytes_and_custom_headers() {
             assert_eq!(req.headers()["x-hub-signature-256"], "sha256=test");
             assert_eq!(req.headers()["x-github-event"], "push");
             assert_eq!(req.headers()["custom-signature"], "signed");
+            assert_eq!(req.headers()["x-webhook-token"], "shared");
+            if req.headers().contains_key("custom-sender") {
+                assert_eq!(req.headers()["authorization"], "Bearer sender");
+            } else {
+                assert!(!req.headers().contains_key("authorization"));
+            }
             for key in [
-                "authorization",
+                "x-pontia-webhook-authorization",
                 "cookie",
                 "x-pontia-preview-token",
                 "x-webhook-secret",
@@ -116,7 +122,16 @@ async fn forwards_signed_route_raw_bytes_and_custom_headers() {
         .await;
     for req in [
         server.http.post(&url).bearer_auth(&token),
-        server.http.post(format!("{url}/{token}")),
+        server
+            .http
+            .post(&url)
+            .bearer_auth(&token)
+            .header("custom-sender", "yes")
+            .header("x-pontia-webhook-authorization", "Bearer sender"),
+        server
+            .http
+            .post(format!("{url}/{token}"))
+            .header("x-pontia-webhook-authorization", "spoof"),
     ] {
         let response = req
             .header("x-hub-signature-256", "sha256=test")
@@ -124,6 +139,7 @@ async fn forwards_signed_route_raw_bytes_and_custom_headers() {
             .header("cookie", "bad")
             .header("x-pontia-preview-token", "bad")
             .header("x-webhook-secret", "bad")
+            .header("x-webhook-token", "shared")
             .header("custom-signature", "signed")
             .body(&b"\xff\x00\r\n"[..])
             .send()

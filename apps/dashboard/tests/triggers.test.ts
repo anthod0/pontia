@@ -581,6 +581,28 @@ test.each([
   expect(screen.getByLabelText("Trigger secret name")).toHaveValue("gh");
 });
 
+test("switches to token authentication and preserves the secret and exact prefix", async () => {
+  mockTargets();
+  vi.spyOn(testDevice.api, "triggerSecrets").mockResolvedValue(["gh"]);
+  const update = vi.spyOn(testDevice.api, "updateTrigger").mockRejectedValue(new Error("stop"));
+  render(TriggerForm, { props: { row: webhook } });
+  await fireEvent.click(screen.getByRole("button", { name: "Token Header" }));
+  expect(screen.queryByLabelText("Signature header")).toBeNull();
+  const header = screen.getByLabelText("Token header name");
+  expect(header).toHaveAttribute("placeholder", "X-Webhook-Token");
+  await fireEvent.input(header, { target: { value: "Authorization" } });
+  await fireEvent.input(screen.getByLabelText("Prefix"), { target: { value: "Bearer " } });
+  const save = screen.getByRole("button", { name: "Save" });
+  await vi.waitFor(() => expect(save).toBeEnabled());
+  await fireEvent.click(save);
+  expect(update).toHaveBeenCalledWith("hook", {
+    source_config: {
+      ...webhook.source_config,
+      auth: { mode: "header_token", secret_name: "gh", header: "Authorization", prefix: "Bearer " },
+    },
+  });
+});
+
 test("preserves HMAC authentication when changing the secret", async () => {
   mockTargets();
   const snapshot = vi.spyOn(testDevice.api, "loadSnapshot");

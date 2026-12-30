@@ -36,7 +36,6 @@ pub fn webhook_header_allowed(name: &HeaderName) -> bool {
             "http2-settings"
                 | "content-length"
                 | "expect"
-                | "authorization"
                 | "cookie"
                 | "cookie2"
                 | "set-cookie"
@@ -269,6 +268,8 @@ mod tests {
         };
         let mut allowed = HeaderMap::new();
         for name in [
+            "authorization",
+            "x-webhook-token",
             "custom-signature",
             "x-webhook-signature-256",
             "x-webhook-event",
@@ -294,7 +295,7 @@ mod tests {
             "x-webhook-secret",
             "forwarded",
             "x-real-ip",
-            "authorization",
+            "proxy-authorization",
             "cookie",
             "host",
             "x-forwarded-for",

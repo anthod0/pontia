@@ -3,6 +3,11 @@ use crate::source::verification::{self, Encoding, Verified, standard_key};
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Auth {
+    HeaderToken {
+        secret_name: String,
+        header: Option<String>,
+        prefix: Option<String>,
+    },
     HmacSha256 {
         secret_name: String,
         header: Option<String>,
@@ -19,9 +24,9 @@ pub(super) enum Auth {
 impl Auth {
     fn secret_name(&self) -> &str {
         match self {
-            Self::HmacSha256 { secret_name, .. } | Self::StandardWebhooks { secret_name, .. } => {
-                secret_name
-            }
+            Self::HeaderToken { secret_name, .. }
+            | Self::HmacSha256 { secret_name, .. }
+            | Self::StandardWebhooks { secret_name, .. } => secret_name,
         }
     }
     fn secret(&self, store: Option<&dyn TriggerSecretStore>) -> Verified<Vec<u8>> {
@@ -35,8 +40,26 @@ impl Auth {
         let valid = match self {
             Self::HmacSha256 {
                 header: Some(h), ..
-            } => axum::http::HeaderName::from_bytes(h.as_bytes())
-                .is_ok_and(|name| pontia_tunnel::protocol::webhook_header_allowed(&name)),
+            }
+            | Self::HeaderToken {
+                header: Some(h), ..
+            } => axum::http::HeaderName::from_bytes(h.as_bytes()).is_ok_and(|name| {
+                pontia_tunnel::protocol::webhook_header_allowed(&name)
+                    && match self {
+                        Self::HmacSha256 { .. } => name != axum::http::header::AUTHORIZATION,
+                        // Never put a static credential in event metadata or dedup keys.
+                        _ => !matches!(
+                            name.as_str(),
+                            "x-webhook-event"
+                                | "x-gitlab-event"
+                                | "x-webhook-delivery"
+                                | "webhook-id"
+                                | "x-gitlab-event-uuid"
+                                | "content-type"
+                                | "content-encoding"
+                        ),
+                    }
+            }),
             _ => true,
         };
         if !valid {
@@ -56,6 +79,12 @@ impl Auth {
     ) -> Verified<()> {
         let key = self.secret(store)?;
         match self {
+            Self::HeaderToken { header, prefix, .. } => verification::header_token(
+                &key,
+                headers,
+                header.as_deref().unwrap_or("x-webhook-token"),
+                prefix.as_deref().unwrap_or_default(),
+            ),
             Self::StandardWebhooks { tolerance_sec, .. } => verification::standard_webhooks(
                 &key,
                 headers,

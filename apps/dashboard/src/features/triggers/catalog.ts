@@ -11,7 +11,7 @@ const catalog = {
     localKeywords: "trigger.webhookKeywords",
     title: "trigger.generic",
     hint: "hook.hint",
-    keywords: "http hmac callback custom standard 回调 推送 自定义",
+    keywords: "http hmac token bearer callback custom standard 回调 推送 自定义",
   },
   paddle: {
     name: "paddle",
@@ -133,7 +133,9 @@ export function sourceFor(kind: Kind, t: Translator) {
     ...entry,
     title: t(entry.title),
     hint: t(entry.hint),
-    method: entry.method ? t(entry.method) : "HMAC-SHA256 · Standard Webhooks",
+    method: entry.method
+      ? t(entry.method)
+      : `HMAC-SHA256 · Standard Webhooks · ${t("hook.headerToken")}`,
     keywords: [entry.keywords, entry.localKeywords ? t(entry.localKeywords) : ""].join(" "),
   };
 }

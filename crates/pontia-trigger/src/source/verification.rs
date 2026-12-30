@@ -2,7 +2,7 @@ use super::{Deserialize, TriggerSecretStore};
 use axum::http::HeaderMap;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 #[derive(Deserialize, Default)]
@@ -54,6 +54,21 @@ pub(super) fn secret(store: &dyn TriggerSecretStore, name: &str) -> Verified<Vec
         return Err("empty secret");
     }
     Ok(key)
+}
+
+pub(super) fn header_token(
+    key: &[u8],
+    headers: &HeaderMap,
+    name: &str,
+    prefix: &str,
+) -> Verified<()> {
+    let token = required(headers, name)?
+        .strip_prefix(prefix)
+        .ok_or("invalid token")?;
+    // Compare fixed-size digests so the comparison cannot short-circuit on secret length.
+    bool::from(Sha256::digest(key).ct_eq(&Sha256::digest(token.as_bytes())))
+        .then_some(())
+        .ok_or("invalid token")
 }
 
 pub(super) fn standard_webhooks(

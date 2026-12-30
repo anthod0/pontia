@@ -29,7 +29,23 @@ pub(crate) async fn relay(State(edge): State<Edge>, request: Request) -> Respons
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     // Leave the external URI and all router extensions behind.
-    let (parts, body) = request.into_parts();
+    let (mut parts, body) = request.into_parts();
+    // Never forward the routing JWT. Only Cloud relays carry sender authorization separately.
+    parts.headers.remove(header::AUTHORIZATION);
+    if parts.uri.path() == "/hooks" {
+        let mut values = parts
+            .headers
+            .get_all("x-pontia-webhook-authorization")
+            .iter();
+        if let Some(value) = values.next() {
+            if values.next().is_some() {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            let mut sender = value.clone();
+            sender.set_sensitive(true);
+            parts.headers.insert(header::AUTHORIZATION, sender);
+        }
+    }
     let mut forwarded = Request::new(body);
     *forwarded.method_mut() = Method::POST;
     *forwarded.uri_mut() = format!("https://pontia-device/webhook/v1/{hook_id}")

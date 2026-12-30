@@ -12,7 +12,7 @@
   import { useDeviceRuntime } from '../../device/context'
   import { cadence, runPath, runStatus, scheduleTitle, slot } from '../schedules/format'
   import { createBotList } from '../bots/botDirectory.svelte'
-  import { restoredBotTarget, broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
+  import { authLabel, restoredBotTarget, broken, clock, date, githubSummary, missingSigningSecret, rule, stateOf } from '../triggers/model'
   import SourceIcon from '../triggers/SourceIcon.svelte'
 
   let {
@@ -87,7 +87,7 @@
       case 'x_stream':
         return event.source_config.rule
       case 'webhook':
-        return event.source_config.auth.mode === 'hmac_sha256' ? 'HMAC-SHA256' : 'Standard Webhooks'
+        return authLabel(event.source_config.auth.mode, $t)
       case 'stripe':
         return 'Stripe'
       case 'linear':
