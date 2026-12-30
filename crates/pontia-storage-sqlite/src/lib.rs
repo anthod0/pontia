@@ -1,3 +1,4 @@
+mod bot_message_threads;
 pub mod models;
 pub mod repositories;
 
@@ -35,7 +36,9 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     conn.ensure_migrations_table().await?;
     const MEMORY_CONTENT: i64 = 136;
     const MESSAGE_FTS: i64 = 138;
-    const CUSTOM_MIGRATIONS: &[i64] = &[129, 130, 135, MEMORY_CONTENT, MESSAGE_FTS];
+    const MESSAGE_THREADS: i64 = 142;
+    const CUSTOM_MIGRATIONS: &[i64] =
+        &[129, 130, 135, MEMORY_CONTENT, MESSAGE_FTS, MESSAGE_THREADS];
     let applied = conn.list_applied_migrations().await?;
     for migration in all
         .iter()
@@ -73,7 +76,16 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
         sqlx::query("PRAGMA foreign_keys = OFF")
             .execute(&mut **guard.0)
             .await?;
-        let result = guard.0.apply(migration).await;
+        let result = if migration.version == MESSAGE_THREADS {
+            use sqlx::Acquire;
+            let mut tx = guard.0.begin().await?;
+            bot_message_threads::backfill(&mut tx).await?;
+            tx.apply(migration).await?;
+            tx.commit().await?;
+            Ok(())
+        } else {
+            guard.0.apply(migration).await.map(|_| ())
+        };
         sqlx::query("PRAGMA foreign_keys = ON")
             .execute(&mut **guard.0)
             .await?;

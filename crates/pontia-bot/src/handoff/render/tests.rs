@@ -72,7 +72,6 @@ fn helper(id: &str, role: BotRole, description: &str) -> HelperContext {
 fn message(id: &str, kind: MessageKind, content: &str, status: MessageStatus) -> HistoryMessage {
     HistoryMessage {
         membership: None,
-        related_to: vec![],
         message: crate::messages::BotMessage {
             no_reply: false,
             failure: None,
@@ -430,7 +429,10 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             .replacen(triggers, "", 1)
             .replace("-----BEGIN UNTRUSTED MESSAGE-----", "")
             .replace("-----END UNTRUSTED MESSAGE-----", "");
-        assert!(!remaining_body.contains("--"));
+        for option in ["--thread", "--no-thread", "--attach-user"] {
+            assert!(remaining_body.contains(option));
+        }
+        assert_eq!(remaining_body.matches("--").count(), 3);
         assert!(!body.contains("`pontia bot helper transfer`"));
         assert!(reference.lines().any(|line| {
             line.starts_with("| `pontia bot helper` |") && line.contains("transfer")
@@ -445,7 +447,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
             "pontia bot send-to-user",
             "pontia bot chat-history",
             "pontia bot todo",
-            "pontia bot link-message",
+            "pontia bot thread attach",
             "pontia bot workspace",
             "pontia bot session-messages",
             "pontia bot helper",

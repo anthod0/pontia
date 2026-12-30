@@ -40,11 +40,10 @@ CREATE TABLE bot_messages (
             CASE WHEN substr(created_at, -1) = 'Z' THEN 1 ELSE 6 END) || '000', 1, 3) AS INTEGER)
       ELSE 0 END
 ) VIRTUAL,
-    link_source TEXT
-        CHECK (link_source IS NULL OR (kind = 'user_input' AND link_source IN ('quote', 'bot'))),
     bookmarked_at TEXT,
     no_reply INTEGER NOT NULL DEFAULT 0,
-    failure TEXT
+    failure TEXT,
+    thread_id TEXT CHECK (thread_id IS NULL OR length(trim(thread_id)) > 0)
 );
 
 CREATE VIRTUAL TABLE bot_message_fts USING fts5(content, tokenize = 'ascii');
@@ -129,13 +128,9 @@ CREATE INDEX idx_bot_messages_timeline
 CREATE INDEX idx_bot_messages_latest_normal
     ON bot_messages(bot_id, timeline_ms, id) WHERE status = 'normal';
 
-CREATE TABLE bot_message_links (
-    message_id TEXT NOT NULL REFERENCES bot_messages(id) ON DELETE CASCADE,
-    target_id TEXT NOT NULL REFERENCES bot_messages(id) ON DELETE CASCADE,
-    PRIMARY KEY (message_id, target_id)
-);
-
-CREATE INDEX idx_bot_message_links_target ON bot_message_links(target_id);
+CREATE INDEX idx_bot_messages_thread
+    ON bot_messages(bot_id, thread_id, timeline_ms, id)
+    WHERE thread_id IS NOT NULL;
 
 CREATE TABLE bot_todos (
     message_id TEXT PRIMARY KEY NOT NULL REFERENCES bot_messages(id) ON DELETE CASCADE,

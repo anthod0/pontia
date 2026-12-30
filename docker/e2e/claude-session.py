@@ -92,7 +92,7 @@ def check_bot_and_helper(request, marker):
                 return page["bot"]["current_session_id"]
         return wait_for(f"{path} did not send {expected}", check)
 
-    first = f"pontia bot send-to-user <<'EOF'\n{marker}\nEOF"
+    first = f"pontia bot send-to-user --no-thread <<'EOF'\n{marker}\nEOF"
     send(bash_task(first))
     bot_session_id = reply(marker)
 
@@ -112,7 +112,8 @@ def check_bot_and_helper(request, marker):
               "--title Reader --description 'Answer a question' "
               "--message 'What is your test answer? Execute the exact Bash command in your profile.'")
     send(bash_task(create) + "\nWhen the helper reports, forward its answer with "
-         "pontia bot send-to-user and a single-quoted heredoc. Keep the helper open.")
+         "pontia bot send-to-user --thread with this user message's ID and a single-quoted heredoc. "
+         "Keep the helper open.")
     helper, = wait_for("Bot did not create the helper",
                        lambda: request(path + "/deletion-blockers")["helpers"])
     session_id = helper["session_id"]
@@ -129,7 +130,7 @@ def check_bot_and_helper(request, marker):
     assert any(profile in command and "pontia bot helper create" in command for command in commands(records))
     assert any(record["type"] == "user" and isinstance(content := record["message"]["content"], str)
                and f'<source type="helper" session_id="{session_id}" />' in content and answer in content for record in records)
-    assert any("pontia bot send-to-user" in command and answer in command for command in commands(records))
+    assert any("pontia bot send-to-user --thread" in command and answer in command for command in commands(records))
     wait_for(f"Bot Session {bot_session_id} did not finish forwarding", idle)
     close = f"pontia bot helper close --session-id {session_id}"
     send(bash_task(close))

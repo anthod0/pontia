@@ -145,14 +145,7 @@ fn quote_attributes(mut attributes: &str) -> Option<(Target, bool, bool)> {
         }
         match name.trim_end() {
             "message_id" if target.is_none() => {
-                let id = value.strip_prefix("bmsg_")?;
-                let uuid = uuid::Uuid::parse_str(id).ok()?;
-                if uuid.get_version_num() != 7
-                    || uuid.get_variant() != uuid::Variant::RFC4122
-                    || uuid.to_string() != id
-                {
-                    return None;
-                }
+                crate::messages::validate_message_id(&value).ok()?;
                 target = Some(Target(value));
             }
             "speaker" if speaker.is_none() && matches!(value.as_str(), "User" | "Bot") => {

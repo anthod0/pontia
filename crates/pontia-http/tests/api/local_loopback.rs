@@ -23,7 +23,7 @@ const BOT_TOOLS: &[&str] = &[
     "memory",
     "workspace",
     "description",
-    "link-message",
+    "thread/attach",
     "todo",
     "send-to-user",
     "dreaming",

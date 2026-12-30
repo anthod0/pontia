@@ -50,8 +50,8 @@ Bot 工具在 Pontia Bot、helper、检索或 Dreaming Session 中运行。添�
 
 | 命令 | 用途 |
 | --- | --- |
-| `pontia bot send-to-user` | 从 stdin 读取并发送完整回复、关联早先消息、建立 todo 或解决 todo |
-| `pontia bot link-message` | 将未引用的用户消息关联到一至五条早先消息 |
+| `pontia bot send-to-user` | 从 stdin 读取消息。必须二选一：用 `--thread <bmsg_id>` 回复同一聊天或话题中的消息，或用 `--no-thread` 发送独立消息。回复时可重复指定 `--attach-user <user_msg_id>`，将未引用其他消息的用户发言一并归入同一线程。发送时也可创建或解决 todo。 |
+| `pontia bot thread attach` | 无需回复时，用 `--thread <bmsg_id>` 指定目标消息，用 `--message-id <user_msg_id>` 将未引用其他消息的用户发言归入同一线程。每条用户消息指定一次 `--message-id`。 |
 | `pontia bot todo mark` / `todo resolve` | 将现有消息标为开放 todo，或解决其 todo |
 | `pontia bot set-description` | 填写当前 Bot 的空白描述 |
 | `pontia bot peer list` | 列出本机其他 Bot |

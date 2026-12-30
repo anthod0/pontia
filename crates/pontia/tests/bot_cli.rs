@@ -728,7 +728,9 @@ async fn send_to_user_rejects_the_removed_working_on_argument() {
 async fn send_to_user_reads_the_complete_message_from_stdin() {
     let mut f = Fixture::new("send-to-user", json!({"sent": true, "message_id": "new"})).await;
     let message = "First `code`\n$(literal command)\n\"double\" and 'single'\nlast line\n";
-    let output = f.cli_with_stdin(&["send-to-user"], message).await;
+    let output = f
+        .cli_with_stdin(&["send-to-user", "--no-thread"], message)
+        .await;
     assert!(
         output.status.success(),
         "{}",
@@ -744,7 +746,9 @@ async fn send_to_user_reads_the_complete_message_from_stdin() {
 #[tokio::test]
 async fn send_to_user_rejects_terminal_stdin_without_reading() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
-    let output = f.cli_with_terminal_stdin(&["send-to-user"]).await;
+    let output = f
+        .cli_with_terminal_stdin(&["send-to-user", "--no-thread"])
+        .await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());
 }
@@ -765,7 +769,9 @@ async fn send_to_user_rejects_removed_message_source_arguments() {
 #[tokio::test]
 async fn send_to_user_rejects_empty_stdin() {
     let mut f = Fixture::new("send-to-user", json!({})).await;
-    let output = f.cli_with_stdin(&["send-to-user"], "\n  \t").await;
+    let output = f
+        .cli_with_stdin(&["send-to-user", "--no-thread"], "\n  \t")
+        .await;
     assert!(!output.status.success());
     assert!(f.requests.try_recv().is_err());
 }
@@ -790,21 +796,23 @@ async fn todo_commands_target_an_existing_message_in_the_callers_session() {
 }
 
 #[tokio::test]
-async fn send_to_user_forwards_todo_and_repeated_link_and_resolution_targets() {
-    let mut f = Fixture::new("send-to-user", json!({"sent": true, "message_id": "new"})).await;
+async fn send_to_user_forwards_thread_and_repeated_attachments_and_todos() {
+    let mut f = Fixture::new("send-to-user", json!({"sent":true})).await;
     let output = f
         .cli_with_stdin(
             &[
                 "send-to-user",
-                "--related-to",
-                "a",
-                "--related-to",
-                "b",
+                "--thread",
+                A,
+                "--attach-user",
+                B,
+                "--attach-user",
+                C,
                 "--todo",
                 "--resolve-todo",
-                "c",
+                B,
                 "--resolve-todo",
-                "d",
+                C,
             ],
             "Hello",
         )
@@ -812,38 +820,68 @@ async fn send_to_user_forwards_todo_and_repeated_link_and_resolution_targets() {
     assert!(output.status.success());
     assert_eq!(
         f.requests.recv().await.unwrap()["input"],
-        json!({"message": "Hello", "related_to": ["a", "b"], "todo": true, "resolve_todos": ["c", "d"]})
+        json!({"message":"Hello","thread":A,"attach_user_messages":[B,C],"todo":true,"resolve_todos":[B,C]})
     );
 }
 
+const A: &str = "bmsg_0193a000-0000-7000-8000-000000000001";
+const B: &str = "bmsg_0193a000-0000-7000-8000-000000000002";
+const C: &str = "bmsg_0193a000-0000-7000-8000-000000000003";
+
 #[tokio::test]
-async fn link_message_requires_targets_and_forwards_all_of_them() {
-    let mut f = Fixture::new(
-        "link-message",
-        json!({"message_id": "m","related_to":["a","b","c"]}),
-    )
-    .await;
-    let missing = f.cli(&["link-message", "--message-id", "m"]).await;
-    assert!(!missing.status.success());
-    assert!(f.requests.try_recv().is_err());
+async fn invalid_thread_options_are_rejected_locally() {
+    let mut f = Fixture::new("send-to-user", json!({})).await;
+    for args in [
+        &["send-to-user"][..],
+        &["send-to-user", "--thread", A, "--no-thread"],
+        &["send-to-user", "--no-thread", "--attach-user", B],
+        &["send-to-user", "--no-thread", "--related-to", B],
+        &["send-to-user", "--thread", "bthr_invalid"],
+        &[
+            "send-to-user",
+            "--thread",
+            A,
+            "--attach-user",
+            "bthr_invalid",
+        ],
+        &["thread", "attach", "--thread", A],
+        &["thread", "attach", "--thread", A, "--message-id", A],
+        &[
+            "thread",
+            "attach",
+            "--thread",
+            "bthr_invalid",
+            "--message-id",
+            A,
+        ],
+        &["link-message", "--message-id", A, "--related-to", B],
+    ] {
+        let output = f.cli_with_stdin(args, "hello").await;
+        assert!(!output.status.success(), "{args:?}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("bthr_"));
+        assert!(f.requests.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
+async fn thread_attach_forwards_all_messages() {
+    let mut f = Fixture::new("thread/attach", json!({})).await;
     let output = f
         .cli(&[
-            "link-message",
+            "thread",
+            "attach",
+            "--thread",
+            A,
             "--message-id",
-            "m",
-            "--related-to",
-            "a",
-            "b",
-            "--related-to",
-            "c",
+            B,
+            "--message-id",
+            C,
         ])
         .await;
     assert!(output.status.success());
     assert_eq!(
         f.requests.recv().await.unwrap(),
-        json!({
-            "session_id":"caller-session", "input":{"message_id":"m","related_to":["a","b","c"]}
-        })
+        json!({"session_id":"caller-session","input":{"thread":A,"message_ids":[B,C]}})
     );
 }
 
@@ -1153,14 +1191,17 @@ async fn topic_summary_commands_preserve_reply_and_summary_inputs() {
     let mut reply = Fixture::new("send-to-user", json!({"sent":true})).await;
     assert!(
         reply
-            .cli_with_stdin(&["send-to-user", "--topic-summary", "已完成"], "详细答复")
+            .cli_with_stdin(
+                &["send-to-user", "--no-thread", "--topic-summary", "已完成"],
+                "详细答复"
+            )
             .await
             .status
             .success()
     );
     assert_eq!(
         reply.requests.try_recv().unwrap()["input"],
-        json!({"message":"详细答复","topic_summary":"已完成"})
+        json!({"message":"详细答复","thread":null,"topic_summary":"已完成"})
     );
 }
 

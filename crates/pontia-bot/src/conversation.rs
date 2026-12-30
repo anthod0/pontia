@@ -203,12 +203,28 @@ pub struct ReplyRequest {
 pub struct Reply {
     pub topic_summary: Option<String>,
     pub message: String,
+    #[serde(deserialize_with = "deserialize_thread")]
+    pub thread: ReplyThread,
     #[serde(default)]
-    pub related_to: Vec<String>,
+    pub attach_user_messages: Vec<String>,
     #[serde(default)]
     pub todo: bool,
     #[serde(default)]
     pub resolve_todos: Vec<String>,
+}
+
+pub enum ReplyThread {
+    None,
+    Target(String),
+}
+
+fn deserialize_thread<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<ReplyThread, D::Error> {
+    Ok(match Option::<String>::deserialize(deserializer)? {
+        Some(id) => ReplyThread::Target(id),
+        None => ReplyThread::None,
+    })
 }
 
 pub struct SentReply {
@@ -327,7 +343,7 @@ impl ConversationService {
                 Locale::Ja => "Japanese",
             };
             let body = format!(
-                "You were just created. Send the user a brief, natural greeting in {language} with `pontia bot send-to-user`."
+                "You were just created. Send the user a brief, natural greeting in {language} with `pontia bot send-to-user --no-thread`."
             );
             if let Err(error) = service
                 .deliver_input(&bot_id, &source_message("system_notification", &[], &body))
@@ -498,14 +514,14 @@ impl ConversationService {
         Ok(updated)
     }
 
-    pub async fn link_message(
+    pub async fn attach_to_thread(
         &self,
         session_id: &str,
-        links: &crate::messages::MessageLinks,
+        input: &crate::messages::ThreadAttachment,
     ) -> Result<()> {
         let (bot, topic) = self.require_conversation_session(session_id).await?;
         self.messages
-            .replace_links(&bot, topic.as_deref(), session_id, links)
+            .attach_to_thread(&bot, topic.as_deref(), session_id, input)
             .await?;
         self.activity(&bot).notify(match topic {
             Some(topic_id) => ConversationUpdate::TopicChanged { topic_id },

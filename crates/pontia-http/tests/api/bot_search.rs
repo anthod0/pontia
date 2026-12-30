@@ -501,7 +501,7 @@ async fn chat_reads_require_a_live_retrieval_credential_and_grant_no_write_permi
             "send-to-user",
             "reader",
             "reader",
-            json!({"message":"unauthorized"})
+            json!({"message":"unauthorized","thread":null})
         )
         .await
         .0,
@@ -904,7 +904,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         ("topic/set-summary", json!({"summary":"Ready"})),
         (
             "send-to-user",
-            json!({"message":"Reply", "topic_summary":"Ready"}),
+            json!({"message":"Reply","thread":null, "topic_summary":"Ready"}),
         ),
     ] {
         for (caller, token) in [
@@ -953,7 +953,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         "send-to-user",
         "topic",
         "topic",
-        json!({"message":"Reply","topic_summary":"Ready"}),
+        json!({"message":"Reply","thread":null,"topic_summary":"Ready"}),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -962,7 +962,7 @@ async fn topic_tools_require_matching_token_role_and_current_reference() {
         "send-to-user",
         "topic",
         "topic",
-        json!({"message":"Reply","topic_summary":"Must roll back","resolve_todos":["missing"]}),
+        json!({"message":"Reply","thread":null,"topic_summary":"Must roll back","resolve_todos":["missing"]}),
     )
     .await;
     assert!(!failed.0.is_success());

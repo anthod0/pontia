@@ -36,14 +36,9 @@ pub(super) enum BotTool {
         #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
         description: String,
     },
-    /// Replace the links from an unquoted user message to earlier messages in this chat
-    LinkMessage {
-        #[arg(long, value_name = "ID")]
-        message_id: String,
-        /// Earlier message IDs (one to five distinct targets)
-        #[arg(long, value_name = "ID", required = true, num_args = 1..)]
-        related_to: Vec<String>,
-    },
+    /// Group user messages with an existing message
+    #[command(subcommand)]
+    Thread(ThreadCommand),
     /// Update a todo on an existing chat message
     #[command(subcommand)]
     Todo(TodoCommand),
@@ -337,17 +332,39 @@ pub(super) enum TodoCommand {
     },
 }
 
+#[derive(Debug, Subcommand)]
+pub(super) enum ThreadCommand {
+    /// Attach unquoted user messages without sending a reply
+    Attach {
+        #[arg(long, value_name = "bmsg_id")]
+        thread: String,
+        #[arg(long = "message-id", required = true, num_args = 1.., value_name = "user_msg_id")]
+        message_ids: Vec<String>,
+    },
+}
+
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Example:\n  pontia bot send-to-user <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
+    after_help = "Choose exactly one of --thread <bmsg_id> and --no-thread.\n\nExample:\n  pontia bot send-to-user --no-thread <<'EOF'\nMarkdown with `code`, $(literal text), and multiple lines.\nEOF"
 )]
 pub(super) struct SendToUser {
     /// Update this topic's progress summary when sending the reply
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     topic_summary: Option<String>,
-    /// Earlier message in this Bot chat that this reply follows (repeat up to five times)
-    #[arg(long = "related-to", value_name = "ID")]
-    related_to: Vec<String>,
+    /// Reply to a message in this chat or topic
+    #[arg(
+        long,
+        value_name = "bmsg_id",
+        required_unless_present = "no_thread",
+        conflicts_with = "no_thread"
+    )]
+    thread: Option<String>,
+    /// Send an independent message
+    #[arg(long)]
+    no_thread: bool,
+    /// Include an unquoted user continuation (repeatable)
+    #[arg(long = "attach-user", value_name = "user_msg_id", num_args = 1.., conflicts_with = "no_thread")]
+    attach_user_messages: Vec<String>,
     /// Mark this reply as an open todo for the user
     #[arg(long)]
     todo: bool,
@@ -361,8 +378,9 @@ pub(super) struct SendToUserRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     topic_summary: Option<String>,
     message: String,
+    thread: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    related_to: Vec<String>,
+    attach_user_messages: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     todo: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -386,16 +404,25 @@ fn read_message_from_stdin(terminal_error: &str) -> Result<String, String> {
 
 impl SendToUser {
     pub(super) fn into_request(self) -> Result<SendToUserRequest, String> {
+        for id in self
+            .thread
+            .iter()
+            .chain(&self.attach_user_messages)
+            .chain(&self.resolve_todos)
+        {
+            pontia_bot::messages::validate_message_id(id)?;
+        }
         let message = read_message_from_stdin(
             "Message must be provided through stdin; use a pipe or a single-quoted heredoc:\n\
-             pontia bot send-to-user <<'EOF'\n\
+             pontia bot send-to-user --no-thread <<'EOF'\n\
              Complete reply text\n\
              EOF",
         )?;
         Ok(SendToUserRequest {
             topic_summary: self.topic_summary,
             message,
-            related_to: self.related_to,
+            thread: self.thread,
+            attach_user_messages: self.attach_user_messages,
             todo: self.todo,
             resolve_todos: self.resolve_todos,
         })

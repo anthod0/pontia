@@ -134,6 +134,21 @@ test("completes and reopens a todo from the mobile message menu", async () => {
   expect(change).toHaveBeenCalledWith("review", id, true);
 });
 
+test("opens a standalone message in the mobile context sheet by message ID", async () => {
+  const context = vi.spyOn(testDevice.api, "getBotMessageContext").mockResolvedValue({
+    messages: [message],
+    truncated: false,
+  });
+  openChat();
+  await userEvent.click(await screen.findByRole("button", { name: "Message actions" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "View context" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Context" }));
+  await sheet.findByText("This message");
+  expect(sheet.getByText("No other messages in this thread.")).toBeInTheDocument();
+  expect(sheet.getByText(message.content)).toBeInTheDocument();
+  expect(context).toHaveBeenCalledWith("review", id, expect.any(AbortSignal));
+});
+
 test("wraps the message preview when creating a topic from a long URL", async () => {
   const title = "ReleaseCandidateCompatibilityVerificationForMobileDashboard";
   const content = `${title}\nhttps://example.com/${"artifact".repeat(24)}`;

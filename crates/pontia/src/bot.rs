@@ -43,14 +43,22 @@ pub(crate) async fn run(command: BotCommand) -> Result<(), String> {
         BotTool::SetDescription { description } => {
             ("description", json!({ "description": description }), false)
         }
-        BotTool::LinkMessage {
-            message_id,
-            related_to,
-        } => (
-            "link-message",
-            json!({ "message_id": message_id, "related_to": related_to }),
-            false,
-        ),
+        BotTool::Thread(args::ThreadCommand::Attach {
+            thread,
+            message_ids,
+        }) => {
+            for id in std::iter::once(&thread).chain(&message_ids) {
+                pontia_bot::messages::validate_message_id(id)?;
+            }
+            if message_ids.iter().all(|id| id == &thread) {
+                return Err("Attach at least one user message distinct from the target".into());
+            }
+            (
+                "thread/attach",
+                json!({"thread":thread,"message_ids":message_ids}),
+                false,
+            )
+        }
         BotTool::Todo(command) => ("todo", json!(command), true),
         BotTool::SendToUser(input) => ("send-to-user", json!(input.into_request()?), false),
     };

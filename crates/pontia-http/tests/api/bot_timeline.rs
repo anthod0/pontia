@@ -818,7 +818,7 @@ async fn helper_api_requires_title_and_send_to_user_rejects_working_on() {
         ),
         (
             "send-to-user",
-            json!({"session_id":"s","input":{"message":"Hello","working_on":"Task"}}),
+            json!({"session_id":"s","input":{"message":"Hello","thread":null,"working_on":"Task"}}),
         ),
     ] {
         let (status, body) =
@@ -885,15 +885,11 @@ async fn context_returns_the_nearest_fifty_in_timeline_order_and_scopes_the_anch
             "normal",
         )
         .await;
-        if n > 0 {
-            sqlx::query("INSERT INTO bot_message_links VALUES (?, ?)")
-                .bind(id)
-                .bind(format!("m{:02}", n - 1))
-                .execute(&app.db)
-                .await
-                .unwrap();
-        }
     }
+    sqlx::query("UPDATE bot_messages SET thread_id='bthr_test'")
+        .execute(&app.db)
+        .await
+        .unwrap();
     let (status, body) = get_json(app.state.clone(), "/api/v1/bots/a/messages/m30/context").await;
     assert_eq!(status, StatusCode::OK);
     let context = &body["data"];
@@ -916,10 +912,12 @@ async fn context_returns_the_nearest_fifty_in_timeline_order_and_scopes_the_anch
 }
 
 #[tokio::test]
-async fn linking_a_message_requires_the_current_bot_session_and_its_credential() {
+async fn attaching_a_message_requires_the_current_bot_session_and_its_credential() {
     let app = fixture().await;
-    message(&app, "a", "previous", "2026-01-01T00:00:00Z", "normal").await;
-    message(&app, "a", "follow", "2026-01-02T00:00:00Z", "normal").await;
+    let previous = "bmsg_0193a000-0000-7000-8000-000000000001";
+    let follow = "bmsg_0193a000-0000-7000-8000-000000000002";
+    message(&app, "a", previous, "2026-01-01T00:00:00Z", "normal").await;
+    message(&app, "a", follow, "2026-01-02T00:00:00Z", "normal").await;
     for session in ["s", "old"] {
         sqlx::query(
             "INSERT INTO sessions(session_id, client_type, state, application_id, application_ref)
@@ -936,6 +934,52 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
         .execute(&app.db)
         .await
         .unwrap();
+    for (path, input) in [
+        ("send-to-user", json!({"message":"missing"})),
+        (
+            "send-to-user",
+            json!({"message":"old","thread":null,"related_to":[previous]}),
+        ),
+        (
+            "send-to-user",
+            json!({"message":"invalid","thread":null,"attach_user_messages":[follow]}),
+        ),
+        (
+            "send-to-user",
+            json!({"message":"invalid","thread":"bthr_hidden"}),
+        ),
+        (
+            "send-to-user",
+            json!({"message":"invalid","thread":previous,"attach_user_messages":["bthr_hidden"]}),
+        ),
+        (
+            "thread/attach",
+            json!({"thread":"bthr_hidden","message_ids":[follow]}),
+        ),
+        ("thread/attach", json!({"thread":previous,"message_ids":[]})),
+        (
+            "thread/attach",
+            json!({"thread":previous,"message_ids":["bthr_hidden"]}),
+        ),
+    ] {
+        let request = Request::post(format!("/local/bot/{path}"))
+            .header("Content-Type", "application/json")
+            .header("authorization", "Bearer pst_v1_s")
+            .body(Body::from(
+                json!({"session_id":"s","input":input}).to_string(),
+            ))
+            .unwrap();
+        let (status, body) = json_response(router.clone().oneshot(request).await.unwrap()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(!body.to_string().contains("bthr_"));
+    }
+    let removed = Request::post("/local/bot/link-message")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        router.clone().oneshot(removed).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
     let before = page(&app, &[]).await;
     let mut live = get_body(&router, "/api/v1/bots/a/stream?timeline=true").await;
     assert_eq!(next_update(&mut live).await, json!({"type":"reset"}));
@@ -946,11 +990,11 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
     ] {
         let body = json!({
             "session_id": session,
-            "input": {"message_id": "follow", "related_to": vec!["previous"; 6]},
+            "input": {"thread":previous,"message_ids":[follow]},
         });
         let request = Request::builder()
             .method("POST")
-            .uri("/local/bot/link-message")
+            .uri("/local/bot/thread/attach")
             .header("Content-Type", "application/json")
             .header("authorization", format!("Bearer pst_v1_{credential}"))
             .body(Body::from(body.to_string()))
@@ -960,14 +1004,48 @@ async fn linking_a_message_requires_the_current_bot_session_and_its_credential()
         if status.is_success() {
             assert_eq!(
                 body["data"],
-                json!({"message_id":"follow", "related_to":["previous"]})
+                json!({"thread":previous,"message_ids":[follow]})
             );
         }
     }
     assert_eq!(next_update(&mut live).await, json!({"type":"changed"}));
     assert_eq!(page(&app, &[]).await["entries"], before["entries"]);
-    let (status, context) =
-        get_json(app.state.clone(), "/api/v1/bots/a/messages/follow/context").await;
+    let (status, context) = get_json(
+        app.state.clone(),
+        &format!("/api/v1/bots/a/messages/{follow}/context"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
+    assert!(!context.to_string().contains("bthr_"));
+    assert!(!context.to_string().contains("thread_id"));
     assert_eq!(context["data"]["messages"], before["entries"]);
+
+    let more = "bmsg_0193a000-0000-7000-8000-000000000003";
+    message(&app, "a", more, "2026-01-03T00:00:00Z", "normal").await;
+    let input = json!({"message":"Answer","thread":follow,"attach_user_messages":[more]});
+    let request = Request::post("/local/bot/send-to-user")
+        .header("Content-Type", "application/json")
+        .header("authorization", "Bearer pst_v1_s")
+        .body(Body::from(
+            json!({"session_id":"s","input":input}).to_string(),
+        ))
+        .unwrap();
+    let (status, body) = json_response(router.clone().oneshot(request).await.unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.to_string().contains("bthr_"));
+    let update = loop {
+        let event = next_update(&mut live).await;
+        if event["type"] == "message" {
+            break event;
+        }
+    };
+    assert_eq!(update["message"]["id"], body["data"]["message_id"]);
+    assert!(!update.to_string().contains("bthr_"));
+    assert!(!update.to_string().contains("thread_id"));
+    let (_, context) = get_json(
+        app.state.clone(),
+        &format!("/api/v1/bots/a/messages/{more}/context"),
+    )
+    .await;
+    assert_eq!(context["data"]["messages"].as_array().unwrap().len(), 4);
 }
