@@ -12,6 +12,7 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 
 pub(super) async fn backfill(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
     // Filter edges before union so an imported topic root cannot bridge scopes.
+    // CROSS JOIN keeps SQLite from pairing all messages in a scope before checking links.
     let edges: Vec<(String, String)> = sqlx::query_as(
         "WITH scopes AS MATERIALIZED (
             SELECT m.id, m.bot_id, (SELECT topic_id FROM bot_topic_messages
@@ -19,7 +20,8 @@ pub(super) async fn backfill(conn: &mut SqliteConnection) -> Result<(), sqlx::Er
             FROM bot_messages m
         )
         SELECT a.id, b.id FROM bot_message_links l
-        JOIN scopes a ON a.id=l.message_id JOIN scopes b ON b.id=l.target_id
+        CROSS JOIN scopes a ON a.id=l.message_id
+        CROSS JOIN scopes b ON b.id=l.target_id
         WHERE a.id != b.id AND a.bot_id=b.bot_id AND a.topic IS b.topic",
     )
     .fetch_all(&mut *conn)

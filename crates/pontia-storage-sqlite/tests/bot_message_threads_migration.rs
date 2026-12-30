@@ -1,8 +1,12 @@
-use pontia_storage_sqlite::{connect_sqlite, run_migrations};
+use pontia_storage_sqlite::run_migrations;
+use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 
-#[tokio::test]
-async fn merges_only_in_scope_components_and_preserves_search() {
-    let pool = connect_sqlite("sqlite::memory:").await.unwrap();
+async fn before_threads() -> SqlitePool {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
     let mut old = sqlx::migrate!("./migrations");
     old.migrations.to_mut().retain(|m| m.version < 142);
     let mut conn = pool.acquire().await.unwrap();
@@ -11,8 +15,48 @@ async fn merges_only_in_scope_components_and_preserves_search() {
         .await
         .unwrap();
     old.run(&mut *conn).await.unwrap();
-    sqlx::raw_sql("PRAGMA foreign_keys=ON;
-        INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
+    sqlx::query("PRAGMA foreign_keys=ON")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    pool
+}
+
+#[tokio::test]
+async fn backfills_a_long_chain_without_scanning_all_message_pairs() {
+    let pool = before_threads().await;
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bots(bot_id,name,client_type,client_key,model)
+         VALUES ('b','Bot','generic','a','test');
+         WITH RECURSIVE chain(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM chain WHERE n<1024)
+         INSERT INTO bot_messages(rowid,id,bot_id,kind,content)
+         SELECT n,'m'||n,'b','user_input','message' FROM chain;
+         INSERT INTO bot_message_links(message_id,target_id)
+         SELECT id,'m'||(rowid-1) FROM bot_messages WHERE rowid>1;",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    // Limit SQLite VM instructions per statement so the test is independent of CPU speed.
+    conn.lock_handle()
+        .await
+        .unwrap()
+        .set_progress_handler(2_000_000, || false);
+    drop(conn);
+    run_migrations(&pool).await.unwrap();
+    let counts: (i64, i64) =
+        sqlx::query_as("SELECT count(thread_id), count(DISTINCT thread_id) FROM bot_messages")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(counts, (1024, 1));
+}
+
+#[tokio::test]
+async fn merges_only_in_scope_components_and_preserves_search() {
+    let pool = before_threads().await;
+    sqlx::raw_sql("INSERT INTO bots(bot_id,name,client_type,client_key,model) VALUES
             ('b','Bot','generic','a','test'),('c','Other','generic','a','test');
         INSERT INTO bot_messages(rowid,id,bot_id,kind,content) VALUES
             (7,'a','b','user_input','needle'),(9,'b','b','bot_reply','second'),
@@ -26,8 +70,7 @@ async fn merges_only_in_scope_components_and_preserves_search() {
         INSERT INTO bot_message_links VALUES ('b','a'),('c','a'),('d','b'),('d','c'),
             ('e','a'),('f','e'),('g','f'),('h','a');
         INSERT INTO bot_message_fts(rowid,content) VALUES (7,'needle');
-        DELETE FROM bot_message_fts_pending WHERE message_rowid=7;").execute(&mut *conn).await.unwrap();
-    drop(conn);
+        DELETE FROM bot_message_fts_pending WHERE message_rowid=7;").execute(&pool).await.unwrap();
     run_migrations(&pool).await.unwrap();
     let query = "SELECT thread_id FROM bot_messages ORDER BY id";
     let keys: Vec<Option<String>> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
