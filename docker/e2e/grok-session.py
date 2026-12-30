@@ -153,7 +153,7 @@ def check_bot_and_helper(request):
         **client, "profile_id": profile_id, "name": "Grok answer helper",
         "system_prompt": f"When asked for the test answer, call run_terminal_command exactly once with command: {report}",
     })
-    command = (f"pontia bot helper create --temporary {marker} --profile-id {profile_id} "
+    command = (f"pontia bot helper create --temporary {marker} --preset-id {profile_id} "
                "--title Reader --description 'Answer a question' "
                "--message 'What is your test answer? Call run_terminal_command directly with the exact command from your profile.'")
     target = request(path + "/messages", {

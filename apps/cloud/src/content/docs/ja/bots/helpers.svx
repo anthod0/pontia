@@ -17,9 +17,9 @@ Bot はタスクごとに新しい helper を作成し、簡潔なタイトル�
 
 ## 適切な Agent Client を選ぶ
 
-通常の helper は Bot の Client、モデル、reasoning effort を使います。専門化するには [Agent Profile](/docs/agent-profiles)を作り、それを使うよう Bot に依頼します。Profile では Claude Code、Codex、Grok Build など別の Client と、そのモデル、タスク指示を指定できます。
+各 helper は [Agent Preset](/docs/agent-profiles) を使います。有効な Client ごとに、既定の設定を使う組み込み Preset があります。特定の Client、モデル、reasoning effort、指示が必要な場合は、カスタム Preset を作成できます。
 
-チャットで Client やモデルを直接指定することもできます。Bot は helper を開始する前に、現在利用できる Profile と Client を確認します。
+チャットで Client やモデルを直接指定することもできます。Bot は helper を開始する前に、現在利用できる Preset と Client を確認します。
 
 ## プロジェクトの変更を分離する
 
@@ -43,4 +43,4 @@ Helper がエラーや想定外の状況に遭遇すると、その影響を Bot
 
 タスクが完了またはキャンセルされると、Bot は helper を閉じます。閉じると実行リソースが解放され、Session 履歴は保持されます。Bot を削除する前に、開いている helper をすべて閉じてください。
 
-[Bots](/docs/bots) に戻るか、[再利用できる Agent Profile](/docs/agent-profiles)の作成方法に進んでください。
+[Bots](/docs/bots) に戻るか、[再利用できる Agent Preset](/docs/agent-profiles)の作成方法に進んでください。

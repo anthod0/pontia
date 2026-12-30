@@ -1,11 +1,11 @@
-# Agent Profile Templates
+# Agent Preset Templates
 
-Use these templates as starting points when creating shared Agent Profiles with `pontia profile create`.
-Check available clients and models with `pontia profile clients` and `pontia profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.
+Use these templates as starting points when creating shared Agent Presets with `pontia preset create`.
+Check available clients and models with `pontia preset clients` and `pontia preset models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.
 
 ## Example (`example`)
 
-- Profile ID: `example`
+- Preset ID: `example`
 - Client: `codex/default`
 - Model: `example-model`
 - YOLO mode: `false`

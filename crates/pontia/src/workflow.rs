@@ -593,7 +593,7 @@ fn render_workflow_context(context: &WorkflowContext) -> String {
             document.push_str(&format!("\n  Session: {session_id}"));
         }
         if let Some(profile) = node.execution_profile_id.as_deref() {
-            document.push_str(&format!("\n  Profile: {profile}"));
+            document.push_str(&format!("\n  Preset: {profile}"));
         }
         document.push_str(&format!(
             "\n  Instructions: {}",

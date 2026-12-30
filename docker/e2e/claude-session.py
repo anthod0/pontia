@@ -108,7 +108,7 @@ def check_bot_and_helper(request, marker):
     check_policy(bot_session, records)
     print(f"{bot_session_id} ran {first} and delivered the Bot reply on {bot_session['model']}", flush=True)
 
-    create = (f"pontia bot helper create --temporary {marker} --profile-id {profile} "
+    create = (f"pontia bot helper create --temporary {marker} --preset-id {profile} "
               "--title Reader --description 'Answer a question' "
               "--message 'What is your test answer? Execute the exact Bash command in your profile.'")
     send(bash_task(create) + "\nWhen the helper reports, forward its answer with "

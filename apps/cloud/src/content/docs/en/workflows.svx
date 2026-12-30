@@ -7,7 +7,7 @@
 
 Each Agent Node runs in a new Pontia Session.
 
-Use a Workflow for a repeatable process whose stages, inputs, outputs, and completion points are known in advance. Use a [Bot](/docs/bots) for an open-ended goal where the agent decides how to delegate and adapts the plan through conversation. Both can reuse [Agent Profiles](/docs/agent-profiles): a Workflow assigns them to Nodes, while a Bot selects them for specialist helpers.
+Use a Workflow for a repeatable process whose stages, inputs, outputs, and completion points are known in advance. Use a [Bot](/docs/bots) for an open-ended goal where the agent decides how to delegate and adapts the plan through conversation. Both can reuse [Agent Presets](/docs/agent-profiles): a Workflow assigns them to Nodes, while a Bot selects them for specialist helpers.
 
 ## Create a definition
 
@@ -59,7 +59,7 @@ Each Node requires `id`, `phase`, `title`, `instructions`, and `execution_profil
 
 - `id` names the Node within the Workflow. It is unique and uses 1 to 64 ASCII letters, digits, underscores, or hyphens.
 - `depends_on` lists the IDs of the Nodes that must complete first. Omit it for Nodes that can start right away.
-- `execution_profile_id` identifies an existing Agent Profile with a configured Client. The Node uses the Profile's Client, model, reasoning effort, permissions mode, and system prompt. A Profile update applies to Nodes that start afterward.
+- `execution_profile_id` identifies an existing Agent Preset with a configured Client. The Node uses the Preset's Client, model, reasoning effort, permissions mode, and system prompt. A Preset update applies to Nodes that start afterward.
 
 Dependencies form a directed acyclic graph, and a Node may reference Nodes listed after it. Pontia starts every Node whose dependencies have all completed, so independent Nodes run in parallel. In the example, `implement` and `docs` run at the same time after `research`, and `review` starts once both finish.
 

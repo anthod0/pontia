@@ -67,7 +67,7 @@
   let outputOpen = $state(false)
   const copyFeedback = createCopyFeedback()
 
-  const profilesPath = '/settings/agent-profiles'
+  const profilesPath = '/settings/agent-presets'
   const detected = $derived(client.detection.status !== 'not_detected')
   const current = $derived(settings.operationFor(client))
   const operation = $derived(current?.action === 'setup' ? current : null)

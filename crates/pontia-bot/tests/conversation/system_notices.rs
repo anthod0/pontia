@@ -200,7 +200,7 @@ async fn fixed_windows_merge_by_last_occurrence_and_send_only_to_live_recipients
         new.workspace_id, new.canonical_path
     );
     let common = format!(
-        "<source type=\"system_notification\" />\n\n{workspace}\n\nAgent Profile created: reviewer\nName: reviewer\nDescription: "
+        "<source type=\"system_notification\" />\n\n{workspace}\n\nAgent Preset created: reviewer\nName: reviewer\nDescription: "
     );
     assert_eq!(
         queued.input,
@@ -277,7 +277,7 @@ async fn bot_registrations_exclude_the_initiator_and_failed_delivery_is_forgotte
     for input in &client.inputs.lock().unwrap()[before + 1..] {
         assert_eq!(
             input.input,
-            "<source type=\"system_notification\" />\n\nAgent Profile deleted: second"
+            "<source type=\"system_notification\" />\n\nAgent Preset deleted: second"
         );
     }
     let persisted: i64 = sqlx::query_scalar("SELECT count(*) FROM bot_notifications")
@@ -727,7 +727,7 @@ async fn live_topics_receive_shared_changes_and_only_their_own_todos() {
                             .map(|i| i.input.as_str())
                             .collect();
                         text.contains("Workspace registered")
-                            && text.contains("Agent Profile created: reviewer")
+                            && text.contains("Agent Preset created: reviewer")
                             && text.contains(&message.id) == *wants_todo
                     })
             };

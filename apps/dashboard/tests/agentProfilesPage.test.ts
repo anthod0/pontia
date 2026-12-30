@@ -277,7 +277,7 @@ test("reads an individual profile and cannot read it after deletion", async () =
 });
 
 test("phones create profiles from the top bar and return from a profile with its back button", async () => {
-  window.history.pushState({}, "", "/dashboard/settings/agent-profiles");
+  window.history.pushState({}, "", "/dashboard/settings/agent-presets");
   const user = userEvent.setup();
   render(MobileSettingsHost, { props: { page: MobileProfilesSettings } });
   await open("Executor");

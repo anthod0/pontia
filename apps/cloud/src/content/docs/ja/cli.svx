@@ -34,15 +34,15 @@ Pontia が起動したエージェントが動作中の場合、`pontia down` �
 
 `pontiad` を停止すると、監視、入力の受信、Workflow のスケジューリングが停止します。Agent Client のネイティブな会話のライフサイクルは、各 Agent Client が別途管理します。
 
-## Agent Profile
+## Agent Preset
 
-ローカル端末または Bot Session から共有 Agent Profile を管理できます。`--json` を付けると JSON 形式で出力します。
+ローカル端末または Bot Session から共有 Agent Preset を管理できます。`--json` を付けると JSON 形式で出力します。`show`、`create`、`update`、`delete` では `--preset-id ID` で Preset を指定します。
 
 | コマンド | 用途 |
 | --- | --- |
-| `pontia profile templates` / `list` / `show` | テンプレート取得、Profile 一覧、完全な Profile 読み取りを行います |
-| `pontia profile clients` / `models` | Profile で使える Client またはモデルを一覧表示します |
-| `pontia profile create` / `update` / `delete` | 共有 Agent Profile を作成、変更、削除します |
+| `pontia preset templates` / `list` / `show` | テンプレート取得、Preset 一覧、完全な Preset 読み取りを行います |
+| `pontia preset clients` / `models` | Preset で使える Client またはモデルを一覧表示します |
+| `pontia preset create` / `update` / `delete` | 共有 Agent Preset を作成、変更、削除します |
 
 ## Bot コマンド
 
@@ -58,7 +58,7 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 | `pontia bot chat-history [--topic-id ID]` / `context --message-id ID` | メインチャットやトピックをページ単位で読み、`--message-id ID` で 1 件のメッセージを取得します |
 | `pontia bot session-messages --session-id ID` | 既定では該当する項目を5件表示。--before または --after でページ移動し、--include-tools でツールを含める |
 | `pontia bot session-messages item --session-id ID --item-id ID` | 項目の全文を UTF-8 のチャンクで読み取る |
-| `pontia bot helper create` / `list` / `send` / `reply` | helper の作成、一覧、連絡、Bot への結果報告を行います |
+| `pontia bot helper create --preset-id ID` / `list` / `send` / `reply` | helper の作成、一覧、連絡、Bot への結果報告を行います |
 | `pontia bot helper check` / `compact` / `close` | helper の確認、コンテキスト圧縮の依頼、Session の終了を行います |
 | `pontia bot workspace register` / `describe` | ディレクトリを登録・有効化し、Workspace の説明を設定・消去します |
 | `pontia bot memory pending` / `organize` | 整理待ちメモリを一覧し、整理状態を更新します |

@@ -7,7 +7,7 @@
 
 Cada Agent Node executa em uma nova Session do Pontia.
 
-Use um Workflow para um processo repetível cujas etapas, entradas, saídas e pontos de conclusão são conhecidos com antecedência. Use um [Bot](/docs/bots) para um objetivo aberto no qual o agente decide como delegar e adapta o plano pela conversa. Ambos podem reutilizar [Agent Profiles](/docs/agent-profiles): um Workflow os atribui aos Nodes, enquanto um Bot os seleciona para helpers especialistas.
+Use um Workflow para um processo repetível cujas etapas, entradas, saídas e pontos de conclusão são conhecidos com antecedência. Use um [Bot](/docs/bots) para um objetivo aberto no qual o agente decide como delegar e adapta o plano pela conversa. Ambos podem reutilizar [Agent Presets](/docs/agent-profiles): um Workflow os atribui aos Nodes, enquanto um Bot os seleciona para helpers especialistas.
 
 ## Criar uma definição
 
@@ -59,7 +59,7 @@ Cada Node exige `id`, `phase`, `title`, `instructions` e `execution_profile_id`:
 
 - `id` nomeia o Node dentro do Workflow. É único e usa de 1 a 64 letras ASCII, dígitos, sublinhados ou hífens.
 - `depends_on` lista os IDs dos Nodes que precisam terminar antes. Omita-o nos Nodes que podem começar imediatamente.
-- `execution_profile_id` identifica um Agent Profile existente com um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Profile. Uma atualização do Profile vale para os Nodes iniciados depois dela.
+- `execution_profile_id` identifica um Agent Preset existente com um Client configurado. O Node usa o Client, o modelo, o nível de raciocínio, o modo de permissões e o system prompt desse Preset. Uma atualização do Preset vale para os Nodes iniciados depois dela.
 
 As dependências formam um grafo acíclico dirigido, e um Node pode referenciar Nodes listados depois dele. O Pontia inicia todo Node cujas dependências já terminaram, então Nodes independentes executam em paralelo. No exemplo, `implement` e `docs` executam ao mesmo tempo depois de `research`, e `review` começa quando os dois terminam.
 

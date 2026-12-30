@@ -5,7 +5,7 @@ use pontia_bot::conversation::profiles::ProfileClient;
 use serde::Serialize;
 use std::{env, time::Duration};
 
-pub(super) const CREATE_HELP: &str = "Run `pontia profile templates` before creating a Profile. Check available clients and models with `pontia profile clients` and `pontia profile models --client TYPE/KEY`. Customize the template for the user’s requirements and keep unspecified fields at their template defaults.";
+pub(super) const CREATE_HELP: &str = "Run `pontia preset templates` before creating a Preset. Check available clients and models with `pontia preset clients` and `pontia preset models --client TYPE/KEY`. Customize the template for the user’s requirements and keep unspecified fields at their template defaults.";
 
 #[derive(Debug, Args)]
 #[command(after_help = CREATE_HELP)]
@@ -20,14 +20,14 @@ pub(crate) struct ProfileArgs {
 #[derive(Debug, Subcommand, Serialize)]
 #[serde(tag = "action", content = "input", rename_all = "snake_case")]
 pub(super) enum ProfileCommand {
-    /// Fetch recommended Agent Profile templates, using built-in templates when offline
+    /// Fetch recommended Agent Preset templates, using built-in templates when offline
     #[serde(skip)]
     Templates,
-    /// List Profiles and their availability for new helpers
+    /// List Presets and their availability for new helpers
     List,
-    /// Read a Profile, including its full system prompt
+    /// Read a Preset, including its full system prompt
     Show {
-        #[arg(long)]
+        #[arg(long = "preset-id", value_name = "PRESET_ID")]
         profile_id: String,
     },
     /// List enabled clients
@@ -36,15 +36,15 @@ pub(super) enum ProfileCommand {
     Models {
         #[arg(long, value_name = "TYPE/KEY")]
         client: ProfileClient,
-        /// Refresh the saved model catalog used for Profile validation
+        /// Refresh the saved model catalog used for Preset validation
         #[arg(long)]
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         refresh: bool,
     },
-    /// Create a shared Agent Profile
+    /// Create a shared Agent Preset
     #[command(after_help = CREATE_HELP)]
     Create {
-        #[arg(long)]
+        #[arg(long = "preset-id", value_name = "PRESET_ID")]
         profile_id: String,
         #[arg(long, allow_hyphen_values = true)]
         name: String,
@@ -61,10 +61,10 @@ pub(super) enum ProfileCommand {
         #[arg(long, allow_hyphen_values = true)]
         system_prompt: Option<String>,
     },
-    /// Change selected fields of a Profile
+    /// Change selected fields of a Preset
     #[command(group(ArgGroup::new("changes").args(["name", "description", "clear_description", "system_prompt", "clear_system_prompt", "model", "reasoning_effort", "clear_reasoning_effort", "use_yolo"]).required(true).multiple(true)))]
     Update {
-        #[arg(long)]
+        #[arg(long = "preset-id", value_name = "PRESET_ID")]
         profile_id: String,
         #[arg(long, allow_hyphen_values = true)]
         name: Option<String>,
@@ -91,9 +91,9 @@ pub(super) enum ProfileCommand {
         #[arg(long, action = clap::ArgAction::Set)]
         use_yolo: Option<bool>,
     },
-    /// Delete a shared Profile
+    /// Delete a shared Preset
     Delete {
-        #[arg(long)]
+        #[arg(long = "preset-id", value_name = "PRESET_ID")]
         profile_id: String,
     },
 }
@@ -118,8 +118,26 @@ pub(crate) async fn run(command: ProfileCommand, json: bool) -> Result<(), Strin
         .timeout(Duration::from_secs(30))
         .bearer_auth(token)
         .json(&serde_json::json!({"session_id": session_id, "command": command}));
-    let data = crate::command_output::send(request).await?;
-    crate::command_output::print_data(&data, json)
+    let data = crate::command_output::send(request)
+        .await
+        .map_err(|message| {
+            message
+                .replace("a Profile field", "a Preset field")
+                .replace("profile_id must start", "--preset-id must start")
+                .replace("profile_id cannot be empty", "--preset-id cannot be empty")
+        })?;
+    crate::command_output::print_with_labels(&data, json, |key| match key {
+        "profile" => "preset",
+        "profiles" => "presets",
+        "profile_id" => "preset_id",
+        _ => key,
+    })
+}
+
+pub(crate) fn preset_error(message: String) -> String {
+    message
+        .replace("agent profile ", "agent preset ")
+        .replace("Agent Profile", "Agent Preset")
 }
 
 #[cfg(test)]
@@ -138,7 +156,7 @@ mod tests {
             vec!["--client", "acp/", "--model", "m"],
         ] {
             let args = [
-                &["pontia", "profile", "update", "--profile-id", "review"][..],
+                &["pontia", "preset", "update", "--preset-id", "review"][..],
                 &flags[..],
             ]
             .concat();

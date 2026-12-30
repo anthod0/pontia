@@ -20,7 +20,7 @@ async fn profile_commands_use_the_local_bearer_token() {
                     }
                 );
                 tx.send(body).unwrap();
-                Json(json!({"data":{"ok":true}}))
+                Json(json!({"data":{"profiles":[{"profile_id":"review"}]}}))
             }
         }),
     );
@@ -55,11 +55,11 @@ async fn profile_commands_use_the_local_bearer_token() {
         (vec!["list"], json!({"action":"list"})),
         (vec!["clients"], json!({"action":"clients"})),
         (
-            vec!["show", "--profile-id", "review"],
+            vec!["show", "--preset-id", "review"],
             json!({"action":"show","input":target}),
         ),
         (
-            vec!["delete", "--profile-id", "review"],
+            vec!["delete", "--preset-id", "review"],
             json!({"action":"delete","input":target}),
         ),
         (
@@ -73,7 +73,7 @@ async fn profile_commands_use_the_local_bearer_token() {
         (
             vec![
                 "create",
-                "--profile-id",
+                "--preset-id",
                 "review",
                 "--name",
                 "Review",
@@ -94,7 +94,7 @@ async fn profile_commands_use_the_local_bearer_token() {
         (
             vec![
                 "update",
-                "--profile-id",
+                "--preset-id",
                 "review",
                 "--clear-description",
                 "--clear-system-prompt",
@@ -105,20 +105,26 @@ async fn profile_commands_use_the_local_bearer_token() {
             json!({"action":"update","input":{"profile_id":"review","name":null,"description":null,"system_prompt":null,"client":null,"model":null,"clear_description":true,"clear_system_prompt":true,"reasoning_effort":null,"clear_reasoning_effort":true,"use_yolo":false}}),
         ),
     ] {
-        let args = [&["profile"][..], &args[..]].concat();
+        let args = [&["preset"][..], &args[..]].concat();
         let output = cli(&args, false).await;
         assert!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        if args[1] == "list" {
+            assert_eq!(
+                String::from_utf8(output.stdout).unwrap(),
+                "presets:\n  -\n    preset id: review\n"
+            );
+        }
         assert_eq!(
             requests.recv().await.unwrap(),
             json!({"session_id":null,"command":expected})
         );
     }
     for session in [false, true] {
-        let output = cli(&["profile", "--json", "list"], session).await;
+        let output = cli(&["preset", "--json", "list"], session).await;
         assert!(
             output.status.success(),
             "{}",
@@ -126,7 +132,7 @@ async fn profile_commands_use_the_local_bearer_token() {
         );
         assert_eq!(
             serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-            json!({"ok":true})
+            json!({"profiles":[{"profile_id":"review"}]})
         );
         assert_eq!(
             requests.recv().await.unwrap(),
@@ -156,12 +162,12 @@ fn profile_templates_work_offline_without_a_session() {
         assert!(output.stderr.is_empty());
         String::from_utf8(output.stdout).unwrap()
     };
-    assert!(cli(&["profile", "templates"]).starts_with("# Agent Profile Templates\n"));
+    assert!(cli(&["preset", "templates"]).starts_with("# Agent Preset Templates\n"));
     assert_eq!(
-        cli(&["profile", "templates", "--json"]),
+        cli(&["preset", "templates", "--json"]),
         include_str!("../../../assets/agent-profile-templates.json")
     );
-    for args in [vec!["profile", "-h"], vec!["profile", "create", "-h"]] {
-        assert!(cli(&args).contains("pontia profile templates"));
+    for args in [vec!["preset", "-h"], vec!["preset", "create", "-h"]] {
+        assert!(cli(&args).contains("pontia preset templates"));
     }
 }

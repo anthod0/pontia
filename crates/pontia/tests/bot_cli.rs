@@ -466,7 +466,7 @@ async fn helper_commands_preserve_target_source_and_message_arguments() {
         }
         if action == "create" {
             args.extend(["--workspace-id", "project"]);
-            args.extend(["--description", "Task", "--profile-id", "pi"]);
+            args.extend(["--description", "Task", "--preset-id", "pi"]);
             args.extend(["--title", "核对文件下载"]);
         }
         let output = f.cli(&args).await;
@@ -539,7 +539,7 @@ async fn temporary_helper_sends_the_task_directory_name_as_the_location() {
             "Checking exchange rates",
             "--temporary",
             name,
-            "--profile-id",
+            "--preset-id",
             "pi",
             "--description",
             name,
@@ -563,7 +563,7 @@ const HELPER_MESSAGE_COMMANDS: &[&[&str]] = &[
         "create",
         "--temporary",
         "task",
-        "--profile-id",
+        "--preset-id",
         "pi",
         "--title",
         "Task",
@@ -677,7 +677,7 @@ async fn helper_create_rejects_removed_profile_version_argument() {
             "create",
             "--workspace-id",
             "project",
-            "--profile-id",
+            "--preset-id",
             "reviewer",
             "--title",
             "Review",
@@ -702,7 +702,7 @@ async fn helper_requires_a_title_before_contacting_the_service() {
             "create",
             "--temporary",
             "task",
-            "--profile-id",
+            "--preset-id",
             "pi",
             "--description",
             "Task",

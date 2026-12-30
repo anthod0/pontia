@@ -22,13 +22,13 @@ enum Action {
         #[arg(long)]
         cron: String,
         #[arg(long, required_unless_present = "steps")]
-        profile: Option<String>,
+        preset: Option<String>,
         #[arg(long)]
         workspace: String,
         #[arg(long, required_unless_present = "steps")]
         prompt: Option<String>,
         /// JSON with title and nodes. One node schedules a Session, multiple nodes a Workflow. Use - for stdin
-        #[arg(long, value_name = "JSON|-", conflicts_with_all = ["profile", "prompt"])]
+        #[arg(long, value_name = "JSON|-", conflicts_with_all = ["preset", "prompt"])]
         steps: Option<String>,
         /// Overlap policy (skip, allow, cancel-previous)
         #[arg(long, value_parser = parse_overlap)]
@@ -84,13 +84,13 @@ struct UpdateFields {
     #[arg(long)]
     cron: Option<String>,
     #[arg(long)]
-    profile: Option<String>,
+    preset: Option<String>,
     #[arg(long)]
     workspace: Option<String>,
     #[arg(long)]
     prompt: Option<String>,
     /// Replace the workflow definition (title and nodes). Use - to read JSON from stdin
-    #[arg(long, value_name = "JSON|-", conflicts_with_all = ["profile", "prompt"])]
+    #[arg(long, value_name = "JSON|-", conflicts_with_all = ["preset", "prompt"])]
     steps: Option<String>,
     /// Overlap policy (skip, allow, cancel-previous)
     #[arg(long, value_parser = parse_overlap)]
@@ -237,7 +237,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
     match command.command {
         Action::Create {
             cron,
-            profile,
+            preset,
             workspace,
             prompt,
             disabled,
@@ -253,7 +253,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 overlap_policy: overlap,
                 disabled,
                 cron_expr: cron,
-                profile_id: profile,
+                profile_id: preset,
                 workspace_id: workspace,
                 prompt,
                 delivery_topic_id: topic_id.or_else(|| env::var("PONTIA_BOT_TOPIC_ID").ok()),
@@ -295,7 +295,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                 None => "-".to_owned(),
             };
             println!(
-                "Schedule   {} ({})\n           {}\nCron       {}\nProfile    {}\nWorkspace  {}\nPrompt     {}\nTarget     {}\nNext       {}\nLast       {}",
+                "Schedule   {} ({})\n           {}\nCron       {}\nPreset     {}\nWorkspace  {}\nPrompt     {}\nTarget     {}\nNext       {}\nLast       {}",
                 row.schedule_id,
                 enabled(row.enabled),
                 summary(&row),
@@ -315,7 +315,7 @@ pub(crate) async fn run(command: ScheduleCommand) -> Result<(), String> {
                     topic_id: fields.topic_id,
                 }),
                 cron_expr: fields.cron,
-                profile_id: fields.profile,
+                profile_id: fields.preset,
                 workspace_id: fields.workspace,
                 prompt: fields.prompt,
                 workflow_spec: fields.steps.map(read_steps).transpose()?,
@@ -382,7 +382,7 @@ mod tests {
             "create",
             "--cron",
             "* * * * *",
-            "--profile",
+            "--preset",
             "p",
             "--workspace",
             "w",
@@ -400,7 +400,7 @@ mod tests {
             "-",
         ];
         assert!(parse(&workflow).is_ok());
-        for flag in ["--profile", "--prompt"] {
+        for flag in ["--preset", "--prompt"] {
             assert!(parse(&[&workflow[..], &[flag, "x"]].concat()).is_err());
             assert!(parse(&["update", "sch", "--steps", "{}", flag, "x"]).is_err());
         }
@@ -412,7 +412,7 @@ mod tests {
         }
         assert!(parse(&["update", "sch", "--overlap", "unknown"]).is_err());
         assert!(parse(&["run", "sch", "--force"]).is_ok());
-        assert!(parse(&["update", "sch", "--prompt", "task", "--profile", "p"]).is_ok());
+        assert!(parse(&["update", "sch", "--prompt", "task", "--preset", "p"]).is_ok());
         assert!(parse(&["update", "sch"]).is_err());
         assert!(parse(&["update", "sch", "--bot-id", "b"]).is_ok());
         assert!(parse(&["update", "sch", "--bot-id", "b", "--topic-id", "t"]).is_ok());

@@ -289,7 +289,7 @@ impl SystemNoticeService {
             } => (
                 format!("profile:{profile_id}"),
                 format!(
-                    "Agent Profile created: {profile_id}\nName: {name}\nDescription: {}",
+                    "Agent Preset created: {profile_id}\nName: {name}\nDescription: {}",
                     description.unwrap_or_default()
                 ),
                 source_session_id,
@@ -299,7 +299,7 @@ impl SystemNoticeService {
                 source_session_id,
             } => (
                 format!("profile:{profile_id}"),
-                format!("Agent Profile deleted: {profile_id}"),
+                format!("Agent Preset deleted: {profile_id}"),
                 source_session_id,
             ),
             ControlChange::AgentProfileUpdated {
@@ -318,7 +318,7 @@ impl SystemNoticeService {
                 (
                     format!("profile:{profile_id}"),
                     format!(
-                        "Agent Profile updated: {profile_id}\nDescription: {}\nClient: {client}\nModel: {}\nReasoning effort: {}",
+                        "Agent Preset updated: {profile_id}\nDescription: {}\nClient: {client}\nModel: {}\nReasoning effort: {}",
                         description.unwrap_or_default(),
                         model.unwrap_or_default(),
                         reasoning_effort.unwrap_or_default()

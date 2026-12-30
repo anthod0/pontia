@@ -63,9 +63,9 @@ You can select Grok Build when creating a Bot. Bot Sessions use the `pontia-bot`
 
 Memory retrieval and Dreaming use the `pontia-memory` Profile, which provides only file reading and shell commands.
 
-Every Bot helper uses an **Agent Profile**. Use the built-in Grok Profile for Grok Build's default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
+Every Bot helper uses an **Agent Preset**. Use the built-in Grok Preset for Grok Build's default configuration, or create a custom Preset that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Preset with `pontia bot helper create --preset-id ID`.
 
-The same Agent Profile can run a Workflow node. Set its ID in the Workflow definition:
+The same Agent Preset can run a Workflow node. Set its ID in the Workflow definition:
 
 ```json
 {
@@ -76,6 +76,6 @@ The same Agent Profile can run a Workflow node. Set its ID in the Workflow defin
 }
 ```
 
-Bot helpers always run in **YOLO** mode, even when it is disabled in the Agent Profile. Enable **YOLO** in the Profile when a Workflow node should use Grok's usual tools without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
+Bot helpers always run in **YOLO** mode, even when it is disabled in the Agent Preset. Enable **YOLO** in the Preset when a Workflow node should use Grok's usual tools without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
 
 See [Troubleshooting](/docs/troubleshooting) if the executable is not detected or a Session does not start.

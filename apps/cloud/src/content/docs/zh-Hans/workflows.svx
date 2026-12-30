@@ -7,7 +7,7 @@
 
 每个 Agent Node 都在新的 Pontia 会话中运行。
 
-对于阶段、输入、输出和完成点预先明确的固定流程，请使用 Workflow。对于由 Agent 决定如何委派、并通过对话持续调整计划的开放目标，请使用 [Bot](/docs/bots)。两者都能复用 [Agent Profile](/docs/agent-profiles)：Workflow 将 Profile 分配给 Node，Bot 则为专业 helper 选择 Profile。
+对于阶段、输入、输出和完成点预先明确的固定流程，请使用 Workflow。对于由 Agent 决定如何委派、并通过对话持续调整计划的开放目标，请使用 [Bot](/docs/bots)。两者都能复用 [Agent 预设](/docs/agent-profiles)：Workflow 将预设分配给 Node，Bot 则为专业 helper 选择预设。
 
 ## 创建定义
 
@@ -59,7 +59,7 @@
 
 - `id` 是 Node 在 Workflow 内的名称，不可重复，由 1 到 64 个 ASCII 字母、数字、下划线或连字符组成。
 - `depends_on` 列出必须先完成的 Node 的 ID。可以立即开始的 Node 省略该字段即可。
-- `execution_profile_id` 指定一个已配置 Client 的现有 Agent Profile。Node 会使用该 Profile 的 Client、模型、推理强度、权限模式和系统提示词。Profile 更新会应用于之后启动的 Node。
+- `execution_profile_id` 指定一个已配置 Client 的现有 Agent 预设。Node 会使用该预设的 Client、模型、推理强度、权限模式和系统提示词。预设更新会应用于之后启动的 Node。
 
 依赖关系构成有向无环图，Node 也可以引用排在它后面的 Node。依赖全部完成的 Node 都会被 Pontia 启动，因此互不依赖的 Node 会并行运行。在上面的示例中，`research` 完成后 `implement` 和 `docs` 同时运行，两者都完成后 `review` 开始。
 

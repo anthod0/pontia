@@ -17,9 +17,9 @@ O Bot cria um helper novo para cada tarefa, fornece um título conciso e instru�
 
 ## Escolha o Agent Client adequado
 
-Por padrão, um helper geral usa o Client, o modelo e o esforço de raciocínio do Bot. Para especializar uma tarefa, crie um [Agent Profile](/docs/agent-profiles) e peça ao Bot para usá-lo. Um Profile pode selecionar outro Client, como Claude Code, Codex ou Grok Build, além do modelo e das instruções da tarefa.
+Cada helper usa um [Agent Preset](/docs/agent-profiles). Cada Client habilitado tem um Preset integrado com as configurações padrão. Crie um Preset personalizado quando a tarefa exigir um Client, modelo, esforço de raciocínio ou instruções específicas.
 
-Você também pode pedir um Client ou modelo diretamente no chat. Antes de iniciar o helper, o Bot verifica quais Profiles e Clients estão disponíveis.
+Você também pode pedir um Client ou modelo diretamente no chat. Antes de iniciar o helper, o Bot verifica quais Presets e Clients estão disponíveis.
 
 ## Isole as alterações do projeto
 
@@ -43,4 +43,4 @@ Se um helper encontrar um erro ou situação inesperada, ele informa o impacto a
 
 Quando a tarefa termina ou é cancelada, o Bot fecha o helper. Isso libera os recursos ativos e mantém o histórico da Session. Antes de excluir um Bot, feche todos os helpers dele.
 
-Volte para [Bots](/docs/bots) ou aprenda a [criar Agent Profiles reutilizáveis](/docs/agent-profiles).
+Volte para [Bots](/docs/bots) ou aprenda a [criar Agent Presets reutilizáveis](/docs/agent-profiles).

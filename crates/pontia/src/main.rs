@@ -36,7 +36,7 @@ Configuration and state live in $PONTIA_HOME (default: ~/.pontia).
 For documentation, see https://pontia.dev/llms.txt
 Source code: https://github.com/anthod0/pontia\n";
 
-const AGENT_TOOLS: [&str; 6] = ["trigger", "workflow", "bot", "profile", "schedule", "mcp"];
+const AGENT_TOOLS: [&str; 6] = ["trigger", "workflow", "bot", "preset", "schedule", "mcp"];
 
 const INIT_HELP: &str = "\
 Prompts on the terminal. Rerunning checks the service and defaults to enabled clients.
@@ -164,8 +164,8 @@ enum Command {
     /// Manage local memory search
     #[command(subcommand)]
     Memory(memory::Command),
-    /// Manage shared Agent Profiles
-    Profile(profile::ProfileArgs),
+    /// Manage shared Agent Presets
+    Preset(profile::ProfileArgs),
     /// Manage local cron schedules
     Schedule(schedule::ScheduleCommand),
     /// Manage triggers that notify a Bot, topic or Session
@@ -304,15 +304,17 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             Ok(true)
         }
         Command::Bot(command) => {
-            bot::run(command).await?;
+            bot::run(command).await.map_err(profile::preset_error)?;
             Ok(true)
         }
         Command::Mcp(command) => {
             mcp::run(command).await?;
             Ok(true)
         }
-        Command::Profile(args) => {
-            profile::run(args.command, args.json).await?;
+        Command::Preset(args) => {
+            profile::run(args.command, args.json)
+                .await
+                .map_err(profile::preset_error)?;
             Ok(true)
         }
         Command::Trigger(command) => {
@@ -320,11 +322,15 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
             Ok(true)
         }
         Command::Schedule(command) => {
-            schedule::run(command).await?;
+            schedule::run(command)
+                .await
+                .map_err(profile::preset_error)?;
             Ok(true)
         }
         Command::Workflow(command) => {
-            workflow::run(command).await?;
+            workflow::run(command)
+                .await
+                .map_err(profile::preset_error)?;
             Ok(true)
         }
         Command::Remote(command) => {

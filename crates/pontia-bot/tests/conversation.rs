@@ -2709,7 +2709,7 @@ async fn restart_bot(
 
 fn listed_profiles(handoff: &str) -> Vec<&str> {
     handoff
-        .split("## Agent Profiles\n")
+        .split("## Agent Presets\n")
         .nth(1)
         .unwrap()
         .split("## Helpers\n")

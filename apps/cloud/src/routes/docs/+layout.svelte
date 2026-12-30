@@ -71,7 +71,7 @@
 				{ href: '/docs/bots', title: m.docs_bots },
 				{ href: '/docs/bots/helpers', title: m.docs_bot_helpers },
 				{ href: '/docs/bots/chat', title: m.docs_bot_chat },
-				{ href: '/docs/agent-profiles', title: m.docs_agent_profiles },
+				{ href: '/docs/agent-profiles', title: m.docs_agent_presets },
 				{ href: '/docs/memory', title: m.docs_memory }
 			]
 		},

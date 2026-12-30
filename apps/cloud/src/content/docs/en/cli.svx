@@ -34,20 +34,20 @@ See [Initialization](/docs/initialization) for interactive setup and the equival
 
 Stopping `pontiad` stops observation, input reception, and Workflow scheduling. Agent Clients manage the lifecycle of their native conversations separately.
 
-## Agent Profiles
+## Agent Presets
 
-Manage shared Agent Profiles from a local terminal or a Bot Session. Add `--json` for machine-readable output.
+Manage shared Agent Presets from a local terminal or a Bot Session. Add `--json` for machine-readable output. Use `--preset-id ID` with `show`, `create`, `update`, and `delete`.
 
 | Command | Purpose |
 | --- | --- |
-| `pontia profile templates` | Fetch recommended Agent Profile templates |
-| `pontia profile list` | List shared Profiles and their availability |
-| `pontia profile show` | Read one Profile, including its system prompt |
-| `pontia profile clients` | List enabled Clients available to Profiles |
-| `pontia profile models` | List models offered by a Client |
-| `pontia profile create` | Create a shared Agent Profile |
-| `pontia profile update` | Change selected Profile fields |
-| `pontia profile delete` | Delete a shared Profile |
+| `pontia preset templates` | Fetch recommended Agent Preset templates |
+| `pontia preset list` | List shared Presets and their availability |
+| `pontia preset show` | Read one Preset, including its system prompt |
+| `pontia preset clients` | List enabled Clients available to Presets |
+| `pontia preset models` | List models offered by a Client |
+| `pontia preset create` | Create a shared Agent Preset |
+| `pontia preset update` | Change selected Preset fields |
+| `pontia preset delete` | Delete a shared Preset |
 
 ## Bot commands
 
@@ -72,7 +72,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot chat-history context --message-id ID` | Read a matched chat message with its chronological neighbors |
 | `pontia bot session-messages --session-id ID` | Read five matching items by default. Use --before or --after to page and --include-tools to include tools |
 | `pontia bot session-messages item --session-id ID --item-id ID` | Read full item content in UTF-8 chunks |
-| `pontia bot helper create` | Start a general or Profile-based helper in an active or temporary Workspace |
+| `pontia bot helper create --preset-id ID` | Start a helper with the selected Preset in an active or temporary Workspace |
 | `pontia bot helper list` | List the current Bot's open helper Sessions |
 | `pontia bot helper send` | Send additional instructions to a helper |
 | `pontia bot helper reply` | Report to the Bot with `--message` for a short reply or stdin with a single-quoted heredoc (`<<'EOF'`) for multiple lines |
@@ -139,13 +139,13 @@ pontia completions powershell | Out-String | Invoke-Expression
 
 ## Agent tools
 
-`pontia --help` lists `trigger`, `workflow`, `bot`, `profile`, `schedule`, and `mcp` under Agent tools.
+`pontia --help` lists `trigger`, `workflow`, `bot`, `preset`, `schedule`, and `mcp` under Agent tools.
 
 ### Schedules
 
 | Command | Purpose |
 | --- | --- |
-| `pontia schedule create --cron EXPR --workspace ID --profile PROFILE --prompt TEXT` | Schedule a Session and deliver results to the current Bot or Session. Use `--topic-id ID` for a topic or `--disabled` to start paused |
+| `pontia schedule create --cron EXPR --workspace ID --preset PRESET --prompt TEXT` | Schedule a Session and deliver results to the current Bot or Session. Use `--topic-id ID` for a topic or `--disabled` to start paused |
 | `pontia schedule list [--topic-id ID]` | List schedules, optionally by topic |
 | `pontia schedule show ID` | Show settings and the previous and next runs |
 | `pontia schedule update ID` | Change future runs or transfer delivery with `--bot-id ID [--topic-id ID]` |
@@ -154,7 +154,7 @@ pontia completions powershell | Out-String | Invoke-Expression
 | `pontia schedule runs ID [--limit N]` | List recent runs (default 20) |
 | `pontia schedule delete ID` | Delete the schedule and its history |
 
-For `create` or `update`, replace `--profile` and `--prompt` with `--steps JSON` or `--steps -` (stdin). Supply `title` and `nodes`. One node schedules a Session and multiple nodes schedule a Workflow. Choose `--overlap skip`, `allow`, or `cancel-previous` to control overlapping runs.
+For `create` or `update`, replace `--preset` and `--prompt` with `--steps JSON` or `--steps -` (stdin). Supply `title` and `nodes`. One node schedules a Session and multiple nodes schedule a Workflow. Choose `--overlap skip`, `allow`, or `cancel-previous` to control overlapping runs.
 
 ### Triggers
 

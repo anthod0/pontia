@@ -504,7 +504,7 @@
   "docs_bots": "Bots",
   "docs_bot_helpers": "並列 Helper",
   "docs_bot_chat": "Bot チャット",
-  "docs_agent_profiles": "Agent Profiles",
+  "docs_agent_presets": "Agent Presets",
   "docs_memory": "共有メモリ",
   "docs_workspaces": "Workspace",
   "docs_workflows": "Workflow",

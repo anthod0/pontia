@@ -64,7 +64,7 @@ def check_pi_helper(request, marker):
     path = "bots/" + bot["bot_id"]
     answer = "PI-" + marker
     command = (
-        f"pontia bot helper create --temporary builtin-{marker} --profile-id pi "
+        f"pontia bot helper create --temporary builtin-{marker} --preset-id pi "
         "--title 'Pi default helper' --description 'Run the E2E marker task' "
         f"--message 'Reply with exactly {answer}. Do not use tools.'"
     )

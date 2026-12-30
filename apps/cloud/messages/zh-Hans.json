@@ -504,7 +504,7 @@
   "docs_bots": "Bot 上手",
   "docs_bot_helpers": "并行 Helper",
   "docs_bot_chat": "Bot 对话",
-  "docs_agent_profiles": "Agent 配置",
+  "docs_agent_presets": "Agent 预设",
   "docs_memory": "共享记忆",
   "docs_workspaces": "Workspace",
   "docs_workflows": "Workflow",

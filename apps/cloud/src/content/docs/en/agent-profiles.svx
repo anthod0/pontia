@@ -1,49 +1,49 @@
 <svelte:head>
-	<title>Agent Profiles — Pontia</title>
-	<meta name="description" content="Create reusable Agent Profiles for Bot Helpers and Workflow nodes." />
+	<title>Agent Presets — Pontia</title>
+	<meta name="description" content="Create reusable Agent Presets for Bot Helpers and Workflow nodes." />
 </svelte:head>
 
-# Agent Profiles
+# Agent Presets
 
-An Agent Profile is a reusable choice of Agent Client, model, reasoning effort, permissions mode, and instructions. Bots use Profiles to give a helper the right specialty; [Workflows](/docs/workflows) use the same Profiles for Agent Nodes.
+An Agent Preset is a reusable choice of Agent Client, model, reasoning effort, permissions mode, and instructions. Bots use Presets to give a helper the right specialty; [Workflows](/docs/workflows) use the same Presets for Agent Nodes.
 
-Each enabled Client includes a default Profile with the same ID, such as `pi`, `codex`, or `claude-agent`. It uses the Client's default model without a system prompt and can be referenced directly by Workflows, Schedules, and Bot helpers.
+Each enabled Client includes a default Preset with the same ID, such as `pi`, `codex`, or `claude-agent`. It uses the Client's default model without a system prompt and can be referenced directly by Workflows, Schedules, and Bot helpers.
 
 ## Start from a template
 
-Open **Settings → Agent Profiles**, choose **New profile**, and select a template. Built-in templates include **Researcher**, **Architect**, **Designer**, and **Coder**. A template fills the form; you can edit every field before creating the Profile.
+Open **Settings → Agent Presets**, choose **New preset**, and select a template. Built-in templates include **Researcher**, **Architect**, **Designer**, and **Coder**. A template fills the form; you can edit every field before creating the Preset.
 
-## Fill in the Profile
+## Fill in the Preset
 
-Each Profile has:
+Each Preset has:
 
 - **Name**, shown in the Dashboard;
-- **Profile ID**, a permanent identifier created with the Profile;
+- **Preset ID**, a permanent identifier created with the Preset;
 - **Description**, which tells Bots when this specialty fits;
 - **Client**, **Model**, and optional reasoning effort;
-- **Use YOLO mode**, which starts new work with the Profile's permissive execution mode;
+- **Use YOLO mode**, which starts new work with the Preset's permissive execution mode;
 - **System prompt**, containing the helper or Workflow node's working instructions.
 
-A Profile ID must start with a lowercase letter or digit and use only lowercase letters, digits, `.`, `_`, and `-`. Choose a stable ID such as `release-reviewer`.
+A Preset ID must start with a lowercase letter or digit and use only lowercase letters, digits, `.`, `_`, and `-`. Choose a stable ID such as `release-reviewer`.
 
 ## Write a useful description
 
-The Bot reads the description when deciding whether to select a Profile. State the tasks it should receive, the result it owns, and any important boundary. For example:
+The Bot reads the description when deciding whether to select a Preset. State the tasks it should receive, the result it owns, and any important boundary. For example:
 
 > Reviews API changes against the approved contract and reports breaking behavior with file references. Read-only; does not implement fixes.
 
-Keep detailed working rules in the system prompt. A specific description helps the Bot distinguish Profiles that use similar Clients or models.
+Keep detailed working rules in the system prompt. A specific description helps the Bot distinguish Presets that use similar Clients or models.
 
-## Let a Bot manage Profiles
+## Let a Bot manage Presets
 
-The Dashboard may show a card suggesting specialist Profiles. Choose a template there, or select **Ask Bot** to discuss a useful set. You can also tell any Bot to create, update, or delete a Profile in chat. The Bot checks available templates, Clients, models, and reasoning effort choices, then reports what changed.
+The Dashboard may show a card suggesting specialist Presets. Choose a template there, or select **Ask Bot** to discuss a useful set. You can also tell any Bot to create, update, or delete a Preset in chat. The Bot checks available templates, Clients, models, and reasoning effort choices, then reports what changed.
 
-## Reuse a Profile in Workflows
+## Reuse a Preset in Workflows
 
-When creating or editing a Workflow, select the Profile for each Agent Node. The node starts with that Profile's Client, model, permissions mode, and instructions, alongside the node's own task and the preceding Node’s reply.
+When creating or editing a Workflow, select the Preset for each Agent Node. The node starts with that Preset's Client, model, permissions mode, and instructions, alongside the node's own task and the preceding Node’s reply.
 
 ## Understand when edits apply
 
-Profiles are shared by every Bot on the device. Updates apply to new helpers and Workflow nodes that have not started yet. A Session that already started keeps the Profile instructions it received at creation time. Deleting a Profile leaves existing Session history intact.
+Presets are shared by every Bot on the device. Updates apply to new helpers and Workflow nodes that have not started yet. A Session that already started keeps the Preset instructions it received at creation time. Deleting a Preset leaves existing Session history intact.
 
 Next: [run parallel Helpers](/docs/bots/helpers) or [build a Workflow](/docs/workflows).

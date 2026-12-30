@@ -63,9 +63,9 @@ Session 顶部会显示 Grok 报告的实际模型和 reasoning effort。
 
 记忆检索和 Dreaming 使用 `pontia-memory` Profile，仅提供文件读取和 shell 命令执行工具。
 
-Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如需专用 helper，可创建一个选择 Grok Build、模型、可选 reasoning effort 和任务指令的 **Agent Profile**。Bot 随后可以通过 `pontia bot helper create --profile-id ID` 启动该 Profile。
+使用 Grok Build 的内置预设时，helper 会采用该 Client 的默认设置。如需专用 helper，可创建一个选择 Grok Build、模型、可选 reasoning effort 和任务指令的 **Agent 预设**。Bot 随后可以通过 `pontia bot helper create --preset-id ID` 启动该预设。
 
-同一个 Agent Profile 也可以运行 Workflow 节点。在 Workflow 定义中填写其 ID：
+同一个 Agent 预设也可以运行 Workflow 节点。在 Workflow 定义中填写其 ID：
 
 ```json
 {
@@ -76,6 +76,6 @@ Bot 的通用 helper 会继承该 Bot 的 Grok 模型和 reasoning effort。如�
 }
 ```
 
-即使 Agent Profile 关闭了 **YOLO**，Bot 启动的 helper 也始终使用 **YOLO** 模式。如果 Workflow 节点需要使用 Grok 的常规工具并跳过审批，可在 Agent Profile 中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
+即使 Agent 预设关闭了 **YOLO**，Bot 启动的 helper 也始终使用 **YOLO** 模式。如果 Workflow 节点需要使用 Grok 的常规工具并跳过审批，可在 Agent 预设中启用 **YOLO**。通过 API 创建的普通 Session 可以用 `mode` 字段选择 `default` 或 `yolo`；详见 [Agent Client](/docs/agent-clients#client-credentials-and-permissions)。
 
 如果未检测到可执行文件或 Session 无法启动，请参阅[故障排查](/docs/troubleshooting)。

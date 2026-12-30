@@ -63,9 +63,9 @@ Bot の作成時に Grok Build を選択できます。Bot Session では Profil
 
 メモリ検索と Dreaming では、ファイルの読み取りとシェルコマンドの実行のみを提供する Profile の `pontia-memory` を使います。
 
-Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を引き継ぎます。専門 helper には、Grok Build、モデル、任意の reasoning effort、指示を指定した **Agent Profile** を作成します。Bot は `pontia bot helper create --profile-id ID` でその Profile を起動できます。
+Grok Build の組み込み Preset を選ぶと、helper はこの Client の既定の設定を使います。専門 helper には、Grok Build、モデル、任意の reasoning effort、指示を指定した **Agent Preset** を作成します。Bot は `pontia bot helper create --preset-id ID` でその Preset を起動できます。
 
-同じ Agent Profile を Workflow ノードでも利用できます。Workflow 定義に ID を指定します。
+同じ Agent Preset を Workflow ノードでも利用できます。Workflow 定義に ID を指定します。
 
 ```json
 {
@@ -76,6 +76,6 @@ Bot の汎用 helper は、その Bot の Grok モデルと reasoning effort を
 }
 ```
 
-Bot の helper は、Agent Profile の設定にかかわらず、常に **YOLO** モードで起動します。Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Profile で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
+Bot の helper は、Agent Preset の設定にかかわらず、常に **YOLO** モードで起動します。Workflow ノードで Grok の通常のツールを承認なしで使う場合は、Agent Preset で **YOLO** を有効にします。API で作成する通常の Session は、[Agent Client](/docs/agent-clients#client-credentials-and-permissions)で説明する `mode` フィールドにより `default`、`yolo` を選択できます。
 
 実行ファイルが検出されない場合や Session が起動しない場合は、[トラブルシューティング](/docs/troubleshooting)を参照してください。

@@ -609,7 +609,7 @@ async fn handoff_lists_builtin_profiles_first_preserving_each_groups_order() {
         .await
         .unwrap();
     assert_eq!(
-        ids(section(&doc, "Agent Profiles"), "- `"),
+        ids(section(&doc, "Agent Presets"), "- `"),
         ["pi", "codex", "writer", "auditor"]
     );
 }
@@ -627,7 +627,7 @@ async fn agent_profiles_include_launch_fields_and_escape_descriptions() {
         .generate("a", &[], &profiles, "default-id")
         .await
         .unwrap();
-    let text = section(&doc, "Agent Profiles");
+    let text = section(&doc, "Agent Presets");
     assert_eq!(ids(text, "- `"), ["reviewer", "writer"]);
     assert_eq!(
         ids(text, "  - Model: `"),

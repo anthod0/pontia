@@ -34,15 +34,15 @@ Veja [Inicialização](/docs/initialization) para a configuração interativa e 
 
 Parar o `pontiad` interrompe a observação, o recebimento de entradas e o agendamento de Workflows. Os Agent Clients gerenciam o ciclo de vida das suas conversas nativas separadamente.
 
-## Agent Profiles
+## Agent Presets
 
-Gerencie Agent Profiles compartilhados pelo terminal local ou por uma sessão de Bot. Use `--json` para obter a saída em JSON.
+Gerencie Agent Presets compartilhados pelo terminal local ou por uma sessão de Bot. Use `--json` para obter a saída em JSON. Use `--preset-id ID` com `show`, `create`, `update` e `delete`.
 
 | Comando | Finalidade |
 | --- | --- |
-| `pontia profile templates` / `list` / `show` | Buscar templates, listar Profiles ou ler um Profile completo |
-| `pontia profile clients` / `models` | Listar Clients ou modelos disponíveis para Profiles |
-| `pontia profile create` / `update` / `delete` | Criar, alterar ou excluir um Agent Profile compartilhado |
+| `pontia preset templates` / `list` / `show` | Buscar templates, listar Presets ou ler um Preset completo |
+| `pontia preset clients` / `models` | Listar Clients ou modelos disponíveis para Presets |
+| `pontia preset create` / `update` / `delete` | Criar, alterar ou excluir um Agent Preset compartilhado |
 
 ## Comandos de Bot
 
@@ -58,7 +58,7 @@ As ferramentas de Bot rodam dentro de uma Session de Bot, helper, recuperação 
 | `pontia bot chat-history [--topic-id ID]` / `context --message-id ID` | Ler páginas do chat principal ou de um tópico, ou uma mensagem com `--message-id ID` |
 | `pontia bot session-messages --session-id ID` | Ler cinco itens por padrão. Usar --before ou --after para paginar e --include-tools para incluir ferramentas |
 | `pontia bot session-messages item --session-id ID --item-id ID` | Ler o conteúdo completo de um item em blocos UTF-8 |
-| `pontia bot helper create` / `list` / `send` / `reply` | Criar, listar e coordenar helpers e relatar resultados ao Bot |
+| `pontia bot helper create --preset-id ID` / `list` / `send` / `reply` | Criar, listar e coordenar helpers e relatar resultados ao Bot |
 | `pontia bot helper check` / `compact` / `close` | Inspecionar um helper, pedir compactação ou encerrar sua Session |
 | `pontia bot workspace register` / `describe` | Registrar e ativar um diretório ou definir e limpar a descrição da Workspace |
 | `pontia bot memory pending` / `organize` | Listar e organizar memórias pendentes |

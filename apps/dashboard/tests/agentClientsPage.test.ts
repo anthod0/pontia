@@ -587,7 +587,7 @@ test("client settings link to Agent profiles with the client's profile count", a
   await user.click(await screen.findByRole("button", { name: /^pi/ }));
   const link = await screen.findByRole("link", { name: /Customize models and parameters/ });
   await waitFor(() => expect(link).toHaveTextContent("2 custom presets"));
-  expect(link).toHaveAttribute("href", expect.stringMatching(/\/settings\/agent-profiles$/));
+  expect(link).toHaveAttribute("href", expect.stringMatching(/\/settings\/agent-presets$/));
 });
 
 test("disable sends only the enabled setting and reset removes the entire selected record", async () => {

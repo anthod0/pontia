@@ -7,7 +7,7 @@
 
 各 Agent Node は新しい Pontia Session で実行されます。
 
-段階、入力、出力、完了点があらかじめ決まっている反復可能な手順には Workflow を使います。Agent が委任方法を判断し、会話を通じて計画を調整する自由度の高い目標には [Bot](/docs/bots) を使います。どちらも [Agent Profile](/docs/agent-profiles) を再利用でき、Workflow は Profile を Node に割り当て、Bot は専門 helper に選択します。
+段階、入力、出力、完了点があらかじめ決まっている反復可能な手順には Workflow を使います。Agent が委任方法を判断し、会話を通じて計画を調整する自由度の高い目標には [Bot](/docs/bots) を使います。どちらも [Agent Preset](/docs/agent-profiles) を再利用でき、Workflow は Preset を Node に割り当て、Bot は専門 helper に選択します。
 
 ## 定義を作成する
 
@@ -59,7 +59,7 @@ JSON 定義は `--steps` に直接渡すか、`--steps -` で標準入力から�
 
 - `id` は Workflow 内での Node の名前です。重複しない 1〜64 文字の ASCII 英数字、アンダースコア、ハイフンで指定します。
 - `depends_on` には、先に完了している必要がある Node の ID を列挙します。すぐに開始できる Node では省略します。
-- `execution_profile_id` には、Client を設定した既存の Agent Profile を指定します。Node はその Profile の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。Profile の更新は、その後に開始する Node へ適用されます。
+- `execution_profile_id` には、Client を設定した既存の Agent Preset を指定します。Node はその Preset の Client、モデル、推論レベル、権限モード、システムプロンプトを使用します。Preset の更新は、その後に開始する Node へ適用されます。
 
 依存関係は有向非巡回グラフを構成し、Node は後に並ぶ Node を参照することもできます。Pontia は依存先がすべて完了した Node を開始するため、互いに依存しない Node は並行して実行されます。上の例では、`research` の完了後に `implement` と `docs` が同時に実行され、両方が完了すると `review` が開始します。
 

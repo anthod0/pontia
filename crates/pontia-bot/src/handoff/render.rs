@@ -185,9 +185,9 @@ pub(super) fn shared_document(
             }),
         false,
     ));
-    output.push_str("## Agent Profiles\n\nProfiles available at Session start.\n\n");
+    output.push_str("## Agent Presets\n\nPresets available at Session start.\n\n");
     if profiles.is_empty() {
-        output.push_str("No Agent Profiles are available.\n\n");
+        output.push_str("No Agent Presets are available.\n\n");
     }
     let builtins = profiles.iter().filter(|profile| profile.builtin);
     let custom = profiles.iter().filter(|profile| !profile.builtin);

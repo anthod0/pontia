@@ -22,10 +22,10 @@ export function renderAgentProfileTemplatesMarkdown(
   document: { templates: Template[] } = templatesDocument,
 ): string {
   const lines = [
-    "# Agent Profile Templates",
+    "# Agent Preset Templates",
     "",
-    "Use these templates as starting points when creating shared Agent Profiles with `pontia profile create`.",
-    "Check available clients and models with `pontia profile clients` and `pontia profile models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.",
+    "Use these templates as starting points when creating shared Agent Presets with `pontia preset create`.",
+    "Check available clients and models with `pontia preset clients` and `pontia preset models --client TYPE/KEY`, then customize fields for the user's requirements or keep template defaults when unspecified.",
   ];
   for (const template of document.templates) {
     const { name, description, system_prompt } = template.text.en;
@@ -35,7 +35,7 @@ export function renderAgentProfileTemplatesMarkdown(
       "",
       `## ${name} (\`${template.id}\`)`,
       "",
-      `- Profile ID: \`${template.id}\``,
+      `- Preset ID: \`${template.id}\``,
       `- Client: \`${template.client_type}/${template.client_key ?? "default"}\``,
       `- Model: \`${template.model}\``,
     );

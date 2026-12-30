@@ -25,7 +25,7 @@
 
   let { chat, name }: { chat: BotChatController; name: string } = $props()
   const device = useDeviceRuntime()
-  const path = '/settings/agent-profiles'
+  const path = '/settings/agent-presets'
   const botKey = scopedKey('pontia.agentProfileHint.closed', device.id, untrack(() => chat.botId))
   const isHidden = () => !!readStored(botKey)
   let hidden = $state(isHidden())

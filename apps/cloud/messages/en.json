@@ -504,7 +504,7 @@
   "docs_bots": "Bots",
   "docs_bot_helpers": "Parallel Helpers",
   "docs_bot_chat": "Bot chat",
-  "docs_agent_profiles": "Agent Profiles",
+  "docs_agent_presets": "Agent Presets",
   "docs_memory": "Shared memory",
   "docs_workspaces": "Workspaces",
   "docs_workflows": "Workflows",

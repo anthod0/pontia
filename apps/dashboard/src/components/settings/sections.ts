@@ -28,7 +28,7 @@ export const settingsSections: SettingsSection[] = [
   },
   {
     label: "profiles.title",
-    path: "/settings/agent-profiles",
+    path: "/settings/agent-presets",
     icon: SlidersHorizontalIcon,
   },
   {

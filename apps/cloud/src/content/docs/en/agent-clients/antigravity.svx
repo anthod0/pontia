@@ -57,9 +57,9 @@ You can select Antigravity when creating a Bot. Bot Sessions use the `pontia-bot
 
 Memory retrieval and Dreaming use the `pontia-memory` Agent, which provides only file reading and shell commands.
 
-Every Bot helper uses an **Agent Profile**. Use the built-in Antigravity Profile for its default configuration, or create a custom Profile that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Profile with `pontia bot helper create --profile-id ID`.
+Every Bot helper uses an **Agent Preset**. Use the built-in Antigravity Preset for its default configuration, or create a custom Preset that selects a model, an optional reasoning effort, and task instructions. The Bot launches the selected Preset with `pontia bot helper create --preset-id ID`.
 
-The same Agent Profile can run a Workflow node by setting `execution_profile_id` in its JSON definition:
+The same Agent Preset can run a Workflow node by setting `execution_profile_id` in its JSON definition:
 
 ```json
 {
@@ -70,6 +70,6 @@ The same Agent Profile can run a Workflow node by setting `execution_profile_id`
 }
 ```
 
-Bot helpers always run in **YOLO** mode, even when it is disabled in the Agent Profile. Enable **YOLO** in the Profile when a Workflow node should use Antigravity's usual tools, MCP servers, and skills without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
+Bot helpers always run in **YOLO** mode, even when it is disabled in the Agent Preset. Enable **YOLO** in the Preset when a Workflow node should use Antigravity's usual tools, MCP servers, and skills without approval prompts. Ordinary API-created Sessions can select `default` or `yolo` with the `mode` field described in [Agent Clients](/docs/agent-clients#client-credentials-and-permissions).
 
 See [Troubleshooting](/docs/troubleshooting) if `agy` is not detected or a Session does not start.
