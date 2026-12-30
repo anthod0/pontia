@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.18] - 2026-12-31
+
+### Added
+
+- Authenticate generic webhooks with HTTP Basic authentication or a shared token in a request header.
+
+### Changed
+
+- Bot chats and Topics now group related messages into threads. View a message’s thread in Dashboard or include it as context when creating a Topic.
+- `pontia bot send-to-user` now requires `--thread <bmsg_id>` or `--no-thread` in place of `--related-to`. Use `pontia bot thread attach` instead of `pontia bot link-message` to group messages without replying.
+- Jump from a recent file to its source message in desktop chat. Quoting a Bot attachment from recent files now preserves the original attachment.
+- Find GitHub App actions in the ⋮ menu beside the installation status in Dashboard trigger settings.
+
+### Fixed
+
+- Fixed missing final replies after context compaction when parallel tool calls appeared in a different order in ACP session history.
+
 ## [0.12.17] - 2026-12-30
 
 ### Added
