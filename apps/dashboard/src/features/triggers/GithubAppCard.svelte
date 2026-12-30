@@ -16,6 +16,7 @@
   import { isMobileShell } from '$lib/hooks/shellMode.svelte'
   import { useMobileStack } from '$lib/mobile/overlayStack.svelte'
   import More from 'phosphor-svelte/lib/DotsThreeIcon'
+  import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon'
   let {
     app,
     removed,
@@ -97,16 +98,10 @@
   </p>
 {/snippet}
 {#snippet buttons()}
-  {#if manageRepos}
-    {#if app.installation_count}
-      <Button variant="link" onclick={() => manageRepos(app.install_url)}>
-        {$t('github.manageRepos')} ↗
-      </Button>
-    {/if}
-  {:else}
-    <a class="text-primary underline" href={app.install_url} target="_blank" rel="noreferrer">
+  {#if manageRepos && app.installation_count}
+    <Button variant="link" onclick={() => manageRepos(app.install_url)}>
       {$t('github.manageRepos')} ↗
-    </a>
+    </Button>
   {/if}
   {#each actions as action}
     <Button
@@ -129,6 +124,26 @@
   >
     {$t('github.unlink')}
   </Button>
+{/snippet}
+{#snippet webhookItems()}
+  {#each actions as action}
+    <Menu.Item disabled={busy} onSelect={() => choose(action)}>
+      {$t(action === 'secret' ? 'github.secret' : `hook.${action}`)}
+    </Menu.Item>
+  {/each}
+{/snippet}
+{#snippet externalItem(href: string, label: string)}
+  <Menu.Item>
+    {#snippet child({ props })}
+      <a {...props} {href} target="_blank" rel="noreferrer">{label} ↗</a>
+    {/snippet}
+  </Menu.Item>
+{/snippet}
+{#snippet unlinkItem()}
+  <Menu.Separator />
+  <Menu.Item disabled={busy} variant="destructive" onSelect={() => choose('unlink')}>
+    {$t('github.unlink')}
+  </Menu.Item>
 {/snippet}
 {#if removed}
   {#if isMobileShell()}
@@ -157,36 +172,41 @@
             {$t('github.manageRepos')} ↗
           </Menu.Item>
         {/if}
-        {#each actions as action}
-          <Menu.Item disabled={busy} onSelect={() => choose(action)}>
-            {$t(action === 'secret' ? 'github.secret' : `hook.${action}`)}
-          </Menu.Item>
-        {/each}
-        <Menu.Item>
-          {#snippet child({ props })}<a {...props} href={app.settings_url} target="_blank" rel="noreferrer">
-              {$t('github.settings')} ↗
-            </a>{/snippet}
-        </Menu.Item>
-        <Menu.Separator />
-        <Menu.Item disabled={busy} variant="destructive" onSelect={() => choose('unlink')}>
-          {$t('github.unlink')}
-        </Menu.Item>
+        {@render webhookItems()}
+        {@render externalItem(app.settings_url, $t('github.settings'))}
+        {@render unlinkItem()}
       </Menu.Content>
     </Menu.Root>
   {/if}
 {:else}
-  <div class="grid min-w-0 gap-2 wrap-anywhere">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class={['size-2 rounded-full', app.installation_count ? 'bg-emerald-500' : 'bg-warning']}></span>
-      <strong>{app.name}</strong>
-      <span class="text-muted-foreground" title={app.installed_repos.join(', ')}>
-        {app.installation_count
-          ? $t('github.installed', { n: app.installed_repos.length })
-          : $t('github.pending')}
-      </span>
+  <div class="flex items-center justify-between gap-2">
+    <div class="grid min-w-0 gap-2 wrap-anywhere">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class={['size-2 rounded-full', app.installation_count ? 'bg-emerald-500' : 'bg-warning']}></span>
+        <strong>{app.name}</strong>
+        <span class="text-muted-foreground" title={app.installed_repos.join(', ')}>
+          {app.installation_count
+            ? $t('github.installed', { n: app.installed_repos.length })
+            : $t('github.pending')}
+        </span>
+      </div>
+      {@render info()}
     </div>
-    {@render info()}
-    <div class="flex flex-wrap items-center gap-2">{@render buttons()}</div>
+    <Menu.Root>
+      <Menu.Trigger
+        class="grid size-8 shrink-0 place-items-center rounded-action hover:bg-muted pointer-coarse:size-11"
+        aria-label={$t('github.manage')}
+      >
+        <DotsThreeVerticalIcon size={20} weight="bold" />
+      </Menu.Trigger>
+      <Menu.Content align="end" class="w-max min-w-44">
+        {@render externalItem(app.install_url, $t('github.manageRepos'))}
+        {@render externalItem(app.settings_url, $t('github.settings'))}
+        <Menu.Separator />
+        {@render webhookItems()}
+        {@render unlinkItem()}
+      </Menu.Content>
+    </Menu.Root>
   </div>
 {/if}
 {#if hook.last_auth_error}<p class="w-full wrap-anywhere text-destructive">

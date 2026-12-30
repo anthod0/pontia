@@ -1,3 +1,4 @@
+import GithubAppCard from "../src/features/triggers/GithubAppCard.svelte";
 import GithubDeletionGuide from "../src/features/triggers/GithubDeletionGuide.svelte";
 import { toast } from "svelte-sonner";
 import Toaster from "../src/lib/components/ui/sonner/sonner.svelte";
@@ -918,6 +919,39 @@ async function manage(name: string) {
   });
   await fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
+
+test("groups GitHub app actions beside the trigger connection status", async () => {
+  render(GithubAppCard, { props: { app } });
+  expect(screen.getByText("Installed on 2 repositories")).toBeVisible();
+  expect(screen.queryByText(/Manage App repositories/)).toBeNull();
+  await fireEvent.pointerDown(screen.getByRole("button", { name: "Manage app" }), {
+    button: 0,
+    pointerType: "mouse",
+  });
+  const menu = await screen.findByRole("menu");
+  const items = within(menu).getAllByRole("menuitem");
+  expect(
+    Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]'), (el) =>
+      el.textContent?.trim(),
+    ),
+  ).toEqual([
+    "Manage App repositories ↗",
+    "GitHub App settings ↗",
+    "",
+    "Rotate URL",
+    "Update secret",
+    "",
+    "Disconnect app",
+  ]);
+  for (const [index, url] of [app.install_url, app.settings_url].entries()) {
+    expect(items[index]).toHaveAttribute("href", url);
+    expect(items[index]).toHaveAttribute("target", "_blank");
+    expect(items[index]).toHaveAttribute("rel", "noreferrer");
+  }
+  expect(items[4]).toHaveAttribute("data-variant", "destructive");
+  await fireEvent.click(items[3]!);
+  expect(await screen.findByLabelText("Update secret")).toHaveAttribute("type", "password");
+});
 
 test("opens repository authorization from the app menu and saves the trigger draft", async () => {
   githubMocks().apps.mockResolvedValue([{ ...app, install_url: "#authorize" }]);
