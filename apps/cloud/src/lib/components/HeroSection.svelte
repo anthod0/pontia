@@ -9,9 +9,6 @@
 	import { m } from '$lib/paraglide/messages';
 	import { localizeHref } from '$lib/paraglide/runtime';
 
-	let { first = m.hero_title_first(), second = m.hero_title_second(), description = m.hero_description(), quickstart = false }:
-		{ first?: string; second?: string; description?: string; quickstart?: boolean } = $props();
-
 	let demoFullscreen = $state(false);
 	let demoWindow = $state<HTMLDivElement>();
 	const desktop = new MediaQuery('(width > 600px)');
@@ -61,30 +58,23 @@
 	<div class="backdrop" aria-hidden="true"></div>
 
 	<div class="hero-copy page-width">
-		<h1 id="hero-title" class:compact={quickstart}>
-			<span class="line enter" style="--d: 1">{first}</span>
-			<span class="line accent enter" style="--d: 2">{second}</span>
+		<h1 id="hero-title">
+			<span class="line enter" style="--d: 1">{m.hero_title_first()}</span>
+			<span class="line accent enter" style="--d: 2">{m.hero_title_second()}</span>
 		</h1>
-		<p class="hero-description enter" style="--d: 3">{description}</p>
+		<p class="hero-description enter" style="--d: 3">{m.hero_description()}</p>
 
 		<div class="hero-actions enter" style="--d: 4">
-			{#if quickstart}
-				<a class="button" href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement="hero">{m.get_started()}<ArrowRightIcon size={18} /></a>
-				<a class="button button-secondary" href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}</a>
-			{:else}
-				<a class="button" href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}<ArrowRightIcon size={18} /></a>
-				<a class="button button-secondary" href="https://github.com/anthod0/pontia" target="_blank" rel="noreferrer">
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-						<path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
-					</svg>
-					GitHub
-				</a>
-			{/if}
+			<a class="button" href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}<ArrowRightIcon size={18} /></a>
+			<a class="button button-secondary" href="https://github.com/anthod0/pontia" target="_blank" rel="noreferrer">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+					<path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
+				</svg>
+				GitHub
+			</a>
 		</div>
 
-		{#if !quickstart}
-			<div class="install-wrap enter" style="--d: 5"><InstallCommand hero /></div>
-		{/if}
+		<div class="install-wrap enter" style="--d: 5"><InstallCommand hero /></div>
 	</div>
 
 	{#if desktop.current}
@@ -139,7 +129,6 @@
 
 	h1 { display: flex; flex-direction: column; font-size: clamp(44px, 7.4vw, 92px); font-weight: 500; line-height: 1; letter-spacing: -0.055em; }
 	.install-wrap { display: flex; justify-content: center; width: 100%; }
-	h1.compact { font-size: clamp(34px, 5.7vw, 76px); line-height: 1.08; text-wrap: balance; }
 	.accent { padding-bottom: 0.08em; background: linear-gradient(100deg, var(--accent-1) 10%, var(--accent-2) 45%, var(--accent-3) 60%, var(--accent-2) 75%); background-size: 220% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; }
 	.hero-description { max-width: 520px; margin-top: 24px; font-size: 18px; line-height: 1.6; color: var(--muted-foreground); text-wrap: balance; }
 
@@ -194,6 +183,5 @@
 		.hero-description { font-size: 15px; }
 		.hero-actions { gap: 9px; margin-top: 28px; }
 		.hero-actions :global(.button) { min-height: 43px; padding-inline: 16px; font-size: 13px; gap: 10px; }
-
 	}
 </style>

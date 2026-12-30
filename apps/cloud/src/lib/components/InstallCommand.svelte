@@ -27,22 +27,26 @@
 	}
 </script>
 
-<div class="install">
+<div class="install" class:hero>
 	<div id="install-command" class="install-command">
 		<code><span class="prompt">$</span>{#each installTokens as token}{#if token.cmd}<span class="cmd">{token.text}</span>{:else}{token.text}{/if}{/each}</code>
 		<button class="button" onclick={copyCommand} aria-label={copyStatus === 'copied' ? m.copy_install_command_again() : m.copy_install_command()} title={m.copy_install_command()}>
-			{#if copyStatus === 'copied'}<CheckIcon size={16} />{m.copied_short()}{:else}<CopyIcon size={16} />{m.copy()}{/if}
+			{#if copyStatus === 'copied'}<CheckIcon size={16} /><span>{m.copied_short()}</span>{:else}<CopyIcon size={16} /><span>{m.copy()}</span>{/if}
 		</button>
 	</div>
-	<p class="install-meta">
+	<p class="install-meta" class:sr-only={!hero && copyStatus !== 'error'}>
 		<span class:copied={copyStatus === 'copied'} class:error={copyStatus === 'error'} aria-live="polite">{copyStatus === 'copied' ? m.hero_copied_hint() : copyStatus === 'error' ? m.hero_copy_failed() : m.hero_requirements()}</span>
-		<span class="separator" aria-hidden="true"></span>
-		<a href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement={hero ? "hero" : undefined}>{m.setup_guide()}<ArrowRightIcon size={12} /></a>
+		{#if hero}
+			<span class="separator" aria-hidden="true"></span>
+			<a href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement="hero">{m.setup_guide()}<ArrowRightIcon size={12} /></a>
+		{/if}
 	</p>
 </div>
 
 <style>
-	.install { display: flex; flex-direction: column; align-items: center; width: min(100%, 540px); margin-top: 28px; }
+	.install { display: flex; flex-direction: column; align-items: center; width: min(100%, 540px); }
+	.install:not(.hero) { container-type: inline-size; }
+	.hero { margin-top: 28px; }
 	.install-command { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 6px 6px 24px; background: var(--code-bg); border: 1px solid var(--code-border); border-radius: var(--radius-action); color: var(--code-fg); text-align: left; box-shadow: 0 18px 36px -22px rgb(40 60 60 / 55%); }
 	:global(.dark) .install-command { background: var(--code-panel); border-color: var(--border-strong); }
 	.install-command code { flex: 1; min-width: 0; font-size: 15px; line-height: 1.6; white-space: nowrap; }
@@ -61,5 +65,9 @@
 		.install-command { gap: 8px; padding-left: 16px; }
 		.install-command code { font-size: 12.5px; }
 		.install-command button { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+	}
+	@container (max-width: 390px) {
+		.install-command button { padding-inline: 12px; }
+		.install-command button span { display: none; }
 	}
 </style>

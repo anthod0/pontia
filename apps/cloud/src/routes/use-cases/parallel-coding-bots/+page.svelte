@@ -3,7 +3,9 @@
 	import LockSimpleIcon from 'phosphor-svelte/lib/LockSimpleIcon';
 	import TerminalIcon from 'phosphor-svelte/lib/TerminalIcon';
 	import { serializeJsonLd, siteOrigin } from '$lib/site';
-	import HeroSection from '$lib/components/HeroSection.svelte';
+	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import RobotIcon from 'phosphor-svelte/lib/RobotIcon';
+	import ListChecksIcon from 'phosphor-svelte/lib/ListChecksIcon';
 	import InstallCommand from '$lib/components/InstallCommand.svelte';
 	import StoryTabAvatar from '$lib/components/bot-story/StoryTabAvatar.svelte';
 	import SiteFooter from '$lib/components/SiteFooter.svelte';
@@ -44,7 +46,7 @@
 	]);
 	const questions = [
 		[m.parallel_os(), m.parallel_clients({ clients })],
-		[m.parallel_vpn(), m.parallel_access()],
+		[m.parallel_remote(), m.parallel_access()],
 		[m.parallel_price(), m.parallel_license()]
 	];
 </script>
@@ -77,7 +79,30 @@
 	<SiteHeader />
 
 	<main id="main">
-		<HeroSection quickstart first={m.parallel_first()} second={m.parallel_second()} {description} />
+		<section class="page-width intro" aria-labelledby="title">
+			<div>
+				<p class="eyebrow">{m.parallel_eyebrow()}</p>
+				<h1 id="title">{m.parallel_title()}</h1>
+				<p class="subtitle">{description}</p>
+				<InstallCommand />
+				<div class="actions">
+					<a class="button" href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement="hero">{m.parallel_quickstart()}<ArrowRightIcon size={18} /></a>
+					<a class="button button-secondary" href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}</a>
+				</div>
+			</div>
+			<figure class="diagram">
+				<div class="bot"><RobotIcon size={22} />{m.parallel_bot()}</div>
+				<div class="helpers">
+					{#each ['Claude Code', 'Codex', 'OpenCode'] as client}
+						<div class="helper"><strong>Helper</strong>{client}</div>
+					{/each}
+				</div>
+				<div class="todo">
+					<ListChecksIcon size={24} />
+					<div><strong>{m.story_todo_badge()}</strong>{m.parallel_todo()}</div>
+				</div>
+			</figure>
+		</section>
 
 		<section class="page-width workflow" aria-labelledby="workflow">
 			<h2 class="section-title" id="workflow">{m.parallel_workflow()}</h2>
@@ -117,9 +142,8 @@
 			{/each}
 		</section>
 
-		<section class="page-width section-block start" aria-labelledby="start">
-			<h2 class="section-title" id="start">{m.parallel_install()}</h2>
-			<InstallCommand />
+		<section class="page-width section-block faq" aria-labelledby="faq">
+			<h2 class="section-title" id="faq">{m.parallel_faq()}</h2>
 			<dl>
 				{#each questions as [question, answer]}
 					<dt>{question}</dt>
@@ -137,12 +161,33 @@
 </div>
 
 <style>
-	.landing :global(:is(button, [role="button"], a.button, .skip-link):not(:where(.install-command button, .dashboard-demo *))) { border-radius: var(--radius-action); }
+	.landing :global(:is(button, [role="button"], a.button, .skip-link):not(.install-command button)) { border-radius: var(--radius-action); }
+	.intro { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 5%; padding-block: 36px 48px; }
+	.eyebrow { font: 13px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
+	h1 { margin-top: 12px; font-size: clamp(36px, 4.5vw, 54px); line-height: 1.08; letter-spacing: -0.045em; font-weight: 500; text-wrap: balance; }
+	.subtitle { margin: 16px 0 20px; font-size: 17px; line-height: 1.55; color: var(--muted-foreground); }
+	.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+	.diagram { display: grid; justify-items: center; padding: 32px 5%; font-size: 14px; }
+	.bot, .todo { display: flex; align-items: center; gap: 10px; padding: 12px 20px; }
+	.bot { background: var(--primary-solid); color: var(--primary-foreground); border-radius: var(--radius-chip); font-weight: 500; }
+	.helpers { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; padding-block: 40px; }
+	.helpers::before, .helpers::after { content: ''; position: absolute; inset-inline: calc(100% / 6); height: 20px; border: 1px solid var(--primary); }
+	.helpers::before { top: 20px; border-bottom: 0; border-radius: var(--radius-item) var(--radius-item) 0 0; }
+	.helpers::after { bottom: 20px; border-top: 0; border-radius: 0 0 var(--radius-item) var(--radius-item); }
+	.helper, .todo { background: var(--background); border: 1px solid var(--border-strong); border-radius: var(--radius-item); }
+	.helper { position: relative; margin-inline: 4px; padding: 14px 2px; text-align: center; font-weight: 500; }
+	.helper:nth-child(2)::before, .helper:nth-child(2)::after { content: ''; position: absolute; left: 50%; height: 40px; width: 1px; background: var(--primary); }
+	.helper:nth-child(2)::before { bottom: calc(100% + 1px); }
+	.helper:nth-child(2)::after { top: calc(100% + 1px); }
+	.todo { border-color: var(--primary); }
+	.todo :global(svg) { color: var(--primary); }
 	h2 { text-align: center; }
 	.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-	ol { margin-top: 40px; }
+	ol { margin-top: 32px; }
 	li { display: grid; grid-template-rows: 1fr auto auto; }
-	.scene { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 208px; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 22px 22px, var(--surface); font-size: 13px; }
+	.scene { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 208px; padding: 20px; font-size: 13px; }
+	.scene, .diagram { border: 1px solid var(--border); border-radius: var(--radius-panel); background: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 22px 22px, var(--surface); }
 	.reply, .row, .question { padding: 9px 12px; border-radius: 10px; background: var(--background); border: 1px solid var(--border); }
 	.reply { align-self: flex-end; border-bottom-right-radius: 4px; background: var(--primary-solid); color: var(--primary-foreground); }
 	.row { display: flex; gap: 8px; align-items: center; }
@@ -155,16 +200,20 @@
 	h3 + p, dd { color: var(--muted-foreground); font-size: 15px; line-height: 1.65; }
 	.trust { border-top: 1px solid var(--border); padding-top: 24px; }
 	.trust :global(svg) { color: var(--primary); }
-	.start { display: flex; flex-direction: column; align-items: center; border-top: 1px solid var(--border); }
+	.faq { display: flex; flex-direction: column; align-items: center; border-top: 1px solid var(--border); }
 	dl { width: min(100%, 680px); margin: 24px auto 36px; }
 	dt { font-weight: 500; margin: 24px 0 6px; }
 	nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; font-size: 14px; color: var(--primary); }
 	nav a:hover { text-decoration: underline; }
 	@media (max-width: 850px) {
-		.cards { grid-template-columns: 1fr; gap: 32px; max-width: 520px; margin-inline: auto; }
+		.intro { padding-top: 24px; }
+		.intro, .cards { grid-template-columns: minmax(0, 1fr); gap: 32px; max-width: 520px; margin-inline: auto; }
 		.scene { min-height: 0; }
 	}
 	@media (max-width: 600px) {
-		.workflow { margin-top: 56px; }
+		.intro { padding-bottom: 44px; }
+		.actions .button { padding-inline: 12px; gap: 6px; font-size: 13px; }
+		.diagram { padding: 22px 6px; font-size: 12px; }
+		.helper { margin-inline: 2px; }
 	}
 </style>
