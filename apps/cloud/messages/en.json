@@ -38,7 +38,6 @@
   "continue_with_github": "Continue with GitHub",
   "parallel_label": "Parallel coding Bots",
   "parallel_description": "Run Claude Code, Codex, OpenCode, Antigravity, Grok Build, Kiro, and Pi in parallel under one persistent Bot on your own machine, and check in from your desktop or phone.",
-  "parallel_eyebrow": "Use case · Parallel coding",
   "parallel_title_first": "Ship in parallel.",
   "parallel_title_second": "Keep one conversation.",
   "parallel_lede": "Your persistent Bot hands work to background Helpers and keeps every thread in order. Everything runs on your own machine with the coding CLIs you already use, and you can check in from your desk or your phone.",

@@ -63,7 +63,6 @@
 {#snippet actions(placement: string)}
 	<div class="actions">
 		<a class="button" href={localizeHref('/docs/getting-started')} data-analytics-event="get_started_clicked" data-analytics-placement={placement}>{m.parallel_quickstart()}<ArrowRightIcon size={16} /></a>
-		<a class="button button-secondary" href="https://app.pontia.dev" data-analytics-event="dashboard_link_clicked">{m.open_dashboard()}</a>
 		<a class="github" href={repository} target="_blank" rel="noreferrer">{@render github()}{m.parallel_github()}<ArrowUpRightIcon size={12} /></a>
 	</div>
 {/snippet}
@@ -79,7 +78,6 @@
 		<section class="hero" aria-labelledby="title">
 			<div class="backdrop" aria-hidden="true"></div>
 			<div class="page-width">
-				<p class="kicker enter">{m.parallel_eyebrow()}</p>
 				<h1 id="title">
 					<span class="enter" style="--d: 1">{m.parallel_title_first()}</span>
 					<span class="accent enter" style="--d: 2">{m.parallel_title_second()}</span>
@@ -139,7 +137,7 @@
 	.hero { position: relative; padding-top: 64px; overflow: hidden; --accent-1: #2f6f72; --accent-2: #458588; --accent-3: #6aa19a; --grid-dot: #dedbd4; }
 	:global(.dark) .hero { --accent-1: #90b1a7; --accent-2: #83a598; --accent-3: #779d96; --grid-dot: #3c3836; }
 	.backdrop { position: absolute; z-index: -1; inset: 0 0 auto; height: 760px; pointer-events: none; background: radial-gradient(ellipse 40% 45% at 22% 18%, rgb(69 133 136 / 11%), transparent 70%), radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0) 0 0 / 22px 22px; mask-image: radial-gradient(ellipse 75% 70% at 30% 10%, #000 25%, transparent 72%); }
-	h1 { display: flex; flex-direction: column; margin-top: 22px; font-size: clamp(42px, 6.6vw, 80px); font-weight: 500; line-height: 1.02; letter-spacing: -0.05em; text-wrap: balance; }
+	h1 { display: flex; flex-direction: column; font-size: clamp(42px, 6.6vw, 80px); font-weight: 500; line-height: 1.02; letter-spacing: -0.05em; text-wrap: balance; }
 	.accent { padding-bottom: 0.08em; background: linear-gradient(100deg, var(--accent-1) 10%, var(--accent-2) 45%, var(--accent-3) 60%, var(--accent-2) 75%); background-size: 220% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; }
 	.hero-foot { display: grid; grid-template-columns: minmax(0, 560px) auto; align-items: end; justify-content: space-between; gap: 28px 48px; margin-top: 32px; }
 	.hero-foot .lede { font-size: 17px; }
@@ -147,9 +145,8 @@
 
 	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 	.actions .button { gap: 10px; }
-	.actions .button-secondary { background: var(--background); }
 	.actions .button :global(svg) { transition: transform 0.2s var(--ease-out); }
-	.actions .button:not(.button-secondary):hover :global(svg) { transform: translateX(3px); }
+	.actions .button:hover :global(svg) { transform: translateX(3px); }
 	.github { display: inline-flex; align-items: center; gap: 7px; padding: 8px 6px; font-size: 14px; font-weight: 500; color: var(--foreground); }
 	.github :global(svg:last-child) { color: var(--muted-foreground); transition: translate 0.15s; }
 	.github:hover { color: var(--primary); }

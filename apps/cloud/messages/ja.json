@@ -38,7 +38,6 @@
   "continue_with_github": "GitHub で続行",
   "parallel_label": "並列コーディング Bot",
   "parallel_description": "Claude Code、Codex、OpenCode、Antigravity、Grok Build、Kiro、Pi を、手元のマシンで 1 つの常駐 Bot のもと並列に動かし、デスクトップやスマートフォンから様子を確認できます。",
-  "parallel_eyebrow": "ユースケース · 並列コーディング",
   "parallel_title_first": "並列で進める。",
   "parallel_title_second": "会話はひとつのまま。",
   "parallel_lede": "常駐 Bot がバックグラウンドの Helper に作業を任せ、すべてのやり取りを整理します。すべて手元のマシン上で、いつも使っているコーディング CLI のまま動きます。デスクからでもスマートフォンからでも様子を確認できます。",

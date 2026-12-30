@@ -38,7 +38,6 @@
   "continue_with_github": "使用 GitHub 继续",
   "parallel_label": "并行编程 Bot",
   "parallel_description": "在自己的电脑上，让一个常驻 Bot 并行调度 Claude Code、Codex、OpenCode、Antigravity、Grok Build、Kiro 和 Pi，用电脑或手机随时查看进度。",
-  "parallel_eyebrow": "使用场景 · 并行编程",
   "parallel_title_first": "多线并行，",
   "parallel_title_second": "只需一个对话。",
   "parallel_lede": "常驻 Bot 把工作分给后台 Helper，并把每条线索理得井井有条。一切都在你自己的电脑上运行，用的是你已有的编程 CLI；在工位或手机上都能随时查看。",
