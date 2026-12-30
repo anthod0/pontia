@@ -44,9 +44,7 @@
 	const hours = ['09:00', '11:00', '13:00', '15:00', '17:00'];
 </script>
 
-<!-- Focusable so keyboard users can pause the loop the same way hovering does. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<figure class="trace" style={clock} style:--bot={juno.color} aria-labelledby="trace-caption" tabindex="0">
+<figure class="trace" style={clock} style:--bot={juno.color} aria-labelledby="trace-caption">
 	<div class="head">
 		<span class="who">
 			<span class="avatar"><BotAvatarMark shape={juno.shape} color={juno.color} /></span>
@@ -110,7 +108,6 @@
 <style>
 	.trace { --label: 236px; --row: 54px; --bot-row: 78px; --bot-y: 50px; position: relative; margin: 0; padding: 18px 24px 26px; border: 1px solid var(--border-strong); border-radius: var(--radius-panel); background: var(--card); box-shadow: 0 1px 0 rgb(255 255 255 / 70%) inset, 0 40px 80px -48px rgb(40 60 60 / 38%), 0 12px 24px -16px rgb(60 56 54 / 12%); }
 	:global(.dark) .trace { box-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 40px 80px -40px rgb(0 0 0 / 60%); }
-	.trace:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 3px; }
 
 	/* Replay clock. --trace-p is the playhead position in axis fractions; past --p-end it keeps
 	   counting through the hold so end-of-day beats can animate too. --s is clock units per second. */
@@ -121,7 +118,6 @@
 		--fade: clamp(0, (var(--p-max) - var(--trace-p)) / (0.45 * var(--s)), 1);
 		animation: clock var(--cycle) linear 1s infinite backwards;
 	}
-	.trace:hover, .trace:focus-within { animation-play-state: paused; }
 	@keyframes clock { from { --trace-p: var(--p0); } to { --trace-p: var(--p-max); } }
 	/* --on ramps 0 → 1 once the playhead reaches --c, over --ramp seconds. */
 	.link, .tick, .todo, .pr { --on: clamp(0, (var(--trace-p) - var(--c)) / (var(--ramp, 0.3) * var(--s)), 1); }
