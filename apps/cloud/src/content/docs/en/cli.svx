@@ -55,8 +55,8 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 
 | Command | Purpose |
 | --- | --- |
-| `pontia bot send-to-user` | Read a complete reply from stdin, link it to earlier messages, open a todo, or resolve todos |
-| `pontia bot link-message` | Link an unquoted user message to one to five earlier messages |
+| `pontia bot send-to-user` | Read the message from stdin. Choose exactly one option: `--thread <bmsg_id>` to reply in the same chat or topic, or `--no-thread` to send a standalone message. With `--thread`, repeat `--attach-user <user_msg_id>` to include unquoted user messages. You can also open or resolve todos. |
+| `pontia bot thread attach` | Add unquoted user messages to a thread without replying. Use `--thread <bmsg_id>` to select a message in the thread and specify `--message-id <user_msg_id>` once per user message. |
 | `pontia bot todo mark` | Mark an existing chat message as an open todo |
 | `pontia bot todo resolve` | Resolve a todo on an existing chat message |
 | `pontia bot set-description` | Fill the current Bot's empty description |

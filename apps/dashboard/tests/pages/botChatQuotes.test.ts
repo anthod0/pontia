@@ -748,7 +748,7 @@ test.each([false, true])(
   },
 );
 
-test("opens context from the message menu and locates an earlier linked message", async () => {
+test("opens context from the message menu and locates an earlier message in the thread", async () => {
   const first = { ...reply, content: "Renew the [certificate](/notes.md) first." };
   const latest = message(5, "user_input", "Proceed");
   const pages = serve([latest], { older: [first] });
@@ -1719,7 +1719,7 @@ test("opens a quoted topic reply in its topic and highlights the target", async 
     { missing: [target.id] },
   );
   vi.spyOn(testDevice.api, "getBotMessageContext").mockResolvedValue({
-    messages: [reply, target],
+    messages: [target],
     truncated: false,
   });
   vi.spyOn(testDevice.api, "getBotTopicMessages").mockImplementation(
@@ -1802,7 +1802,9 @@ test("creates a topic with context, sends a scoped reply, and refreshes it over 
   await userEvent.click(await screen.findByRole("menuitem", { name: /Create topic/ }));
   const dialog = within(await screen.findByRole("dialog"));
   await fireEvent.input(dialog.getByRole("textbox"), { target: { value: topic.title } });
-  await userEvent.click(await dialog.findByRole("switch"));
+  await userEvent.click(
+    await dialog.findByRole("switch", { name: "Include context from this thread (1)" }),
+  );
   await userEvent.click(dialog.getByRole("button", { name: "Create" }));
   await screen.findByRole("button", { name: "Topic actions: Certificate renewal" });
   expect(create).toHaveBeenCalledExactlyOnceWith(bot.bot_id, {

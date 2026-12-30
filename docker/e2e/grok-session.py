@@ -116,19 +116,6 @@ def check_bot_policy(session):
     return summary.with_name("updates.jsonl")
 
 
-def approve_helper_report(request, bot_path, report):
-    deadline = time.monotonic() + 90
-    while time.monotonic() < deadline:
-        for helper in request(bot_path + "/deletion-blockers")["helpers"]:
-            interactions = f'sessions/{helper["session_id"]}/interactions'
-            for pending in request(interactions + "?state=pending")["interactions"]:
-                assert f"`{report}`" in pending["description"], pending["description"]
-                request(f'{interactions}/{pending["interaction_id"]}/response', {"option_key": "allow-once"}, "PUT")
-                return
-        time.sleep(1)
-    raise TimeoutError(f"{bot_path} helper did not request approval")
-
-
 def check_bot_and_helper(request):
     client = {"client_type": "acp", "client_key": "grok", "model": "gpt-4o-mini"}
     clients = request("bots/clients")["clients"]
@@ -136,18 +123,24 @@ def check_bot_and_helper(request):
     bot = request("bots", {**client, "name": "Grok E2E"})["bot"]
     path = "bots/" + bot["bot_id"]
 
-    def wait_for_reply(expected):
+    def wait_for_reply(expected, report=None):
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             page = request(path + "/messages")
             if any(m["kind"] == "bot_reply" and expected in m["content"] for m in page["entries"]):
                 return page["bot"]["current_session_id"]
+            if report:
+                for helper in request(path + "/deletion-blockers")["helpers"]:
+                    interactions = f'sessions/{helper["session_id"]}/interactions'
+                    for pending in request(interactions + "?state=pending")["interactions"]:
+                        assert f"`{report}`" in pending["description"], pending["description"]
+                        request(f'{interactions}/{pending["interaction_id"]}/response', {"option_key": "allow-once"}, "PUT")
             time.sleep(1)
         raise TimeoutError(f"Missing Bot reply for {path}")
 
     marker = uuid.uuid4().hex[:12]
     request(path + "/messages", {
-        "content": f"Run this exact command now:\npontia bot send-to-user <<'EOF'\n{marker}\nEOF",
+        "content": f"Run this exact command now:\nprintf '%s' {marker} | pontia bot send-to-user --no-thread",
     })
     bot_session = wait_for_reply(marker)
     updates = check_bot_policy(request("sessions/" + bot_session)["session"])
@@ -163,26 +156,35 @@ def check_bot_and_helper(request):
     command = (f"pontia bot helper create --temporary {marker} --profile-id {profile_id} "
                "--title Reader --description 'Answer a question' "
                "--message 'What is your test answer? Call run_terminal_command directly with the exact command from your profile.'")
-    request(path + "/messages", {"content": f"Run this command once: {command}. "
-            "Wait for the helper to report. Forward its answer using pontia bot send-to-user. Leave it open."})
-    approve_helper_report(request, path, report)
-    wait_for_reply(answer)
+    target = request(path + "/messages", {
+        "content": f"Run this command once:\n{command}\n"
+                   "Leave the helper open. When its ANSWER- report arrives, replace REPORT with "
+                   "the full report including the ANSWER- prefix and USER_ID with this request's message ID, then run:\n"
+                   "printf '%s' REPORT | pontia bot send-to-user --thread USER_ID",
+    })["message"]["id"]
+    wait_for_reply(answer, report)
     helper, = request(path + "/deletion-blockers")["helpers"]
     assert helper["client_type"] == "acp" and helper["acp"]["agent_id"] == "grok"
     assert helper["model"] == client["model"]
     session_id = helper["session_id"]
     native = [json.loads(line)["params"]["update"] for line in updates.read_text().splitlines()]
     commands = [u["rawInput"].get("command", "") for u in native if u["sessionUpdate"] == "tool_call"]
-    assert any("pontia bot send-to-user" in command and marker in command for command in commands)
+    assert any("pontia bot send-to-user --no-thread" in command and marker in command for command in commands)
     assert any("pontia bot helper create" in command and profile_id in command for command in commands)
     assert any(u["sessionUpdate"] == "user_message_chunk"
                and f'<source type="helper" session_id="{session_id}" />' in u["content"]["text"]
                and answer in u["content"]["text"] for u in native)
     closed = "CLOSED-" + marker
-    request(path + "/messages", {"content": f"Run pontia bot helper close --session-id {session_id}. "
-            "After it succeeds, run this exact command:\n"
-            f"pontia bot send-to-user <<'EOF'\n{closed}\nEOF"})
+    follow_up = request(path + "/messages", {
+        "content": f"Run pontia bot helper close --session-id {session_id}. "
+                   "After it succeeds, replace USER_ID with this user message's ID and run:\n"
+                   f"printf '%s' {closed} | pontia bot send-to-user --thread {target} --attach-user USER_ID",
+    })["message"]["id"]
     wait_for_reply(closed)
+    context = request(f"{path}/messages/{follow_up}/context")["messages"]
+    assert {target, follow_up} <= {m["id"] for m in context}
+    for expected in (answer, closed):
+        assert any(m["kind"] == "bot_reply" and expected in m["content"] for m in context)
     assert request("sessions/" + session_id)["session"]["state"] == "exited"
     print(f"{session_id} reported the profile's answer to its Bot and exited")
 

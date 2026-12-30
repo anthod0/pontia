@@ -50,8 +50,8 @@ Bot ツールは Pontia の Bot、helper、検索、Dreaming Session 内で実�
 
 | コマンド | 用途 |
 | --- | --- |
-| `pontia bot send-to-user` | stdin から完全な返信を読み取って送信し、以前のメッセージとの関連付け、todo の作成・解決を行います |
-| `pontia bot link-message` | 引用のないユーザーメッセージを 1〜5 件の以前のメッセージに関連付けます |
+| `pontia bot send-to-user` | stdin からメッセージを読み取ります。同じチャットやトピック内のメッセージに返信するには `--thread <bmsg_id>`、単独で送信するには `--no-thread` のどちらか一方を必ず指定します。返信時は引用のないユーザーメッセージごとに `--attach-user <user_msg_id>` を指定して同じスレッドに追加できます。todo の作成や解決もできます。 |
+| `pontia bot thread attach` | 返信せずに、引用のないユーザーメッセージを同じスレッドに追加します。`--thread <bmsg_id>` で対象のメッセージを指定し、追加するメッセージごとに `--message-id <user_msg_id>` を指定します。 |
 | `pontia bot todo mark` / `todo resolve` | 既存メッセージの todo を開始または解決します |
 | `pontia bot set-description` | 現在の Bot の空の説明を記入します |
 | `pontia bot chat-history search --query TEXT` | このデバイス上の全 Bot のチャットを検索します。検索や履歴の取得時に `--bot-id ID` で Bot を指定できます |
