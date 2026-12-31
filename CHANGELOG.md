@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.19] - 2026-12-31
+
+### Changed
+
+- `pontia bot update` replaces `pontia bot set-description`. The main Bot can now change its own name, description, client, model, reasoning effort, and avatar.
+- Agent Profiles are now called Agent Presets. Use `pontia preset` instead of `pontia profile`, `--preset-id` instead of `--profile-id`, and `--preset` instead of `--profile`.
+- Dashboard now explains how Bot and Agent Preset descriptions guide task delegation, how Bot instructions apply across sessions, and how preset system prompts guide helpers.
+
+### Fixed
+
+- Fixed slow upgrades on large message histories by eliminating quadratic work when pairing messages in SQLite migration 0142.
+
 ## [0.12.18] - 2026-12-31
 
 ### Added
