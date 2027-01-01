@@ -97,6 +97,7 @@ impl PreviewPortManager {
     pub(crate) async fn open(State(manager): State<Self>, headers: HeaderMap) -> Response {
         let Some(verified) = bearer_token(&headers)
             .and_then(|token| manager.0.edge.access_tokens.preview.verify_any(token))
+            .filter(|token| token.preview_host.is_none())
         else {
             return api_error(StatusCode::UNAUTHORIZED, "invalid_preview_token");
         };

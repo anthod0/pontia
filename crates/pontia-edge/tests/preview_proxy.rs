@@ -18,6 +18,9 @@ const DASHBOARD: &str = "https://app.pontia.dev";
 const ROBOTS_POLICY: &str = "noindex, nofollow, noarchive, nosnippet";
 const TYP: &str = "pontia-preview+jwt";
 
+const OFFICIAL: &str = "5f7b1993e1efdfa24bdafd280e15244e77a8374c9a2081e6.pontia.run";
+const PROOF: &str = "Ic1zAca-llVp3cji-R7BxDDW_DyjT08cqQQ59zt9Wd8";
+
 struct Preview {
     server: TestEdge,
     device: Uuid,
@@ -40,11 +43,27 @@ impl Preview {
         }
     }
 
+    async fn official() -> Self {
+        let mut p = Self::start().await;
+        p.device = "0195e7c1-1b22-7c33-9d44-123456789abc".parse().unwrap();
+        p.claims["did"] = json!(p.device);
+        p.host = OFFICIAL.into();
+        p.claims["preview_host"] = json!(OFFICIAL);
+        p
+    }
+
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        self.server
+        let request = self
+            .server
             .http
-            .request(method, format!("{}{path}", self.server.edge_origin))
-            .header(header::HOST, &self.host)
+            .request(method, format!("{}{path}", self.server.edge_origin));
+        if self.host == OFFICIAL {
+            request
+                .header("x-pontia-gateway-host", OFFICIAL)
+                .header("x-pontia-gateway-proof", PROOF)
+        } else {
+            request.header(header::HOST, &self.host)
+        }
     }
 
     fn exchange(&self, token: &str, redirect: &str) -> RequestBuilder {
@@ -280,7 +299,11 @@ async fn binds_jwts_to_purpose_device_port_edge_and_lifetime() {
 
 #[tokio::test]
 async fn proxies_control_named_paths_streams_and_app_cookies() {
-    let p = Preview::start().await;
+    check_http(Preview::start().await).await;
+    check_http(Preview::official().await).await;
+}
+
+async fn check_http(p: Preview) {
     let host = p.host.clone();
     let token = signed_jwt(TYP, &p.claims, &[5; 32]);
     let _device = p
@@ -467,7 +490,11 @@ async fn websocket_requires_one_same_origin_header_before_routing_to_device() {
 
 #[tokio::test]
 async fn websocket_waits_for_device_and_relays_negotiated_messages() {
-    let p = Preview::start().await;
+    check_ws(Preview::start().await).await;
+    check_ws(Preview::official().await).await;
+}
+
+async fn check_ws(p: Preview) {
     let cookie = p.cookie().await;
     let token = signed_jwt(TYP, &p.claims, &[5; 32]);
     let _device = p
@@ -508,7 +535,7 @@ async fn websocket_waits_for_device_and_relays_negotiated_messages() {
         let mut req = format!("{}{path}", p.server.edge_origin.replace("https:", "wss:"))
             .into_client_request()
             .unwrap();
-        let host = if path == "/hmr" {
+        let host = if path == "/hmr" && p.host != OFFICIAL {
             format!("{}:{}", p.host, req.uri().port_u16().unwrap())
         } else {
             p.host.clone()
@@ -521,6 +548,14 @@ async fn websocket_waits_for_device_and_relays_negotiated_messages() {
             (header::SEC_WEBSOCKET_PROTOCOL, "vite-hmr"),
         ] {
             req.headers_mut().insert(name, value.parse().unwrap());
+        }
+        if p.host == OFFICIAL {
+            let control = req.uri().authority().unwrap().as_str().parse().unwrap();
+            req.headers_mut().insert(header::HOST, control);
+            req.headers_mut()
+                .insert("x-pontia-gateway-host", OFFICIAL.parse().unwrap());
+            req.headers_mut()
+                .insert("x-pontia-gateway-proof", PROOF.parse().unwrap());
         }
         let result =
             connect_async_tls_with_config(req, None, false, Some(p.server.connector.clone())).await;
@@ -555,4 +590,59 @@ async fn websocket_waits_for_device_and_relays_negotiated_messages() {
             assert_eq!(echo, msg);
         }
     }
+}
+
+#[tokio::test]
+async fn official_exchange_and_cookie_require_gateway_and_exact_binding() {
+    let p = Preview::official().await;
+    let mut missing = p.claims.clone();
+    missing.as_object_mut().unwrap().remove("preview_host");
+    let mut replaced = p.claims.clone();
+    replaced["preview_host"] = json!("different.pontia.run");
+    let mut wrong_edge = p.claims.clone();
+    wrong_edge["aud"] = json!(Uuid::now_v7());
+    for claims in [missing, replaced, wrong_edge] {
+        let token = signed_jwt(TYP, &claims, &[5; 32]);
+        assert_eq!(p.exchange(&token, "/").send().await.unwrap().status(), 401);
+        assert_eq!(
+            p.request(Method::GET, "/")
+                .header(header::COOKIE, format!("__Host-pontia_preview={token}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+    }
+    let cookie = p.cookie().await;
+    for proof in ["", "forged"] {
+        assert_eq!(
+            p.server
+                .http
+                .get(&p.server.edge_origin)
+                .header("x-pontia-gateway-host", OFFICIAL)
+                .header("x-pontia-gateway-proof", proof)
+                .header(header::COOKIE, &cookie)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+    }
+    assert_eq!(
+        p.server
+            .http
+            .get(&p.server.edge_origin)
+            .header(
+                header::HOST,
+                format!("5173-{}.test.pontia.run", p.device.simple())
+            )
+            .header(header::COOKIE, cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
 }

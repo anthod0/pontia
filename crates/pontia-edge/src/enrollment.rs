@@ -99,7 +99,10 @@ impl HttpCloudClient {
             .json()
             .await?;
         anyhow::ensure!(
-            provision.preview_base_hostname == expected_base,
+            provision.preview_base_hostname == expected_base
+                || (!provision.manage_certificate
+                    && provision.preview_base_hostname == "pontia.run"
+                    && expected_base.ends_with(".pontia.run")),
             "unexpected preview hostname"
         );
         Ok(provision.manage_certificate)

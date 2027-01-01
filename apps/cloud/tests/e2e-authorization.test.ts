@@ -245,3 +245,24 @@ test("owned private IP edges receive edge-port preview tokens", async () => {
     body: { error: "edge_preview_unavailable" },
   });
 });
+
+test("official origins are stable, signed and isolated independently of the tunnel port", async () => {
+  const keys = await capabilityKeys();
+  await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
+  await database.db
+    .update(edges)
+    .set({ previewEnabled: 1, tunnelUrl: "wss://edge.example.com:18443/tunnel" });
+  const edge = "0195e7b9-91c2-73d4-a560-2f78b90c1234";
+  const env = {
+    OFFICIAL_PREVIEW_EDGE_IDS: edge,
+    E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
+  } as App.Platform["env"];
+  const issue = async (port: number) =>
+    (await issuePreviewToken(database.db, "user-owner", handle, port, env)).body;
+  const result = await issue(5173);
+  expect(result.preview_origin).toMatch(/^https:\/\/[a-z0-9]{1,63}\.pontia\.run$/);
+  expect((await issue(5173)).preview_origin).toBe(result.preview_origin);
+  expect((await issue(5174)).preview_origin).not.toBe(result.preview_origin);
+  const { payload } = await jwtVerify(result.token!, keys.publicKey, { audience: edge });
+  expect(payload.preview_host).toBe(new URL(result.preview_origin!).host);
+});

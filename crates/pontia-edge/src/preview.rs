@@ -164,13 +164,70 @@ struct Hosts {
     custom_preview: bool,
 }
 
-async fn dispatch(State(hosts): State<Hosts>, req: Request) -> Response {
+enum ExpectedTarget<'a> {
+    Fixed(Target),
+    Official(&'a str),
+}
+
+fn verify_target(
+    edge: &Edge,
+    token: &str,
+    expected: ExpectedTarget<'_>,
+) -> Option<pontia_tunnel::VerifiedPreviewToken> {
+    let verified = edge.access_tokens.preview.verify_any(token)?;
+    match expected {
+        ExpectedTarget::Official(host) => {
+            (verified.preview_host.as_deref() == Some(host)).then_some(verified)
+        }
+        ExpectedTarget::Fixed(target) => (verified.preview_host.is_none()
+            && verified.device == target.device
+            && verified.port == target.port)
+            .then_some(verified),
+    }
+}
+
+// The gateway holds only the per-edge derived key, never the service credential.
+fn gateway_host(edge: &Edge, req: &mut Request) -> Option<Authority> {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use ring::{digest, hmac};
+    let headers = req.headers_mut();
+    let host = headers.remove("x-pontia-gateway-host")?;
+    let host = host.to_str().ok()?;
+    if !pontia_tunnel::official_preview_host(host) {
+        return None;
+    }
+    let proof = URL_SAFE_NO_PAD
+        .decode(headers.remove("x-pontia-gateway-proof")?)
+        .ok()?;
+    let (_, secret) = crate::credential::parse_credential(edge.redeemer.service_credential())?;
+    let key = digest::digest(
+        &digest::SHA256,
+        &[b"pontia-preview-gateway-v1\0".as_slice(), &secret].concat(),
+    );
+    hmac::verify(
+        &hmac::Key::new(hmac::HMAC_SHA256, key.as_ref()),
+        host.as_bytes(),
+        &proof,
+    )
+    .ok()?;
+    host.parse().ok()
+}
+
+async fn dispatch(State(hosts): State<Hosts>, mut req: Request) -> Response {
     let auth = match authority(&req, hosts.port) {
         Ok(auth) => auth,
         Err(status) => return status.into_response(),
     };
     let host = authority_host(&auth).to_ascii_lowercase();
     if host.eq_ignore_ascii_case(&hosts.control_hostname) {
+        if req.headers().contains_key("x-pontia-gateway-host")
+            || req.headers().contains_key("x-pontia-gateway-proof")
+        {
+            let Some(external) = gateway_host(&hosts.edge, &mut req) else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+            return preview_request(&hosts.edge, None, external, req).await;
+        }
         let mut response = hosts.control.oneshot(req).await.unwrap();
         response.headers_mut().insert(
             header::STRICT_TRANSPORT_SECURITY,
@@ -203,15 +260,28 @@ async fn dispatch(State(hosts): State<Hosts>, req: Request) -> Response {
         return crate::ownership::verify(hosts.edge, req.into_parts().0.headers, &host, hosts.port)
             .await;
     }
+    if hosts.preview_suffix.as_deref() == Some(".pontia.run") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let Some(target) = Target::parse(label) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    preview_request(&hosts.edge, Some(target), auth, req).await
+}
+
+async fn preview_request(
+    edge: &Edge,
+    fixed: Option<Target>,
+    auth: Authority,
+    req: Request,
+) -> Response {
+    let target = fixed.map_or(ExpectedTarget::Official(auth.host()), ExpectedTarget::Fixed);
     let mut response = if req.uri().path() == "/__pontia_auth" {
-        auth::exchange(&hosts.edge, target, auth::legacy_cookie(), None, req).await
+        auth::exchange(edge, target, auth::legacy_cookie(), None, req).await
     } else {
-        relay(&hosts.edge, target, auth, auth::legacy_cookie(), None, req).await
+        relay(edge, target, &auth, auth::legacy_cookie(), None, req).await
     };
-    restrict_embedding(response.headers_mut(), &hosts.edge.origins.dashboard);
+    restrict_embedding(response.headers_mut(), &edge.origins.dashboard);
     response
 }
 
@@ -254,7 +324,7 @@ async fn port_dispatch(State(host): State<PortHost>, req: Request) -> Response {
     let mut response = if req.uri().path() == "/__pontia_auth" {
         auth::exchange(
             &host.edge,
-            host.target,
+            ExpectedTarget::Fixed(host.target),
             &cookie,
             Some(host.activity.clone()),
             req,
@@ -263,8 +333,8 @@ async fn port_dispatch(State(host): State<PortHost>, req: Request) -> Response {
     } else {
         relay(
             &host.edge,
-            host.target,
-            authority,
+            ExpectedTarget::Fixed(host.target),
+            &authority,
             &cookie,
             Some(host.activity.clone()),
             req,
@@ -311,8 +381,8 @@ fn error(status: StatusCode, navigation: bool, message: &str) -> Response {
 
 async fn relay(
     edge: &Edge,
-    target: Target,
-    auth: Authority,
+    expected: ExpectedTarget<'_>,
+    auth: &Authority,
     cookie_name: &str,
     activity: Option<Activity>,
     mut req: Request,
@@ -353,12 +423,9 @@ async fn relay(
             .get(header::ACCEPT)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.contains("text/html"));
-    let Some(token) = auth::strip_cookie(req.headers_mut(), cookie_name).filter(|token| {
-        edge.access_tokens
-            .preview
-            .verify(token, target.device, target.port)
-            .is_some()
-    }) else {
+    let Some((token, target)) = auth::strip_cookie(req.headers_mut(), cookie_name)
+        .and_then(|token| verify_target(edge, &token, expected).map(|target| (token, target)))
+    else {
         return error(
             StatusCode::UNAUTHORIZED,
             navigation,

@@ -506,6 +506,11 @@ export function previewDns(env: App.Platform["env"]) {
   );
 }
 
+// Explicit edge IDs allow a staged cutover independently of ownership and access scope.
+export function isOfficialPreviewEdge(env: App.Platform["env"], edgeId: string) {
+  return env.OFFICIAL_PREVIEW_EDGE_IDS?.split(",").some((id) => id.trim() === edgeId) ?? false;
+}
+
 export function previewBase(label: string | null, zone: string | undefined) {
   return label && DNS_LABEL.test(label) && zone ? `${label}.${zone}` : null;
 }
@@ -528,7 +533,7 @@ export async function previewIpv4(tunnelUrl: string, env: App.Platform["env"]) {
 }
 
 export async function probePreview(base: string, tunnelUrl: string) {
-  const port = Number(new URL(tunnelUrl).port || 443);
+  const port = base === "pontia.run" ? 443 : Number(new URL(tunnelUrl).port || 443);
   const response = await fetch(
     `https://${edgeAuthority("probe." + base, port)}/__pontia_preview_health`,
     {

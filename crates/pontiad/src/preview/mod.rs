@@ -61,13 +61,20 @@ impl LocalPreviewProxy {
             None => return StatusCode::NOT_FOUND.into_response(),
         };
         let mut tokens = request.headers().get_all(PREVIEW_TOKEN_HEADER).iter();
-        if tokens
+        let Some(verified) = tokens
             .next()
             .and_then(|v| v.to_str().ok())
-            .and_then(|token| self.verifier.verify(token, self.device_id, port))
-            .is_none()
-            || tokens.next().is_some()
-        {
+            .and_then(|token| self.verifier.verify_any(token))
+            .filter(|token| {
+                token.device == self.device_id && token.port == port && tokens.next().is_none()
+            })
+        else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+        let Some(host) = headers::preview_host(request.headers()) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        if !verified.matches_authority(&host) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         if !self.config.enabled
@@ -79,9 +86,6 @@ impl LocalPreviewProxy {
             )
                 .into_response();
         }
-        let Some(host) = headers::preview_host(request.headers()) else {
-            return StatusCode::BAD_REQUEST.into_response();
-        };
         let (mut parts, body) = request.into_parts();
         let path = parts
             .uri

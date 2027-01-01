@@ -242,3 +242,34 @@ test("rejects an edge-port token for a different connected edge", async () => {
   );
   await expect(requestPreviewToken(edgeDevice, 5173, signal)).rejects.toThrow();
 });
+
+test.each(["5f7b1993e1efdfa24bdafd280e15244e77a8374c9a2081e6", "a", "1".repeat(63)])(
+  "accepts official label %s",
+  async (label) => {
+    const preview_origin = `https://${label}.pontia.run`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ ...response, preview_origin })),
+    );
+    expect(await requestPreviewToken(device, 5173, signal)).toMatchObject({
+      origin: preview_origin,
+    });
+  },
+);
+
+test.each([
+  "probe.pontia.run",
+  "a.b.pontia.run",
+  "a.pontia.run.example",
+  "x-y.pontia.run",
+  "a.pontia.run:8443",
+  "a.pontia.run.",
+  "a".repeat(64) + ".pontia.run",
+  "5173-0123456789abcdef0123456789abcdef.pontia.run",
+])("rejects invalid official hostname %s", async (host) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ ...response, preview_origin: "https://" + host })),
+  );
+  await expect(requestPreviewToken(device, 5173, signal)).rejects.toThrow();
+});

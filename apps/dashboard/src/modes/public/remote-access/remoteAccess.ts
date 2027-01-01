@@ -1,6 +1,7 @@
 import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import {
   isEdgePort,
+  isOfficialPreviewHost,
   isValidEdgeHost,
   isValidEdgeHostname,
 } from "@pontia/remote-access-core/edgeEndpoint";
@@ -359,14 +360,20 @@ export async function requestPreviewToken(
       ? URL.parse(value.preview_origin)
       : null;
   const hostPrefix = `${port}-${device.deviceId.replaceAll("-", "")}.`;
+  const validHost =
+    origin &&
+    (isOfficialPreviewHost(origin.hostname)
+      ? origin.port === ""
+      : origin.hostname.startsWith(hostPrefix) &&
+        isValidEdgeHostname(origin.hostname.slice(hostPrefix.length)) &&
+        (!origin.hostname.endsWith(".pontia.run") || origin.hostname.split(".").length === 4));
   if (
     !isRecord(value) ||
     !origin ||
     origin.origin !== value.preview_origin ||
     origin.protocol !== "https:" ||
     !isEdgePort(Number(origin.port || 443)) ||
-    !origin.hostname.startsWith(hostPrefix) ||
-    !isValidEdgeHostname(origin.hostname.slice(hostPrefix.length)) ||
+    !validHost ||
     !isValidEdgeHostname(origin.hostname) ||
     origin.hostname.endsWith(".pontia.dev") ||
     typeof value.token !== "string" ||

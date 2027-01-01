@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 const DEVICE: Uuid = Uuid::from_u128(0x0195e7c11b227c339d44123456789abc);
 const CLOUD_SEED: [u8; 32] = [5; 32];
-const HOST: &str = "5173-0195e7c11b227c339d44123456789abc.test.pontia.run:8443";
+const HOST: &str = "5173-0195e7c11b227c339d44123456789abc.preview.example.com:8443";
 const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
 
@@ -643,4 +643,37 @@ async fn unregistered_webhooks_bypass_preview_and_e2e() {
             .await,
         Err(pontia_tunnel::TunnelError::InvalidRequest)
     ));
+}
+
+#[tokio::test]
+async fn official_preview_requires_the_signed_authority_for_http_and_ws() {
+    let tunnel = Tunnel::start(5173).await;
+    let official = "5f7b1993e1efdfa24bdafd280e15244e77a8374c9a2081e6.pontia.run";
+    let mut bound = claims(5173);
+    bound["preview_host"] = json!(official);
+    for (host, payload, status) in [
+        (official, claims(5173), 401),
+        ("other.pontia.run", bound.clone(), 401),
+        ("other.example.com", bound.clone(), 401),
+        (
+            "5173-0195e7c11b227c339d44123456789abc.test.pontia.run",
+            claims(5173),
+            403,
+        ),
+        (official, bound, 403),
+    ] {
+        for kind in ["ws", "http"] {
+            let req = Request::post(format!("https://pontia-device/preview/v1/{kind}/5173/"))
+                .header("x-pontia-preview-host", host)
+                .header("x-pontia-preview-token", sign(&payload, &CLOUD_SEED))
+                .body(Body::empty())
+                .unwrap();
+            let response = if kind == "ws" {
+                tunnel.connection.open_preview_ws(req).await
+            } else {
+                tunnel.connection.request_preview_http(req).await
+            };
+            assert_eq!(response.unwrap().status(), status);
+        }
+    }
 }

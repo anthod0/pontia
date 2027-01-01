@@ -2,11 +2,12 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, get_current_times
 use serde::Deserialize;
 use uuid::Uuid;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VerifiedPreviewToken {
     pub device: Uuid,
     pub port: u16,
     pub remaining_secs: u64,
+    pub preview_host: Option<String>,
 }
 
 #[derive(Clone)]
@@ -23,8 +24,43 @@ struct Claims {
     sub: Uuid,
     port: u16,
     purpose: String,
+    #[serde(default, deserialize_with = "present_host")]
+    preview_host: Option<String>,
     iat: u64,
     exp: u64,
+}
+
+fn present_host<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(de).map(Some)
+}
+
+pub fn official_preview_host(host: &str) -> bool {
+    host.strip_suffix(".pontia.run").is_some_and(|label| {
+        (1..=63).contains(&label.len())
+            && label != "probe"
+            && label
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    })
+}
+
+impl VerifiedPreviewToken {
+    pub fn matches_authority(&self, authority: &axum::http::uri::Authority) -> bool {
+        if let Some(host) = &self.preview_host {
+            return host == authority.as_str();
+        }
+        let hostname = authority.host().to_ascii_lowercase();
+        // Only the original, target-specific legacy address may omit the binding.
+        if let Some(prefix) = hostname.trim_end_matches('.').strip_suffix(".pontia.run") {
+            return !hostname.ends_with('.')
+                && prefix.split_once('.').is_some_and(|(target, label)| {
+                    target == format!("{}-{}", self.port, self.device.simple())
+                        && !label.is_empty()
+                        && !label.contains('.')
+                });
+        }
+        hostname != "pontia.run"
+    }
 }
 
 impl PreviewTokenVerifier {
@@ -43,11 +79,6 @@ impl PreviewTokenVerifier {
         }
     }
 
-    pub fn verify(&self, token: &str, device: Uuid, port: u16) -> Option<u64> {
-        let verified = self.verify_any(token)?;
-        (verified.device == device && verified.port == port).then_some(verified.remaining_secs)
-    }
-
     pub fn verify_any(&self, token: &str) -> Option<VerifiedPreviewToken> {
         let signed = decode::<Claims>(token, &self.key, &self.validation).ok()?;
         let claims = signed.claims;
@@ -55,6 +86,11 @@ impl PreviewTokenVerifier {
         (signed.header.typ.as_deref() == Some("pontia-preview+jwt")
             && claims.purpose == "localhost_preview"
             && claims.did.get_version_num() == 7
+            && claims.did.get_variant() == uuid::Variant::RFC4122
+            && claims
+                .preview_host
+                .as_deref()
+                .is_none_or(official_preview_host)
             && pontia_tunnel_port_is_safe(claims.port)
             && !claims.sub.is_nil()
             && claims.iat <= now
@@ -62,6 +98,7 @@ impl PreviewTokenVerifier {
             && claims.exp - claims.iat <= 4 * 3600)
             .then(|| VerifiedPreviewToken {
                 device: claims.did,
+                preview_host: claims.preview_host,
                 port: claims.port,
                 remaining_secs: claims.exp - now,
             })
@@ -162,6 +199,11 @@ mod tests {
         invalid.push(("JWT", valid.clone()));
         for (field, value) in [
             ("purpose", json!("other")),
+            ("preview_host", json!(null)),
+            ("preview_host", json!("probe.pontia.run")),
+            ("preview_host", json!("a.b.pontia.run")),
+            ("preview_host", json!("a.pontia.run.example")),
+            ("preview_host", json!("a.pontia.run:8443")),
             ("did", json!(Uuid::new_v4())),
             ("sub", json!(Uuid::nil())),
             ("iat", json!(now + 1)),

@@ -10,6 +10,7 @@ import {
   verifyEdgeOwnership,
   previewIpv4,
   isLegacyEdgeDnsOwner,
+  isOfficialPreviewEdge,
   previewBase,
   previewDns,
   probePreview,
@@ -30,6 +31,7 @@ export async function manageEdgePreview(event: RequestEvent, operation: "provisi
     .where(eq(edges.id, principal.edgeId))
     .get();
   if (!edge) return json({ error: "invalid_edge_credentials" }, { status: 401 });
+  const official = isOfficialPreviewEdge(env, principal.edgeId);
   if (operation === "confirm") {
     const body = await event.request.text();
     let input: unknown;
@@ -41,17 +43,19 @@ export async function manageEdgePreview(event: RequestEvent, operation: "provisi
     if (!input || typeof input !== "object" || Array.isArray(input))
       return json({ error: "invalid_confirmation" }, { status: 400 });
     if (Object.keys(input).length > 0) {
+      if (official) return json({ error: "invalid_confirmation" }, { status: 400 });
       const base = "preview_base_hostname" in input ? input.preview_base_hostname : undefined;
       if (Object.keys(input).length !== 1)
         return json({ error: "invalid_confirmation" }, { status: 400 });
       return confirmCustomPreview(db, env, principal.edgeId, credential, edge.tunnelUrl, base);
     }
   }
-  if (!isLegacyEdgeDnsOwner(env, edge.userId)) {
+  if (!official && !isLegacyEdgeDnsOwner(env, edge.userId)) {
     return json({ error: "forbidden" }, { status: 403 });
   }
-  if (!env.PREVIEW_ZONE) return json({ error: "edge_preview_unavailable" }, { status: 409 });
-  const base = previewBase(edge.previewLabel, env.PREVIEW_ZONE);
+  if (!official && !env.PREVIEW_ZONE)
+    return json({ error: "edge_preview_unavailable" }, { status: 409 });
+  const base = official ? "pontia.run" : previewBase(edge.previewLabel, env.PREVIEW_ZONE);
   if (!base) return json({ error: "invalid_edge" }, { status: 409 });
   if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: principal.edgeId })).success)
     return json({ error: "rate_limited" }, { status: 429 });
@@ -63,10 +67,10 @@ export async function manageEdgePreview(event: RequestEvent, operation: "provisi
         .update(edges)
         .set({ previewEnabled: 1, previewBaseHostname: null })
         .where(eq(edges.id, principal.edgeId));
-    } else {
+    } else if (!official) {
       await previewDns(env).ensureA(`*.${base}`, await previewIpv4(edge.tunnelUrl, env));
     }
-    return json({ preview_base_hostname: base, manage_certificate: true });
+    return json({ preview_base_hostname: base, manage_certificate: !official });
   } catch {
     return json({ error: "service_unavailable" }, { status: 503 });
   }

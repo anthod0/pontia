@@ -56,6 +56,27 @@ pub(super) async fn serve() -> Result<()> {
     let (tls, shared_acme, maintenance) =
         start_control_tls(&config, issue_service_certificate(&config, None)).await?;
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
+        Some(base) if base == "pontia.run" => {
+            let credential = service_credential.clone();
+            let confirm = tokio::spawn(async move {
+                loop {
+                    let result = async {
+                        cloud_client(CLOUD_ORIGIN)?
+                            .confirm_preview(&credential, None)
+                            .await
+                    }
+                    .await;
+                    match result {
+                        Ok(()) => break,
+                        Err(error) => {
+                            tracing::warn!(target: crate::LOG_TARGET, %error, "official preview confirmation failed")
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_secs(300)).await;
+                }
+            });
+            (tls.clone(), Some(confirm))
+        }
         Some(base) => {
             let resolver = EdgeCertResolver::new(&base, tls.clone());
             let server_tls = resolver.server();

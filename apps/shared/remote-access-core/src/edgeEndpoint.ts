@@ -21,6 +21,10 @@ export function edgeAuthority(hostname: string, port: number): string {
   return port === 443 ? host : `${host}:${port}`;
 }
 
+export function isOfficialPreviewHost(host: string): boolean {
+  return host !== "probe.pontia.run" && /^[a-z0-9]{1,63}\.pontia\.run$/.test(host);
+}
+
 export const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TOP_LEVEL_LABEL = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59}[a-z0-9])$/;
 // Local, private, and special-use names (RFC 6761, RFC 6762, RFC 8375, RFC 9476).
