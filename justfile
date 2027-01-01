@@ -110,6 +110,11 @@ fmt-cron:
 
 check-cron: (_check-app "cron")
 
+fmt-relay:
+    bun run --cwd apps/relay fmt
+
+check-relay: (_check-app "relay")
+
 [private]
 _check-app app:
     bun run --cwd apps/{{app}} fmt:check

@@ -7,7 +7,8 @@
     "cloud",
     "cron",
     "dashboard",
-    "shared/*"
+    "shared/*",
+    "relay"
   ],
   "devDependencies": {
     "oxfmt": "^0.70.0",
