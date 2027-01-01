@@ -137,3 +137,55 @@ test("renders the current Bot message as Markdown without truncating it", async 
   expect(screen.getByRole("table")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
 });
+
+test("quotes from the card and offers matching actions for each context message", async () => {
+  const onjump = vi.fn();
+  const onquote = vi.fn();
+  render(BotContextList, {
+    props: { bot, selected: current.id, messages: [longReply, current], onjump, onquote },
+  });
+  const item = (await screen.findByRole("button", { name: "Show more" })).closest("li")!;
+  await fireEvent.click(within(item).getByRole("button", { name: "Quote" }));
+  expect(onquote).toHaveBeenCalledWith(longReply);
+
+  async function select(name: string) {
+    await fireEvent.contextMenu(item);
+    await fireEvent.click(await screen.findByRole("menuitem", { name }));
+  }
+  await select("Expand");
+  expect(within(item).getByRole("button", { name: "Show less" })).toBeVisible();
+  await select("Collapse");
+  expect(within(item).getByRole("button", { name: "Show more" })).toBeVisible();
+  await select("Show");
+  expect(onjump).toHaveBeenCalledWith(longReply.id);
+
+  await fireEvent.contextMenu(screen.getByText(current.content));
+  await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(3));
+  await fireEvent.click(screen.getByRole("menuitem", { name: "Quote" }));
+  expect(onquote).toHaveBeenLastCalledWith(current);
+});
+
+test("copies only the visible message text and hides quote for archived bots", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  try {
+    const reply = { ...longReply, content: "Report\n\n```attachments\n/work/report.pdf\n```" };
+    render(BotContextList, {
+      props: {
+        bot: { ...bot, archived_at: current.created_at },
+        selected: reply.id,
+        messages: [reply],
+        onjump: vi.fn(),
+        onquote: vi.fn(),
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+    await fireEvent.contextMenu(await screen.findByText("Report"));
+    const copy = await screen.findByRole("menuitem", { name: "Copy" });
+    expect(screen.queryByRole("menuitem", { name: "Quote" })).toBeNull();
+    await fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledWith("Report");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

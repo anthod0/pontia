@@ -310,6 +310,8 @@
   "bots.locate": "Show",
   "bots.locateShort": "Show",
   "bots.locateInChat": "Show {name}'s message from {time} in chat",
+  "bots.expandMessage": "Expand",
+  "bots.collapseMessage": "Collapse",
   "bots.showMore": "Show more",
   "bots.showLess": "Show less",
   "bots.contextLoadFailed": "Couldn't load context",

@@ -173,7 +173,7 @@
     void jump(id, path)
   }
 
-  async function quoteTodo(message: BotMessage) {
+  async function quoteMessage(message: BotMessage) {
     await closeOverlay()
     await onquote(entryQuote(message)!)
   }
@@ -275,6 +275,7 @@
           {fileLinkSession}
           onretry={() => void context.refetch()}
           onjump={jump}
+          onquote={quoteMessage}
         />
       {/if}
     </Tabs.Content>
@@ -290,7 +291,7 @@
       {/if}
     </Tabs.Content>
     <Tabs.Content value="todo" class="min-h-0 overflow-auto overscroll-contain">
-      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && panel.tab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteTodo} />
+      <BotMessagesPanel delivery={{ reply: onreply }} {fileLinkSession} {bot} {topicId} {bookmarkOrderTime} active={panel.open && panel.tab === 'todo'} bind:expanded bind:list onjump={jumpTodo} oncontext={viewContext} {ontodochange} {onbookmarkchange} onquote={quoteMessage} />
     </Tabs.Content>
   </Tabs.Root>
 {/snippet}

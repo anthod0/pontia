@@ -310,6 +310,8 @@
   "bots.locate": "定位",
   "bots.locateShort": "定位",
   "bots.locateInChat": "在聊天中定位 {name} {time} 的消息",
+  "bots.expandMessage": "展开",
+  "bots.collapseMessage": "收起",
   "bots.showMore": "展开全文",
   "bots.showLess": "收起",
   "bots.contextLoadFailed": "上下文加载失败",

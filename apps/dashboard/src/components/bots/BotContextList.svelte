@@ -5,13 +5,18 @@
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon'
   import CaretUpIcon from 'phosphor-svelte/lib/CaretUpIcon'
   import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon'
+  import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
+  import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon'
   import InfoIcon from 'phosphor-svelte/lib/InfoIcon'
   import ChatsTeardropIcon from 'phosphor-svelte/lib/ChatsTeardropIcon'
   import WarningCircleIcon from 'phosphor-svelte/lib/WarningCircleIcon'
   import type { Bot, BotMessage } from '../../api/types'
   import { splitAttachments } from '$lib/attachmentBlocks'
-  import { parseUserInput, type BotQuote } from '$lib/botQuote'
+  import * as ContextMenu from '$lib/components/ui/context-menu'
+  import { copyText } from '$lib/copyText'
+  import { toast } from 'svelte-sonner'
+  import { messageText, parseUserInput, type BotQuote } from '$lib/botQuote'
   import { isImagePath } from '$lib/downloads/localFilePath'
   import { t } from '$lib/i18n'
   import { MessageResponse } from '$lib/components/ai-elements/message/index.js'
@@ -40,6 +45,7 @@
     fileLinkSession = null,
     onretry,
     onjump,
+    onquote,
   }: {
     bot: Bot
     selected: string
@@ -50,6 +56,7 @@
     fullscreen?: boolean
     fileLinkSession?: FileLinkSession
     onretry?: () => void
+    onquote?: (message: BotMessage) => void | Promise<void>
     onjump: (id: string, path?: string | null) => void | Promise<void>
   } = $props()
 
@@ -142,6 +149,11 @@
         }
       })
     }
+  }
+
+  async function copy(message: BotMessage) {
+    if (await copyText(messageText(message))) toast.success($t('common.copied'), { duration: 1500 })
+    else toast.error($t('files.copyFailed'), { duration: 6000 })
   }
 
   function isInteractive(target: EventTarget | null) {
@@ -245,8 +257,11 @@
           {@const uploaded = user ? parseUserInput(message.content) : null}
           {@const expanded = open.has(message.id)}
           {@const isClamped = clamped.has(message.id)}
+          {@const quoteMessage = bot.archived_at ? undefined : onquote}
+          {#snippet row(props: Record<string, unknown>)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <li
+            {...props}
             data-context-message={message.id}
             aria-current={current ? 'true' : undefined}
             class={[
@@ -267,31 +282,41 @@
               </span>
               <div class="min-w-0">
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                <header class={['flex min-h-6 items-center gap-2 text-sm', expanded && isClamped && 'cursor-pointer']} onclick={(event) => headerClick(event, message.id)}>
+                <header class={['flex min-h-6 items-center gap-2 text-sm', quoteMessage && 'flex-wrap', expanded && isClamped && 'cursor-pointer']} onclick={(event) => headerClick(event, message.id)}>
                   <span class="min-w-0 font-semibold text-heading [overflow-wrap:anywhere]">{user ? $t('bots.you') : bot.name}</span>
                   <MessageTime value={message.created_at} class="px-0 text-13 whitespace-nowrap tabular-nums" />
                   {#if current}<Badge variant="secondary" class="h-5 rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">{$t('bots.contextCurrent')}</Badge>{/if}
                   {#if message.todo?.state === 'open'}<Badge variant="secondary" class="h-5 rounded-item bg-primary/14 px-1.5 text-xs font-medium text-primary">{$t('bots.todos')}</Badge>
                   {:else if message.todo?.state === 'done'}<span class="inline-flex items-center gap-1 text-xs text-muted-foreground"><CheckCircleIcon class="size-3" />{$t('bots.todoDone')}</span>{/if}
                   {#if message.status === 'failed'}<Badge variant="secondary" class="h-5 rounded-item bg-destructive/12 px-1.5 text-xs font-medium text-destructive">{$t('bots.sendFailed')}</Badge>{/if}
-                  <Tooltip.Root>
-                    <Tooltip.Trigger>
-                      {#snippet child({ props })}
-                        <Button
-                          {...props}
-                          variant="ghost"
-                          size="sm"
-                          class={[
-                            'ml-auto h-7 shrink-0 gap-1 rounded-chip px-2.5 text-13 font-normal text-muted-foreground touch-target:h-11 touch-target:px-3 touch-target:text-sm hover:text-heading',
-                            current && 'hover:bg-primary/14',
-                          ]}
-                          aria-label={$t('bots.locateInChat', { name: user ? $t('bots.you') : bot.name, time: formatRangeTime(message.created_at) })}
-                          onclick={() => onjump(message.id)}
-                        ><CrosshairSimpleIcon class="size-[15px]" />{$t('bots.locate')}</Button>
-                      {/snippet}
-                    </Tooltip.Trigger>
-                    <Tooltip.Content>{$t('bots.locateInChat', { name: user ? $t('bots.you') : bot.name, time: formatRangeTime(message.created_at) })}</Tooltip.Content>
-                  </Tooltip.Root>
+                  <div class="ml-auto flex shrink-0 items-center">
+                    {#if quoteMessage}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class={['h-7 gap-1 rounded-chip px-2 text-13 font-normal text-muted-foreground touch-target:h-11 hover:text-heading', current && 'hover:bg-primary/14']}
+                        onclick={() => quoteMessage(message)}
+                      ><QuotesIcon class="size-[15px]" />{$t('bots.quote')}</Button>
+                    {/if}
+                    <Tooltip.Root>
+                      <Tooltip.Trigger>
+                        {#snippet child({ props })}
+                          <Button
+                            {...props}
+                            variant="ghost"
+                            size="sm"
+                            class={[
+                              'h-7 gap-1 rounded-chip px-2.5 text-13 font-normal text-muted-foreground touch-target:h-11 touch-target:px-3 touch-target:text-sm hover:text-heading',
+                              current && 'hover:bg-primary/14',
+                            ]}
+                            aria-label={$t('bots.locateInChat', { name: user ? $t('bots.you') : bot.name, time: formatRangeTime(message.created_at) })}
+                            onclick={() => onjump(message.id)}
+                          ><CrosshairSimpleIcon class="size-[15px]" />{$t(mobile ? 'bots.locate' : 'bots.locateShort')}</Button>
+                        {/snippet}
+                      </Tooltip.Trigger>
+                      <Tooltip.Content>{$t('bots.locateInChat', { name: user ? $t('bots.you') : bot.name, time: formatRangeTime(message.created_at) })}</Tooltip.Content>
+                    </Tooltip.Root>
+                  </div>
                 </header>
                 <div
                   id={`bot-context-body-${message.id}`}
@@ -336,6 +361,28 @@
               </div>
             </article>
           </li>
+          {/snippet}
+          {#if mobile}
+            {@render row({})}
+          {:else}
+            <ContextMenu.Root>
+              <ContextMenu.Trigger>
+                {#snippet child({ props })}{@render row(props)}{/snippet}
+              </ContextMenu.Trigger>
+              <ContextMenu.Content class="w-44">
+                <ContextMenu.Item onSelect={() => void onjump(message.id)}><CrosshairSimpleIcon />{$t('bots.locate')}</ContextMenu.Item>
+                {#if quoteMessage}
+                  <ContextMenu.Item onSelect={() => void quoteMessage(message)}><QuotesIcon />{$t('bots.quote')}</ContextMenu.Item>
+                {/if}
+                <ContextMenu.Item onSelect={() => void copy(message)}><CopyIcon />{$t('common.copy')}</ContextMenu.Item>
+                {#if isClamped}
+                  <ContextMenu.Item onSelect={() => toggle(message.id, !expanded)}>
+                    {#if expanded}<CaretUpIcon />{$t('bots.collapseMessage')}{:else}<CaretDownIcon />{$t('bots.expandMessage')}{/if}
+                  </ContextMenu.Item>
+                {/if}
+              </ContextMenu.Content>
+            </ContextMenu.Root>
+          {/if}
         {/each}
       </ol>
       {#if messages.length === 1}<p class="px-4 pt-4 text-center text-13 text-muted-foreground">{$t('bots.noRelated')}</p>{/if}

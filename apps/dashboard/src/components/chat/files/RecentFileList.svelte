@@ -4,7 +4,7 @@
   import { toast } from 'svelte-sonner'
   import CopyIcon from 'phosphor-svelte/lib/CopyIcon'
   import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon'
-  import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon'
+  import CrosshairSimpleIcon from 'phosphor-svelte/lib/CrosshairSimpleIcon'
   import QuotesIcon from 'phosphor-svelte/lib/QuotesIcon'
   import { t } from '$lib/i18n'
   import { Button } from '$lib/components/ui/button/index.js'
@@ -76,7 +76,7 @@
             </ContextMenu.Trigger>
             <ContextMenu.Content aria-label={name} class="w-44">
               <ContextMenu.Item disabled={!locate} onSelect={() => void run(locate)}>
-                <ChatTextIcon />{$t('files.locate')}
+                <CrosshairSimpleIcon />{$t('files.locate')}
               </ContextMenu.Item>
               <ContextMenu.Item disabled={!quote} onSelect={() => void run(quote)}><QuotesIcon />{isImagePath(recent.path) ? $t('bots.quoteImage') : $t('bots.quoteFile')}</ContextMenu.Item>
               <ContextMenu.Separator />

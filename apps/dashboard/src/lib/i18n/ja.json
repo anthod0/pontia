@@ -310,6 +310,8 @@
   "bots.locate": "チャット内で表示",
   "bots.locateShort": "表示",
   "bots.locateInChat": "{time} の {name} のメッセージをチャットで表示",
+  "bots.expandMessage": "展開",
+  "bots.collapseMessage": "折りたたむ",
   "bots.showMore": "さらに表示",
   "bots.showLess": "折りたたむ",
   "bots.contextLoadFailed": "コンテキストを読み込めませんでした",
