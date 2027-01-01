@@ -1,9 +1,11 @@
 import "./shallowRouting";
+import { page } from "$app/state";
+import { testDevice } from "./deviceFixture";
 import { translate } from "$lib/i18n";
 import { pushState } from "$app/navigation";
 import { base } from "$app/paths";
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { expect, test } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { expect, test, onTestFinished, vi } from "vitest";
 import MobileBotTitlePlaceholder from "../src/views/mobile/bots/MobileBotTitlePlaceholder.svelte";
 import MobileSettingsHost from "./components/layout/MobileSettingsHost.svelte";
 
@@ -52,3 +54,29 @@ test.each([
     await waitFor(() => expect(location.pathname + location.search).toBe(base + destination));
   },
 );
+
+test("Agent chat slides the sessions list over a stationary, dimmed conversation only to the right", async () => {
+  pushState(base + "/chat/session-1", {});
+  const params = vi.spyOn(page, "params", "get").mockReturnValue({ sessionId: "session-1" });
+  onTestFinished(() => params.mockRestore());
+  const { container } = render(MobileSettingsHost, {
+    page: MobileBotTitlePlaceholder,
+    device: testDevice,
+  });
+  const [list, chat] = container.querySelectorAll("main");
+  const panel = list.parentElement!;
+  const shade = chat.nextElementSibling as HTMLElement;
+  expect(panel).toHaveClass("-translate-x-full");
+  expect(within(panel).getByRole("tab", { name: "Active", hidden: true })).toBeInTheDocument();
+  const touches = (fraction: number) => ({
+    touches: [{ clientX: innerWidth * fraction, clientY: 200 }],
+  });
+  await fireEvent.touchStart(chat, touches(0.75));
+  await fireEvent.touchMove(chat, touches(0.25));
+  expect(panel.style.translate).toBe("");
+  await fireEvent.touchStart(chat, touches(0.25));
+  await fireEvent.touchMove(chat, touches(0.75));
+  expect(chat.style.translate).toBe("");
+  expect(panel.style.translate).toBe("-50%");
+  expect(shade.style.opacity).toBe("0.1");
+});

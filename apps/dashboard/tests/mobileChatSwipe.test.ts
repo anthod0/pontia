@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { botListSwipe, chatSwipe, closeBotList, swipeReply } from "../src/lib/mobile/gestures";
+import { chatListSwipe, chatSwipe, closeChatList, swipeReply } from "../src/lib/mobile/gestures";
 
 function setup(message = true, { layered = false, keyboard = false, list = false } = {}) {
   vi.stubGlobal("innerWidth", 400);
@@ -21,7 +21,7 @@ function setup(message = true, { layered = false, keyboard = false, list = false
     layer.animate = vi.fn(() => animation as unknown as Animation);
   }
   const destroy = list
-    ? botListSwipe(page, back)
+    ? chatListSwipe(page, back)
     : chatSwipe(page, keyboard ? undefined : back, layered ? layers : undefined);
   onTestFinished(() => {
     destroy();
@@ -243,7 +243,7 @@ test("history navigation cancels a pending Bot return", () => {
 
 test("returning to chat slides the list away and undims the chat", () => {
   const { layers } = setup();
-  closeBotList(layers);
+  closeChatList(layers);
   expect(layers.list.animate).toHaveBeenCalledWith(
     { translate: ["0%", "-100%"] },
     expect.anything(),
@@ -283,3 +283,11 @@ test.each(["dialog", "alertdialog", "menu", "listbox", "popover"])(
     expect(back).not.toHaveBeenCalled();
   },
 );
+
+test("session rows keep their own pin and archive gestures when the list can reopen chat", () => {
+  const { target, swipe, back } = setup(false, { list: true });
+  target.dataset.sessionSwipe = "";
+  expect(swipe(300, 100)).toBe(false);
+  expect(swipe(100, 300)).toBe(false);
+  expect(back).not.toHaveBeenCalled();
+});

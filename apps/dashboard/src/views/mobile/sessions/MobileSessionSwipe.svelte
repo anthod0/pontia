@@ -77,7 +77,7 @@
   }
 </script>
 
-<div class="relative overflow-hidden">
+<div data-session-swipe class="relative overflow-hidden">
   {#if distance}
     {@const Icon = left ? (pinned ? PushPinSlashIcon : PushPinIcon) : (archived ? BoxArrowUpIcon : ArchiveIcon)}
     <div aria-hidden="true" class="absolute inset-0 flex items-center {left ? 'justify-end bg-primary text-primary-foreground dark:text-background' : 'bg-warning/25 text-foreground'}">

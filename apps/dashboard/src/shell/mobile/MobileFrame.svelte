@@ -10,7 +10,7 @@
   import { dashboardRelativePath, dashboardScope, navigate } from '$lib/navigation'
   import { keyboardOpen } from '$lib/visualViewport'
   import { chromeMetrics } from '$lib/mobile/chromeMetrics'
-  import { botListSwipe, chatSwipe, closeBotList, edgeSwipeBack } from '$lib/mobile/gestures'
+  import { chatListSwipe, chatSwipe, closeChatList, edgeSwipeBack } from '$lib/mobile/gestures'
   import { provideMobileStack } from '$lib/mobile/overlayStack.svelte'
   import { createBotDirectory } from '../../features/bots/botDirectory.svelte'
   import { provideMobileDirectory } from '../../features/bots/mobileDirectory'
@@ -20,6 +20,7 @@
   import MobileHeader from './MobileHeader.svelte'
   import MobileOverlayHost from './MobileOverlayHost.svelte'
   import MobileTabBar from './MobileTabBar.svelte'
+  import MobileSessionsPage from '../../views/mobile/sessions/MobileSessionsPage.svelte'
   import MobileBotsPage from '../../views/mobile/MobileBotsPage.svelte'
   import MobileBotTitlePlaceholder from '../../views/mobile/bots/MobileBotTitlePlaceholder.svelte'
   import { mobilePage, parentTab } from './tabs'
@@ -35,6 +36,8 @@
   let shade = $state<HTMLElement>()
   let bots = $state<ReturnType<typeof MobileBotsPage>>()
   let listScroller = $state<HTMLElement>()
+  let returnSession = $state<string>()
+  let fromSessions = $state(false)
   let returnTarget = $state<{ scope: string; botId: string }>()
   let listScrolled = $state(false)
   let listHeaderHeight = $state(64)
@@ -51,7 +54,10 @@
   let fromDetails = $state(false)
   const botChat = $derived(!managing && !!page.params.botId && path.startsWith('/bots/'))
   const topic = $derived(path.startsWith('/bots/') && page.url.searchParams.has('topic'))
-  const showList = $derived(!!directory && path === '/bots' && page.url.searchParams.get('view') === 'list')
+  const showBots = $derived(!!directory && path === '/bots' && page.url.searchParams.get('view') === 'list')
+  const showSessions = $derived(!!device && path === '/sessions')
+  const showList = $derived(showBots || showSessions)
+  const sessionList = $derived(showSessions || (!!device && !!page.params.sessionId))
   const covered = $derived(stack.layers.some(layer => layer.content))
   const chat = $derived(botChat || !!page.params.sessionId)
   const { tab, newChat, triggerForm, title: pageTitle } = $derived(mobilePage(path, page.url.searchParams))
@@ -63,26 +69,35 @@
   const title = $derived(managing ? $t('bots.settings') : bot?.name ?? sessionTitle ?? $t(pageTitle))
   $effect(() => {
     if (chat && scroller && !stack.layers.length && !switchOpen) {
-      const layers = botChat && !topic && list && shade ? { list, shade } : undefined
+      const returnsToList = botChat ? !topic : fromSessions || !page.state.mobileBack
+      const layers = returnsToList && list && shade ? { list, shade } : undefined
       return chatSwipe(scroller, $keyboardOpen ? undefined : back, layers)
     }
   })
   $effect(() => {
     if (!showList || !listScroller || $keyboardOpen || stack.layers.length || switchOpen) return
+    if (showSessions) {
+      const id = returnSession
+      if (id) return chatListSwipe(listScroller, () => void navigate('/chat/' + encodeURIComponent(id)))
+      return
+    }
     const target = returnTarget
     if (!target || target.scope !== dashboardScope(page.url.pathname)) return
     if (!directory?.bots?.some(bot => bot.bot_id === target.botId)) return
-    return botListSwipe(listScroller, () => {
+    return chatListSwipe(listScroller, () => {
       void navigate('/bots/' + encodeURIComponent(target.botId), undefined, { scope: target.scope, replaceState: true })
     })
   })
   afterNavigate(({ from }) => {
     fromDetails = botChat && from?.url.pathname === page.url.pathname + '/manage'
-    returnTarget = showList && from?.params?.botId && !from.url.pathname.endsWith('/manage') && dashboardRelativePath(from.url.pathname).startsWith('/bots/') && !from.url.searchParams.has('topic')
+    fromSessions = !!from && dashboardRelativePath(from.url.pathname) === '/sessions'
+    returnSession = showSessions && from && dashboardScope(from.url.pathname) === dashboardScope(page.url.pathname) ? from.params?.sessionId : undefined
+    returnTarget = showBots && from?.params?.botId && !from.url.pathname.endsWith('/manage') && dashboardRelativePath(from.url.pathname).startsWith('/bots/') && !from.url.searchParams.has('topic')
       ? { scope: dashboardScope(from.url.pathname), botId: from.params.botId }
       : undefined
-    if (botChat && list && shade && from && dashboardRelativePath(from.url.pathname) === '/bots' && from.url.searchParams.get('view') === 'list') {
-      closeBotList({ list, shade })
+    const fromBots = from && dashboardRelativePath(from.url.pathname) === '/bots' && from.url.searchParams.get('view') === 'list'
+    if (list && shade && ((botChat && fromBots) || (page.params.sessionId && fromSessions))) {
+      closeChatList({ list, shade })
     }
     scroller?.scrollTo({top: 0})
   })
@@ -114,18 +129,22 @@
 {/snippet}
 
 <div class="mobile-shell" data-tabs={hasTabs} data-keyboard={$keyboardOpen}>
-  {#if directory && (showList || botChat)}
+  {#if sessionList || (directory && (showBots || botChat))}
     <div bind:this={list} inert={!showList || covered} class="absolute inset-0 z-10 isolate flex flex-col bg-surface" class:-translate-x-full={!showList}
       style:--mobile-header-h={listHeaderHeight + 'px'} style:--mobile-footer-h="var(--mobile-tab-h)">
       <div class="mobile-chrome" data-scrolled={listScrolled} bind:clientHeight={listHeaderHeight}>
-        <MobileHeader title={$t('mobile.chats')} device={host.activeDevice} {allDevices} action={bots?.createAction}
+        <MobileHeader title={$t(sessionList ? 'sessions.title' : 'mobile.chats')} device={host.activeDevice} allDevices={!sessionList && allDevices} action={bots?.createAction}
           switchDevice={host.canSwitchDevice ? () => switchOpen = true : undefined} />
       </div>
       <main bind:this={listScroller} onscroll={event => listScrolled = event.currentTarget.scrollTop > 0} class="mobile-body mobile-root">
-        <MobileBotsPage bind:this={bots} active={showList} {allDevices} />
+        {#if sessionList}
+          <MobileSessionsPage />
+        {:else}
+          <MobileBotsPage bind:this={bots} active={showBots} {allDevices} />
+        {/if}
       </main>
       {#if !showList || hasTabs}
-        {@render tabBar('/bots', listScroller)}
+        {@render tabBar(sessionList ? '/sessions' : '/bots', listScroller)}
       {/if}
     </div>
   {/if}
@@ -136,7 +155,7 @@
         switchDevice={tab && host.canSwitchDevice ? () => switchOpen = true : undefined} action={$action} />
     </div>
     <main bind:this={scroller} onscroll={event => scrolled = event.currentTarget.scrollTop > 0} class="mobile-body" class:mobile-root={!!tab}>{@render children()}</main>
-    {#if botChat}
+    {#if chat}
       <div bind:this={shade} class="pointer-events-none absolute inset-0 z-10 bg-black opacity-0"></div>
     {/if}
     {#if hasTabs && !showList}
@@ -144,5 +163,5 @@
     {/if}
   </div>
   <MobileOverlayHost {stack} />
-  {#if host.canSwitchDevice}<MobileDeviceSheet bind:open={switchOpen} allDevices={showList ? allDevices : undefined} onLayoutChange={value => preference.current = value} />{/if}
+  {#if host.canSwitchDevice}<MobileDeviceSheet bind:open={switchOpen} allDevices={showBots ? allDevices : undefined} onLayoutChange={value => preference.current = value} />{/if}
 </div>

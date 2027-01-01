@@ -48,7 +48,7 @@ export function edgeSwipeBack(node: HTMLElement, back?: () => void) {
 function reservedTarget(target: Element, node: HTMLElement) {
   if (
     target.closest(
-      "pre, table, [data-code-block], [data-shared-file], [data-shared-files], [data-user-message-uploads], .bot-chat-dock, input, textarea, [contenteditable=true]",
+      "[data-session-swipe], pre, table, [data-code-block], [data-shared-file], [data-shared-files], [data-user-message-uploads], .bot-chat-dock, input, textarea, [contenteditable=true]",
     )
   )
     return true;
@@ -95,13 +95,13 @@ function slideOptions() {
   };
 }
 
-export function closeBotList({ list, shade }: BackLayers) {
+export function closeChatList({ list, shade }: BackLayers) {
   const options = slideOptions();
   list.animate({ translate: ["0%", "-100%"] }, options);
   shade.animate({ opacity: [dimOpacity, 0] }, options);
 }
 
-function botBackTransition({ list, shade }: BackLayers) {
+function chatBackTransition({ list, shade }: BackLayers) {
   let animations: Animation[] = [];
 
   function reset() {
@@ -142,7 +142,7 @@ export function chatSwipe(node: HTMLElement, back?: () => void, layers?: BackLay
   return pageSwipe(node, "chat", back, layers);
 }
 
-export function botListSwipe(node: HTMLElement, openChat: () => void) {
+export function chatListSwipe(node: HTMLElement, openChat: () => void) {
   return pageSwipe(node, "list", openChat);
 }
 
@@ -153,7 +153,7 @@ function pageSwipe(
   layers?: BackLayers,
 ) {
   const navigationDirection = page === "list" ? -1 : 1;
-  const transition = layers && botBackTransition(layers);
+  const transition = layers && chatBackTransition(layers);
   let row: Element | null = null;
   let reply: SwipeReply | undefined;
   let ready = false;
