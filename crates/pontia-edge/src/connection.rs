@@ -41,7 +41,7 @@ pub(crate) async fn upgrade(
     ws.protocols([protocol::SUBPROTOCOL])
         .max_message_size(protocol::MAX_WEBSOCKET_MESSAGE_BYTES)
         .max_frame_size(protocol::MAX_WEBSOCKET_MESSAGE_BYTES)
-        .write_buffer_size(protocol::ADAPTER_BUFFER_BYTES)
+        .write_buffer_size(protocol::WRITE_BUFFER_BYTES)
         .max_write_buffer_size(protocol::MAX_WRITER_BUFFER_BYTES)
         .on_upgrade(move |socket| connection(edge, socket, device_id, permit))
 }
@@ -67,23 +67,35 @@ async fn connection(edge: Edge, socket: WebSocket, device_id: Uuid, permit: Owne
     let (handle, runtime) = match connect_edge(socket).await {
         Ok(connection) => connection,
         Err(error) => {
-            warn!(%device_id, %error, "device HTTP/2 initialization failed");
+            warn!(%device_id, %error, "device mux initialization failed");
             return;
         }
     };
     drop(permit);
-    let (_lease, mut replaced) = edge.online.register(device_id, handle.clone());
+    let (lease, mut replaced) = edge.online.register(device_id, handle.clone());
     info!(%device_id, "device online");
     let mut shutdown = edge.shutdown.subscribe();
-    tokio::select! {
+    let run = runtime.run();
+    tokio::pin!(run);
+    let result = tokio::select! {
         biased;
-        _ = shutdown.wait_for(|stop| *stop) => handle.mark_unavailable(),
-        _ = replaced.wait_for(|stop| *stop) => handle.mark_unavailable(),
-        result = runtime.run() => {
-            if let Err(error) = result {
-                warn!(%device_id, %error, "device connection closed");
-            }
-        }
+        _ = shutdown.wait_for(|stop| *stop) => {
+            handle.mark_unavailable();
+            None
+        },
+        _ = replaced.wait_for(|stop| *stop) => {
+            handle.replaced();
+            None
+        },
+        result = &mut run => Some(result),
+    };
+    drop(lease);
+    let result = match result {
+        Some(result) => result,
+        None => run.await,
+    };
+    if let Err(error) = result {
+        warn!(%device_id, %error, "device connection closed");
     }
     info!(%device_id, "device disconnected");
 }

@@ -316,3 +316,88 @@ async fn webhook_stream_limit_applies_across_frames_without_content_length() {
         .unwrap();
     assert_eq!(to_bytes(response.into_body(), 2).await.unwrap(), "ok");
 }
+
+#[tokio::test]
+async fn stalled_download_stops_at_credit_and_drop_cancels_producer() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let count = Arc::new(AtomicUsize::new(0));
+    let produced = count.clone();
+    let (guard, mut dropped) = mpsc::channel::<()>(1);
+    let guard = std::sync::Mutex::new(Some(guard));
+    let tunnel = connect(DeviceRequestHandler::new(move |_| {
+        let guard = guard.lock().unwrap().take().unwrap();
+        let produced = produced.clone();
+        async move {
+            Response::new(Body::from_stream(stream::iter((0..256).map(move |_| {
+                let _keep = &guard;
+                produced.fetch_add(1, Ordering::SeqCst);
+                Ok::<_, Infallible>(Bytes::from(vec![0; 65536]))
+            }))))
+        }
+    }))
+    .await;
+    let response = tunnel
+        .connection
+        .request(request(E2E, Body::empty()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(2), async {
+        while count.load(Ordering::SeqCst) < 8 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(count.load(Ordering::SeqCst), 8);
+    drop(response);
+    assert_eq!(
+        timeout(Duration::from_secs(2), dropped.recv())
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn bulk_transfer_does_not_starve_rpc() {
+    let tunnel = connect(DeviceRequestHandler::new(|req| async move {
+        if req.uri().path() == HTTP {
+            Response::new(Body::from_stream(stream::iter(
+                (0..512).map(|_| Ok::<_, Infallible>(Bytes::from(vec![1; 65536]))),
+            )))
+        } else {
+            Response::new(Body::empty())
+        }
+    }))
+    .await;
+    let conn = &tunnel.connection;
+    let mut body = conn
+        .request_preview_http(request(HTTP, Body::empty()))
+        .await
+        .unwrap()
+        .into_body()
+        .into_data_stream();
+    let first = body.next().await.unwrap().unwrap().len();
+    let drain = async {
+        let mut total = first;
+        while let Some(chunk) = body.next().await {
+            total += chunk.unwrap().len();
+        }
+        assert_eq!(total, 32 * 1024 * 1024)
+    };
+    let rpc = async {
+        let result = timeout(
+            Duration::from_millis(100),
+            conn.request(request(E2E, Body::empty())),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.status(), 200);
+    };
+    tokio::join!(drain, rpc);
+}

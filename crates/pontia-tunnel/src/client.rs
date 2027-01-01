@@ -349,7 +349,7 @@ impl RemoteClient {
         let config = WebSocketConfig::default()
             .max_message_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
             .max_frame_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
-            .write_buffer_size(protocol::ADAPTER_BUFFER_BYTES)
+            .write_buffer_size(protocol::WRITE_BUFFER_BYTES)
             .max_write_buffer_size(protocol::MAX_WRITER_BUFFER_BYTES);
         if let Some(socket) =
             loopback::websocket(tunnel_url, &self.connector, &request, config).await
@@ -371,12 +371,7 @@ impl RemoteClient {
         .map_err(|_| AttemptError::Temporary("edge connection timed out"))?
         .inspect_err(|error| log_websocket_error("connect", error))
         .map_err(|_| AttemptError::Temporary("edge connection failed"))?;
-        if response
-            .headers()
-            .get("sec-websocket-protocol")
-            .and_then(|value| value.to_str().ok())
-            != Some(protocol::SUBPROTOCOL)
-        {
+        if !selected_protocol(response.headers()) {
             return Err(AttemptError::Temporary(
                 "edge selected an invalid tunnel protocol",
             ));
@@ -384,6 +379,14 @@ impl RemoteClient {
         info!(host = ?tunnel_url.host_str(), "edge tunnel connected via original address");
         Ok(socket)
     }
+}
+
+fn selected_protocol(headers: &axum::http::HeaderMap) -> bool {
+    let mut values = headers.get_all("sec-websocket-protocol").iter();
+    values
+        .next()
+        .is_some_and(|value| value == protocol::SUBPROTOCOL)
+        && values.next().is_none()
 }
 
 #[cfg(feature = "docker-e2e")]

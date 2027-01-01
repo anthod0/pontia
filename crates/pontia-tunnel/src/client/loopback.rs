@@ -50,7 +50,7 @@ pub(super) async fn websocket(
         .await
         .ok()??;
     // Edge redeems the ticket with Cloud before completing the upgrade.
-    let (socket, _) = timeout(
+    let (socket, response) = timeout(
         super::CONNECT_TIMEOUT,
         client_async_with_config(request.clone(), MaybeTlsStream::Rustls(tls), Some(config)),
     )
@@ -58,7 +58,7 @@ pub(super) async fn websocket(
     .ok()?
     .inspect_err(|error| log_websocket_error("loopback_upgrade", error))
     .ok()?;
-    Some(socket)
+    super::selected_protocol(response.headers()).then_some(socket)
 }
 
 pub(super) async fn health(url: &Url, connector: &Connector) -> bool {

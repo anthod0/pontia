@@ -56,6 +56,7 @@ async fn accept_tunnel(listener: TcpListener, tls: TlsAcceptor, authority: Strin
     )]
     let _socket = accept_hdr_async(socket, |req: &Request, mut res: Response| {
         assert_eq!(req.headers()["host"], authority);
+        assert!(selected_protocol(req.headers()));
         assert_eq!(req.uri().path(), "/tunnel");
         assert_eq!(req.headers()["authorization"], "Bearer test-ticket");
         res.headers_mut().insert(
@@ -149,4 +150,17 @@ async fn stalled_local_tls_handshake_does_not_block_original_address() {
     .unwrap()
     .unwrap();
     server.await.unwrap();
+}
+
+#[test]
+fn handshake_requires_one_selected_mux_protocol() {
+    let mut headers = axum::http::HeaderMap::new();
+    let name = "sec-websocket-protocol";
+    assert!(!selected_protocol(&headers));
+    headers.insert(name, HeaderValue::from_static("other"));
+    assert!(!selected_protocol(&headers));
+    headers.insert(name, HeaderValue::from_static(protocol::SUBPROTOCOL));
+    assert!(selected_protocol(&headers));
+    headers.append(name, HeaderValue::from_static("other"));
+    assert!(!selected_protocol(&headers));
 }

@@ -3,7 +3,7 @@ mod support;
 use std::time::Duration;
 
 use axum::{body::Body, http::Response};
-use futures_util::SinkExt;
+use futures_util::{SinkExt, StreamExt};
 use pontia_tunnel::{DeviceRequestHandler, RemoteClient};
 use support::{CLI_CREDENTIAL, TestEdge, protocol_closed, wait_for};
 use tokio::sync::watch;
@@ -26,7 +26,57 @@ async fn missing_wrong_and_unselected_subprotocols_are_rejected() {
         assert!(
             matches!(rejected, tokio_tungstenite::tungstenite::Error::Http(response) if response.status() == 400)
         );
+        server
+            .connect_with_protocol(Some(&ticket), Some("other, pontia-tunnel-mux-v1"))
+            .await
+            .unwrap()
+            .close(None)
+            .await
+            .unwrap();
     }
+}
+
+#[tokio::test]
+async fn native_ping_mux_probe_and_replacement_on_ready_socket() {
+    let server = TestEdge::start().await;
+    let id = Uuid::new_v4();
+    let mut raw = server.authenticate(id).await;
+    let hello = [
+        1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255, 248, 0, 4, 0, 0, 1, 0, 0, 0,
+    ];
+    raw.send(WsMessage::Binary(hello.to_vec().into()))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        assert!(
+            matches!(raw.next().await,Some(Ok(WsMessage::Binary(b))) if b.len()==20 && b[0]==1)
+        );
+        raw.send(WsMessage::Ping("hello".into())).await.unwrap();
+        assert!(matches!(raw.next().await,Some(Ok(WsMessage::Pong(b))) if b=="hello"));
+        let mut probe = vec![3, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        raw.send(WsMessage::Binary(probe.clone().into()))
+            .await
+            .unwrap();
+        probe[1] = 1;
+        loop {
+            match raw.next().await.unwrap().unwrap() {
+                WsMessage::Pong(_) => continue,
+                WsMessage::Binary(b) => {
+                    assert_eq!(b, probe);
+                    break;
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        let _new = server
+            .device(id, |_| async { Response::new(Body::empty()) })
+            .await;
+        assert!(
+            matches!(raw.next().await,Some(Ok(WsMessage::Binary(b))) if b[..]==[2,0,0,1,0,0,0,0])
+        );
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -85,7 +135,7 @@ async fn pending_ticket_redemptions_are_bounded_before_consumption() {
 }
 
 #[tokio::test]
-async fn http2_ready_connection_stays_online_and_invalid_message_closes_connection() {
+async fn mux_ready_connection_stays_online_and_invalid_message_closes_connection() {
     let server = TestEdge::start().await;
     let device_id = Uuid::new_v4();
     let device = server
@@ -103,7 +153,7 @@ async fn http2_ready_connection_stays_online_and_invalid_message_closes_connecti
 }
 
 #[tokio::test]
-async fn connection_that_is_not_http2_ready_does_not_replace_healthy_connection() {
+async fn connection_that_is_not_mux_ready_does_not_replace_healthy_connection() {
     let server = TestEdge::start().await;
     let device_id = Uuid::new_v4();
     let _healthy = server

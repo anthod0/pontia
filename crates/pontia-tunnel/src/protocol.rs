@@ -1,14 +1,11 @@
 use axum::http::{HeaderMap, HeaderName, Method, Uri};
 
 pub const PREVIEW_TOKEN_HEADER: &str = "x-pontia-preview-token";
-pub const SUBPROTOCOL: &str = "pontia-tunnel-h2-v1";
-pub const MAX_WEBSOCKET_MESSAGE_BYTES: usize = 64 * 1024;
-pub const ADAPTER_BUFFER_BYTES: usize = 64 * 1024;
+pub const SUBPROTOCOL: &str = "pontia-tunnel-mux-v1";
+pub const MAX_WEBSOCKET_MESSAGE_BYTES: usize = 128 * 1024;
+pub const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 pub const MAX_WRITER_BUFFER_BYTES: usize = 256 * 1024;
 pub const MAX_CONCURRENT_STREAMS: usize = 256;
-pub const STREAM_WINDOW_BYTES: u32 = 1024 * 1024;
-pub const CONNECTION_WINDOW_BYTES: u32 = 16 * 1024 * 1024;
-pub const MAX_FRAME_BYTES: u32 = 16 * 1024;
 pub const MAX_HEADER_LIST_BYTES: u32 = 32 * 1024;
 
 pub const MAX_WEBHOOK_BYTES: usize = 2 * 1024 * 1024;
@@ -66,13 +63,20 @@ pub fn webhook_header_allowed(name: &HeaderName) -> bool {
         .any(|prefix| key.starts_with(prefix))
 }
 
-pub(crate) fn webhook_headers_fit(headers: &HeaderMap) -> bool {
+pub(crate) fn headers_fit(headers: &HeaderMap, route: TunnelRoute) -> bool {
     let mut bytes = 0;
-    headers.len() <= 64
+    let limit = if matches!(route, TunnelRoute::Webhook { .. }) {
+        64
+    } else {
+        128
+    };
+    headers.len() <= limit
         && headers.iter().all(|(name, value)| {
-            // HTTP/2 charges 32 bytes per field in addition to the name and value.
+            // Mux charges 32 bytes per field in addition to the name and value.
             bytes += name.as_str().len() + value.len() + 32;
-            value.len() <= 8192 && bytes <= MAX_HEADER_LIST_BYTES as usize
+            name.as_str().len() <= 256
+                && value.len() <= 8192
+                && bytes <= MAX_HEADER_LIST_BYTES as usize
         })
 }
 
@@ -311,20 +315,23 @@ mod tests {
 
     #[test]
     fn webhook_limits_count_value_and_total_bytes() {
+        let route = TunnelRoute::Webhook {
+            hook_id: uuid::Uuid::new_v4(),
+        };
         let mut headers = HeaderMap::new();
         for _ in 0..64 {
             headers.append("event", "a".parse().unwrap());
         }
-        assert!(webhook_headers_fit(&headers));
+        assert!(headers_fit(&headers, route));
         headers.append("event", "a".parse().unwrap());
-        assert!(!webhook_headers_fit(&headers));
+        assert!(!headers_fit(&headers, route));
         headers.insert("event", "a".repeat(8193).parse().unwrap());
-        assert!(!webhook_headers_fit(&headers));
+        assert!(!headers_fit(&headers, route));
         headers.clear();
         for _ in 0..4 {
             headers.append("event", "a".repeat(8192).parse().unwrap());
         }
-        assert!(!webhook_headers_fit(&headers));
+        assert!(!headers_fit(&headers, route));
     }
 
     #[test]

@@ -3703,7 +3703,6 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "futures-util",
  "getrandom 0.3.4",
- "h2",
  "http-body",
  "hyper",
  "hyper-util",
