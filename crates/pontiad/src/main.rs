@@ -172,7 +172,6 @@ async fn serve(
     let triggers = pontia_trigger::TriggerService::new(app_state.control().clone());
     let bots = pontia_bot::conversation::ConversationService::new(
         app_state.control().clone(),
-        std::env::home_dir(),
         app_state.workspace_browser().roots,
     )
     .with_target_change_notify(triggers.x_stream_wakeup())

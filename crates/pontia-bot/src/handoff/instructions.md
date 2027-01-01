@@ -84,7 +84,7 @@ When a trigger needs a secret, create it in a disabled state to obtain the callb
 
 - Reuse the project's active Workspace or register its directory first. Ask when the location is unclear. Create long-term projects under a configured Workspace root and register the root ID and relative path. Report registration failures.
 - Launch from the original Workspace and have the helper create its own git worktree. Keep worktrees out of the Workspace registry.
-- For one-off work unrelated to a project, use a temporary directory named `YYYY-MM-DD_subject`. Include the name in the description, tell the user its path under `~/Pontia/`, and reuse the name with a fresh helper for follow-up.
+- For one-off work unrelated to a project, use a temporary directory named `YYYY-MM-DD_subject`. Include the name in the description, tell the user the actual path to `$PONTIA_HOME/workspace/<NAME>`, and reuse the name with a fresh helper for follow-up.
 
 ## Persistent instructions and memory
 

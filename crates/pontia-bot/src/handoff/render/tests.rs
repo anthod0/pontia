@@ -101,7 +101,6 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
             "/tmp/`danger`\n# path",
             Some(malicious),
         )],
-        "wks-temporary",
         &[pontia_config::WorkspaceRootConfig {
             label: "Home".into(),
             root_id: "`root`\n# root".into(),
@@ -163,20 +162,16 @@ fn untrusted_markdown_stays_inside_its_record_or_field() {
 }
 
 #[test]
-fn example_covers_project_temporary_retrieval_and_failed_delivery() {
+fn example_covers_project_retrieval_and_failed_delivery() {
     let (doc, _) = document(
         "",
         Some("Coordinate project releases."),
-        &[
-            workspace(
-                "wks-project",
-                "pontia",
-                "/home/example/projects/pontia",
-                Some("Run and manage AI assistants on your own device."),
-            ),
-            workspace("wks-temporary", "Pontia", "/home/example/Pontia", None),
-        ],
-        "wks-temporary",
+        &[workspace(
+            "wks-project",
+            "pontia",
+            "/home/example/projects/pontia",
+            Some("Run and manage AI assistants on your own device."),
+        )],
         &[pontia_config::WorkspaceRootConfig {
             label: "Home".into(),
             root_id: "home".into(),
@@ -229,8 +224,6 @@ fn example_covers_project_temporary_retrieval_and_failed_delivery() {
         &[],
     );
     let context = doc.split_once("# Handoff context\n").unwrap().1;
-    assert!(context.contains("  - Type: Project\n"));
-    assert!(context.contains("  - Type: Temporary\n"));
     let retrieval = context
         .split_once("- `sess-retrieval`\n")
         .unwrap()
@@ -315,15 +308,7 @@ fn recent_chat_shortens_quotes_only_when_the_target_body_is_included() {
 #[test]
 fn role_selects_coordination_commands_and_shares_operating_instructions() {
     let name = "Atlas `Ops`\r\nBot";
-    let main = shared_document(
-        Role::Main { description: None },
-        name,
-        &[],
-        "",
-        &[],
-        &[],
-        &[],
-    );
+    let main = shared_document(Role::Main { description: None }, name, &[], &[], &[], &[]);
     let topic = shared_document(
         Role::Topic {
             id: "btop_42",
@@ -332,7 +317,6 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         },
         name,
         &[],
-        "",
         &[],
         &[],
         &[],
@@ -391,6 +375,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
         }
         let (helpers, workflows) = rest.split_once("## Workflows\n").unwrap();
         assert!(helpers.contains("Above 30%, compact"));
+        assert!(body.contains("$PONTIA_HOME/workspace/<NAME>"));
         assert!(workflows.contains("Address running nodes by their definition IDs"));
         let triggers = "## Triggers\n\nUse `pontia trigger` to configure real-time alerts and event notifications.\n\n\
             When a trigger needs a secret, create it in a disabled state to obtain the callback URL, \
@@ -477,15 +462,7 @@ fn role_selects_coordination_commands_and_shares_operating_instructions() {
 #[test]
 fn blank_bot_name_preserves_the_unnamed_role_openings() {
     for name in ["", "  "] {
-        let main = shared_document(
-            Role::Main { description: None },
-            name,
-            &[],
-            "",
-            &[],
-            &[],
-            &[],
-        );
+        let main = shared_document(Role::Main { description: None }, name, &[], &[], &[], &[]);
         let topic = shared_document(
             Role::Topic {
                 id: "t1",
@@ -494,7 +471,6 @@ fn blank_bot_name_preserves_the_unnamed_role_openings() {
             },
             name,
             &[],
-            "",
             &[],
             &[],
             &[],

@@ -168,7 +168,8 @@ impl SqliteSessionRepository {
                               s.pinned_at, s.archived_at, s.metadata, s.failure, s.created_at, s.updated_at
                        FROM sessions s
                        LEFT JOIN workspaces w ON w.workspace_id = s.workspace_id
-                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL)
+                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL
+                              OR (s.application_id = 'bot' AND s.application_ref GLOB 'helper:*'))
                          AND s.archived_at IS NULL AND s.pinned_at IS NOT NULL
                        ORDER BY s.pinned_at DESC, s.session_id DESC"#,
                 )
@@ -188,7 +189,8 @@ impl SqliteSessionRepository {
                               s.pinned_at, s.archived_at, s.metadata, s.failure, s.created_at, s.updated_at
                        FROM sessions s
                        LEFT JOIN workspaces w ON w.workspace_id = s.workspace_id
-                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL)
+                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL
+                              OR (s.application_id = 'bot' AND s.application_ref GLOB 'helper:*'))
                          AND s.archived_at IS NOT NULL
                        ORDER BY s.archived_at DESC, s.session_id DESC"#,
                 )
@@ -208,7 +210,8 @@ impl SqliteSessionRepository {
                               s.pinned_at, s.archived_at, s.metadata, s.failure, s.created_at, s.updated_at
                        FROM sessions s INDEXED BY idx_sessions_active_updated
                        LEFT JOIN workspaces w ON w.workspace_id = s.workspace_id
-                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL)
+                       WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL
+                              OR (s.application_id = 'bot' AND s.application_ref GLOB 'helper:*'))
                          AND s.archived_at IS NULL AND s.state NOT IN ('exited', 'error')
                        ORDER BY s.updated_at DESC, s.session_id DESC"#,
                 )
@@ -229,7 +232,8 @@ impl SqliteSessionRepository {
                                   s.pinned_at, s.archived_at, s.metadata, s.failure, s.created_at, s.updated_at
                            FROM sessions s INDEXED BY idx_sessions_unarchived_updated
                            LEFT JOIN workspaces w ON w.workspace_id = s.workspace_id
-                           WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL)
+                           WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL
+                              OR (s.application_id = 'bot' AND s.application_ref GLOB 'helper:*'))
                          AND s.archived_at IS NULL
                            ORDER BY s.updated_at DESC, s.session_id DESC
                            LIMIT ?"#,
@@ -244,7 +248,8 @@ impl SqliteSessionRepository {
                                   s.pinned_at, s.archived_at, s.metadata, s.failure, s.created_at, s.updated_at
                            FROM sessions s INDEXED BY idx_sessions_unarchived_updated
                            LEFT JOIN workspaces w ON w.workspace_id = s.workspace_id
-                           WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL)
+                           WHERE (s.application_id IS NULL OR s.workspace_id IS NOT NULL OR s.workspace_ref IS NULL
+                              OR (s.application_id = 'bot' AND s.application_ref GLOB 'helper:*'))
                          AND s.archived_at IS NULL
                              AND (s.updated_at < ? OR (s.updated_at = ? AND s.session_id < ?))
                            ORDER BY s.updated_at DESC, s.session_id DESC

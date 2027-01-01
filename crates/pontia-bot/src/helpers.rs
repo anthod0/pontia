@@ -12,7 +12,6 @@ use pontia_core::{Error, Result, delivery::source_message};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::path::Path;
 
 use crate::{
     conversation::ConversationService, delivery::BotInputDelivery, handoff::HelperContext,
@@ -396,42 +395,35 @@ impl HelperService {
         let mut message = input.message;
         match input.location {
             HelperLocation::WorkspaceId(id) => {
-                let project = require_active_workspace_id(&self.control.db(), &id).await?;
-                let path = Path::new(&project.canonical_path);
-                let default = self.conversation.default_workspace()?;
-                if path == default
-                    || default
-                        .canonicalize()
-                        .is_ok_and(|canonical| canonical == path)
-                {
-                    return Err(Error::Domain(
-                        "Use --temporary NAME for the temporary Workspace".into(),
-                    ));
-                }
+                require_active_workspace_id(&self.control.db(), &id).await?;
                 request.workspace_id = Some(id);
             }
             HelperLocation::Temporary(name) => {
-                if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+                if name.trim().is_empty()
+                    || name.contains(['/', '\\'])
+                    || name == "."
+                    || name == ".."
+                {
                     return Err(Error::Domain(
                         "Temporary task name must be a single directory name".into(),
                     ));
                 }
-                let path = self.conversation.default_workspace()?;
-                let workspace =
-                    crate::workspaces::initialize_default(&self.control.db(), path).await?;
-                let directory = Path::new(&workspace.canonical_path).join(name);
-                match tokio::fs::create_dir(&directory).await {
-                    Ok(()) => {}
-                    Err(error)
-                        if error.kind() == std::io::ErrorKind::AlreadyExists
-                            && directory.is_dir() => {}
-                    Err(error) => return Err(error.into()),
+                let root = self.control.pontia_home().join("workspace");
+                let directory = root.join(name);
+                for path in [&root, &directory] {
+                    match tokio::fs::create_dir(path).await {
+                        Ok(()) => {}
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::AlreadyExists
+                                && tokio::fs::symlink_metadata(path).await?.is_dir() => {}
+                        Err(error) => return Err(error.into()),
+                    }
                 }
                 message = format!(
                     "Work in {} and keep all files for this task in that directory.\n\n{message}",
                     directory.display()
                 );
-                request.workspace_id = Some(workspace.workspace_id);
+                request.workspace = Some(directory.to_string_lossy().into_owned());
             }
             HelperLocation::ReadOnly => {
                 let directory = self.conversation.records().read_only_directory().await?;

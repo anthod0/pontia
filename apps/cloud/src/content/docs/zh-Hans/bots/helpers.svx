@@ -25,7 +25,7 @@ Bot 会为每项任务新建 helper，提供简洁标题和完整说明，并跟
 
 处理项目时，Bot 会在该项目的活跃 Workspace 中启动 helper。如果多个 helper 都会修改同一个仓库，让它们分别创建自己的 Git worktree 和分支。Worktree 仍关联原 Workspace，各 helper 能共享项目上下文，又不会编辑同一个 checkout。
 
-一次性的独立工作可以放到 `~/Pontia` 下的命名文件夹中。
+一次性的独立工作可以放到 `$PONTIA_HOME/workspace` 下的命名文件夹中。
 
 ## 查看进度或补充指令
 

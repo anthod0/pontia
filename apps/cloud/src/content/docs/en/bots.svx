@@ -22,7 +22,7 @@ The new Bot greets you in the Dashboard language. Send a first message that expl
 
 For work in an existing project, activate its directory as a Workspace first. Tell the Bot which project you mean; it reuses that active Workspace for the task.
 
-For a one-off task unrelated to a project, the Bot can use a folder under `~/Pontia` named `YYYY-MM-DD_subject`, such as `~/Pontia/2026-11-27_release-notes`. The Bot tells you the path before starting work. Later follow-up can continue in the same folder.
+For a one-off task unrelated to a project, the Bot can use a folder under `$PONTIA_HOME/workspace` named `YYYY-MM-DD_subject`, such as `$PONTIA_HOME/workspace/2026-11-27_release-notes`. The Bot tells you the path before starting work. Later follow-up can continue in the same folder.
 
 When an isolated Git branch is useful, the Bot starts the work from the original project Workspace and asks its helper to create a separate worktree there. You do not need to activate each worktree as another Workspace.
 

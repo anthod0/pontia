@@ -12,17 +12,13 @@ use pontia_http::{
 };
 
 pub(crate) fn conversations(app: &AppState) -> ConversationService {
-    ConversationService::new(
-        app.control().clone(),
-        Some(app.pontia_home().to_owned()),
-        app.workspace_browser().roots,
-    )
-    .with_target_invalidation(|db, bot, topic| {
-        Box::pin(async move {
-            pontia_schedule::ScheduleService::disable_for_bot(db, bot, topic).await?;
-            pontia_trigger::TriggerService::disable_for_bot(db, bot, topic).await
+    ConversationService::new(app.control().clone(), app.workspace_browser().roots)
+        .with_target_invalidation(|db, bot, topic| {
+            Box::pin(async move {
+                pontia_schedule::ScheduleService::disable_for_bot(db, bot, topic).await?;
+                pontia_trigger::TriggerService::disable_for_bot(db, bot, topic).await
+            })
         })
-    })
 }
 
 #[derive(Clone)]

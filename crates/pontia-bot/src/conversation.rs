@@ -1,6 +1,5 @@
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -251,7 +250,6 @@ pub struct ConversationService {
     messages: MessageService,
     handoff: HandoffService,
     workflows: Option<pontia_workflow::WorkflowQueryService>,
-    default_workspace: Option<PathBuf>,
     pub(crate) lifecycle: Arc<AsyncMutex<()>>,
     activity: Arc<Mutex<HashMap<String, Arc<Activity>>>>,
     tool_addr: std::net::SocketAddr,
@@ -272,11 +270,7 @@ pub async fn session_bot_id(
 }
 
 impl ConversationService {
-    pub fn new(
-        control: AgentControl,
-        user_home: Option<PathBuf>,
-        roots: Vec<pontia_config::WorkspaceRootConfig>,
-    ) -> Self {
+    pub fn new(control: AgentControl, roots: Vec<pontia_config::WorkspaceRootConfig>) -> Self {
         let pool = control.db();
         let records = BotService::new(pool.clone(), control.pontia_home(), control.clients());
         Self {
@@ -288,7 +282,6 @@ impl ConversationService {
             messages: MessageService::new(pool.clone()),
             handoff: HandoffService::new(pool, control.queries(), roots),
             workflows: None,
-            default_workspace: user_home.map(|path| path.join("Pontia")),
             control,
             lifecycle: Arc::default(),
             activity: Arc::default(),
@@ -320,12 +313,6 @@ impl ConversationService {
     pub fn with_tool_address(mut self, addr: std::net::SocketAddr) -> Self {
         self.tool_addr = addr;
         self
-    }
-
-    pub(crate) fn default_workspace(&self) -> Result<&Path> {
-        self.default_workspace
-            .as_deref()
-            .ok_or_else(|| Error::Domain("Cannot locate the user's home directory".into()))
     }
 
     pub async fn create_bot(

@@ -129,7 +129,6 @@ impl HandoffService {
         current: Option<&str>,
         helpers: &[HelperContext],
         profiles: &[LaunchableAgentProfile],
-        default_workspace_id: &str,
     ) -> Result<(String, HashSet<String>), Error> {
         let shared = self.shared_context().await?;
         let mut text = render::shared_document(
@@ -140,7 +139,6 @@ impl HandoffService {
             },
             &bot.name,
             &shared.workspaces,
-            default_workspace_id,
             &self.roots,
             &shared.memories,
             profiles,
@@ -213,9 +211,8 @@ impl HandoffService {
         bot_id: &str,
         helpers: &[HelperContext],
         profiles: &[LaunchableAgentProfile],
-        default_workspace_id: &str,
     ) -> Result<String, Error> {
-        self.generate_for_input(bot_id, helpers, profiles, &[], default_workspace_id)
+        self.generate_for_input(bot_id, helpers, profiles, &[])
             .await
             .map(|(text, _)| text)
     }
@@ -226,7 +223,6 @@ impl HandoffService {
         helpers: &[HelperContext],
         profiles: &[LaunchableAgentProfile],
         pending_message_ids: &[String],
-        default_workspace_id: &str,
     ) -> Result<(String, HashSet<String>), Error> {
         let (name, description): (String, Option<String>) =
             sqlx::query_as("SELECT name, description FROM bots WHERE bot_id = ?")
@@ -294,7 +290,6 @@ impl HandoffService {
             &name,
             description.as_deref(),
             &shared.workspaces,
-            default_workspace_id,
             &self.roots,
             &shared.memories,
             profiles,

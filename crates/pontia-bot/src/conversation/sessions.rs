@@ -216,9 +216,6 @@ impl ConversationService {
         }
         self.records.initialize(&bot.bot_id).await?;
         let directory = self.records.directory(&bot.bot_id).await?;
-        let default_workspace =
-            crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
-                .await?;
         let (handoff, included) = {
             let _recording = activity.recording.lock().await;
             let pending: Vec<_> = activity
@@ -234,7 +231,6 @@ impl ConversationService {
                     &crate::helpers::contexts(&self.control, &bot.bot_id, None).await?,
                     &self.helper_profiles().await?,
                     &pending,
-                    &default_workspace.workspace_id,
                 )
                 .await
                 .map_err(|error| Error::Domain(format!("Cannot prepare Bot handoff: {error}")))?

@@ -25,7 +25,7 @@ Você também pode pedir um Client ou modelo diretamente no chat. Antes de inici
 
 No trabalho de um projeto, o Bot inicia o helper na Workspace ativa correspondente. Se vários helpers modificarem o mesmo repositório, peça a cada um para criar seu próprio Git worktree e branch. Os worktrees continuam associados à Workspace original; assim, os helpers compartilham o contexto sem editar o mesmo checkout.
 
-Para trabalho avulso e independente, o Bot pode usar uma pasta nomeada em `~/Pontia`.
+Para trabalho avulso e independente, o Bot pode usar uma pasta nomeada em `$PONTIA_HOME/workspace`.
 
 ## Verifique o progresso ou complemente as instruções
 

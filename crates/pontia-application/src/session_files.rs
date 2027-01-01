@@ -347,19 +347,19 @@ fn protected_pontia_path(requested: &Path, resolved: &Path, pontia_home: &Path) 
     let Ok(relative) = resolved.strip_prefix(&canonical_home) else {
         return requested_relative.is_ok() || resolved.starts_with(pontia_home);
     };
-    if let Ok(requested) = requested_relative {
-        if requested != relative {
-            return true;
-        }
-        if crate::uploads::is_completed_upload_file(&canonical_home, relative) {
-            return !resolved.is_file();
-        }
+    if requested_relative != Ok(relative) {
+        return true;
+    }
+    if crate::uploads::is_completed_upload_file(&canonical_home, relative) {
+        return !resolved.is_file();
     }
     let mut parts = relative.iter();
-    !(parts.next() == Some("bot".as_ref())
-        && parts.next().is_some()
-        && parts.next() == Some("AGENTS.md".as_ref())
-        && parts.next().is_none())
+    let managed = match (parts.next(), parts.next()) {
+        (Some(root), Some(id)) if root == "bot" => id != "readonly",
+        (Some(root), Some(_)) => root == "workspace",
+        _ => false,
+    };
+    !managed || parts.next().is_none() || !resolved.is_file()
 }
 
 fn sensitive_path(path: &Path, home: Option<&Path>) -> bool {
@@ -720,6 +720,8 @@ mod tests {
         for (name, text) in [
             (".env", "sensitive alias"),
             ("runtime/bot/example/AGENTS.md", "instructions"),
+            ("runtime/bot/example/output/report.md", "bot output"),
+            ("runtime/workspace/task/output/report.md", "task output"),
             (".ssh/config", "config"),
             (".env.local", "secret"),
             ("credentials.pem", "-----BEGIN OPENSSH PRIVATE KEY-----"),
@@ -936,7 +938,7 @@ mod tests {
     }
 
     #[test]
-    fn protects_bot_files_except_instructions() {
+    fn restricts_managed_reads_to_files_inside_each_bot_or_task() {
         let root = tempfile::tempdir().unwrap();
         let runtime = root.path().join("runtime");
         let alias = root.path().join("pontia-home");
@@ -956,8 +958,10 @@ mod tests {
             "credentials.json",
             "bot/USER.md",
             "bot/AGENTS.md",
-            "bot/example/notes.md",
-            "bot/example/subdir/AGENTS.md",
+            "bot/readonly/data",
+            "workspace/report.md",
+            "workspace-other/task/report.md",
+            "secrets/token",
             "other/example/AGENTS.md",
         ] {
             let path = runtime.join(relative);
@@ -970,6 +974,40 @@ mod tests {
                 ),
                 "{relative}"
             );
+        }
+        for parent in ["bot", "workspace"] {
+            let directory = runtime.join(parent).join("first");
+            let other = runtime.join(parent).join("second");
+            fs::create_dir_all(&directory).unwrap();
+            fs::create_dir_all(&other).unwrap();
+            fs::write(other.join("report.md"), "other").unwrap();
+            symlink(&other, directory.join("link")).unwrap();
+            symlink(runtime.join("secrets"), directory.join("private")).unwrap();
+            symlink(runtime.join("state/control-plane.db"), directory.join("db")).unwrap();
+            symlink(&other, runtime.join(parent).join("alias")).unwrap();
+            for path in [
+                directory.clone(),
+                directory.join("../second/report.md"),
+                directory.join("link/report.md"),
+                directory.join("private/token"),
+                directory.join("db"),
+                runtime.join(parent).join("alias/report.md"),
+            ] {
+                assert!(
+                    matches!(
+                        inspect_path(&path, &alias, None, None),
+                        Err(FileContentError::Forbidden)
+                    ),
+                    "{path:?}"
+                );
+                assert!(
+                    matches!(
+                        read_content(&path, &alias, None),
+                        Err(FileContentError::Forbidden)
+                    ),
+                    "{path:?}"
+                );
+            }
         }
         let outside = root.path().join("outside");
         fs::write(&outside, "outside").unwrap();

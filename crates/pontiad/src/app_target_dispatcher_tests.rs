@@ -13,7 +13,7 @@ async fn routes_bound_targets_after_the_initiating_bot_session_exits() {
         .clients(clients)
         .build();
     let dispatcher = AppTargetDispatcher {
-        bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
+        bots: ConversationService::new(control.clone(), vec![]),
         control: control.clone(),
     };
     sqlx::raw_sql("INSERT INTO sessions(session_id,client_type,state,application_id,application_ref) VALUES
@@ -197,7 +197,7 @@ async fn trigger_engine_delivers_to_session_and_joins_on_shutdown() {
         .clients(pontia_clients::registration())
         .build();
     let dispatcher = AppTargetDispatcher {
-        bots: ConversationService::new(control.clone(), Some(home.path().into()), vec![]),
+        bots: ConversationService::new(control.clone(), vec![]),
         control,
     };
     let service = TriggerService::with_sampler(pool.clone(), std::sync::Arc::new(BusyHost));

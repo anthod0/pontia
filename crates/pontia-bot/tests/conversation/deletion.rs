@@ -53,6 +53,15 @@ async fn open_helpers_block_deletion_until_closed_then_only_that_bot_is_removed(
     let (root, pool, _client, control, conversation) = fixture().await;
     let _exits = report_exits(&control);
     let helpers = HelperService::new(control.clone(), conversation.clone());
+    let project = root.path().join("shared-project");
+    std::fs::create_dir(&project).unwrap();
+    pontia_agent_control::workspaces::upsert_canonical_workspace(
+        &pool,
+        project.to_str().unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
     let (doomed, session) = bot(&conversation).await;
     let (kept, _) = bot(&conversation).await;
     let worker = helper(&helpers, &session).await;

@@ -22,7 +22,7 @@ O novo Bot cumprimenta você no idioma do Dashboard. Na primeira mensagem, expli
 
 Para trabalhar em um projeto existente, primeiro ative o diretório como Workspace e informe ao Bot qual projeto deve usar. Ele reutiliza essa Workspace na tarefa.
 
-Para uma tarefa avulsa sem relação com um projeto, o Bot pode usar uma pasta em `~/Pontia` chamada `AAAA-MM-DD_assunto`, como `~/Pontia/2026-11-27_notas-da-versao`. O Bot informa o caminho antes de começar; trabalhos posteriores podem continuar na mesma pasta.
+Para uma tarefa avulsa sem relação com um projeto, o Bot pode usar uma pasta em `$PONTIA_HOME/workspace` chamada `AAAA-MM-DD_assunto`, como `$PONTIA_HOME/workspace/2026-11-27_notas-da-versao`. O Bot informa o caminho antes de começar; trabalhos posteriores podem continuar na mesma pasta.
 
 Quando for útil isolar uma branch Git, o Bot inicia na Workspace original do projeto e orienta o helper a criar seu próprio worktree. Não é necessário ativar cada worktree como outra Workspace.
 

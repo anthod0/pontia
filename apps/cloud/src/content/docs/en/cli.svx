@@ -72,7 +72,7 @@ Bot tools run inside a Pontia Bot, helper, retrieval, or Dreaming Session. Add t
 | `pontia bot chat-history context --message-id ID` | Read a matched chat message with its chronological neighbors |
 | `pontia bot session-messages --session-id ID` | Read five matching items by default. Use --before or --after to page and --include-tools to include tools |
 | `pontia bot session-messages item --session-id ID --item-id ID` | Read full item content in UTF-8 chunks |
-| `pontia bot helper create --preset-id ID` | Start a helper with the selected Preset in an active or temporary Workspace |
+| `pontia bot helper create --preset-id ID` | Start a helper with the selected Preset in an active Workspace or a temporary task directory |
 | `pontia bot helper list` | List the current Bot's open helper Sessions |
 | `pontia bot helper send` | Send additional instructions to a helper |
 | `pontia bot helper reply` | Report to the Bot with `--message` for a short reply or stdin with a single-quoted heredoc (`<<'EOF'`) for multiple lines |

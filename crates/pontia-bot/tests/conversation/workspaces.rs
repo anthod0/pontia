@@ -30,32 +30,14 @@ fn temporary_helper(session: &str, name: &str) -> HelperRequest {
 }
 
 #[tokio::test]
-async fn temporary_helpers_share_the_task_folder_and_appear_in_the_default_workspace() {
+async fn temporary_helpers_share_the_task_folder_and_appear_in_the_unfiltered_overview() {
     let (root, pool, client, control, conversation) = fixture().await;
     let (_, main) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation);
-    let default = root.path().join("Pontia");
     let task = "2026-11-20_汇率查询";
-    let folder = default.join(task);
-    let workspace = pontia_agent_control::workspaces::require_active_workspace(
-        &pool,
-        default.to_str().unwrap(),
-    )
-    .await
-    .unwrap();
-    let error = helpers
-        .execute(project_helper(&main, &workspace.workspace_id, None))
-        .await
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        pontia_bot::helpers::HelperError::Control(Error::Domain(_))
-    ));
+    let folder = root.path().join("workspace").join(task);
     let handoff = instructions(&control, &main).await;
-    assert!(handoff.contains(&format!(
-        "- `{}`\n  - Name: Pontia\n  - Type: Temporary",
-        workspace.workspace_id
-    )));
+    assert!(!handoff.contains("Type: Temporary"));
     assert!(handoff.contains(&format!(
         "- `projects`: `{}`",
         root.path().join("projects").display()
@@ -69,13 +51,26 @@ async fn temporary_helpers_share_the_task_folder_and_appear_in_the_default_works
         let id = response["session_id"].as_str().unwrap();
         assert_eq!(
             client.launch_directories.lock().unwrap()[id],
-            default.canonicalize().unwrap().to_str().unwrap()
+            folder.canonicalize().unwrap().to_str().unwrap()
+        );
+        let sessions = recent_sessions(&pool, None).await;
+        assert!(!sessions.iter().any(|session| session.session_id == main));
+        let row = sessions
+            .iter()
+            .find(|session| session.session_id == id)
+            .unwrap();
+        assert!(row.workspace_id.is_none());
+        assert_eq!(
+            row.workspace_ref.as_deref(),
+            folder.canonicalize().unwrap().to_str()
         );
         assert!(
-            recent_project_ids(&pool, &workspace.workspace_id)
+            control
+                .queries()
+                .list_workspaces()
                 .await
-                .iter()
-                .any(|session| session == id)
+                .unwrap()
+                .is_empty()
         );
         if assignment == 0 {
             std::fs::write(&report, "initial findings").unwrap();
@@ -101,7 +96,17 @@ async fn ordinary_creation_rejects_invalid_task_names() {
     let (_root, _, _, control, conversation) = fixture().await;
     let (_, main) = bot(&conversation).await;
     let helpers = HelperService::new(control.clone(), conversation);
-    for name in ["", "one/two", ".", "..", "trailing/"] {
+    for name in [
+        "",
+        " ",
+        "one/two",
+        "one\\two",
+        ".",
+        "..",
+        "../escape",
+        "/absolute",
+        "trailing/",
+    ] {
         assert!(
             helpers
                 .execute(temporary_helper(&main, name))
@@ -268,7 +273,7 @@ async fn project_helper_title_names_its_recent_session() {
         .await
         .unwrap();
 
-    let recent = recent_project_sessions(&pool, &project.workspace_id).await;
+    let recent = recent_sessions(&pool, Some(&project.workspace_id)).await;
     assert_eq!(recent.len(), 1);
     assert_eq!(recent[0].session_id, id);
     assert_eq!(recent[0].title.as_deref(), Some("核对文件下载"));
@@ -325,21 +330,21 @@ async fn invalid_workspace_rejects_the_assignment_without_starting_a_private_hel
 }
 
 async fn recent_project_ids(pool: &sqlx::SqlitePool, workspace_id: &str) -> Vec<String> {
-    recent_project_sessions(pool, workspace_id)
+    recent_sessions(pool, Some(workspace_id))
         .await
         .into_iter()
         .map(|s| s.session_id)
         .collect()
 }
 
-async fn recent_project_sessions(pool: &sqlx::SqlitePool, workspace_id: &str) -> Vec<SessionRow> {
+async fn recent_sessions(pool: &sqlx::SqlitePool, workspace_id: Option<&str>) -> Vec<SessionRow> {
     SqliteSessionRepository::new(pool.clone())
         .session_overview(SessionOverviewOptions {
             include_pinned: false,
             include_archived: false,
             include_active: false,
             include_list: true,
-            workspace_id: Some(workspace_id.into()),
+            workspace_id: workspace_id.map(str::to_owned),
             cursor: None,
             list_limit: 50,
         })
@@ -417,141 +422,59 @@ async fn failed_launcher_keeps_project_and_bot_ownership_in_list_and_next_handof
     )));
 }
 
-async fn assert_temporary_helper_uses_default_workspace(
-    fixture: &Fixture,
-    main: &str,
-) -> pontia_agent_control::workspaces::WorkspaceRecord {
-    let (root, pool, client, control, conversation) = fixture;
-    let helpers = HelperService::new(control.clone(), conversation.clone());
-    let response = helpers
-        .execute(temporary_helper(main, "task"))
-        .await
-        .unwrap();
-    assert_eq!(response["delivery"]["status"], "accepted");
-    let id = response["session_id"].as_str().unwrap();
-    let canonical = root.path().join("Pontia").canonicalize().unwrap();
-    let workspace = pontia_agent_control::workspaces::require_active_workspace(
-        pool,
-        canonical.to_str().unwrap(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(workspace.canonical_path, canonical.to_str().unwrap());
-    assert_eq!(
-        client.launch_directories.lock().unwrap()[id],
-        workspace.canonical_path
-    );
-    assert_eq!(
-        recent_project_ids(pool, &workspace.workspace_id).await,
-        [id]
-    );
-    let folder = canonical.join("task");
-    assert!(folder.is_dir());
-    let inputs = client.inputs.lock().unwrap();
-    let input = &inputs
-        .iter()
-        .find(|input| input.session_id == id)
-        .unwrap()
-        .input;
-    assert!(input.contains(folder.to_str().unwrap()));
-    workspace
-}
-
 #[tokio::test]
-async fn temporary_helper_restores_the_missing_default_directory() {
-    let fixture = fixture().await;
-    let (root, pool, _, _, conversation) = &fixture;
-    let default = root.path().join("Pontia");
-    assert!(!default.exists());
-    let (_, main) = bot(conversation).await;
-    let canonical = default.canonicalize().unwrap();
-    let (workspace, _) =
-        upsert_canonical_workspace(pool, canonical.to_str().unwrap(), Some("My tasks"))
-            .await
-            .unwrap();
-    std::fs::remove_dir(&default).unwrap();
-
-    let restored = assert_temporary_helper_uses_default_workspace(&fixture, &main).await;
-    assert_eq!(restored.workspace_id, workspace.workspace_id);
-    assert_eq!(restored.name.as_deref(), Some("My tasks"));
-}
-
-#[tokio::test]
-async fn temporary_helper_reactivates_the_default_workspace_without_restarting_the_bot() {
-    let fixture = fixture().await;
-    let (_, pool, _, control, conversation) = &fixture;
-    let (_, main) = bot(conversation).await;
-    let workspace = control.queries().list_workspaces().await.unwrap().remove(0);
-    let repository = SqliteWorkspaceRepository::new(pool.clone());
-    assert_eq!(
-        repository
-            .mark_deleted(&workspace.workspace_id)
-            .await
-            .unwrap(),
-        1
-    );
-    assert_eq!(
-        repository
-            .get_workspace(&workspace.workspace_id)
-            .await
-            .unwrap()
-            .unwrap()
-            .state,
-        "deleted"
-    );
-
-    let restored = assert_temporary_helper_uses_default_workspace(&fixture, &main).await;
-    assert_eq!(restored.workspace_id, workspace.workspace_id);
-}
-
-#[tokio::test]
-async fn temporary_helper_registers_the_deleted_default_workspace_without_restarting_the_bot() {
-    let fixture = fixture().await;
-    let (_, pool, _, control, conversation) = &fixture;
-    let (_, main) = bot(conversation).await;
-    let workspace = control.queries().list_workspaces().await.unwrap().remove(0);
-    assert_eq!(
-        sqlx::query("DELETE FROM workspaces WHERE workspace_id = ?")
-            .bind(&workspace.workspace_id)
-            .execute(pool)
-            .await
-            .unwrap()
-            .rows_affected(),
-        1
-    );
+async fn temporary_helpers_reject_symlinks_and_file_collisions() {
+    let (root, _, _, control, conversation) = fixture().await;
+    let (_, main) = bot(&conversation).await;
+    let helpers = HelperService::new(control.clone(), conversation);
+    let workspace = root.path().join("workspace");
+    let outside = root.path().join("secrets");
+    std::fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &workspace).unwrap();
     assert!(
-        control
-            .queries()
-            .list_workspaces()
+        helpers
+            .execute(temporary_helper(&main, "task"))
             .await
-            .unwrap()
-            .is_empty()
+            .is_err()
     );
-
-    let restored = assert_temporary_helper_uses_default_workspace(&fixture, &main).await;
-    assert_ne!(restored.workspace_id, workspace.workspace_id);
+    assert!(!outside.join("task").exists());
+    std::fs::remove_file(&workspace).unwrap();
+    std::fs::create_dir(&workspace).unwrap();
+    std::os::unix::fs::symlink(&outside, workspace.join("link")).unwrap();
+    std::fs::write(workspace.join("file"), "existing").unwrap();
+    for name in ["link", "file"] {
+        assert!(
+            helpers
+                .execute(temporary_helper(&main, name))
+                .await
+                .is_err()
+        );
+    }
+    assert_eq!(
+        control.queries().list_owned_sessions("bot").await.unwrap(),
+        [main]
+    );
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn temporary_helper_recovers_a_symlinked_default_workspace_using_its_canonical_path() {
-    let fixture = fixture().await;
-    let (root, pool, _, control, conversation) = &fixture;
-    let target = root.path().join("tasks");
-    std::fs::create_dir(&target).unwrap();
-    std::os::unix::fs::symlink(&target, root.path().join("Pontia")).unwrap();
-    let (_, main) = bot(conversation).await;
-    let workspace = control.queries().list_workspaces().await.unwrap().remove(0);
-    SqliteWorkspaceRepository::new(pool.clone())
-        .mark_deleted(&workspace.workspace_id)
+async fn previously_registered_pontia_directory_accepts_project_helpers() {
+    let (root, pool, _, control, conversation) = fixture().await;
+    let path = root.path().join("Pontia");
+    std::fs::create_dir(&path).unwrap();
+    let (workspace, _) = upsert_canonical_workspace(&pool, path.to_str().unwrap(), None)
         .await
         .unwrap();
-
-    let restored = assert_temporary_helper_uses_default_workspace(&fixture, &main).await;
-    assert_eq!(restored.workspace_id, workspace.workspace_id);
+    let (_, main) = bot(&conversation).await;
+    let helpers = HelperService::new(control, conversation);
+    helpers
+        .execute(project_helper(&main, &workspace.workspace_id, None))
+        .await
+        .unwrap();
     assert_eq!(
-        restored.canonical_path,
-        target.canonicalize().unwrap().to_str().unwrap()
+        recent_project_ids(&pool, &workspace.workspace_id)
+            .await
+            .len(),
+        1
     );
 }
 

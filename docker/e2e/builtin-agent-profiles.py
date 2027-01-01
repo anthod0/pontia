@@ -40,7 +40,8 @@ def main():
             data=None if payload is None else json.dumps(payload).encode(),
         )
         with urllib.request.urlopen(req, timeout=60) as response:
-            return json.load(response)["data"]
+            result = json.load(response)
+            return result if path.startswith("sessions/overview?") else result["data"]
 
     marker = uuid.uuid4().hex[:12]
     workspace = request("workspaces", {"root_id": "e2e"})["workspace"]
@@ -88,6 +89,11 @@ def check_pi_helper(request, marker):
 
     detail = wait_for("Pi helper did not complete its initial task", completed)
     assert detail["client_type"] == "pi", detail
+    assert detail["workspace_id"] is None, detail
+    assert detail["workspace"] == f"/home/e2e/.pontia/workspace/builtin-{marker}", detail
+    sessions = request("sessions/overview?sections=list")["groups"]["list"]["sessions"]
+    assert any(row["session_id"] == session_id for row in sessions), sessions
+    assert not Path("/home/e2e/Pontia").exists()
     print(
         f'{session_id} ran the built-in Pi profile with client default model {detail["model"]}',
         flush=True,

@@ -76,7 +76,6 @@ impl Fixture {
             .build();
         let bots = pontia_bot::conversation::ConversationService::new(
             app.control().clone(),
-            Some(root.path().to_owned()),
             app.workspace_browser().roots,
         );
         let state = if bound {

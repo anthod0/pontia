@@ -477,11 +477,8 @@ async fn bot_inputs_and_replies_use_the_owned_session_and_visible_chat() {
         .unwrap();
     assert_ne!(a_session, b_session);
     let workspaces = control.queries().list_workspaces().await.unwrap();
-    assert_eq!(workspaces.len(), 1);
-    assert_eq!(
-        Path::new(&workspaces[0].canonical_path),
-        _root.path().join("Pontia").canonicalize().unwrap()
-    );
+    assert!(workspaces.is_empty());
+    assert!(!_root.path().join("Pontia").exists());
 
     let turns = control.queries().list_turns(&a_session).await.unwrap();
     assert_eq!(turns.len(), 1);
@@ -985,7 +982,7 @@ async fn test_conversation(control: AgentControl) -> ConversationService {
         path: home.join("projects").display().to_string(),
     }];
     let workflows = pontia_workflow::WorkflowQueryService::new(test_workflows(&control).await);
-    ConversationService::new(control, Some(home), roots).with_workflows(workflows)
+    ConversationService::new(control, roots).with_workflows(workflows)
 }
 
 async fn fixture() -> Fixture {
@@ -1028,6 +1025,7 @@ async fn fixture_with_clients(
     }
     let control = AgentControl::builder(pool.clone(), root.path().to_owned())
         .managed_private_root(root.path().join("bot"))
+        .managed_private_root(root.path().join("workspace"))
         .clients(registry)
         .build();
     let service = test_conversation(control.clone()).await;
@@ -1566,6 +1564,7 @@ async fn helper_delivery_results_are_not_retried_and_failed_reports_survive_rest
     .unwrap();
     let recovered_control = AgentControl::builder(reopened, root.path().to_path_buf())
         .managed_private_root(root.path().join("bot"))
+        .managed_private_root(root.path().join("workspace"))
         .clients(control.clients())
         .build();
     let recovered = HelperService::new(

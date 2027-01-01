@@ -176,6 +176,7 @@ impl TestAppBuilder {
         let mut builder = AppState::builder(
             pontia_agent_control::AgentControl::builder(db.clone(), pontia_home.clone())
                 .managed_private_root(pontia_home.join("bot"))
+                .managed_private_root(pontia_home.join("workspace"))
                 .clients(self.clients.unwrap_or_else(crate::common::clients::clients))
                 .build(),
         )

@@ -63,10 +63,7 @@ impl Fixture {
     }
 
     async fn generate(&self) -> String {
-        self.service
-            .generate("a", &[], &[], "default-id")
-            .await
-            .unwrap()
+        self.service.generate("a", &[], &[]).await.unwrap()
     }
 }
 
@@ -111,14 +108,14 @@ async fn first_start_has_all_sections_and_does_not_create_user_file() {
         vec![],
     );
     assert!(matches!(
-        unconfigured.generate("a", &[], &[], "default-id").await,
+        unconfigured.generate("a", &[], &[]).await,
         Err(pontia_bot::handoff::Error::WorkflowQueriesUnavailable)
     ));
     assert!(!doc.contains("\n## User\n"));
     assert!(section(&doc, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!f.root.path().join("bot/USER.md").exists());
     assert!(matches!(
-        f.service.generate("missing", &[], &[], "default-id").await,
+        f.service.generate("missing", &[], &[]).await,
         Err(pontia_bot::handoff::Error::Control(
             pontia_core::Error::NotFound(_)
         ))
@@ -141,11 +138,7 @@ async fn each_bot_receives_its_own_identity_body() {
     assert!(doc.contains(&format!(
         "## Your Bot identity\n\n{description}\n\n## Workspace"
     )));
-    let other = f
-        .service
-        .generate("b", &[], &[], "default-id")
-        .await
-        .unwrap();
+    let other = f.service.generate("b", &[], &[]).await.unwrap();
     assert!(section(&other, "Your Bot identity").ends_with("None yet.\n"));
     assert!(!section(&other, "Your Bot identity").contains("发布计划"));
     assert!(!other.contains("发布计划"));
@@ -320,11 +313,7 @@ async fn recent_chat_selects_twenty_five_visible_messages_for_this_bot_in_chrono
             .bind(internal).bind(internal).execute(&f.pool).await.is_err());
     }
     assert!(!f.generate().await.contains("internal-secret"));
-    let other = f
-        .service
-        .generate("b", &[], &[], "default-id")
-        .await
-        .unwrap();
+    let other = f.service.generate("b", &[], &[]).await.unwrap();
     assert_eq!(ids(section(&other, "Recent Chat"), "- ["), ["msg-b-99"]);
 }
 
@@ -365,11 +354,7 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
             last_instruction_at: (session == "running").then(|| "2026-11-30T12:30:00.456Z".into()),
         });
     }
-    let doc = f
-        .service
-        .generate("a", &helpers, &[], "default-id")
-        .await
-        .unwrap();
+    let doc = f.service.generate("a", &helpers, &[]).await.unwrap();
     assert_eq!(
         ids(section(&doc, "Helpers"), "- `"),
         ["error", "idle", "retrieval", "running"]
@@ -404,13 +389,7 @@ async fn helpers_include_idle_and_error_but_exclude_exited_dreaming_and_other_bo
     assert!(section(&doc, "Helpers").contains("work\\-idle"));
     assert!(!section(&doc, "Recent Chat").contains("work-"));
     helpers.reverse();
-    assert_eq!(
-        f.service
-            .generate("a", &helpers, &[], "default-id")
-            .await
-            .unwrap(),
-        doc
-    );
+    assert_eq!(f.service.generate("a", &helpers, &[]).await.unwrap(), doc);
 }
 
 #[tokio::test]
@@ -603,11 +582,7 @@ async fn handoff_lists_builtin_profiles_first_preserving_each_groups_order() {
             ..launchable("codex", None)
         },
     ];
-    let doc = f
-        .service
-        .generate("a", &[], &profiles, "default-id")
-        .await
-        .unwrap();
+    let doc = f.service.generate("a", &[], &profiles).await.unwrap();
     assert_eq!(
         ids(section(&doc, "Agent Presets"), "- `"),
         ["pi", "codex", "writer", "auditor"]
@@ -622,11 +597,7 @@ async fn agent_profiles_include_launch_fields_and_escape_descriptions() {
         launchable("reviewer", Some(description)),
         launchable("writer", None),
     ];
-    let doc = f
-        .service
-        .generate("a", &[], &profiles, "default-id")
-        .await
-        .unwrap();
+    let doc = f.service.generate("a", &[], &profiles).await.unwrap();
     let text = section(&doc, "Agent Presets");
     assert_eq!(ids(text, "- `"), ["reviewer", "writer"]);
     assert_eq!(

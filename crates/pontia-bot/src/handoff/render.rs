@@ -88,7 +88,6 @@ pub(super) fn shared_document(
     role: Role<'_>,
     bot_name: &str,
     workspaces: &[WorkspaceView],
-    default_workspace_id: &str,
     roots: &[pontia_config::WorkspaceRootConfig],
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
@@ -129,14 +128,6 @@ pub(super) fn shared_document(
         output.push_str(&field(
             "Name",
             workspace.name.as_deref().unwrap_or("None yet."),
-        ));
-        output.push_str(&field(
-            "Type",
-            if workspace.workspace_id == default_workspace_id {
-                "Temporary"
-            } else {
-                "Project"
-            },
         ));
         output.push_str(&field("State", &workspace.state));
         output.push_str(&format!(
@@ -244,7 +235,6 @@ pub(super) fn document(
     bot_name: &str,
     bot_description: Option<&str>,
     workspaces: &[WorkspaceView],
-    default_workspace_id: &str,
     roots: &[pontia_config::WorkspaceRootConfig],
     memories: &[Memory],
     profiles: &[LaunchableAgentProfile],
@@ -259,7 +249,6 @@ pub(super) fn document(
         },
         bot_name,
         workspaces,
-        default_workspace_id,
         roots,
         memories,
         profiles,

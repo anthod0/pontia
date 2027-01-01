@@ -712,7 +712,7 @@ pub(super) enum HelperCommand {
         )]
         #[serde(skip_serializing_if = "Option::is_none")]
         workspace_id: Option<String>,
-        /// Keep this task's files in ~/Pontia/NAME
+        /// Create or reuse $PONTIA_HOME/workspace/<NAME> as the working directory
         #[arg(long, value_name = "NAME")]
         #[serde(skip_serializing_if = "Option::is_none")]
         temporary: Option<String>,

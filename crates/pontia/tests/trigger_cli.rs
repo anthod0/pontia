@@ -29,11 +29,7 @@ async fn manages_topic_rules_and_transfers_to_a_session() {
     let app = pontia_application::AppState::builder(control.clone())
         .external_api_token(Some("admin".into()))
         .build();
-    let bots = pontia_bot::conversation::ConversationService::new(
-        control.clone(),
-        Some(root.path().into()),
-        vec![],
-    );
+    let bots = pontia_bot::conversation::ConversationService::new(control.clone(), vec![]);
     let service = pontia_trigger::TriggerService::new(control.clone())
         .with_secrets(std::sync::Arc::new(pontia_trigger::FileSecrets::new(
             root.path(),

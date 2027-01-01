@@ -25,7 +25,7 @@ You can also request a Client or model directly in chat. The Bot checks which Pr
 
 For project work, the Bot starts a helper in the project's active Workspace. If several helpers will modify the same repository, ask each one to create its own Git worktree and branch. The worktrees stay associated with the original Workspace, so the helpers share project context without editing the same checkout.
 
-For independent, one-off work, the Bot can place output in a named folder under `~/Pontia` instead.
+For independent, one-off work, the Bot can place output in a named folder under `$PONTIA_HOME/workspace` instead.
 
 ## Check progress or add instructions
 

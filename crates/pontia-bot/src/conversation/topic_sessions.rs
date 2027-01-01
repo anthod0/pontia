@@ -78,9 +78,6 @@ impl ConversationService {
         }
         self.records.initialize(&bot.bot_id).await?;
         let directory = self.records.directory(&bot.bot_id).await?;
-        let default_workspace =
-            crate::workspaces::initialize_default(&self.control.db(), self.default_workspace()?)
-                .await?;
         let activity = self.target_activity(&bot.bot_id, Some(topic));
         let (instructions, included) = self
             .handoff
@@ -91,7 +88,6 @@ impl ConversationService {
                 message,
                 &crate::helpers::contexts(&self.control, &bot.bot_id, Some(topic)).await?,
                 &self.helper_profiles().await?,
-                &default_workspace.workspace_id,
             )
             .await
             .map_err(|error| Error::Domain(format!("Cannot prepare Topic handoff: {error}")))?;

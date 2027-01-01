@@ -22,7 +22,7 @@ Bot 是一台 Pontia 设备上的长期助手。每个 Bot 有自己的对话并
 
 处理现有项目时，先把项目目录激活为 Workspace，并告诉 Bot 具体项目；它会为任务复用该 Workspace。
 
-与项目无关的一次性任务可以放在 `~/Pontia` 下的 `YYYY-MM-DD_主题` 文件夹中，例如 `~/Pontia/2026-11-27_发布说明`。Bot 会在开始前告诉你路径，后续任务也可以继续使用同一文件夹。
+与项目无关的一次性任务可以放在 `$PONTIA_HOME/workspace` 下的 `YYYY-MM-DD_主题` 文件夹中，例如 `$PONTIA_HOME/workspace/2026-11-27_发布说明`。Bot 会在开始前告诉你路径，后续任务也可以继续使用同一文件夹。
 
 需要隔离 Git 分支时，Bot 会从原项目 Workspace 启动工作，并让 helper 在其中新建独立 worktree。无需把每个 worktree 再激活为 Workspace。
 
