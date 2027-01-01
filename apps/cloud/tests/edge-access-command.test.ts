@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { migrateSqlite } from "./sqlite-migrations";
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
@@ -5,6 +6,7 @@ import {
   buildEdgeLookupSql,
   buildSetAccessSql,
   parseCommandInput,
+  resolveWrangler,
   runCommand,
   type AccessScope,
   type EdgeRecord,
@@ -81,6 +83,22 @@ async function changeAccess(
 }
 
 describe("edge access command", () => {
+  test("prefers local Wrangler, then workspace and repository installs, then PATH", () => {
+    const name = process.platform === "win32" ? "wrangler.cmd" : "wrangler";
+    const [cloud, workspace, repository] = ["..", "../..", "../../.."].map((root) =>
+      resolve(import.meta.dir, root, "node_modules", ".bin", name),
+    );
+    const installed = new Set([cloud, workspace, repository]);
+    const exists = (path: string) => installed.has(path);
+    expect(resolveWrangler(exists)).toBe(cloud);
+    installed.delete(cloud);
+    expect(resolveWrangler(exists)).toBe(workspace);
+    installed.delete(workspace);
+    expect(resolveWrangler(exists)).toBe(repository);
+    installed.delete(repository);
+    expect(resolveWrangler(exists)).toBe(name);
+  });
+
   for (const [initial, target] of [
     ["public", "private"],
     ["private", "public"],

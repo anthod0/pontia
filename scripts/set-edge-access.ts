@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isIP } from "node:net";
 import { createInterface } from "node:readline/promises";
@@ -140,6 +141,15 @@ function parseEdgeRow(value: unknown): EdgeRecord {
   };
 }
 
+export function resolveWrangler(exists: (path: string) => boolean = existsSync): string {
+  const name = process.platform === "win32" ? "wrangler.cmd" : "wrangler";
+  for (const root of [CLOUD_ROOT, dirname(CLOUD_ROOT), REPOSITORY_ROOT]) {
+    const path = join(root, "node_modules", ".bin", name);
+    if (exists(path)) return path;
+  }
+  return name;
+}
+
 export class WranglerD1Client implements D1Client {
   async findEdge(edgeId: string): Promise<EdgeRecord | null> {
     const result = await this.execute(buildEdgeLookupSql(edgeId));
@@ -174,12 +184,7 @@ export class WranglerD1Client implements D1Client {
 
   private async execute(sql: string): Promise<WranglerResult> {
     const config = join(CLOUD_ROOT, "wrangler.toml");
-    const executable = join(
-      CLOUD_ROOT,
-      "node_modules",
-      ".bin",
-      process.platform === "win32" ? "wrangler.cmd" : "wrangler",
-    );
+    const executable = resolveWrangler();
     let child;
     try {
       child = Bun.spawn(
