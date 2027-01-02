@@ -50,7 +50,7 @@ async fn accept_tunnel(
     tls: TlsAcceptor,
     authority: String,
     selected: &'static str,
-) {
+) -> tokio_tungstenite::WebSocketStream<tokio_rustls::server::TlsStream<tokio::net::TcpStream>> {
     let socket = tls
         .accept(listener.accept().await.unwrap().0)
         .await
@@ -59,7 +59,7 @@ async fn accept_tunnel(
         clippy::result_large_err,
         reason = "tungstenite defines the callback error type"
     )]
-    let _socket = accept_hdr_async(socket, |req: &Request, mut res: Response| {
+    accept_hdr_async(socket, |req: &Request, mut res: Response| {
         assert_eq!(req.headers()["host"], authority);
         assert_eq!(
             req.headers()["sec-websocket-protocol"],
@@ -72,7 +72,7 @@ async fn accept_tunnel(
         Ok(res)
     })
     .await
-    .unwrap();
+    .unwrap()
 }
 
 #[tokio::test]
@@ -188,4 +188,35 @@ fn handshake_requires_one_selected_supported_protocol() {
     );
     headers.append(name, HeaderValue::from_static("other"));
     assert!(selected_protocol(&headers).is_none());
+}
+
+#[tokio::test]
+async fn connection_state_tracks_negotiated_protocol_until_disconnect() {
+    for (header, expected) in [
+        (protocol::SUBPROTOCOL, protocol::TunnelProtocol::Mux),
+        (protocol::H2_SUBPROTOCOL, protocol::TunnelProtocol::H2),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let authority = format!("edge.invalid:{}", listener.local_addr().unwrap().port());
+        let url = Url::parse(&format!("wss://{authority}/tunnel")).unwrap();
+        let (cert, tls) = certificate("edge.invalid");
+        let server = tokio::spawn(accept_tunnel(listener, tls, authority, header));
+        let client = client(vec![cert]);
+        let mut state = client.connection_state();
+        assert_eq!(*state.borrow(), None);
+        let (socket, selected) = client.connection(&url, "test-ticket").await.unwrap();
+        let (_shutdown, rx) = watch::channel(false);
+        let task = tokio::spawn(async move { client.serve_connection(socket, selected, rx).await });
+        timeout(Duration::from_secs(3), state.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*state.borrow(), Some(expected));
+        drop(server.await.unwrap());
+        timeout(Duration::from_secs(3), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*state.borrow(), None);
+    }
 }

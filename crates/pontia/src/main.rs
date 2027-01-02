@@ -23,10 +23,10 @@ use clap::{
 use initialization::{
     InitRunner, RealInitPlatform, RealInitRunner, RealRemoteSetup, RemoteSetup, run_init,
 };
-use pontia::{lifecycle::RemoteServiceState, setup};
+use pontia::setup;
 use service::{
-    LifecycleCommand, apply_remote_edge, restart_service_for_remote_config, run_diagnostics,
-    run_lifecycle, run_uninstall, sibling_pontiad, user_home,
+    LifecycleCommand, apply_remote_config, run_diagnostics, run_lifecycle, run_uninstall,
+    sibling_pontiad, user_home,
 };
 use update::run_update;
 
@@ -335,27 +335,7 @@ async fn execute_with<I: InitRunner, R: RemoteSetup>(
         }
         Command::Remote(command) => {
             let vars: HashMap<String, String> = env::vars().collect();
-            match remote::run(command, &vars).await? {
-                remote::ServiceRestart::Required => restart_service_for_remote_config()?,
-                remote::ServiceRestart::NotRequired => {}
-                remote::ServiceRestart::ApplyEdge { edge_id } => {
-                    let outcome = apply_remote_edge().map_err(|error| format!(
-                        "Edge target {edge_id} is saved, but the service could not apply it: {error}. Fix the service and run `pontia up` to apply the saved target (or restart an unmanaged pontiad manually)."
-                    ))?;
-                    match outcome {
-                        RemoteServiceState::Restarted => println!(
-                            "Service restarted. Remote connectivity has not been verified; reconnect or refresh the Dashboard."
-                        ),
-                        RemoteServiceState::Stopped => println!(
-                            "Service is stopped. The saved Edge target will apply on the next `pontia up`."
-                        ),
-                        RemoteServiceState::Unmanaged => println!(
-                            "The service for this configuration is not managed here. Restart pontiad manually to apply the saved Edge target, then refresh the Dashboard."
-                        ),
-                    }
-                }
-            }
-            Ok(true)
+            remote::output::execute(command, &vars, apply_remote_config).await
         }
         Command::Update => run_update(|_, _| Ok(())).await,
         #[cfg(any(target_os = "linux", target_os = "macos"))]

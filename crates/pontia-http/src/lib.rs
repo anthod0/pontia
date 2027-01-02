@@ -22,6 +22,7 @@ pub use bot::{BotState, bot_local_router, bot_router};
 pub use state::HttpState;
 mod local;
 pub use local::local_router;
+
 mod schedule;
 pub use api::triggers::{trigger_dashboard_router, trigger_local_router};
 pub use schedule::dashboard_router as schedule_dashboard_router;
@@ -35,6 +36,13 @@ pub mod health;
 pub mod state;
 
 pub(crate) const EXTERNAL_API_REQUEST_BODY_LIMIT: usize = 2 * 1024 * 1024;
+
+pub fn local_admin_router(state: AppState, routes: Router) -> Router {
+    local_router(routes.route_layer(middleware::from_fn_with_state(
+        state,
+        api::authentication::authenticate_admin,
+    )))
+}
 
 pub async fn serve_with_shutdown_timeout<F>(
     listener: tokio::net::TcpListener,

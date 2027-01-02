@@ -711,9 +711,15 @@ fn login_rejects_plaintext_http_without_writing_a_credential() {
 }
 
 #[test]
-fn removed_remote_status_is_rejected() {
-    let output = pontia().args(["remote", "status"]).output().unwrap();
-    assert_eq!(output.status.code(), Some(2));
+fn remote_status_reports_disabled_without_login() {
+    let dir = temp_dir("remote-status");
+    let output = pontia()
+        .args(["remote", "status"])
+        .env("PONTIA_HOME", dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("disabled"));
 }
 
 #[test]

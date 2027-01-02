@@ -249,3 +249,33 @@ async fn tcp_server_supplies_loopback_peer() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn remote_status_requires_loopback_and_an_admin_token() {
+    let app = TestApp::builder()
+        .external_api_token(Some("local-secret".into()))
+        .build()
+        .await;
+    let router = crate::common::http::entrypoints(app.state.clone())
+        .local_http()
+        .merge(pontia_http::local_admin_router(
+            app.state.clone(),
+            Router::new().route("/remote/status", get(|| async { StatusCode::OK })),
+        ));
+    for (peer, token, status) in [
+        ("192.0.2.1:1234", "local-secret", StatusCode::FORBIDDEN),
+        ("127.0.0.1:1234", "wrong", StatusCode::UNAUTHORIZED),
+        ("127.0.0.1:1234", "local-secret", StatusCode::OK),
+    ] {
+        let request = Request::get("/local/remote/status")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = router
+            .clone()
+            .oneshot(with_peer(request, peer.parse().unwrap()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+    }
+}

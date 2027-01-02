@@ -35,9 +35,12 @@ impl CloudRoutes {
         ))
     }
 }
-pub async fn track(mut connected: watch::Receiver<bool>, edge: watch::Sender<bool>) {
+pub async fn track(
+    mut connected: watch::Receiver<Option<pontia_tunnel::protocol::TunnelProtocol>>,
+    edge: watch::Sender<bool>,
+) {
     while connected.changed().await.is_ok() {
-        edge.send_replace(*connected.borrow_and_update());
+        edge.send_replace(connected.borrow_and_update().is_some());
     }
     edge.send_replace(false);
 }
@@ -78,13 +81,13 @@ mod tests {
 
     #[tokio::test]
     async fn forwards_active_tunnel_and_clears_on_disconnect() {
-        let (tunnel, rx) = watch::channel(false);
+        let (tunnel, rx) = watch::channel(None);
         let (tx, mut observed) = watch::channel(false);
         let task = tokio::spawn(track(rx, tx));
-        tunnel.send_replace(true);
+        tunnel.send_replace(Some(pontia_tunnel::protocol::TunnelProtocol::Mux));
         observed.changed().await.unwrap();
         assert!(*observed.borrow());
-        tunnel.send_replace(false);
+        tunnel.send_replace(None);
         observed.changed().await.unwrap();
         assert!(!*observed.borrow());
         drop(tunnel);

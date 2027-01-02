@@ -286,6 +286,7 @@ async fn serve(
             workflows,
             bots.clone(),
         ));
+    let admin_state = app_state.clone();
     let http_entrypoints = http::HttpEntrypoints::new(
         http::HttpState::new(app_state, dashboard),
         external_api,
@@ -293,6 +294,7 @@ async fn serve(
         schedules,
         bots,
     );
+    let mut tunnel = None;
     if let Some(device_id) = device {
         let (sessions, cloud_key) =
             e2e_identity::load(&config.pontia_home, device_id).map_err(|message| {
@@ -343,10 +345,23 @@ async fn serve(
             key: "PONTIA_AUTH_ORIGIN",
             message: error.to_string(),
         })?;
+        tunnel = Some(remote.connection_state());
         background.spawn(webhook::track(remote.connection_state(), edge_tx));
 
         background.spawn(remote.run(cleanup_shutdown.subscribe()));
     }
+    let home = config.pontia_home.clone();
+    let status = axum::Router::new().route(
+        "/remote/status",
+        axum::routing::get(move || async move {
+            let protocol = tunnel.as_ref().and_then(|rx| *rx.borrow());
+            axum::Json(serde_json::json!({
+                "home": home,
+                "connected": protocol.is_some(),
+                "protocol": protocol_name(protocol),
+            }))
+        }),
+    );
     inbox.resume_pending().await?;
     background.spawn(uploads::run(
         config.pontia_home.clone(),
@@ -362,7 +377,9 @@ async fn serve(
     });
     http::serve_with_shutdown_timeout(
         listener,
-        http_entrypoints.local_http(),
+        http_entrypoints
+            .local_http()
+            .merge(http::local_admin_router(admin_state, status)),
         async move {
             shutdown_signal().await;
             shutdown.notify();
@@ -370,6 +387,15 @@ async fn serve(
         Duration::from_secs(5),
     )
     .await
+}
+
+fn protocol_name(protocol: Option<pontia_tunnel::protocol::TunnelProtocol>) -> &'static str {
+    use pontia_tunnel::protocol::TunnelProtocol;
+    match protocol {
+        Some(TunnelProtocol::Mux) => "mux-v1",
+        Some(TunnelProtocol::H2) => "h2-v1",
+        None => "unknown",
+    }
 }
 
 fn local_addr(addr: SocketAddr) -> SocketAddr {
@@ -427,6 +453,14 @@ async fn shutdown_signal() {
 mod tests {
     use super::{Command, dashboard_url, parse_command};
     use std::net::SocketAddr;
+
+    #[test]
+    fn tunnel_protocol_labels_distinguish_disconnect_and_legacy_edges() {
+        use pontia_tunnel::protocol::TunnelProtocol;
+        assert_eq!(super::protocol_name(None), "unknown");
+        assert_eq!(super::protocol_name(Some(TunnelProtocol::Mux)), "mux-v1");
+        assert_eq!(super::protocol_name(Some(TunnelProtocol::H2)), "h2-v1");
+    }
 
     #[test]
     fn only_empty_arguments_select_daemon_startup() {

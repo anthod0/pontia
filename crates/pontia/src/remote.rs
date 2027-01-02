@@ -2,10 +2,17 @@
 mod device_config;
 #[path = "remote/identity.rs"]
 mod identity;
+#[path = "remote/output.rs"]
+pub(crate) mod output;
 #[path = "remote/registration_api.rs"]
 mod registration_api;
 
-use std::{collections::HashMap, fs, io::ErrorKind, path::Path};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{ErrorKind, IsTerminal},
+    path::Path,
+};
 
 use clap::{Args, Subcommand};
 use dialoguer::{Confirm, Input, Select};
@@ -27,7 +34,7 @@ use registration_api::{
 };
 
 const REMOTE_HELP: &str = "\
-Requires 'pontia login'. Changes to remote access restart a running service.
+Registration requires 'pontia login'. Use --no-restart to defer service changes.
 
 Example:
   pontia remote enable --edge <EDGE_ID> --name \"Workstation\"
@@ -40,7 +47,7 @@ An already registered device keeps its name and edge.
 Use 'pontia remote edit' to change the name or select another Edge.";
 
 const EDIT_HELP: &str = "\
-Prompts for name, handle, and Edge unless --name or --handle is given.
+Prompts for name, handle, and Edge unless --name, --handle or --edge is given.
 Press Enter to keep each current value. Options change only the supplied fields.
 Changing the Edge restarts a running managed service and keeps the Dashboard URL.
 Changing the handle invalidates the previous Dashboard URL.";
@@ -48,12 +55,17 @@ Changing the handle invalidates the previous Dashboard URL.";
 #[derive(Debug, Args)]
 #[command(after_help = REMOTE_HELP)]
 pub(crate) struct RemoteCommand {
+    /// Print JSON without prompting
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: RemoteCommandKind,
 }
 
 #[derive(Debug, Subcommand)]
 enum RemoteCommandKind {
+    /// Show registration, local identity and live tunnel status
+    Status,
     /// List available edges
     #[command(after_help = "Output is JSON.")]
     Edges,
@@ -65,14 +77,23 @@ enum RemoteCommandKind {
     Edit(EditArgs),
     /// Replace the device E2E identity key
     #[command(after_help = "Open browser sessions must reconnect.")]
-    RotateKey,
+    RotateKey(WriteArgs),
     /// Unregister this machine and disable remote access
     #[command(after_help = "The 'pontia login' credential is kept.")]
-    Disable,
+    Disable(WriteArgs),
+}
+
+#[derive(Debug, Default, Args)]
+struct WriteArgs {
+    /// Skip the service restart and apply pending changes on the next restart
+    #[arg(long)]
+    no_restart: bool,
 }
 
 #[derive(Debug, Default, Args)]
 struct EnableArgs {
+    #[command(flatten)]
+    write: WriteArgs,
     /// Use auto or an edge ID from 'pontia remote edges' (requires --name)
     #[arg(long, value_name = "EDGE_ID", requires = "name")]
     edge: Option<String>,
@@ -83,6 +104,11 @@ struct EnableArgs {
 
 #[derive(Debug, Args)]
 struct EditArgs {
+    #[command(flatten)]
+    write: WriteArgs,
+    /// Select auto or an Edge ID without prompting for confirmation
+    #[arg(long, value_name = "auto|EDGE_ID")]
+    edge: Option<String>,
     /// Set the device display name
     #[arg(long)]
     name: Option<String>,
@@ -91,25 +117,81 @@ struct EditArgs {
     handle: Option<String>,
 }
 
+#[derive(Debug)]
 pub(crate) enum ServiceRestart {
     Required,
     NotRequired,
-    ApplyEdge { edge_id: String },
+}
+
+pub(crate) struct WriteResult {
+    pub(crate) restart: ServiceRestart,
+    changes: Vec<&'static str>,
+    device: Option<Device>,
+}
+
+impl WriteResult {
+    fn unchanged() -> Self {
+        Self {
+            restart: ServiceRestart::NotRequired,
+            changes: vec![],
+            device: None,
+        }
+    }
 }
 
 pub(crate) async fn run(
     command: RemoteCommand,
     vars: &HashMap<String, String>,
-) -> Result<ServiceRestart, String> {
+) -> Result<WriteResult, String> {
+    let json = command.json;
     match command.command {
-        RemoteCommandKind::Edges => edges(vars).await.map(|_| ServiceRestart::NotRequired),
-        RemoteCommandKind::Enable(args) => enable_with_args(vars, args, None, false)
+        RemoteCommandKind::Edges => edges(vars).await.map(|_| WriteResult::unchanged()),
+        RemoteCommandKind::Status => output::status(vars, json)
             .await
-            .map(|access| access.restart),
-        RemoteCommandKind::Edit(args) => edit(vars, args).await,
-        RemoteCommandKind::RotateKey => rotate_key(vars).await.map(|_| ServiceRestart::Required),
-        RemoteCommandKind::Disable => disable(vars).await.map(|_| ServiceRestart::Required),
+            .map(|_| WriteResult::unchanged()),
+        RemoteCommandKind::Enable(args) => enable_with_args(vars, args, None, false, json).await,
+        RemoteCommandKind::Edit(args) => edit(vars, args, json).await,
+        RemoteCommandKind::RotateKey(_) => {
+            let device = rotate_key(vars).await?;
+            if !json {
+                println!(
+                    "Device identity key rotated to version {}.",
+                    device.e2e_key_version
+                );
+            }
+            Ok(WriteResult {
+                restart: ServiceRestart::Required,
+                changes: vec!["identity"],
+                device: Some(device),
+            })
+        }
+        RemoteCommandKind::Disable(_) => {
+            let changed = disable(vars).await?;
+            if !json {
+                println!(
+                    "{}",
+                    if changed {
+                        "Remote access disabled."
+                    } else {
+                        "Remote access is already disabled."
+                    }
+                );
+            }
+            Ok(if changed {
+                WriteResult {
+                    restart: ServiceRestart::Required,
+                    changes: vec!["disabled"],
+                    device: None,
+                }
+            } else {
+                WriteResult::unchanged()
+            })
+        }
     }
+}
+
+fn can_prompt(json: bool) -> bool {
+    !json && std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
 }
 
 #[derive(Debug, Deserialize)]
@@ -124,7 +206,7 @@ struct Edge {
     name: String,
 }
 
-#[derive(Debug, Default, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum EdgeMode {
     Auto,
@@ -191,7 +273,11 @@ pub async fn enable_with_defaults(
     vars: &HashMap<String, String>,
     planned_id: Option<String>,
 ) -> Result<RemoteAccess, String> {
-    enable_with_args(vars, EnableArgs::default(), planned_id, true).await
+    let result = enable_with_args(vars, EnableArgs::default(), planned_id, true, false).await?;
+    Ok(RemoteAccess {
+        device_handle: result.device.expect("enable returns a device").handle,
+        restart: result.restart,
+    })
 }
 
 async fn enable_with_args(
@@ -199,7 +285,8 @@ async fn enable_with_args(
     args: EnableArgs,
     planned_id: Option<String>,
     use_defaults: bool,
-) -> Result<RemoteAccess, String> {
+    json: bool,
+) -> Result<WriteResult, String> {
     let home = login::pontia_home(vars)?;
     let origin = login::auth_origin(vars)?;
     let credential = read_credential(&home.join("auth.json"), "enabling")?;
@@ -210,20 +297,27 @@ async fn enable_with_args(
         credential: &credential,
     };
     let config_path = home.join("config.toml");
-    let device_id = ensure_device_id(&config_path, planned_id)?;
-    let e2e_config = api.e2e_config().await?;
+    let needs_input = !use_defaults && args.edge.is_none() && !can_prompt(json);
+    let missing = "non-interactive registration requires --edge and --name";
+    let device_id = if needs_input {
+        read_device_id(&config_path)?.ok_or(missing)?
+    } else {
+        ensure_device_id(&config_path, planned_id)?
+    };
 
     if let Some(device) = api.find_device(&device_id).await? {
         let identity_path = home.join("e2e-identity.json");
         if stored_identity_matches(&identity_path, &device)? {
-            print_registered(&device, true);
-            return remote_access(device, ServiceRestart::NotRequired);
+            return registration_result(device, RegistrationChange::Unchanged, json);
         }
+        let e2e_config = api.e2e_config().await?;
         let device = rotate_registered_identity(&api, &identity_path, device, &e2e_config).await?;
-        print_registered(&device, true);
-        return remote_access(device, ServiceRestart::Required);
+        return registration_result(device, RegistrationChange::Repaired, json);
     }
 
+    if needs_input {
+        return Err(missing.into());
+    }
     let mut edges = api.fetch_edges().await?;
     if edges.is_empty() {
         return Err("no edge is currently available for registration".to_string());
@@ -254,11 +348,10 @@ async fn enable_with_args(
         _ => return Err("--edge and --name must be provided together".to_string()),
     };
     validate_name(&name)?;
-
+    let e2e_config = api.e2e_config().await?;
     let device =
         register_new_identity(&api, &home, &device_id, &name, &edge.id, &e2e_config).await?;
-    print_registered(&device, false);
-    remote_access(device, ServiceRestart::Required)
+    registration_result(device, RegistrationChange::Registered, json)
 }
 
 fn default_device_name() -> Result<String, String> {
@@ -308,14 +401,28 @@ pub(crate) async fn registration_status(
     Ok(RegistrationStatus::Registered { device, identity })
 }
 
-async fn edit(vars: &HashMap<String, String>, args: EditArgs) -> Result<ServiceRestart, String> {
+async fn edit(
+    vars: &HashMap<String, String>,
+    args: EditArgs,
+    json: bool,
+) -> Result<WriteResult, String> {
+    let parameter_mode = args.name.is_some() || args.handle.is_some() || args.edge.is_some();
+    if !parameter_mode && !can_prompt(json) {
+        return Err("non-interactive editing requires --name, --handle or --edge".into());
+    }
     let home = login::pontia_home(vars)?;
     let device_id = read_device_id(&home.join("config.toml"))?
         .ok_or_else(|| "remote access is disabled; run `pontia remote enable` first".to_string())?;
-    let parameter_mode = args.name.is_some() || args.handle.is_some();
+
     let mut name = args.name.map(|value| value.trim().to_string());
     let mut handle = args.handle.map(|value| value.trim().to_string());
-    let mut edge_id = None;
+    let mut edge_id = args.edge;
+    if edge_id
+        .as_deref()
+        .is_some_and(|id| id != "auto" && !device_config::uuid_v7(id))
+    {
+        return Err("--edge must be auto or an Edge ID from `pontia remote edges`".into());
+    }
     if let Some(value) = &name {
         validate_name(value)?;
     }
@@ -368,48 +475,76 @@ async fn edit(vars: &HashMap<String, String>, args: EditArgs) -> Result<ServiceR
         edges.insert(0, auto_edge());
         let current_selection = current.edge_selection();
         let selected = select_edge(&edges, Some(current_selection))?;
-        if selected.id != current_selection {
-            if !stored_identity_matches(&home.join("e2e-identity.json"), &current)? {
-                return Err("the local device identity does not match Cloud; run `pontia remote enable` to repair it before changing the Edge".into());
-            }
-            if !Confirm::with_theme(&terminal::theme())
+        edge_id = Some(selected.id.clone());
+    }
+    edge_id = edge_id.filter(|id| id != current.edge_selection());
+    if let Some(id) = &edge_id {
+        if !stored_identity_matches(&home.join("e2e-identity.json"), &current)? {
+            return Err("the local device identity does not match Cloud; run `pontia remote enable` to repair it before changing the Edge".into());
+        }
+        let action = if args.write.no_restart {
+            ""
+        } else {
+            " and restart the running service"
+        };
+        if !parameter_mode
+            && !Confirm::with_theme(&terminal::theme())
                 .with_prompt(format!(
-                    "Change Edge from {} to {} and restart the running service?",
-                    current_selection, selected.name
+                    "Change Edge from {} to {id}{action}?",
+                    current.edge_selection()
                 ))
                 .default(false)
                 .interact()
                 .map_err(|error| format!("failed to confirm the Edge change: {error}"))?
-            {
-                return Ok(ServiceRestart::NotRequired);
-            }
-            edge_id = Some(selected.id.clone());
+        {
+            return Ok(WriteResult::unchanged());
         }
     }
     name = name.filter(|value| value != &current.name);
     handle = handle.filter(|value| value != &current.handle);
     if name.is_none() && handle.is_none() && edge_id.is_none() {
-        println!("Device unchanged.");
-        return Ok(ServiceRestart::NotRequired);
+        if !json {
+            println!("Device unchanged.");
+        }
+        return Ok(WriteResult {
+            device: Some(current),
+            ..WriteResult::unchanged()
+        });
     }
-    let previous_handle = current.handle.clone();
+
     let device = api.edit_device(&device_id, name.as_deref(), handle.as_deref(), edge_id.as_deref())
             .await.map_err(|error| {
                 if let Some(edge) = &edge_id {
-                    format!("{error}. The intended Edge was {edge}. Run `pontia remote edit` to check the saved target; if it was saved, run `pontia up` to apply it (or restart an unmanaged pontiad manually).")
+                    format!("{error}. The intended Edge was {edge}. Run `pontia remote status` to check the saved target; if it was saved, run `pontia up` to apply it (or restart an unmanaged pontiad manually).")
                 } else { error }
             })?;
-    println!("Device profile saved.");
-    println!("  Device: {}", device.name);
-    println!("  Handle: {}", device.handle);
-    println!("  Edge: {}", device.selection_label());
-    println!("  Dashboard: {}", dashboard_url(&device.handle));
-    if device.handle != previous_handle {
-        println!("  The previous Dashboard URL is no longer valid.");
+    if !json {
+        println!("Device profile saved.");
+        println!("  Device: {}", device.name);
+        println!("  Handle: {}", device.handle);
+        println!("  Edge: {}", device.selection_label());
+        println!("  Dashboard: {}", dashboard_url(&device.handle));
+        if device.handle != current.handle {
+            println!("  The previous Dashboard URL is no longer valid.");
+        }
     }
-    Ok(match edge_id {
-        Some(edge_id) => ServiceRestart::ApplyEdge { edge_id },
-        None => ServiceRestart::NotRequired,
+    let mut changes = vec![];
+    if device.name != current.name {
+        changes.push("name");
+    }
+    if device.handle != current.handle {
+        changes.push("handle");
+    }
+    let restart = if device.edge_selection() != current.edge_selection() {
+        changes.push("edge");
+        ServiceRestart::Required
+    } else {
+        ServiceRestart::NotRequired
+    };
+    Ok(WriteResult {
+        restart,
+        changes,
+        device: Some(device),
     })
 }
 
@@ -417,7 +552,7 @@ fn dashboard_url(handle: &str) -> String {
     format!("https://app.pontia.dev/{handle}")
 }
 
-pub async fn rotate_key(vars: &HashMap<String, String>) -> Result<(), String> {
+async fn rotate_key(vars: &HashMap<String, String>) -> Result<Device, String> {
     let home = login::pontia_home(vars)?;
     let device_id = read_device_id(&home.join("config.toml"))?
         .ok_or_else(|| "remote access is disabled; run `pontia remote enable` first".to_string())?;
@@ -437,22 +572,14 @@ pub async fn rotate_key(vars: &HashMap<String, String>) -> Result<(), String> {
         "the configured remote device is not registered; run `pontia remote enable`".to_string()
     })?;
     let e2e_config = api.e2e_config().await?;
-    let device =
-        rotate_registered_identity(&api, &home.join("e2e-identity.json"), device, &e2e_config)
-            .await?;
-    println!(
-        "Device identity key rotated to version {}.",
-        device.e2e_key_version
-    );
-    Ok(())
+    rotate_registered_identity(&api, &home.join("e2e-identity.json"), device, &e2e_config).await
 }
 
-pub async fn disable(vars: &HashMap<String, String>) -> Result<(), String> {
+async fn disable(vars: &HashMap<String, String>) -> Result<bool, String> {
     let home = login::pontia_home(vars)?;
     let config_path = home.join("config.toml");
     let Some(device_id) = read_device_id(&config_path)? else {
-        println!("Remote access is already disabled.");
-        return Ok(());
+        return Ok(false);
     };
     let origin = login::auth_origin(vars)?;
     let credential = read_credential(&home.join("auth.json"), "disabling")?;
@@ -478,8 +605,7 @@ pub async fn disable(vars: &HashMap<String, String>) -> Result<(), String> {
             ));
         }
     }
-    println!("Remote access disabled.");
-    Ok(())
+    Ok(true)
 }
 
 fn read_credential(path: &Path, action: &str) -> Result<String, String> {
@@ -528,13 +654,32 @@ fn select_edge<'a>(edges: &'a [Edge], current: Option<&str>) -> Result<&'a Edge,
     Ok(&edges[selected])
 }
 
-fn remote_access(device: Device, restart: ServiceRestart) -> Result<RemoteAccess, String> {
+enum RegistrationChange {
+    Unchanged,
+    Repaired,
+    Registered,
+}
+
+fn registration_result(
+    device: Device,
+    change: RegistrationChange,
+    json: bool,
+) -> Result<WriteResult, String> {
     if !valid_device_handle(&device.handle) {
         return Err(uncertain_result());
     }
-    Ok(RemoteAccess {
-        device_handle: device.handle,
+    if !json {
+        print_registered(&device, !matches!(change, RegistrationChange::Registered));
+    }
+    let (restart, changes) = match change {
+        RegistrationChange::Unchanged => (ServiceRestart::NotRequired, vec![]),
+        RegistrationChange::Repaired => (ServiceRestart::Required, vec!["identity"]),
+        RegistrationChange::Registered => (ServiceRestart::Required, vec!["registered"]),
+    };
+    Ok(WriteResult {
         restart,
+        changes,
+        device: Some(device),
     })
 }
 

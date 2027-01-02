@@ -138,7 +138,7 @@ pub(super) async fn run_lifecycle(command: LifecycleCommand) -> Result<bool, Str
     }
 }
 
-pub(super) fn apply_remote_edge() -> Result<RemoteServiceState, String> {
+pub(super) fn apply_remote_config() -> Result<RemoteServiceState, String> {
     let config = pontia_config::AppConfig::from_env().map_err(|error| error.to_string())?;
     let definitions = FileDefinitionStore;
     let health = HttpHealthProbe;

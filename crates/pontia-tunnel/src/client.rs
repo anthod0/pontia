@@ -50,7 +50,7 @@ pub struct RemoteClient {
     connector: Connector,
     handler: DeviceRequestHandler,
     public_endpoints_only: bool,
-    connected: watch::Sender<bool>,
+    connected: watch::Sender<Option<protocol::TunnelProtocol>>,
 }
 
 #[derive(Deserialize)]
@@ -166,11 +166,11 @@ impl RemoteClient {
             connector,
             handler,
             public_endpoints_only: false,
-            connected: watch::Sender::new(false),
+            connected: watch::Sender::new(None),
         })
     }
 
-    pub fn connection_state(&self) -> watch::Receiver<bool> {
+    pub fn connection_state(&self) -> watch::Receiver<Option<protocol::TunnelProtocol>> {
         self.connected.subscribe()
     }
 
@@ -222,13 +222,23 @@ impl RemoteClient {
                 Err(error) => return error,
             },
         };
+        self.serve_connection(socket, selected, shutdown).await;
+        AttemptError::ConnectionEnded
+    }
+
+    async fn serve_connection(
+        &self,
+        socket: DeviceSocket,
+        selected: protocol::TunnelProtocol,
+        shutdown: watch::Receiver<bool>,
+    ) {
         info!(device_id = %self.device_id, "remote device connected");
-        self.connected.send_replace(true);
+        self.connected.send_replace(Some(selected));
         let started = Instant::now();
         let result =
             serve_device_with_protocol(selected, socket, self.handler.clone(), shutdown.clone())
                 .await;
-        self.connected.send_replace(false);
+        self.connected.send_replace(None);
         info!(
             device_id = %self.device_id,
             connected_ms = started.elapsed().as_millis() as u64,
@@ -236,7 +246,6 @@ impl RemoteClient {
             error = result.err().map(tracing::field::display),
             "remote connection ended"
         );
-        AttemptError::ConnectionEnded
     }
 
     async fn connect_selected(

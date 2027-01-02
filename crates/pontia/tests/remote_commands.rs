@@ -190,9 +190,24 @@ impl Cloud {
                             state.device = Some(device.clone());
                             (201, device)
                         }
+                        "DELETE" => {
+                            state.device = None;
+                            (204, Value::Null)
+                        }
                         "PATCH" => {
                             let device = state.device.as_mut().unwrap();
                             for (key, value) in body.as_object().unwrap() {
+                                if key == "edge_id" {
+                                    let auto = value == "auto";
+                                    device["edge_mode"] =
+                                        json!(if auto { "auto" } else { "fixed" });
+                                    device["edge_id"] = if auto {
+                                        json!(FIRST_EDGE)
+                                    } else {
+                                        value.clone()
+                                    };
+                                    continue;
+                                }
                                 let field = if key == "handle" {
                                     "device_handle"
                                 } else {
@@ -231,7 +246,7 @@ impl Cloud {
             panic!("not a remote command")
         };
         // Do not call main's dispatcher: it can restart the real user's service.
-        run(command, &self.vars).await
+        run(command, &self.vars).await.map(|result| result.restart)
     }
 }
 
@@ -560,4 +575,144 @@ async fn unchanged_profile_options_do_not_write_or_restart() {
         ServiceRestart::NotRequired
     ));
     assert!(cloud.state.lock().unwrap().edits.is_empty());
+}
+
+#[tokio::test]
+async fn edit_compares_selection_mode_even_when_assigned_edge_is_the_same() {
+    let cloud = Cloud::new();
+    cloud
+        .run(&["enable", "--edge", "auto", "--name", "Original"])
+        .await
+        .unwrap();
+    for (args, changed) in [
+        (vec!["edit", "--edge", "auto"], false),
+        (
+            vec![
+                "edit",
+                "--edge",
+                FIRST_EDGE,
+                "--name",
+                "Work",
+                "--handle",
+                "work-device",
+            ],
+            true,
+        ),
+        (vec!["edit", "--edge", FIRST_EDGE], false),
+        (vec!["edit", "--edge", "auto"], true),
+    ] {
+        let result = cloud.run(&args).await.unwrap();
+        assert_eq!(matches!(result, ServiceRestart::Required), changed);
+    }
+    let state = cloud.state.lock().unwrap();
+    assert_eq!(
+        state.edits,
+        vec![
+            json!({"edge_id":FIRST_EDGE,"name":"Work","handle":"work-device"}),
+            json!({"edge_id":"auto"})
+        ]
+    );
+}
+
+#[tokio::test]
+async fn edge_change_requires_matching_identity_even_with_explicit_confirmation() {
+    let cloud = Cloud::new();
+    cloud
+        .run(&["enable", "--edge", "auto", "--name", "Original"])
+        .await
+        .unwrap();
+    fs::remove_file(cloud.root.path().join("e2e-identity.json")).unwrap();
+    assert!(
+        cloud
+            .run(&["edit", "--edge", SECOND_EDGE])
+            .await
+            .unwrap_err()
+            .contains("identity")
+    );
+    assert!(cloud.state.lock().unwrap().edits.is_empty());
+}
+
+#[tokio::test]
+async fn write_commands_skip_restart_and_saved_apply_failures_exit_unsuccessfully() {
+    let cloud = Cloud::new();
+    for args in [
+        vec![
+            "enable",
+            "--edge",
+            "auto",
+            "--name",
+            "Original",
+            "--no-restart",
+        ],
+        vec!["edit", "--edge", FIRST_EDGE, "--no-restart"],
+        vec!["rotate-key", "--no-restart"],
+        vec!["edit", "--edge", "auto"],
+        vec!["disable", "--no-restart"],
+        vec!["disable"],
+    ] {
+        let apply_failure = args == ["edit", "--edge", "auto"];
+        let Command::Remote(command) =
+            Cli::try_parse_from(["pontia", "remote", "--json"].into_iter().chain(args))
+                .unwrap()
+                .command
+        else {
+            unreachable!()
+        };
+        let ok = remote::output::execute(command, &cloud.vars, || {
+            assert!(apply_failure, "unexpected restart");
+            Err("test apply failure".into())
+        })
+        .await
+        .unwrap();
+        assert_ne!(ok, apply_failure);
+        if apply_failure {
+            assert_eq!(
+                cloud.state.lock().unwrap().device.as_ref().unwrap()["edge_mode"],
+                "auto"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn status_exposes_registration_and_identity_without_credentials() {
+    let cloud = Cloud::new();
+    cloud
+        .run(&["enable", "--edge", "auto", "--name", "Original"])
+        .await
+        .unwrap();
+    let status = remote::output::status_fields(&cloud.vars).await.unwrap();
+    assert_eq!(status["status"], "registered");
+    assert_eq!(status["edge_mode"], "auto");
+    assert_eq!(status["edge_id"], FIRST_EDGE);
+    assert_eq!(status["edge_name"], "Selected edge");
+    assert_eq!(status["name"], "Original");
+    assert_eq!(status["handle"], "test-device");
+    assert_eq!(status["url"], "https://app.pontia.dev/test-device");
+    assert_eq!(status["identity_matches"], true);
+    assert_eq!(status["key_version"], 1);
+    let path = cloud.root.path().join("e2e-identity.json");
+    let stored: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(
+        !status
+            .to_string()
+            .contains(stored["private_key"].as_str().unwrap())
+    );
+    assert!(!status.to_string().contains(TOKEN));
+    fs::remove_file(path).unwrap();
+    assert_eq!(
+        remote::output::status_fields(&cloud.vars).await.unwrap()["identity_matches"],
+        false
+    );
+    cloud.state.lock().unwrap().device = None;
+    let missing = remote::output::status_fields(&cloud.vars).await.unwrap();
+    assert_eq!(missing["status"], "missing");
+    assert_eq!(missing["device_id"], status["device_id"]);
+    assert!(
+        cloud
+            .run(&["enable", "--json"])
+            .await
+            .unwrap_err()
+            .contains("--edge")
+    );
 }
