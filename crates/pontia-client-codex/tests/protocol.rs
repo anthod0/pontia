@@ -5,7 +5,10 @@ use tokio::{
     net::UnixListener,
     time::{Duration, timeout},
 };
-use tokio_tungstenite::{accept_async, tungstenite::Message};
+use tokio_tungstenite::{
+    accept_async, accept_async_with_config,
+    tungstenite::{Message, protocol::WebSocketConfig},
+};
 
 #[tokio::test]
 async fn correlates_out_of_order_responses_and_leaves_questions_to_tui() {
@@ -284,4 +287,70 @@ async fn invalid_daemon_metadata_never_receives_control_requests() {
         ));
         server.await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn accepts_single_websocket_frame_larger_than_default_16_mib_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let socket = root.path().join("large-frame.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let payload_len = 17 * 1024 * 1024;
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let config = WebSocketConfig::default()
+            .max_frame_size(None)
+            .max_message_size(None);
+        let mut wire = accept_async_with_config(stream, Some(config))
+            .await
+            .unwrap();
+        let init: Value =
+            serde_json::from_str(wire.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        wire.send(Message::Text(
+            json!({"id":init["id"],"result":{"userAgent":"codex/test","codexHome":"/tmp","platformFamily":"unix","platformOs":std::env::consts::OS}}).to_string().into(),
+        ))
+        .await
+        .unwrap();
+        wire.next().await.unwrap().unwrap();
+        let resume: Value =
+            serde_json::from_str(wire.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(resume["method"], "thread/resume");
+        let large_blob = "A".repeat(payload_len);
+        wire.send(Message::Text(
+            json!({"id":resume["id"],"result":{"thread":{"id":"thread-large","rollout":large_blob}}})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        let read: Value =
+            serde_json::from_str(wire.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        assert_eq!(read["method"], "thread/read");
+        wire.send(Message::Text(
+            json!({"id":read["id"],"result":{"thread":{"id":"thread-large"}}})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+    });
+
+    let connection = Connection::connect(&socket).await.unwrap();
+    let resumed = connection
+        .call("thread/resume", json!({"threadId":"thread-large"}))
+        .await
+        .unwrap();
+    assert_eq!(resumed["thread"]["id"], "thread-large");
+    assert_eq!(
+        resumed["thread"]["rollout"].as_str().map(str::len),
+        Some(payload_len)
+    );
+    assert!(connection.is_connected());
+
+    let read = connection
+        .call("thread/read", json!({"threadId":"thread-large"}))
+        .await
+        .unwrap();
+    assert_eq!(read["thread"]["id"], "thread-large");
+    server.await.unwrap();
+    connection.close().await;
 }

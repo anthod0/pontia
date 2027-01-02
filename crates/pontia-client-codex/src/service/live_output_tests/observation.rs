@@ -533,3 +533,240 @@ async fn unload_during_reconnect_retains_real_terminal_history() {
     );
     fixture.shutdown().await;
 }
+
+#[tokio::test]
+async fn poison_pill_disconnect_does_not_starve_other_sessions_and_recovers_after_backoff() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let root = tempfile::tempdir().unwrap();
+    let socket = root.path().join("app-server.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let codex_home = root.path().canonicalize().unwrap();
+    let poison_active = Arc::new(AtomicBool::new(true));
+    let server_poison = poison_active.clone();
+    let connections = Arc::new(Mutex::new(Vec::<mpsc::UnboundedSender<Command>>::new()));
+    let server_connections = connections.clone();
+    let resumed_threads = Arc::new(Mutex::new(Vec::<String>::new()));
+    let server_resumed = resumed_threads.clone();
+    let server_home = codex_home.clone();
+    let server = tokio::spawn(async move {
+        let mut peers = JoinSet::new();
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let poison_active = server_poison.clone();
+            let connections = server_connections.clone();
+            let resumed = server_resumed.clone();
+            let codex_home = server_home.clone();
+            peers.spawn(async move {
+                let mut wire = accept_async(stream).await.unwrap();
+                let (sender, mut commands) = mpsc::unbounded_channel();
+                connections.lock().await.push(sender);
+                loop {
+                    tokio::select! {
+                        command = commands.recv() => match command {
+                            Some(Command::Notify(value)) => {
+                                if wire.send(Message::Text(value.to_string().into())).await.is_err() {
+                                    break;
+                                }
+                            }
+                            _ => break,
+                        },
+                        frame = wire.next() => {
+                            let Some(Ok(Message::Text(frame))) = frame else { break };
+                            let request: Value = serde_json::from_str(&frame).unwrap();
+                            let Some(id) = request.get("id") else { continue };
+                            let method = request["method"].as_str().unwrap();
+                            let result = match method {
+                                "initialize" => json!({
+                                    "userAgent":"codex/dev",
+                                    "codexHome":codex_home,
+                                    "platformFamily":"unix",
+                                    "platformOs":std::env::consts::OS
+                                }),
+                                "config/read" => json!({"config":{}}),
+                                "thread/resume" => {
+                                    let thread_id = request["params"]["threadId"].as_str().unwrap().to_owned();
+                                    resumed.lock().await.push(thread_id.clone());
+                                    if thread_id == "thread-poison" && poison_active.load(Ordering::SeqCst) {
+                                        // Simulate a poison-pill disconnect triggered during thread/resume.
+                                        break;
+                                    }
+                                    json!({
+                                        "thread":{"id":thread_id,"cwd":codex_home,"canAcceptDirectInput":true,"status":{"type":"active"}},
+                                        "model":"test-model"
+                                    })
+                                }
+                                "thread/read" => {
+                                    let thread_id = request["params"]["threadId"].as_str().unwrap();
+                                    json!({
+                                        "thread":{"id":thread_id,"cwd":codex_home,"canAcceptDirectInput":true,"status":{"type":"active"}}
+                                    })
+                                }
+                                "thread/turns/list" => {
+                                    let thread_id = request["params"]["threadId"].as_str().unwrap();
+                                    let mut initial = turn(json!([]));
+                                    initial["id"] = json!(format!("turn-{thread_id}"));
+                                    json!({"data":[initial],"nextCursor":null})
+                                }
+                                other => panic!("unexpected RPC {other}"),
+                            };
+                            if wire
+                                .send(Message::Text(json!({"id":id,"result":result}).to_string().into()))
+                                .await
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    CodexRuntime::install_for_test(root.path(), socket.clone())
+        .await
+        .unwrap();
+    let pool = pontia_storage_sqlite::connect_sqlite("sqlite::memory:")
+        .await
+        .unwrap();
+    pontia_storage_sqlite::run_migrations(&pool).await.unwrap();
+    pontia_agent_control::workspaces::upsert_canonical_workspace(
+        &pool,
+        codex_home.to_str().unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    pontia_storage_sqlite::repositories::agent_clients::SqliteAgentClientRepository::new(
+        pool.clone(),
+    )
+    .save("codex", "default", true)
+    .await
+    .unwrap();
+    let mut clients = ClientRegistry::default();
+    clients.register(crate::registration());
+    let app = AgentControl::builder(pool, root.path().into())
+        .clients(clients)
+        .build();
+
+    let create_bound = |thread_id: &str| {
+        let app = app.clone();
+        let workspace = root.path().to_path_buf();
+        let thread_id = thread_id.to_owned();
+        async move {
+            let session = app
+                .session_commands()
+                .create_session(
+                    serde_json::from_value::<CreateSessionRequest>(
+                        json!({"client_type":"codex","workspace":workspace}),
+                    )
+                    .unwrap(),
+                )
+                .await
+                .unwrap()
+                .session
+                .session_id;
+            AgentBindingService::new(app.db())
+                .upsert_binding(UpsertAgentBindingRequest {
+                    session_id: session.clone(),
+                    client_type: "codex".into(),
+                    launch_cwd: workspace.display().to_string(),
+                    client_session_key: thread_id,
+                    client_session_file: None,
+                    metadata: json!({}),
+                })
+                .await
+                .unwrap();
+            session
+        }
+    };
+    let poison_session = create_bound("thread-poison").await;
+    let healthy_session = create_bound("thread-healthy").await;
+
+    let (shutdown, receiver) = watch::channel(false);
+    let observer = CodexObserver::new(&app, root.path().into())
+        .with_disconnect_backoff(Duration::from_secs(3), Duration::from_secs(10));
+    observer.prepare().await.unwrap();
+    let observer = tokio::spawn(observer.run(receiver));
+
+    // Even though thread-poison disconnects the initial connection, reconnect backs it off
+    // and subscribes thread-healthy without starvation.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(runtime) = CodexRuntime::existing(root.path()).await
+                && runtime.subscription(&healthy_session).await
+                    == Some(SubscriptionState::Available)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let runtime = CodexRuntime::existing(root.path()).await.unwrap();
+    assert_eq!(runtime.subscription(&poison_session).await, None);
+    connections
+        .lock()
+        .await
+        .last()
+        .unwrap()
+        .send(Command::Notify(delta(
+            "thread-healthy",
+            "turn-thread-healthy",
+            "msg-1",
+            json!("healthy live delta"),
+        )))
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if let Some(snapshot) = app
+                .live_output()
+                .subscribe_session(&healthy_session)
+                .initial_snapshot
+                && snapshot.items == vec![text("msg-1", "healthy live delta")]
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    // Once the poison condition clears, the deferred backoff retry recovers the session.
+    poison_active.store(false, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(6), async {
+        loop {
+            if let Some(runtime) = CodexRuntime::existing(root.path()).await
+                && runtime.subscription(&poison_session).await == Some(SubscriptionState::Available)
+                && runtime.subscription(&healthy_session).await
+                    == Some(SubscriptionState::Available)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    assert!(
+        resumed_threads
+            .lock()
+            .await
+            .iter()
+            .filter(|thread| *thread == "thread-poison")
+            .count()
+            >= 2
+    );
+
+    shutdown.send(true).unwrap();
+    observer.await.unwrap();
+    app.inbox_commands().stop_scheduling().await;
+    CodexRuntime::shutdown(root.path()).await;
+    server.abort();
+    let _ = server.await;
+}

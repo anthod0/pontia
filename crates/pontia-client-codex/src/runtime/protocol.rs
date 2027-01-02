@@ -15,7 +15,10 @@ use tokio::{
     net::UnixStream,
     sync::{Mutex, broadcast, mpsc, oneshot},
 };
-use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{Message, protocol::WebSocketConfig},
+};
 
 pub(crate) const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -74,10 +77,20 @@ pub async fn open(path: &Path) -> Result<Socket> {
     websocket(stream).await
 }
 
+fn websocket_config() -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_frame_size(None)
+        .max_message_size(None)
+}
+
 pub(super) async fn websocket(stream: UnixStream) -> Result<Socket> {
     let (socket, _) = tokio::time::timeout(
         Duration::from_secs(5),
-        tokio_tungstenite::client_async("ws://localhost/", stream),
+        tokio_tungstenite::client_async_with_config(
+            "ws://localhost/",
+            stream,
+            Some(websocket_config()),
+        ),
     )
     .await
     .map_err(|_| protocol_error("daemon connection timed out"))?
@@ -161,8 +174,14 @@ impl Connection {
                         .send(Message::Pong(data))
                         .await
                         .map_err(protocol_error)?,
-                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
+                    Some(Ok(Message::Close(_))) | None => {
                         return Err(protocol_error("daemon disconnected during initialization"));
+                    }
+                    Some(Err(error)) => {
+                        tracing::warn!(%error, "Codex control WebSocket error during initialization");
+                        return Err(protocol_error(format!(
+                            "daemon disconnected during initialization: {error}"
+                        )));
                     }
                     _ => {}
                 }
@@ -249,7 +268,10 @@ impl Connection {
                                     }
                                 }
                                 let message = Message::Text(json!({"id":id,"method":method,"params":params}).to_string().into());
-                                if socket.send(message).await.is_err() { break; }
+                                if let Err(error) = socket.send(message).await {
+                                    tracing::warn!(%error, %method, "Codex control WebSocket send failed");
+                                    break;
+                                }
                             }
                             Outgoing::Reply { id, digest, result, written } => {
                                 let mut requests = server_requests.lock().await;
@@ -271,7 +293,10 @@ impl Connection {
                                 } else {
                                     result
                                 };
-                                let result = socket.send(Message::Text(json!({"id":id,"result":reply}).to_string().into())).await.map_err(protocol_error);
+                                let result = socket.send(Message::Text(json!({"id":id,"result":reply}).to_string().into())).await.map_err(|error| {
+                                    tracing::warn!(%error, "Codex control WebSocket reply send failed");
+                                    protocol_error(error)
+                                });
                                 let failed = result.is_err();
                                 let result = result.and_then(|()| {
                                     if conflict {
@@ -288,7 +313,13 @@ impl Connection {
                     frame = socket.next() => {
                         match frame {
                             Some(Ok(Message::Text(text))) => {
-                                let Ok(value) = serde_json::from_str::<Value>(&text) else { break };
+                                let value = match serde_json::from_str::<Value>(&text) {
+                                    Ok(value) => value,
+                                    Err(error) => {
+                                        tracing::warn!(%error, "Codex control WebSocket received invalid JSON");
+                                        break;
+                                    }
+                                };
                                 if value.get("method").is_some() {
                                     notification_sequence += 1;
                                     let activity_thread = match value["method"].as_str() {
@@ -346,8 +377,17 @@ impl Connection {
                                     let _ = reply.send(Ok(response));
                                 }
                             }
-                            Some(Ok(Message::Ping(bytes))) => { if socket.send(Message::Pong(bytes)).await.is_err() { break; } }
-                            Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                            Some(Ok(Message::Ping(bytes))) => {
+                                if let Err(error) = socket.send(Message::Pong(bytes)).await {
+                                    tracing::warn!(%error, "Codex control WebSocket pong failed");
+                                    break;
+                                }
+                            }
+                            Some(Ok(Message::Close(_))) | None => break,
+                            Some(Err(error)) => {
+                                tracing::warn!(%error, "Codex control WebSocket read error");
+                                break;
+                            }
                             _ => {}
                         }
                     }

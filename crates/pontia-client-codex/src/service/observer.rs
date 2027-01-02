@@ -5,14 +5,137 @@ use pontia_core::{
     domain::{DomainEvent, EventType, FailureCategory, FailureInfo},
 };
 use serde_json::Value;
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
-use tokio::sync::{broadcast, watch};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    sync::{broadcast, watch},
+    time::Instant,
+};
+
+const INITIAL_DISCONNECT_BACKOFF: Duration = Duration::from_secs(5);
+const MAX_DISCONNECT_BACKOFF: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DisconnectBackoff {
+    failures: u32,
+    next_attempt: Instant,
+}
+
+struct RecoveryTracker {
+    disconnect_backoff: HashMap<String, DisconnectBackoff>,
+    deprioritized: HashSet<String>,
+    initial_backoff: Duration,
+    max_backoff: Duration,
+}
+
+impl RecoveryTracker {
+    fn new(initial_backoff: Duration, max_backoff: Duration) -> Self {
+        Self {
+            disconnect_backoff: HashMap::new(),
+            deprioritized: HashSet::new(),
+            initial_backoff,
+            max_backoff,
+        }
+    }
+
+    fn plan(
+        &mut self,
+        sessions: Vec<String>,
+        now: Instant,
+    ) -> (Vec<String>, HashMap<String, Instant>) {
+        let active: HashSet<&str> = sessions.iter().map(String::as_str).collect();
+        self.disconnect_backoff
+            .retain(|session, _| active.contains(session.as_str()));
+        self.deprioritized
+            .retain(|session| active.contains(session.as_str()));
+
+        let mut healthy = Vec::new();
+        let mut deprioritized_ready = Vec::new();
+        let mut due_retry = Vec::new();
+        let mut deferred = HashMap::new();
+
+        for session in sessions {
+            if let Some(backoff) = self.disconnect_backoff.get(&session) {
+                if backoff.next_attempt <= now {
+                    due_retry.push((backoff.failures, backoff.next_attempt, session));
+                } else {
+                    deferred.insert(session, backoff.next_attempt);
+                }
+            } else if self.deprioritized.contains(&session) {
+                deprioritized_ready.push(session);
+            } else {
+                healthy.push(session);
+            }
+        }
+
+        due_retry.sort_by(|left, right| {
+            (left.0, left.1, left.2.as_str()).cmp(&(right.0, right.1, right.2.as_str()))
+        });
+        let ordered = healthy
+            .into_iter()
+            .chain(deprioritized_ready)
+            .chain(due_retry.into_iter().map(|(_, _, session)| session))
+            .collect();
+        (ordered, deferred)
+    }
+
+    fn record_disconnect(&mut self, session: &str, now: Instant) -> (u32, Duration) {
+        let failures = self
+            .disconnect_backoff
+            .get(session)
+            .map_or(0, |entry| entry.failures)
+            .saturating_add(1);
+        let multiplier = 1u32
+            .checked_shl(failures.saturating_sub(1).min(16))
+            .unwrap_or(u32::MAX);
+        let delay = self
+            .initial_backoff
+            .saturating_mul(multiplier)
+            .min(self.max_backoff);
+        self.disconnect_backoff.insert(
+            session.into(),
+            DisconnectBackoff {
+                failures,
+                next_attempt: now + delay,
+            },
+        );
+        self.deprioritized.insert(session.into());
+        (failures, delay)
+    }
+
+    fn record_failure(&mut self, session: &str) {
+        self.disconnect_backoff.remove(session);
+        self.deprioritized.insert(session.into());
+    }
+
+    fn clear(&mut self, session: &str) {
+        self.disconnect_backoff.remove(session);
+        self.deprioritized.remove(session);
+    }
+}
+
+impl Default for RecoveryTracker {
+    fn default() -> Self {
+        Self::new(INITIAL_DISCONNECT_BACKOFF, MAX_DISCONNECT_BACKOFF)
+    }
+}
+
+enum ReconcileOutcome {
+    Healthy,
+    Unchanged,
+    Failed { disconnected: bool },
+}
 
 struct Observation {
     threads: HashMap<String, String>,
     output: CodexLiveOutput,
     restored: HashMap<String, u64>,
     title_boundaries: HashMap<String, u64>,
+    deferred_retry: HashMap<String, Instant>,
 }
 
 pub struct CodexObserver {
@@ -22,6 +145,7 @@ pub struct CodexObserver {
     root: PathBuf,
     live_output: pontia_agent_control::LiveOutputService,
     interactions: pontia_agent_control::interactions::InteractionService,
+    recovery: RecoveryTracker,
 }
 
 impl CodexObserver {
@@ -33,7 +157,18 @@ impl CodexObserver {
             live_output: state.live_output(),
             interactions: state.interactions(),
             root,
+            recovery: RecoveryTracker::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_disconnect_backoff(
+        mut self,
+        initial_backoff: Duration,
+        max_backoff: Duration,
+    ) -> Self {
+        self.recovery = RecoveryTracker::new(initial_backoff, max_backoff);
+        self
     }
 
     pub async fn prepare(&self) -> Result<()> {
@@ -203,8 +338,42 @@ impl CodexObserver {
                 .is_some_and(|state| state != pontia_core::domain::SessionState::Exited))
     }
 
+    fn apply_reconcile_outcome(
+        &mut self,
+        session: &str,
+        outcome: ReconcileOutcome,
+        observation: &mut Observation,
+    ) -> Result<()> {
+        match outcome {
+            ReconcileOutcome::Healthy => {
+                self.recovery.clear(session);
+                observation.deferred_retry.remove(session);
+                Ok(())
+            }
+            ReconcileOutcome::Unchanged => Ok(()),
+            ReconcileOutcome::Failed { disconnected: true } => {
+                let (failures, backoff) = self.recovery.record_disconnect(session, Instant::now());
+                observation.deferred_retry.remove(session);
+                tracing::warn!(
+                    %session,
+                    failures,
+                    backoff_ms = backoff.as_millis() as u64,
+                    "Codex session disconnected during recovery; backing off"
+                );
+                Err(Error::Unavailable("Codex disconnected".into()))
+            }
+            ReconcileOutcome::Failed {
+                disconnected: false,
+            } => {
+                self.recovery.record_failure(session);
+                observation.deferred_retry.remove(session);
+                Ok(())
+            }
+        }
+    }
+
     async fn reconcile_all(
-        &self,
+        &mut self,
         runtime: &CodexRuntime,
         connection: &Arc<crate::runtime::protocol::Connection>,
         observation: &mut Observation,
@@ -221,9 +390,16 @@ impl CodexObserver {
                 )),
             )
             .await?;
-        for session in sessions {
-            self.reconcile_session(runtime, connection, &session, true, observation)
+        let (ordered, deferred) = self.recovery.plan(sessions, Instant::now());
+        observation.deferred_retry = deferred;
+        for session in ordered {
+            if !connection.is_connected() {
+                return Err(Error::Unavailable("Codex disconnected".into()));
+            }
+            let outcome = self
+                .reconcile_session(runtime, connection, &session, true, observation)
                 .await?;
+            self.apply_reconcile_outcome(&session, outcome, observation)?;
         }
         Ok(())
     }
@@ -235,7 +411,7 @@ impl CodexObserver {
         session: &str,
         recover: bool,
         observation: &mut Observation,
-    ) -> Result<()> {
+    ) -> Result<ReconcileOutcome> {
         let _operation = runtime.lock_session(session).await;
         let Some(fields) = self
             .service
@@ -243,7 +419,7 @@ impl CodexObserver {
             .client_session_fields(session)
             .await?
         else {
-            return Ok(());
+            return Ok(ReconcileOutcome::Healthy);
         };
         let state = fields.state;
         let thread = fields.client_session_key;
@@ -251,7 +427,7 @@ impl CodexObserver {
             || fields.metadata["codex_control_root"].as_str()
                 != Some(runtime.root.to_string_lossy().as_ref())
         {
-            return Ok(());
+            return Ok(ReconcileOutcome::Healthy);
         }
         if let Some(thread) = &thread {
             observation.threads.insert(thread.clone(), session.into());
@@ -266,7 +442,7 @@ impl CodexObserver {
         }
         if state == pontia_core::domain::SessionState::Error {
             runtime.clear_subscription(session).await;
-            return Ok(());
+            return Ok(ReconcileOutcome::Healthy);
         }
         if state == pontia_core::domain::SessionState::Exited
             || CodexService::has_confirmed_exit(session).await
@@ -286,6 +462,9 @@ impl CodexObserver {
                 && state != pontia_core::domain::SessionState::Exited
                 && let Some(thread) = thread
             {
+                if !connection.is_connected() {
+                    return Err(Error::Unavailable("Codex disconnected".into()));
+                }
                 // Unloading prevents reload, but persisted history can still confirm a
                 // terminal fact lost before the unload notification.
                 let result: Result<()> = async {
@@ -299,14 +478,20 @@ impl CodexObserver {
                 .await;
                 if let Err(error) = result {
                     tracing::warn!(%session, %error, "Codex unloaded thread history unavailable");
+                    if !connection.is_connected() {
+                        return Ok(ReconcileOutcome::Failed { disconnected: true });
+                    }
                 }
             }
-            return Ok(());
+            return Ok(ReconcileOutcome::Healthy);
         }
         let Some(thread) = thread else {
             self.service.event_ingest.control_available(session);
-            return Ok(());
+            return Ok(ReconcileOutcome::Healthy);
         };
+        if !connection.is_connected() {
+            return Err(Error::Unavailable("Codex disconnected".into()));
+        }
         let result: Result<()> = async {
             if recover
                 && !matches!(
@@ -365,8 +550,20 @@ impl CodexObserver {
                 runtime.clear_subscription(session).await;
             }
             tracing::warn!(%session, %error, "Codex observation recovery failed");
+            return Ok(ReconcileOutcome::Failed {
+                disconnected: !connection.is_connected(),
+            });
         }
-        Ok(())
+        if recover
+            || matches!(
+                runtime.subscription(session).await,
+                Some(SubscriptionState::Available | SubscriptionState::AwaitingFirstInput)
+            )
+        {
+            Ok(ReconcileOutcome::Healthy)
+        } else {
+            Ok(ReconcileOutcome::Unchanged)
+        }
     }
 
     async fn observe(
@@ -405,12 +602,33 @@ impl CodexObserver {
             output: CodexLiveOutput::new(self.live_output.clone()),
             restored: Default::default(),
             title_boundaries: Default::default(),
+            deferred_retry: HashMap::new(),
         };
         self.reconcile_all(&runtime, connection, &mut observation)
             .await?;
         let mut permission_retry = tokio::time::interval(Duration::from_secs(1));
         loop {
+            let next_retry = observation
+                .deferred_retry
+                .iter()
+                .min_by_key(|(session, deadline)| (*deadline, session.as_str()))
+                .map(|(session, deadline)| (session.clone(), *deadline));
+            let retry_sleep = async {
+                match next_retry.as_ref() {
+                    Some((_, deadline)) => tokio::time::sleep_until(*deadline).await,
+                    None => std::future::pending().await,
+                }
+            };
             tokio::select! {
+                _ = retry_sleep, if next_retry.is_some() => {
+                    if let Some((session, _)) = next_retry {
+                        observation.deferred_retry.remove(&session);
+                        let outcome = self
+                            .reconcile_session(&runtime, connection, &session, true, &mut observation)
+                            .await?;
+                        self.apply_reconcile_outcome(&session, outcome, &mut observation)?;
+                    }
+                }
                 _ = permission_retry.tick(), if !connection.interaction_events.lock().await.is_empty() => {
                     super::interactions::observe_native(&self.interactions, &self.service.event_ingest, connection).await?;
                 }
@@ -418,7 +636,8 @@ impl CodexObserver {
                 change = self.changes.recv() => {
                     match change {
                         Ok((root, session)) if root == runtime.root => {
-                            self.reconcile_session(&runtime, connection, &session, false, &mut observation).await?;
+                            let outcome = self.reconcile_session(&runtime, connection, &session, false, &mut observation).await?;
+                            self.apply_reconcile_outcome(&session, outcome, &mut observation)?;
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             self.reconcile_all(&runtime, connection, &mut observation).await?;
@@ -429,7 +648,8 @@ impl CodexObserver {
                 event = self.session_events.recv() => {
                     match event {
                         Ok(event) if event.client_type == "codex" && matches!(event.event_type, EventType::SessionExited | EventType::SessionError) => {
-                            self.reconcile_session(&runtime, connection, &event.session_id, false, &mut observation).await?;
+                            let outcome = self.reconcile_session(&runtime, connection, &event.session_id, false, &mut observation).await?;
+                            self.apply_reconcile_outcome(&event.session_id, outcome, &mut observation)?;
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             self.reconcile_all(&runtime, connection, &mut observation).await?;
@@ -608,5 +828,105 @@ impl CodexObserver {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disconnect_backoff_doubles_caps_and_orders_healthy_sessions_first() {
+        let mut tracker = RecoveryTracker::new(Duration::from_secs(5), Duration::from_secs(300));
+        let start = Instant::now();
+
+        assert_eq!(
+            tracker.record_disconnect("poison", start),
+            (1, Duration::from_secs(5))
+        );
+        let (ordered, deferred) = tracker.plan(
+            vec!["poison".into(), "healthy-a".into(), "healthy-b".into()],
+            start + Duration::from_secs(1),
+        );
+        assert_eq!(ordered, vec!["healthy-a", "healthy-b"]);
+        assert_eq!(
+            deferred.get("poison"),
+            Some(&(start + Duration::from_secs(5)))
+        );
+
+        let (ordered, deferred) = tracker.plan(
+            vec!["poison".into(), "healthy-a".into(), "healthy-b".into()],
+            start + Duration::from_secs(5),
+        );
+        assert_eq!(ordered, vec!["healthy-a", "healthy-b", "poison"]);
+        assert!(deferred.is_empty());
+
+        let expected = [
+            (2, 10),
+            (3, 20),
+            (4, 40),
+            (5, 80),
+            (6, 160),
+            (7, 300),
+            (8, 300),
+        ];
+        for (failures, secs) in expected {
+            assert_eq!(
+                tracker.record_disconnect("poison", start),
+                (failures, Duration::from_secs(secs))
+            );
+        }
+
+        tracker.clear("poison");
+        let (ordered, deferred) = tracker.plan(
+            vec!["poison".into(), "healthy-a".into()],
+            start + Duration::from_secs(1),
+        );
+        assert_eq!(ordered, vec!["poison", "healthy-a"]);
+        assert!(deferred.is_empty());
+    }
+
+    #[test]
+    fn non_disconnect_failures_deprioritize_without_deferring_and_prune_inactive() {
+        let mut tracker = RecoveryTracker::new(Duration::from_secs(5), Duration::from_secs(300));
+        let now = Instant::now();
+
+        tracker.record_failure("flaky");
+        let (ordered, deferred) = tracker.plan(vec!["flaky".into(), "healthy".into()], now);
+        assert_eq!(ordered, vec!["healthy", "flaky"]);
+        assert!(deferred.is_empty());
+
+        // Inactive sessions are pruned from tracker state.
+        let (ordered, deferred) = tracker.plan(vec!["healthy".into()], now);
+        assert_eq!(ordered, vec!["healthy"]);
+        assert!(deferred.is_empty());
+        let (ordered, _) = tracker.plan(vec!["flaky".into(), "healthy".into()], now);
+        assert_eq!(ordered, vec!["flaky", "healthy"]);
+    }
+
+    #[test]
+    fn due_retries_order_by_fewest_failures_then_earliest_deadline() {
+        let mut tracker = RecoveryTracker::new(Duration::from_secs(5), Duration::from_secs(300));
+        let start = Instant::now();
+
+        tracker.record_disconnect("heavy", start);
+        tracker.record_disconnect("heavy", start);
+        tracker.record_disconnect("light-later", start + Duration::from_secs(2));
+        tracker.record_disconnect("light-earlier", start + Duration::from_secs(1));
+
+        let (ordered, deferred) = tracker.plan(
+            vec![
+                "heavy".into(),
+                "light-later".into(),
+                "healthy".into(),
+                "light-earlier".into(),
+            ],
+            start + Duration::from_secs(30),
+        );
+        assert_eq!(
+            ordered,
+            vec!["healthy", "light-earlier", "light-later", "heavy"]
+        );
+        assert!(deferred.is_empty());
     }
 }
