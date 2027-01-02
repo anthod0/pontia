@@ -4,7 +4,11 @@ use std::time::Duration;
 
 use axum::{body::Body, http::Response};
 use futures_util::{SinkExt, StreamExt};
-use pontia_tunnel::{DeviceRequestHandler, RemoteClient};
+use pontia_tunnel::{
+    DeviceRequestHandler, RemoteClient,
+    protocol::{self, TunnelProtocol},
+    serve_device_with_protocol,
+};
 use support::{CLI_CREDENTIAL, TestEdge, protocol_closed, wait_for};
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -242,4 +246,91 @@ async fn edge_shutdown_closes_authenticated_connections() {
         .await;
     server.edge.shutdown();
     wait_for(|| server.edge.online().connection_id(device_id).is_none()).await;
+}
+
+#[tokio::test]
+async fn edge_prefers_mux_regardless_of_offer_order() {
+    let server = TestEdge::start().await;
+    for offer in [
+        "pontia-tunnel-mux-v1, pontia-tunnel-h2-v1",
+        "pontia-tunnel-h2-v1, pontia-tunnel-mux-v1",
+    ] {
+        let (mut socket, selected) = server
+            .negotiate(Some(&server.issue_ticket(Uuid::new_v4())), Some(offer))
+            .await
+            .unwrap();
+        assert_eq!(selected, TunnelProtocol::Mux);
+        socket.close(None).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn h2_exits_on_edge_shutdown_or_mux_replacement() {
+    for replace in [false, true] {
+        let server = TestEdge::start().await;
+        let id = Uuid::new_v4();
+        let (socket, selected) = server
+            .negotiate(
+                Some(&server.issue_ticket(id)),
+                Some(protocol::H2_SUBPROTOCOL),
+            )
+            .await
+            .unwrap();
+        assert_eq!(selected, TunnelProtocol::H2);
+        let (_stop, shutdown) = watch::channel(false);
+        let old = tokio::spawn(serve_device_with_protocol(
+            selected,
+            socket,
+            ok_handler(),
+            shutdown,
+        ));
+        wait_for(|| server.edge.online().connection_id(id).is_some()).await;
+        let first = server.edge.online().connection_id(id);
+        let _replacement = if replace {
+            Some(
+                server
+                    .device(id, |_| async { Response::new(Body::from("new")) })
+                    .await,
+            )
+        } else {
+            server.edge.shutdown();
+            None
+        };
+        tokio::time::timeout(Duration::from_secs(3), old)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let current = server.edge.online().connection_id(id);
+        assert_ne!(current, first);
+        assert_eq!(current.is_some(), replace);
+    }
+}
+
+#[tokio::test]
+async fn h2_device_shutdown_finishes_and_removes_online_record() {
+    let server = TestEdge::start().await;
+    let id = Uuid::new_v4();
+    let (socket, selected) = server
+        .negotiate(
+            Some(&server.issue_ticket(id)),
+            Some(protocol::H2_SUBPROTOCOL),
+        )
+        .await
+        .unwrap();
+    let (stop, shutdown) = watch::channel(false);
+    let device = tokio::spawn(serve_device_with_protocol(
+        selected,
+        socket,
+        ok_handler(),
+        shutdown,
+    ));
+    wait_for(|| server.edge.online().connection_id(id).is_some()).await;
+    stop.send_replace(true);
+    tokio::time::timeout(Duration::from_secs(3), device)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    wait_for(|| server.edge.online().connection_id(id).is_none()).await;
 }

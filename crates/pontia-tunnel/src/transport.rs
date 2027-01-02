@@ -1,6 +1,7 @@
 mod driver;
 mod flow;
 mod frame;
+mod h2;
 use crate::protocol::{self, HeaderDirection, TunnelRoute};
 use axum::{
     body::Body,
@@ -69,7 +70,7 @@ impl DeviceRequestHandler {
 
 #[derive(Clone)]
 pub struct TunnelConnection {
-    sender: mpsc::Sender<Call>,
+    sender: Sender,
     stop: watch::Sender<Option<u16>>,
     e2e_streams: Arc<Semaphore>,
     webhook_streams: Arc<Semaphore>,
@@ -77,6 +78,12 @@ pub struct TunnelConnection {
     preview_http_streams: Arc<Semaphore>,
     preview_ws_streams: Arc<Semaphore>,
     unavailable: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+enum Sender {
+    Mux(mpsc::Sender<Call>),
+    H2(h2::Client),
 }
 
 struct WebhookWindow {
@@ -187,11 +194,25 @@ impl TunnelConnection {
         {
             return Ok(invalid_response());
         }
+        let sender = match &self.sender {
+            Sender::H2(client) => {
+                return client
+                    .send(
+                        Request::from_parts(parts, body),
+                        route,
+                        permit,
+                        head_timeout,
+                        &self.unavailable,
+                    )
+                    .await;
+            }
+            Sender::Mux(sender) => sender,
+        };
         let head = frame::open(0, route, &parts.method, &parts.uri, &parts.headers)
             .ok_or(TunnelError::InvalidRequest)?;
         let (done, finished) = oneshot::channel();
         let (reply, response) = oneshot::channel();
-        self.sender
+        sender
             .send(Call {
                 head,
                 route,
@@ -260,15 +281,24 @@ impl Drop for TunnelRuntime {
 pub async fn connect_edge(
     mut socket: WebSocket,
 ) -> Result<(TunnelConnection, TunnelRuntime), TunnelError> {
-    let limits = driver::handshake(&mut socket, false).await?;
-    let (sender, calls) = mpsc::channel(240);
     let (stop, mut shutdown) = watch::channel(None);
     let unavailable = Arc::new(AtomicBool::new(false));
-    let session = driver::Session::edge(limits, calls, unavailable.clone());
-    let driver = tokio::spawn(session.run(socket, async move {
-        let _ = shutdown.changed().await;
-        (*shutdown.borrow()).unwrap_or(0)
-    }));
+    let (sender, runtime) = if socket
+        .protocol()
+        .is_some_and(|v| v == protocol::H2_SUBPROTOCOL)
+    {
+        let (client, runtime) = h2::connect_edge(socket, shutdown).await?;
+        (Sender::H2(client), runtime)
+    } else {
+        let limits = driver::handshake(&mut socket, false).await?;
+        let (sender, calls) = mpsc::channel(240);
+        let session = driver::Session::edge(limits, calls, unavailable.clone());
+        let driver = tokio::spawn(session.run(socket, async move {
+            let _ = shutdown.changed().await;
+            (*shutdown.borrow()).unwrap_or(0)
+        }));
+        (Sender::Mux(sender), TunnelRuntime { driver })
+    };
     Ok((
         TunnelConnection {
             sender,
@@ -283,15 +313,27 @@ pub async fn connect_edge(
             preview_ws_streams: Arc::new(Semaphore::new(32)),
             unavailable,
         },
-        TunnelRuntime { driver },
+        runtime,
     ))
 }
 
 pub async fn serve_device(
     socket: DeviceSocket,
     handler: DeviceRequestHandler,
+    shutdown: watch::Receiver<bool>,
+) -> Result<(), TunnelError> {
+    serve_device_with_protocol(protocol::TunnelProtocol::Mux, socket, handler, shutdown).await
+}
+
+pub async fn serve_device_with_protocol(
+    selected: protocol::TunnelProtocol,
+    socket: DeviceSocket,
+    handler: DeviceRequestHandler,
     mut shutdown: watch::Receiver<bool>,
 ) -> Result<(), TunnelError> {
+    if selected == protocol::TunnelProtocol::H2 {
+        return h2::serve_device(socket, handler, shutdown).await;
+    }
     let mut socket = driver::device_socket(socket);
     let limits = driver::handshake(&mut socket, true).await?;
     driver::Session::device(limits, handler)

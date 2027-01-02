@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use crate::{
     DeviceRequestHandler, Error, Result, endpoint, protocol,
-    transport::{DeviceSocket, log_websocket_error, serve_device},
+    transport::{DeviceSocket, log_websocket_error, serve_device_with_protocol},
 };
 
 mod loopback;
@@ -214,7 +214,7 @@ impl RemoteClient {
     }
 
     async fn attempt(&self, mut shutdown: watch::Receiver<bool>) -> AttemptError {
-        let socket = tokio::select! {
+        let (socket, selected) = tokio::select! {
             biased;
             _ = shutdown.wait_for(|stop| *stop) => return AttemptError::ConnectionEnded,
             result = self.connect_selected() => match result {
@@ -225,7 +225,9 @@ impl RemoteClient {
         info!(device_id = %self.device_id, "remote device connected");
         self.connected.send_replace(true);
         let started = Instant::now();
-        let result = serve_device(socket, self.handler.clone(), shutdown.clone()).await;
+        let result =
+            serve_device_with_protocol(selected, socket, self.handler.clone(), shutdown.clone())
+                .await;
         self.connected.send_replace(false);
         info!(
             device_id = %self.device_id,
@@ -237,7 +239,9 @@ impl RemoteClient {
         AttemptError::ConnectionEnded
     }
 
-    async fn connect_selected(&self) -> std::result::Result<DeviceSocket, AttemptError> {
+    async fn connect_selected(
+        &self,
+    ) -> std::result::Result<(DeviceSocket, protocol::TunnelProtocol), AttemptError> {
         let (credential, fingerprint) = read_credential(&self.credential_path)?;
         let candidates = match self
             .ticket_request(&credential, fingerprint, "auto")
@@ -319,7 +323,7 @@ impl RemoteClient {
     async fn connect_ticket(
         &self,
         response: TicketResponse,
-    ) -> std::result::Result<DeviceSocket, AttemptError> {
+    ) -> std::result::Result<(DeviceSocket, protocol::TunnelProtocol), AttemptError> {
         let expires_at = OffsetDateTime::parse(&response.expires_at, &Rfc3339)
             .map_err(|_| AttemptError::Temporary("invalid ticket response"))?;
         if !valid_ticket(&response.ticket) || expires_at <= OffsetDateTime::now_utc() {
@@ -334,7 +338,7 @@ impl RemoteClient {
         &self,
         tunnel_url: &Url,
         ticket: &str,
-    ) -> std::result::Result<DeviceSocket, AttemptError> {
+    ) -> std::result::Result<(DeviceSocket, protocol::TunnelProtocol), AttemptError> {
         let mut request = tunnel_url
             .as_str()
             .into_client_request()
@@ -344,7 +348,7 @@ impl RemoteClient {
         request.headers_mut().insert("authorization", value);
         request.headers_mut().insert(
             "sec-websocket-protocol",
-            HeaderValue::from_static(protocol::SUBPROTOCOL),
+            HeaderValue::from_static("pontia-tunnel-mux-v1, pontia-tunnel-h2-v1"),
         );
         let config = WebSocketConfig::default()
             .max_message_size(Some(protocol::MAX_WEBSOCKET_MESSAGE_BYTES))
@@ -371,22 +375,18 @@ impl RemoteClient {
         .map_err(|_| AttemptError::Temporary("edge connection timed out"))?
         .inspect_err(|error| log_websocket_error("connect", error))
         .map_err(|_| AttemptError::Temporary("edge connection failed"))?;
-        if !selected_protocol(response.headers()) {
-            return Err(AttemptError::Temporary(
-                "edge selected an invalid tunnel protocol",
-            ));
-        }
+        let selected = selected_protocol(response.headers()).ok_or(AttemptError::Temporary(
+            "edge selected an invalid tunnel protocol",
+        ))?;
         info!(host = ?tunnel_url.host_str(), "edge tunnel connected via original address");
-        Ok(socket)
+        Ok((socket, selected))
     }
 }
 
-fn selected_protocol(headers: &axum::http::HeaderMap) -> bool {
+fn selected_protocol(headers: &axum::http::HeaderMap) -> Option<protocol::TunnelProtocol> {
     let mut values = headers.get_all("sec-websocket-protocol").iter();
-    values
-        .next()
-        .is_some_and(|value| value == protocol::SUBPROTOCOL)
-        && values.next().is_none()
+    let selected = protocol::TunnelProtocol::from_header(values.next()?)?;
+    values.next().is_none().then_some(selected)
 }
 
 #[cfg(feature = "docker-e2e")]

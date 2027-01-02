@@ -10,6 +10,7 @@ pub use ws_frame::WsTunnelFrame;
 pub use client::RemoteClient;
 pub use transport::{
     DeviceRequestHandler, TunnelConnection, TunnelError, TunnelRuntime, connect_edge, serve_device,
+    serve_device_with_protocol,
 };
 
 #[derive(Debug, thiserror::Error)]

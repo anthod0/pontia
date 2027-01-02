@@ -10,7 +10,8 @@ use axum::{
 use bytes::{Bytes, BytesMut};
 use futures_util::{StreamExt, stream};
 use pontia_tunnel::{
-    DeviceRequestHandler, TunnelConnection, TunnelError, WsTunnelFrame, connect_edge, serve_device,
+    DeviceRequestHandler, TunnelConnection, TunnelError, WsTunnelFrame, connect_edge, protocol,
+    serve_device_with_protocol,
 };
 use tokio::{
     net::TcpListener,
@@ -26,12 +27,17 @@ struct Tunnel {
 }
 
 async fn connect(handler: DeviceRequestHandler) -> Tunnel {
+    connect_with_protocol(handler, protocol::SUBPROTOCOL).await
+}
+
+async fn connect_with_protocol(handler: DeviceRequestHandler, offered: &'static str) -> Tunnel {
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig};
     let mut tasks = JoinSet::new();
     let (tx, mut rx) = mpsc::channel(1);
     let app = Router::new().route(
         "/tunnel",
         get(move |ws: WebSocketUpgrade| async move {
-            ws.on_upgrade(move |ws| async move {
+            ws.protocols([offered]).on_upgrade(move |ws| async move {
                 let (connection, runtime) = connect_edge(ws).await.unwrap();
                 tx.send(connection).await.unwrap();
                 let _ = runtime.run().await;
@@ -41,12 +47,29 @@ async fn connect(handler: DeviceRequestHandler) -> Tunnel {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tasks.spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{address}/tunnel"))
+    let mut req = format!("ws://{address}/tunnel")
+        .into_client_request()
+        .unwrap();
+    req.headers_mut()
+        .insert("sec-websocket-protocol", offered.parse().unwrap());
+    let limit = if offered == protocol::H2_SUBPROTOCOL {
+        64 * 1024
+    } else {
+        128 * 1024
+    };
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(limit))
+        .max_frame_size(Some(limit));
+    let (ws, response) = tokio_tungstenite::connect_async_with_config(req, Some(config), false)
         .await
         .unwrap();
+    let selected =
+        protocol::TunnelProtocol::from_header(&response.headers()["sec-websocket-protocol"])
+            .unwrap();
+    assert_eq!(selected.max_message_bytes(), limit);
     let (shutdown, stop) = watch::channel(false);
     tasks.spawn(async move {
-        let _ = serve_device(ws, handler, stop).await;
+        let _ = serve_device_with_protocol(selected, ws, handler, stop).await;
     });
     Tunnel {
         connection: rx.recv().await.unwrap(),
@@ -400,4 +423,25 @@ async fn bulk_transfer_does_not_starve_rpc() {
         assert_eq!(result.status(), 200);
     };
     tokio::join!(drain, rpc);
+}
+
+#[tokio::test]
+async fn h2_streams_large_bodies_with_legacy_frame_and_header_limits() {
+    let tunnel = connect_with_protocol(
+        DeviceRequestHandler::new(|request| async move {
+            assert_eq!(request.headers()["x-large"].len(), 9000);
+            Response::new(request.into_body())
+        }),
+        protocol::H2_SUBPROTOCOL,
+    )
+    .await;
+    let bytes = Bytes::from(vec![42; 2 * 1024 * 1024]);
+    let mut req = request(HTTP, Body::from(bytes.clone()));
+    req.headers_mut()
+        .insert("x-large", "a".repeat(9000).parse().unwrap());
+    let response = tunnel.connection.request_preview_http(req).await.unwrap();
+    assert_eq!(
+        to_bytes(response.into_body(), bytes.len()).await.unwrap(),
+        bytes
+    );
 }

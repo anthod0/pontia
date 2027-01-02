@@ -45,7 +45,7 @@ pub(super) async fn websocket(
     connector: &Connector,
     request: &WsRequest,
     config: WebSocketConfig,
-) -> Option<DeviceSocket> {
+) -> Option<(DeviceSocket, crate::protocol::TunnelProtocol)> {
     let tls = timeout(PROBE_TIMEOUT, connect(url, connector))
         .await
         .ok()??;
@@ -58,7 +58,7 @@ pub(super) async fn websocket(
     .ok()?
     .inspect_err(|error| log_websocket_error("loopback_upgrade", error))
     .ok()?;
-    super::selected_protocol(response.headers()).then_some(socket)
+    Some((socket, super::selected_protocol(response.headers())?))
 }
 
 pub(super) async fn health(url: &Url, connector: &Connector) -> bool {

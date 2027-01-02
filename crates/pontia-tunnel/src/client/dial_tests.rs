@@ -45,7 +45,12 @@ fn client(certs: Vec<CertificateDer<'static>>) -> RemoteClient {
     .unwrap()
 }
 
-async fn accept_tunnel(listener: TcpListener, tls: TlsAcceptor, authority: String) {
+async fn accept_tunnel(
+    listener: TcpListener,
+    tls: TlsAcceptor,
+    authority: String,
+    selected: &'static str,
+) {
     let socket = tls
         .accept(listener.accept().await.unwrap().0)
         .await
@@ -56,13 +61,14 @@ async fn accept_tunnel(listener: TcpListener, tls: TlsAcceptor, authority: Strin
     )]
     let _socket = accept_hdr_async(socket, |req: &Request, mut res: Response| {
         assert_eq!(req.headers()["host"], authority);
-        assert!(selected_protocol(req.headers()));
+        assert_eq!(
+            req.headers()["sec-websocket-protocol"],
+            "pontia-tunnel-mux-v1, pontia-tunnel-h2-v1"
+        );
         assert_eq!(req.uri().path(), "/tunnel");
         assert_eq!(req.headers()["authorization"], "Bearer test-ticket");
-        res.headers_mut().insert(
-            "sec-websocket-protocol",
-            HeaderValue::from_static(protocol::SUBPROTOCOL),
-        );
+        res.headers_mut()
+            .insert("sec-websocket-protocol", HeaderValue::from_static(selected));
         Ok(res)
     })
     .await
@@ -70,7 +76,7 @@ async fn accept_tunnel(listener: TcpListener, tls: TlsAcceptor, authority: Strin
 }
 
 #[tokio::test]
-async fn candidate_health_and_tunnel_use_loopback_with_original_identity() {
+async fn loopback_preserves_identity_and_falls_back_to_h2_on_legacy_edge() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let authority = format!("edge.invalid:{}", listener.local_addr().unwrap().port());
     let url = Url::parse(&format!("wss://{authority}/tunnel")).unwrap();
@@ -92,7 +98,7 @@ async fn candidate_health_and_tunnel_use_loopback_with_original_identity() {
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
             .await
             .unwrap();
-        accept_tunnel(listener, tls, authority).await;
+        accept_tunnel(listener, tls, authority, protocol::H2_SUBPROTOCOL).await;
     });
     let client = client(vec![cert]);
     let id = Uuid::new_v4();
@@ -101,7 +107,8 @@ async fn candidate_health_and_tunnel_use_loopback_with_original_identity() {
         tunnel_url: url.to_string(),
     };
     assert_eq!(probe_latency(&client, candidate).await.unwrap().1, id);
-    client.connection(&url, "test-ticket").await.unwrap();
+    let (_, selected) = client.connection(&url, "test-ticket").await.unwrap();
+    assert_eq!(selected, protocol::TunnelProtocol::H2);
     server.await.unwrap();
 }
 
@@ -120,7 +127,12 @@ async fn trusted_loopback_certificate_for_wrong_host_falls_back_to_original_ip()
                 .is_err()
         );
     });
-    let server = tokio::spawn(accept_tunnel(direct, tls, addr.to_string()));
+    let server = tokio::spawn(accept_tunnel(
+        direct,
+        tls,
+        addr.to_string(),
+        protocol::SUBPROTOCOL,
+    ));
     let url = Url::parse(&format!("wss://{addr}/tunnel")).unwrap();
     client(vec![cert, wrong_cert])
         .connection(&url, "test-ticket")
@@ -139,7 +151,12 @@ async fn stalled_local_tls_handshake_does_not_block_original_address() {
     let addr = direct.local_addr().unwrap();
     let _stalled = TcpListener::bind(("127.0.0.1", addr.port())).await.unwrap();
     let (cert, tls) = certificate("::1");
-    let server = tokio::spawn(accept_tunnel(direct, tls, addr.to_string()));
+    let server = tokio::spawn(accept_tunnel(
+        direct,
+        tls,
+        addr.to_string(),
+        protocol::SUBPROTOCOL,
+    ));
     let url = Url::parse(&format!("wss://{addr}/tunnel")).unwrap();
     let client = client(vec![cert]);
     timeout(
@@ -153,14 +170,22 @@ async fn stalled_local_tls_handshake_does_not_block_original_address() {
 }
 
 #[test]
-fn handshake_requires_one_selected_mux_protocol() {
+fn handshake_requires_one_selected_supported_protocol() {
     let mut headers = axum::http::HeaderMap::new();
     let name = "sec-websocket-protocol";
-    assert!(!selected_protocol(&headers));
+    assert!(selected_protocol(&headers).is_none());
     headers.insert(name, HeaderValue::from_static("other"));
-    assert!(!selected_protocol(&headers));
+    assert!(selected_protocol(&headers).is_none());
     headers.insert(name, HeaderValue::from_static(protocol::SUBPROTOCOL));
-    assert!(selected_protocol(&headers));
+    assert_eq!(
+        selected_protocol(&headers),
+        Some(protocol::TunnelProtocol::Mux)
+    );
+    headers.insert(name, HeaderValue::from_static(protocol::H2_SUBPROTOCOL));
+    assert_eq!(
+        selected_protocol(&headers),
+        Some(protocol::TunnelProtocol::H2)
+    );
     headers.append(name, HeaderValue::from_static("other"));
-    assert!(!selected_protocol(&headers));
+    assert!(selected_protocol(&headers).is_none());
 }

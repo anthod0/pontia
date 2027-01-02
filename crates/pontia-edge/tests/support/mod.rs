@@ -282,6 +282,16 @@ impl TestEdge {
         ticket: Option<&str>,
         subprotocol: Option<&str>,
     ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+        self.negotiate(ticket, subprotocol)
+            .await
+            .map(|(socket, _)| socket)
+    }
+
+    pub async fn negotiate(
+        &self,
+        ticket: Option<&str>,
+        subprotocol: Option<&str>,
+    ) -> Result<(Socket, protocol::TunnelProtocol), tokio_tungstenite::tungstenite::Error> {
         let mut request = self.tunnel_url.as_str().into_client_request().unwrap();
         if let Some(ticket) = ticket {
             request.headers_mut().insert(
@@ -300,7 +310,15 @@ impl TestEdge {
         )
         .await
         .unwrap()
-        .map(|connected| connected.0)
+        .map(|(socket, response)| {
+            let mut values = response
+                .headers()
+                .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+                .iter();
+            let selected = protocol::TunnelProtocol::from_header(values.next().unwrap()).unwrap();
+            assert!(values.next().is_none());
+            (socket, selected)
+        })
     }
 
     pub async fn authenticate(&self, device_id: Uuid) -> Socket {

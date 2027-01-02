@@ -2,6 +2,32 @@ use axum::http::{HeaderMap, HeaderName, Method, Uri};
 
 pub const PREVIEW_TOKEN_HEADER: &str = "x-pontia-preview-token";
 pub const SUBPROTOCOL: &str = "pontia-tunnel-mux-v1";
+pub const H2_SUBPROTOCOL: &str = "pontia-tunnel-h2-v1";
+pub const H2_MAX_WEBSOCKET_MESSAGE_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TunnelProtocol {
+    Mux,
+    H2,
+}
+
+impl TunnelProtocol {
+    pub fn from_header(value: &axum::http::HeaderValue) -> Option<Self> {
+        match value.to_str().ok()? {
+            SUBPROTOCOL => Some(Self::Mux),
+            H2_SUBPROTOCOL => Some(Self::H2),
+            _ => None,
+        }
+    }
+
+    pub fn max_message_bytes(self) -> usize {
+        match self {
+            Self::Mux => MAX_WEBSOCKET_MESSAGE_BYTES,
+            Self::H2 => H2_MAX_WEBSOCKET_MESSAGE_BYTES,
+        }
+    }
+}
+
 pub const MAX_WEBSOCKET_MESSAGE_BYTES: usize = 128 * 1024;
 pub const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 pub const MAX_WRITER_BUFFER_BYTES: usize = 256 * 1024;

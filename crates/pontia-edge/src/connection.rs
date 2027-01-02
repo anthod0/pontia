@@ -15,9 +15,13 @@ pub(crate) async fn upgrade(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    if !offers_protocol(&headers, protocol::SUBPROTOCOL) {
+    let ws = ws.protocols([protocol::SUBPROTOCOL, protocol::H2_SUBPROTOCOL]);
+    let Some(selected) = ws
+        .selected_protocol()
+        .and_then(protocol::TunnelProtocol::from_header)
+    else {
         return StatusCode::BAD_REQUEST.into_response();
-    }
+    };
     let permit = match edge.pending.clone().try_acquire_owned() {
         Ok(permit) => permit,
         Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -38,21 +42,11 @@ pub(crate) async fn upgrade(
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
     };
-    ws.protocols([protocol::SUBPROTOCOL])
-        .max_message_size(protocol::MAX_WEBSOCKET_MESSAGE_BYTES)
-        .max_frame_size(protocol::MAX_WEBSOCKET_MESSAGE_BYTES)
+    ws.max_message_size(selected.max_message_bytes())
+        .max_frame_size(selected.max_message_bytes())
         .write_buffer_size(protocol::WRITE_BUFFER_BYTES)
         .max_write_buffer_size(protocol::MAX_WRITER_BUFFER_BYTES)
         .on_upgrade(move |socket| connection(edge, socket, device_id, permit))
-}
-
-fn offers_protocol(headers: &HeaderMap, expected: &str) -> bool {
-    headers
-        .get_all(header::SEC_WEBSOCKET_PROTOCOL)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .any(|value| value.trim() == expected)
 }
 
 fn unauthorized() -> Response {
@@ -67,7 +61,7 @@ async fn connection(edge: Edge, socket: WebSocket, device_id: Uuid, permit: Owne
     let (handle, runtime) = match connect_edge(socket).await {
         Ok(connection) => connection,
         Err(error) => {
-            warn!(%device_id, %error, "device mux initialization failed");
+            warn!(%device_id, %error, "device tunnel initialization failed");
             return;
         }
     };
