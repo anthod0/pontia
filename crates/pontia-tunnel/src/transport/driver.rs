@@ -319,11 +319,18 @@ impl Session {
             let id = self.order.pop_front().unwrap();
             self.order.push_back(id);
             let stream = self.streams.get_mut(&id).unwrap();
-            if let Some(f) = stream.data(id, self.limits.payload) {
-                if stream.closed() {
-                    self.remove(id);
+            match stream.data(id, self.limits.payload, cx) {
+                Ok(None) => continue,
+                Err(reason) => {
+                    self.reset(id, reason);
+                    return Poll::Ready(self.priority.pop_front().unwrap());
                 }
-                return Poll::Ready(Message::Binary(f.encode()));
+                Ok(Some(f)) => {
+                    if stream.closed() {
+                        self.remove(id);
+                    }
+                    return Poll::Ready(Message::Binary(f.encode()));
+                }
             }
         }
         Poll::Pending
@@ -512,6 +519,91 @@ mod tests {
         )
         .unwrap();
         assert_eq!(next(&mut s), Frame::new(RESET, 7, CANCEL));
+    }
+
+    async fn e2e_response(body: axum::body::Body, credit: usize) -> Session {
+        let mut s = device();
+        let body = std::sync::Mutex::new(Some(body));
+        s.handler = Some(DeviceRequestHandler::new(move |_| {
+            let body = body.lock().unwrap().take().unwrap();
+            async move { axum::http::Response::new(body) }
+        }));
+        let mut request = open_request(1);
+        request.flag = true;
+        let mut payload = request.payload.to_vec();
+        payload[..4].copy_from_slice(&(credit as u32).to_be_bytes());
+        request.payload = payload.into();
+        s.input(request.encode()).unwrap();
+        tokio::task::yield_now().await;
+        let head = next(&mut s);
+        assert_eq!(head.kind, RESPONSE);
+        assert!(!head.flag);
+        s
+    }
+
+    #[tokio::test]
+    async fn ready_e2e_records_use_one_data_frame_after_response() {
+        let records = ["head", "content", "bhttp-end", "final"];
+        let body = axum::body::Body::from_stream(futures_util::stream::iter(
+            records.map(Ok::<_, std::io::Error>),
+        ));
+        let mut s = e2e_response(body, RESPONSE_WINDOW).await;
+        let data = next(&mut s);
+        assert_eq!(data.kind, DATA);
+        assert_eq!(data.payload, records.concat());
+        assert!(data.flag);
+        assert!(s.streams.is_empty());
+    }
+
+    #[tokio::test]
+    async fn e2e_data_respects_credit_and_negotiated_payload() {
+        let records = [vec![1; 100], vec![2; 40000], vec![3; 20]];
+        let expected = records.concat();
+        let body = axum::body::Body::from_stream(futures_util::stream::iter(
+            records.map(Ok::<_, std::io::Error>),
+        ));
+        let mut s = e2e_response(body, 200).await;
+        s.limits.payload = 16384;
+        let first = next(&mut s);
+        assert_eq!(first.payload.len(), 200);
+        assert!(!first.flag);
+        assert!(
+            s.output(&mut Context::from_waker(noop_waker_ref()))
+                .is_pending()
+        );
+        s.input(
+            Frame {
+                payload: Bytes::from(50000u32.to_be_bytes().to_vec()),
+                ..Frame::new(CREDIT, 1, 0)
+            }
+            .encode(),
+        )
+        .unwrap();
+        let mut received = first.payload.to_vec();
+        while !s.streams.is_empty() {
+            let frame = next(&mut s);
+            assert_eq!(frame.kind, DATA);
+            assert!(frame.payload.len() <= s.limits.payload);
+            received.extend_from_slice(&frame.payload);
+            assert_eq!(frame.flag, received.len() == expected.len());
+        }
+        assert_eq!(received, expected);
+    }
+
+    #[tokio::test]
+    async fn pending_e2e_stream_flushes_ready_events_immediately() {
+        use futures_util::StreamExt;
+        let stream = futures_util::stream::iter(["head", "event"].map(Ok::<_, std::io::Error>))
+            .chain(futures_util::stream::pending());
+        let mut s = e2e_response(axum::body::Body::from_stream(stream), RESPONSE_WINDOW).await;
+        let frame = next(&mut s);
+        assert_eq!(frame.kind, DATA);
+        assert_eq!(frame.payload, "headevent");
+        assert!(!frame.flag);
+        assert!(
+            s.output(&mut Context::from_waker(noop_waker_ref()))
+                .is_pending()
+        );
     }
 
     #[tokio::test]

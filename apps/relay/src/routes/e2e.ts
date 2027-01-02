@@ -16,6 +16,7 @@ export const preflight: Handler<App> = (c) =>
   c.req.header("access-control-request-method") === "POST"
     ? c.body(null, 204, {
         "access-control-allow-methods": "POST",
+        "access-control-max-age": "7200",
         "access-control-allow-headers": "content-type, authorization",
       })
     : failure(403);

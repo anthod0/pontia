@@ -171,14 +171,12 @@ test("preflight, auth, host and ticket rejection", async () => {
   expect(version.headers.has("pontia-update-nonce")).toBeFalse();
   const path = control + "/e2e/v1/sessions";
   expect((await mf.dispatchFetch(path, { method: "POST" })).status).toBe(403);
-  expect(
-    (
-      await mf.dispatchFetch(path, {
-        method: "OPTIONS",
-        headers: { origin, "access-control-request-method": "POST" },
-      })
-    ).status,
-  ).toBe(204);
+  const preflight = await mf.dispatchFetch(path, {
+    method: "OPTIONS",
+    headers: { origin, "access-control-request-method": "POST" },
+  });
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get("access-control-max-age")).toBe("7200");
   const denied = await mf.dispatchFetch(path, {
     method: "POST",
     headers: { origin, "content-type": "application/pontia-e2e" },

@@ -132,6 +132,25 @@ fn decrypt(mut records: RecordDecoder, bytes: &[u8]) -> (u16, HeaderMap, Vec<u8>
 }
 
 #[tokio::test]
+async fn ready_response_records_decrypt_as_one_contiguous_payload() {
+    use std::task::{Context, Poll, Waker};
+
+    let ingress = ingress(Router::new().route("/api/v1/data", get(|| async { "hello" })));
+    let session = connect(&ingress).await;
+    let request = encrypted_request(&session, Method::GET, "/api/v1/data", &[]);
+    let response = ingress
+        .handle(outer(REQUESTS_PATH, Body::from(request.wire)))
+        .await;
+    let mut cx = Context::from_waker(Waker::noop());
+    let Poll::Ready(wire) = std::pin::pin!(bytes(response)).as_mut().poll(&mut cx) else {
+        panic!("small response stalled before its final record");
+    };
+    let (status, _, content) = decrypt(request.response, &wire);
+    assert_eq!(status, 200);
+    assert_eq!(content, b"hello");
+}
+
+#[tokio::test]
 async fn binary_upload_and_business_error_are_encrypted_through_arbitrary_network_splits() {
     let ingress = ingress(Router::new().route(
         "/api/v1/upload",

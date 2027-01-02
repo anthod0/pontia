@@ -6,7 +6,7 @@ use axum::{
     body::Body,
     http::{Request, Response},
 };
-use bytes::{Buf, Bytes};
+use bytes::{Buf, Bytes, BytesMut};
 use futures_util::Stream;
 use http_body::Body as HttpBody;
 use std::future::Future;
@@ -78,6 +78,17 @@ impl Drop for Channel {
             task.abort()
         }
     }
+}
+
+fn poll_chunk(body: &mut Body, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, u16>>> {
+    Pin::new(body).poll_frame(cx).map(|frame| {
+        frame.map(|frame| {
+            frame
+                .map_err(|_| INTERNAL)?
+                .into_data()
+                .map_err(|_| PROTOCOL)
+        })
+    })
 }
 
 impl Channel {
@@ -285,17 +296,14 @@ impl Channel {
             return Ok(None);
         }
         if self.chunk.is_empty() {
-            match Pin::new(&mut *body).poll_frame(cx) {
+            match poll_chunk(body, cx) {
                 Poll::Pending => return Ok(None),
                 Poll::Ready(None) => {
                     self.finish();
                     return Ok(Some(Frame::new(END, id, 0)));
                 }
                 Poll::Ready(Some(frame)) => {
-                    self.chunk = frame
-                        .map_err(|_| INTERNAL)?
-                        .into_data()
-                        .map_err(|_| PROTOCOL)?;
+                    self.chunk = frame?;
                     if self.chunk.is_empty() {
                         cx.waker().wake_by_ref();
                         return Ok(None);
@@ -309,11 +317,16 @@ impl Channel {
         Ok(None)
     }
 
-    pub fn data(&mut self, id: u32, max: usize) -> Option<Frame> {
+    pub fn data(
+        &mut self,
+        id: u32,
+        max: usize,
+        cx: &mut Context<'_>,
+    ) -> Result<Option<Frame>, u16> {
         if self.chunk.is_empty() || self.tx == 0 {
-            return None;
+            return Ok(None);
         }
-        let body = self.outgoing.as_ref()?;
+        let body = self.outgoing.as_mut().unwrap();
         let len = self.chunk.len();
         let size = if len <= 68 * 1024
             || matches!(self.route, TunnelRoute::PreviewWs { .. }) && len <= max
@@ -322,17 +335,39 @@ impl Channel {
         } else {
             64 * 1024
         };
-        let payload = self.chunk.split_to(size.min(max).min(self.tx));
+        let limit = max.min(self.tx);
+        let mut payload = self.chunk.split_to(size.min(limit));
+        let mut ended = body.is_end_stream();
+        if self.device && matches!(self.route, TunnelRoute::E2e) && self.chunk.is_empty() {
+            // Drain only ready records. A pending SSE producer must never delay this DATA.
+            let mut combined = BytesMut::from(payload);
+            while !ended && combined.len() < limit {
+                match poll_chunk(body, cx) {
+                    Poll::Pending => break,
+                    Poll::Ready(None) => ended = true,
+                    Poll::Ready(Some(chunk)) => {
+                        self.chunk = chunk?;
+                        if self.chunk.is_empty() {
+                            break;
+                        }
+                        let n = self.chunk.len().min(limit - combined.len());
+                        combined.extend_from_slice(&self.chunk.split_to(n));
+                        ended = body.is_end_stream();
+                    }
+                }
+            }
+            payload = combined.freeze();
+        }
         self.tx -= payload.len();
-        let flag = self.chunk.is_empty() && body.is_end_stream();
+        let flag = self.chunk.is_empty() && ended;
         if flag {
             self.finish()
         }
-        Some(Frame {
+        Ok(Some(Frame {
             flag,
             payload,
             ..Frame::new(DATA, id, 0)
-        })
+        }))
     }
 
     fn finish(&mut self) {
