@@ -10,7 +10,8 @@
     "check": "bun check --no-script && wrangler deploy --dry-run",
     "test": "bun test tests",
     "lint": "oxlint --deny-warnings",
-    "lint:fix": "oxlint --deny-warnings --fix"
+    "lint:fix": "oxlint --deny-warnings --fix",
+    "deploy": "wrangler deploy --env= --var \"EDGE_VERSION:$EDGE_VERSION\""
   },
   "dependencies": {
     "@pontia/remote-access-core": "workspace:*",

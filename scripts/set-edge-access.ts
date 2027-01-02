@@ -39,7 +39,8 @@ export interface CommandDependencies {
 
 const REPOSITORY_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CLOUD_ROOT = join(REPOSITORY_ROOT, "apps", "cloud");
-const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const UUID_V7_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function parseCommandInput(args: readonly string[]): CommandInput {
   if (args.length !== 2) {
@@ -182,7 +183,7 @@ export class WranglerD1Client implements D1Client {
     }
   }
 
-  private async execute(sql: string): Promise<WranglerResult> {
+  async execute(sql: string): Promise<WranglerResult> {
     const config = join(CLOUD_ROOT, "wrangler.toml");
     const executable = resolveWrangler();
     let child;
