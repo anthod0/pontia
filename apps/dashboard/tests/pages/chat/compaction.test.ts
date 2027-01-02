@@ -47,6 +47,8 @@ function event(type: string, operation = "compact-1"): EventView {
 }
 
 function report(fact: EventView) {
+  const detail = mocks.sessionDetail.get()!;
+  mocks.sessionDetail.set({ ...detail, events: [...detail.events, fact] });
   for (const listener of mocks.dashboardEventListeners)
     listener({ kind: "session_event", id: fact.event_id, occurred_at: fact.time, event: fact });
 }

@@ -102,6 +102,23 @@ pub(crate) struct PeerIdentity<'a> {
     pub runtime: &'a str,
 }
 
+impl pontia_agent_control::ControlState for SessionState {
+    type Snapshot = (
+        bool,
+        bool,
+        Option<String>,
+        Option<pontia_core::client_capabilities::AgentClientCapabilities>,
+    );
+    fn control_snapshot(&self) -> Self::Snapshot {
+        (
+            self.current && self.ready,
+            self.available(),
+            self.connection_error.clone(),
+            self.capabilities.clone(),
+        )
+    }
+}
+
 impl SessionState {
     pub fn available(&self) -> bool {
         self.current && !self.closing && !self.promotion_pending() && self.capabilities.is_some()
@@ -134,7 +151,7 @@ pub(crate) struct Peer {
     pub connection: ConnectionTo<Agent>,
     pub relay: Arc<Relay>,
     pub attached: watch::Receiver<bool>,
-    pub state: Arc<Mutex<SessionState>>,
+    pub state: Arc<pontia_agent_control::ControlMutex<SessionState>>,
     pub receipts: Arc<Receipts>,
     pub registering_permissions: std::sync::Mutex<HashMap<String, watch::Sender<()>>>,
     pub interactions: pontia_agent_control::interactions::InteractionService,

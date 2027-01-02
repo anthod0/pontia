@@ -4,7 +4,7 @@ use agent_client_protocol::{UntypedMessage, v1::schema::InitializeResponse};
 use pontia_agent_control::{control::InputReceipt, runtime::ControlTarget};
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
-use tokio::sync::{MutexGuard, oneshot};
+use tokio::sync::oneshot;
 
 use crate::{
     peer::{Peer, SessionState, protocol_error},
@@ -41,7 +41,7 @@ pub(crate) async fn steering_supported(
 
 pub(crate) async fn steer(
     peer: &Arc<Peer>,
-    mut state: MutexGuard<'_, SessionState>,
+    mut state: pontia_agent_control::ControlGuard<'_, SessionState>,
     target: &ControlTarget,
     turn: &str,
     input: &str,

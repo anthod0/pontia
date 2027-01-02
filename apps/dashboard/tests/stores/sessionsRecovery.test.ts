@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../src/api/errors";
 import type { DashboardStreamEvent, SessionView, TurnView } from "../../src/api/types";
 const { invalidateQueriesForDashboardEvent } = testDevice.invalidation;
-import { createDashboardRefreshScheduler } from "../../src/services/dashboardRefreshScheduler";
 const api = testDevice.api;
 const {
   loadSessionDetail,
@@ -45,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  testDevice.invalidation.cancelOverviewRefresh();
   selectSession(null);
   vi.restoreAllMocks();
 });
@@ -63,7 +63,7 @@ test.each([
   expect(get(sessionDetailErrorKind)).toBe(kind);
   expect(get(sessionDetailLoading)).toBe(false);
 
-  await loadSessionDetail("a", { showLoading: false });
+  await loadSessionDetail("a");
   expect(get(sessionDetail)?.session.session_id).toBe("a");
   expect(get(sessionDetailError)).toBeNull();
 });
@@ -77,7 +77,7 @@ test("a missing detail subresource does not claim the Session is missing", async
 test("retains an existing snapshot after a background network failure", async () => {
   await loadSessionDetail("a");
   vi.mocked(api.getSession).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-  await loadSessionDetail("a", { showLoading: false });
+  await loadSessionDetail("a");
   expect(get(sessionDetail)?.session.session_id).toBe("a");
   expect(get(sessionDetailErrorKind)).toBe("network");
 });
@@ -96,7 +96,7 @@ test.each(["success", "failure"])(
       });
     });
     const oldRequest = loadSessionDetail("a");
-    await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+    void invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
     selectSession("b");
     await loadSessionDetail("b");
     selectSession("a");
@@ -122,14 +122,14 @@ test("coalesces concurrent recovery requests and permits a fresh read after fail
       }),
   );
   const first = loadSessionDetail("a");
-  const recovery = loadSessionDetail("a", { showLoading: false });
-  const another = loadSessionDetail("a", { showLoading: false });
+  const recovery = loadSessionDetail("a");
+  const another = loadSessionDetail("a");
   fail(new TypeError("Failed to fetch"));
   await Promise.all([first, recovery, another]);
   expect(api.getSession).toHaveBeenCalledTimes(1);
   expect(get(sessionDetail)).toBeNull();
 
-  await loadSessionDetail("a", { showLoading: false });
+  await loadSessionDetail("a");
   expect(api.getSession).toHaveBeenCalledTimes(2);
   expect(get(sessionDetail)?.session.session_id).toBe("a");
   expect(get(sessionDetailError)).toBeNull();
@@ -146,7 +146,7 @@ test("cancelling an invalidated cached read does not resume fetching the previou
     });
   });
   const stale = loadSessionDetail("a");
-  await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+  void invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
   selectSession("b");
   await loadSessionDetail("b");
   release(session("a", "busy"));
@@ -171,8 +171,8 @@ test("completion refreshes an old turns request even after another detail reques
     .mockResolvedValue([{ ...running, state: "completed" }]);
   expect(await loadSessionDetail("a")).toBeNull();
 
-  await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
-  const terminal = loadSessionDetail("a", { showLoading: false });
+  void invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+  const terminal = loadSessionDetail("a");
   releaseTurns([running]);
 
   expect((await terminal)?.turns[0].state).toBe("completed");
@@ -186,10 +186,6 @@ test("a completion refresh waits for a snapshot newer than the in-flight running
   vi.mocked(api.getSession).mockResolvedValue(session("a", "busy"));
   vi.mocked(api.listTurns).mockResolvedValue([running]);
   const unsubscribe = sessionDetail.subscribe(() => {});
-  const scheduler = createDashboardRefreshScheduler({
-    getSelectedSessionId: () => "a",
-    refreshSession: (id) => loadSessionDetail(id, { showLoading: false }),
-  });
   try {
     await loadSessionDetail("a");
     let releaseSession!: (value: SessionView) => void;
@@ -206,15 +202,14 @@ test("a completion refresh waits for a snapshot newer than the in-flight running
           releaseTurns = resolve;
         }),
     );
-    await invalidateQueriesForDashboardEvent(sessionEvent("turn.started"));
+    void invalidateQueriesForDashboardEvent(sessionEvent("turn.started"));
     const older = loadSessionDetail("a");
     vi.mocked(api.getSession).mockResolvedValue(session("a", "idle"));
     vi.mocked(api.listTurns).mockResolvedValue([{ ...running, state: "completed" }]);
 
     const completed = sessionEvent("turn.completed");
-    await invalidateQueriesForDashboardEvent(completed);
-    scheduler.handleEvent(completed);
-    const terminal = loadSessionDetail("a", { showLoading: false });
+    void invalidateQueriesForDashboardEvent(completed);
+    const terminal = loadSessionDetail("a");
     await vi.advanceTimersByTimeAsync(250);
     releaseSession(session("a", "busy"));
     releaseTurns([running]);
@@ -224,7 +219,6 @@ test("a completion refresh waits for a snapshot newer than the in-flight running
     expect(result?.turns[0].state).toBe("completed");
     expect(get(sessionDetail)?.turns[0].state).toBe("completed");
   } finally {
-    scheduler.reset();
     unsubscribe();
     vi.useRealTimers();
   }
@@ -250,13 +244,13 @@ test("a later event during the replacement read is not lost", async () => {
       .mockResolvedValue(session("a", "idle"));
   });
   const older = loadSessionDetail("a");
-  await invalidateQueriesForDashboardEvent(sessionEvent("turn.started"));
-  const started = loadSessionDetail("a", { showLoading: false });
+  void invalidateQueriesForDashboardEvent(sessionEvent("turn.started"));
+  const started = loadSessionDetail("a");
   releaseOlder(session("a", "idle"));
   await replacementStarted;
 
-  await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
-  const completed = loadSessionDetail("a", { showLoading: false });
+  void invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+  const completed = loadSessionDetail("a");
   releaseReplacement(session("a", "busy"));
 
   for (const result of await Promise.all([older, started, completed])) {
@@ -276,7 +270,7 @@ test("an event for another Session does not replace the selected Session's pendi
     )
     .mockResolvedValue(session("a", "idle"));
   const pending = loadSessionDetail("a");
-  await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed", "b"));
+  void invalidateQueriesForDashboardEvent(sessionEvent("turn.completed", "b"));
   release(session("a", "busy"));
 
   expect((await pending)?.session.state).toBe("busy");
@@ -289,4 +283,113 @@ test("a delayed action refresh for the previous route cannot select it again", a
   await loadSessionDetail("a");
   expect(get(selectedSessionId)).toBe("b");
   expect(get(sessionDetail)?.session.session_id).toBe("b");
+});
+
+test("streamed events update only the affected resources and preserve event order on replay", async () => {
+  await loadSessionDetail("a");
+  await Promise.all([
+    invalidateQueriesForDashboardEvent(sessionEvent("turn.started")),
+    invalidateQueriesForDashboardEvent(sessionEvent("session.model_updated")),
+    invalidateQueriesForDashboardEvent(sessionEvent("turn.started")),
+  ]);
+  expect(get(sessionDetail)?.events.map((event) => event.type)).toEqual([
+    "turn.started",
+    "session.model_updated",
+  ]);
+  expect(api.getSession).toHaveBeenCalledTimes(2);
+  expect(api.listTurns).toHaveBeenCalledTimes(2);
+  expect(api.listQueue).toHaveBeenCalledTimes(1);
+  expect(api.listEvents).toHaveBeenCalledTimes(1);
+});
+
+test("transient changes respect resource, Session, and client scope", async () => {
+  vi.mocked(api.getSession).mockResolvedValue({ ...session("a"), client_type: "opencode" });
+  await loadSessionDetail("a");
+  await invalidateQueriesForDashboardEvent({
+    kind: "session_state_changed",
+    session_id: "a",
+    scope: "queue",
+  });
+  await invalidateQueriesForDashboardEvent({
+    kind: "session_state_changed",
+    session_id: "b",
+    scope: "management",
+  });
+  await invalidateQueriesForDashboardEvent({ kind: "client_health_changed", client_type: "pi" });
+  expect(api.listQueue).toHaveBeenCalledTimes(2);
+  expect(api.getSession).toHaveBeenCalledTimes(1);
+  await invalidateQueriesForDashboardEvent({
+    kind: "client_health_changed",
+    client_type: "opencode",
+  });
+  await invalidateQueriesForDashboardEvent({
+    kind: "session_state_changed",
+    session_id: "a",
+    scope: "control",
+  });
+  await invalidateQueriesForDashboardEvent({
+    kind: "session_state_changed",
+    session_id: "a",
+    scope: "management",
+  });
+  expect(api.getSession).toHaveBeenCalledTimes(4);
+  await invalidateQueriesForDashboardEvent({ kind: "session_state_resync" });
+  expect(api.getSession).toHaveBeenCalledTimes(5);
+  expect(api.listQueue).toHaveBeenCalledTimes(3);
+  expect(api.listEvents).toHaveBeenCalledTimes(1);
+  expect(api.listTurns).toHaveBeenCalledTimes(1);
+});
+
+test("an event arriving during a snapshot survives the older events response", async () => {
+  let finish!: () => void;
+  vi.mocked(api.listEvents).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve([]);
+      }),
+  );
+  const loading = loadSessionDetail("a");
+  await invalidateQueriesForDashboardEvent(sessionEvent("session.ready"));
+  finish();
+  await loading;
+  expect(get(sessionDetail)?.events.map((event) => event.type)).toEqual(["session.ready"]);
+  expect(api.listEvents).toHaveBeenCalledTimes(1);
+});
+
+test("a queued refresh is discarded when the user leaves the Session", async () => {
+  const refresh = invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+  selectSession("b");
+  await refresh;
+  expect(api.getSession).not.toHaveBeenCalled();
+  expect(api.listTurns).not.toHaveBeenCalled();
+});
+
+test("a model update changes only Session metadata", async () => {
+  await loadSessionDetail("a");
+  vi.mocked(api.getSession).mockResolvedValue({ ...session("a"), model: "new-model" });
+  await invalidateQueriesForDashboardEvent(sessionEvent("session.model_updated"));
+  expect(get(sessionDetail)?.session.model).toBe("new-model");
+  expect(api.listTurns).toHaveBeenCalledTimes(1);
+  expect(api.listQueue).toHaveBeenCalledTimes(1);
+  expect(api.listEvents).toHaveBeenCalledTimes(1);
+});
+
+test("a delayed pin receipt cannot replace newer control state", async () => {
+  await loadSessionDetail("a");
+  let resolve!: (view: SessionView) => void;
+  const receipt = new Promise<SessionView>((done) => {
+    resolve = done;
+  });
+  vi.spyOn(api, "pinSession").mockReturnValue(receipt);
+  const pin = testDevice.sessions.pinSession("a");
+  vi.mocked(api.getSession).mockResolvedValue({ ...session("a"), control_connected: false });
+  await invalidateQueriesForDashboardEvent({
+    kind: "session_state_changed",
+    session_id: "a",
+    scope: "control",
+  });
+  resolve({ ...session("a"), control_connected: true });
+  await pin;
+  expect(get(sessionDetail)?.session.control_connected).toBe(false);
+  expect(api.getSession).toHaveBeenCalledTimes(2);
 });

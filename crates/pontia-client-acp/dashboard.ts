@@ -29,7 +29,6 @@ export const dashboardClient: DashboardClient = {
     if (!details?.connection) return null;
     return {
       connection: details.connection,
-      refreshWhileActive: true,
       diagnostic:
         details.connection === "reconnecting"
           ? { kind: "reconnecting", message: details.connection_error }

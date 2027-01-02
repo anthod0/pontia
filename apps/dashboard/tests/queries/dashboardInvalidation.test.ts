@@ -1,5 +1,5 @@
 import { testDevice } from "../deviceFixture";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { DashboardStreamEvent } from "../../src/api/types";
 const {
   clearDashboardQueries,
@@ -33,6 +33,8 @@ function isInvalidated(queryKey: readonly unknown[]): boolean | undefined {
 }
 
 afterEach(() => {
+  testDevice.invalidation.cancelOverviewRefresh();
+  vi.useRealTimers();
   queryClient.clear();
 });
 
@@ -66,7 +68,16 @@ test("a session event invalidates its session snapshots and every overview varia
     queryClient.setQueryData(key, {});
   }
 
-  await invalidateQueriesForDashboardEvent(sessionEvent("session.updated"));
+  vi.useFakeTimers();
+  await invalidateQueriesForDashboardEvent(sessionEvent("session.context_usage_updated"));
+  await vi.advanceTimersByTimeAsync(250);
+  expect(isInvalidated(currentOverviewKey)).toBe(false);
+  await invalidateQueriesForDashboardEvent(sessionEvent("turn.started"));
+  await vi.advanceTimersByTimeAsync(150);
+  await invalidateQueriesForDashboardEvent(sessionEvent("turn.completed"));
+  await vi.advanceTimersByTimeAsync(150);
+  expect(isInvalidated(currentOverviewKey)).toBe(false);
+  await vi.advanceTimersByTimeAsync(250);
 
   expect(isInvalidated(currentOverviewKey)).toBe(true);
   expect(isInvalidated(archivedOverviewKey)).toBe(true);

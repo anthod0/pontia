@@ -163,15 +163,26 @@ enum HealthState {
 }
 
 #[derive(Clone, Default)]
-pub struct ServiceHealth(Arc<RwLock<HealthState>>);
+pub struct ServiceHealth {
+    state: Arc<RwLock<HealthState>>,
+    events: Arc<std::sync::OnceLock<pontia_agent_control::AgentEventBroker>>,
+}
 
 impl ServiceHealth {
     fn set(&self, state: HealthState) {
-        *self.0.write().expect("service health poisoned") = state;
+        let previous = std::mem::replace(
+            &mut *self.state.write().expect("service health poisoned"),
+            state,
+        );
+        if previous != state
+            && let Some(events) = self.events.get()
+        {
+            events.client_health_changed("opencode");
+        }
     }
 
     pub fn unavailable_reason(&self) -> Option<&'static str> {
-        match *self.0.read().expect("service health poisoned") {
+        match *self.state.read().expect("service health poisoned") {
             HealthState::Unknown => Some("opencode_service_reconnecting"),
             HealthState::Healthy => None,
             HealthState::Reconnecting => Some("opencode_service_reconnecting"),
@@ -180,7 +191,7 @@ impl ServiceHealth {
     }
 
     pub fn available(&self) -> bool {
-        *self.0.read().expect("service health poisoned") == HealthState::Healthy
+        *self.state.read().expect("service health poisoned") == HealthState::Healthy
     }
 
     pub(crate) async fn wait_available(&self) -> Result<()> {
@@ -381,6 +392,7 @@ impl ClientService for OpenCodeBackgroundService {
     ) -> ClientOperation<'a, Option<tokio::task::JoinHandle<Result<()>>>> {
         Box::pin(async move {
             let shared = self.shared.clone();
+            shared.health.events.get_or_init(|| state.agent_events());
             shared.set_interaction_service(state.interactions());
             shared.manager_at(Some(state.pontia_home()))?;
             let mut shutdown = state.shutdown().subscribe();
@@ -436,6 +448,27 @@ mod tests {
 
         assert!(!recovery.degraded);
         assert_eq!(recovery.failed(), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn health_only_broadcasts_transitions() {
+        let health = ServiceHealth::default();
+        let mut changes = health
+            .events
+            .get_or_init(Default::default)
+            .subscribe_state();
+        health.set_healthy();
+        health.set_healthy();
+        health.set_unavailable();
+        for _ in 0..2 {
+            assert_eq!(
+                changes.try_recv().unwrap(),
+                pontia_agent_control::StateChange::ClientHealthChange {
+                    client_type: "opencode".into()
+                }
+            );
+        }
+        assert!(changes.is_empty());
     }
 
     #[test]

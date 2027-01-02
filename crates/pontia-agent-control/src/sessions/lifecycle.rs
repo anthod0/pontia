@@ -51,10 +51,13 @@ impl SessionCommandService {
         let _guard = actor.lock().await;
         self.terminate_session(session_id).await?;
         self.wait_for_exit(session_id).await?;
-        sqlx::query("DELETE FROM inbox_messages WHERE session_id = ?")
+        let removed = sqlx::query("DELETE FROM inbox_messages WHERE session_id = ?")
             .bind(session_id)
             .execute(&self.pool)
             .await?;
+        if removed.rows_affected() > 0 {
+            self.inbox.queue_changed(session_id);
+        }
         Ok(())
     }
 

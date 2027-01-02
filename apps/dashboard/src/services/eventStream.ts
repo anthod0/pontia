@@ -4,14 +4,13 @@ import { get } from "svelte/store";
 
 import type { DashboardStreamEvent } from "../api/types";
 
-import { createDashboardRefreshScheduler } from "./dashboardRefreshScheduler";
 import { isAuthenticationFailure } from "../api/client";
 import type { DeviceRuntime } from "../device/runtime";
 
 // The Dashboard sends an SSE keepalive every 15 seconds while idle.
 const STREAM_IDLE_TIMEOUT_MS = 45_000;
 
-type DashboardEventListener = (event: DashboardStreamEvent) => void;
+type DashboardEventListener = (event: DashboardStreamEvent, refreshed: Promise<void>) => void;
 export function createEvents(device: DeviceRuntime) {
   const API_BASE = "/api/v1";
 
@@ -21,12 +20,6 @@ export function createEvents(device: DeviceRuntime) {
     dashboardEventListeners.add(listener);
     return () => dashboardEventListeners.delete(listener);
   }
-
-  const refreshScheduler = createDashboardRefreshScheduler({
-    getSelectedSessionId: () => get(device.sessions.selectedSessionId),
-    refreshSession: (sessionId) =>
-      device.sessions.loadSessionDetail(sessionId, { showLoading: false }),
-  });
 
   let controller: AbortController | null = null;
 
@@ -53,7 +46,7 @@ export function createEvents(device: DeviceRuntime) {
     controller?.abort();
     controller = null;
     device.connection.streamedSessionId.set(null);
-    refreshScheduler.reset();
+    device.invalidation.cancelOverviewRefresh();
     device.connection.sseStatus.set("closed");
   }
 
@@ -216,9 +209,13 @@ export function createEvents(device: DeviceRuntime) {
 
   function handleDashboardEvent(streamEvent: DashboardStreamEvent, cursor: string | null): void {
     if (cursor) device.connection.dashboardStreamCursor.set(cursor);
-    void device.invalidation.invalidateQueriesForDashboardEvent(streamEvent);
-    refreshScheduler.handleEvent(streamEvent);
-    for (const listener of dashboardEventListeners) listener(streamEvent);
+    // Query errors are exposed by the Session store. Keep delivering subsequent frames.
+    const refreshed = device.invalidation
+      .invalidateQueriesForDashboardEvent(streamEvent)
+      .catch((error) => {
+        if (!isAbortError(error)) device.connection.lastConnectionError.set(String(error));
+      });
+    for (const listener of dashboardEventListeners) listener(streamEvent, refreshed);
   }
   return { subscribeDashboardEvents, stopEventStream, startEventStream };
 }

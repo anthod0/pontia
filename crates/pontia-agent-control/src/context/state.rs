@@ -130,6 +130,7 @@ impl AgentControl {
             execution.clone(),
             turns.clone(),
             scheduler.clone(),
+            builder.agent_events.clone(),
         ));
         let sessions = Arc::new(crate::SessionCommandService::new(
             builder.db.clone(),

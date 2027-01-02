@@ -12,7 +12,6 @@ export const dashboardClient: DashboardClient = {
       ?.unavailable_reason;
     return {
       connection: session.state === "exited" ? "exited" : reason ? "unavailable" : "connected",
-      refreshWhileActive: true,
       unavailableReason: reason
         ? reason === "authentication_failed_retrying"
           ? "Claude Code authentication failed. The SDK is retrying; check your Claude Code authentication."

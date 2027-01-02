@@ -76,7 +76,8 @@ const mocks = vi.hoisted(() => {
     resetTimelineState: vi.fn(),
     refreshSessionTimeline: vi.fn(async () => undefined),
     subscribeDashboardEvents: vi.fn(
-      (_listener: (event: DashboardStreamEvent) => void) => () => undefined,
+      (_listener: (event: DashboardStreamEvent, refreshed: Promise<void>) => void) => () =>
+        undefined,
     ),
   };
 });
@@ -207,31 +208,33 @@ test("chat keeps clients without timeline support on the page with history unava
 });
 
 test.each(["session.ready", "turn.started", "turn.completed"])(
-  "%s refreshes session details without requesting unsupported history",
+  "%s skips unsupported history and leaves detail refresh to the stream",
   async (type) => {
     render(SessionChatPage);
     await waitFor(() => expect(mocks.subscribeDashboardEvents).toHaveBeenCalled());
     mocks.loadSessionDetail.mockClear();
 
     const listener = mocks.subscribeDashboardEvents.mock.calls[0][0];
-    listener({
-      kind: "session_event",
-      id: "event-1",
-      occurred_at: "2026-05-14T00:00:00Z",
-      event: {
-        event_id: "event-1",
-        session_id: "session-1",
-        turn_id: "turn-1",
-        source: "runtime",
-        type,
-        time: "2026-05-14T00:00:00Z",
-        payload: {},
+    listener(
+      {
+        kind: "session_event",
+        id: "event-1",
+        occurred_at: "2026-05-14T00:00:00Z",
+        event: {
+          event_id: "event-1",
+          session_id: "session-1",
+          turn_id: "turn-1",
+          source: "runtime",
+          type,
+          time: "2026-05-14T00:00:00Z",
+          payload: {},
+        },
       },
-    });
-
-    await waitFor(() =>
-      expect(mocks.loadSessionDetail).toHaveBeenCalledWith("session-1", { showLoading: false }),
+      Promise.resolve(),
     );
+
+    await Promise.resolve();
+    expect(mocks.loadSessionDetail).not.toHaveBeenCalled();
     expect(mocks.refreshSessionTimeline).not.toHaveBeenCalled();
   },
 );

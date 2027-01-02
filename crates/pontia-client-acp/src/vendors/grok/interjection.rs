@@ -12,14 +12,13 @@ use pontia_agent_control::{control::InputReceipt, runtime::ControlTarget};
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use tokio::sync::MutexGuard;
 use tokio::sync::oneshot;
 
 impl InterjectionProtocol {
     pub(crate) async fn send(
         &self,
         peer: &Arc<Peer>,
-        mut state: MutexGuard<'_, SessionState>,
+        mut state: pontia_agent_control::ControlGuard<'_, SessionState>,
         target: &ControlTarget,
         turn: &str,
         input: &str,

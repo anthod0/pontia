@@ -850,7 +850,14 @@ async fn observer_leaves_historical_launch_data_unset() {
 #[tokio::test]
 async fn first_input_binds_a_thread_without_a_runtime() {
     let fixture = Fixture::new().await;
+    let mut changes = fixture.app.agent_events().subscribe_state();
     fixture.dispatch_first_input().await;
+    let control = pontia_agent_control::StateChange::SessionStateChange {
+        session_id: fixture.session.clone(),
+        scope: pontia_agent_control::SessionStateScope::Control,
+    };
+    assert_eq!(changes.try_recv().unwrap(), control);
+    assert_eq!(changes.try_recv().unwrap(), control);
 
     let runtime_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM session_runtimes WHERE session_id=?")

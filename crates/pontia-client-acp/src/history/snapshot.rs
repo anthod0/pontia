@@ -173,10 +173,10 @@ impl AcpHistory {
         read(&snapshot.messages, &snapshot.checkpoints)
     }
 
-    async fn live_snapshot(
+    async fn live_snapshot<'a>(
         &self,
-        peer: &Arc<Peer>,
-    ) -> Result<tokio::sync::OwnedMutexGuard<crate::peer::SessionState>> {
+        peer: &'a Arc<Peer>,
+    ) -> Result<pontia_agent_control::ControlGuard<'a, crate::peer::SessionState>> {
         let state = peer.state.lock().await;
         let identity = crate::identity::decode(&self.binding.client_session_key)?;
         if !state.current || !state.ready || state.closing && !self.resident {
@@ -196,7 +196,7 @@ impl AcpHistory {
                 .map_err(|_| pending("Waiting for ACP session replay"))?
                 .err()
         };
-        let state = peer.state.clone().lock_owned().await;
+        let state = peer.state.lock().await;
         if !state.current || state.replay.is_some() {
             return Err(pending("Waiting for ACP session replay"));
         }

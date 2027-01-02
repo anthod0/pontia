@@ -309,7 +309,7 @@ test("notifies dashboard event subscribers when an SSE session event arrives", a
   const unsubscribe = subscribeDashboardEvents(listener);
   startEventStream();
 
-  await waitFor(() => expect(listener).toHaveBeenCalledWith(event));
+  await waitFor(() => expect(listener).toHaveBeenCalledWith(event, expect.any(Promise)));
   unsubscribe();
 });
 

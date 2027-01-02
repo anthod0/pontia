@@ -6,11 +6,10 @@ use agent_client_protocol::v1::schema::{ContentBlock, PromptRequest, TextContent
 use pontia_agent_control::{control::InputReceipt, runtime::ControlTarget};
 use pontia_core::{Error, Result};
 use std::sync::Arc;
-use tokio::sync::MutexGuard;
 
 pub(super) async fn send(
     peer: &Arc<Peer>,
-    mut state: MutexGuard<'_, SessionState>,
+    mut state: pontia_agent_control::ControlGuard<'_, SessionState>,
     target: &ControlTarget,
     turn: &str,
     input: &str,

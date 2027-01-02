@@ -15,7 +15,7 @@ use pontia_agent_control::{
 use pontia_core::{Result, SessionMode};
 use serde_json::Value;
 use std::{future::Future, path::Path, pin::Pin, sync::Arc, time::Duration};
-use tokio::{process::Command, sync::MutexGuard};
+use tokio::process::Command;
 
 type QuotaQuery =
     fn(Command, &[String], Duration) -> Pin<Box<dyn Future<Output = QuotaFetchOutcome> + Send>>;
@@ -122,7 +122,7 @@ pub(crate) struct ReplayCheckpoint {
 
 type Steer = for<'a> fn(
     &'a Arc<Peer>,
-    MutexGuard<'a, SessionState>,
+    pontia_agent_control::ControlGuard<'a, SessionState>,
     &'a ControlTarget,
     &'a str,
     &'a str,

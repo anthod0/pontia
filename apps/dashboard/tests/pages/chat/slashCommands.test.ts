@@ -366,14 +366,11 @@ test("a model fact refreshes session metadata even when native history is availa
   const selected = renderChat("", { model: "model-a" });
   await screen.findByRole("textbox");
   await waitFor(() => expect(mocks.dashboardEventListeners.size).toBeGreaterThan(0));
-  mocks.loadSessionDetail.mockImplementationOnce(async () => {
-    mocks.sessionDetail.set({
-      session: { ...selected, model: "model-b" },
-      turns: [],
-      queuedMessages: [],
-      events: [],
-    });
-    return null;
+  mocks.sessionDetail.set({
+    session: { ...selected, model: "model-b" },
+    turns: [],
+    queuedMessages: [],
+    events: [],
   });
   for (const listener of mocks.dashboardEventListeners)
     listener({

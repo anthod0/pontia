@@ -26,6 +26,7 @@ pub struct InboxCommandService {
     queries: ControlQueryService,
     clients: crate::clients::ClientExecutionService,
     turns: TurnCommandService,
+    events: crate::AgentEventBroker,
     pub(crate) scheduler: InboxScheduler,
 }
 
@@ -36,6 +37,7 @@ impl InboxCommandService {
         clients: crate::clients::ClientExecutionService,
         turns: TurnCommandService,
         scheduler: InboxScheduler,
+        events: crate::AgentEventBroker,
     ) -> Self {
         Self {
             pool,
@@ -43,7 +45,13 @@ impl InboxCommandService {
             clients,
             turns,
             scheduler,
+            events,
         }
+    }
+
+    pub(crate) fn queue_changed(&self, session_id: &str) {
+        self.events
+            .session_state_changed(session_id, crate::SessionStateScope::Queue);
     }
 
     /// Atomically enqueue a notification only while its Session can still receive input.
@@ -61,6 +69,7 @@ impl InboxCommandService {
         .await?
         .rows_affected() == 1;
         if inserted {
+            self.queue_changed(session_id);
             self.notify_available(session_id);
         }
         Ok(inserted)
@@ -87,6 +96,7 @@ impl InboxCommandService {
         }
         tx.commit().await?;
         if claimed {
+            self.queue_changed(session_id);
             self.notify_available(session_id);
         }
         Ok(claimed)
@@ -138,6 +148,7 @@ impl InboxCommandService {
             ));
         }
 
+        self.queue_changed(session_id);
         Ok(())
     }
 
@@ -183,6 +194,7 @@ impl InboxCommandService {
         SqliteInboxRepository::new(self.pool.clone())
             .remove(session_id, message_id)
             .await?;
+        self.queue_changed(session_id);
         self.notify_available(session_id);
         Ok(message)
     }
@@ -286,6 +298,7 @@ impl InboxCommandService {
                 inbox_repository
                     .remove_batch(session_id, &message_ids)
                     .await?;
+                self.queue_changed(session_id);
                 self.notify_available(session_id);
             }
             Err(crate::DeliveryError::Offline(_)) => {

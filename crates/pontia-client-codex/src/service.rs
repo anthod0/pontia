@@ -105,6 +105,9 @@ impl CodexService {
 
     pub(super) async fn runtime(&self, session_id: &str) -> Result<Arc<CodexRuntime>> {
         let runtime = CodexRuntime::ensure(&self.root(session_id).await?).await?;
+        if let Some(events) = self.event_ingest.agent_events() {
+            runtime.events.get_or_init(|| events.clone());
+        }
         runtime
             .instructions_service
             .get_or_init(|| self.instructions());
@@ -499,13 +502,17 @@ impl CodexService {
         self.ready(session, runtime, &result["thread"]).await?;
         let unloaded = connection.unloaded_threads.lock().await;
         if unloaded.contains_key(thread_id) {
+            drop(unloaded);
             runtime.clear_subscription(session).await;
             return Err(Error::Unavailable(
                 "Codex thread was unloaded during recovery".into(),
             ));
         }
-        runtime.set_subscription(session, subscription).await;
+        let changed = runtime.record_subscription(session, subscription).await;
         drop(unloaded);
+        if changed {
+            runtime.control_changed(session);
+        }
         self.event_ingest.control_available(session);
         let _ = observation_changes().send((runtime.root.clone(), session.into()));
         Ok(())

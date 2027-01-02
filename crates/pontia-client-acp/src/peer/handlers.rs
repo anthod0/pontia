@@ -4,11 +4,11 @@ use agent_client_protocol::{
     UntypedMessage,
     v1::schema::{PromptResponse, SessionNotification, SessionUpdate},
 };
+use pontia_agent_control::ControlMutex;
 use pontia_agent_control::EventIngestService;
 use pontia_core::Result;
 use serde_json::Value;
 use std::sync::{Arc, OnceLock, Weak};
-use tokio::sync::Mutex;
 
 pub(super) async fn notification(
     message: UntypedMessage,
@@ -16,7 +16,7 @@ pub(super) async fn notification(
     update_events: &EventIngestService,
     update_session: &str,
     update_runtime: &str,
-    update_state: &Mutex<SessionState>,
+    update_state: &ControlMutex<SessionState>,
 ) -> std::result::Result<(), agent_client_protocol::Error> {
     if message.method() == "pontia/recovered-result" {
         if let Some(peer) = recovered_peer.get().and_then(Weak::upgrade) {
@@ -72,7 +72,7 @@ async fn update(
     events: &EventIngestService,
     session: &str,
     runtime: &str,
-    shared: &Mutex<SessionState>,
+    shared: &ControlMutex<SessionState>,
     notification: SessionNotification,
     update: &Value,
 ) -> Result<()> {

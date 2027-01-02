@@ -14,7 +14,7 @@ import type { DeviceRuntime } from "../../device/runtime";
 import { isMobileShell } from "$lib/hooks/shellMode.svelte";
 
 export function createNewChat(device: DeviceRuntime, scope: () => string | undefined) {
-  const { createSession, loadSessionDetail } = device.sessions;
+  const { createSession } = device.sessions;
   const { loadSessionTimeline, resetTimelineState } = device.timeline;
   const { chatDraft, clearChatDraft } = device.chatDraft;
   const workspaceKey = scopedKey("pontia.chat.lastWorkspaceId", device.id);
@@ -172,13 +172,10 @@ export function createNewChat(device: DeviceRuntime, scope: () => string | undef
           scope: scope(),
           ...(replaceEntry ? { replaceState: true } : {}),
         });
-      void Promise.all([
-        loadSessionDetail(result.session.session_id),
-        loadSessionTimeline(result.session.session_id, {
-          mode: "rebuild",
-          ...(result.session.capabilities.topology === true ? { topology: true } : {}),
-        }),
-      ]).catch((error) => {
+      void loadSessionTimeline(result.session.session_id, {
+        mode: "rebuild",
+        ...(result.session.capabilities.topology === true ? { topology: true } : {}),
+      }).catch((error) => {
         if (isAbortError(error)) return;
         actionError = error instanceof Error ? error.message : String(error);
       });

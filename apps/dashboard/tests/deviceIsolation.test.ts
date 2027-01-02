@@ -84,13 +84,29 @@ test("a delayed mutation and its follow-up reads stay with the initiating device
   await b.queryClient.fetchQuery(b.sessionQueries.sessionOptions("same"));
   finish(response({ accepted: true }));
   await pending;
+  expect(requestA).toHaveBeenCalledTimes(1);
+  await a.invalidation.invalidateQueriesForDashboardEvent({
+    kind: "session_event",
+    id: "event",
+    occurred_at: "now",
+    event: {
+      event_id: "event",
+      session_id: "same",
+      turn_id: "turn",
+      source: "runtime",
+      time: "now",
+      type: "turn.interrupted",
+      payload: {},
+    },
+  });
   expect(requestA.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(
     expect.arrayContaining([
       "/devices/a/api/v1/sessions/same/interrupt",
       "/devices/a/api/v1/sessions/same/turns",
-      "/devices/a/api/v1/sessions/same/events",
+      "/devices/a/api/v1/sessions/same",
     ]),
   );
+  expect(requestA).toHaveBeenCalledTimes(3);
   expect(requestB).toHaveBeenCalledTimes(1);
   expect(a.queryClient.getQueryData(a.sessionQueries.sessionKeys.detail("same"))).toMatchObject({
     title: "A",

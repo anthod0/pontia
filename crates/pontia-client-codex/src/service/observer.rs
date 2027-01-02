@@ -131,11 +131,27 @@ enum ReconcileOutcome {
 }
 
 struct Observation {
+    unbound: HashSet<String>,
+    events: Option<pontia_agent_control::AgentEventBroker>,
     threads: HashMap<String, String>,
     output: CodexLiveOutput,
     restored: HashMap<String, u64>,
     title_boundaries: HashMap<String, u64>,
     deferred_retry: HashMap<String, Instant>,
+}
+
+// Before the first input there is no subscription. Control follows the socket itself.
+impl Drop for Observation {
+    fn drop(&mut self) {
+        if let Some(events) = &self.events {
+            for session in &self.unbound {
+                events.session_state_changed(
+                    session,
+                    pontia_agent_control::SessionStateScope::Control,
+                );
+            }
+        }
+    }
 }
 
 pub struct CodexObserver {
@@ -430,6 +446,7 @@ impl CodexObserver {
             return Ok(ReconcileOutcome::Healthy);
         }
         if let Some(thread) = &thread {
+            observation.unbound.remove(session);
             observation.threads.insert(thread.clone(), session.into());
         }
         let unloaded = connection
@@ -486,6 +503,15 @@ impl CodexObserver {
             return Ok(ReconcileOutcome::Healthy);
         }
         let Some(thread) = thread else {
+            if observation.unbound.insert(session.into())
+                && let Some(events) = &observation.events
+            {
+                drop(_operation);
+                events.session_state_changed(
+                    session,
+                    pontia_agent_control::SessionStateScope::Control,
+                );
+            }
             self.service.event_ingest.control_available(session);
             return Ok(ReconcileOutcome::Healthy);
         };
@@ -590,6 +616,9 @@ impl CodexObserver {
         connection: &Arc<crate::runtime::protocol::Connection>,
         shutdown: &mut watch::Receiver<bool>,
     ) -> Result<()> {
+        if let Some(events) = self.service.event_ingest.agent_events() {
+            runtime.events.get_or_init(|| events.clone());
+        }
         runtime
             .instructions_service
             .get_or_init(|| self.service.instructions());
@@ -598,6 +627,8 @@ impl CodexObserver {
             return Err(Error::Unavailable("Codex disconnected".into()));
         }
         let mut observation = Observation {
+            unbound: HashSet::new(),
+            events: runtime.events.get().cloned(),
             threads: HashMap::new(),
             output: CodexLiveOutput::new(self.live_output.clone()),
             restored: Default::default(),
@@ -696,10 +727,13 @@ impl CodexObserver {
                             || !self.service.session_accepts_control(&session).await? {
                             return Ok(());
                         }
-                        unloaded.remove(thread);
+                        let reloaded = unloaded.remove(thread).is_some();
                         self.service.clear_reload_suspended(&session).await?;
-                        runtime.set_subscription(&session, SubscriptionState::Available).await;
+                        let changed = runtime.record_subscription(&session, SubscriptionState::Available).await;
                         drop(unloaded);
+                        drop(_current);
+                        drop(_operation);
+                        if changed || reloaded { runtime.control_changed(&session); }
                         self.service.event_ingest.control_available(&session);
                         return Ok(());
                     }

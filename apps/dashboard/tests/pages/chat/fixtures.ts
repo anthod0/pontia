@@ -262,10 +262,15 @@ vi.mock("../../../src/services/eventStream", async (importOriginal) => {
   const original = await importOriginal();
   const mocked = {
     subscribeDashboardEvents: (
-      listener: (event: import("../../../src/api/types").DashboardStreamEvent) => void,
+      listener: (
+        event: import("../../../src/api/types").DashboardStreamEvent,
+        refreshed: Promise<void>,
+      ) => void,
     ) => {
-      mocks.dashboardEventListeners.add(listener);
-      return () => mocks.dashboardEventListeners.delete(listener);
+      const deliver = (event: unknown) =>
+        listener(event as import("../../../src/api/types").DashboardStreamEvent, Promise.resolve());
+      mocks.dashboardEventListeners.add(deliver);
+      return () => mocks.dashboardEventListeners.delete(deliver);
     },
   };
   return {

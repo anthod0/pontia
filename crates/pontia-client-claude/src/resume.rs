@@ -93,7 +93,11 @@ impl Adapter {
             resume: Some(binding.client_session_key.clone()),
             native_session_id: Some(binding.client_session_key),
             interactions: self.interactions.get().cloned().ok_or_else(unavailable)?,
-            state: Default::default(),
+            state: pontia_agent_control::ControlMutex::new(
+                Default::default(),
+                &target.session_id,
+                events.agent_events(),
+            ),
             connection: Default::default(),
         });
         let session_metadata = queries

@@ -231,7 +231,11 @@ impl Adapter {
                     native_session_id: binding
                         .as_ref()
                         .map(|binding| binding.client_session_key.clone()),
-                    state: Default::default(),
+                    state: pontia_agent_control::ControlMutex::new(
+                        Default::default(),
+                        &identity.session_id,
+                        Some(&app.agent_events()),
+                    ),
                     connection: Default::default(),
                     interactions: app.interactions(),
                 });
@@ -283,6 +287,9 @@ impl Adapter {
             )
             .await?;
             *peer.connection.write().unwrap() = Some(connection.clone());
+            state.attached = true;
+            drop(peers);
+            drop(_identity);
         }
         app.inbox_commands().notify_available(&peer.session);
         Ok((peer, connection))

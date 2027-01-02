@@ -1122,6 +1122,9 @@ export type DashboardStreamEvent =
   | { kind: "memory_semantic_changed" }
   | { kind: "system_settings_changed" }
   | { kind: "session_event"; id: string; occurred_at: string; event: EventView }
+  | { kind: "session_state_changed"; session_id: string; scope: "control" | "queue" | "management" }
+  | { kind: "client_health_changed"; client_type: string }
+  | { kind: "session_state_resync" }
   | { kind: "history_changed"; session_id: string }
   | { kind: "interaction_changed"; session_id: string; interaction_id: string }
   | { kind: "interactions_resync" }

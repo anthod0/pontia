@@ -327,6 +327,7 @@ async fn session_management_pin_archive_and_unarchive_update_session_views_and_l
     assert_eq!(create_body["data"]["session"]["pinned_at"], Value::Null);
     assert_eq!(create_body["data"]["session"]["archived_at"], Value::Null);
 
+    let mut changes = state.control().agent_events().subscribe_state();
     let (pin_status, pin_body) = post_json(
         state.clone(),
         &format!("/api/v1/sessions/{session_id}/pin"),
@@ -405,6 +406,15 @@ async fn session_management_pin_archive_and_unarchive_update_session_views_and_l
     .await;
     assert_eq!(unpin_status, StatusCode::OK);
     assert_eq!(unpin_body["data"]["session"]["pinned_at"], Value::Null);
+    for _ in 0..5 {
+        assert_eq!(
+            changes.try_recv().unwrap(),
+            pontia_agent_control::StateChange::SessionStateChange {
+                session_id: session_id.into(),
+                scope: pontia_agent_control::SessionStateScope::Management
+            }
+        );
+    }
 }
 
 #[tokio::test]

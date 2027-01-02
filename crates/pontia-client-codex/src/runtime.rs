@@ -41,6 +41,7 @@ pub struct CodexRuntime {
     operations: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     subscriptions: Mutex<HashMap<String, (SubscriptionState, u64)>>,
     subscription_sequence: AtomicU64,
+    pub(crate) events: OnceLock<pontia_agent_control::AgentEventBroker>,
     pub(crate) instructions_service: OnceLock<crate::instructions::CodexInstructions>,
 }
 
@@ -158,6 +159,7 @@ impl CodexRuntime {
             connection,
             subscriptions: Mutex::new(HashMap::new()),
             subscription_sequence: AtomicU64::new(1),
+            events: OnceLock::new(),
             instructions_service: OnceLock::new(),
         });
         if let Some(old) = registry().lock().await.insert(root, runtime.clone()) {
@@ -207,17 +209,38 @@ impl CodexRuntime {
     }
 
     pub(crate) async fn set_subscription(&self, session: &str, state: SubscriptionState) {
-        self.subscriptions.lock().await.insert(
+        if self.record_subscription(session, state).await {
+            self.control_changed(session);
+        }
+    }
+
+    // Callers holding the unload lock must publish only after releasing it.
+    pub(crate) async fn record_subscription(
+        &self,
+        session: &str,
+        state: SubscriptionState,
+    ) -> bool {
+        let previous = self.subscriptions.lock().await.insert(
             session.into(),
             (
                 state,
                 self.subscription_sequence.fetch_add(1, Ordering::Relaxed),
             ),
         );
+        previous.map(|(status, _)| status) != Some(state)
+    }
+
+    pub(crate) fn control_changed(&self, session: &str) {
+        if let Some(events) = self.events.get() {
+            events.session_state_changed(session, pontia_agent_control::SessionStateScope::Control);
+        }
     }
 
     pub(crate) async fn clear_subscription(&self, session: &str) {
-        self.subscriptions.lock().await.remove(session);
+        let removed = self.subscriptions.lock().await.remove(session);
+        if removed.is_some() {
+            self.control_changed(session);
+        }
     }
 
     pub(crate) fn process_exit(&self) -> Option<pontia_runtime::ProcessExit> {
@@ -229,7 +252,10 @@ impl CodexRuntime {
     }
 
     pub(crate) async fn clear_subscriptions(&self) {
-        self.subscriptions.lock().await.clear();
+        let previous = std::mem::take(&mut *self.subscriptions.lock().await);
+        for session in previous.keys() {
+            self.control_changed(session);
+        }
     }
 
     pub(crate) async fn subscription(&self, session: &str) -> Option<SubscriptionState> {

@@ -4,7 +4,7 @@ import { hasTimelineSnapshot } from "../stores/timeline";
 
 export function createSnapshotRefresh(device: DeviceRuntime) {
   async function refreshSelectedSession(sessionId: string, signal: AbortSignal): Promise<void> {
-    const detail = await device.sessions.loadSessionDetail(sessionId, { showLoading: false });
+    const detail = await device.sessions.loadSessionDetail(sessionId);
     if (signal.aborted || get(device.sessions.selectedSessionId) !== sessionId || !detail) return;
     if (!detail.session.capabilities.timeline) {
       device.timeline.resetTimelineState(sessionId);

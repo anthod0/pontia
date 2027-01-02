@@ -315,6 +315,10 @@ impl AcpAdapter {
                 return Err(error);
             }
         };
+        app.agent_events().session_state_changed(
+            &peer.session,
+            pontia_agent_control::SessionStateScope::Control,
+        );
         let mut done = peer.done.clone();
         let _ = done.wait_for(|finished| *finished).await;
         Ok(())

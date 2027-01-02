@@ -36,6 +36,10 @@ pub struct EventIngestService {
 }
 
 impl EventIngestService {
+    pub fn agent_events(&self) -> Option<&crate::AgentEventBroker> {
+        self.effects.agent_events.as_ref()
+    }
+
     pub fn history_changed(&self, session: &str) {
         if let Some(output) = &self.effects.live_output {
             output.discard_session(session);

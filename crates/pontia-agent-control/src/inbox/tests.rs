@@ -481,6 +481,7 @@ async fn queued_messages_are_fifo_and_cancelled_input_is_not_sent() {
         .execute(&state.db())
         .await
         .unwrap();
+    let mut changes = state.agent_events().subscribe_state();
     let mut message_ids = Vec::new();
     for index in 0..3 {
         let crate::SendOutcome::Queued { message_id, .. } = inbox
@@ -505,6 +506,15 @@ async fn queued_messages_are_fifo_and_cancelled_input_is_not_sent() {
     complete_first_turn(&state.event_ingest_service()).await;
     inbox.drain_inbox("session").await.unwrap();
 
+    for _ in 0..6 {
+        assert_eq!(
+            changes.try_recv().unwrap(),
+            crate::StateChange::SessionStateChange {
+                session_id: "session".into(),
+                scope: crate::SessionStateScope::Queue
+            }
+        );
+    }
     assert_eq!(*channel.input.lock().unwrap(), ["0", "2"]);
     assert!(inbox.list_messages("session").await.unwrap().is_empty());
 }

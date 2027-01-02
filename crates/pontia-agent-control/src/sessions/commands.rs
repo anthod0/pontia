@@ -278,6 +278,7 @@ impl SessionCommandService {
                     SqliteInboxRepository::new(self.pool.clone())
                         .remove(&session_id, &message_id)
                         .await?;
+                    self.inbox.queue_changed(&session_id);
                 }
                 ingest.ingest_pontia_event(PontiaEvent::new(&session_id, None, PontiaEventSource::RuntimeManager, &request.client_type, PontiaEventType::SessionError,
                     json!({"runtime_id": runtime_id, "reason": "startup_failed", "failure": {"message": error.to_string()}}))).await?;
@@ -379,6 +380,9 @@ impl SessionCommandService {
             cache
                 .touch(session_id, time::OffsetDateTime::now_utc().unix_timestamp())
                 .await;
+        }
+        if let Some(events) = self.event_ingest.agent_events() {
+            events.session_state_changed(session_id, crate::SessionStateScope::Management);
         }
         self.command_session(session_id).await
     }

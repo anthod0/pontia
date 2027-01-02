@@ -5,7 +5,7 @@ use axum::{
     http::HeaderMap,
     response::sse::{Event, KeepAlive, Sse},
 };
-use pontia_agent_control::EventScope;
+use pontia_agent_control::{EventScope, StateChange};
 use serde::Serialize;
 use tokio_stream::Stream;
 
@@ -103,6 +103,7 @@ fn dashboard_sse_stream(
     let mut assets = state.settings().assets();
     let mut index = state.settings().index().changes();
     let mut next_progress = tokio::time::Instant::now();
+    let mut changes = state.control().agent_events().subscribe_state();
     let mut history = events.subscribe_history();
     let mut workflow_changes = workflows.subscribe_changes();
     let mut shutdown = state.control().shutdown().subscribe();
@@ -133,6 +134,15 @@ fn dashboard_sse_stream(
                         yield Ok(Event::default().event("dashboard_event").json_data(
                             serde_json::json!({"kind":"memory_semantic_changed"})
                         ).expect("semantic search notification"));
+                    }
+                    change = changes.recv() => {
+                        let data = match change {
+                            Ok(StateChange::SessionStateChange { session_id, scope }) => serde_json::json!({"kind":"session_state_changed", "session_id": session_id, "scope": scope}),
+                            Ok(StateChange::ClientHealthChange { client_type }) => serde_json::json!({"kind":"client_health_changed", "client_type":client_type}),
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => serde_json::json!({"kind":"session_state_resync"}),
+                            Err(_) => break 'tail,
+                        };
+                        yield Ok(Event::default().event("dashboard_event").json_data(data).expect("state notification"));
                     }
                     change = history.recv() => {
                         let Ok(session_id) = change else { break 'tail };

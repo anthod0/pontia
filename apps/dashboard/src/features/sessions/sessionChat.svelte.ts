@@ -15,7 +15,6 @@ import { claimChatEntryAutofocus } from "$lib/chatEntryAutofocus";
 import type { HistoryFork } from "../../stores/historyForks";
 import type {
   DashboardStreamEvent,
-  EventView,
   MessageMode,
   QueuedMessageView,
   SessionView,
@@ -103,7 +102,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
   let actionError = $state.raw<string | null>(null);
   let reasoningEffortBusy = $state.raw(false);
   let reasoningEffortSessionId = "";
-  let compactionEvents = $state.raw<EventView[]>([]);
   let requestedCompaction = $state.raw<string | null>(null);
   let unsubscribeDashboardEvents: (() => void) | null = null;
   let closeLiveOutputStream: (() => void) | null = null;
@@ -149,26 +147,8 @@ export function createSessionChat(routeSessionId: () => string | null) {
     autofocusComposer = claimChatEntryAutofocus(`${device.id}:/chat/${selectedSessionId}`);
     unsubscribeDashboardEvents = subscribeDashboardEvents(handleDashboardEvent);
     if (selectedSessionId) void loadSelectedSession(selectedSessionId);
-    // Some integrations expose control health independently of lifecycle facts.
-    let refreshingControl = false;
-    const controlRefresh = setInterval(async () => {
-      if (
-        refreshingControl ||
-        (!controlDetails?.refreshWhileActive && selectedSession?.control_connected === undefined) ||
-        !selectedSession ||
-        isTerminalSession(selectedSession)
-      )
-        return;
-      refreshingControl = true;
-      try {
-        await loadSessionDetail(selectedSession.session_id, { showLoading: false });
-      } finally {
-        refreshingControl = false;
-      }
-    }, 2_000);
     window.addEventListener("popstate", selectSessionFromLocation);
     return () => {
-      clearInterval(controlRefresh);
       window.removeEventListener("popstate", selectSessionFromLocation);
     };
   });
@@ -299,12 +279,11 @@ export function createSessionChat(routeSessionId: () => string | null) {
       : [],
   );
 
-  const selectedCompactionEvents = $derived([
-    ...(sessionDetailValue.current?.session.session_id === selectedSessionId
+  const selectedCompactionEvents = $derived(
+    sessionDetailValue.current?.session.session_id === selectedSessionId
       ? sessionDetailValue.current.events
-      : []),
-    ...compactionEvents,
-  ]);
+      : [],
+  );
 
   const selectedCompaction = $derived(
     compactionStatus(selectedCompactionEvents, requestedCompaction, tValue.current),
@@ -747,10 +726,10 @@ export function createSessionChat(routeSessionId: () => string | null) {
     return eventType === "session.ready" || isTerminalTurnEvent(eventType);
   }
 
-  async function convergeTerminalTurn(turnId: string): Promise<void> {
+  async function convergeTerminalTurn(turnId: string, refreshed: Promise<void>): Promise<void> {
     const sessionId = selectedSessionId;
     const [, timelineSucceeded] = await Promise.all([
-      loadSessionDetail(sessionId, { showLoading: false }),
+      refreshed,
       refreshSessionTimeline(sessionId, turnId),
     ]);
     if (!timelineSucceeded || selectedSessionId !== sessionId) return;
@@ -803,7 +782,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
     });
   }
 
-  function handleDashboardEvent(streamEvent: DashboardStreamEvent): void {
+  function handleDashboardEvent(streamEvent: DashboardStreamEvent, refreshed: Promise<void>): void {
     if (streamEvent.kind === "history_changed" && streamEvent.session_id === selectedSessionId) {
       liveOutputOverlays = {};
       startSelectedLiveOutput(selectedSession);
@@ -817,18 +796,12 @@ export function createSessionChat(routeSessionId: () => string | null) {
       if (streamEvent.event.session_id !== selectedSessionId) return;
       if (streamEvent.event.type === "session.error") {
         liveOutputOverlays = {};
-        void loadSessionDetail(selectedSessionId, { showLoading: false });
         if (sessionSupportsTimeline(currentSelectedSession()))
           void refreshSessionTimeline(selectedSessionId);
         return;
       }
       if (isTerminalTurnEvent(streamEvent.event.type)) refreshGitAfterTurn();
       if (streamEvent.event.type.startsWith("session.compaction_")) {
-        compactionEvents = [
-          ...compactionEvents.filter((event) => event.event_id !== streamEvent.event.event_id),
-          streamEvent.event,
-        ];
-        void loadSessionDetail(selectedSessionId, { showLoading: false });
         if (
           streamEvent.event.type === "session.compaction_completed" &&
           sessionSupportsTimeline(currentSelectedSession())
@@ -844,7 +817,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
         streamEvent.event.type === "session.reasoning_effort_updated"
       ) {
         const sessionId = selectedSessionId;
-        void loadSessionDetail(sessionId, { showLoading: false }).finally(() => {
+        void refreshed.finally(() => {
           if (
             streamEvent.event.type === "session.reasoning_effort_updated" &&
             reasoningEffortSessionId === sessionId
@@ -857,7 +830,7 @@ export function createSessionChat(routeSessionId: () => string | null) {
       }
       if (!sessionSupportsTimeline(currentSelectedSession())) {
         const id = selectedSessionId;
-        void loadSessionDetail(id, { showLoading: false }).then(() => {
+        void refreshed.then(() => {
           if (selectedSessionId === id && sessionSupportsTimeline(currentSelectedSession())) {
             void refreshSessionTimeline(id);
           }
@@ -865,16 +838,10 @@ export function createSessionChat(routeSessionId: () => string | null) {
         return;
       }
       if (isTerminalTurnEvent(streamEvent.event.type) && streamEvent.event.turn_id) {
-        void convergeTerminalTurn(streamEvent.event.turn_id);
+        void convergeTerminalTurn(streamEvent.event.turn_id, refreshed);
         return;
       }
-      if (isSessionIdleEvent(streamEvent.event.type)) {
-        void loadSessionDetail(selectedSessionId, { showLoading: false });
-        void refreshSessionTimeline(selectedSessionId, streamEvent.event.turn_id);
-        return;
-      }
-      if (streamEvent.event.type === "turn.started") {
-        void loadSessionDetail(selectedSessionId, { showLoading: false });
+      if (isSessionIdleEvent(streamEvent.event.type) || streamEvent.event.type === "turn.started") {
         void refreshSessionTimeline(selectedSessionId, streamEvent.event.turn_id);
         return;
       }
@@ -920,7 +887,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
     }
     if (input)
       await submitMessage(id, { input, mode: "immediate", metadata: { source: "dashboard_chat" } });
-    await loadSessionDetail(id, { showLoading: false });
   }
 
   function openNewChat(): void {
@@ -937,7 +903,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
     closeLiveOutputStream?.();
     closeLiveOutputStream = null;
     liveOutputOverlays = {};
-    compactionEvents = [];
     requestedCompaction = null;
     selectedSessionId = nextSessionId;
     gitStatusSessionId = "";
@@ -1166,17 +1131,6 @@ export function createSessionChat(routeSessionId: () => string | null) {
       if (selectedSessionId !== sessionId) return;
       requestedCompaction = receipt.operation_id;
       if (chatDraftValue.current.trim() === "/compact") clearChatDraft();
-      await loadSessionDetail(sessionId, { showLoading: false });
-      if (
-        selectedSessionId === sessionId &&
-        sessionDetailValue.current?.events.some(
-          (event) =>
-            event.type === "session.compaction_completed" &&
-            event.payload.operation_id === receipt.operation_id,
-        )
-      ) {
-        await refreshSessionTimeline(sessionId);
-      }
     } catch (error) {
       if (selectedSessionId === sessionId)
         actionError = error instanceof Error ? error.message : String(error);

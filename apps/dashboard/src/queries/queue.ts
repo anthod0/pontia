@@ -18,33 +18,25 @@ interface QueuedMessageVariables {
 }
 
 export function createQueueQueries(device: DeviceRuntime) {
-  async function invalidateAfterMutation(sessionId: string): Promise<void> {
-    await Promise.all([
-      device.sessionOverview.invalidateSessionOverview(),
-      device.sessionQueries.invalidateSessionDetail(sessionId),
-    ]);
-  }
-
   const sendMessageMutationOptions = () => ({
     mutationFn: ({ sessionId, input }: SendMessageVariables) =>
       device.api.sendMessage(sessionId, input),
-    onSuccess: async (delivery: MessageDelivery, { sessionId, input }: SendMessageVariables) => {
+    onSuccess: (delivery: MessageDelivery, { sessionId, input }: SendMessageVariables) => {
       if (delivery.status === "delivered") {
         device.optimisticChat.rememberOptimisticMessage(sessionId, input.input);
       }
-      await invalidateAfterMutation(sessionId);
     },
   });
 
   const cancelQueuedMessageMutationOptions = () => ({
     mutationFn: ({ sessionId, messageId }: QueuedMessageVariables) =>
       device.api.cancelQueuedMessage(sessionId, messageId),
-    onSuccess: async (message: QueuedMessageView) => {
+    onSuccess: (message: QueuedMessageView) => {
+      device.sessionQueries.markSessionResourcesDirty(message.session_id, { queue: true });
       device.queryClient.setQueryData<QueuedMessageView[]>(
         device.sessionQueries.sessionKeys.queue(message.session_id),
         (messages) => (messages ?? []).filter((item) => item.message_id !== message.message_id),
       );
-      await invalidateAfterMutation(message.session_id);
     },
   });
 

@@ -64,7 +64,6 @@ describe("registered dashboard clients", () => {
       ),
     ).toMatchObject({
       connection: "reconnecting",
-      refreshWhileActive: true,
       diagnostic: { kind: "reconnecting", message: "native protocol stream closed" },
     });
     expect(

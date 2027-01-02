@@ -1,6 +1,5 @@
 import {
   createMutation,
-  createQuery,
   MutationObserver,
   queryOptions,
   type MutationObserverOptions,
@@ -23,6 +22,8 @@ export interface SessionConsoleDetail {
   queuedMessages: QueuedMessageView[];
   events: EventView[];
 }
+export type SessionResources = Partial<Record<"session" | "turns" | "queue" | "events", boolean>>;
+
 export function createSessionQueries(device: DeviceRuntime) {
   const sessionKeys = {
     all: [device.id, "sessions"] as const,
@@ -38,7 +39,8 @@ export function createSessionQueries(device: DeviceRuntime) {
     return queryOptions({
       queryKey: sessionKeys.detail(sessionId),
       enabled: enabled && sessionId.length > 0,
-      queryFn: ({ signal }) => fetchSessionSnapshot(sessionId, signal, device.api.getSession),
+      queryFn: ({ signal }) =>
+        fetchSessionSnapshot(sessionId, "session", signal, device.api.getSession),
       refetchOnMount: false,
       retryOnMount: false,
     });
@@ -48,7 +50,8 @@ export function createSessionQueries(device: DeviceRuntime) {
     return queryOptions({
       queryKey: sessionKeys.turns(sessionId),
       enabled: enabled && sessionId.length > 0,
-      queryFn: ({ signal }) => fetchSessionSnapshot(sessionId, signal, device.api.listTurns),
+      queryFn: ({ signal }) =>
+        fetchSessionSnapshot(sessionId, "turns", signal, device.api.listTurns),
       refetchOnMount: false,
       retryOnMount: false,
     });
@@ -58,58 +61,54 @@ export function createSessionQueries(device: DeviceRuntime) {
     return queryOptions({
       queryKey: sessionKeys.queue(sessionId),
       enabled: enabled && sessionId.length > 0,
-      queryFn: ({ signal }) => fetchSessionSnapshot(sessionId, signal, device.api.listQueue),
+      queryFn: ({ signal }) =>
+        fetchSessionSnapshot(sessionId, "queue", signal, device.api.listQueue),
       refetchOnMount: false,
       retryOnMount: false,
     });
   }
+
+  const streamedDuringSnapshot = new Map<string, EventView[]>();
 
   function sessionEventsOptions(sessionId: string, enabled = true) {
     return queryOptions({
       queryKey: sessionKeys.events(sessionId),
       enabled: enabled && sessionId.length > 0,
-      queryFn: ({ signal }) => fetchSessionSnapshot(sessionId, signal, device.api.listEvents),
+      queryFn: async ({ signal }) => {
+        const streamed: EventView[] = [];
+        streamedDuringSnapshot.set(sessionId, streamed);
+        try {
+          const events = await fetchSessionSnapshot(
+            sessionId,
+            "events",
+            signal,
+            device.api.listEvents,
+          );
+          const ids = new Set(events.map((event) => event.event_id));
+          return events.concat(streamed.filter((event) => !ids.has(event.event_id)));
+        } finally {
+          if (streamedDuringSnapshot.get(sessionId) === streamed)
+            streamedDuringSnapshot.delete(sessionId);
+        }
+      },
       refetchOnMount: false,
       retryOnMount: false,
     });
   }
 
-  function createSessionQuery(sessionId: () => string, enabled: () => boolean = () => true) {
-    return createQuery(
-      () => sessionOptions(sessionId(), enabled()),
-      () => device.queryClient,
-    );
-  }
-
-  function createSessionTurnsQuery(sessionId: () => string, enabled: () => boolean = () => true) {
-    return createQuery(
-      () => sessionTurnsOptions(sessionId(), enabled()),
-      () => device.queryClient,
-    );
-  }
-
-  function createSessionQueueQuery(sessionId: () => string, enabled: () => boolean = () => true) {
-    return createQuery(
-      () => sessionQueueOptions(sessionId(), enabled()),
-      () => device.queryClient,
-    );
-  }
-
-  function createSessionEventsQuery(sessionId: () => string, enabled: () => boolean = () => true) {
-    return createQuery(
-      () => sessionEventsOptions(sessionId(), enabled()),
-      () => device.queryClient,
-    );
-  }
-
-  const sessionSnapshotReads = new Set<{ sessionId: string; invalidated: boolean }>();
+  const sessionSnapshotReads = new Set<{
+    sessionId: string;
+    resource: keyof SessionResources;
+    invalidated: boolean;
+  }>();
 
   async function fetchSessionSnapshot<T>(
     sessionId: string,
+    resource: keyof SessionResources,
     signal: AbortSignal,
     request: (sessionId: string, options: { signal: AbortSignal }) => Promise<T>,
   ): Promise<T> {
-    const read = { sessionId, invalidated: false };
+    const read = { sessionId, resource, invalidated: false };
     sessionSnapshotReads.add(read);
     try {
       while (true) {
@@ -123,23 +122,33 @@ export function createSessionQueries(device: DeviceRuntime) {
     }
   }
 
-  async function fetchSessionDetail(sessionId: string): Promise<SessionConsoleDetail> {
-    const [session, turns, queuedMessages, events] = await Promise.all([
-      device.queryClient.fetchQuery(sessionOptions(sessionId)),
-      device.queryClient.fetchQuery(sessionTurnsOptions(sessionId)),
-      device.queryClient.fetchQuery(sessionQueueOptions(sessionId)),
-      device.queryClient.fetchQuery(sessionEventsOptions(sessionId)),
+  async function refreshSessionResources(
+    sessionId: string,
+    resources: SessionResources,
+  ): Promise<void> {
+    await Promise.all([
+      resources.session && device.queryClient.fetchQuery(sessionOptions(sessionId)),
+      resources.turns && device.queryClient.fetchQuery(sessionTurnsOptions(sessionId)),
+      resources.queue && device.queryClient.fetchQuery(sessionQueueOptions(sessionId)),
+      resources.events && device.queryClient.fetchQuery(sessionEventsOptions(sessionId)),
     ]);
-    return { session, turns, queuedMessages, events };
   }
 
-  function invalidateSessionDetail(sessionId: string): Promise<void> {
-    // Invalidating a query does not supersede an older fetchQuery already in flight.
+  // A read started before a notification must not publish an older snapshot.
+  function markSessionResourcesDirty(sessionId: string, resources: SessionResources): void {
     for (const read of sessionSnapshotReads) {
-      if (read.sessionId === sessionId) read.invalidated = true;
+      if (read.sessionId === sessionId && resources[read.resource]) read.invalidated = true;
     }
-    return device.queryClient.invalidateQueries({
-      queryKey: sessionKeys.detail(sessionId),
+  }
+
+  function appendSessionEvent(event: EventView): void {
+    const streamed = streamedDuringSnapshot.get(event.session_id);
+    if (streamed && !streamed.some((item) => item.event_id === event.event_id))
+      streamed.push(event);
+    const key = sessionKeys.events(event.session_id);
+    device.queryClient.setQueryData<EventView[]>(key, (events) => {
+      if (!events || events.some((item) => item.event_id === event.event_id)) return undefined;
+      return [...events, event];
     });
   }
 
@@ -166,21 +175,9 @@ export function createSessionQueries(device: DeviceRuntime) {
     );
   }
 
-  async function applySessionResult(session: SessionView): Promise<void> {
-    device.queryClient.setQueryData(sessionKeys.detail(session.session_id), session);
-    await device.sessionOverview.invalidateSessionOverview();
-  }
-
-  async function invalidateAfterControl(sessionId: string): Promise<void> {
-    await Promise.all([
-      device.sessionOverview.invalidateSessionOverview(),
-      invalidateSessionDetail(sessionId),
-    ]);
-  }
-
   const createSessionMutationOptions = () => ({
     mutationFn: device.api.createSession,
-    onSuccess: async (result: CreateSessionResult, input: CreateSessionInput) => {
+    onSuccess: (result: CreateSessionResult, input: CreateSessionInput) => {
       setSessionDetail({
         session: result.session,
         turns: result.initial_turn ? [result.initial_turn] : [],
@@ -194,49 +191,53 @@ export function createSessionQueries(device: DeviceRuntime) {
           result.initial_turn,
         );
       }
-      await device.sessionOverview.invalidateSessionOverview();
     },
   });
+
+  // A delayed mutation response must never overwrite a newer streamed snapshot.
+  function seedSession(session: SessionView) {
+    device.queryClient.setQueryData<SessionView>(
+      sessionKeys.detail(session.session_id),
+      (current) => (current ? undefined : session),
+    );
+  }
 
   const updateSessionMutationOptions = () => ({
     mutationFn: ({ sessionId, input }: { sessionId: string; input: UpdateSessionInput }) =>
       device.api.updateSession(sessionId, input),
-    onSuccess: applySessionResult,
+    onSuccess: seedSession,
   });
 
   const pinSessionMutationOptions = () => ({
     mutationFn: device.api.pinSession,
-    onSuccess: applySessionResult,
+    onSuccess: seedSession,
   });
 
   const unpinSessionMutationOptions = () => ({
     mutationFn: device.api.unpinSession,
-    onSuccess: applySessionResult,
+    onSuccess: seedSession,
   });
 
   const archiveSessionMutationOptions = () => ({
     mutationFn: device.api.archiveSession,
-    onSuccess: applySessionResult,
+    onSuccess: seedSession,
   });
 
   const unarchiveSessionMutationOptions = () => ({
     mutationFn: device.api.unarchiveSession,
-    onSuccess: applySessionResult,
+    onSuccess: seedSession,
   });
 
   const interruptSessionMutationOptions = () => ({
     mutationFn: device.api.interruptSession,
-    onSuccess: async (_result: unknown, sessionId: string) => invalidateAfterControl(sessionId),
   });
 
   const resumeSessionMutationOptions = () => ({
     mutationFn: device.api.resumeSession,
-    onSuccess: async (_result: unknown, sessionId: string) => invalidateAfterControl(sessionId),
   });
 
   const terminateSessionMutationOptions = () => ({
     mutationFn: device.api.terminateSession,
-    onSuccess: async (_result: unknown, sessionId: string) => invalidateAfterControl(sessionId),
   });
 
   function createCreateSessionMutation() {
@@ -324,12 +325,9 @@ export function createSessionQueries(device: DeviceRuntime) {
     sessionTurnsOptions,
     sessionQueueOptions,
     sessionEventsOptions,
-    createSessionQuery,
-    createSessionTurnsQuery,
-    createSessionQueueQuery,
-    createSessionEventsQuery,
-    fetchSessionDetail,
-    invalidateSessionDetail,
+    refreshSessionResources,
+    markSessionResourcesDirty,
+    appendSessionEvent,
     clearSessionQueries,
     setSessionDetail,
     setSessionQueue,

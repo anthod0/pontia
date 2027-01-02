@@ -131,16 +131,13 @@ test("keeps the confirmed reasoning effort in slash commands until the session e
   await userEvent.type(input, "/reasoning medium");
   expect(screen.getByRole("button", { name: "Change reasoning effort" })).toBeDisabled();
 
-  mocks.loadSessionDetail.mockReset().mockImplementationOnce(async () => {
-    const detail = {
-      session: { ...selected, reasoning_effort: "low" },
-      turns: [],
-      queuedMessages: [],
-      events: [],
-    };
-    mocks.sessionDetail.set(detail);
-    return detail;
-  });
+  const detail = {
+    session: { ...selected, reasoning_effort: "low" },
+    turns: [],
+    queuedMessages: [],
+    events: [],
+  };
+  mocks.sessionDetail.set(detail);
   await waitFor(() => expect(mocks.dashboardEventListeners.size).toBeGreaterThan(0));
   for (const listener of mocks.dashboardEventListeners) {
     listener({
@@ -3348,20 +3345,20 @@ test("refreshes independent control health and disables input without ending an 
     });
     const view = render(SessionChatPage);
     await screen.findByRole("button", { name: "Interrupt agent" });
-    mocks.loadSessionDetail.mockImplementation(async () => {
-      mocks.sessionDetail.set({
-        session: {
-          ...selected,
-          capabilities: {},
-          "claude-agent": { unavailable_reason: "unsupported_result" },
-        },
-        turns: [running],
-        queuedMessages: [],
-        events: [],
-      });
-      return null;
+    mocks.loadSessionDetail.mockClear();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(mocks.loadSessionDetail).not.toHaveBeenCalled();
+    mocks.sessionDetail.set({
+      session: {
+        ...selected,
+        capabilities: {},
+        "claude-agent": { unavailable_reason: "unsupported_result" },
+      },
+      turns: [running],
+      queuedMessages: [],
+      events: [],
     });
-    await vi.advanceTimersByTimeAsync(2000);
+
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Interrupt agent" })).not.toBeInTheDocument(),
     );

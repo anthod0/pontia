@@ -1,4 +1,5 @@
 use crate::transport::Connection;
+use pontia_agent_control::{ControlGuard, ControlMutex};
 use pontia_agent_control::{EventIngestService, PontiaEvent, PontiaEventSource, PontiaEventType};
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
@@ -7,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, RwLock},
 };
-use tokio::sync::{Mutex, MutexGuard, watch};
+use tokio::sync::watch;
 
 pub(crate) struct Input {
     pub id: String,
@@ -17,6 +18,7 @@ pub(crate) struct Input {
 }
 #[derive(Default)]
 pub(crate) struct State {
+    pub attached: bool,
     pub unavailable: Option<String>,
     pub retry_reason: Option<String>,
     pub closing: bool,
@@ -28,9 +30,23 @@ pub(crate) struct State {
     pub interactions: HashMap<String, crate::interactions::PendingInteraction>,
 }
 
+impl pontia_agent_control::ControlState for State {
+    type Snapshot = (Option<String>, bool, bool, bool);
+    fn control_snapshot(&self) -> Self::Snapshot {
+        (
+            self.unavailable
+                .clone()
+                .or_else(|| self.retry_reason.clone()),
+            self.closed || self.closing || self.unavailable.is_some(),
+            self.native.is_some(),
+            self.attached,
+        )
+    }
+}
+
 // A new input can trigger automatic compaction. Wait for the terminal snapshot
 // before handing control back to the SDK, without holding the peer state lock.
-pub(crate) async fn lock_after_cache_write(state: &Mutex<State>) -> MutexGuard<'_, State> {
+pub(crate) async fn lock_after_cache_write(state: &ControlMutex<State>) -> ControlGuard<'_, State> {
     loop {
         let mut guard = state.lock().await;
         let Some(pending) = guard.cache_write.clone() else {
@@ -53,7 +69,7 @@ pub(crate) struct Peer {
     pub model: Option<String>,
     pub resume: Option<String>,
     pub native_session_id: Option<String>,
-    pub state: Mutex<State>,
+    pub state: ControlMutex<State>,
     pub interactions: pontia_agent_control::interactions::InteractionService,
     pub connection: RwLock<Option<Arc<Connection>>>,
 }
@@ -101,6 +117,7 @@ impl Peer {
             state.unavailable = Some(reason.into());
         }
         if reason == "control_connection_lost" {
+            state.attached = false;
             let pending = state
                 .interactions
                 .keys()
@@ -226,10 +243,14 @@ mod tests {
     #[tokio::test]
     async fn cancelled_command_leaves_pending_snapshot_for_the_next_command() {
         let (pending, writing) = watch::channel(());
-        let state = Mutex::new(State {
-            cache_write: Some(pending),
-            ..State::default()
-        });
+        let state = ControlMutex::new(
+            State {
+                cache_write: Some(pending),
+                ..State::default()
+            },
+            "session",
+            None,
+        );
         for _ in 0..2 {
             let mut waiting = std::pin::pin!(lock_after_cache_write(&state));
             tokio::select! {
@@ -237,7 +258,11 @@ mod tests {
                 _ = &mut waiting => panic!("advanced before the snapshot finished"),
                 () = std::future::ready(()) => {}
             }
-            assert!(state.try_lock().is_ok());
+            tokio::select! {
+                biased;
+                _ = state.lock() => {},
+                () = std::future::ready(()) => panic!("cancelled command retained the state lock"),
+            }
         }
         drop(writing);
         assert!(lock_after_cache_write(&state).await.cache_write.is_none());

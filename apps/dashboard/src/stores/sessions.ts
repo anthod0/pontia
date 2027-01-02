@@ -25,9 +25,6 @@ type SessionDetailState = {
   errorKind: SessionDetailErrorKind | null;
 };
 
-type SessionDetailLoadOptions = {
-  showLoading?: boolean;
-};
 export function createSessions(device: DeviceRuntime) {
   const selectedSessionId = writable<string | null>(null);
 
@@ -133,16 +130,18 @@ export function createSessions(device: DeviceRuntime) {
     selectedSessionId.set(sessionId);
   }
 
-  async function loadSessionDetail(
-    sessionId: string,
-    _options: SessionDetailLoadOptions = {},
-  ): Promise<SessionConsoleDetail | null> {
+  async function loadSessionDetail(sessionId: string): Promise<SessionConsoleDetail | null> {
     const selected = get(selectedSessionId);
     if (!sessionId || (selected && selected !== sessionId)) return null;
     try {
-      const detail = await device.sessionQueries.fetchSessionDetail(sessionId);
+      await device.sessionQueries.refreshSessionResources(sessionId, {
+        session: true,
+        turns: true,
+        queue: true,
+        events: true,
+      });
       if (get(selectedSessionId) !== sessionId) return null;
-      return detail;
+      return readSessionDetailState(sessionId).detail;
     } catch {
       return null;
     }
@@ -180,26 +179,6 @@ export function createSessions(device: DeviceRuntime) {
     return device.queueQueries.mutateCancelQueuedMessage(sessionId, messageId);
   }
 
-  async function refreshSelectedSessionAfterControl(sessionId: string): Promise<void> {
-    if (get(selectedSessionId) === sessionId) {
-      await loadSessionDetail(sessionId, { showLoading: false });
-    }
-  }
-
-  async function interruptSession(sessionId: string): Promise<void> {
-    await device.sessionQueries.mutateInterruptSession(sessionId);
-    await refreshSelectedSessionAfterControl(sessionId);
-  }
-
-  async function resumeSession(sessionId: string): Promise<void> {
-    await device.sessionQueries.mutateResumeSession(sessionId);
-    await refreshSelectedSessionAfterControl(sessionId);
-  }
-
-  async function terminateSession(sessionId: string): Promise<void> {
-    await device.sessionQueries.mutateTerminateSession(sessionId);
-    await refreshSelectedSessionAfterControl(sessionId);
-  }
   return {
     selectedSessionId,
     sessionDetail,
@@ -217,8 +196,8 @@ export function createSessions(device: DeviceRuntime) {
     unarchiveSession,
     sendMessage,
     cancelQueuedMessage,
-    interruptSession,
-    resumeSession,
-    terminateSession,
+    interruptSession: device.sessionQueries.mutateInterruptSession,
+    resumeSession: device.sessionQueries.mutateResumeSession,
+    terminateSession: device.sessionQueries.mutateTerminateSession,
   };
 }

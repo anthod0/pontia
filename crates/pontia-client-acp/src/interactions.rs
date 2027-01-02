@@ -7,7 +7,7 @@ use pontia_agent_control::interactions::{
 };
 use pontia_core::{Error, Result};
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::oneshot;
 
 use crate::{
     peer::{Peer, SessionState},
@@ -131,7 +131,7 @@ pub(crate) async fn register(
     session: &str,
     runtime: &str,
     rpc: &Arc<pontia_agent_control::ipc::rpc::RpcPeer>,
-    shared: &Arc<Mutex<SessionState>>,
+    shared: &Arc<pontia_agent_control::ControlMutex<SessionState>>,
     request: RequestPermissionRequest,
     responder: Responder<RequestPermissionResponse>,
 ) -> Result<()> {

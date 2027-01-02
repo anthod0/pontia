@@ -328,6 +328,11 @@ impl ClientSession for Adapter {
                 .ok_or_else(unavailable)?;
             let config_dir = std::path::absolute(cwd.join(config_dir))?;
             let peer = Arc::new(Peer {
+                state: pontia_agent_control::ControlMutex::new(
+                    Default::default(),
+                    &request.session_id,
+                    events.agent_events(),
+                ),
                 session: request.session_id,
                 runtime,
                 cwd,
@@ -336,7 +341,6 @@ impl ClientSession for Adapter {
                 resume: None,
                 native_session_id: None,
                 interactions: self.interactions.get().cloned().ok_or_else(unavailable)?,
-                state: Default::default(),
                 connection: Default::default(),
             });
             peers.insert(peer.session.clone(), peer.clone());

@@ -18,10 +18,20 @@ use std::{
 };
 use tokio::{net::UnixStream, task::JoinSet};
 
-struct ClosePeer(Arc<PiRpcPeer>);
+struct ClosePeer {
+    peer: Arc<PiRpcPeer>,
+    events: pontia_agent_control::AgentEventBroker,
+    registered: Option<NativeAttachment>,
+}
 impl Drop for ClosePeer {
     fn drop(&mut self) {
-        self.0.close();
+        self.peer.close();
+        if let Some(identity) = &self.registered {
+            self.events.session_state_changed(
+                &identity.session_id,
+                pontia_agent_control::SessionStateScope::Control,
+            );
+        }
     }
 }
 
@@ -61,7 +71,11 @@ pub(crate) async fn serve_peer(
 ) {
     let connections = &service.connections;
     let peer = PiRpcPeer::from_rpc(rpc.clone());
-    let _close = ClosePeer(peer.clone());
+    let mut connection = ClosePeer {
+        peer: peer.clone(),
+        events: state.agent_events(),
+        registered: None,
+    };
     let channel = Arc::new(PiChannel {
         process_id,
         peer: peer.clone(),
@@ -69,7 +83,6 @@ pub(crate) async fn serve_peer(
         invalidated: AtomicBool::new(false),
         reasoning_effort_controllable: AtomicBool::new(false),
     });
-    let mut registered = None;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let mut reads = JoinSet::new();
     loop {
@@ -79,7 +92,7 @@ pub(crate) async fn serve_peer(
             let request = tokio::select! {
                 biased;
                 _ = peer.closed() => break,
-                _ = tokio::time::sleep_until(deadline), if registered.is_none() => break,
+                _ = tokio::time::sleep_until(deadline), if connection.registered.is_none() => break,
                 Some(_) = reads.join_next(), if !reads.is_empty() => continue,
                 request = requests.recv() => request,
             };
@@ -129,7 +142,7 @@ pub(crate) async fn serve_peer(
             let state = state.clone();
             let connections = connections.clone();
             let channel = channel.clone();
-            let mut identity = registered.clone();
+            let mut identity = connection.registered.clone();
             channel.handling.fetch_add(1, Ordering::SeqCst);
             reads.spawn(async move {
                 let _guard = ReplyGuard(&channel);
@@ -146,7 +159,14 @@ pub(crate) async fn serve_peer(
         }
         channel.handling.fetch_add(1, Ordering::SeqCst);
         let reply_guard = ReplyGuard(&channel);
-        let result = dispatch(&state, connections, &channel, &request, &mut registered).await;
+        let result = dispatch(
+            &state,
+            connections,
+            &channel,
+            &request,
+            &mut connection.registered,
+        )
+        .await;
         let response = reply_result(&peer, request.id, result).await;
         drop(reply_guard);
         if response.is_err() {
@@ -257,12 +277,18 @@ async fn dispatch(
             .as_ref()
             .ok_or_else(|| Error::StateConflict("Pi reporting requires registration".into()))?;
         let result = reporting::report_event(state, identity, request.params.clone()).await?;
-        if ready_report {
-            channel
+        let changed = ready_report
+            && !channel
                 .reasoning_effort_controllable
-                .store(true, Ordering::SeqCst);
-        }
+                .swap(true, Ordering::SeqCst);
         connections.refresh_session(&identity.session_id).await;
+        drop(identity_guard);
+        if changed {
+            state.agent_events().session_state_changed(
+                &identity.session_id,
+                pontia_agent_control::SessionStateScope::Control,
+            );
+        }
         return Ok(result);
     }
     if request.method == "session.context" {
@@ -339,6 +365,11 @@ async fn dispatch(
                 .await?[pontia_runtime::SESSION_TOKEN_ENV]
         );
     }
+    drop(identity_guard);
+    state.agent_events().session_state_changed(
+        &identity.session_id,
+        pontia_agent_control::SessionStateScope::Control,
+    );
     *registered = Some(identity);
     Ok(result)
 }

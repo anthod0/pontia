@@ -22,7 +22,7 @@ use std::{
     path::Path,
     sync::{Arc, Weak},
 };
-use tokio::sync::{Mutex, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 impl Peer {
@@ -42,42 +42,46 @@ impl Peer {
         let (native, forwarded) = tokio::io::duplex(64 * 1024);
         let (reader, writer) = tokio::io::split(native);
         let (outgoing, incoming) = tokio::io::split(forwarded);
-        let state = Arc::new(Mutex::new(SessionState {
-            current: true,
-            ready: false,
-            blocked: false,
-            reconnect_needed: false,
-            connection_error: None,
-            native: None,
-            capabilities: None,
-            agent: owner.agent,
-            negotiated: Negotiated::default(),
-            system_prompt: None,
-            load_meta: None,
-            prompt_prefix: None,
-            current_model: None,
-            verified_model: None,
-            config_options: Vec::new(),
-            model_options_available: watch::channel(false).0,
-            active: None,
-            steering_receipts: Default::default(),
-            interjections: HashMap::new(),
-            promoted: None,
-            closing: false,
-            model_windows: Default::default(),
-            checkpoints: Vec::new(),
-            checkpoints_need_replay: false,
-            compaction: None,
-            permissions: HashMap::new(),
-            history: Vec::new(),
-            history_dirty: true,
-            load_waiters: None,
-            replay: None,
-            history_error: Some(HistoryIssue::Pending("ACP history has not been loaded")),
-            steering_history_pending: false,
-            steered_inputs: None,
-            cwd: cwd.to_path_buf(),
-        }));
+        let state = Arc::new(pontia_agent_control::ControlMutex::new(
+            SessionState {
+                current: true,
+                ready: false,
+                blocked: false,
+                reconnect_needed: false,
+                connection_error: None,
+                native: None,
+                capabilities: None,
+                agent: owner.agent,
+                negotiated: Negotiated::default(),
+                system_prompt: None,
+                load_meta: None,
+                prompt_prefix: None,
+                current_model: None,
+                verified_model: None,
+                config_options: Vec::new(),
+                model_options_available: watch::channel(false).0,
+                active: None,
+                steering_receipts: Default::default(),
+                interjections: HashMap::new(),
+                promoted: None,
+                closing: false,
+                model_windows: Default::default(),
+                checkpoints: Vec::new(),
+                checkpoints_need_replay: false,
+                compaction: None,
+                permissions: HashMap::new(),
+                history: Vec::new(),
+                history_dirty: true,
+                load_waiters: None,
+                replay: None,
+                history_error: Some(HistoryIssue::Pending("ACP history has not been loaded")),
+                steering_history_pending: false,
+                steered_inputs: None,
+                cwd: cwd.to_path_buf(),
+            },
+            session,
+            events.agent_events(),
+        ));
         if !context.is_null() {
             crate::connection::restore(&events, session, &mut *state.lock().await, &context)
                 .await?;

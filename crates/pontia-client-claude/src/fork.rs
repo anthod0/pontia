@@ -194,10 +194,14 @@ impl Adapter {
             resume: resume.then(|| fork.client_session_key.clone()),
             native_session_id: Some(fork.client_session_key.clone()),
             interactions: self.interactions.get().cloned().ok_or_else(unavailable)?,
-            state: tokio::sync::Mutex::new(State {
-                native: Some(fork.client_session_key.clone()),
-                ..State::default()
-            }),
+            state: pontia_agent_control::ControlMutex::new(
+                State {
+                    native: Some(fork.client_session_key.clone()),
+                    ..State::default()
+                },
+                &session,
+                events.agent_events(),
+            ),
             connection: Default::default(),
         });
         self.peers

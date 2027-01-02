@@ -71,6 +71,14 @@ impl PostCommitEffects {
     pub(super) async fn apply(&self, event: &DomainEvent) -> Result<()> {
         if let Some(agent_events) = &self.agent_events {
             agent_events.publish(event.clone());
+            if matches!(
+                event.event_type,
+                EventType::InboxMessageFailed | EventType::TurnDispatchFailed
+            ) && event.payload["message_id"].is_string()
+            {
+                agent_events
+                    .session_state_changed(&event.session_id, crate::SessionStateScope::Queue);
+            }
         }
         if let Some(live_output) = &self.live_output {
             match event.event_type {

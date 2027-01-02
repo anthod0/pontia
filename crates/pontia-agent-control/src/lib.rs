@@ -1,5 +1,7 @@
 pub mod agent_clients;
 mod agent_events;
+mod control_state;
+pub use control_state::{ControlGuard, ControlMutex, ControlState};
 pub mod event_delivery;
 pub use event_delivery::{
     DurableSubscription, EventDeliveryService, EventScope, EventTail, PositionedEvent,
@@ -27,7 +29,7 @@ pub mod turns;
 pub mod views;
 pub mod workspaces;
 
-pub use agent_events::AgentEventBroker;
+pub use agent_events::{AgentEventBroker, SessionStateScope, StateChange};
 pub use agent_profiles::{
     AgentProfileService, AgentProfileView, LaunchableAgentProfile, ProfileLaunchConfig,
     ResolvedAgentProfile, UpsertAgentProfileRequest,

@@ -2,7 +2,6 @@ import type { SessionView } from "../api/types";
 
 export interface ClientControlDetails {
   connection: string;
-  refreshWhileActive?: boolean;
   unavailableReason?: string | null;
   diagnostic?: {
     kind: "reconnecting" | "error";
