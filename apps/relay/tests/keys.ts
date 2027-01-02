@@ -3,7 +3,7 @@ import { v7 } from "uuid";
 export const edge = v7(),
   device = v7(),
   user = v7(),
-  vps = v7();
+  otherEdge = v7();
 export const host = "abc.pontia.run",
   origin = "https://app.pontia.dev",
   control = "https://cf.edge.pontia.dev";
@@ -16,9 +16,6 @@ export const env = {
   EDGE_VERSION: "1.0.0",
   EDGE_SERVICE_CREDENTIAL: "local",
   CLOUD_ORIGIN: "https://cloud.test",
-  PREVIEW_VPS_ROUTES: JSON.stringify({
-    [vps]: { origin: "https://edge.example.com", key: "YWJj" },
-  }),
   E2E_CAPABILITY_VERIFICATION_KEY: (await exportJWK(keys.publicKey)).x!,
 };
 

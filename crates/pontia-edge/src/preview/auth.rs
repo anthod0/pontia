@@ -1,4 +1,4 @@
-use super::{Activity, error};
+use super::{Activity, Target, error};
 use crate::{Edge, browser_http::exact_origin};
 use axum::{
     Form,
@@ -27,7 +27,7 @@ struct Exchange {
 
 pub(super) async fn exchange(
     edge: &Edge,
-    target: super::ExpectedTarget<'_>,
+    target: Target,
     cookie_name: &str,
     activity: Option<Activity>,
     mut req: Request,
@@ -45,8 +45,7 @@ pub(super) async fn exchange(
         Err(err) if err.status() == StatusCode::PAYLOAD_TOO_LARGE => return failure(err.status()),
         Err(_) => return failure(StatusCode::BAD_REQUEST),
     };
-    let Some(age) = super::verify_target(edge, &form.token, target).map(|t| t.remaining_secs)
-    else {
+    let Some(age) = super::verify_target(edge, &form.token, target) else {
         return failure(StatusCode::UNAUTHORIZED);
     };
     if let Some(activity) = activity {

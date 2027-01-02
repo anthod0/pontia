@@ -4,7 +4,6 @@ import { environment } from "$lib/server/auth/http";
 import { edges } from "@pontia/cloud-db/schema";
 import {
   isLegacyEdgeDnsOwner,
-  isOfficialPreviewEdge,
   previewBase,
   previewDns,
   validDnsChallenge,
@@ -48,7 +47,7 @@ export const POST: RequestHandler = async (event) => {
       .get();
     if (!edge) return json({ error: "invalid_edge_credentials" }, { status: 401 });
     const env = environment(event);
-    if (isOfficialPreviewEdge(env, edgeId) || !isLegacyEdgeDnsOwner(env, edge.userId)) {
+    if (!isLegacyEdgeDnsOwner(env, edge.userId)) {
       return json({ error: "forbidden" }, { status: 403 });
     }
     if (!env.PREVIEW_ZONE) {

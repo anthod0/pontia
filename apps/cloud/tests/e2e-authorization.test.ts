@@ -194,6 +194,7 @@ test("a managed preview token keeps its origin and audience after moving the tun
       audience: "0195e7b9-91c2-73d4-a560-2f78b90c1234",
       subject: "user-owner",
     });
+    expect(payload.preview_host).toBeUndefined();
     expect(payload).toMatchObject({ purpose: "localhost_preview", did: deviceId, port: 5173 });
   }
 });
@@ -246,15 +247,16 @@ test("owned private IP edges receive edge-port preview tokens", async () => {
   });
 });
 
-test("official origins are stable, signed and isolated independently of the tunnel port", async () => {
+test("DO Relay origins are stable, signed and isolated independently of the tunnel port", async () => {
   const keys = await capabilityKeys();
   await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
-  await database.db
-    .update(edges)
-    .set({ previewEnabled: 1, tunnelUrl: "wss://edge.example.com:18443/tunnel" });
+  await database.db.update(edges).set({
+    previewEnabled: 1,
+    previewBaseHostname: "pontia.run",
+    tunnelUrl: "wss://edge.example.com:18443/tunnel",
+  });
   const edge = "0195e7b9-91c2-73d4-a560-2f78b90c1234";
   const env = {
-    OFFICIAL_PREVIEW_EDGE_IDS: edge,
     E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
   } as App.Platform["env"];
   const issue = async (port: number) =>

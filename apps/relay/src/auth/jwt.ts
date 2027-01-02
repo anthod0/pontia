@@ -41,6 +41,7 @@ export async function verify(
     if (
       protectedHeader.typ !== type ||
       !uuid(aud) ||
+      aud !== env.EDGE_ID ||
       typeof iat !== "number" ||
       typeof exp !== "number" ||
       !Number.isSafeInteger(iat) ||
@@ -51,7 +52,6 @@ export async function verify(
       exp - iat > max
     )
       return;
-    if (type !== previewType && aud !== env.EDGE_ID) return;
     if (type === versionType) return { aud };
     const id = type === previewType ? p.did : p.device_id;
     if (!device(id)) return;

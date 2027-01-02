@@ -452,25 +452,3 @@ test("clearing releases only a custom preview on a domain edge", async () => {
   }
   expect(await database.db.select().from(edges).get()).toMatchObject({ previewEnabled: 1 });
 });
-
-test("official edge IDs share the gateway without wildcard DNS or individual certificates", async () => {
-  await registered();
-  const request = (body: unknown) => {
-    const req = event(body, credential, true, [], null);
-    req.platform!.env.OFFICIAL_PREVIEW_EDGE_IDS = edgeId;
-    return req;
-  };
-  const provider = mockProvider(async () => new Response("ok"));
-  for (const op of ["provision", "confirm"] as const) {
-    const result = await manageEdgePreview(request({}), op);
-    expect(await result.json()).toMatchObject({
-      preview_base_hostname: "pontia.run",
-      manage_certificate: false,
-    });
-  }
-  expect(provider).toHaveBeenCalledTimes(1);
-  expect(provider.mock.calls[0][0]).toBe("https://probe.pontia.run/__pontia_preview_health");
-  const edge = await database.db.select().from(edges).get();
-  expect(edge?.previewBaseHostname).toBeNull();
-  expect(edge?.previewEnabled).toBe(1);
-});

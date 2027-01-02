@@ -1,5 +1,3 @@
-import { isEdgePort, isValidEdgeHostname } from "@pontia/remote-access-core/edgeEndpoint";
-import { base64url } from "jose";
 import type { Env } from "../env";
 import { strip, cleanCookie, cookieName, validRedirect } from "../auth/cookies";
 import { verify, previewType } from "../auth/jwt";
@@ -28,8 +26,7 @@ async function exchange(request: Request, origin: string) {
     bytes.set(value, length);
     length += value.length;
   }
-  const body = bytes.slice(0, length);
-  const form = new URLSearchParams(new TextDecoder().decode(body));
+  const form = new URLSearchParams(new TextDecoder().decode(bytes.subarray(0, length)));
   if (
     form.getAll("token").length !== 1 ||
     form.getAll("redirect").length > 1 ||
@@ -38,63 +35,7 @@ async function exchange(request: Request, origin: string) {
     return failure(400);
   const redirect = form.get("redirect") ?? "/";
   if (!validRedirect(redirect)) return failure(400);
-  return { token: form.get("token"), body, redirect };
-}
-
-async function proxy(request: Request, env: Env, url: URL, aud: string, body: BodyInit | null) {
-  try {
-    const routes: Record<string, { origin: string; key: string }> = JSON.parse(
-      env.PREVIEW_VPS_ROUTES,
-    );
-    const route = routes[aud];
-    if (!route) return failure(403);
-    const upstream = new URL(route.origin);
-    if (
-      upstream.protocol !== "https:" ||
-      upstream.origin !== route.origin ||
-      !isValidEdgeHostname(upstream.hostname) ||
-      upstream.hostname.endsWith(".pontia.run") ||
-      !isEdgePort(Number(upstream.port || 443))
-    )
-      return failure(502);
-    upstream.pathname = url.pathname;
-    upstream.search = url.search;
-    const headers = new Headers(request.headers);
-    for (const name of request.headers.keys()) {
-      if (
-        name.startsWith("x-internal-") ||
-        name.startsWith("x-pontia-") ||
-        name.startsWith("x-forwarded-") ||
-        name === "forwarded" ||
-        name === "host"
-      )
-        headers.delete(name);
-    }
-    const key = await crypto.subtle.importKey(
-      "raw",
-      new Uint8Array(base64url.decode(route.key)),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const proof = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(url.host));
-    headers.set("x-pontia-gateway-host", url.host);
-    headers.set("x-pontia-gateway-proof", base64url.encode(new Uint8Array(proof)));
-    const res = await fetch(upstream, {
-      method: request.method,
-      headers,
-      body,
-      redirect: "manual",
-      cache: "no-store",
-    });
-    return new Response(res.body, {
-      status: res.status,
-      headers: res.headers,
-      webSocket: res.webSocket,
-    });
-  } catch {
-    return failure(502);
-  }
+  return { token: form.get("token"), redirect };
 }
 
 export async function preview(request: Request, env: Env, url: URL) {
@@ -124,7 +65,7 @@ export async function preview(request: Request, env: Env, url: URL) {
   }
   const input = auth
     ? await exchange(request, env.DASHBOARD_ORIGIN)
-    : { token: strip(h), body: request.body, redirect: undefined };
+    : { token: strip(h), redirect: undefined };
   if (input instanceof Response) return input;
   const navigation =
     h.get("sec-fetch-mode") === "navigate" || h.get("accept")?.includes("text/html");
@@ -134,7 +75,6 @@ export async function preview(request: Request, env: Env, url: URL) {
       401,
       navigation ? "Reopen this preview from the Dashboard to renew your session." : undefined,
     );
-  if (claims.aud !== env.EDGE_ID) return proxy(request, env, url, claims.aud, input.body);
   if (input.redirect)
     return new Response(null, {
       status: 303,

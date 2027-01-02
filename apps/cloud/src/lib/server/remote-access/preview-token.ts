@@ -10,7 +10,7 @@ import { devices, edges } from "@pontia/cloud-db/schema";
 import { edgeIsAccessibleTo } from "./resources";
 import { isValidDeviceHandle } from "@pontia/remote-access-core/deviceHandle";
 import { capabilitySigningKey } from "../edge-auth";
-import { edgeApiOrigin, edgeHost, isOfficialPreviewEdge, previewBase } from "../edge-network";
+import { edgeApiOrigin, edgeHost, previewBase } from "../edge-network";
 
 export const validPreviewPort = isEdgePort;
 
@@ -49,10 +49,8 @@ export async function issuePreviewToken(
       .get());
   if (!device) return { status: 404, body: { error: "device_not_found" } };
   const base = device.previewBaseHostname ?? previewBase(device.previewLabel, env.PREVIEW_ZONE);
-  const official =
-    isOfficialPreviewEdge(env, device.edge) || device.previewBaseHostname === "pontia.run";
   const preview_host =
-    official && device.enabled
+    device.enabled && device.previewBaseHostname === "pontia.run"
       ? await officialPreviewHostname(device.edge, device.id, port)
       : undefined;
   const now = Math.floor(Date.now() / 1000);
@@ -69,7 +67,7 @@ export async function issuePreviewToken(
     .setIssuedAt(now)
     .setExpirationTime(expires)
     .sign(await capabilitySigningKey(env.E2E_CAPABILITY_SIGNING_KEY));
-  if (preview_host || (device.enabled && base)) {
+  if (device.enabled && base) {
     const hostname = preview_host ?? `${port}-${device.id.replaceAll("-", "")}.${base}`;
     return {
       status: 200,

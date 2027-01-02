@@ -1,7 +1,6 @@
-import { createHmac } from "node:crypto";
 import { test, expect, beforeAll, afterAll } from "bun:test";
 import { Miniflare, Response as MFResponse } from "miniflare";
-import { host, vps, user, control, env, device, origin, sign } from "../keys";
+import { host, otherEdge, user, control, env, device, origin, sign } from "../keys";
 import { protocol, Pool } from "../../src/mux/protocol";
 import {
   frame,
@@ -57,22 +56,14 @@ beforeAll(async () => {
           outboundService: {
             type: "fetcher",
             handler: async (req) => {
-              if (req.url.startsWith(env.CLOUD_ORIGIN)) {
-                redeems++;
-                const { ticket } = (await req.json()) as { ticket: string };
-                if (ticket === "unavailable") return new MFResponse(null, { status: 500 });
-                if (req.headers.get("authorization") !== "Bearer local" || ticket !== "test")
-                  return new MFResponse(null, { status: 401 });
-                return MFResponse.json({ device_id: device });
-              }
-              return MFResponse.json({
-                host: req.headers.get("x-pontia-gateway-host"),
-                proof: req.headers.get("x-pontia-gateway-proof"),
-                spoof: req.headers.get("x-internal-device-id"),
-                url: req.url,
-                cookie: req.headers.get("cookie"),
-                body: await req.text(),
-              });
+              if (!req.url.startsWith(env.CLOUD_ORIGIN))
+                throw new Error("Unexpected outbound request");
+              redeems++;
+              const { ticket } = (await req.json()) as { ticket: string };
+              if (ticket === "unavailable") return new MFResponse(null, { status: 500 });
+              if (req.headers.get("authorization") !== "Bearer local" || ticket !== "test")
+                return new MFResponse(null, { status: 401 });
+              return MFResponse.json({ device_id: device });
             },
           },
         },
@@ -255,7 +246,7 @@ test("webhook credentials, routing, overload", async () => {
   d.ws.close();
 });
 
-test("preview exchange, CSRF, audience routing and header isolation", async () => {
+test("preview exchange, CSRF, audience validation and header isolation", async () => {
   const headers = { "x-test-host": host, cookie: (await cookie()) + "; app=1" };
   const auth = await mf.dispatchFetch(preview + "/__pontia_auth", {
     method: "POST",
@@ -269,29 +260,11 @@ test("preview exchange, CSRF, audience routing and header isolation", async () =
     (await mf.dispatchFetch(preview, { method: "POST", headers: { ...headers, origin } })).status,
   ).toBe(403);
   expect(
-    (await mf.dispatchFetch(preview, { headers: { ...headers, cookie: await cookie(user) } }))
+    (await mf.dispatchFetch(preview, { headers: { ...headers, cookie: await cookie(otherEdge) } }))
       .status,
-  ).toBe(403);
-  const vpsCookie = await cookie(vps);
-  const proxy = await mf.dispatchFetch(preview + "/path?x=1", {
-    headers: {
-      ...headers,
-      cookie: vpsCookie,
-      "x-pontia-gateway-host": "spoof",
-      "x-internal-device-id": "spoof",
-    },
-  });
-  const proof = createHmac("sha256", "abc").update(host).digest("base64url");
-  expect(await proxy.json()).toMatchObject({
-    host,
-    proof,
-    spoof: null,
-    url: "https://edge.example.com/path?x=1",
-    cookie: vpsCookie,
-  });
-  expect(proxy.headers.get("x-test-do")).toBe("false");
+  ).toBe(401);
   const body = new URLSearchParams({
-    token: await sign(previewType, { aud: vps }),
+    token: await sign(previewType, { aud: otherEdge }),
     redirect: "/ok",
   }).toString();
   const exchange = await mf.dispatchFetch(preview + "/__pontia_auth", {
@@ -299,7 +272,7 @@ test("preview exchange, CSRF, audience routing and header isolation", async () =
     body,
     headers: { ...headers, origin, "content-type": "application/x-www-form-urlencoded" },
   });
-  expect(await exchange.json()).toMatchObject({ body, proof, host });
+  expect(exchange.status).toBe(401);
   expect(exchange.headers.get("x-test-do")).toBe("false");
   const d = await active();
   const req = mf.dispatchFetch(preview + "/path?q=x", { headers });

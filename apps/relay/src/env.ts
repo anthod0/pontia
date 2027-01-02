@@ -9,6 +9,5 @@ export interface Env {
   CLOUD_ORIGIN: string;
   CLOUD?: Fetcher;
   DEVICE_TUNNEL: DurableObjectNamespace;
-  PREVIEW_VPS_ROUTES: string;
 }
 export type App = { Bindings: Env; Variables: { deviceId: string; hookId: string } };

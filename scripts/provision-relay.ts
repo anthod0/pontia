@@ -74,7 +74,6 @@ async function main() {
   console.log("cd apps/relay");
   if (credential) console.log("bun run wrangler secret put EDGE_SERVICE_CREDENTIAL");
   console.log("bun run wrangler secret put E2E_CAPABILITY_VERIFICATION_KEY");
-  console.log("bun run wrangler secret put PREVIEW_VPS_ROUTES");
 }
 
 if (import.meta.main) {
