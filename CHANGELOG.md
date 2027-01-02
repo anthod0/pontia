@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
+### Changed
+
+- Remote access now uses a new tunnel protocol. Upgrade your devices to 0.13.0 to connect to the Cloudflare edge. If you host your own edge, upgrade both `pontiad` and `pontia-edge` together.
+- App previews now use stable `pontia.run` addresses.
+- Bots can run one-off helper tasks in named folders under `$PONTIA_HOME/workspace`. Open files from these tasks in read-only previews in chat.
+- Copy, quote, or jump to a message from the Bot context list. On mobile, the session list now slides over Agent chat.
+
+### Fixed
+
+- Fixed Codex disconnects caused by large messages. A failure in one Codex session no longer interrupts live updates in other sessions.
+
 ## [0.12.19] - 2026-12-31
 
 ### Changed
