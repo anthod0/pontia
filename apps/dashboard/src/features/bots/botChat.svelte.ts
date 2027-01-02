@@ -1,3 +1,4 @@
+import { refreshBotQueries } from "../../queries/botRefresh";
 import { createBookmarkActions } from "./botBookmarks";
 import { ApiError, isAbortError } from "../../api/errors";
 import { createTopicCommands } from "./topicCommands.svelte";
@@ -224,30 +225,24 @@ export function createBotChat(botId: string) {
           !(update.type === "message" && update.message.topics?.length)
         )
           typing = update.type === "typing";
-        if (update.type === "reset") {
-          void device.queryClient.cancelQueries({ queryKey: ["bot-topics", botId] });
-        }
-        if (update.type !== "typing")
-          void device.queryClient.invalidateQueries({ queryKey: ["bot-bookmarks", botId] });
-        if (update.type === "topic_changed" || update.type === "reset") {
-          void commands.invalidateTopicViews();
-        } else if (update.type !== "typing") {
-          if (
-            update.type === "changed" ||
-            (update.type === "message" && update.message.topics?.length)
-          )
-            void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", botId] });
-          void device.queryClient.invalidateQueries({ queryKey: ["bot-message-context", botId] });
-          void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", botId] });
-        }
+        if (update.type === "typing") return;
+        const reset = update.type === "topic_changed" || update.type === "reset";
+        const keys = ["bot-bookmarks", "bot-message-context", "bot-todos"];
+        if (reset) keys.push("bot-message-search");
+        if (
+          reset ||
+          update.type === "changed" ||
+          (update.type === "message" && update.message.topics?.length)
+        )
+          keys.push("bot-topics");
+        for (const key of keys)
+          void refreshBotQueries(device.queryClient, { queryKey: [key, botId] });
         if (update.type === "message") {
           const matched = outbox.observe(update.message, update.message.topics?.[0]?.id ?? null);
-          timeline.message(update.message, matched);
+          timeline.message(update.message, matched, true);
           for (const topic of update.message.topics ?? [])
             detail.received(topic.id, update.message);
-        } else if (update.type === "topic_changed") timeline.refresh(true);
-        else if (update.type === "changed" || update.type === "reset")
-          timeline.refresh(update.type === "reset");
+        } else timeline.streamRefresh(reset);
       },
       () => {
         typing = false;

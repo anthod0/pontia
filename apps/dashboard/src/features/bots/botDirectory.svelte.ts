@@ -1,3 +1,4 @@
+import { refreshBotQueries } from "../../queries/botRefresh";
 import { createQueries, createQuery } from "@tanstack/svelte-query";
 import type { BotSummary } from "../../api/types";
 import type { DeviceRuntime } from "../../device/runtime";
@@ -30,37 +31,37 @@ export function createBotDirectory(
   previewingTopics?: (botId: string) => boolean,
 ) {
   const directory = createBotDirectoryData(device);
-  const botIds = $derived(
-    (directory.bots ?? [])
-      .map((bot) => bot.bot_id)
-      .sort()
-      .join(","),
-  );
+  const subscriptions = new Map<string, () => void>();
   $effect(() => {
-    const close = botIds
-      .split(",")
-      .filter(Boolean)
-      .map((id) =>
+    const ids = new Set((directory.bots ?? []).map((bot) => bot.bot_id));
+    for (const [id, stop] of subscriptions) {
+      if (ids.has(id)) continue;
+      stop();
+      subscriptions.delete(id);
+    }
+    for (const id of ids) {
+      if (subscriptions.has(id)) continue;
+      subscriptions.set(
+        id,
         openBotChatStream(
           device,
           id,
           (update) => {
-            if (update.type !== "typing" && previewingTopics?.(id)) {
-              void device.queryClient.invalidateQueries({ queryKey: ["bot-topics", id, "list"] });
-            }
-            if (update.type === "typing" || update.type === "topic_activity") return;
-            void device.queryClient.invalidateQueries({ queryKey: ["bot-todos", id] });
-            void device.queryClient.invalidateQueries({ queryKey: ["bot-bookmarks", id] });
-            const query = { queryKey: ["bot-summary", id] };
-            // Invalidation alone can reuse an initial request that predates this update.
-            void device.queryClient
-              .cancelQueries(query)
-              .then(() => device.queryClient.invalidateQueries(query));
+            if (update.type === "typing") return;
+            if (previewingTopics?.(id))
+              void refreshBotQueries(device.queryClient, { queryKey: ["bot-topics", id, "list"] });
+            if (update.type === "topic_activity") return;
+            for (const key of ["bot-todos", "bot-bookmarks", "bot-summary"])
+              void refreshBotQueries(device.queryClient, { queryKey: [key, id] });
           },
           () => {},
         ),
       );
-    return () => close.forEach((stop) => stop());
+    }
+  });
+  $effect(() => () => {
+    for (const stop of subscriptions.values()) stop();
+    subscriptions.clear();
   });
   return directory;
 }

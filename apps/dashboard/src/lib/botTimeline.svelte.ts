@@ -92,8 +92,23 @@ export class BotTimeline {
   private pending: "changed" | "reset" | null = null;
   private running?: AbortController;
   private suspended = false;
+  private streamTimer?: ReturnType<typeof setTimeout>;
+  private streamReset = false;
+
+  streamRefresh(reset = false) {
+    if (this.pending) return this.refresh(reset);
+    this.streamReset ||= reset;
+    this.streamTimer ??= setTimeout(() => this.refresh(), 50);
+  }
+
+  private clearStreamRefresh() {
+    clearTimeout(this.streamTimer);
+    this.streamTimer = undefined;
+    this.streamReset = false;
+  }
 
   setOpenEpoch(epoch: number | null) {
+    this.clearStreamRefresh();
     this.suspended = epoch === null;
     this.running?.abort();
     this.running = undefined;
@@ -122,11 +137,14 @@ export class BotTimeline {
   }
 
   destroy() {
+    this.clearStreamRefresh();
     this.controller.abort();
     this.revealRequest?.resolve(false);
   }
 
   refresh(reset = false) {
+    reset ||= this.streamReset;
+    this.clearStreamRefresh();
     if (reset || this.pending !== "reset") this.pending = reset ? "reset" : "changed";
     void this.drain();
   }
@@ -156,7 +174,7 @@ export class BotTimeline {
     }
   }
 
-  message(message: BotMessage, sent = false) {
+  message(message: BotMessage, sent = false, fromStream = false) {
     if (message.topics?.length) {
       if (this.known.has(message.id)) this.merge([message]);
       for (const row of this.known.values()) {
@@ -171,7 +189,8 @@ export class BotTimeline {
       return;
     }
     const visible = sent || this.known.has(message.id) || this.optimisticMatch(message);
-    this.refresh();
+    if (fromStream) this.streamRefresh();
+    else this.refresh();
     if (this.running) this.live.set(message.id, message);
     if (visible) this.merge([message]);
   }

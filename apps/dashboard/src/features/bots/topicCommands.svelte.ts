@@ -52,7 +52,6 @@ export function createTopicCommands(
   }
   return {
     updateTopic,
-    invalidateTopicViews,
     get renaming() {
       return renaming;
     },

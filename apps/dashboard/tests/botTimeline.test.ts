@@ -428,3 +428,27 @@ test("a new epoch starts sync immediately and drops the old response", async () 
   expect(timeline.entries.map((row) => row.id)).toEqual(["2"]);
   timeline.destroy();
 });
+
+test("stream bursts during one fetch keep a single trailing snapshot with the last message", async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers<BotMessagePage>();
+  const fetch = vi
+    .spyOn(testDevice.api, "getBotMessages")
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(page([message(1), message(2)], null));
+  const timeline = new BotTimeline(testDevice, "stream");
+  try {
+    timeline.setOpenEpoch(1);
+    timeline.streamRefresh();
+    await vi.advanceTimersByTimeAsync(100);
+    timeline.streamRefresh(true);
+    timeline.message(message(2), false, true);
+    expect(fetch).toHaveBeenCalledOnce();
+    pending.resolve(page([message(1)], null));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(timeline.entries).toEqual([message(1), message(2)]);
+  } finally {
+    timeline.destroy();
+  }
+});

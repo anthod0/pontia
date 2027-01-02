@@ -1,17 +1,21 @@
+import { refreshBotQueries } from "./botRefresh";
 import type { DashboardStreamEvent } from "../api/types";
 import type { DeviceRuntime } from "../device/runtime";
 
-const mutableResources = new Set<unknown>([
-  "bots",
-  "bot-clients",
-  "agent-clients",
-  "agent-client-models",
+const botSnapshots = new Set<unknown>([
   "bot-summary",
   "bot-bookmarks",
   "bot-todos",
   "bot-topics",
   "bot-message-context",
   "bot-message-search",
+]);
+
+const mutableResources = new Set<unknown>([
+  "bots",
+  "bot-clients",
+  "agent-clients",
+  "agent-client-models",
   "bot-deletion-blockers",
   "workflows",
   "workflow",
@@ -77,11 +81,17 @@ export function createInvalidation(device: DeviceRuntime) {
     );
   }
 
-  function invalidateQueriesAfterConnectionRecovery(): Promise<void> {
-    return device.queryClient.invalidateQueries({
-      predicate: (query) =>
-        query.state.status === "error" || isMutableDashboardQuery(query.queryKey),
-    });
+  async function invalidateQueriesAfterConnectionRecovery(): Promise<void> {
+    await Promise.all([
+      refreshBotQueries(device.queryClient, {
+        predicate: (query) => botSnapshots.has(query.queryKey[0]),
+      }),
+      device.queryClient.invalidateQueries({
+        predicate: (query) =>
+          !botSnapshots.has(query.queryKey[0]) &&
+          (query.state.status === "error" || isMutableDashboardQuery(query.queryKey)),
+      }),
+    ]);
   }
 
   function clearDashboardQueries(): void {

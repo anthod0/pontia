@@ -1,3 +1,4 @@
+import { refreshBotQueries } from "../../queries/botRefresh";
 import type {
   BotMessage,
   BotTopicFilter,
@@ -101,13 +102,8 @@ export function createBotTopicDetail(
     const detailKey = ["bot-topics", botId, "detail", topicId];
     const listKey = ["bot-topics", botId, "list"];
     // A snapshot requested before this event can still be in flight.
-    for (const queryKey of [detailKey, listKey]) {
-      for (const query of client.getQueryCache().findAll({ queryKey, fetchStatus: "fetching" })) {
-        const filter = { queryKey: query.queryKey, exact: true };
-        void client.cancelQueries(filter);
-        void client.invalidateQueries(filter);
-      }
-    }
+    for (const queryKey of [detailKey, listKey])
+      void refreshBotQueries(client, { queryKey, fetchStatus: "fetching" });
     client.setQueriesData<InfiniteData<BotTopicMessagesPage>>(
       { queryKey: detailKey },
       (data) =>
