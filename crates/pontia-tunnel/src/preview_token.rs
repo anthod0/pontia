@@ -50,16 +50,15 @@ impl VerifiedPreviewToken {
             return host == authority.as_str();
         }
         let hostname = authority.host().to_ascii_lowercase();
-        // Only the original, target-specific legacy address may omit the binding.
-        if let Some(prefix) = hostname.trim_end_matches('.').strip_suffix(".pontia.run") {
-            return !hostname.ends_with('.')
-                && prefix.split_once('.').is_some_and(|(target, label)| {
+        let canonical = hostname.trim_end_matches('.');
+        if canonical.ends_with(".pontia.run") {
+            return crate::endpoint::is_public_hostname(&hostname)
+                && hostname.split_once('.').is_some_and(|(target, base)| {
                     target == format!("{}-{}", self.port, self.device.simple())
-                        && !label.is_empty()
-                        && !label.contains('.')
+                        && base != "pontia.run"
                 });
         }
-        hostname != "pontia.run"
+        canonical != "pontia.run"
     }
 }
 
@@ -154,6 +153,28 @@ mod tests {
         assert_eq!(verified.device, device);
         assert_eq!(verified.port, 5173);
         assert!((1..=3600).contains(&verified.remaining_secs));
+    }
+
+    #[test]
+    fn subdomain_previews_require_the_device_and_port_below_a_dedicated_base() {
+        let token = VerifiedPreviewToken {
+            device: device_id(),
+            port: 5173,
+            remaining_secs: 60,
+            preview_host: None,
+        };
+        let matches = |host: &str| token.matches_authority(&host.parse().unwrap());
+        let target = format!("5173-{}", token.device.simple());
+        assert!(matches(&format!("{target}.sg.pontia.run")));
+        assert!(matches(&format!("{target}.nested.sg.pontia.run:8443")));
+        assert!(!matches(&format!("{target}.pontia.run")));
+        assert!(!matches(&format!("{target}..sg.pontia.run")));
+        assert!(!matches(&format!("{target}.sg.pontia.run.")));
+        assert!(!matches(&format!(
+            "5174-{}.nested.sg.pontia.run",
+            token.device.simple()
+        )));
+        assert!(!matches("pontia.run"));
     }
 
     #[test]

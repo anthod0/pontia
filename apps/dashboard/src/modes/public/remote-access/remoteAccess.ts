@@ -366,7 +366,7 @@ export async function requestPreviewToken(
       ? origin.port === ""
       : origin.hostname.startsWith(hostPrefix) &&
         isValidEdgeHostname(origin.hostname.slice(hostPrefix.length)) &&
-        (!origin.hostname.endsWith(".pontia.run") || origin.hostname.split(".").length === 4));
+        origin.hostname.slice(hostPrefix.length) !== "pontia.run");
   if (
     !isRecord(value) ||
     !origin ||
@@ -381,5 +381,5 @@ export async function requestPreviewToken(
     !Number.isSafeInteger(value.expires_at)
   )
     throw new CloudRequestError("Cloud returned an invalid preview token response.");
-  return { mode: "managed_dns" as const, origin: origin.origin, token: value.token };
+  return { mode: "hostname" as const, origin: origin.origin, token: value.token };
 }

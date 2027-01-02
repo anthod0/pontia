@@ -4,20 +4,11 @@ import { and, eq, isNotNull, ne, notExists } from "drizzle-orm";
 import { environment } from "./auth/http";
 import type { Database } from "@pontia/cloud-db";
 import { edges } from "@pontia/cloud-db/schema";
-import {
-  edgeHost,
-  resolvesToPublicAddresses,
-  verifyEdgeOwnership,
-  previewIpv4,
-  isLegacyEdgeDnsOwner,
-  previewBase,
-  previewDns,
-  probePreview,
-} from "./edge-network";
+import { edgeHost, resolvesToPublicAddresses, verifyEdgeOwnership } from "./edge-network";
 import { bearerCredential, remoteDatabase } from "./remote-access/http";
 import { authenticateEdgeCredential, parseEdgeCredential } from "./remote-access/resources";
 
-export async function manageEdgePreview(event: RequestEvent, operation: "provision" | "confirm") {
+export async function confirmEdgePreview(event: RequestEvent) {
   if (event.url.protocol !== "https:") return json({ error: "https_required" }, { status: 400 });
   const env = environment(event);
   const db = remoteDatabase(event);
@@ -25,61 +16,37 @@ export async function manageEdgePreview(event: RequestEvent, operation: "provisi
   const principal = credential && (await authenticateEdgeCredential(db, credential));
   if (!principal) return json({ error: "invalid_edge_credentials" }, { status: 401 });
   const edge = await db
-    .select({ userId: edges.userId, tunnelUrl: edges.tunnelUrl, previewLabel: edges.previewLabel })
+    .select({ tunnelUrl: edges.tunnelUrl })
     .from(edges)
     .where(eq(edges.id, principal.edgeId))
     .get();
   if (!edge) return json({ error: "invalid_edge_credentials" }, { status: 401 });
-  if (operation === "confirm") {
-    const body = await event.request.text();
-    let input: unknown;
-    try {
-      input = body === "" ? {} : JSON.parse(body);
-    } catch {
-      return json({ error: "invalid_confirmation" }, { status: 400 });
-    }
-    if (!input || typeof input !== "object" || Array.isArray(input))
-      return json({ error: "invalid_confirmation" }, { status: 400 });
-    if (Object.keys(input).length > 0) {
-      const base = "preview_base_hostname" in input ? input.preview_base_hostname : undefined;
-      if (Object.keys(input).length !== 1)
-        return json({ error: "invalid_confirmation" }, { status: 400 });
-      return confirmCustomPreview(db, env, principal.edgeId, credential, edge.tunnelUrl, base);
-    }
-  }
-  if (!isLegacyEdgeDnsOwner(env, edge.userId)) {
-    return json({ error: "forbidden" }, { status: 403 });
-  }
-  if (!env.PREVIEW_ZONE) return json({ error: "edge_preview_unavailable" }, { status: 409 });
-  const base = previewBase(edge.previewLabel, env.PREVIEW_ZONE);
-  if (!base) return json({ error: "invalid_edge" }, { status: 409 });
-  if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: principal.edgeId })).success)
-    return json({ error: "rate_limited" }, { status: 429 });
-  try {
-    if (operation === "confirm") {
-      if (!(await probePreview(base, edge.tunnelUrl)))
-        return json({ error: "preview_unreachable" }, { status: 422 });
-      await db
-        .update(edges)
-        .set({ previewEnabled: 1, previewBaseHostname: null })
-        .where(eq(edges.id, principal.edgeId));
-    } else {
-      await previewDns(env).ensureA(`*.${base}`, await previewIpv4(edge.tunnelUrl, env));
-    }
-    return json({ preview_base_hostname: base, manage_certificate: true });
-  } catch {
-    return json({ error: "service_unavailable" }, { status: 503 });
-  }
+  const input: unknown = await event.request.json().catch(() => null);
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !("preview_base_hostname" in input) ||
+    Object.keys(input).length !== 1
+  )
+    return json({ error: "invalid_confirmation" }, { status: 400 });
+  return confirmCustomPreview(
+    db,
+    env,
+    principal.edgeId,
+    credential,
+    edge.tunnelUrl,
+    input.preview_base_hostname,
+  );
 }
 
-export function isValidCustomPreviewBase(base: string, controlHost: string, previewZone?: string) {
+export function isValidCustomPreviewBase(base: string, controlHost: string) {
   return (
     isValidEdgeHostname(controlHost) &&
     isValidEdgeHostname(base) &&
     isValidEdgeHostname(`65535-${"0".repeat(32)}.${base}`) &&
-    !["pontia.dev", "pontia.run", previewZone].some(
-      (zone) => zone && (base === zone || base.endsWith(`.${zone}`)),
-    ) &&
+    base !== "pontia.run" &&
+    base !== "pontia.dev" &&
+    !base.endsWith(".pontia.dev") &&
     controlHost.slice(controlHost.indexOf(".") + 1) !== base
   );
 }
@@ -100,9 +67,9 @@ async function confirmCustomPreview(
       .update(edges)
       .set({ previewEnabled: 0, previewBaseHostname: null })
       .where(and(eq(edges.id, edgeId), isNotNull(edges.previewBaseHostname)));
-    return json({ preview_base_hostname: null, manage_certificate: false });
+    return json({ preview_base_hostname: null });
   }
-  if (typeof base !== "string" || !isValidCustomPreviewBase(base, controlHost, env.PREVIEW_ZONE))
+  if (typeof base !== "string" || !isValidCustomPreviewBase(base, controlHost))
     return json({ error: "invalid_preview_hostname" }, { status: 400 });
   if (!(await env.EDGE_DNS_RATE_LIMIT.limit({ key: edgeId })).success)
     return json({ error: "rate_limited" }, { status: 429 });
@@ -141,7 +108,7 @@ async function confirmCustomPreview(
       .returning({ id: edges.id })
       .get();
     if (!updated) return json({ error: "hostname_already_registered" }, { status: 409 });
-    return json({ preview_base_hostname: base, manage_certificate: false });
+    return json({ preview_base_hostname: base });
   } catch {
     return json({ error: "service_unavailable" }, { status: 503 });
   }

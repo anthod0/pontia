@@ -12,59 +12,9 @@ use instant_acme::{
 };
 
 use crate::{
-    acme_dns::{progress, wait_for_txt},
     challenge::{ChallengeResponses, ChallengeServer},
-    enrollment::{DnsOperation, HttpCloudClient},
     files::atomic_write,
 };
-
-pub struct CloudDnsChallenges<'a> {
-    pub client: &'a HttpCloudClient,
-    pub credential: &'a str,
-}
-
-impl CloudDnsChallenges<'_> {
-    async fn change(&self, operation: DnsOperation, value: &str) -> Result<()> {
-        self.client
-            .dns_challenge(self.credential, operation, value)
-            .await
-    }
-}
-
-async fn complete_dns_and_save(
-    order: PreparedDnsOrder,
-    hostname: &str,
-    tls_path: &Path,
-    dns: &CloudDnsChallenges<'_>,
-    output: &mut (impl Write + ?Sized),
-) -> Result<()> {
-    let value = order.value.clone();
-    let result = async {
-        let certificate = order.complete(hostname, output).await?;
-        save_certificate(&certificate, tls_path)
-    }
-    .await;
-    if let Some(value) = value
-        && let Err(error) = dns.change(DnsOperation::Cleanup, &value).await
-    {
-        tracing::warn!(%error, "DNS challenge cleanup failed; scheduled cleanup will retry");
-    }
-    result
-}
-
-pub async fn issue_preview_and_save(
-    issuer: &InstantAcmeIssuer,
-    preview_base: &str,
-    tls_path: &Path,
-    dns: &CloudDnsChallenges<'_>,
-    output: &mut (impl Write + ?Sized),
-) -> Result<()> {
-    let order = issuer.prepare_dns(preview_base).await?;
-    if let Some(value) = &order.value {
-        dns.change(DnsOperation::Publish, value).await?;
-    }
-    complete_dns_and_save(order, preview_base, tls_path, dns, output).await
-}
 
 pub async fn issue_http_and_save(
     issuer: &InstantAcmeIssuer,
@@ -90,42 +40,11 @@ pub async fn issue_http_and_save(
     result
 }
 
-struct PreparedDnsOrder {
-    order: Order,
-    value: Option<String>,
-}
-
-impl PreparedDnsOrder {
-    async fn complete(
-        self,
-        hostname: &str,
-        output: &mut (impl Write + ?Sized),
-    ) -> Result<IssuedCertificate> {
-        if let Some(value) = &self.value {
-            wait_for_txt(hostname, value, output).await?;
-        }
-        report_issuance_progress(async {
-            tokio::time::timeout(Duration::from_secs(180), self.validate_and_issue())
-                .await
-                .context("Let's Encrypt validation or certificate issuance timed out after 3 minutes")?
-        }, output).await
-    }
-
-    async fn validate_and_issue(mut self) -> Result<IssuedCertificate> {
-        let mut authorizations = self.order.authorizations();
-        while let Some(authorization) = authorizations.next().await {
-            let mut authorization = authorization?;
-            if authorization.status == AuthorizationStatus::Valid {
-                continue;
-            }
-            authorization
-                .challenge(ChallengeType::Dns01)
-                .context("ACME server did not offer DNS-01")?
-                .set_ready()
-                .await?;
-        }
-        finish_order(&mut self.order).await
-    }
+fn progress(output: &mut (impl Write + ?Sized), message: &str) -> Result<()> {
+    writeln!(output, "{message}").context("failed to write certificate progress")?;
+    output
+        .flush()
+        .context("failed to flush certificate progress")
 }
 
 async fn report_issuance_progress<T>(
@@ -221,14 +140,6 @@ impl InstantAcmeIssuer {
         }
     }
 
-    async fn prepare_dns(&self, preview_base: &str) -> Result<PreparedDnsOrder> {
-        tokio::time::timeout(Duration::from_secs(60), async {
-            prepare_dns_order(self.account().await?, preview_base).await
-        })
-        .await
-        .context("Let's Encrypt DNS-01 order preparation timed out after 60 seconds")?
-    }
-
     async fn account(&self) -> Result<Account> {
         tokio::time::timeout(
             Duration::from_secs(30),
@@ -237,35 +148,7 @@ impl InstantAcmeIssuer {
         .await
         .context("Let's Encrypt account request timed out after 30 seconds")?
     }
-}
 
-async fn prepare_dns_order(account: Account, preview_base: &str) -> Result<PreparedDnsOrder> {
-    let mut order = account
-        .new_order(&NewOrder::new(&[Identifier::Dns(format!(
-            "*.{preview_base}"
-        ))]))
-        .await?;
-    let mut value = None;
-    let mut authorizations = order.authorizations();
-    while let Some(authorization) = authorizations.next().await {
-        let mut authorization = authorization?;
-        match authorization.status {
-            AuthorizationStatus::Valid => continue,
-            AuthorizationStatus::Pending => {}
-            status => anyhow::bail!("ACME authorization has unexpected status: {status:?}"),
-        }
-        value = Some(
-            authorization
-                .challenge(ChallengeType::Dns01)
-                .context("ACME server did not offer DNS-01")?
-                .key_authorization()
-                .dns_value(),
-        );
-    }
-    Ok(PreparedDnsOrder { order, value })
-}
-
-impl InstantAcmeIssuer {
     async fn load_account(&self, builder: instant_acme::AccountBuilder) -> Result<Account> {
         if self.account_path.exists() {
             let serialized = fs::read(&self.account_path)

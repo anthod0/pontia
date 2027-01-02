@@ -455,7 +455,7 @@
   "edges_error_sign_in_delete": "Entre para excluir este Edge.",
   "edges_error_select_delete": "Selecione um Edge para excluir.",
   "edges_error_invalid_network": "Este Edge tem uma configuração de rede inválida.",
-  "edges_error_dns_cleanup": "A limpeza de DNS falhou. O registro do Edge foi mantido para que você possa tentar novamente.",
+  "edges_error_delete": "Não foi possível excluir o Edge. Tente novamente.",
   "deploy_title": "Comando de implantação do Edge — Pontia",
   "deploy_run": "Execute este comando no seu servidor Linux público.",
   "deploy_expires": "Este comando expira às {time}.",

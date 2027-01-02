@@ -30,7 +30,7 @@ async function seedDevice(publicKey: string) {
     userId: "user-owner",
     name: "Tokyo",
     tunnelUrl: "wss://heady-cross.edge.pontia.dev/tunnel",
-    previewLabel: "heady-cross",
+    previewBaseHostname: "heady-cross.pontia.run",
     serviceCredentialHash: "hash",
   });
   await database.db.insert(devices).values({
@@ -165,7 +165,6 @@ test("a self-hosted edge on its own domain receives connections but no previews"
   );
   expect(access?.edge_api_origin).toBe("https://relay.example.com:8443");
   const env = {
-    PREVIEW_ZONE: "pontia.run",
     E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
   } as unknown as App.Platform["env"];
   expect(await issuePreviewToken(database.db, "user-owner", handle, 5173, env)).toEqual({
@@ -174,11 +173,10 @@ test("a self-hosted edge on its own domain receives connections but no previews"
   });
 });
 
-test("a managed preview token keeps its origin and audience after moving the tunnel", async () => {
+test("a subdomain preview token keeps its origin and audience after moving the tunnel", async () => {
   const keys = await capabilityKeys();
   await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
   const env = {
-    PREVIEW_ZONE: "pontia.run",
     E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
   } as App.Platform["env"];
   for (const host of ["heady-cross.edge.pontia.dev", "cn-north-2.pontia.cn"]) {
@@ -199,14 +197,13 @@ test("a managed preview token keeps its origin and audience after moving the tun
   }
 });
 
-test("custom preview hostname takes precedence over the managed label", async () => {
+test("custom preview tokens use the configured hostname", async () => {
   const keys = await capabilityKeys();
   await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
   await database.db
     .update(edges)
     .set({ previewEnabled: 1, previewBaseHostname: "preview.team.example.com" });
   const result = await issuePreviewToken(database.db, "user-owner", handle, 5173, {
-    PREVIEW_ZONE: "pontia.run",
     E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
   } as App.Platform["env"]);
   expect(result.body.preview_origin).toBe(
@@ -218,7 +215,6 @@ test("owned private IP edges receive edge-port preview tokens", async () => {
   const keys = await capabilityKeys();
   await seedDevice(base64url.encode(new Uint8Array(32).fill(7)));
   const env = {
-    PREVIEW_ZONE: "pontia.run",
     E2E_CAPABILITY_SIGNING_KEY: keys.privateKey,
   } as unknown as App.Platform["env"];
 

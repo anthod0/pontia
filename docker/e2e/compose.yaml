@@ -34,7 +34,6 @@ services:
       NODE_EXTRA_CA_CERTS: /run/pontia-e2e-ca.pem
       SSL_CERT_FILE: /run/pontia-e2e-ca.pem
       CURL_CA_BUNDLE: /run/pontia-e2e-ca.pem
-      LEGACY_EDGE_DNS_OWNER_IDS: ${E2E_LEGACY_EDGE_DNS_OWNER_IDS:?Use scripts/docker-e2e}
     extra_hosts: *local-hosts
     volumes:
       - *ca-certificate

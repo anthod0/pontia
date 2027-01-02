@@ -200,7 +200,7 @@ impl ServiceConfig {
     pub fn validate_preview(&self) -> Result<()> {
         anyhow::ensure!(
             self.preview_tls_cert_path.is_some() == self.preview_tls_key_path.is_some()
-                && (self.preview_tls_cert_path.is_none() || self.preview_base_hostname.is_some()),
+                && self.preview_tls_cert_path.is_some() == self.preview_base_hostname.is_some(),
             "preview TLS paths require both files and preview_base_hostname"
         );
         if let Some(base) = &self.preview_base_hostname {
@@ -216,10 +216,7 @@ impl ServiceConfig {
                 "preview wildcard overlaps the control hostname"
             );
             anyhow::ensure!(
-                self.preview_tls_cert_path.is_none()
-                    || !["pontia.dev", "pontia.run"]
-                        .iter()
-                        .any(|zone| base == zone || base.ends_with(&format!(".{zone}"))),
+                base != "pontia.run" && base != "pontia.dev" && !base.ends_with(".pontia.dev"),
                 "preview hostname is in a reserved zone"
             );
             anyhow::ensure!(
@@ -236,6 +233,13 @@ impl ServiceConfig {
     }
 
     pub fn read(path: &Path) -> Result<Self> {
+        let config = Self::read_for_init(path)?;
+        config.validate_preview()?;
+        Ok(config)
+    }
+
+    /// Initialization validates the preview settings after applying CLI overrides.
+    pub fn read_for_init(path: &Path) -> Result<Self> {
         let mut config: Self = serde_json::from_slice(
             &fs::read(path).with_context(|| format!("failed to read {}", path.display()))?,
         )
@@ -258,7 +262,6 @@ impl ServiceConfig {
                 PortPreviewSetting::Disabled
             };
         }
-        config.validate_preview()?;
         if let Some(preview) = config.port_preview.enabled() {
             preview
                 .allowed_ports(config.port)
@@ -317,12 +320,11 @@ mod tests {
     fn endpoint_configuration_survives_restart() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("config.json");
-        for (hostname, port, preview) in [
-            ("edge.example.com", 443, None),
-            ("8.8.8.8", 443, None),
-            ("2606:4700:4700::1111", 8443, None),
-            ("edge.example.com", 8443, None),
-            ("sg.edge.pontia.dev", 8443, Some("sg.pontia.run")),
+        for (hostname, port) in [
+            ("edge.example.com", 443),
+            ("8.8.8.8", 443),
+            ("2606:4700:4700::1111", 8443),
+            ("edge.example.com", 8443),
         ] {
             let config = ServiceConfig {
                 hostname: hostname.to_owned(),
@@ -330,7 +332,7 @@ mod tests {
                 browser_dashboard_origin: default_dashboard_origin(),
                 tls_cert_path: None,
                 tls_key_path: None,
-                preview_base_hostname: preview.map(str::to_owned),
+                preview_base_hostname: None,
                 preview_tls_cert_path: None,
                 preview_tls_key_path: None,
                 port_preview: PortPreviewSetting::Disabled,
@@ -403,6 +405,30 @@ mod tests {
             fs::write(&path, invalid.to_string()).unwrap();
             assert!(ServiceConfig::read(&path).is_err());
         }
+    }
+
+    #[test]
+    fn wildcard_preview_reserves_only_the_pontia_run_apex_and_the_entire_pontia_dev_zone() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("config.json");
+        for (base, allowed) in [
+            ("spangled-random.pontia.run", true),
+            ("nested.sg.pontia.run", true),
+            ("pontia.run", false),
+            ("pontia.dev", false),
+            ("sg.pontia.dev", false),
+        ] {
+            let config = serde_json::json!({"hostname":"edge.example.com", "preview_base_hostname":base,
+                "preview_tls_cert_path":"cert.pem", "preview_tls_key_path":"key.pem"});
+            fs::write(&path, config.to_string()).unwrap();
+            assert_eq!(ServiceConfig::read(&path).is_ok(), allowed, "{base}");
+        }
+        fs::write(
+            &path,
+            br#"{"hostname":"edge.example.com","preview_base_hostname":"sg.pontia.run"}"#,
+        )
+        .unwrap();
+        assert!(ServiceConfig::read(&path).is_err());
     }
 
     #[test]

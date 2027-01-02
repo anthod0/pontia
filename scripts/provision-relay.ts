@@ -7,23 +7,16 @@ import { UUID_V7_PATTERN, WranglerD1Client } from "./set-edge-access";
 const tunnel = "wss://cf.edge.pontia.dev/tunnel";
 const domain = "pontia.run";
 
-export async function provisionRelay(
-  owner: string,
-  legacyOwners: string,
-  d1: Pick<WranglerD1Client, "execute">,
-) {
+export async function provisionRelay(owner: string, d1: Pick<WranglerD1Client, "execute">) {
   if (!UUID_V7_PATTERN.test(owner)) throw new Error("Expected a lowercase UUIDv7 user ID.");
-  if (legacyOwners.split(",").some((id) => id.trim() === owner)) {
-    throw new Error("Choose a user outside LEGACY_EDGE_DNS_OWNER_IDS.");
-  }
 
   const id = Bun.randomUUIDv7();
   const secret = randomBytes(32).toString("base64url");
   const hash = createHash("sha256").update(secret).digest("base64url");
   const insert = await d1.execute(`
     INSERT INTO edges (id, user_id, name, access_scope, tunnel_url, service_credential_hash,
-                       preview_enabled, preview_label, preview_base_hostname)
-    SELECT '${id}', id, 'Cloudflare', 'private', '${tunnel}', '${hash}', 1, NULL, '${domain}'
+                       preview_enabled, preview_base_hostname)
+    SELECT '${id}', id, 'Cloudflare', 'private', '${tunnel}', '${hash}', 1, '${domain}'
     FROM users WHERE id = '${owner}' AND EXISTS (SELECT 1 FROM accounts WHERE user_id = users.id)
     ON CONFLICT(tunnel_url) DO NOTHING
     RETURNING id;`);
@@ -34,7 +27,7 @@ export async function provisionRelay(
 
   const existing = await d1.execute(`
     SELECT id FROM edges WHERE tunnel_url = '${tunnel}' AND user_id = '${owner}'
-      AND preview_enabled = 1 AND preview_label IS NULL AND preview_base_hostname = '${domain}'
+      AND preview_enabled = 1 AND preview_base_hostname = '${domain}'
       AND EXISTS (SELECT 1 FROM accounts WHERE user_id = '${owner}');`);
   const row = existing.results?.[0];
   if (!row || typeof row !== "object" || !("id" in row) || typeof row.id !== "string") {
@@ -51,10 +44,6 @@ async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error("This command requires an interactive terminal.");
   }
-  const legacyOwners = process.env.LEGACY_EDGE_DNS_OWNER_IDS;
-  if (legacyOwners === undefined) {
-    throw new Error("Set LEGACY_EDGE_DNS_OWNER_IDS to Cloud's production value (empty if unset).");
-  }
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = await prompt.question(
@@ -64,7 +53,7 @@ async function main() {
   } finally {
     prompt.close();
   }
-  const { id, credential } = await provisionRelay(owner, legacyOwners, new WranglerD1Client());
+  const { id, credential } = await provisionRelay(owner, new WranglerD1Client());
   console.log(`Set the pontia-relay plaintext Worker variable EDGE_ID=${id}`);
   console.log(
     credential

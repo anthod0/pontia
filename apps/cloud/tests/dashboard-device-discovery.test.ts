@@ -75,7 +75,6 @@ function event(
         DB: options.database ?? database.binding,
         JWT_SECRET: jwtSecret,
         AUTH_ORIGIN: cloudOrigin,
-        PREVIEW_ZONE: "pontia.run",
         E2E_CAPABILITY_SIGNING_KEY: signingKey,
       },
     },
@@ -122,7 +121,7 @@ async function seedDashboardFixtureAndLogin() {
       userId: ownerId,
       name: "Owner edge",
       tunnelUrl: "wss://brave-atlas.edge.pontia.dev/tunnel",
-      previewLabel: "brave-atlas",
+      previewBaseHostname: "brave-atlas.pontia.run",
       serviceCredentialHash: "owner-hash",
     },
     {
@@ -130,7 +129,7 @@ async function seedDashboardFixtureAndLogin() {
       userId: otherId,
       name: "Other edge",
       tunnelUrl: "wss://calm-arthur.edge.pontia.dev/tunnel",
-      previewLabel: "calm-arthur",
+      previewBaseHostname: "calm-arthur.pontia.run",
       serviceCredentialHash: "other-hash",
     },
   ]);

@@ -207,7 +207,16 @@ fn wildcard_preview_survives_retry_and_bare_init() {
     let configure = |args: &PendingInit, host: &str| {
         initialization::deployment_config(args, host, args.preview_setting()?, &config_path)
     };
+    std::fs::write(
+        &config_path,
+        br#"{"hostname":"edge.example.com","preview_base_hostname":"old.pontia.run","tls_cert_path":"control.pem","tls_key_path":"control.key"}"#,
+    )
+    .unwrap();
     let config = configure(&pending, "edge.example.com").unwrap();
+    assert_eq!(
+        config.tls_cert_path.as_deref(),
+        Some(std::path::Path::new("control.pem"))
+    );
     assert_eq!(
         config.preview_base_hostname.as_deref(),
         Some("edge.example.com")

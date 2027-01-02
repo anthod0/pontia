@@ -92,31 +92,9 @@ def initialize(state):
             "E2E_CAPABILITY_VERIFICATION_KEY": verification,
             "E2E_REGISTRATION_PROOF_PRIVATE_KEY": proof_private,
             "E2E_REGISTRATION_PROOF_PUBLIC_KEY": proof_public,
-            # Never give this environment permission to manage public DNS.
-            "CLOUDFLARE_DNS_TOKEN": "disabled-in-local-e2e",
-            "CLOUDFLARE_DNS_ZONE_ID": "disabled-in-local-e2e",
-            "CLOUDFLARE_PREVIEW_DNS_ZONE_ID": "disabled-in-local-e2e",
         }
         write_private(state / "cloud.dev.vars", "".join(
             f"{key}={json.dumps(value)}\n" for key, value in values.items()
-        ))
-    secrets_path = state / "cloud.dev.vars"
-    secrets_lines = secrets_path.read_text().splitlines(keepends=True)
-    legacy_values = [
-        line.split("=", 1)[1].strip()
-        for line in secrets_lines
-        if "=" in line and line.split("=", 1)[0].strip() == "LEGACY_EDGE_DNS_OWNER_IDS"
-    ]
-    vars_path = state / "cloud.vars"
-    if not vars_path.exists() or "LEGACY_EDGE_DNS_OWNER_IDS" not in variables(vars_path):
-        legacy_owner_ids = shlex.split(legacy_values[-1], comments=True)[0] if legacy_values else EDGE_OWNER_ID
-        existing_vars = vars_path.read_text() if vars_path.exists() else ""
-        write_private(vars_path, existing_vars
-                      + f"LEGACY_EDGE_DNS_OWNER_IDS={json.dumps(legacy_owner_ids)}\n")
-    if legacy_values:
-        write_private(secrets_path, "".join(
-            line for line in secrets_lines
-            if "=" not in line or line.split("=", 1)[0].strip() != "LEGACY_EDGE_DNS_OWNER_IDS"
         ))
 
 
@@ -133,15 +111,8 @@ def variables(path):
 
 def check(state):
     secrets = variables(state / "cloud.dev.vars")
-    plain_vars = variables(state / "cloud.vars")
     if secrets.get("AUTH_ORIGIN") != "https://pontia.dev":
         raise ValueError("AUTH_ORIGIN must remain https://pontia.dev inside this lab")
-    if any(secrets.get(key) != "disabled-in-local-e2e" for key in (
-        "CLOUDFLARE_DNS_TOKEN", "CLOUDFLARE_DNS_ZONE_ID",
-    )):
-        raise ValueError("Public DNS credentials are not permitted in this environment")
-    if plain_vars.get("LEGACY_EDGE_DNS_OWNER_IDS") != EDGE_OWNER_ID:
-        raise ValueError("LEGACY_EDGE_DNS_OWNER_IDS must name the lab edge owner in cloud.vars")
 
 
 def prepare_tls(state):
@@ -193,9 +164,8 @@ def prepare_tls(state):
         write_private(tls / "fullchain.pem", main_cert)
         write_private(tls / "privkey.pem", main_key)
         write_private(state / "edge/tls.pem", main_cert.rstrip() + b"\n" + main_key)
-        write_private(
-            state / "edge/preview-tls.pem", preview_cert.rstrip() + b"\n" + preview_key
-        )
+        write_private(state / "edge/preview-cert.pem", preview_cert)
+        write_private(state / "edge/preview-key.pem", preview_key)
 
 
 class Lab:
@@ -232,9 +202,6 @@ class Lab:
         env.update(E2E_CONFIG=str(self.config), E2E_STATE=str(self.state),
                    E2E_IMAGES=self.images, E2E_NETWORK=self.network)
         env["E2E_CAPABILITY_VERIFICATION_KEY"] = variables(self.config / "cloud.dev.vars")["E2E_CAPABILITY_VERIFICATION_KEY"]
-        env["E2E_LEGACY_EDGE_DNS_OWNER_IDS"] = variables(
-            self.config / "cloud.vars"
-        )["LEGACY_EDGE_DNS_OWNER_IDS"]
         for offset, service in enumerate(("cloud", "dashboard", "edge", "device", "browser"), 2):
             env[f"E2E_{service.upper()}_IP"] = str(subnet[offset])
         return run([
@@ -311,7 +278,7 @@ class Lab:
         if self.resources("network"):
             run(["docker", "network", "rm", self.network], capture_output=True)
         for name in ("edge/config.json", "edge/credential", "edge/tls.pem", "cloud-bootstrap.sql",
-                     "edge/preview-tls.pem", "tls/ca.pem", "tls/fullchain.pem", "tls/privkey.pem",
+                     "edge/preview-cert.pem", "edge/preview-key.pem", "tls/ca.pem", "tls/fullchain.pem", "tls/privkey.pem",
                      "browser-login.json", "network.json"):
             (self.state / name).unlink(missing_ok=True)
         try:
@@ -409,6 +376,8 @@ def prepare_edge(state):
         "port": 443,
         "browser_dashboard_origin": "https://app.pontia.dev",
         "preview_base_hostname": f"{EDGE_NAME}.pontia.run",
+        "preview_tls_cert_path": "/etc/pontia/edge/preview-cert.pem",
+        "preview_tls_key_path": "/etc/pontia/edge/preview-key.pem",
     }) + "\n")
 
     return seed

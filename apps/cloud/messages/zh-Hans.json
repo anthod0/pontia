@@ -455,7 +455,7 @@
   "edges_error_sign_in_delete": "登录以删除此 Edge。",
   "edges_error_select_delete": "请选择要删除的 Edge。",
   "edges_error_invalid_network": "此 Edge 的网络配置无效。",
-  "edges_error_dns_cleanup": "DNS 清理失败。已保留该 Edge 注册，以便你重试。",
+  "edges_error_delete": "删除 Edge 失败，请重试。",
   "deploy_title": "Edge 部署命令 — Pontia",
   "deploy_run": "在你的公网 Linux 服务器上运行此命令。",
   "deploy_expires": "此命令将于 {time} 过期。",

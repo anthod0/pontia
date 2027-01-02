@@ -6,19 +6,13 @@ import { m } from "$lib/paraglide/messages";
 import { localizeHref } from "$lib/paraglide/runtime";
 import { edges } from "@pontia/cloud-db/schema";
 import { removeOwnedEdge } from "$lib/server/edge-management";
-import {
-  CloudflareDnsProvider,
-  isLegacyEdgeDnsOwner,
-  previewBase,
-  previewDns,
-} from "$lib/server/edge-network";
 import type { Actions, PageServerLoad } from "./$types";
 
 async function activeUser(event: Pick<RequestEvent, "platform" | "cookies">) {
   const user = await currentLogin(event);
   if (!user) return null;
   const env = environment(event);
-  return { user, env, db: database(env.DB) };
+  return { user, db: database(env.DB) };
 }
 
 export const load: PageServerLoad = async (event) => {
@@ -84,25 +78,7 @@ export const actions: Actions = {
       return fail(400, { error: m.edges_error_select_delete() });
     }
     try {
-      const env = authenticated.env;
-      const userId = authenticated.user.user_id;
-      const result = await removeOwnedEdge(
-        authenticated.db,
-        userId,
-        edgeId,
-        {
-          async cleanupHostname(hostname, label) {
-            const base = previewBase(label, env.PREVIEW_ZONE);
-            if (base) await previewDns(env).cleanupHostname(base);
-            if (hostname)
-              await new CloudflareDnsProvider(
-                env.CLOUDFLARE_DNS_TOKEN,
-                env.CLOUDFLARE_DNS_ZONE_ID,
-              ).cleanupHostname(hostname);
-          },
-        },
-        isLegacyEdgeDnsOwner(env, userId),
-      );
+      const result = await removeOwnedEdge(authenticated.db, authenticated.user.user_id, edgeId);
       if (result.status === "not_found") return fail(404, { error: m.edges_error_not_found() });
     } catch (cause) {
       console.error({
@@ -112,7 +88,7 @@ export const actions: Actions = {
         time: new Date().toISOString(),
       });
       return fail(503, {
-        error: m.edges_error_dns_cleanup(),
+        error: m.edges_error_delete(),
       });
     }
     redirect(303, localizeHref("/settings/edges"));

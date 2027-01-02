@@ -16,15 +16,15 @@ use crate::challenge::{ChallengeResponses, router};
 pub struct EdgeCertResolver {
     suffix: String,
     control: RustlsConfig,
-    preview: std::sync::RwLock<Option<RustlsConfig>>,
+    preview: RustlsConfig,
 }
 
 impl EdgeCertResolver {
-    pub fn new(base: &str, control: RustlsConfig) -> std::sync::Arc<Self> {
+    pub fn new(base: &str, control: RustlsConfig, preview: RustlsConfig) -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
             suffix: format!(".{base}"),
             control,
-            preview: Default::default(),
+            preview,
         })
     }
 
@@ -33,12 +33,6 @@ impl EdgeCertResolver {
         config.cert_resolver = self.clone();
         RustlsConfig::from_config(std::sync::Arc::new(config))
     }
-
-    pub async fn load_preview(&self, pem: &std::path::Path) -> io::Result<()> {
-        let config = RustlsConfig::from_pem_file(pem, pem).await?;
-        *self.preview.write().unwrap() = Some(config);
-        Ok(())
-    }
 }
 
 impl rustls::server::ResolvesServerCert for EdgeCertResolver {
@@ -46,21 +40,15 @@ impl rustls::server::ResolvesServerCert for EdgeCertResolver {
         &self,
         hello: rustls::server::ClientHello<'_>,
     ) -> Option<std::sync::Arc<rustls::sign::CertifiedKey>> {
-        let Some(name) = hello.server_name().filter(|name| {
+        let config = if hello.server_name().is_some_and(|name| {
             name.strip_suffix(&self.suffix)
                 .is_some_and(|label| !label.is_empty() && !label.contains('.'))
-        }) else {
-            return self.control.get_inner().cert_resolver.resolve(hello);
+        }) {
+            &self.preview
+        } else {
+            &self.control
         };
-        if let Some(preview) = self.preview.read().unwrap().as_ref() {
-            return preview.get_inner().cert_resolver.resolve(hello);
-        }
-        // Operators may install one multi-SAN PEM for both host families.
-        let name = rustls::pki_types::ServerName::try_from(name.to_owned()).ok()?;
-        let key = self.control.get_inner().cert_resolver.resolve(hello)?;
-        let cert = rustls::server::ParsedCertificate::try_from(key.end_entity_cert().ok()?).ok()?;
-        rustls::client::verify_server_name(&cert, &name).ok()?;
-        Some(key)
+        config.get_inner().cert_resolver.resolve(hello)
     }
 }
 
@@ -111,7 +99,7 @@ impl LocalCertificate {
 
     pub async fn reload_preview(&mut self, resolver: &EdgeCertResolver) -> anyhow::Result<()> {
         if let Some(config) = self.load_preview(&resolver.suffix[1..]).await? {
-            *resolver.preview.write().unwrap() = Some(config);
+            resolver.preview.reload_from_config(config.get_inner());
         }
         Ok(())
     }
@@ -227,10 +215,21 @@ mod tests {
                 nested_name.into(),
             ],
         );
+        let key_path = root.path().join("preview-key.pem");
+        let mut local = LocalCertificate::new(preview_path.clone(), key_path.clone());
+        let pair = rcgen::generate_simple_self_signed(vec!["*.demo.pontia.run".into()]).unwrap();
+        std::fs::write(&preview_path, pair.cert.pem()).unwrap();
+        std::fs::write(&key_path, pair.signing_key.serialize_pem()).unwrap();
+        let mut previous = reqwest::Certificate::from_der(pair.cert.der()).unwrap();
         let resolver = EdgeCertResolver::new(
             "demo.pontia.run",
             RustlsConfig::from_pem_file(&control_path, &control_path)
                 .await
+                .unwrap(),
+            local
+                .load_preview("demo.pontia.run")
+                .await
+                .unwrap()
                 .unwrap(),
         );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -256,18 +255,6 @@ mod tests {
                 .send()
                 .await
         };
-        assert!(
-            request(preview_name, control.clone())
-                .await
-                .unwrap()
-                .status()
-                .is_success()
-        );
-        let key_path = root.path().join("preview-key.pem");
-        let mut local = LocalCertificate::new(preview_path.clone(), key_path.clone());
-        let managed = write_cert(&preview_path, vec!["*.demo.pontia.run".into()]);
-        resolver.load_preview(&preview_path).await.unwrap();
-        let mut previous = managed;
         for _ in 0..2 {
             let pair =
                 rcgen::generate_simple_self_signed(vec!["*.demo.pontia.run".into()]).unwrap();

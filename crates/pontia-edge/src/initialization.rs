@@ -226,9 +226,7 @@ async fn init_with_output<W: Write + ?Sized>(
         RETRY_DELAY,
     )
     .await?;
-    if expected_config.preview_tls_cert_path.is_some()
-        && let Some(base) = expected_config.preview_base_hostname.as_deref()
-    {
+    if let Some(base) = expected_config.preview_base_hostname.as_deref() {
         wait_for_preview_confirmation(&client, &credential.value, base, output).await?;
     }
     status(output, "Enabling automatic stable-release updates...")?;
@@ -266,7 +264,7 @@ pub(super) fn deployment_config(
     let preserve_preview =
         !custom_preview && !matches!(preview, Some(PortPreviewSetting::Enabled(_)));
     let saved = if (args.tls_cert_path.is_none() || preserve_preview) && config_path.try_exists()? {
-        Some(ServiceConfig::read(config_path)?)
+        Some(ServiceConfig::read_for_init(config_path)?)
     } else {
         None
     };

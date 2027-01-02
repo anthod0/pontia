@@ -8,10 +8,7 @@ use anyhow::Result;
 use axum_server::tls_rustls::RustlsConfig;
 use pontia_edge::{
     AccessTokenVerifier, BrowserOrigins, ConnectionLimits, Edge,
-    acme::{
-        ACCOUNT_PATH, CloudDnsChallenges, InstantAcmeIssuer, TLS_PATH, issue_http_and_save,
-        issue_preview_and_save,
-    },
+    acme::{ACCOUNT_PATH, InstantAcmeIssuer, TLS_PATH, issue_http_and_save},
     certificate,
     challenge::ChallengeResponses,
     config::{CLOUD_ORIGIN, CONFIG_PATH, ServiceConfig},
@@ -22,7 +19,7 @@ use pontia_edge::{
 
 use crate::{
     cloud::{cloud_client, ticket_redeemer},
-    saved_certificate::{saved_certificate_is_usable, startup_tls},
+    saved_certificate::startup_tls,
     shutdown::shutdown_signal,
 };
 
@@ -57,48 +54,40 @@ pub(super) async fn serve() -> Result<()> {
         start_control_tls(&config, issue_service_certificate(&config, None)).await?;
     let (server_tls, preview) = match config.preview_base_hostname.clone() {
         Some(base) => {
-            let resolver = EdgeCertResolver::new(&base, tls.clone());
-            let server_tls = resolver.server();
-            let preview = if let Some((cert, key)) = config
+            let cert = config
                 .preview_tls_cert_path
                 .clone()
-                .zip(config.preview_tls_key_path.clone())
-            {
-                let mut local = LocalCertificate::new(cert, key);
-                local.reload_preview(&resolver).await?;
-                let client = cloud_client(CLOUD_ORIGIN)?;
-                let credential = service_credential.clone();
-                tokio::spawn(async move {
-                    let mut confirmed = false;
-                    loop {
-                        if !confirmed {
-                            match client.confirm_preview(&credential, Some(&base)).await {
-                                Ok(()) => confirmed = true,
-                                Err(error) => {
-                                    tracing::warn!(target: crate::LOG_TARGET, %error, "custom preview confirmation failed")
-                                }
+                .expect("validated preview certificate");
+            let key = config
+                .preview_tls_key_path
+                .clone()
+                .expect("validated preview key");
+            let mut local = LocalCertificate::new(cert, key);
+            let preview_tls = local
+                .load_preview(&base)
+                .await?
+                .expect("initial certificate load");
+            let resolver = EdgeCertResolver::new(&base, tls.clone(), preview_tls);
+            let server_tls = resolver.server();
+            let client = cloud_client(CLOUD_ORIGIN)?;
+            let credential = service_credential.clone();
+            let preview = tokio::spawn(async move {
+                let mut confirmed = false;
+                loop {
+                    if !confirmed {
+                        match client.confirm_preview(&credential, Some(&base)).await {
+                            Ok(()) => confirmed = true,
+                            Err(error) => {
+                                tracing::warn!(target: crate::LOG_TARGET, %error, "custom preview confirmation failed")
                             }
                         }
-                        tokio::time::sleep(LOCAL_RELOAD_INTERVAL).await;
-                        if let Err(error) = local.reload_preview(&resolver).await {
-                            tracing::warn!(target: crate::LOG_TARGET, %error, "could not reload local preview certificate");
-                        }
                     }
-                })
-            } else {
-                let path = Path::new("/etc/pontia/edge/preview-tls.pem");
-                if path.exists()
-                    && let Err(error) = resolver.load_preview(path).await
-                {
-                    tracing::warn!(target: crate::LOG_TARGET, %error, "could not load preview certificate");
+                    tokio::time::sleep(LOCAL_RELOAD_INTERVAL).await;
+                    if let Err(error) = local.reload_preview(&resolver).await {
+                        tracing::warn!(target: crate::LOG_TARGET, %error, "could not reload local preview certificate");
+                    }
                 }
-                tokio::spawn(maintain_preview(
-                    base,
-                    service_credential.clone(),
-                    resolver,
-                    path,
-                ))
-            };
+            });
             (server_tls, Some(preview))
         }
         None if config.hostname.parse::<std::net::IpAddr>().is_err() => {
@@ -106,7 +95,7 @@ pub(super) async fn serve() -> Result<()> {
             let clear = tokio::spawn(async move {
                 let result = async {
                     cloud_client(CLOUD_ORIGIN)?
-                        .clear_custom_preview(&credential)
+                        .confirm_preview(&credential, None)
                         .await
                 }
                 .await;
@@ -137,19 +126,13 @@ pub(super) async fn serve() -> Result<()> {
     });
     let listener = bind_listener(config.port)?;
     let address = listener.local_addr()?;
-    let router = if let (Some(base), Some(_)) =
-        (&config.preview_base_hostname, &config.preview_tls_cert_path)
-    {
-        edge.router_with_custom_preview(&config.hostname, config.port, base)
-    } else {
-        edge.router_with_port_preview(
-            &config.hostname,
-            config.port,
-            config.preview_base_hostname.as_deref(),
-            config.port_preview.enabled(),
-            tls.clone(),
-        )
-    };
+    let router = edge.router_with_port_preview(
+        &config.hostname,
+        config.port,
+        config.preview_base_hostname.as_deref(),
+        config.port_preview.enabled(),
+        tls.clone(),
+    );
     tracing::info!(target: crate::LOG_TARGET, %address, "starting edge");
     let result = if let Some(responses) = shared_acme {
         browser_server(axum_server::from_tcp(listener)?)
@@ -215,50 +198,6 @@ async fn start_control_tls(
             shared.clone(),
         ));
         Ok((tls, shared, task))
-    }
-}
-
-async fn maintain_preview(
-    base: String,
-    credential: String,
-    resolver: std::sync::Arc<EdgeCertResolver>,
-    path: &'static Path,
-) {
-    loop {
-        let result: Result<()> = async {
-            let client = cloud_client(CLOUD_ORIGIN)?;
-            let managed = client.provision_preview(&credential, &base).await?;
-            if managed
-                && (certificate::needs_renewal(path, SystemTime::now())
-                    || !saved_certificate_is_usable(path, &format!("probe.{base}")).await)
-            {
-                let dns = CloudDnsChallenges {
-                    client: &client,
-                    credential: &credential,
-                };
-                issue_preview_and_save(
-                    &InstantAcmeIssuer::production(ACCOUNT_PATH),
-                    &base,
-                    path,
-                    &dns,
-                    &mut std::io::stdout(),
-                )
-                .await?;
-            }
-            if path.exists() {
-                resolver.load_preview(path).await?;
-            }
-            client.confirm_preview(&credential, None).await
-        }
-        .await;
-        let delay = match result {
-            Ok(()) => Duration::from_secs(24 * 60 * 60),
-            Err(error) => {
-                tracing::warn!(target: crate::LOG_TARGET, %error,"preview certificate provisioning or confirmation failed");
-                Duration::from_secs(300)
-            }
-        };
-        tokio::time::sleep(delay).await;
     }
 }
 

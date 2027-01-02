@@ -8,7 +8,7 @@ import { v7 as uuidv7 } from "uuid";
 import { sha256Base64url, isUuidV7 } from "@pontia/cloud-auth";
 import type { Database } from "@pontia/cloud-db";
 import { edgeTickets, edges } from "@pontia/cloud-db/schema";
-import { edgeHost, managedEdgeDns } from "./edge-network";
+import { edgeHost } from "./edge-network";
 import { issueEdgeTicket, parseEdgeTicket, type EdgeTicketDependencies } from "./edge-tickets";
 import { parseEdgeCredential } from "./remote-access/resources";
 
@@ -59,9 +59,7 @@ function tunnelUrl(hostname: string, port: number) {
 /** Any registered endpoint on this hostname, regardless of its port. */
 function registeredHostname(hostname: string) {
   const authority = edgeAuthority(hostname, 443);
-  const label = managedEdgeDns(tunnelUrl(hostname, 443))?.label;
   return or(
-    label ? eq(edges.previewLabel, label) : undefined,
     eq(edges.tunnelUrl, tunnelUrl(hostname, 443)),
     like(edges.tunnelUrl, `wss://${authority}:%/tunnel`),
   );
@@ -329,9 +327,6 @@ export async function confirmEdgeDeployment(
               accessScope: sql<"private">`'private'`.as("access_scope"),
               name: sql<string>`${deployment.hostname}`.as("name"),
               previewBaseHostname: sql<null>`null`.as("preview_base_hostname"),
-              previewLabel: sql<
-                string | null
-              >`${managedEdgeDns(identity.tunnelUrl)?.label ?? null}`.as("preview_label"),
               previewEnabled: sql<number>`0`.as("preview_enabled"),
               tunnelUrl: sql<string>`${identity.tunnelUrl}`.as("tunnel_url"),
               serviceCredentialHash: sql<string>`${deployment.serviceCredentialHash}`.as(

@@ -63,7 +63,7 @@ export const actions: Actions = {
       const db = database(env.DB);
       if (customPreview) {
         if (
-          !isValidCustomPreviewBase(fields.previewBase, domain, env.PREVIEW_ZONE) ||
+          !isValidCustomPreviewBase(fields.previewBase, domain) ||
           !fields.previewCertPath.trim() ||
           !fields.previewKeyPath.trim() ||
           fields.previewCertPath.includes("\0") ||

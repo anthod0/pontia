@@ -105,10 +105,9 @@ async fn custom_preview_proof_is_bound_to_the_probe_host() {
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
     let server = TestEdge::start().await;
-    let router =
-        server
-            .edge
-            .router_with_custom_preview("edge.example.com", 8443, "preview.example.com");
+    let router = server
+        .edge
+        .router("edge.example.com", 8443, Some("preview.example.com"));
     let probe = "probe.preview.example.com";
     let now = get_current_timestamp();
     let claims = json!({"aud":EDGE_ID,"jti":URL_SAFE_NO_PAD.encode([9;32]),"host":probe,"port":8443,"iat":now,"exp":now+60});

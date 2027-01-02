@@ -455,7 +455,7 @@
   "edges_error_sign_in_delete": "Sign in to delete this edge.",
   "edges_error_select_delete": "Select an edge to delete.",
   "edges_error_invalid_network": "This edge has an invalid network configuration.",
-  "edges_error_dns_cleanup": "DNS cleanup failed. The edge registration was kept so you can try again.",
+  "edges_error_delete": "Could not delete the edge. Please try again.",
   "deploy_title": "Edge deployment command — Pontia",
   "deploy_run": "Run this command on your public Linux server.",
   "deploy_expires": "This command expires at {time}.",

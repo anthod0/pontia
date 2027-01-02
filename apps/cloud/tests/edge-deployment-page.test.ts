@@ -485,6 +485,7 @@ test("wildcard deployment quotes server paths, and validates before issuing the 
     { hostname: "8.8.8.8" },
     { hostname: "sub.edge.example.com" },
     { preview_base_hostname: "pontia.dev" },
+    { preview_base_hostname: "pontia.run" },
     { preview_tls_cert_path: "" },
     { preview_tls_key_path: "/etc/key\0.pem" },
   ]) {
@@ -502,4 +503,22 @@ test("wildcard deployment quotes server paths, and validates before issuing the 
   expect(
     await database.db.select({ payload: edgeTickets.payload }).from(edgeTickets).all(),
   ).toEqual([{ payload: JSON.stringify({ hostname }) }]);
+});
+
+test("wildcard deployment accepts a nested pontia.run subdomain", async () => {
+  const event = await authenticatedEvent(ownerId);
+  event.request = new Request(event.url, {
+    method: "POST",
+    body: new URLSearchParams({
+      hostname: "edge.example.com",
+      preview_base_hostname: "nested.sg.pontia.run",
+      preview_tls_cert_path: "/etc/cert.pem",
+      preview_tls_key_path: "/etc/key.pem",
+    }),
+  });
+  expect(await issueDeployment(event)).toMatchObject({
+    deployment: {
+      command: expect.stringContaining("--preview-base-hostname 'nested.sg.pontia.run'"),
+    },
+  });
 });

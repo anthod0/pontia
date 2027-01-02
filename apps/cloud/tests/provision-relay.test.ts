@@ -23,7 +23,7 @@ test("provision a private relay once and preserve its credential and later promo
     owner,
   ]);
   const d1 = client(db);
-  const { id, credential } = await provisionRelay(owner, "", d1);
+  const { id, credential } = await provisionRelay(owner, d1);
   const parsed = parseEdgeCredential(credential!);
   expect(parsed?.edgeId).toBe(id);
   const edge = {
@@ -33,23 +33,21 @@ test("provision a private relay once and preserve its credential and later promo
     tunnel_url: "wss://cf.edge.pontia.dev/tunnel",
     service_credential_hash: await sha256Base64url(parsed!.secret),
     preview_enabled: 1,
-    preview_label: null,
     preview_base_hostname: "pontia.run",
   };
   const rows = db.query(`SELECT ${Object.keys(edge).join(",")} FROM edges`);
   expect(rows.all()).toEqual([edge]);
   db.exec("UPDATE edges SET access_scope = 'public'");
-  expect(await provisionRelay(owner, "", d1)).toEqual({ id, credential: null });
+  expect(await provisionRelay(owner, d1)).toEqual({ id, credential: null });
   expect(rows.all()).toEqual([{ ...edge, access_scope: "public" }]);
-  await expect(provisionRelay(Bun.randomUUIDv7(), "", d1)).rejects.toThrow("registration");
+  await expect(provisionRelay(Bun.randomUUIDv7(), d1)).rejects.toThrow("registration");
 });
 
-test("require a login account outside the legacy DNS owners", async () => {
+test("require a login account", async () => {
   using db = new Database(":memory:");
   migrateSqlite(db);
   db.run("INSERT INTO users(id) VALUES (?)", [owner]);
   const d1 = client(db);
-  await expect(provisionRelay(owner, `other, ${owner}`, d1)).rejects.toThrow("LEGACY");
-  await expect(provisionRelay(owner, "", d1)).rejects.toThrow("login");
+  await expect(provisionRelay(owner, d1)).rejects.toThrow("login");
   expect(db.query("SELECT * FROM edges").all()).toEqual([]);
 });

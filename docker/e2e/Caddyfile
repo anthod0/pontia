@@ -7,6 +7,13 @@ https://app.pontia.dev {
 	tls /tls/fullchain.pem /tls/privkey.pem
 	root * /srv/dashboard
 	encode gzip
+	@previewDns {
+		path /dns-query
+		expression `{query.name}.endsWith(".docker-e2e.pontia.run")`
+	}
+	handle @previewDns {
+		respond `{"Status":0,"Answer":[{"type":1,"data":"8.8.8.8"}]}`
+	}
 	# Missing JS/WASM must not return the SPA HTML fallback.
 	@assets path /_app/* /_remote-access/*
 	handle @assets {

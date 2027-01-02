@@ -124,7 +124,7 @@ test("issuing rejects invalid hosts and hosts already registered on any port", a
   expect(await database.db.select().from(edgeTickets)).toHaveLength(1);
 });
 
-test("a managed deployment keeps its preview reservation after moving to a custom host", async () => {
+test("moving a tunnel releases its previous hostname", async () => {
   const host = "heady-cross.edge.pontia.dev";
   const deployment = await issuedDeployment(host);
   const result = await confirmEdgeDeployment(
@@ -135,8 +135,7 @@ test("a managed deployment keeps its preview reservation after moving to a custo
   );
   expect(result.status).toBe("created");
   await database.db.update(edges).set({ tunnelUrl: "wss://cn-north-2.pontia.cn:18443/tunnel" });
-  expect((await database.db.select().from(edges).get())?.previewLabel).toBe("heady-cross");
-  expect((await issueEdgeDeployment(database.db, "user-owner", host)).status).toBe("conflict");
+  expect((await issueEdgeDeployment(database.db, "user-owner", host)).status).toBe("issued");
 });
 
 test("issuing and enrolling IPv6 uses a bracketed tunnel authority", async () => {

@@ -55,13 +55,10 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(api_key.stat().st_mode & 0o777, 0o600)
         api_key.write_text("fixture-key")
         original = (self.state / "cloud.dev.vars").read_bytes()
-        original_vars = (self.state / "cloud.vars").read_bytes()
         setup.initialize(self.state)
         self.assertEqual(api_key.read_text(), "fixture-key")
         self.assertEqual((self.state / "cloud.dev.vars").read_bytes(), original)
-        self.assertEqual((self.state / "cloud.vars").read_bytes(), original_vars)
         self.assertEqual((self.state / "cloud.dev.vars").stat().st_mode & 0o777, 0o600)
-        self.assertEqual((self.state / "cloud.vars").stat().st_mode & 0o777, 0o600)
 
     def test_saved_browser_credentials_keep_only_agent_client_logins(self):
         cookie_path = self.root / "Cookies"
@@ -129,29 +126,6 @@ class SetupTests(unittest.TestCase):
             ).stdout
             self.assertEqual(public[-32:], base64.urlsafe_b64decode(first[public_key] + "=="))
 
-    def test_lab_edge_owner_keeps_managed_dns_and_previews(self):
-        path = self.state / "cloud.vars"
-        self.assertEqual(setup.variables(path)["LEGACY_EDGE_DNS_OWNER_IDS"], setup.EDGE_OWNER_ID)
-        # Existing environments move the allowlist out of Wrangler's secret file.
-        path.unlink()
-        secrets_path = self.state / "cloud.dev.vars"
-        secrets_path.write_text(secrets_path.read_text()
-                                + f'LEGACY_EDGE_DNS_OWNER_IDS="{setup.EDGE_OWNER_ID}"\n')
-        signing_key = setup.variables(secrets_path)["E2E_CAPABILITY_SIGNING_KEY"]
-        setup.initialize(self.state)
-        values = setup.variables(path)
-        self.assertEqual(values["LEGACY_EDGE_DNS_OWNER_IDS"], setup.EDGE_OWNER_ID)
-        self.assertNotIn("LEGACY_EDGE_DNS_OWNER_IDS", setup.variables(secrets_path))
-        self.assertEqual(setup.variables(secrets_path)["E2E_CAPABILITY_SIGNING_KEY"], signing_key)
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-
-    def test_preflight_forbids_public_dns_credentials(self):
-        path = self.state / "cloud.dev.vars"
-        path.write_text(path.read_text().replace('CLOUDFLARE_DNS_TOKEN="disabled-in-local-e2e"',
-                                                'CLOUDFLARE_DNS_TOKEN="do-not-use"'))
-        with self.assertRaises(ValueError):
-            setup.check(self.state)
-
     def test_preflight_accepts_initialized_configuration(self):
         setup.check(self.state)
 
@@ -163,12 +137,13 @@ class SetupTests(unittest.TestCase):
                     "-verify_hostname", hostname, tls / "fullchain.pem")
         openssl("verify", "-CAfile", tls / "ca.pem", "-purpose", "sslserver",
                 "-verify_hostname", "5173-device.docker-e2e.pontia.run",
-                self.state / "edge/preview-tls.pem")
+                self.state / "edge/preview-cert.pem")
         with self.assertRaises(subprocess.CalledProcessError):
             openssl("verify", "-CAfile", tls / "ca.pem", "-purpose", "sslserver",
                     "-verify_hostname", "other.edge.pontia.dev", tls / "fullchain.pem")
         for path in (tls / "ca.pem", tls / "fullchain.pem", tls / "privkey.pem",
-                     self.state / "edge/tls.pem", self.state / "edge/preview-tls.pem"):
+                     self.state / "edge/tls.pem", self.state / "edge/preview-cert.pem",
+                     self.state / "edge/preview-key.pem"):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_tls_preparation_gives_instances_independent_authorities(self):
@@ -191,6 +166,8 @@ class SetupTests(unittest.TestCase):
                                   "wss://docker-e2e.edge.pontia.dev/tunnel"))
         config = json.loads((self.state / "edge/config.json").read_text())
         self.assertEqual(config["preview_base_hostname"], "docker-e2e.pontia.run")
+        self.assertEqual(config["preview_tls_cert_path"], "/etc/pontia/edge/preview-cert.pem")
+        self.assertEqual(config["preview_tls_key_path"], "/etc/pontia/edge/preview-key.pem")
         credential = (self.state / "edge/credential").read_text().strip()
         secret = credential.removeprefix(f"pec_v1_{row[0]}_")
         self.assertEqual(len(base64.urlsafe_b64decode(secret + "=")), 32)

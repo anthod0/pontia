@@ -54,7 +54,6 @@ struct CaState {
     hostname: String,
     ready: bool,
     finalized: bool,
-    txt: Option<String>,
     challenges: Vec<String>,
     stall_http: bool,
 }
@@ -83,23 +82,15 @@ async fn ca(
             json!({ "status": "valid" })
         }
         "/auth" => json!({
-            "identifier": { "type": "dns", "value": state.hostname.trim_start_matches("*.") }, "status": "pending",
-            "wildcard": state.hostname.starts_with("*."),
+            "identifier": { "type": "dns", "value": state.hostname }, "status": "pending",
             "challenges": [
-                { "type": "dns-01", "url": format!("{base}/dns"), "token": format!("token-{}", state.orders), "status": "pending" },
                 { "type": "http-01", "url": format!("{base}/http"), "token": format!("token-{}", state.orders), "status": "pending" },
             ]
         }),
-        "/dns" | "/http" => {
-            if uri.path() == "/dns" {
-                assert!(
-                    state.txt.is_some(),
-                    "TXT must propagate before notifying CA"
-                );
-            }
+        "/http" => {
             state.challenges.push(uri.path().to_owned());
             state.ready = true;
-            json!({ "type": if uri.path() == "/dns" { "dns-01" } else { "http-01" }, "url": format!("{base}{}", uri.path()), "token": format!("token-{}", state.orders), "status": "valid" })
+            json!({ "type": "http-01", "url": format!("{base}{}", uri.path()), "token": format!("token-{}", state.orders), "status": "valid" })
         }
         "/certificate" => return (headers, "issued-certificate".to_owned()).into_response(),
         "/new-order" | "/order" | "/finalize" => {
@@ -180,7 +171,7 @@ async fn http_issuance_timeout_cleans_up_shared_challenge_tokens() {
 }
 
 #[tokio::test]
-async fn dns_initial_issuance_and_renewal_reuse_local_account_and_keep_private_keys_local() {
+async fn http_initial_issuance_and_renewal_reuse_local_account_and_keep_private_keys_local() {
     let root = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -194,7 +185,6 @@ async fn dns_initial_issuance_and_renewal_reuse_local_account_and_keep_private_k
         account_path: root.path().join("account.json"),
         directory_url: format!("{origin}/directory"),
     };
-    let mut values = Vec::new();
     for _ in 0..2 {
         let account = issuer
             .load_account(Account::builder_with_http(Box::new(LocalHttp(
@@ -202,37 +192,22 @@ async fn dns_initial_issuance_and_renewal_reuse_local_account_and_keep_private_k
             ))))
             .await
             .unwrap();
-        let order = prepare_dns_order(account, "brave-atlas.pontia.run")
-            .await
-            .unwrap();
-        assert_eq!(state.lock().unwrap().hostname, "*.brave-atlas.pontia.run");
-        let value = order.value.clone().unwrap();
-        assert_eq!(value.len(), 43);
-        assert!(!state.lock().unwrap().ready);
-        state.lock().unwrap().txt = Some(value.clone());
-        let certificate = order.validate_and_issue().await.unwrap();
-        assert_eq!(certificate.certificate_pem, "issued-certificate");
-        assert!(certificate.private_key_pem.contains("PRIVATE KEY"));
-        values.push(value);
-        state.lock().unwrap().txt = None;
-    }
-    assert_ne!(values[0], values[1]);
-    assert_eq!(state.lock().unwrap().accounts, 1);
-    assert_eq!(state.lock().unwrap().challenges, ["/dns", "/dns"]);
-    let account = issuer
-        .load_account(Account::builder_with_http(Box::new(LocalHttp(
-            reqwest::Client::new(),
-        ))))
+        let certificate = issue_http(
+            account,
+            "brave-atlas.edge.pontia.dev",
+            ChallengeResponses::default(),
+        )
         .await
         .unwrap();
-    issue_http(
-        account,
-        "brave-atlas.edge.pontia.dev",
-        ChallengeResponses::default(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(state.lock().unwrap().challenges, ["/dns", "/dns", "/http"]);
+        assert_eq!(
+            state.lock().unwrap().hostname,
+            "brave-atlas.edge.pontia.dev"
+        );
+        assert_eq!(certificate.certificate_pem, "issued-certificate");
+        assert!(certificate.private_key_pem.contains("PRIVATE KEY"));
+    }
+    assert_eq!(state.lock().unwrap().accounts, 1);
+    assert_eq!(state.lock().unwrap().challenges, ["/http", "/http"]);
     task.abort();
     let _ = task.await;
 }

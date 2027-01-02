@@ -104,7 +104,9 @@ RUN bun run build && mkdir -p /out && cp -a dist /out/local \
 FROM apps-workspace AS cloud
 WORKDIR /src/apps/cloud
 COPY CHANGELOG.md /src/CHANGELOG.md
-RUN bun run build
+# Serve DNS preflight answers inside the lab. The signed probe still goes to the Edge.
+RUN sed -i 's|https://cloudflare-dns.com/dns-query|https://app.pontia.dev/dns-query|' src/lib/server/edge-network.ts \
+    && bun run build
 COPY docker/e2e/cloud-entrypoint /usr/local/bin/cloud-entrypoint
 # The banner's npm update check can keep a socket alive after local D1 commands finish.
 ENV WRANGLER_HIDE_BANNER=true WRANGLER_SEND_METRICS=false CI=true

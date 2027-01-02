@@ -1,11 +1,8 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { base64url, generateKeyPair, jwtVerify } from "jose";
 import {
-  CloudflareDnsProvider,
   edgeApiOrigin,
   edgeHost,
-  isLegacyEdgeDnsOwner,
-  managedEdgeDns,
   ownershipMessage,
   probeEdgeHealth,
   resolvesToPublicAddresses,
@@ -17,14 +14,6 @@ import {
   isGlobalUnicastIpv4,
   isValidEdgeHost,
 } from "@pontia/remote-access-core/edgeEndpoint";
-
-afterEach(() => mock.restore());
-
-function mockGlobalFetch(
-  implementation: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>,
-) {
-  return spyOn(globalThis, "fetch").mockImplementation(implementation as typeof fetch);
-}
 
 const identity = {
   id: "0199791c-6600-7000-8000-000000000001",
@@ -123,37 +112,6 @@ test("extracts only canonical tunnel URLs for public hosts", () => {
     expect(edgeApiOrigin(invalid)).toBeNull();
   }
   expect(edgeApiOrigin("wss://edge.example.com:443/tunnel")).toBeNull();
-});
-
-test("managed DNS identity requires a single label under the managed edge zone", () => {
-  expect(managedEdgeDns("wss://sg.edge.pontia.dev/tunnel")).toEqual({
-    hostname: "sg.edge.pontia.dev",
-    label: "sg",
-  });
-  expect(managedEdgeDns("wss://sg.edge.pontia.dev:8443/tunnel")).toEqual({
-    hostname: "sg.edge.pontia.dev",
-    label: "sg",
-  });
-  for (const tunnelUrl of [
-    "wss://edge.pontia.dev/tunnel",
-    "wss://a.sg.edge.pontia.dev/tunnel",
-    "wss://sg.example.com/tunnel",
-    "wss://edge.example.com/tunnel",
-  ]) {
-    expect(managedEdgeDns(tunnelUrl)).toBeNull();
-  }
-});
-
-test("legacy DNS ownership is an explicit comma-separated allowlist", () => {
-  const env = (value?: string) =>
-    ({ LEGACY_EDGE_DNS_OWNER_IDS: value }) as unknown as App.Platform["env"];
-  expect(isLegacyEdgeDnsOwner(env(undefined), "owner")).toBeFalse();
-  expect(isLegacyEdgeDnsOwner(env(""), "owner")).toBeFalse();
-  expect(isLegacyEdgeDnsOwner(env(" , "), "")).toBeFalse();
-  expect(isLegacyEdgeDnsOwner(env("other"), "owner")).toBeFalse();
-  expect(isLegacyEdgeDnsOwner(env("owner-2"), "owner")).toBeFalse();
-  expect(isLegacyEdgeDnsOwner(env("owner"), "owner")).toBeTrue();
-  expect(isLegacyEdgeDnsOwner(env(" other , owner "), "owner")).toBeTrue();
 });
 
 test("accepts only global-unicast IPv4 addresses", () => {
@@ -397,114 +355,6 @@ test("an invalid Edge version does not affect health", async () => {
         }),
     ),
   ).toEqual({ status: "healthy", version: null });
-});
-
-test("Cloudflare DNS adapter rejects a public IPv4 address change", async () => {
-  const fetchMock = mockGlobalFetch(async () =>
-    Response.json({
-      success: true,
-      result: [
-        {
-          id: "record",
-          name: "brave-atlas.edge.pontia.dev",
-          type: "A",
-          content: "9.9.9.9",
-          proxied: false,
-        },
-      ],
-    }),
-  );
-  const provider = new CloudflareDnsProvider("secret", "zone");
-
-  await expect(provider.ensureA("brave-atlas.edge.pontia.dev", "8.8.8.8")).rejects.toMatchObject({
-    operation: "update",
-    category: "local_validation_error",
-  });
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-});
-
-test("Cloudflare DNS adapter identifies lookup transport and provider failures", async () => {
-  let behavior = async (): Promise<Response> => {
-    throw new Error("token must not escape");
-  };
-  mockGlobalFetch(() => behavior());
-  const provider = new CloudflareDnsProvider("secret", "zone");
-  await expect(provider.ensureA("brave-atlas.edge.pontia.dev", "8.8.8.8")).rejects.toMatchObject({
-    operation: "lookup",
-    category: "network_error",
-  });
-
-  behavior = async () =>
-    Response.json(
-      { success: false, errors: [{ code: 9109, message: "Invalid access token" }] },
-      { status: 403 },
-    );
-  await expect(provider.ensureA("brave-atlas.edge.pontia.dev", "8.8.8.8")).rejects.toMatchObject({
-    operation: "lookup",
-    category: "provider_http_error",
-    status: 403,
-    providerErrors: [{ code: 9109, message: "Invalid access token" }],
-  });
-});
-
-test("Cloudflare DNS adapter removes the managed control A record", async () => {
-  const requests: Array<[string, RequestInit]> = [];
-  mockGlobalFetch(async (input, init) => {
-    const url = String(input);
-    requests.push([url, (init as RequestInit | undefined) ?? {}]);
-    if (url.includes("?type=A")) {
-      return Response.json({
-        success: true,
-        result: [
-          {
-            id: "address-record",
-            name: "brave-atlas.edge.pontia.dev",
-            type: "A",
-            content: "8.8.8.8",
-          },
-        ],
-      });
-    }
-    return Response.json({ success: true, result: {} });
-  });
-
-  await new CloudflareDnsProvider("secret", "zone").cleanupHostname("brave-atlas.edge.pontia.dev");
-
-  expect(requests.map(([url]) => url)).toEqual([
-    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev&per_page=20&page=1",
-    "https://api.cloudflare.com/client/v4/zones/zone/dns_records/address-record",
-  ]);
-  expect(requests[1][1].method).toBe("DELETE");
-});
-
-test("Cloudflare DNS adapter updates only the exact A record", async () => {
-  const requests: Array<[string, RequestInit]> = [];
-  mockGlobalFetch(async (input, init) => {
-    requests.push([String(input), (init as RequestInit | undefined) ?? {}]);
-    if (requests.length === 1) {
-      return Response.json({
-        success: true,
-        result: [
-          {
-            id: "record",
-            name: "brave-atlas.edge.pontia.dev",
-            type: "A",
-            content: "8.8.8.8",
-            proxied: true,
-          },
-        ],
-      });
-    }
-    return Response.json({ success: true });
-  });
-  const provider = new CloudflareDnsProvider("secret", "zone");
-  await provider.ensureA("brave-atlas.edge.pontia.dev", "8.8.8.8");
-  expect(requests[0][0]).toBe(
-    "https://api.cloudflare.com/client/v4/zones/zone/dns_records?type=A&name=brave-atlas.edge.pontia.dev",
-  );
-  expect(requests[1][0]).toEndWith("/dns_records/record");
-  expect(requests[1][1].method).toBe("PUT");
-  expect(requests[1][1].body).toContain('"proxied":false');
 });
 
 test("health checks never contact non-public tunnel hosts", async () => {

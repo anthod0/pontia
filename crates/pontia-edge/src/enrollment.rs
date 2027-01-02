@@ -40,13 +40,6 @@ pub trait EdgeConfirmationClient {
     async fn confirm(&self, ticket: &str, credential: &str, port: u16) -> Result<String>;
 }
 
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DnsOperation {
-    Publish,
-    Cleanup,
-}
-
 pub struct HttpCloudClient {
     client: Client,
     origin: Url,
@@ -82,79 +75,15 @@ impl HttpCloudClient {
         })
     }
 
-    pub async fn provision_preview(&self, credential: &str, expected_base: &str) -> Result<bool> {
-        #[derive(serde::Deserialize)]
-        struct Provision {
-            preview_base_hostname: String,
-            manage_certificate: bool,
-        }
-        let response = self
-            .client
-            .post(self.endpoint("api/edge/preview/provision")?)
-            .bearer_auth(credential)
-            .send()
-            .await?;
-        let provision: Provision = Self::require_ok(response, "preview DNS provisioning failed")
-            .await?
-            .json()
-            .await?;
-        anyhow::ensure!(
-            provision.preview_base_hostname == expected_base,
-            "unexpected preview hostname"
-        );
-        Ok(provision.manage_certificate)
-    }
-
-    pub async fn clear_custom_preview(&self, credential: &str) -> Result<()> {
-        self.post_preview_confirmation(
-            credential,
-            Some(serde_json::json!({ "preview_base_hostname": null })),
-        )
-        .await
-    }
-
     pub async fn confirm_preview(&self, credential: &str, base: Option<&str>) -> Result<()> {
-        self.post_preview_confirmation(
-            credential,
-            base.map(|base| serde_json::json!({ "preview_base_hostname": base })),
-        )
-        .await
-    }
-
-    async fn post_preview_confirmation(
-        &self,
-        credential: &str,
-        body: Option<serde_json::Value>,
-    ) -> Result<()> {
-        let mut request = self
+        let response = self
             .client
             .post(self.endpoint("api/edge/preview/confirm")?)
-            .bearer_auth(credential);
-        if let Some(body) = body {
-            request = request.json(&body);
-        }
-        let response = request.send().await?;
-        Self::require_ok(response, "preview health confirmation failed").await?;
-        Ok(())
-    }
-
-    pub async fn dns_challenge(
-        &self,
-        credential: &str,
-        operation: DnsOperation,
-        value: &str,
-    ) -> Result<()> {
-        let body =
-            serde_json::json!({ "scope": "preview", "operation": operation, "value": value });
-        let response = self
-            .client
-            .post(self.endpoint("api/edge/dns-challenge")?)
             .bearer_auth(credential)
-            .json(&body)
+            .json(&serde_json::json!({ "preview_base_hostname": base }))
             .send()
-            .await
-            .context("failed to request DNS challenge operation")?;
-        Self::require_ok(response, "Cloud rejected DNS challenge operation").await?;
+            .await?;
+        Self::require_ok(response, "preview health confirmation failed").await?;
         Ok(())
     }
 

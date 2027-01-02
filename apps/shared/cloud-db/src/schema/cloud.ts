@@ -38,7 +38,6 @@ export const edges = sqliteTable(
     createdAt: text("created_at").notNull().default(timestamp),
     updatedAt: text("updated_at").notNull().default(timestamp),
     previewBaseHostname: text("preview_base_hostname"),
-    previewLabel: text("preview_label"),
     previewEnabled: integer("preview_enabled").notNull().default(0),
   },
   (table) => [
@@ -46,7 +45,6 @@ export const edges = sqliteTable(
     index("idx_edges_user_id").on(table.userId),
     index("idx_edges_access_scope").on(table.accessScope),
     uniqueIndex("idx_edges_preview_base_hostname").on(table.previewBaseHostname),
-    uniqueIndex("idx_edges_preview_label").on(table.previewLabel),
     uniqueIndex("idx_edges_tunnel_url").on(table.tunnelUrl),
     check("edges_preview_enabled_check", sql`${table.previewEnabled} IN (0, 1)`),
     check("edges_access_scope_check", sql`${table.accessScope} IN ('private', 'public')`),

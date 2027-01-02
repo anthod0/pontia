@@ -455,7 +455,7 @@
   "edges_error_sign_in_delete": "この Edge を削除するにはサインインしてください。",
   "edges_error_select_delete": "削除する Edge を選択してください。",
   "edges_error_invalid_network": "この Edge のネットワーク構成が無効です。",
-  "edges_error_dns_cleanup": "DNS のクリーンアップに失敗しました。再試行できるよう、Edge の登録は保持されています。",
+  "edges_error_delete": "Edge を削除できませんでした。もう一度お試しください。",
   "deploy_title": "Edge デプロイコマンド — Pontia",
   "deploy_run": "公開 Linux サーバーでこのコマンドを実行してください。",
   "deploy_expires": "このコマンドは {time} に期限切れになります。",

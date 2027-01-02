@@ -104,15 +104,6 @@ async fn isolates_hosts_and_reserves_the_probe() {
             .unwrap();
         assert_eq!(r.status(), 404, "{label}");
     }
-    let response = p
-        .server
-        .http
-        .get(format!("{}/__pontia_preview_health", p.server.edge_origin))
-        .header(header::HOST, "probe.test.pontia.run")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
     let unknown = p
         .server
         .http
