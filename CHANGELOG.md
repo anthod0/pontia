@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2027-01-02
+
+### Added
+
+- Use `pontia remote --json` to manage remote access without prompts. `pontia remote status` now shows the live tunnel connection.
+
+### Changed
+
+- If you host your own edge, configure wildcard DNS and provide your own wildcard TLS certificate for app previews. You can now use a dedicated subdomain of `pontia.run`.
+- Dashboard uses fewer requests to keep Bot and session views up to date. Remote access through Relay also uses fewer network round trips.
+
 ## [0.13.0] - 2027-01-02
 
 ### Changed
